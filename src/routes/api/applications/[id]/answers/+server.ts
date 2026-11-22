@@ -37,7 +37,7 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
     const matches = field === 'country'
       ? normalizeApplicationCountryOption(existing) === normalizeApplicationCountryOption(value)
       : field === 'phone'
-        ? existing.replace(/[^+\\d]/g, '') === value.replace(/[^+\\d]/g, '')
+        ? existing.replace(/[^+\d]/g, '') === value.replace(/[^+\d]/g, '')
         : normalizeApplicationAnswerOption(existing) === normalizeApplicationAnswerOption(value);
     if (!matches) {
       throw new Error('Your confirmed resume profile already has a different value for this field. Review it in Resumes → Local profile before filling the employer form.');
@@ -107,6 +107,6 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     }
     return json({ ok: true });
   } catch (error) {
-    return json({ error: error instanceof Error ? error.message : 'Answer draft could not be saved.' }, { status: 409 });
+    return json({ error: error instanceof Error ? error.message : 'Answer draft could not be saved.' }, { status: parsed.data.profileField ? 409 : 423 });
   }
 };
