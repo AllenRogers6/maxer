@@ -22,7 +22,7 @@ export interface EmployerResumeAutofillResult {
   reason: string;
 }
 
-const RESUME_AUTOFILL_LABEL = /^(?:autofill(?: my| your)? application(?: (?:with|using|from) (?:my|your )?resume)?|autofill application(?: (?:with|using|from) (?:my|your )?resume)?|autofill(?: with| using| from) (?:my|your )?resume|use (?:my|your )?resume to autofill|(?:fill|populate) (?:the )?application (?:from|using|with) (?:my|your )?resume)$/i;
+const RESUME_AUTOFILL_LABEL = /^(?:autofill(?: my| your)? application(?: (?:with|using|from) (?:my |your )?resume)?|autofill application(?: (?:with|using|from) (?:my |your )?resume)?|autofill(?: with| using| from) (?:my |your )?resume|use (?:my |your )?resume to autofill|(?:fill|populate) (?:the )?application (?:from|using|with) (?:my |your )?resume)$/i;
 
 export function countVerifiedEmployerResumeAttachments(
   attachments: readonly { label: string; files: readonly { name: string }[] }[]
