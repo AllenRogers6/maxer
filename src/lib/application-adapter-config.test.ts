@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG,
+  ApplicationAdapterMappingConfigSchema,
   parseStoredApplicationAdapterMappingConfig,
   resolveConfiguredEmployerApplicationLandingUrl,
   resolveConfiguredProfileField
@@ -29,6 +30,17 @@ describe('employer-specific ATS mappings', () => {
     expect(resolveConfiguredEmployerApplicationLandingUrl({...base,sourceUrl:'https://careers.example.com/jobs-evil?job=1'})).toBeNull();
     expect(resolveConfiguredEmployerApplicationLandingUrl({...base,sourceUrl:'https://careers.example.com/jobs/../private?job=1'})).toBeNull();
     expect(resolveConfiguredEmployerApplicationLandingUrl({...base,isAllowedTargetHost:()=>false,sourceUrl:'https://careers.example.com/jobs/1?job=1'})).toBeNull();
+  });
+
+  it('rejects duplicate control identities at the API schema boundary', () => {
+    const duplicate = {
+      ...DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG,
+      fieldMappings: [
+        { attribute: 'name' as const, value: 'email', profileField: 'email' as const },
+        { attribute: 'name' as const, value: 'Email', profileField: 'fullName' as const }
+      ]
+    };
+    expect(ApplicationAdapterMappingConfigSchema.safeParse(duplicate).success).toBe(false);
   });
 
   it('never maps truth-sensitive controls and rejects ambiguous matches', () => {
