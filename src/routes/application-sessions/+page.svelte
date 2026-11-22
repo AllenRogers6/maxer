@@ -1,6 +1,7 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
-  import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
+  import { APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, isApplicationAdapterCapabilitySupported } from '#lib/application-adapters.js';
+  import { DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG } from '#lib/application-adapter-config.js';
   import { page } from '$app/state';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -40,18 +41,14 @@
     return '';
   }
   function adapterHostPlaceholder(platform: string): string {
-    if (platform === 'greenhouse') return 'job-boards.greenhouse.io';
-    if (platform === 'lever') return 'jobs.lever.co';
-    if (platform === 'ashby') return 'jobs.ashbyhq.com';
-    if (platform === 'workday') return 'tenant.wd5.myworkdayjobs.com';
-    if (platform === 'icims') return 'careers-company.icims.com';
     if (platform === 'custom') return 'careers.company.com';
-    return 'jobs.smartrecruiters.com';
+    return APPLICATION_ADAPTER_REGISTRY[platform as (typeof APPLICATION_ADAPTER_IDS)[number]]?.allowedDomains[0] ?? 'careers.company.com';
   }
   let employerName = page.url.searchParams.get('employer') ?? '';
   let host = page.url.searchParams.get('host') ?? defaultAdapterHost(adapterPlatform);
   let evidenceUrl = '';
   let permissionNotes = '';
+  let mappingConfigText = JSON.stringify(DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG, null, 2);
   let editingAdapter = false;
   let editingAdapterId: string | null = null;
   let inheritPermissionDefaults = true;
@@ -65,7 +62,10 @@
     { id: 'submit', label: 'Allow automatic submission' }
   ] as const;
   interface SubmissionPreview {
-    employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
+    employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[];
+    blockers: Array<{ code: string; severity: 'blocking' | 'warning'; fieldId: string | null; message: string }>;
+    recovery: { state: 'ready' | 'blocked' | 'uncertain'; nextAction: 'review_and_approve' | 'resolve_blockers' | 'verify_with_employer'; retryAllowed: boolean; mustVerifyBeforeRetry: boolean };
+    reviewHash: string;
     approvalToken: string | null; approvalExpiresAt: string | null;
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
     platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
@@ -158,7 +158,7 @@
         method: editingAdapterId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           platformId: adapterPlatform, employerName, host, evidenceUrl: evidenceUrl || null,
-          permissionNotes: permissionNotes || null, capabilities, inheritPermissionDefaults, permissionConfirmed: false,
+          permissionNotes: permissionNotes || null, mappingConfig: JSON.parse(mappingConfigText), capabilities, inheritPermissionDefaults, permissionConfirmed: false,
           maxDailySubmissions: adapterDailyQuota, maxConcurrency: adapterMaxConcurrency
         })
       });
@@ -177,6 +177,7 @@
     host = adapter.host;
     evidenceUrl = adapter.evidenceUrl ?? '';
     permissionNotes = adapter.permissionNotes ?? '';
+    mappingConfigText = JSON.stringify(adapter.mappingConfig ?? DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG, null, 2);
     inheritPermissionDefaults = adapter.inheritsPermissionDefaults;
     capabilities = [...adapter.allowedCapabilities];
     adapterDailyQuota = adapter.maxDailySubmissions;
@@ -372,6 +373,25 @@
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
+  <section class="panel application-preparation" aria-label="Submission outcome statistics">
+    <h2>Submission outcomes</h2>
+    <p class="fine-print">Only recorded outcomes are counted. An uncertain attempt is not a success and must be verified with the employer before any retry.</p>
+    <div class="form-grid">
+      <p><strong>{data.submissionStatistics.confirmed.toLocaleString()}</strong><br /><span class="fine-print">Confirmed submissions</span></p>
+      <p><strong>{data.submissionStatistics.uncertain.toLocaleString()}</strong><br /><span class="fine-print">Uncertain outcomes</span></p>
+      <p><strong>{data.submissionStatistics.failed.toLocaleString()}</strong><br /><span class="fine-print">Failed attempts</span></p>
+      <p><strong>{data.submissionStatistics.successRate === null ? '—' : (data.submissionStatistics.successRate * 100).toFixed(1) + '%'}</strong><br /><span class="fine-print">Confirmed share of resolved outcomes</span></p>
+    </div>
+    {#if data.submissionStatistics.byAdapter.length}
+      <h3>By employer platform</h3>
+      <ul class="preparation-list">
+        {#each data.submissionStatistics.byAdapter as row}
+          <li>{row.employerName} · {row.platformId} · {row.confirmed} confirmed · {row.uncertain} uncertain · {row.failed} failed</li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+
   <div id="employer-adapter-permissions">
 <section class="panel account-panel">
     <h2>{editingAdapter ? 'Edit employer board permissions' : 'Employer board permissions'}</h2>
@@ -379,13 +399,9 @@
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
         <select bind:value={adapterPlatform} disabled={busy || editingAdapter} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
-          <option value="greenhouse">Greenhouse</option>
-          <option value="lever">Lever</option>
-          <option value="ashby">Ashby</option>
-          <option value="workday">Workday Recruiting</option>
-          <option value="icims">iCIMS</option>
-          <option value="smartrecruiters">SmartRecruiters</option>
-          <option value="custom">Employer-hosted application</option>
+          {#each APPLICATION_ADAPTER_IDS as platformId}
+            <option value={platformId}>{APPLICATION_ADAPTER_REGISTRY[platformId].displayName}</option>
+          {/each}
         </select>
       </label>
       <label>Employer name<input bind:value={employerName} maxlength="160" required disabled={editingAdapter} /></label>
@@ -393,12 +409,14 @@
       <p class="fine-print">Use only the hostname from the actual application URL. Example: for https://job-boards.greenhouse.io/company/jobs/123, enter job-boards.greenhouse.io — not boards.greenhouse.io.</p>
       <label>Optional employer reference URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
       <label>Optional employer reference notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Notes about this employer or application host."></textarea></label>
+      <label>Employer-specific ATS mapping (JSON)<textarea bind:value={mappingConfigText} rows="10" maxlength="32000" spellcheck="false"></textarea></label>
+      <p class="fine-print">Mappings use exact control attributes and the confirmed profile allowlist. Landing-page rules are scoped to an exact HTTPS source host and exact ATS target host. Only simple selectors and relative path templates are accepted. Screening, eligibility, demographic, legal, compensation, reference, and credential fields cannot be mapped automatically.</p>
       <fieldset>
         <legend>Employer board permissions</legend>
         <label class="check-option"><input type="checkbox" bind:checked={inheritPermissionDefaults} /><span>Use workspace permission defaults</span></label>
         <p class="fine-print">{#if inheritPermissionDefaults}This board inherits the current Settings → Preferences defaults. Changes to those defaults will apply to this board.{:else}This board uses its own capability selections. Changes to workspace defaults will not affect it.{/if}</p>
         {#each applicationPermissionOptions as capability}
-          <label class="check-option"><input type="checkbox" value={capability.id} bind:group={capabilities} disabled={inheritPermissionDefaults} /><span>{capability.label}</span></label>
+          <label class="check-option"><input type="checkbox" value={capability.id} bind:group={capabilities} disabled={inheritPermissionDefaults || !isApplicationAdapterCapabilitySupported(adapterPlatform, capability.id)} /><span>{capability.label}{#if !isApplicationAdapterCapabilitySupported(adapterPlatform, capability.id)} (not supported by this adapter){/if}</span></label>
         {/each}
       </fieldset>
       <div class="form-grid">
@@ -416,7 +434,7 @@
         {#each data.adapters as adapter (adapter.id)}
           <article class="account-card">
             <h3>{adapter.employerName}</h3>
-            <p>{adapter.platformId} · {adapter.host} · Record: {adapter.permissionStatus}</p>
+            <p>{adapter.platformId} · {adapter.host} · {adapter.maturity.replaceAll('-', ' ')} · Record: {adapter.permissionStatus}</p>
             <p class="fine-print">{adapter.inheritsPermissionDefaults ? 'Inherited workspace defaults' : 'Board-specific override'} · Permissions: {adapter.allowedCapabilities.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
             {#if adapter.evidenceUrl}<a class="text-link" href={adapter.evidenceUrl} target="_blank" rel="noopener noreferrer">Employer reference</a>{/if}
             <div class="account-card-actions"><button class="secondary" type="button" disabled={busy} onclick={() => editAdapter(adapter)}>Edit permissions</button></div>
@@ -538,8 +556,9 @@
                             <ul class="preparation-list">{#each submissionPreviews[item.id]!.manualReviewFields as field}<li>{field}</li>{/each}</ul>
                           {/if}
                           {#if submissionPreviews[item.id]!.reasons.length}
-                            <div role="alert"><h5>Why Maxer cannot submit automatically</h5><p class="fine-print">These are the specific conditions preventing automatic submission for this application. Correct the ones you can; if a reason requires manual review or employer permission, finish on the employer's website instead.</p></div>
-                            <ul class="preparation-list">{#each submissionPreviews[item.id]!.reasons as reason}<li class="error">{reason}</li>{/each}</ul>
+                            <div role="alert"><h5>Preflight blockers</h5><p class="fine-print">Each blocker explains why the live form cannot proceed through automatic submission. Resolve only items that can be safely corrected; complete employer-controlled steps directly on the employer site.</p></div>
+                            <ul class="preparation-list">{#each submissionPreviews[item.id]!.blockers as blocker}<li class="error"><strong>{blocker.code.replaceAll('_', ' ')}</strong> · {blocker.message}</li>{/each}</ul>
+                            {#if submissionPreviews[item.id]!.recovery.mustVerifyBeforeRetry}<p class="error">Recovery is paused: verify the outcome directly with the employer. Automatic retry is disabled.</p>{/if}
                           {:else}
                             <p class="fine-print">This destination permits submission. The next action will click the employer submit control once after your explicit approval.</p>
                             <label class="check-option"><input type="checkbox" bind:checked={submissionAttested[item.id]} /><span>I personally reviewed the live employer page, all screening answers, eligibility responses, legal declarations, and required attachments—including any previously reviewed answers Maxer reused—and confirm they are accurate.</span></label>
