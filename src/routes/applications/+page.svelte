@@ -850,18 +850,24 @@
             : 'No employer fields were verified as filled.') +
           (skipped.length ? ' Still needs attention: ' + skipped.map((item) => item.field + ' — ' + item.reason).join(' · ') : '') +
           (autofilled ? ' Review the employer form; nothing was submitted.' : ' Maxer could not complete the autofill retry. Use the visible employer form.');
+        const profileOutcomeNotice = questionNotice;
+        const profileNeedsAttention = skipped.length > 0 || !autofilled || filledCount === 0;
         showToast(
-          skipped.length || !autofilled ? 'Profile saved, but some employer fields still need attention.' : 'Profile saved and employer autofill verified.',
-          { tone: skipped.length || !autofilled ? 'warning' : 'success' }
+          profileNeedsAttention
+            ? 'Profile value saved; employer autofill still needs attention.'
+            : 'Profile value saved and employer autofill verified.',
+          { tone: profileNeedsAttention ? 'warning' : 'success' }
         );
         await loadFinalApplicationReview(applicationId);
-        const profileOutcomeNotice = questionNotice;
+        const finalReviewError = questionNotice && questionNotice !== profileOutcomeNotice ? questionNotice : '';
         await reviewBrowserQuestions(applicationId);
-        questionNotice = browserQuestionErrors[applicationId]
-          ? profileOutcomeNotice + ' The profile value was saved, but Maxer could not refresh the employer question list. Retry the question scan before continuing.'
-          : profileOutcomeNotice + ((browserQuestions[applicationId]?.length ?? 0)
-            ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' unanswered employer question(s) remain.'
-            : ' The refreshed form scan found no remaining unanswered required questions.');
+        questionNotice = profileOutcomeNotice +
+          (finalReviewError ? ' Final employer review: ' + finalReviewError : '') +
+          (browserQuestionErrors[applicationId]
+            ? ' The profile value was saved, but Maxer could not refresh the employer question list. Retry the question scan before continuing.'
+            : (browserQuestions[applicationId]?.length ?? 0)
+              ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' unanswered required question(s) remain.'
+              : ' The refreshed form scan found no remaining unanswered required questions.');
         return true;
       }
 
@@ -918,12 +924,15 @@
         { tone: filledCount === selected.length ? 'success' : 'warning' }
       );
       await loadFinalApplicationReview(applicationId);
+      const finalReviewError = questionNotice;
       await reviewBrowserQuestions(applicationId);
-      questionNotice = browserQuestionErrors[applicationId]
-        ? fillOutcomeNotice + ' Maxer could not refresh the employer question list; retry the scan.'
-        : fillOutcomeNotice + ((browserQuestions[applicationId]?.length ?? 0)
-          ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' unanswered employer question(s) remain.'
-          : ' The refreshed form scan found no remaining unanswered required questions.');
+      questionNotice = fillOutcomeNotice +
+        (finalReviewError ? ' Final employer review: ' + finalReviewError : '') +
+        (browserQuestionErrors[applicationId]
+          ? ' Maxer could not refresh the employer question list; retry the scan.'
+          : (browserQuestions[applicationId]?.length ?? 0)
+            ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' unanswered required question(s) remain.'
+            : ' The refreshed form scan found no remaining unanswered required questions.');
     } catch (error) {
       questionNotice = error instanceof Error ? error.message : 'Reviewed answers could not be filled.';
       showToast(questionNotice, { tone: 'error' });
