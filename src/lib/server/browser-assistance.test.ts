@@ -569,7 +569,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(assistance).toContain("locator.click({ timeout: 1500 }).catch(() => undefined)");
     expect(assistance).toContain('locator.fill(search, { timeout: 4000 })');
     expect(autofill).toContain('international phone control re-resolved after country selection');
-    expect(assistance).toContain('input[type="tel"][data-intl-tel-input-id="');
+    expect(autofill).toContain('input[type="tel"][data-intl-tel-input-id="');
     expect(driver).toContain('this.locator.pressSequentially(value, options)');
     expect(driver).toContain("supervisor.request<{ typed: boolean }>('type_text'");
     expect(worker).toContain('cdp.input_.insert_text(value)');
@@ -589,7 +589,8 @@ describe('confirmed-profile autofill field selection', () => {
       widgets.indexOf('async function readBrowserDatalistOptions'),
       widgets.indexOf('function applicationComboboxSearchValue')
     );
-    const source = widgets + autofill;
+    const workflow = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    const source = widgets + autofill + workflow;
     expect(combobox).toContain('[class*=\"select__option\"]');
     expect(combobox).toContain('[data-option-index]');
     expect(combobox).toContain('[data-value]');
@@ -670,7 +671,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'Cell phone number' }))).toBe('phone');
     expect(classifyConfirmedProfileField(field({ tagName: 'input', type: 'number', label: 'Postcode' }))).toBe('postalCode');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-country-code' }))).toBeNull();
-    expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-extension' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-extension' }))).toBe('phoneExtension');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-area-code', type: 'tel' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-local-prefix', type: 'tel' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-national' }))).toBe('phone');
@@ -1734,7 +1735,7 @@ describe('mutation-aware application question scan cache', () => {
     expect(questions).not.toContain('elements.flatMap((element, controlIndex) => {');
     expect(questions).toContain('afterMutationVersion === mutationVersion');
     expect(questions).toContain('cachedQuestions.selector === fieldSelector');
-    expect(questions).toContain('cachedQuestions.pageUrl === pageUrl');
+    expect(questions).toContain('cachedQuestions?.pageUrl === pageUrl');
   });
 });
 
