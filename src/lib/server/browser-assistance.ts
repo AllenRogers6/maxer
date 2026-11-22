@@ -1649,6 +1649,8 @@ export async function resumeApplicationBrowserAssistance(applicationId: string):
     await handleLostBrowserSessionLease(current);
     throw new BrowserAssistanceError('The browser session lease expired. Reopen the employer page before continuing.', 503);
   }
+  const resolvingJavaScriptDialog = current.details.attention?.kind === 'javascript_dialog';
+  if (resolvingJavaScriptDialog) await current.driverSession.resume();
   const attention = detectBrowserVerification(await current.page.inspect());
   if (attention) {
     current.details.attention = attention;
@@ -1659,7 +1661,7 @@ export async function resumeApplicationBrowserAssistance(applicationId: string):
     }
     throw new BrowserAssistanceError(attention.message, 423);
   }
-  await current.driverSession.resume();
+  if (!resolvingJavaScriptDialog) await current.driverSession.resume();
   current.details.attention = null;
   current.details.status = 'running';
   if (!persistBrowserSession(current.details)) {

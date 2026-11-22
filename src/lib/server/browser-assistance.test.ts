@@ -354,6 +354,16 @@ describe('supported browser-assistance URLs', () => {
 });
 
 describe('manual verification handoff detection', () => {
+  it('resumes the visible driver before inspecting after a JavaScript dialog handoff', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const start = source.indexOf('export async function resumeApplicationBrowserAssistance');
+    const end = source.indexOf('export type BrowserApplicationQuestionKind', start);
+    const resume = source.slice(start, end);
+    expect(resume.indexOf("current.details.attention?.kind === 'javascript_dialog'")).toBeLessThan(resume.indexOf('await current.driverSession.resume()'));
+    expect(resume.indexOf('await current.driverSession.resume()')).toBeLessThan(resume.indexOf('current.page.inspect()'));
+  });
+
+
   const inspect = (overrides: Partial<{
     url: string;
     title: string;
