@@ -469,7 +469,8 @@ export class PlaywrightSubmissionPayloadGate {
       return 'abort';
     }
 
-    if (method === 'POST' && AUXILIARY_POST_HOSTS.has(host)) return 'pass';
+    if (method === 'POST' && AUXILIARY_POST_HOSTS.has(host) &&
+        /^\/recaptcha\/api2\/(?:anchor|reload|userverify|bframe|checksiteconfig)(?:\/|$)/i.test(requestUrl.pathname)) return 'pass';
     if (host !== employerHost) {
       try { await route.abort('blockedbyclient'); }
       catch { /* The unrelated request is already settled. */ }
