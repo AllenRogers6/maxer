@@ -588,11 +588,13 @@
         : skipped.length
           ? 'No profile fields passed browser verification. See the field-by-field results on this application.'
           : 'No blank supported profile fields were found. Existing values were left unchanged.';
+      showToast(browserAssistanceNotice, { tone: skipped.length || !filledCount ? 'warning' : 'success' });
       return true;
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Unable to autofill confirmed profile details.';
       applicationErrors = { ...applicationErrors, [id]: 'The assisted browser opened, but profile autofill failed: ' + reason + ' Next step: confirm your resume profile, check that the employer page is still on the supported application form, and try Autofill confirmed details again. You can complete the fields manually.' };
       browserAssistanceNotice = '';
+      showToast(reason, { tone: 'error' });
       return false;
     } finally {
       browserAssistanceBusyId = '';
