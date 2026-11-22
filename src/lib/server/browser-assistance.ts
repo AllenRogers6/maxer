@@ -4411,7 +4411,9 @@ async function collectBrowserValidationErrors(page: BrowserPage): Promise<string
         const hiddenRequiredInvalid = Boolean(hiddenRequiredInput && (
           hiddenRequiredInput.getAttribute('aria-invalid') === 'true' || !hiddenRequiredInput.checkValidity()
         ));
-        const nativeInvalid = element.matches('input, textarea, select') ? !control.checkValidity() : false;
+        const nativeInvalid = role !== 'combobox' && element.matches('input, textarea, select')
+          ? !control.checkValidity()
+          : false;
         const invalid = control.getAttribute('aria-invalid') === 'true' || hiddenRequiredInvalid || nativeInvalid;
         if (!invalid && !(required && !effectiveValue)) continue;
 
