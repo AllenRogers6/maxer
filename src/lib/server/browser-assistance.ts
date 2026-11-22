@@ -120,7 +120,7 @@ const MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES = 100 * 1000 * 1000;
 const BROWSER_SESSION_LEASE_MS = 45_000;
 const BROWSER_SESSION_HEARTBEAT_MS = 10_000;
 
-export type BrowserAssistanceErrorCode = 'BROWSER_ASSISTANCE_FAILED' | 'VAULT_REAUTH_REQUIRED' | 'UPLOAD_CONTROLS_MISSING';
+export type BrowserAssistanceErrorCode = 'BROWSER_ASSISTANCE_FAILED' | 'VAULT_REAUTH_REQUIRED' | 'UPLOAD_CONTROLS_MISSING' | 'AUTO_APPLY_CANCELLED';
 
 export class BrowserAssistanceError extends Error {
   constructor(message: string, readonly status: number, readonly code: BrowserAssistanceErrorCode = 'BROWSER_ASSISTANCE_FAILED') {

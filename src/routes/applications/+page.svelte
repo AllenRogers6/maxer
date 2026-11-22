@@ -1065,6 +1065,9 @@
             {/if}
             <div class="account-card-actions">
               <button class="primary" type="button" disabled={autoApplyBusyId === application.id || Boolean(autoApplyState) || !application.browserAssistanceSupported || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{autoApplyBusyId === application.id ? 'Starting…' : application.browserAssistanceSupported ? 'Auto Apply' : 'Manual application only'}</button>
+              {#if autoApplyBusyId === application.id}
+                <button class="quiet-button" type="button" onclick={() => cancelAutoApply(application.id)}>Cancel current run</button>
+              {/if}
             </div>
             {#if getAutoApplyBlockers(application).length}
               <ul class="preparation-list">{#each getAutoApplyBlockers(application) as blocker}<li class="error">{blocker}</li>{/each}</ul>

@@ -99,6 +99,11 @@ describe('resumable Auto Apply orchestration', () => {
     expect(migrationRegistry).toContain("'0097_application_form_checkpoints.sql'");
   });
 
+  it('keeps stale queue items from occupying prewarm slots and grants a bounded recovery lease', () => {
+    expect(source).toContain("status IN ('queued','running') AND NOT EXISTS");
+    expect(source).toContain('15 * 60_000');
+  });
+
   it('persists resume prewarm jobs and processes them through an expiring worker lease', () => {
     const prewarm = source.slice(
       source.indexOf('function scheduleNextQueuedResumePrewarm'),
