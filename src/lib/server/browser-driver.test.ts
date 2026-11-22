@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -38,12 +38,14 @@ function createInterceptedRequest(body: Buffer, options: {
   childFrame?: boolean;
   continuePromise?: Promise<void>;
   resourceType?: string;
+  url?: string;
+  contentType?: string;
 } = {}) {
   const state = { continued: false, aborted: false };
   const request = {
-    url: () => 'https://jobs.example.test/submit',
+    url: () => options.url ?? 'https://jobs.example.test/submit',
     method: () => options.method ?? 'POST',
-    headers: () => ({ 'content-type': 'application/x-www-form-urlencoded' }),
+    headers: () => ({ 'content-type': options.contentType ?? 'application/x-www-form-urlencoded' }),
     postDataBuffer: () => body,
     isNavigationRequest: () => options.navigation ?? true,
     resourceType: () => options.resourceType ?? ((options.navigation ?? true) ? 'document' : 'image'),
@@ -181,17 +183,50 @@ describe('Playwright submission payload gate', () => {
     expect(gate.status().available).toBe(false);
   });
 
-  it('blocks GET, preflight, and other non-POST requests while submission is armed', async () => {
+  it('passes safe resource requests and auxiliary verification posts while submission is armed', async () => {
     const fixture = createPayloadGateFixture();
     const gate = new PlaywrightSubmissionPayloadGate();
     gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
 
-    for (const method of ['GET', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']) {
+    for (const method of ['GET', 'HEAD', 'OPTIONS']) {
+      const request = createInterceptedRequest(fixture.body, { method });
+      expect(await gate.inspect(request.route as never)).toBe('pass');
+      expect(request.state.aborted).toBe(false);
+    }
+    const captcha = createInterceptedRequest(fixture.body, {
+      method: 'POST',
+      navigation: false,
+      resourceType: 'xhr',
+      url: 'https://www.google.com/recaptcha/api2/anchor'
+    });
+    expect(await gate.inspect(captcha.route as never)).toBe('pass');
+    expect(captcha.state.continued).toBe(false);
+    expect(captcha.state.aborted).toBe(false);
+  });
+
+  it('still blocks employer requests that do not match the reviewed submission', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+
+    const changedEndpoint = createInterceptedRequest(fixture.body, {
+      url: 'https://jobs.example.test/another-submit'
+    });
+    expect(await gate.inspect(changedEndpoint.route as never)).toBe('abort');
+    expect(changedEndpoint.state.aborted).toBe(true);
+    expect((await gate.wait(1000)).status).toBe('rejected');
+  });
+
+  it('continues to block non-POST mutations on employer hosts', async () => {
+    const fixture = createPayloadGateFixture();
+    for (const method of ['PUT', 'PATCH', 'DELETE']) {
+      const gate = new PlaywrightSubmissionPayloadGate();
+      gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
       const request = createInterceptedRequest(fixture.body, { method });
       expect(await gate.inspect(request.route as never)).toBe('abort');
       expect(request.state.aborted).toBe(true);
+      expect((await gate.wait(1000)).status).toBe('rejected');
     }
-    expect((await gate.wait(1000)).status).toBe('rejected');
   });
 
   it('releases exact main-frame fetch and XHR submissions once', async () => {
@@ -371,5 +406,21 @@ describe('browser driver selection', () => {
   it('rejects unsupported driver values instead of silently falling back', () => {
     process.env.MAXER_BROWSER_DRIVER = 'unknown';
     expect(() => getBrowserDriverName()).toThrow('MAXER_BROWSER_DRIVER must be playwright or nodriver.');
+  });
+});
+
+
+describe('provider-scoped browser request hosts', () => {
+  it('rejects requests to other ATS providers or hosts from the active session', () => {
+    expect(isPermittedDriverHost('jobs.lever.co', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
+    expect(isPermittedDriverHost('myworkdayjobs.com', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
+    expect(isPermittedDriverHost('boards.greenhouse.io', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
+  });
+
+  it('allows the active employer host and explicit verification/geocoding auxiliaries', () => {
+    expect(isPermittedDriverHost('job-boards.greenhouse.io', 'greenhouse', 'job-boards.greenhouse.io')).toBe(true);
+    expect(isPermittedDriverHost('www.google.com', 'greenhouse', 'job-boards.greenhouse.io')).toBe(true);
+    expect(isPermittedDriverHost('api-geocode-earth-proxy.greenhouse.io', 'greenhouse', 'job-boards.greenhouse.io')).toBe(true);
+    expect(isPermittedDriverHost('jobs.lever.co', 'lever', 'jobs.lever.co')).toBe(true);
   });
 });

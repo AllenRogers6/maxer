@@ -503,7 +503,7 @@ export async function runApplicationAutoApply(input: {
   const getProfileAutofillSummary = () => ({
     filledCount: profileAutofillFields.size,
     fields: [...profileAutofillFields],
-    skipped: [...new Map(profileAutofillSkips.map((item) => [item.field + '\\u0000' + item.reason, item])).values()].slice(0, 30)
+    skipped: [...new Map(profileAutofillSkips.map((item) => [item.field + '\u0000' + item.reason, item])).values()].slice(0, 30)
   });
   try {
     if (!browserSessionReady) await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);

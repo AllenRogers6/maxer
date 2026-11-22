@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('browser combobox opening retries', () => {
   it('retries a closed combobox when one empty listbox is already present', () => {
@@ -2001,5 +2001,115 @@ describe('external credential handoff', () => {
       username: 'candidate@example.com',
       password: 'never-log-this-password'
     })).rejects.toThrow('Open the visible assisted browser');
+  });
+});
+
+
+describe('grouped final review field limit', () => {
+  it('counts a large radio group as one review field instead of raw controls', () => {
+    const choices = Array.from({ length: 90 }, (_, index) => ({
+      tagName: 'input',
+      type: 'radio',
+      name: 'work_authorization',
+      groupName: 'work_authorization',
+      groupLabel: 'Work authorization',
+      label: 'Work authorization',
+      optionLabel: 'Option ' + index,
+      required: true,
+      answered: index === 0
+    } as const));
+    expect(buildBrowserReviewFields(choices, new Set())).toHaveLength(1);
+  });
+
+  it('computes overflow using grouped review fields rather than raw control count', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const review = source.slice(source.indexOf('export async function getBrowserFinalApplicationReview'), source.indexOf('export async function submitReviewedBrowserApplication'));
+    expect(review).toContain('additionalFieldCount: Math.max(0, allReviewFields.length - 60)');
+  });
+});
+
+describe('application form structural progress detection', () => {
+  const state = (overrides: Partial<Parameters<typeof hasBrowserFormAdvanced>[0]> = {}) => ({
+    url: 'https://jobs.example.test/apply',
+    stepFingerprint: 'step-a',
+    controlFingerprint: 'controls-a',
+    invalidControlIds: [],
+    alertFingerprints: [],
+    ...overrides
+  });
+
+  it('recognizes a new step by URL, heading, or control identity', () => {
+    expect(hasBrowserFormAdvanced(state(), state({ stepFingerprint: 'step-b' }))).toBe(true);
+    expect(hasBrowserFormAdvanced(state(), state({ controlFingerprint: 'controls-b' }))).toBe(true);
+    expect(hasBrowserFormAdvanced(state(), state({ url: 'https://jobs.example.test/review' }))).toBe(true);
+  });
+
+  it('does not treat newly visible validation errors as successful progress', () => {
+    const before = state();
+    const after = state({ stepFingerprint: 'step-b', invalidControlIds: ['invalid-a'] });
+    expect(hasNewBrowserFormValidation(before, after)).toBe(true);
+    expect(hasBrowserFormAdvanced(before, after)).toBe(false);
+  });
+
+  it('treats a new alert as a validation failure when control identities are unchanged', () => {
+    expect(hasBrowserFormAdvanced(state(), state({ alertFingerprints: ['alert-a'] }))).toBe(false);
+  });
+
+  it('does not recognize text-only changes as progress', () => {
+    expect(hasBrowserFormAdvanced(state(), state())).toBe(false);
+  });
+});
+
+describe('page-context combobox value readers', () => {
+  it('does not call a Node-side helper from Playwright evaluate callbacks', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).not.toContain('selectedBrowserComboboxValue' + '(element)');
+  });
+});
+
+describe('browser form checkpoint whitespace normalization', () => {
+  it('uses a whitespace regex rather than matching literal backslashes', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const checkpoint = source.slice(source.indexOf('export async function getApplicationFormCheckpointHash'), source.indexOf('export async function advanceApplicationFormStep'));
+    expect(checkpoint).toContain('replace(/\\s+/g,');
+    expect(checkpoint).not.toContain('replace(/\\\\s+/g,');
+  });
+
+  it('normalizes pause text and uses an actual null separator in skip deduplication', () => {
+    const automationSource = readFileSync(new URL('./application-automation.ts', import.meta.url), 'utf8');
+    const autoApplySource = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
+    expect(automationSource).toContain("message.replace(/\\s+/g, ' ')");
+    expect(automationSource).not.toContain("message.replace(/\\\\s+/g, ' ')");
+    expect(autoApplySource).toContain("item.field + '\\u0000' + item.reason");
+    expect(autoApplySource).not.toContain("item.field + '\\\\u0000' + item.reason");
+  });
+});
+
+// A compact table of high-confidence profile classifications and intentional abstentions.
+describe('confirmed profile field classifier golden cases', () => {
+  it('classifies canonical profile signals and abstains on screening decisions', () => {
+    const cases: Array<{
+      name: string;
+      field: Parameters<typeof classifyConfirmedProfileField>[0];
+      expected: ReturnType<typeof classifyConfirmedProfileField>;
+    }> = [
+      { name: 'given name autocomplete', field: { tagName: 'input', type: 'text', autocomplete: 'given-name', label: 'First name' }, expected: 'firstName' },
+      { name: 'family name autocomplete', field: { tagName: 'input', type: 'text', autocomplete: 'family-name', label: 'Last name' }, expected: 'lastName' },
+      { name: 'email input', field: { tagName: 'input', type: 'email', label: 'Email address' }, expected: 'email' },
+      { name: 'telephone input', field: { tagName: 'input', type: 'tel', label: 'Phone number' }, expected: 'phone' },
+      { name: 'country name autocomplete', field: { tagName: 'input', type: 'text', autocomplete: 'country-name', label: 'Country' }, expected: 'country' },
+      { name: 'city autocomplete', field: { tagName: 'input', type: 'text', autocomplete: 'address-level2', label: 'City' }, expected: 'city' },
+      { name: 'state autocomplete', field: { tagName: 'input', type: 'text', autocomplete: 'address-level1', label: 'State' }, expected: 'state' },
+      { name: 'postal autocomplete', field: { tagName: 'input', type: 'text', autocomplete: 'postal-code', label: 'Postal code' }, expected: 'postalCode' },
+      { name: 'referral source', field: { tagName: 'input', type: 'text', label: 'How did you hear about us?' }, expected: 'applicationSource' },
+      { name: 'current or previous employer', field: { tagName: 'input', type: 'text', label: 'Current or previous employer' }, expected: 'employer' },
+      { name: 'current or previous job title', field: { tagName: 'input', type: 'text', label: 'Current or previous job title' }, expected: 'jobTitle' },
+      { name: 'work authorization', field: { tagName: 'input', type: 'text', label: 'Are you authorized to work in this location?' }, expected: null },
+      { name: 'visa sponsorship', field: { tagName: 'input', type: 'text', label: 'Will you require visa sponsorship?' }, expected: null },
+      { name: 'demographic gender', field: { tagName: 'select', type: 'select', label: 'Gender identity' }, expected: null }
+    ];
+    for (const item of cases) {
+      expect(classifyConfirmedProfileField(item.field), item.name).toBe(item.expected);
+    }
   });
 });

@@ -2410,16 +2410,6 @@ function readBrowserControlValidity(element: Element): BrowserControlValidity {
   };
 }
 
-function selectedBrowserComboboxValue(element: Element): string {
-  const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
-  const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
-    .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (visibleLabels.length) return visibleLabels.join(', ');
-  const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"][value], input[aria-hidden="true"][value]') ?? [])
-    .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
-  return hiddenValues.length === 1 ? hiddenValues[0]! : '';
-}
-
 async function readBrowserDatalistOptions(locator: BrowserLocator): Promise<BrowserComboboxOption[]> {
   return locator.evaluate((element) => {
     if (!(element instanceof HTMLInputElement) || !element.list) return [];
@@ -2465,10 +2455,18 @@ async function selectBrowserComboboxOption(
   profile?: ExtractedResumeProfile
 ): Promise<BrowserComboboxSelection> {
   const location = profile ? profileLocationParts(profile) : null;
-  const existing = await locator.evaluate((element) =>
-    selectedBrowserComboboxValue(element) ||
-    (element instanceof HTMLInputElement ? element.value.trim() : '')
-  );
+  const existing = await locator.evaluate((element) => {
+    const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
+        const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+          .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+        const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"][value], input[aria-hidden="true"][value]') ?? [])
+          .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
+        return visibleLabels.length
+          ? visibleLabels.join(', ')
+          : hiddenValues.length === 1
+            ? hiddenValues[0]!
+            : element instanceof HTMLInputElement ? element.value.trim() : '';
+  });
   if (existing) {
     const matchesConfirmedValue = profileField === 'city' && location?.city
       ? applicationCityOptionMatches(location.city, location.state, existing) ||
@@ -2705,10 +2703,18 @@ async function selectBrowserComboboxOption(
   let selected = '';
   let selectedMatches = false;
   while (Date.now() < selectedDeadline) {
-    selected = await locator.evaluate((element) =>
-      selectedBrowserComboboxValue(element) ||
-      (element instanceof HTMLInputElement ? element.value.trim() : '')
-    );
+    selected = await locator.evaluate((element) => {
+      const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
+          const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+            .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+          const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"][value], input[aria-hidden="true"][value]') ?? [])
+            .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
+          return visibleLabels.length
+            ? visibleLabels.join(', ')
+            : hiddenValues.length === 1
+              ? hiddenValues[0]!
+              : element instanceof HTMLInputElement ? element.value.trim() : '';
+    });
     selectedMatches = profileField === 'city' && location?.city
       ? applicationCityOptionMatches(location.city, location.state, selected) ||
         confirmedProfileReadbackMatches('city', location.city, selected)
@@ -3214,7 +3220,8 @@ function browserReviewFieldLabel(control: BrowserReviewControl): string {
 export function buildBrowserReviewFields(
   controls: readonly BrowserReviewControl[],
   populatedStandardFields: ReadonlySet<number>,
-  standardFieldValues: ReadonlyMap<number, string> = new Map()
+  standardFieldValues: ReadonlyMap<number, string> = new Map(),
+  maxFields = 60
 ): BrowserReviewField[] {
   const fields = new Map<string, BrowserReviewField>();
   for (const [index, control] of controls.entries()) {
@@ -3249,7 +3256,7 @@ export function buildBrowserReviewFields(
       existing.required ||= control.required;
       if (selected) existing.status = standardField ? 'populated' : 'manual-review';
     }
-    if (fields.size >= 60) break;
+    if (fields.size >= maxFields) break;
   }
   return [...fields.values()];
 }
@@ -3440,19 +3447,21 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
   } else if (gateStatus.supported && gateStatus.available && submitControlIndex === null) {
     submissionPayloadGate.reason = 'A single enabled employer submit control is required before payload verification.';
   }
+  const allReviewFields = buildBrowserReviewFields(
+    controls,
+    populatedStandardFields,
+    standardFieldValues,
+    Number.MAX_SAFE_INTEGER
+  );
   const url = new URL(await session.page.url());
   return {
     employerName: session.details.employerName,
     role: session.details.title,
     pageUrl: `${url.origin}${url.pathname}`,
     reviewedAt: new Date().toISOString(),
-    fields: buildBrowserReviewFields(controls, populatedStandardFields, standardFieldValues),
+    fields: allReviewFields.slice(0, 60),
     evidence: [...session.evidenceLedger],
-    additionalFieldCount: Math.max(0, controls.filter((control) =>
-      control.visible && !control.disabled && !control.readOnly &&
-      ['input', 'textarea', 'select'].includes(control.tagName) &&
-      !(control.tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(control.type))
-    ).length - 60),
+    additionalFieldCount: Math.max(0, allReviewFields.length - 60),
     attachments,
     submitControlCount: visibleSubmitControls.length,
     submitControlIndex,
@@ -4548,6 +4557,72 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   return true;
 }
 
+export interface BrowserFormProgressState {
+  url: string;
+  stepFingerprint: string;
+  controlFingerprint: string;
+  invalidControlIds: string[];
+  alertFingerprints: string[];
+}
+
+export function hasNewBrowserFormValidation(
+  before: BrowserFormProgressState,
+  after: BrowserFormProgressState
+): boolean {
+  return after.invalidControlIds.some((identity) => !before.invalidControlIds.includes(identity)) ||
+    after.alertFingerprints.some((fingerprint) => !before.alertFingerprints.includes(fingerprint));
+}
+
+export function hasBrowserFormAdvanced(
+  before: BrowserFormProgressState,
+  after: BrowserFormProgressState
+): boolean {
+  return !hasNewBrowserFormValidation(before, after) && (
+    before.url !== after.url ||
+    before.stepFingerprint !== after.stepFingerprint ||
+    before.controlFingerprint !== after.controlFingerprint
+  );
+}
+
+async function inspectBrowserFormProgress(page: BrowserPage): Promise<BrowserFormProgressState> {
+  const signals = await page.locator('body').evaluate(() => {
+    const visible = (element: Element) => {
+      const style = getComputedStyle(element);
+      return element.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+        style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
+        !element.closest('[aria-hidden="true"]');
+    };
+    const clean = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 180);
+    const identity = (element: Element) => {
+      const attributes = ['id', 'name', 'role', 'autocomplete', 'aria-label', 'aria-labelledby',
+        'data-testid', 'data-automation-id', 'data-field-id'];
+      return [element.tagName.toLowerCase(), ...attributes.map((name) => element.getAttribute(name) ?? '')].join('|');
+    };
+    const controls = Array.from(document.querySelectorAll(
+      'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea, select, [role="combobox"], [role="radio"], [role="checkbox"]'
+    )).filter(visible).map((element, index) => identity(element) + '|' + index);
+    const steps = Array.from(document.querySelectorAll(
+      '[aria-current="step"], [aria-current="page"], [data-testid*="step"], [data-automation-id*="step"], h1, h2, [role="heading"]'
+    )).filter(visible).slice(0, 12).map((element) =>
+      identity(element) + '|' + clean(element.textContent ?? '')
+    );
+    const invalid = Array.from(document.querySelectorAll(
+      'input:invalid, textarea:invalid, select:invalid, [aria-invalid="true"]'
+    )).filter(visible).map(identity);
+    const alerts = Array.from(document.querySelectorAll(
+      '[role="alert"], [aria-live], [data-field-error], .error, .error-message, .field-error'
+    )).filter(visible).map((element) => identity(element) + '|' + clean(element.textContent ?? ''));
+    return { controls, steps, invalid, alerts };
+  });
+  return {
+    url: await page.url(),
+    stepFingerprint: createHash('sha256').update(JSON.stringify(signals.steps)).digest('hex'),
+    controlFingerprint: createHash('sha256').update(JSON.stringify(signals.controls)).digest('hex'),
+    invalidControlIds: signals.invalid.map((identity) => createHash('sha256').update(identity).digest('hex')),
+    alertFingerprints: signals.alerts.map((signal) => createHash('sha256').update(signal).digest('hex'))
+  };
+}
+
 async function collectBrowserValidationErrors(page: BrowserPage): Promise<string[]> {
   return page.locator('form input, form textarea, form select, form [role="combobox"], form [role="alert"], form [aria-live]')
     .evaluateAll((elements) => {
@@ -4661,7 +4736,7 @@ export async function getApplicationFormCheckpointHash(applicationId: string): P
         name: (control.getAttribute('name') ?? '').slice(0, 160),
         id: control.id.slice(0, 160),
         autocomplete: (control.getAttribute('autocomplete') ?? '').slice(0, 80),
-        label: labels.replace(/\\s+/g, ' ').trim().slice(0, 200),
+        label: labels.replace(/\s+/g, ' ').trim().slice(0, 200),
         required: control.required || control.getAttribute('aria-required') === 'true',
         answered
       }];
@@ -4837,24 +4912,25 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   const best = buttons.filter((button) => button.label.length === longestLabel);
   if (best.length !== 1) return { advanced: false, missingFields: [], validationErrors: [] };
   const beforeInspection = await session.page.inspect();
+  const beforeProgress = await inspectBrowserFormProgress(session.page);
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'advancing application form', { provider: session.details.provider, buttons: buttons.length });
   await session.page.locator('form button, form input[type="submit"], form [role="button"]').nth(best[0]!.index)
     .click({ timeout: 2000 });
   let afterInspection = beforeInspection;
+  let afterProgress = beforeProgress;
+  let newValidationDetected = false;
   for (let attempt = 0; attempt < 8; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 250));
     await requireRunningBrowserSession(session);
     afterInspection = await session.page.inspect();
-    if (afterInspection.url !== beforeInspection.url ||
-        afterInspection.title !== beforeInspection.title ||
-        afterInspection.text !== beforeInspection.text) break;
+    afterProgress = await inspectBrowserFormProgress(session.page);
+    newValidationDetected = hasNewBrowserFormValidation(beforeProgress, afterProgress);
+    if (newValidationDetected || hasBrowserFormAdvanced(beforeProgress, afterProgress)) break;
   }
   if (!isPermittedBrowserRequestUrl(afterInspection.url, session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer form moved outside the permitted host. Automation stopped.', 403);
   }
-  const advanced = afterInspection.url !== beforeInspection.url ||
-    afterInspection.title !== beforeInspection.title ||
-    afterInspection.text !== beforeInspection.text;
+  const advanced = hasBrowserFormAdvanced(beforeProgress, afterProgress);
   if (!advanced) {
     const validationErrors = await collectBrowserValidationErrors(session.page);
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form did not advance', {

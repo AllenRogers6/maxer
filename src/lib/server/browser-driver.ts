@@ -129,6 +129,7 @@ const AUXILIARY_HOSTS = new Set([
   'www.hcaptcha.com', 'hcaptcha.com'
 ]);
 const GREENHOUSE_GEOCODING_HOST = 'api-geocode-earth-proxy.greenhouse.io';
+const AUXILIARY_POST_HOSTS = new Set(['www.google.com', 'www.recaptcha.net', 'recaptcha.net', 'www.hcaptcha.com', 'hcaptcha.com']);
 
 export function getBrowserDriverName(): BrowserDriverName {
   const value = (process.env.MAXER_BROWSER_DRIVER ?? 'playwright').trim().toLowerCase();
@@ -141,19 +142,22 @@ export function getBrowserDriverName(): BrowserDriverName {
 function validateTarget(urlValue: string, provider: BrowserProvider, expectedHost?: string): URL {
   const url = new URL(urlValue);
   const hostname = url.hostname.toLowerCase();
-  const allowedHost = provider === 'custom'
-    ? Boolean(expectedHost && hostname === expectedHost.toLowerCase() && isApplicationAdapterHost(hostname, 'custom'))
-    : isApplicationAdapterHost(hostname, provider);
+  const allowedHost = Boolean(
+    isApplicationAdapterHost(hostname, provider) &&
+    (!expectedHost || hostname === expectedHost.toLowerCase())
+  );
   if (url.protocol !== 'https:' || url.username || url.password || url.port || !allowedHost) {
     throw new Error('The browser destination is not permitted.');
   }
   return url;
 }
 
-function isPermittedDriverHost(hostname: string, provider: BrowserProvider, expectedHost?: string): boolean {
+export function isPermittedDriverHost(hostname: string, provider: BrowserProvider, expectedHost?: string): boolean {
   const host = hostname.toLowerCase();
-  if (AUXILIARY_HOSTS.has(host) || (provider === 'greenhouse' && host === GREENHOUSE_GEOCODING_HOST) || isApplicationAdapterHost(host)) return true;
-  return provider === 'custom' && Boolean(expectedHost && host === expectedHost.toLowerCase() && isApplicationAdapterHost(host, 'custom'));
+  if (AUXILIARY_HOSTS.has(host) || (provider === 'greenhouse' && host === GREENHOUSE_GEOCODING_HOST)) return true;
+  if (provider === 'custom') return Boolean(expectedHost && host === expectedHost.toLowerCase() && isApplicationAdapterHost(host, 'custom'));
+  if (expectedHost && host !== expectedHost.toLowerCase()) return false;
+  return isApplicationAdapterHost(host, provider);
 }
 
 class PlaywrightLocator implements BrowserLocator {
@@ -275,9 +279,15 @@ export class PlaywrightSubmissionPayloadGate {
     if (!gate) return 'pass';
     const request = route.request();
     const method = request.method().toUpperCase();
-    const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+    const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
+    let requestUrl: URL;
+    try { requestUrl = new URL(request.url()); }
+    catch {
+      await this.reject(route, 'The browser attempted an invalid request destination while submission was armed.');
+      return 'abort';
+    }
+    const host = requestUrl.hostname.toLowerCase();
 
-    if (gate.status === 'matched' && !mutating) return 'pass';
     if (gate.status === 'rejected' && method === 'GET') {
       let isSameFormReload = false;
       try {
@@ -291,6 +301,7 @@ export class PlaywrightSubmissionPayloadGate {
         return 'pass';
       }
     }
+    if (safeMethods.has(method) || (method === 'POST' && AUXILIARY_POST_HOSTS.has(host))) return 'pass';
     if (gate.status !== 'pending') {
       await this.reject(route, 'The browser session is locked after an application submission attempt. Reload the same form only after a confirmed pre-send block.');
       return 'abort';
@@ -371,8 +382,9 @@ export class PlaywrightSubmissionPayloadGate {
   }
 
   async rejectUnpermittedRequest(route: import('playwright').Route): Promise<void> {
-    if (this.active) {
-      await this.reject(route, 'The outgoing application request destination is not permitted by browser policy.');
+    const method = route.request().method().toUpperCase();
+    if (this.active && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      await this.reject(route, 'A mutating request to an unpermitted destination was blocked while submission was armed.');
       return;
     }
     try { await route.abort('blockedbyclient'); }

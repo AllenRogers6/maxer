@@ -564,7 +564,7 @@ export function pauseApplicationSessionItemForInput(itemId: string, message: str
     'SELECT session_id AS sessionId, application_id AS applicationId FROM application_session_items WHERE id = ?'
   ).get(itemId) as { sessionId: string; applicationId: string } | undefined;
   if (!row) throw new Error('Application queue item was not found.');
-  const reason = 'Auto Apply needs your input: ' + message.replace(/\\s+/g, ' ').slice(0, 450);
+  const reason = 'Auto Apply needs your input: ' + message.replace(/\s+/g, ' ').slice(0, 450);
   const timestamp = now();
   client.transaction(() => {
     const changed = client.prepare(
@@ -577,7 +577,7 @@ export function pauseApplicationSessionItemForInput(itemId: string, message: str
   createUserNotification({
     kind: 'action_required',
     title: 'Auto Apply is waiting for information',
-    body: message.replace(/\\s+/g, ' ').slice(0, 300),
+    body: message.replace(/\s+/g, ' ').slice(0, 300),
     href: '/applications',
     dedupeKey: 'auto-apply-input:' + itemId + ':' + timestamp
   });
