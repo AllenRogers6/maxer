@@ -19,7 +19,7 @@ const fixtures: Array<{ id: typeof APPLICATION_ADAPTER_IDS[number]; host: string
   { id: 'workday', host: 'tenant.myworkdayjobs.com', path: '/en-US/acme/job/123' },
   { id: 'icims', host: 'careers-company.icims.com', path: '/jobs/123' },
   { id: 'smartrecruiters', host: 'jobs.smartrecruiters.com', path: '/acme/123' },
-  { id: 'custom', host: 'careers.sampleco.invalid', path: '/careers/apply/123' },
+  { id: 'custom', host: 'careers.sampleco-recruiting.com', path: '/careers/apply/123' },
   { id: 'oracle-taleo', host: 'careers.example.taleo.net', path: '/careersection/jobs/jobdetail.ftl' },
   { id: 'successfactors', host: 'jobs.example.successfactors.com', path: '/job/123' },
   { id: 'bamboohr', host: 'jobs.example.bamboohr.com', path: '/careers/123' },
@@ -236,7 +236,8 @@ describe('expanded ATS adapter registry fixtures', () => {
   });
 
   it('keeps the custom employer adapter isolated from known ATS and job board domains', () => {
-    expect(isApplicationAdapterHost('jobs.example.com', 'custom')).toBe(true);
+    expect(isApplicationAdapterHost('careers.sampleco-recruiting.com', 'custom')).toBe(true);
+    expect(isApplicationAdapterHost('jobs.example.com', 'custom')).toBe(false);
     expect(isApplicationAdapterHost('jobs.lever.co', 'custom')).toBe(false);
     expect(isApplicationAdapterHost('linkedin.com', 'custom')).toBe(false);
   });

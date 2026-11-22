@@ -3923,10 +3923,9 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
             fieldCount: snapshot.entries.length,
             fingerprint: snapshot.fingerprint,
             reason: null,
-            captureAvailable: false,
+            captureAvailable: true,
             transport: 'native_form',
-            actionPath: action.origin + action.pathname,
-            captureAvailable: true
+            actionPath: action.origin + action.pathname
           };
         } else {
           submissionPayloadGate.reason = 'The native form action is not a supported same-origin HTTPS POST. An optional blocked API capture may still verify a same-origin React/API request.';

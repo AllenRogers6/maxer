@@ -46,7 +46,7 @@ describe('employer submission confirmation email matching', () => {
       mailboxSource.indexOf('async function importRawMessage'),
       mailboxSource.indexOf('function popWrite', mailboxSource.indexOf('async function importRawMessage'))
     );
-    expect(importFlow.match(/markMessageConfirmationScanned\\(mailboxKey, uid\\)/g)).toHaveLength(1);
+    expect(importFlow.match(/markMessageConfirmationScanned\(mailboxKey, uid\)/g)).toHaveLength(1);
     expect(importFlow).toContain('if (captureApplicationConfirmationEmail');
   });
 

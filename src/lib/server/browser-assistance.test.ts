@@ -2446,8 +2446,8 @@ describe('employer-advertised upload limit preflight', () => {
     expect(preflight).toContain('advertisedLimitViolations');
     expect(preflight).toContain('max_file_size');
     expect(preflight).toContain('max_file_count');
-    expect(preflight.indexOf('advertisedLimitViolations'))
-      .toBeLessThan(preflight.indexOf('tempDirectory'));
+    expect(source.indexOf('advertisedLimitViolations', start))
+      .toBeLessThan(source.indexOf('tempDirectory = mkdtempSync', start));
   });
 });
 
