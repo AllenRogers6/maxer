@@ -3132,6 +3132,9 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
       const schemaField = matches[0]!;
       control.required ||= schemaField.required;
       if (!control.choices?.length && schemaField.options.length) control.choices = schemaField.options;
+      if (schemaField.options.length && control.tagName === 'input' && control.type === 'text') {
+        control.role = 'combobox';
+      }
       schemaMatches += 1;
     }
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Greenhouse schema matched DOM controls', {
