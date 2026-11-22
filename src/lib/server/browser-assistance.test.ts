@@ -2078,10 +2078,10 @@ describe('Auto Apply browser and form progression', () => {
       attachment.indexOf('const uploadDocuments = [...assigned]'),
       attachment.indexOf('tempDirectory = mkdtempSync')
     );
-    expect(source).toContain('MAX_EMPLOYER_UPLOAD_FILE_BYTES = 10 * 1024 * 1024');
-    expect(source).toContain('MAX_EMPLOYER_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024');
-    expect(source).toContain('MAX_GREENHOUSE_UPLOAD_FILE_BYTES = 100 * 1000 * 1000');
-    expect(source).toContain('MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES = 100 * 1000 * 1000');
+    expect(source).toContain('const uploadSpec = getApplicationAdapterUploadSpec(current.details.provider)');
+    expect(validation).toContain('const maxFileBytes = uploadSpec.maxFileBytes');
+    expect(validation).toContain('const maxTotalBytes = uploadSpec.maxTotalBytes');
+    expect(validation).toContain('uploadSpec.maxFileCount');
     expect(validation).toContain("current.details.provider === 'greenhouse'");
     expect(validation).toContain('document.bytes.length > maxFileBytes');
     expect(validation).toContain('total > maxTotalBytes');
@@ -2253,10 +2253,8 @@ describe('browser session lease recovery', () => {
 
 describe('user-controlled final application action', () => {
   it('binds the approved review to the exact outgoing payload before clicking', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const submitStart = source.indexOf('export async function submitReviewedBrowserApplication');
-    const submitEnd = source.indexOf('\nexport interface BrowserAutofillResult', submitStart);
-    const submit = source.slice(submitStart, submitEnd === -1 ? undefined : submitEnd);
+    const source = readFileSync(new URL('./browser-assistance-submission.ts', import.meta.url), 'utf8');
+    const submit = source.slice(source.indexOf('export async function submitReviewedBrowserApplicationForSession'));
     expect(submit).toContain('review.submissionPayloadGate.fingerprint !== expectedReview.submissionPayloadGate.fingerprint');
     expect(submit).toContain('payloadSnapshot.fingerprint !== expectedReview.submissionPayloadGate.fingerprint');
     expect(submit).toContain('await session.page.armSubmissionPayloadGate(payloadSnapshot, session.submissionPayloadKey)');
@@ -2273,10 +2271,8 @@ describe('user-controlled final application action', () => {
   });
 
   it('guards employer-control activation behind an exact-host submission permission', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const submitStart = source.indexOf('export async function submitReviewedBrowserApplication');
-    const submitEnd = source.indexOf('\nexport interface BrowserAutofillResult', submitStart);
-    const submit = source.slice(submitStart, submitEnd === -1 ? undefined : submitEnd);
+    const source = readFileSync(new URL('./browser-assistance-submission.ts', import.meta.url), 'utf8');
+    const submit = source.slice(source.indexOf('export async function submitReviewedBrowserApplicationForSession'));
     expect(submit).toContain("requireApplicationCapability(applicationId, 'submit')");
     expect(submit).toContain('adapter.host !== expectedHost');
     expect(submit).toContain('JSON.stringify(review.fields) !== JSON.stringify(expectedReview.fields)');
@@ -2950,7 +2946,7 @@ describe('split month and year select matching', () => {
 
 describe('date autofill abstention guidance', () => {
   it('distinguishes ongoing dates and unrecognized date formats from missing profile data', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
     expect(source).toContain('This profile record is ongoing. Mark the employer’s currently-employed checkbox');
     expect(source).toContain('The confirmed profile date does not match this employer control’s format. Enter it manually.');
   });
