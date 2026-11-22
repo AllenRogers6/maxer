@@ -26,6 +26,45 @@ describe('validated application FormModel', () => {
     expect(() => buildApplicationFormModel({ ...base, fields: [{ ...field, confidence: 120 }] })).toThrow('live application form model');
   });
 
+  it('keeps invalid populated fields blocked unless the caller authorizes a targeted repair', () => {
+    const evidence = buildBrowserFieldIdentitySignals({ tagName: 'input', type: 'text', name: 'city', label: 'Location (City)' });
+    const base = {
+      version: 1 as const,
+      provider: 'greenhouse',
+      pageUrl: 'https://boards.greenhouse.io/acme/jobs/1',
+      scannedAt: new Date().toISOString(),
+      mutationVersion: null
+    };
+    const proposal = {
+      fieldId: 'maxer-control-city',
+      profileField: 'city' as const,
+      valueSource: 'confirmed_profile' as const,
+      mappingRule: 'profile_field' as const,
+      evidence
+    };
+    const invalidModel = buildApplicationFormModel({
+      ...base,
+      fields: [{
+        id: 'maxer-control-city', label: 'Location (City)', tagName: 'input', type: 'text', role: '',
+        widget: 'native', classification: 'city', required: true, state: 'invalid',
+        confidence: 75, evidence, optionCount: 0, maxLength: 100
+      }]
+    });
+    const repairModel = buildApplicationFormModel({
+      ...base,
+      fields: [{
+        id: 'maxer-control-city', label: 'Location (City)', tagName: 'input', type: 'text', role: '',
+        widget: 'native', classification: 'city', required: true, state: 'blank',
+        confidence: 75, evidence, optionCount: 0, maxLength: 100
+      }]
+    });
+
+    expect(buildApplicationFillPlan(invalidModel, [proposal]).actions).toHaveLength(0);
+    expect(buildApplicationFillPlan(repairModel, [proposal]).actions).toMatchObject([
+      { fieldId: 'maxer-control-city', profileField: 'city', valueSource: 'confirmed_profile' }
+    ]);
+  });
+
   it('creates only high-confidence fill actions and blocks duplicate mappings', () => {
     const evidence = buildBrowserFieldIdentitySignals({ tagName: 'input', type: 'email', name: 'email', label: 'Email' });
     const model = buildApplicationFormModel({
