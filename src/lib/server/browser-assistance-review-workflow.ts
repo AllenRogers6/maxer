@@ -241,7 +241,7 @@ export async function getBrowserFinalApplicationReviewForSession(applicationId: 
             fieldCount: snapshot.entries.length,
             fingerprint: snapshot.fingerprint,
             reason: null,
-            captureAvailable: false,
+            captureAvailable: gateStatus.supported && gateStatus.available && submitControlIndex !== null,
             transport: 'native_form',
             actionPath: action.origin + action.pathname
           };
