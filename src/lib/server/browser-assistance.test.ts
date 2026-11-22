@@ -2656,3 +2656,85 @@ describe('typed browser assistance errors', () => {
     expect(new BrowserAssistanceError('Other error', 400).code).toBe('BROWSER_ASSISTANCE_FAILED');
   });
 });
+
+
+describe('confirmed profile classifier deny-list golden cases', () => {
+  it('abstains on names belonging to other people or alternate identities', () => {
+    const labels = [
+      "Referrer's name",
+      "Maiden name",
+      "Former name",
+      "Previous name",
+      "Other name",
+      "Alias",
+      "Nickname",
+      "Spouse name",
+      "Parent name",
+      "Guardian name",
+      "Relative name",
+      "Friend name",
+      "Colleague name",
+      "Preferred name"
+    ];
+    for (const label of labels) {
+      expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label }), label).toBeNull();
+    }
+  });
+
+  it('does not reuse the applicant email, phone, or URL for secondary and third-party contact fields', () => {
+    const cases = [
+      { tagName: 'input', type: 'email', label: "Referrer's email" },
+      { tagName: 'input', type: 'email', label: 'Other email' },
+      { tagName: 'input', type: 'email', label: 'Previous email' },
+      { tagName: 'input', type: 'tel', label: 'Reference phone' },
+      { tagName: 'input', type: 'tel', label: 'Other phone' },
+      { tagName: 'input', type: 'tel', label: 'Former phone' },
+      { tagName: 'input', type: 'url', label: 'Other URL' },
+      { tagName: 'input', type: 'url', label: 'Previous website' },
+      { tagName: 'input', type: 'url', label: 'Reference URL' }
+    ] as const;
+    for (const field of cases) expect(classifyConfirmedProfileField(field), field.label).toBeNull();
+  });
+
+  it('keeps canonical field recognition stable under case, whitespace, and required-marker changes', () => {
+    const cases: Array<[string, ReturnType<typeof classifyConfirmedProfileField>]> = [
+      ['First name', 'firstName'],
+      ['Last name', 'lastName'],
+      ['Full name', 'fullName'],
+      ['Email address', 'email'],
+      ['Phone number', 'phone'],
+      ['Current city', 'city'],
+      ['Current state', 'state'],
+      ['Current postal code', 'postalCode'],
+      ['Country of residence', 'country'],
+      ['Current or previous employer', 'employer'],
+      ['Current or previous job title', 'jobTitle'],
+      ['How did you hear about us?', 'applicationSource']
+    ];
+    for (const [label, expected] of cases) {
+      const variants = [
+        label,
+        label.toUpperCase(),
+        '  ' + label.replace(/ /g, '   ') + '  ',
+        label + ' *'
+      ];
+      for (const variant of variants) {
+        expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: variant }), variant).toBe(expected);
+      }
+    }
+  });
+
+  it('does not allow polarity changes to turn screening or eligibility prompts into profile fields', () => {
+    const prompts = [
+      'Are you authorized to work in this location?',
+      'Are you not authorized to work in this location?',
+      'Will you require visa sponsorship?',
+      'Will you not require visa sponsorship?',
+      'Have you previously worked for this employer?',
+      'Have you never worked for this employer?'
+    ];
+    for (const label of prompts) {
+      expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label }), label).toBeNull();
+    }
+  });
+});
