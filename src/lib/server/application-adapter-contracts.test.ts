@@ -6,7 +6,7 @@ import {
   assessAdapterSubmissionResponse,
   getAdapterSubmissionContract,
   listAdapterSubmissionContracts,
-  serializeCapturedAdapterSubmission
+  serializeAdapterSubmissionByProvider
 } from './application-adapter-contracts.js';
 
 const providers = APPLICATION_ADAPTER_IDS.filter((id) => getApplicationAdapterMaturity(id) === 'provider-specialized');
@@ -52,8 +52,7 @@ describe('ATS submission contracts', () => {
     const request = requestFor(provider);
     const originalBodyHash = createHash('sha256').update(request.body).digest('hex');
     expect(isApplicationAdapterHost(hosts[provider]!, provider)).toBe(true);
-    const result = serializeCapturedAdapterSubmission({
-      adapterId: provider,
+    const result = serializeAdapterSubmissionByProvider(provider, {
       documentUrl: `https://${hosts[provider]}/careers`,
       request,
       secretHex: key
@@ -81,6 +80,28 @@ describe('ATS submission contracts', () => {
       request: { ...request, url: `https://${hosts[provider]}/uploads/resume` },
       secretHex: key
     }).state).toBe('rejected');
+  });
+
+  it.each(providers)('%s response evidence remains a manual-verification candidate', (provider) => {
+    const confirmationPaths: Record<string, string> = {
+      greenhouse: '/confirmation/123',
+      lever: '/confirmation',
+      ashby: '/application-submitted',
+      workday: '/application-submitted',
+      icims: '/jobapp-confirmation',
+      smartrecruiters: '/application-success'
+    };
+    const assessment = assessAdapterSubmissionResponse({
+      adapterId: provider,
+      requestUrl: requestFor(provider).url,
+      finalUrl: `https://${hosts[provider]}${confirmationPaths[provider]}`,
+      httpStatus: 200,
+      pageText: 'Thank you for applying. Your application was received. Application reference: ABC12345',
+      receiptReferencePresent: true
+    });
+    expect(assessment.state).toBe('possible-success');
+    expect(assessment.automaticConfirmationAllowed).toBe(false);
+    expect(assessment.requiresHumanVerification).toBe(true);
   });
 
   it('never upgrades response evidence to an accepted submission', () => {
