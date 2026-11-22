@@ -3,7 +3,16 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl, resolveApplicationAdapterUrlFromCandidates, resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
+import {
+  getApplicationAdapterFieldSelector,
+  getApplicationAdapterSubmissionSpec,
+  getApplicationAdapterUploadSpec,
+  isApplicationAdapterHost,
+  isApplicationAdapterUploadFileAllowed,
+  resolveApplicationAdapterUrl,
+  resolveApplicationAdapterUrlFromCandidates,
+  resolveEmployerApplicationLandingUrl
+} from '../application-adapters.js';
 export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 import { getBrowserDriver, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider, type BrowserUploadNetworkDiagnostic } from './browser-driver.js';
 import { createSubmissionPayloadSnapshot, type SubmissionPayloadSnapshot } from './application-submission-payload.js';
@@ -4474,6 +4483,11 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
   }
 
   const documents = buildSelectedUploadDocuments(applicationId);
+  const uploadSpec = getApplicationAdapterUploadSpec(current.details.provider);
+  const submissionSpec = getApplicationAdapterSubmissionSpec(current.details.provider);
+  if (!submissionSpec.nativeForm.enabled) {
+    throw new BrowserAssistanceError('This employer adapter does not have a verified document-upload transport. Attach documents manually.', 409);
+  }
   let tempDirectory: string | null = null;
   try {
     const fileInputs = await inspectEmployerFileInputs(current.page);
@@ -4530,7 +4544,9 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
       current.verifiedAttachments.some((item) => item.controlIdentity === employerFileInputIdentity(input))
     );
     const assign = (input: EmployerFileInput | undefined, document: ApplicationUploadDocument): boolean => {
-      if (!input || !available(input) || !employerAcceptsFile(input.accept, document)) return false;
+      if (!input || !available(input) ||
+          !isApplicationAdapterUploadFileAllowed(current.details.provider, document.filename, document.contentType) ||
+          !employerAcceptsFile(input.accept, document)) return false;
       const currentDocs = assignments.get(input.index) ?? [];
       if (currentDocs.length && !input.multiple) return false;
       assignments.set(input.index, [...currentDocs, document]);
@@ -4602,12 +4618,9 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
 
     const uploadDocuments = [...assigned];
     const total = uploadDocuments.reduce((sum, document) => sum + document.bytes.length, 0);
-    const maxFileBytes = current.details.provider === 'greenhouse'
-      ? MAX_GREENHOUSE_UPLOAD_FILE_BYTES
-      : MAX_EMPLOYER_UPLOAD_FILE_BYTES;
-    const maxTotalBytes = current.details.provider === 'greenhouse'
-      ? MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES
-      : MAX_EMPLOYER_UPLOAD_TOTAL_BYTES;
+    const maxFileBytes = uploadSpec.maxFileBytes;
+    const maxTotalBytes = uploadSpec.maxTotalBytes;
+    const tooManyFiles = uploadDocuments.length > uploadSpec.maxFileCount;
     const oversized = uploadDocuments.filter((document) => document.bytes.length > maxFileBytes);
     const advertisedLimits = fileInputs.map((input) => input.advertisedMaxBytes).filter((value): value is number => value !== null);
     recordBrowserDebug(debugEnabled, 'browser', 'employer upload size requirements compared', {
@@ -4619,9 +4632,11 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
       configuredCombinedBytes: maxTotalBytes,
       smallestAdvertisedLimitBytes: advertisedLimits.length ? Math.min(...advertisedLimits) : null,
       oversizedDocumentCount: oversized.length,
-      combinedLimitExceeded: total > maxTotalBytes
-    }, oversized.length || total > maxTotalBytes ? 'warn' : 'info');
-    if (oversized.length || total > maxTotalBytes) {
+      combinedLimitExceeded: total > maxTotalBytes,
+      fileCountLimitExceeded: tooManyFiles,
+      uploadConfirmationMode: uploadSpec.confirmation
+    }, oversized.length || total > maxTotalBytes || tooManyFiles ? 'warn' : 'info');
+    if (oversized.length || total > maxTotalBytes || tooManyFiles) {
       const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
       const reasons = [
         ...(oversized.length
@@ -4629,7 +4644,8 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           : []),
         ...(total > maxTotalBytes
           ? ['Combined upload size: ' + formatSize(total) + ' (' + formatSize(maxTotalBytes) + ' maximum)']
-          : [])
+          : []),
+        ...(tooManyFiles ? ['Selected document count: ' + uploadDocuments.length + ' (' + uploadSpec.maxFileCount + ' maximum)'] : [])
       ];
       throw new BrowserAssistanceError(
         'Documents matched to employer upload fields exceed the upload limits. ' + reasons.join('. ') +
@@ -4681,7 +4697,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           name: safeEmployerFilename(item.filename),
           size: item.bytes.length
         }));
-        const uploadDeadline = Date.now() + (current.details.provider === 'greenhouse' ? 30_000 : 15_000);
+        const uploadDeadline = Date.now() + (uploadSpec.confirmation === 'rendered-item-and-storage-evidence' ? 30_000 : 20_000);
         let confirmedUpload: EmployerFileInput | undefined;
         let uploadFailure = '';
         let lastObservedInput: EmployerFileInput | undefined;
@@ -4709,11 +4725,11 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           const renderedUploadConfirmed = Boolean(liveInput?.hasRemoveAction &&
             !liveInput.uploadPending &&
             expectedMetadata.every((expected) => liveInput.contextText.includes(expected.name)));
-          if (current.details.provider === 'greenhouse' ? renderedUploadConfirmed : filesRetained || renderedUploadConfirmed) {
+          if (uploadSpec.confirmation === 'rendered-item-and-storage-evidence' ? renderedUploadConfirmed : filesRetained || renderedUploadConfirmed) {
             confirmedUpload = liveInput;
             break;
           }
-          if (current.details.provider === 'greenhouse' && verificationPolls % 4 === 0) {
+          if (uploadSpec.confirmation === 'rendered-item-and-storage-evidence' && verificationPolls % 4 === 0) {
             const pageInspection = await current.page.inspect().catch(() => null);
             const pageText = pageInspection?.text ?? '';
             const lowerPageText = pageText.toLowerCase();
@@ -4748,9 +4764,9 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           uploadDiagnosticsStarted = false;
         }
         recordEmployerUploadNetworkDiagnostics(debugEnabled, current.details.provider, uploadNetworkEvents);
-        const greenhouseStorageResponseConfirmed = current.details.provider === 'greenhouse' &&
+        const greenhouseStorageResponseConfirmed = uploadSpec.confirmation === 'rendered-item-and-storage-evidence' &&
           hasSuccessfulGreenhouseUploadStorageResponse(uploadNetworkEvents);
-        const pageLevelStorageConfirmed = current.details.provider === 'greenhouse' &&
+        const pageLevelStorageConfirmed = uploadSpec.confirmation === 'rendered-item-and-storage-evidence' &&
           isConfirmedGreenhouseUploadAttachment(
             pageLevelFilenameVisible,
             pageLevelPending,

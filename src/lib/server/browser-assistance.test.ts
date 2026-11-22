@@ -2367,6 +2367,20 @@ describe('confirmed profile field classifier golden cases', () => {
 });
 
 
+describe('adapter-driven document upload preflight', () => {
+  it('applies upload specifications and rejects unsupported files before writing temporary files', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const start = source.indexOf('export async function attachSelectedApplicationDocuments');
+    const attachment = source.slice(start, source.indexOf('\nexport async function ', start + 1));
+    expect(attachment).toContain('getApplicationAdapterUploadSpec(current.details.provider)');
+    expect(attachment).toContain('isApplicationAdapterUploadFileAllowed');
+    expect(attachment).toContain('uploadSpec.maxFileCount');
+    expect(attachment).toContain('uploadSpec.confirmation');
+    expect(attachment.indexOf('isApplicationAdapterUploadFileAllowed'))
+      .toBeLessThan(attachment.indexOf('mkdtempSync(join(tmpdir()'));
+  });
+});
+
 describe('employer attachment upload idempotence', () => {
   const availableInput = {
     disabled: false,

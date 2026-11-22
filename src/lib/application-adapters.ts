@@ -7,6 +7,27 @@ export type ApplicationAdapterCapability = typeof APPLICATION_ADAPTER_CAPABILITI
 export const APPLICATION_ADAPTER_IDS = ['greenhouse', 'lever', 'ashby', 'workday', 'icims', 'smartrecruiters', 'oracle-taleo', 'successfactors', 'bamboohr', 'adp', 'ukg', 'jobvite', 'workable', 'jazzhr', 'breezyhr', 'recruitee', 'teamtailor', 'pinpoint', 'rippling', 'comeet', 'personio', 'zoho-recruit', 'avature', 'phenom', 'eightfold', 'clearcompany', 'dayforce', 'paylocity', 'paycom', 'careerplug', 'applicantpro', 'jobscore', 'fountain', 'workstream', 'hireology', 'bullhorn', 'custom'] as const;
 export type ApplicationAdapterId = typeof APPLICATION_ADAPTER_IDS[number];
 
+export interface ApplicationAdapterUploadSpec {
+  maxFileBytes: number;
+  maxTotalBytes: number;
+  maxFileCount: number;
+  allowedExtensions: readonly string[];
+  allowedMimeTypes: readonly string[];
+  confirmation: 'retained-input-or-rendered-item' | 'rendered-item-and-storage-evidence';
+}
+
+export interface ApplicationAdapterSubmissionSpec {
+  nativeForm: {
+    enabled: true;
+    methods: readonly ['POST'];
+    encodings: readonly ['multipart/form-data', 'application/x-www-form-urlencoded'];
+  };
+  api: {
+    enabled: false;
+    reason: string;
+  };
+}
+
 export interface ApplicationAdapterDefinition {
   id: ApplicationAdapterId;
   displayName: string;
@@ -357,6 +378,65 @@ export function resolveApplicationAdapterUrlFromCandidates(
     if (resolved?.adapter.id === 'custom') return resolved;
   }
   return null;
+}
+
+const DEFAULT_UPLOAD_SPEC: ApplicationAdapterUploadSpec = {
+  maxFileBytes: 10 * 1024 * 1024,
+  maxTotalBytes: 30 * 1024 * 1024,
+  maxFileCount: 10,
+  allowedExtensions: ['pdf', 'doc', 'docx', 'rtf', 'txt', 'odt', 'jpg', 'jpeg', 'png'],
+  allowedMimeTypes: [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/rtf',
+    'text/rtf',
+    'text/plain',
+    'application/vnd.oasis.opendocument.text',
+    'image/jpeg',
+    'image/png'
+  ],
+  confirmation: 'retained-input-or-rendered-item'
+};
+
+const GREENHOUSE_UPLOAD_SPEC: ApplicationAdapterUploadSpec = {
+  ...DEFAULT_UPLOAD_SPEC,
+  maxFileBytes: 100 * 1000 * 1000,
+  maxTotalBytes: 100 * 1000 * 1000,
+  confirmation: 'rendered-item-and-storage-evidence'
+};
+
+const NATIVE_FORM_SUBMISSION_SPEC: ApplicationAdapterSubmissionSpec = {
+  nativeForm: {
+    enabled: true,
+    methods: ['POST'],
+    encodings: ['multipart/form-data', 'application/x-www-form-urlencoded']
+  },
+  api: {
+    enabled: false,
+    reason: 'This adapter does not yet have a verified API serializer and exact request-body capture specification. API-based forms require manual submission.'
+  }
+};
+
+export function getApplicationAdapterUploadSpec(platformId: ApplicationAdapterId): ApplicationAdapterUploadSpec {
+  return platformId === 'greenhouse' ? GREENHOUSE_UPLOAD_SPEC : DEFAULT_UPLOAD_SPEC;
+}
+
+export function getApplicationAdapterSubmissionSpec(platformId: ApplicationAdapterId): ApplicationAdapterSubmissionSpec {
+  void platformId;
+  return NATIVE_FORM_SUBMISSION_SPEC;
+}
+
+export function isApplicationAdapterUploadFileAllowed(
+  platformId: ApplicationAdapterId,
+  filename: string,
+  contentType: string
+): boolean {
+  const spec = getApplicationAdapterUploadSpec(platformId);
+  const extension = filename.toLowerCase().split('.').at(-1) ?? '';
+  const mime = contentType.split(';', 1)[0]!.trim().toLowerCase();
+  return spec.allowedExtensions.includes(extension) &&
+    (!mime || mime === 'application/octet-stream' || spec.allowedMimeTypes.includes(mime));
 }
 
 export function getApplicationAdapterFieldSelector(platformId: ApplicationAdapterId): string {

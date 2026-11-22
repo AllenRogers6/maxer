@@ -3,7 +3,10 @@ import {
   APPLICATION_ADAPTER_IDS,
   APPLICATION_ADAPTER_REGISTRY,
   getApplicationAdapterFieldSelector,
+  getApplicationAdapterSubmissionSpec,
+  getApplicationAdapterUploadSpec,
   isApplicationAdapterHost,
+  isApplicationAdapterUploadFileAllowed,
   resolveApplicationAdapterUrl
 } from './application-adapters.js';
 
@@ -39,6 +42,36 @@ const fixtures: Array<{ id: typeof APPLICATION_ADAPTER_IDS[number]; host: string
   { id: 'hireology', host: 'jobs.hireology.com', path: '/apply/123' },
   { id: 'bullhorn', host: 'careers.bullhorn.com', path: '/jobs/123' }
 ];
+
+describe('adapter-specific upload and submission transport specs', () => {
+  it('uses stricter limits and rendered storage evidence for Greenhouse uploads', () => {
+    expect(getApplicationAdapterUploadSpec('greenhouse')).toMatchObject({
+      maxFileBytes: 100_000_000,
+      maxTotalBytes: 100_000_000,
+      confirmation: 'rendered-item-and-storage-evidence'
+    });
+  });
+
+  it('applies conservative upload preflight for other ATS adapters', () => {
+    expect(getApplicationAdapterUploadSpec('lever')).toMatchObject({
+      maxFileBytes: 10 * 1024 * 1024,
+      maxTotalBytes: 30 * 1024 * 1024,
+      maxFileCount: 10
+    });
+    expect(isApplicationAdapterUploadFileAllowed('lever', 'resume.pdf', 'application/pdf')).toBe(true);
+    expect(isApplicationAdapterUploadFileAllowed('lever', 'resume.exe', 'application/octet-stream')).toBe(false);
+    expect(isApplicationAdapterUploadFileAllowed('lever', 'resume.pdf', 'application/x-msdownload')).toBe(false);
+  });
+
+  it('keeps JSON/API submission manual-only until exact serializers are verified', () => {
+    for (const id of APPLICATION_ADAPTER_IDS) {
+      const spec = getApplicationAdapterSubmissionSpec(id);
+      expect(spec.nativeForm.enabled).toBe(true);
+      expect(spec.nativeForm.methods).toEqual(['POST']);
+      expect(spec.api.enabled).toBe(false);
+    }
+  });
+});
 
 describe('expanded ATS adapter registry fixtures', () => {
   it('registers every ATS in the supported application platform catalogue', () => {
