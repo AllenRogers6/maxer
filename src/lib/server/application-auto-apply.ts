@@ -28,6 +28,7 @@ import {
   getBrowserFinalApplicationReview,
   reopenApplicationBrowserAssistanceVisible,
   resumeApplicationBrowserAssistance,
+  pauseApplicationBrowserAssistance,
   startApplicationBrowserAssistance,
   type BrowserFinalApplicationReview
 } from './browser-assistance.js';
@@ -414,13 +415,76 @@ export function processQueuedApplicationResumePrewarms(workerId: string, limit =
   return result;
 }
 
+const MAX_APPLICATION_RUN_WATCHDOG_MS = 12 * 60 * 1000;
+
+interface ActiveApplicationRun {
+  controller: AbortController;
+  stopReason: 'cancelled' | 'watchdog_timeout' | null;
+  phase: 'preparing' | 'submitting';
+  watchdog: ReturnType<typeof setTimeout>;
+}
+
+const activeApplicationRuns = new Map<string, ActiveApplicationRun>();
+
+export function cancelApplicationAutoApply(applicationId: string): boolean {
+  const run = activeApplicationRuns.get(applicationId);
+  if (!run || run.phase === 'submitting' || run.controller.signal.aborted) return false;
+  run.stopReason = 'cancelled';
+  run.controller.abort();
+  return true;
+}
+
+function assertApplicationRunActive(run: ActiveApplicationRun): void {
+  if (!run.controller.signal.aborted) return;
+  throw new BrowserAssistanceError(
+    run.stopReason === 'watchdog_timeout'
+      ? 'Auto Apply reached its run watchdog limit. The employer browser and queue were paused safely. Continue to resume from the last verified checkpoint.'
+      : 'Auto Apply was cancelled. The employer browser and queue were paused safely; continue to resume from the last verified checkpoint.',
+    409,
+    'AUTO_APPLY_CANCELLED'
+  );
+}
+
 export function runApplicationAutoApply(input: {
   applicationId: string;
   accountId?: string | null;
   action: AutoApplyAction;
   duplicateOverrideConfirmed?: boolean;
 }): Promise<AutoApplyResult> {
-  return runWithApplicationMutex(input.applicationId, () => executeApplicationAutoApply(input));
+  return runWithApplicationMutex(input.applicationId, async () => {
+    const controller = new AbortController();
+    const run: ActiveApplicationRun = {
+      controller,
+      stopReason: null,
+      phase: 'preparing',
+      watchdog: setTimeout(() => {
+        if (run.phase !== 'preparing' || controller.signal.aborted) {
+          if (run.phase === 'submitting') {
+            recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'auto-apply', 'run watchdog deferred during irreversible submission');
+          }
+          return;
+        }
+        run.stopReason = 'watchdog_timeout';
+        controller.abort();
+      }, MAX_APPLICATION_RUN_WATCHDOG_MS)
+    };
+    run.watchdog.unref?.();
+    activeApplicationRuns.set(input.applicationId, run);
+    controller.signal.addEventListener('abort', () => {
+      if (run.phase !== 'preparing') return;
+      void pauseApplicationBrowserAssistance(input.applicationId).catch((error) => {
+        recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'auto-apply', 'browser pause after cancellation did not complete', {
+          errorType: error instanceof Error ? error.name : 'UnknownError'
+        }, 'warn');
+      });
+    }, { once: true });
+    try {
+      return await executeApplicationAutoApply(input, run);
+    } finally {
+      clearTimeout(run.watchdog);
+      if (activeApplicationRuns.get(input.applicationId) === run) activeApplicationRuns.delete(input.applicationId);
+    }
+  });
 }
 
 async function executeApplicationAutoApply(input: {
@@ -428,9 +492,10 @@ async function executeApplicationAutoApply(input: {
   accountId?: string | null;
   action: AutoApplyAction;
   duplicateOverrideConfirmed?: boolean;
-}): Promise<AutoApplyResult> {
+}, activeRun: ActiveApplicationRun): Promise<AutoApplyResult> {
   const applicationId = input.applicationId;
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
+  assertApplicationRunActive(activeRun);
   recordBrowserDebug(debugEnabled, 'auto-apply', 'Auto Apply run started', { action: input.action });
   const account = resolveAccount(applicationId, input.accountId);
   const openPermission = getApplicationCapabilityStatus(applicationId, 'open');
@@ -446,7 +511,9 @@ async function executeApplicationAutoApply(input: {
   let browserSessionReady = false;
   if (queue && ['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status)) {
     if (queue.status === 'awaiting_approval' && getApplicationCapabilityStatus(applicationId, 'submit').allowed) {
+      assertApplicationRunActive(activeRun);
       const restored = await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
+      assertApplicationRunActive(activeRun);
       if (restored.status === 'paused' || restored.attention) {
         return {
           status: 'awaiting_approval', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
@@ -504,7 +571,9 @@ async function executeApplicationAutoApply(input: {
     if (!queue || queue.status !== 'paused') {
       throw new Error('Pause the Auto Apply queue before reopening it in a visible browser.');
     }
+    assertApplicationRunActive(activeRun);
     const visibleHandoff = await reopenApplicationBrowserAssistanceVisible(applicationId, account.accountId);
+    assertApplicationRunActive(activeRun);
     const visibleSession = visibleHandoff.session;
     if (!visibleSession.attention) await openEmployerApplicationForm(applicationId);
     const progressMessage = visibleSession.attention
@@ -598,8 +667,11 @@ async function executeApplicationAutoApply(input: {
     skipped: [...new Map(profileAutofillSkips.map((item) => [item.field + '\u0000' + item.reason, item])).values()].slice(0, 30)
   });
   try {
+    assertApplicationRunActive(activeRun);
     if (!browserSessionReady) await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
+    assertApplicationRunActive(activeRun);
     await openEmployerApplicationForm(applicationId);
+    assertApplicationRunActive(activeRun);
     const savedCheckpoint = getApplicationSessionItemCheckpoint(activeQueue.itemId);
     const initialFormHash = await getApplicationFormCheckpointHash(applicationId);
     let checkpointStep = savedCheckpoint?.step ?? 0;
@@ -620,6 +692,7 @@ async function executeApplicationAutoApply(input: {
     let exceededStepLimit = false;
     let preparation = getApplicationPreparationReview(applicationId);
     for (let step = 0; step < MAX_AUTOMATED_APPLICATION_STEPS; step += 1) {
+      assertApplicationRunActive(activeRun);
       recordBrowserDebug(debugEnabled, 'auto-apply', 'processing automation step', {
         step: checkpointStep + 1,
         batchStep: step + 1,
@@ -630,7 +703,9 @@ async function executeApplicationAutoApply(input: {
         Number(Boolean(preparation.selection.coverLetterId)) + preparation.selection.attachmentIds.length;
       if (selectedDocumentCount && getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
         try {
+          assertApplicationRunActive(activeRun);
           const upload = await attachSelectedApplicationDocuments(applicationId);
+          assertApplicationRunActive(activeRun);
           if (upload.attachedCount > 0) {
             recordBrowserDebug(debugEnabled, 'auto-apply', 'resume and supporting documents uploaded before autofill', {
               attachedCount: upload.attachedCount,
@@ -642,9 +717,12 @@ async function executeApplicationAutoApply(input: {
         }
       }
       for (let convergencePass = 0; convergencePass < 3; convergencePass += 1) {
+        assertApplicationRunActive(activeRun);
         const convergenceStartHash = await getApplicationFormCheckpointHash(applicationId);
         if (getConfirmedResumeProfile() && autofillPermission.allowed) {
+          assertApplicationRunActive(activeRun);
           const profileFill = await autofillConfirmedProfile(applicationId);
+          assertApplicationRunActive(activeRun);
           for (const field of profileFill.verifiedFields) profileAutofillFields.add(field);
           profileAutofillSkips = [...profileAutofillSkips, ...profileFill.skipped];
           recordBrowserDebug(debugEnabled, 'auto-apply', 'confirmed profile autofill completed', {
@@ -668,7 +746,9 @@ async function executeApplicationAutoApply(input: {
               stage: 'reauthentication_required'
             }, 'warn');
           } else {
+            assertApplicationRunActive(activeRun);
             const questions = await getApplicationBrowserQuestions(applicationId);
+            assertApplicationRunActive(activeRun);
             const drafts = listApplicationAnswerDrafts(applicationId);
             const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
             const reviewedKeys = questions.filter((question) => {
@@ -679,7 +759,9 @@ async function executeApplicationAutoApply(input: {
             }).map((question) => question.id);
             if (reviewedKeys.length) {
               try {
+                assertApplicationRunActive(activeRun);
                 const fillResult = await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
+                assertApplicationRunActive(activeRun);
                 reviewedAnswerSkips = [...reviewedAnswerSkips, ...fillResult.skipped];
                 recordBrowserDebug(debugEnabled, 'auto-apply', 'reviewed answers applied', {
                   filledCount: fillResult.filledCount,
@@ -708,7 +790,9 @@ async function executeApplicationAutoApply(input: {
         if (convergenceEndHash === convergenceStartHash) break;
       }
       preparation = getApplicationPreparationReview(applicationId);
+      assertApplicationRunActive(activeRun);
       const stepResult = await advanceApplicationFormStep(applicationId);
+      assertApplicationRunActive(activeRun);
       stepMissingFields = stepResult.missingFields;
       stepValidationErrors = stepResult.validationErrors;
       const nextFormHash = await getApplicationFormCheckpointHash(applicationId);
@@ -723,7 +807,9 @@ async function executeApplicationAutoApply(input: {
       if (stepMissingFields.length || stepValidationErrors.length || !stepResult.advanced) break;
       if (step === MAX_AUTOMATED_APPLICATION_STEPS - 1) exceededStepLimit = true;
     }
+    assertApplicationRunActive(activeRun);
     const review = await getBrowserFinalApplicationReview(applicationId);
+    assertApplicationRunActive(activeRun);
     const screeningPermission = getApplicationCapabilityStatus(applicationId, 'screening');
     const unresolvedQuestions = screeningPermission.allowed
       ? (await getApplicationBrowserQuestions(applicationId)).filter((question) => question.required && !question.answered)
@@ -854,13 +940,17 @@ async function executeApplicationAutoApply(input: {
     scheduleNextQueuedResumePrewarm(activeQueue.sessionId, activeQueue.itemId);
     const submitPermission = getApplicationCapabilityStatus(applicationId, 'submit');
     if (submitPermission.allowed) {
+      assertApplicationRunActive(activeRun);
       const submissionPreview = await getApplicationSubmissionPreview(
         activeQueue.sessionId,
         activeQueue.itemId,
         true,
         input.duplicateOverrideConfirmed === true
       );
-      if (submissionPreview.canSubmit && !submissionPreview.requiresManualReview) {
+      if (submissionPreview.canSubmit && !submissionPreview.requiresManualReview &&
+          !submissionPreview.requiresApiSubmissionConfirmation) {
+        assertApplicationRunActive(activeRun);
+        activeRun.phase = 'submitting';
         const submission = await approveAndSubmitApplication({
           sessionId: activeQueue.sessionId,
           itemId: activeQueue.itemId,
@@ -891,7 +981,9 @@ async function executeApplicationAutoApply(input: {
       }
       const manualReviewMessage = submissionPreview.requiresManualReview
         ? ' Required manual review: ' + submissionPreview.manualReviewFields.join(', ') + '.'
-        : '';
+        : submissionPreview.requiresApiSubmissionConfirmation
+          ? ' A captured API submission endpoint requires separate explicit confirmation in Application Sessions before Maxer can send it.'
+          : '';
       const readinessMessage = submissionPreview.reasons.length ? ' ' + submissionPreview.reasons.join(' ') : '';
       return {
         status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
@@ -911,15 +1003,25 @@ async function executeApplicationAutoApply(input: {
       review
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Auto Apply stopped before the application could be prepared.';
-    recordException(error, {
-      scope: 'auto-apply',
-      event: 'Auto Apply paused after error',
-      details: {
-        action: input.action,
-        ...(error instanceof BrowserAssistanceError ? { httpStatus: error.status } : {})
-      }
-    });
+    const message = activeRun.stopReason === 'watchdog_timeout'
+      ? 'Auto Apply reached its run watchdog limit. The browser and queue were paused safely; continue to resume from the last verified checkpoint.'
+      : activeRun.stopReason === 'cancelled'
+        ? 'Auto Apply was cancelled. The browser and queue were paused safely; continue to resume from the last verified checkpoint.'
+        : error instanceof Error ? error.message : 'Auto Apply stopped before the application could be prepared.';
+    if (activeRun.stopReason) {
+      recordBrowserDebug(debugEnabled, 'auto-apply', activeRun.stopReason === 'watchdog_timeout' ? 'application run watchdog stopped preparation' : 'application run cancelled', {
+        action: input.action
+      }, 'warn');
+    } else {
+      recordException(error, {
+        scope: 'auto-apply',
+        event: 'Auto Apply paused after error',
+        details: {
+          action: input.action,
+          ...(error instanceof BrowserAssistanceError ? { httpStatus: error.status } : {})
+        }
+      });
+    }
     const current = getActiveApplicationSessionItemForApplication(applicationId);
     if (current && current.status !== 'paused') {
       pauseApplicationSessionItemForInput(current.itemId, message);

@@ -319,6 +319,23 @@
     }
   }
 
+  async function cancelAutoApply(id: string) {
+    applicationErrors = { ...applicationErrors, [id]: '' };
+    try {
+      const response = await fetch('/api/applications/' + id + '/auto-apply', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel' })
+      });
+      const result = await response.json() as { cancelled?: boolean; message?: string; error?: string };
+      if (!response.ok || !result.cancelled) throw new Error(result.message ?? result.error ?? 'This Auto Apply run cannot be cancelled safely.');
+      browserAssistanceNotice = result.message ?? 'Auto Apply cancellation requested.';
+      await invalidateAll();
+    } catch (error) {
+      applicationErrors = { ...applicationErrors, [id]: error instanceof Error ? error.message : 'Auto Apply cancellation failed.' };
+    }
+  }
+
   async function approveAndPrepareApplication(id: string) {
     await runAutoApply(id, 'start');
   }
@@ -1000,6 +1017,9 @@
                   <div class="preparation-heading">
                     <h5>Auto Apply · {autoApplyState.status.replace(/_/g, ' ')}</h5>
                     {#if autoApplyState.status === 'paused'}<span>Waiting for input</span>{/if}
+                    {#if autoApplyBusyId === application.id}
+                      <button class="quiet-button" type="button" onclick={() => cancelAutoApply(application.id)}>Cancel Auto Apply</button>
+                    {/if}
                   </div>
                   {#if autoApplyState.status === 'paused'}
                     <p class="fine-print">{application.browserAssistanceHeadless

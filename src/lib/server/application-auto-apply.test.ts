@@ -15,6 +15,29 @@ const automationSchema = readFileSync(new URL('./db/schema.ts', import.meta.url)
 const checkpointMigration = readFileSync(new URL('../../../drizzle/0097_application_form_checkpoints.sql', import.meta.url), 'utf8');
 const run = source.slice(source.indexOf('async function executeApplicationAutoApply'));
 
+describe('Auto Apply cancellation and watchdog', () => {
+  it('creates a bounded watchdog and exposes cancellation only before submission starts', () => {
+    expect(source).toContain('MAX_APPLICATION_RUN_WATCHDOG_MS = 12 * 60 * 1000');
+    expect(source).toContain('export function cancelApplicationAutoApply(applicationId: string): boolean');
+    expect(source).toContain("run.phase === 'submitting'");
+    expect(source).toContain('controller.abort()');
+    expect(source).toContain('clearTimeout(run.watchdog)');
+  });
+
+  it('checks cancellation between browser operations and defers the watchdog during submission', () => {
+    expect(run).toContain('assertApplicationRunActive(activeRun)');
+    expect(run).toContain("activeRun.phase = 'submitting'");
+    expect(source).toContain("if (run.phase !== 'preparing' || controller.signal.aborted)");
+    expect(source).toContain('pauseApplicationBrowserAssistance(input.applicationId)');
+  });
+
+  it('keeps captured API submissions on the explicit review path', () => {
+    const approval = run.slice(run.indexOf('const submissionPreview = await getApplicationSubmissionPreview'), run.indexOf('const manualReviewMessage'));
+    expect(approval).toContain('!submissionPreview.requiresApiSubmissionConfirmation');
+    expect(approval).toContain('requiresApiSubmissionConfirmation');
+  });
+});
+
 describe('resumable Auto Apply orchestration', () => {
   it('does not read readiness state before the active queue continuation path initializes it', () => {
     const continuation = run.slice(0, run.indexOf('selectApplicationResume(applicationId);'));
