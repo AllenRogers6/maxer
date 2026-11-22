@@ -148,6 +148,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const textControl = tagName === 'textarea' || type === 'textarea';
   const multipleControl = field.multiple === true;
   const explicitSummaryRequest = /\b(?:list|summari[sz]e)\b/.test(signal);
+  const explicitExperienceSummaryRequest = explicitSummaryRequest || /\b(?:include|provide|enter|add)\b/.test(signal);
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
   const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
   const employmentContext = employmentEmployerField || employmentJobTitleField ||
@@ -240,7 +241,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     if (/\b(?:start|from|beginning)\s*(?:date|month|year)|\bstarted\b|\bstart date\b/.test(signal)) return 'experienceStartDate';
     if (/\b(?:end|to)\s*(?:date|month|year)|\bended\b|\bend date\b/.test(signal)) return 'experienceEndDate';
     if (/\b(?:responsibilit|duties|achievements|accomplishments|job description|role description)\b/.test(signal)) return 'experienceDescription';
-    if (textControl && explicitSummaryRequest &&
+    if (textControl && explicitExperienceSummaryRequest &&
         /\b(?:work|employment|career)\b/.test(signal) &&
         /\b(?:experience|history|roles?|positions?|responsibilities|duties)\b/.test(signal)) return 'experienceSummary';
   }
@@ -274,7 +275,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if ((textControl || (tagName === 'input' && type === 'text')) && /\bvolunteer(?:ing)? experience\b|\bcommunity (?:service|involvement|engagement)\b/.test(signal)) return 'volunteerSummary';
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:awards?|honors?|honours|achievements|recognition)\b/.test(signal)) return 'awardsSummary';
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:languages?|language proficiency|spoken languages|languages spoken)\b/.test(signal)) return 'languagesSummary';
-  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio|overview)\b|\bprofessional overview\b|\bcareer overview\b|\b(?:brief|short) (?:professional )?(?:bio|introduction)\b|\bbrief introduction of yourself\b/.test(signal)) return 'profileSummary';
+  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio|overview)\b|\bprofessional overview\b|\bcareer overview\b|\b(?:brief|short) (?:professional )?(?:bio|introduction)\b/.test(signal)) return 'profileSummary';
 
   if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata &&
       !educationContext && !employmentContext && !multipleControl) return null;
