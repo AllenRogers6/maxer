@@ -855,7 +855,11 @@
       questionDrafts[applicationId]?.[question.id]?.reviewed &&
       Boolean(questionDrafts[applicationId]?.[question.id]?.answer.trim())
     ) ?? [];
-    if (!selected.length) return;
+    if (!selected.length) {
+      questionNotice = 'Select and review at least one answer, then allow Maxer to fill it for this application.';
+      showToast(questionNotice, { tone: 'warning' });
+      return;
+    }
     autofillAnswersBusyId = applicationId;
     questionNotice = '';
     try {
@@ -875,10 +879,20 @@
       const skippedText = result.skipped?.length
         ? ' Not filled: ' + result.skipped.map((item) => item.prompt + ' — ' + item.reason).join(' · ')
         : '';
-      questionNotice = 'Filled ' + (result.filledCount ?? 0) + ' explicitly approved answer(s) into matching blank employer fields. Review every filled value; nothing was submitted.' + skippedText;
+      const filledCount = result.filledCount ?? 0;
+      questionNotice = 'Filled ' + filledCount + ' of ' + selected.length + ' explicitly approved answer(s) into matching blank employer fields. Review every filled value; nothing was submitted.' + skippedText;
+      showToast(
+        filledCount === selected.length
+          ? 'Filled all ' + filledCount + ' approved answer(s).'
+          : filledCount
+            ? 'Filled ' + filledCount + ' answer(s); ' + (selected.length - filledCount) + ' still need attention.'
+            : 'No approved answers could be filled. Review the reasons shown below.',
+        { tone: filledCount === selected.length ? 'success' : 'warning' }
+      );
       await loadFinalApplicationReview(applicationId);
     } catch (error) {
       questionNotice = error instanceof Error ? error.message : 'Reviewed answers could not be filled.';
+      showToast(questionNotice, { tone: 'error' });
     } finally {
       autofillAnswersBusyId = '';
     }
