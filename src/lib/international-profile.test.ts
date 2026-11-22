@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   listInternationalCountries,
   parseInternationalProfilePhone,
+  parsePhoneExtension,
+  phoneNumberWithoutExtension,
   validateInternationalProfilePhone
 } from './international-profile.js';
 
@@ -41,6 +43,14 @@ describe('comprehensive international telephone parsing', () => {
       e164: '+12133734253', extension: '42'
     });
     expect(parseInternationalProfilePhone('+1 213 373 4253 x 12345678901', '1')).toBeNull();
+  });
+
+  it('extracts phone extensions without losing compact forms or masking oversized extensions', () => {
+    expect(parsePhoneExtension('6125550123x9')).toBe('9');
+    expect(parsePhoneExtension('+1 612-555-0123 ext. 42')).toBe('42');
+    expect(parsePhoneExtension('6125550123 x 12345678901')).toBe('12345678901');
+    expect(phoneNumberWithoutExtension('6125550123x9')).toBe('6125550123');
+    expect(phoneNumberWithoutExtension('+1 612-555-0123 extension 42')).toBe('+1 612-555-0123');
   });
 
   it('separates possible-format checks from strict numbering-plan validation', () => {
