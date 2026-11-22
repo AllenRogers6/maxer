@@ -11,7 +11,7 @@ from types import ModuleType, SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from browser_worker import BrowserWorker, is_public_hostname, permitted_url, selector_source, unpack_evaluation_result, valid_callback, valid_selector, serve_client, watch_parent, upload_limits_for_provider
+from browser_worker import BrowserWorker, is_public_hostname, permitted_url, selector_source, unpack_evaluation_result, valid_callback, valid_selector, serve_client, watch_parent, upload_limits_for_provider, PROVIDER_HOSTS
 
 
 class BrowserPolicyTests(unittest.TestCase):
@@ -41,6 +41,45 @@ class BrowserPolicyTests(unittest.TestCase):
             "greenhouse",
             "job-boards.greenhouse.io",
         ))
+
+    def test_registered_ats_provider_hosts_are_available_to_nodriver(self):
+        fixtures = [
+            ("oracle-taleo", "careers.example.taleo.net"),
+            ("successfactors", "jobs.example.successfactors.com"),
+            ("bamboohr", "jobs.example.bamboohr.com"),
+            ("adp", "jobs.adp.com"),
+            ("ukg", "recruiting.ultipro.com"),
+            ("jobvite", "jobs.jobvite.com"),
+            ("workable", "apply.workable.com"),
+            ("jazzhr", "careers.applytojob.com"),
+            ("breezyhr", "jobs.example.breezy.hr"),
+            ("recruitee", "jobs.example.recruitee.com"),
+            ("teamtailor", "jobs.example.teamtailor.com"),
+            ("pinpoint", "jobs.example.pinpointhq.com"),
+            ("rippling", "ats.rippling.com"),
+            ("comeet", "jobs.example.comeet.com"),
+            ("personio", "example.jobs.personio.com"),
+            ("zoho-recruit", "recruit.zohorecruit.com"),
+            ("avature", "careers.example.avature.net"),
+            ("phenom", "jobs.phenompeople.com"),
+            ("eightfold", "jobs.eightfold.ai"),
+            ("clearcompany", "careers.clearcompany.com"),
+            ("dayforce", "jobs.dayforcehcm.com"),
+            ("paylocity", "recruiting.paylocity.com"),
+            ("paycom", "careers.paycom.com"),
+            ("careerplug", "jobs.careerplug.com"),
+            ("applicantpro", "careers.applicantpro.com"),
+            ("jobscore", "careers.jobscore.com"),
+            ("fountain", "jobs.fountain.com"),
+            ("workstream", "jobs.workstream.us"),
+            ("hireology", "jobs.hireology.com"),
+            ("bullhorn", "careers.bullhorn.com"),
+        ]
+        for provider, host in fixtures:
+            with self.subTest(provider=provider):
+                self.assertIn(provider, PROVIDER_HOSTS)
+                self.assertTrue(permitted_url("https://" + host + "/jobs/123", provider))
+                self.assertFalse(permitted_url("https://" + host + ".attacker.invalid/jobs/123", provider))
 
     def test_greenhouse_upload_limits_match_vendor_cap_without_raising_other_ats_limits(self):
         self.assertEqual(upload_limits_for_provider("greenhouse"), (100_000_000, 100_000_000))
