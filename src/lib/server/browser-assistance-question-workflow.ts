@@ -36,7 +36,8 @@ export interface BrowserQuestionWorkflowRuntime {
 
 export async function fillReviewedApplicationAnswersForSession(
   applicationId: string,
-  questionKeys: string[]
+  questionKeys: string[],
+  runtime: BrowserQuestionWorkflowRuntime
 ): Promise<{ filledCount: number; filledQuestions: string[]; skipped: Array<{ prompt: string; reason: string }> }> {
   if (!Array.isArray(questionKeys) || questionKeys.length < 1 || questionKeys.length > 40 ||
     questionKeys.some((key) => typeof key !== 'string' || !/^question-[a-f0-9]{20}-\d{1,3}$/.test(key)) ||
@@ -394,7 +395,7 @@ export async function fillReviewedApplicationAnswersForSession(
   return { filledCount: filledQuestions.length, filledQuestions, skipped };
 }
 
-export async function getApplicationBrowserQuestionsForSession(applicationId: string): Promise<BrowserApplicationQuestion[]> {
+export async function getApplicationBrowserQuestionsForSession(applicationId: string, runtime: BrowserQuestionWorkflowRuntime): Promise<BrowserApplicationQuestion[]> {
   const session = runtime.getSession(applicationId);
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing its questions.', 409);

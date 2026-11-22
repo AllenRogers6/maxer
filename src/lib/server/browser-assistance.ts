@@ -43,7 +43,7 @@ import { fillReviewedApplicationAnswersForSession, getApplicationBrowserQuestion
 import type { BrowserQuestionCache, BrowserQuestionWorkflowRuntime } from './browser-assistance-question-workflow.js';
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
 export { buildBrowserApplicationQuestions, applicationCityOptionMatches, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer, applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices } from './browser-assistance-questions.js';
-export type { BrowserApplicationQuestionKind, BrowserQuestionControlIdentity, BrowserApplicationQuestion, BrowserQuestionControl } from './browser-assistance-questions.js';
+
 
 
 import {
