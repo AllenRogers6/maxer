@@ -424,6 +424,7 @@ export interface BrowserFormCheckpointControlIdentity {
   autocomplete: string;
   label: string;
   required: boolean;
+  answered: boolean;
 }
 
 export function createBrowserFormCheckpointHash(
@@ -464,7 +465,12 @@ export async function getApplicationFormCheckpointHashForSession(applicationId: 
         id: control.id.slice(0, 160),
         autocomplete: (control.getAttribute('autocomplete') ?? '').slice(0, 80),
         label: labels.replace(/\s+/g, ' ').trim().slice(0, 200),
-        required: control.required || control.getAttribute('aria-required') === 'true'
+        required: control.required || control.getAttribute('aria-required') === 'true',
+        answered: control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(type)
+          ? control.checked
+          : control instanceof HTMLSelectElement
+            ? Array.from(control.selectedOptions).some((option) => option.value.trim().length > 0)
+            : control.value.trim().length > 0
       }];
     }).slice(0, 500)
   );
