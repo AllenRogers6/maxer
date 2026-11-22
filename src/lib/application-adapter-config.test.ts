@@ -1,11 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
+  APPLICATION_PROFILE_FIELDS,
   DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG,
   ApplicationAdapterMappingConfigSchema,
   parseStoredApplicationAdapterMappingConfig,
   resolveConfiguredEmployerApplicationLandingUrl,
   resolveConfiguredProfileField
 } from './application-adapter-config.js';
+
+describe('confirmed profile mapping fields', () => {
+  it('allows phone dialing country to be mapped independently of residence country', () => {
+    expect(APPLICATION_PROFILE_FIELDS).toContain('phoneCountry');
+    const config = {
+      ...DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG,
+      fieldMappings: [
+        { attribute: 'name' as const, value: 'phone_country', profileField: 'phoneCountry' as const },
+        { attribute: 'name' as const, value: 'residence_country', profileField: 'country' as const }
+      ]
+    };
+    expect(ApplicationAdapterMappingConfigSchema.safeParse(config).success).toBe(true);
+  });
+});
 
 describe('employer-specific ATS mappings', () => {
   it('resolves an exact configured source host to its ATS tenant', () => {
