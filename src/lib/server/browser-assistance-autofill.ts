@@ -25,8 +25,8 @@ export interface EmployerResumeAutofillResult {
 const RESUME_AUTOFILL_LABEL = /^(?:autofill(?: my| your)? application(?: with (?:my )?resume)?|autofill(?: with)? (?:my )?resume|use (?:my )?resume to autofill|fill application from (?:my )?resume|populate application from (?:my )?resume)$/i;
 
 export function isEmployerResumeAutofillControlLabel(value: string): boolean {
-  const label = value.normalize('NFKC').replace(/[\\u200B-\\u200D\\uFEFF]/g, '')
-    .replace(/\\s+/g, ' ').trim().replace(/[.!?]+$/, '');
+  const label = value.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '');
   return RESUME_AUTOFILL_LABEL.test(label);
 }
 
@@ -62,8 +62,8 @@ export async function triggerEmployerResumeAutofillForSession(
           .map((label) => label.textContent ?? ''),
         input.parentElement?.textContent ?? '',
         input.parentElement?.parentElement?.textContent ?? ''
-      ].join(' ').replace(/\\s+/g, ' ').slice(0, 1200);
-      return /\\b(?:resume|cv|curriculum vitae)\\b/i.test(labels);
+      ].join(' ').replace(/\s+/g, ' ').slice(0, 1200);
+      return /\b(?:resume|cv|curriculum vitae)\b/i.test(labels);
     }).length
   );
   if (selectedResumeCount !== 1) {
@@ -84,7 +84,7 @@ export async function triggerEmployerResumeAutofillForSession(
         ? control.value
         : [control.innerText, control.getAttribute('aria-label'), control.getAttribute('title')]
             .filter(Boolean).join(' ');
-      return [{ index, label: label.replace(/\\s+/g, ' ').trim() }];
+      return [{ index, label: label.replace(/\s+/g, ' ').trim() }];
     })
   );
   const matches = candidates.filter((candidate) => isEmployerResumeAutofillControlLabel(candidate.label));
