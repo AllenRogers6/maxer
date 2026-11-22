@@ -28,6 +28,11 @@ describe('employer submission confirmation email matching', () => {
     expect(scan).toContain('if (captureApplicationConfirmationEmail');
   });
 
+  it('keeps delayed confirmation matching enabled after a run is marked submitted', () => {
+    expect(mailboxSource).toContain("r.status IN ('uncertain','approved','submitting','submitted')");
+    expect(mailboxSource).toContain("run.status === 'approved' || run.status === 'submitting'");
+  });
+
   it('defers scans briefly when no submission run is visible yet', () => {
     const messageDate = '2026-11-21T12:00:00.000Z';
     const now = Date.parse(messageDate);

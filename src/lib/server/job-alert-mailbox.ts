@@ -349,7 +349,7 @@ function captureApplicationConfirmationEmail(input: {
   const candidates = client.prepare(
     "SELECT r.id AS runId, r.application_id AS applicationId, r.started_at AS startedAt, r.status, j.employer_name AS employerName, j.title " +
     "FROM application_submission_runs r JOIN applications a ON a.id = r.application_id JOIN job_postings j ON j.id = a.job_posting_id " +
-    "WHERE r.status IN ('uncertain','approved','submitting') AND r.started_at IS NOT NULL " +
+    "WHERE r.status IN ('uncertain','approved','submitting','submitted') AND r.started_at IS NOT NULL " +
     "AND julianday(r.started_at) >= julianday(?) - 14 " +
     "AND julianday(r.started_at) <= julianday(?) + (2.0 / 1440.0) " +
     "ORDER BY r.started_at DESC LIMIT 100"
