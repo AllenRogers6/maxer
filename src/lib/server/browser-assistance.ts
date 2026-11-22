@@ -26,7 +26,6 @@ import {
   shouldRetryBrowserComboboxPointerOpen,
   shouldRetryBrowserComboboxKeyboardOpen,
   readBrowserControlValidity,
-  waitForBrowserControlValidity,
   selectBrowserComboboxOption,
   ensureInternationalPhoneCountry,
   parseInternationalPhoneValue,
@@ -81,7 +80,7 @@ export {
   isConfirmedGreenhouseUploadAttachment
 } from './browser-assistance-attachments.js';
 
-import { autofillConfirmedProfileForSession, triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments } from './browser-assistance-autofill.js';
+import { autofillConfirmedProfileForSession, triggerEmployerResumeAutofillForSession } from './browser-assistance-autofill.js';
 import type { BrowserAutofillResult, EmployerResumeAutofillResult } from './browser-assistance-autofill.js';
 export { triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments } from './browser-assistance-autofill.js';
 export type { BrowserAutofillResult, EmployerResumeAutofillResult } from './browser-assistance-autofill.js';
@@ -94,7 +93,7 @@ import {
 } from './browser-assistance-profile.js';
 import type { ConfirmedProfileField, BrowserFormField, ConfirmedProfileControlIdentity } from './browser-assistance-profile.js';
 import {
-  cleanQuestionText, humanizeQuestionName, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, normalizeApplicationAnswerOption,
+  cleanQuestionText, humanizeQuestionName, buildBrowserApplicationQuestions, normalizeApplicationAnswerOption,
   applicationCityOptionMatches, normalizeApplicationCountryOption, confirmedProfileValueForMaxLength,
   browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer,
   applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices, resolveApplicationFormFieldSelector
