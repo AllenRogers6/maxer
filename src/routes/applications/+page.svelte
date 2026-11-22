@@ -1479,12 +1479,12 @@
       <div class="application-question-dialog">
         <p class="application-question-employer">Questions for <strong>{data.applications.find((application) => application.id === questionDialogApplicationId)?.employerName ?? 'this employer'}</strong></p>
         <div class="application-question-profile-note">
-          <strong>Profile information is handled automatically.</strong>
-          Maxer fills your name, contact details, location, and available work history from your confirmed resume profile before reviewing screening questions. Those fields do not belong in this list. Check <a href="/resumes#profile">Resumes → Local profile</a> if a profile field remains incomplete.
+          <strong>Maxer tries confirmed-profile autofill first.</strong>
+          Required contact or location fields that Maxer could not verify are shown here. Saving one adds the reviewed value to <a href="/resumes#profile">Resumes → Local profile</a> and immediately retries employer autofill. Work authorization, sponsorship, and other screening answers stay under your direct control.
         </div>
-        {#if !data.vaultUnlocked}
+        {#if !data.vaultUnlocked && (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField)}
           <p class="application-question-vault-note" role="status">
-            Unlock the <a href="/vault">credential vault</a> to view saved screening-answer suggestions, save new answers for reuse, and fill approved answers automatically. You can still review and copy answers here.
+            Unlock the <a href="/vault">credential vault</a> to view, save, and fill reviewed screening answers. Missing contact and location profile fields can be saved without unlocking the vault.
           </p>
         {/if}
         {#if browserQuestionErrors[questionDialogApplicationId]}
