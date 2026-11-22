@@ -41,7 +41,12 @@ export const ApplicationAdapterMappingConfigSchema = z.object({
     value: z.string().trim().min(1).max(120),
     profileField: z.enum(APPLICATION_PROFILE_FIELDS)
   }).strict()).max(80)
-}).strict();
+}).strict().superRefine((value, context) => {
+  const keys = value.fieldMappings.map((mapping) => mapping.attribute + ':' + mapping.value.toLowerCase());
+  if (new Set(keys).size !== keys.length) {
+    context.addIssue({ code: 'custom', path: ['fieldMappings'], message: 'Employer field mappings must use unique control identities.' });
+  }
+});
 
 export type ApplicationAdapterMappingConfig = z.infer<typeof ApplicationAdapterMappingConfigSchema>;
 export const DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG: ApplicationAdapterMappingConfig = {
