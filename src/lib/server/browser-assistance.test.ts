@@ -2354,3 +2354,19 @@ describe('form-less ATS application controls', () => {
     expect(source).not.toContain("page.locator('form input, form textarea, form select').evaluateAll");
   });
 });
+
+
+describe('confirmed profile control scan reuse', () => {
+  it('stamps controls once per pass and only rescans after a stamp is lost', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const scan = source.slice(
+      source.indexOf('export async function autofillConfirmedProfile'),
+      source.indexOf('export async function fillReviewedApplicationAnswers')
+    );
+    expect(scan).toContain("control.setAttribute('data-maxer-uid', uid)");
+    expect(scan).toContain("const stampedLocator = session.page.locator('[data-maxer-uid="' + control.uid + '"]')");
+    expect(scan).toContain('if (stampedCount === 1)');
+    expect(scan).toContain('const currentControls = await session.page.locator(selector).evaluateAll');
+    expect(scan).toContain('currentMaxLength = currentControls[controlIndex]!.maxLength');
+  });
+});

@@ -5261,8 +5261,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   const pageUrl = currentPageUrl.origin + currentPageUrl.pathname;
   const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   const rawControls = await session.page.locator(selector).evaluateAll((elements) =>
-    elements.map((element) => {
+    elements.map((element, index) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const uid = 'maxer-control-' + index;
+      control.setAttribute('data-maxer-uid', uid);
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const describedBy = (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
@@ -5346,6 +5348,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         containerControls.length === 1 ? containerDescription : ''
       ].filter(Boolean).join(' ');
       return {
+        index,
+        uid,
+        maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : -1,
         tagName: control.tagName.toLowerCase(),
         type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
         name: control.getAttribute('name') ?? '',
@@ -5498,78 +5503,88 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     }
 
     try {
-      const currentControls = await session.page.locator(selector).evaluateAll((elements) =>
-        elements.map((element, index) => {
-          const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-          const container = control.closest(
-            '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], [data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], [data-field], [data-field-id], .field, .form-field, .form-group, .application-field, .application-question, .iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField'
-          );
-          const containerLabel = container?.querySelector(
-            '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"], .application-field__label, .application-question__label, .iCIMS_JobAppFormFieldLabel, label, legend'
-          )?.textContent ?? '';
-          return {
-            index,
-            tagName: control.tagName.toLowerCase(),
-            type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
-            name: control.getAttribute('name') ?? '',
-            id: control.id,
-            maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : -1,
-            autocomplete: control.getAttribute('autocomplete') ?? '',
-            inputMode: control.getAttribute('inputmode') ?? '',
-            role: (() => {
-              const rawRole = control.getAttribute('role') ?? '';
-              const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
-                Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
-                ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
-                Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
-              );
-              return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
-            })(),
-            visible: control.getClientRects().length > 0 &&
-              getComputedStyle(control).visibility !== 'hidden' &&
-              getComputedStyle(control).display !== 'none' &&
-              control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]'),
-            dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
-            dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
-            dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
-            dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
-            dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
-            ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
-            ariaLabel: control.getAttribute('aria-label') ?? (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
-              .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
-            placeholder: control.getAttribute('placeholder') ?? '',
-            label: [
-              Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
-              (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+      let currentMaxLength = control.maxLength;
+      const stampedLocator = session.page.locator('[data-maxer-uid="' + control.uid + '"]');
+      const stampedCount = await stampedLocator.count();
+      let locator: BrowserLocator;
+      if (stampedCount === 1) {
+        locator = stampedLocator.first();
+      } else {
+        const currentControls = await session.page.locator(selector).evaluateAll((elements) =>
+          elements.map((element, index) => {
+            const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+            const container = control.closest(
+              '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], [data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], [data-field], [data-field-id], .field, .form-field, .form-group, .application-field, .application-question, .iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField'
+            );
+            const containerLabel = container?.querySelector(
+              '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"], .application-field__label, .application-question__label, .iCIMS_JobAppFormFieldLabel, label, legend'
+            )?.textContent ?? '';
+            return {
+              index,
+              tagName: control.tagName.toLowerCase(),
+              type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
+              name: control.getAttribute('name') ?? '',
+              id: control.id,
+              maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : -1,
+              autocomplete: control.getAttribute('autocomplete') ?? '',
+              inputMode: control.getAttribute('inputmode') ?? '',
+              role: (() => {
+                const rawRole = control.getAttribute('role') ?? '';
+                const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+                  Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+                  ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+                  Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+                );
+                return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
+              })(),
+              visible: control.getClientRects().length > 0 &&
+                getComputedStyle(control).visibility !== 'hidden' &&
+                getComputedStyle(control).display !== 'none' &&
+                control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]'),
+              dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+              dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+              dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+              dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+              dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+              ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
+              ariaLabel: control.getAttribute('aria-label') ?? (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
                 .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
-              containerLabel
-            ].filter(Boolean).join(' '),
-            description: [
-              (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
-                .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
-              control.getAttribute('aria-description') ?? '',
-              container?.querySelector(
-                '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
-              )?.textContent ?? ''
-            ].filter(Boolean).join(' ')
-          };
-        })
-      );
-      for (const candidate of currentControls) {
-        const candidateSchema = greenhouseSchema?.fields.filter((field) =>
-          field.name === candidate.name || field.name === candidate.id
-        ) ?? [];
-        if (candidateSchema.length === 1 && candidateSchema[0]!.options.length &&
-            candidate.tagName === 'input' && candidate.type === 'text') {
-          candidate.role = 'combobox';
+              placeholder: control.getAttribute('placeholder') ?? '',
+              label: [
+                Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
+                (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+                  .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
+                containerLabel
+              ].filter(Boolean).join(' '),
+              description: [
+                (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
+                  .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
+                control.getAttribute('aria-description') ?? '',
+                container?.querySelector(
+                  '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
+                )?.textContent ?? ''
+              ].filter(Boolean).join(' ')
+            };
+          })
+        );
+        for (const candidate of currentControls) {
+          const candidateSchema = greenhouseSchema?.fields.filter((field) =>
+            field.name === candidate.name || field.name === candidate.id
+          ) ?? [];
+          if (candidateSchema.length === 1 && candidateSchema[0]!.options.length &&
+              candidate.tagName === 'input' && candidate.type === 'text') {
+            candidate.role = 'combobox';
+          }
         }
+  
+        const controlIndex = resolveConfirmedProfileControlIndex(control, currentControls);
+        if (controlIndex === null) {
+          if (control.required) skipped.push({ field: fieldLabel, reason: 'Maxer could not uniquely match this employer field after the form updated.' });
+          continue;
+        }
+        currentMaxLength = currentControls[controlIndex]!.maxLength;
+        locator = session.page.locator(selector).nth(controlIndex);
       }
-      const controlIndex = resolveConfirmedProfileControlIndex(control, currentControls);
-      if (controlIndex === null) {
-        if (control.required) skipped.push({ field: fieldLabel, reason: 'Maxer could not uniquely match this employer field after the form updated.' });
-        continue;
-      }
-      let locator = session.page.locator(selector).nth(controlIndex);
       if (!(await locator.isVisible()) || !(await locator.isEnabled())) {
         skipped.push({ field: fieldLabel, reason: 'The matching employer field is hidden or disabled.' });
         continue;
@@ -5599,8 +5614,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           controlType: control.type
         });
       }
-      const maxLength = currentControls[controlIndex]!.maxLength;
-      if (!browserTextValueFitsMaxLength(value, maxLength)) {
+      if (!browserTextValueFitsMaxLength(value, currentMaxLength)) {
         skipped.push({ field: fieldLabel, reason: 'The confirmed profile value exceeds the employer field character limit. Maxer did not truncate it.' });
         continue;
       }
