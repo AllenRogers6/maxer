@@ -248,9 +248,18 @@ export interface BrowserControlValidity {
 
 export function readBrowserControlValidity(element: Element): BrowserControlValidity {
   const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-  const hiddenRequiredInput = input.getAttribute('role') === 'combobox'
-    ? input.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
+  const isCombobox = input.getAttribute('role') === 'combobox';
+  const container = isCombobox
+    ? input.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')
     : null;
+  const hiddenRequiredInput = container?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null;
+  const selectedLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+    .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const hiddenValue = hiddenRequiredInput?.value.trim() ?? '';
+  const settledInputValue = isCombobox && input.getAttribute('aria-expanded') !== 'true' &&
+    !input.getAttribute('aria-activedescendant') ? input.value.trim() : '';
+  const selectedValue = selectedLabels.join(', ') || hiddenValue ||
+    input.getAttribute('aria-valuetext')?.trim() || settledInputValue;
   const native = 'validity' in input ? input.validity : null;
   const phoneApi = (window as Window & {
     intlTelInputGlobals?: {
@@ -275,11 +284,16 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
     intlTelInputValid = null;
     intlTelInputErrorCode = null;
   }
+  const nativeValueMissingOnly = Boolean(isCombobox && selectedValue && native?.valueMissing &&
+    !native.typeMismatch && !native.patternMismatch && !native.tooShort && !native.tooLong &&
+    !native.badInput && !native.customError);
+  const nativeValid = input.checkValidity() || nativeValueMissingOnly;
   const hiddenRequiredInvalid = Boolean(hiddenRequiredInput && !hiddenRequiredInput.checkValidity());
   const invalid = input.getAttribute('aria-invalid') === 'true';
   return {
-    valid: input.checkValidity() && !hiddenRequiredInvalid && !invalid && intlTelInputValid !== false,
-    message: input.validationMessage || hiddenRequiredInput?.validationMessage || '',
+    valid: nativeValid && !hiddenRequiredInvalid && !invalid && intlTelInputValid !== false,
+    message: nativeValueMissingOnly ? hiddenRequiredInput?.validationMessage ?? '' :
+      input.validationMessage || hiddenRequiredInput?.validationMessage || '',
     invalid,
     hiddenRequiredInvalid,
     nativeFlags: {
