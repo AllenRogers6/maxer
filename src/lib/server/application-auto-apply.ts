@@ -724,30 +724,37 @@ async function executeApplicationAutoApply(input: {
               unmatchedCount: upload.notAttached.length
             });
           }
-          if (!employerResumeAutofillAttempted &&
-              (preparation.selection.resumeId || preparation.selection.tailoringId) &&
-              autofillPermission.allowed) {
-            employerResumeAutofillAttempted = true;
-            try {
-              const nativeAutofill = await triggerEmployerResumeAutofill(applicationId);
-              employerResumeAutofillNotice = nativeAutofill.triggered
-                ? 'The employer’s native resume autofill ran before Maxer profile autofill.'
-                : nativeAutofill.reason === 'The employer does not expose a supported native resume-autofill action.'
-                  ? 'The employer does not expose a supported native resume-autofill action. Maxer continued with confirmed-profile autofill.'
-                  : 'Maxer could not safely run the employer’s native resume-autofill action: ' + nativeAutofill.reason + ' It continued with confirmed-profile autofill.';
-              recordBrowserDebug(debugEnabled, 'auto-apply',
-                nativeAutofill.triggered ? 'employer native resume autofill completed' : 'employer native resume autofill not used',
-                { triggered: nativeAutofill.triggered, reason: nativeAutofill.reason },
-                nativeAutofill.triggered ? 'info' : 'warn');
-            } catch (error) {
-              employerResumeAutofillNotice = 'Maxer could not safely run the employer’s native resume-autofill action. It continued with confirmed-profile autofill.';
-              recordBrowserDebug(debugEnabled, 'auto-apply', 'employer native resume autofill failed; using Maxer profile autofill', {
-                errorType: error instanceof Error ? error.name : 'UnknownError'
-              }, 'warn');
-            }
-          }
         } catch (error) {
-          if (!(error instanceof BrowserAssistanceError) || error.code !== 'UPLOAD_CONTROLS_MISSING') throw error;
+          assertApplicationRunActive(activeRun);
+          employerResumeAutofillNotice = 'Maxer could not verify one or more selected document uploads. Check the employer attachment fields manually before continuing; confirmed-profile autofill will still run.';
+          recordBrowserDebug(debugEnabled, 'auto-apply', 'employer document upload did not complete; continuing profile preparation', {
+            errorType: error instanceof Error ? error.name : 'UnknownError',
+            failureCode: error instanceof BrowserAssistanceError ? error.code : 'UPLOAD_OPERATION_FAILED'
+          }, 'warn');
+        }
+        if (!employerResumeAutofillAttempted &&
+            (preparation.selection.resumeId || preparation.selection.tailoringId) &&
+            autofillPermission.allowed) {
+          employerResumeAutofillAttempted = true;
+          try {
+            const nativeAutofill = await triggerEmployerResumeAutofill(applicationId);
+            if (nativeAutofill.triggered) {
+              employerResumeAutofillNotice = 'The employer’s native resume autofill action was activated before Maxer profile autofill; review the resulting field values.';
+            } else if (!employerResumeAutofillNotice) {
+              employerResumeAutofillNotice = nativeAutofill.reason === 'The employer does not expose a supported native resume-autofill action.'
+                ? 'The employer does not expose a supported native resume-autofill action. Maxer continued with confirmed-profile autofill.'
+                : 'Maxer could not safely run the employer’s native resume-autofill action: ' + nativeAutofill.reason + ' It continued with confirmed-profile autofill.';
+            }
+            recordBrowserDebug(debugEnabled, 'auto-apply',
+              nativeAutofill.triggered ? 'employer native resume autofill activated' : 'employer native resume autofill not used',
+              { triggered: nativeAutofill.triggered, reason: nativeAutofill.reason },
+              nativeAutofill.triggered ? 'info' : 'warn');
+          } catch (error) {
+            employerResumeAutofillNotice = 'Maxer could not safely run the employer’s native resume-autofill action. It continued with confirmed-profile autofill.';
+            recordBrowserDebug(debugEnabled, 'auto-apply', 'employer native resume autofill failed; using Maxer profile autofill', {
+              errorType: error instanceof Error ? error.name : 'UnknownError'
+            }, 'warn');
+          }
         }
       }
       for (let convergencePass = 0; convergencePass < 3; convergencePass += 1) {
