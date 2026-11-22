@@ -3,59 +3,62 @@ import { z } from 'zod';
 import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/server/application-automation.js';
 import { getDatabase } from '#lib/server/db/index.js';
 import { classifyConfirmedProfileField } from '#lib/server/browser-assistance.js';
+import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption } from '#lib/server/browser-assistance-questions.js';
 import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { RequestHandler } from './$types.js';
+
+const profileQuestionFieldSchema = z.enum([
+  'phone', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'
+]);
 
 const inputSchema = z.object({
   questionKey: z.string().min(1).max(160),
   answer: z.string().max(10000),
   reviewed: z.boolean(),
-  prompt: z.string().trim().max(400).optional()
+  prompt: z.string().trim().max(400).optional(),
+  profileField: profileQuestionFieldSchema.optional()
 }).strict();
 
-function saveMissingProfileField(prompt: string | undefined, answer: string): void {
-  if (!prompt || !answer.trim()) return;
-  const field = classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: prompt });
-  if (!field) return;
-  const profile = getConfirmedResumeProfile();
-  if (!profile) return;
+function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchema>, answer: string): boolean {
   const value = answer.trim();
-  let changed = false;
-  switch (field) {
-    case 'phone':
-      if (!(profile.phone ?? '').trim()) { profile.phone = value; changed = true; }
-      break;
-    case 'location':
-      if (!(profile.location ?? '').trim()) { profile.location = value; changed = true; }
-      break;
-    case 'city':
-      if (!profile.city?.trim()) { profile.city = value; changed = true; }
-      if (!profile.location.trim()) { profile.location = value; changed = true; }
-      break;
-    case 'cityState': {
-      const [city, state] = value.split(',').map((part) => part.trim());
-      if (!profile.city?.trim() && city) { profile.city = city; changed = true; }
-      if (!profile.state?.trim() && state) { profile.state = state; changed = true; }
-      if (!profile.location.trim()) { profile.location = value; changed = true; }
-      break;
+  if (!value) throw new Error('Enter a value before saving this profile field.');
+  const profile = getConfirmedResumeProfile();
+  if (!profile) throw new Error('Confirm a resume profile before saving contact or location details.');
+
+  const existing = field === 'phone' ? profile.phone
+    : field === 'location' ? profile.location
+      : field === 'city' ? profile.city ?? ''
+        : field === 'state' ? profile.state ?? ''
+          : field === 'postalCode' ? profile.postalCode ?? ''
+            : field === 'country' ? profile.country ?? ''
+              : profile.applicationSource ?? '';
+  if (existing.trim()) {
+    const matches = field === 'country'
+      ? normalizeApplicationCountryOption(existing) === normalizeApplicationCountryOption(value)
+      : field === 'phone'
+        ? existing.replace(/[^+\\d]/g, '') === value.replace(/[^+\\d]/g, '')
+        : normalizeApplicationAnswerOption(existing) === normalizeApplicationAnswerOption(value);
+    if (!matches) {
+      throw new Error('Your confirmed resume profile already has a different value for this field. Review it in Resumes → Local profile before filling the employer form.');
     }
-    case 'state':
-      if (!profile.state?.trim()) { profile.state = value; changed = true; }
-      break;
-    case 'postalCode':
-      if (!profile.postalCode?.trim()) { profile.postalCode = value; changed = true; }
-      break;
-    case 'country':
-      if (!profile.country?.trim()) { profile.country = value; changed = true; }
-      break;
-    case 'applicationSource':
-      if (!profile.applicationSource?.trim()) { profile.applicationSource = value; changed = true; }
-      break;
-    default:
-      break;
+    return false;
   }
-  if (changed) updateConfirmedResumeProfile(profile);
+
+  switch (field) {
+    case 'phone': profile.phone = value; break;
+    case 'location': profile.location = value; break;
+    case 'city':
+      profile.city = value;
+      if (!profile.location.trim()) profile.location = value;
+      break;
+    case 'state': profile.state = value; break;
+    case 'postalCode': profile.postalCode = value; break;
+    case 'country': profile.country = value; break;
+    case 'applicationSource': profile.applicationSource = value; break;
+  }
+  updateConfirmedResumeProfile(profile);
+  return true;
 }
 
 export const GET: RequestHandler = ({ locals, params }) => {
@@ -76,6 +79,11 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   ).get(params.id) as { employerName: string } | undefined;
   if (!application) return json({ error: 'Application not found.' }, { status: 404 });
   try {
+    if (parsed.data.profileField) {
+      if (!parsed.data.reviewed) return json({ error: 'Confirm that this profile value is accurate before saving it.' }, { status: 400 });
+      const changed = saveMissingProfileField(parsed.data.profileField, parsed.data.answer);
+      return json({ ok: true, profileFieldSaved: true, profileFieldChanged: changed });
+    }
     const prompt = parsed.data.prompt ?? '';
     const reusableQuestionKey = prompt
       ? getReusableApplicationQuestionKey(prompt, application.employerName)
@@ -89,9 +97,16 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
       Boolean(prompt) && (!employerScoped || Boolean(reusableQuestionKey)),
       reusableQuestionKey ?? undefined
     );
-    if (parsed.data.reviewed) saveMissingProfileField(parsed.data.prompt, parsed.data.answer);
+    if (parsed.data.reviewed) {
+      const profileField = prompt
+        ? classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: prompt })
+        : null;
+      if (profileField && ['phone', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'].includes(profileField)) {
+        saveMissingProfileField(profileField as z.infer<typeof profileQuestionFieldSchema>, parsed.data.answer);
+      }
+    }
     return json({ ok: true });
   } catch (error) {
-    return json({ error: error instanceof Error ? error.message : 'Answer draft could not be saved.' }, { status: 423 });
+    return json({ error: error instanceof Error ? error.message : 'Answer draft could not be saved.' }, { status: 409 });
   }
 };
