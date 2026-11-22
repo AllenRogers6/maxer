@@ -136,8 +136,14 @@ export async function fillReviewedApplicationAnswersForSession(
             );
             return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
           })(),
-          selectedValue: Array.from(control.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
-          .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', '),
+          selectedValue: (() => {
+            const container = control.closest('[class*="select__container"], [class*="select__control"], [data-testid*="select"], [data-automation-id*="select"]');
+            const visible = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+              .map((item) => (item.textContent ?? '').trim()).filter(Boolean);
+            const hidden = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])
+              .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
+            return visible.join(', ') || hidden.join(', ') || control.getAttribute('aria-valuetext')?.trim() || '';
+          })(),
           value: control.value,
           checked: control instanceof HTMLInputElement && control.checked,
           selectedOptionsCount: control instanceof HTMLSelectElement ? control.selectedOptions.length : 0,
@@ -152,7 +158,11 @@ export async function fillReviewedApplicationAnswersForSession(
       const currentValidity = await Promise.all(locators.map((locator) =>
         locator.evaluate(readBrowserControlValidity)
       ));
-      const repairInvalid = question.invalid === true && currentValidity.some((validity) => !validity.valid);
+      const selectedControlIndex = meta.findIndex((item) => item.checked);
+      const repairValidityIndex = selectedControlIndex >= 0 ? selectedControlIndex : 0;
+      const repairInvalid = question.invalid === true &&
+        currentValidity[repairValidityIndex] !== undefined &&
+        !currentValidity[repairValidityIndex]!.valid;
       const identityMismatch = meta.some((item, index) => {
         const expected = question.controlIdentities[index]!;
         return item.reviewedUid !== expected.reviewedUid ||
