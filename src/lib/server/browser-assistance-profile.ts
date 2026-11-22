@@ -670,7 +670,7 @@ export function confirmedProfileFieldValueForControl(
       const extension = parsePhoneExtension(profile.phone);
       return extension.length <= 10 ? extension : '';
     }
-    case 'location': return profile.location.trim();
+    case 'location': return profile.location.trim() || [location.city, location.state, location.postalCode].filter(Boolean).join(', ');
     case 'city': return location.city;
     case 'cityState': return location.city && location.state ? location.city + ', ' + location.state : '';
     case 'state': return location.state;
