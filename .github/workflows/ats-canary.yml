@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ats-canary-\${{ github.workflow }}-\${{ github.ref }}
+  group: ats-canary-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
