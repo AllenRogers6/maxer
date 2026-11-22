@@ -38,7 +38,7 @@ In **Preferences → Application preparation**:
 - **Run Auto Apply browser sessions headlessly** starts the browser without a visible window. Visible mode is the default. Headless mode does not bypass employer controls; switch to a visible browser whenever user input or verification is required.
 - **Reuse previously reviewed screening answers** allows Maxer to fill an exact matching required question only from an encrypted answer you previously wrote and marked as reviewed. Matching includes the normalized question and available choices. New questions, changed choices, and answers without a reviewed draft are left unanswered.
 
-Maxer never invents screening, work authorization, eligibility, demographic, compensation, or legal-declaration answers. A saved answer is not reused unless the explicit preference is enabled, the exact employer board permits both screening assistance and autofill, and the current question still matches.
+Maxer never invents screening, work authorization, eligibility, demographic, compensation, or legal-declaration answers. A validated, value-free FormModel and confidence-weighted FillPlan expose proposed profile mappings, supporting evidence, scores, and blockers; the live form and outgoing payload are rescanned before approval. A saved answer is not reused unless the explicit preference is enabled, the exact employer board permits both screening assistance and autofill, and the current question still matches.
 
 ## Per-application final review and submission
 
@@ -46,7 +46,7 @@ At the end of preparation, Maxer checks the current employer, role, exact host, 
 
 When all live checks pass, Maxer activates that one Submit control in the same run and records the employer's confirmation. Before the click it revalidates the live page, selected documents, required values, exact host, permission grant, and duplicate/rate limits. It does not silently invent screening, eligibility, demographic, or legal answers.
 
-The Playwright payload gate releases only one matching top-level form-navigation POST. Background fetch/XHR calls and submissions from nested frames are blocked even when their payload matches; JavaScript-driven flows that do not navigate the main frame require manual submission.
+The Playwright payload gate releases only one matching top-level form-navigation POST. Background fetch/XHR calls and submissions from nested frames are blocked even when their payload matches; JavaScript-driven flows that do not navigate the main frame require manual submission. Direct per-ATS API serializers are disabled. The single-request capture path blocks the exploratory request, pins the exact raw body, and requires separate user attestation. Adapter response selectors and text are unverified hints, not verified employer contracts. Only an observed supported live confirmation is recorded as success; ambiguous results become uncertain and require manual employer verification.
 
 If the effective board permission disables submission, required information is missing, a required sensitive answer needs review, the form is ambiguous, or a challenge/restriction is detected, Maxer pauses the same queue item. Complete only the outstanding item and select Continue Auto Apply; when the board does not permit submission, finish manually on the employer site. An uncertain result is never retried automatically.
 
@@ -60,6 +60,17 @@ After a permitted submission click, Maxer records success only when it detects a
 
 ## Supported browser destinations
 
-The browser adapter registry supports Greenhouse, Lever, Ashby, Workday Recruiting, iCIMS, SmartRecruiters, and exact-host employer-hosted pages. Known job boards are not automated. Support in the registry does not itself grant any capability. Playwright is the default driver; Nodriver remains experimental and is not production-approved.
+The adapter registry recognizes 37 ATS/platform IDs, but recognition is separate from automation support. Greenhouse, Lever, Ashby, Workday Recruiting, iCIMS, and SmartRecruiters have provider-specialized browser integrations. The other registered IDs are recognition-only and may be opened or used to identify a destination, but they do not inherit autofill, document-attachment, screening, or submission capability. A configured employer-hosted page uses the generic-manual adapter: reviewed exact-host mappings can assist contact-field identification and preparation, but it cannot submit. Known job boards remain manual-only. Playwright is the default driver; Nodriver remains experimental and is not production-approved.
 
 Employer-permission declarations are entered by the user and are not independently verified. Users must review the destination's applicable requirements before enabling any capability.
+
+
+## Adapter configuration, field confidence, and regression coverage
+
+Each employer board can store a versioned mapping profile for its exact source hostname and exact ATS target hostname. The configuration supports relative same-host application path templates, allowlisted Apply labels/selectors, application-form selectors, and exact control-attribute-to-confirmed-profile-field mappings. It rejects host changes, path-prefix lookalikes, traversal, malformed selectors, duplicate control identities, and truth-sensitive labels.
+
+The profile library includes the complete ISO 3166-1 alpha-2 catalog with locale-aware CLDR display names from `Intl.DisplayNames`. Telephone parsing uses extended numbering-plan metadata, separates extensions, and distinguishes possible numbers from valid numbers. Countries without a phone-numbering entry remain available for country selection but are marked as not phone-supported.
+
+The browser scanner produces a Zod-validated FormModel without field values. FillPlan actions require a confidence score of at least 65 using independent ATS schema, control identifier, autocomplete, accessible-name, and specialized-control evidence. Ambiguous controls and duplicate mappings are blocked. Currently-employed checkboxes are handled only when an explicit current-employment label exists and exactly one current work-history entry is confirmed.
+
+`npm run test:ats-hermetic` runs provider HTML golden fixtures and profile/form safety tests without accessing employer sites. The scheduled ATS canary runs this suite and a Stryker mutation pass over the safety-critical adapter, mapping, and field-evidence modules. The canary never contacts employer websites.

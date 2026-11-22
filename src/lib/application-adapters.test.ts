@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { parse } from 'parse5';
 import {
   APPLICATION_ADAPTER_IDS,
@@ -124,6 +125,9 @@ function matchesDescendantSelector(node: HtmlFixtureNode, selector: string): boo
 }
 
 function fixtureMarkup(platformId: typeof APPLICATION_ADAPTER_IDS[number]): string {
+  if (specialised.includes(platformId)) {
+    return readFileSync(new URL('./server/fixtures/ats/' + platformId + '.html', import.meta.url), 'utf8');
+  }
   const control = '<label>Given name<input name="firstName" type="text"></label><label>Contact email<input name="email" type="email"></label><label>Work history<textarea name="experience"></textarea></label>';
   const wrappers: Partial<Record<typeof APPLICATION_ADAPTER_IDS[number], string>> = {
     greenhouse: '<div id="application_form">' + control + '</div>',
