@@ -142,6 +142,26 @@ const AUXILIARY_HOSTS = new Set([
 ]);
 const GREENHOUSE_GEOCODING_HOST = 'api-geocode-earth-proxy.greenhouse.io';
 
+const GREENHOUSE_STATIC_HOST = 'job-boards.cdn.greenhouse.io';
+const GOOGLE_FONTS_STYLESHEET_HOST = 'fonts.googleapis.com';
+const GOOGLE_FONTS_ASSET_HOST = 'fonts.gstatic.com';
+
+export function isPermittedBrowserAssetRequest(
+  url: URL,
+  provider: BrowserProvider,
+  method: string,
+  resourceType: string
+): boolean {
+  if (provider !== 'greenhouse' || url.protocol !== 'https:' || url.username || url.password || url.port ||
+      !['GET', 'HEAD'].includes(method.toUpperCase())) return false;
+  const type = resourceType.toLowerCase();
+  const host = url.hostname.toLowerCase();
+  if (host === GREENHOUSE_STATIC_HOST) return ['script', 'stylesheet', 'image', 'font'].includes(type);
+  if (host === GOOGLE_FONTS_STYLESHEET_HOST) return type === 'stylesheet';
+  if (host === GOOGLE_FONTS_ASSET_HOST) return type === 'font';
+  return false;
+}
+
 export function incrementBlockedBrowserHostCount(
   counts: Map<string, number>,
   hostname: string
@@ -1111,7 +1131,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           headers['origin'] ?? ''
         );
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
-          !requestUrl.port && (isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) || greenhouseUploadStorageAllowed) &&
+          !requestUrl.port && (isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) ||
+            isPermittedBrowserAssetRequest(requestUrl, provider, method, resourceType) || greenhouseUploadStorageAllowed) &&
           (provider !== 'custom' || await isPublicHostname(requestUrl.hostname));
         if (!allowed) {
           const blockedHost = incrementBlockedBrowserHostCount(blockedHostCounts, requestUrl.hostname);
