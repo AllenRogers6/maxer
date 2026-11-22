@@ -677,7 +677,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-national' }))).toBe('phone');
     expect(classifyConfirmedProfileField(field({ label: 'Phone country code' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ name: 'phone_country_code' }))).toBeNull();
-    expect(classifyConfirmedProfileField(field({ label: 'Phone extension' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'Phone extension' }))).toBe('phoneExtension');
     expect(classifyConfirmedProfileField(field({ label: 'Legal first name' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ label: 'Government last name' }))).toBe('lastName');
     expect(classifyConfirmedProfileField(field({ label: 'Legal name' }))).toBeNull();
