@@ -17,36 +17,59 @@ export function findExactDuplicateApplicationSubmission(
   applicationId: string
 ): { status: string; duplicateApplicationId: string } | undefined {
   return client.prepare(`
-    WITH candidates AS (
+    WITH all_sources AS (
+      SELECT
+        job_posting_id,
+        'ats:' || source_configuration_id AS source_scope,
+        source_job_id,
+        apply_url
+      FROM job_source_records
+      UNION ALL
+      SELECT
+        job_posting_id,
+        'feed:' || feed_id AS source_scope,
+        source_job_id,
+        apply_url
+      FROM custom_feed_job_records
+    ),
+    current_sources AS (
+      SELECT source_scope, source_job_id, apply_url
+      FROM all_sources
+      WHERE job_posting_id = (SELECT job_posting_id FROM applications WHERE id = ?)
+    ),
+    duplicate_jobs AS (
+      SELECT DISTINCT duplicate_source.job_posting_id
+      FROM current_sources
+      JOIN all_sources AS duplicate_source
+        ON duplicate_source.job_posting_id <> (
+          SELECT job_posting_id FROM applications WHERE id = ?
+        )
+        AND (
+          (
+            duplicate_source.source_scope = current_sources.source_scope
+            AND duplicate_source.source_job_id = current_sources.source_job_id
+          )
+          OR (
+            current_sources.apply_url IS NOT NULL
+            AND trim(current_sources.apply_url) <> ''
+            AND duplicate_source.apply_url = current_sources.apply_url
+          )
+        )
+    ),
+    candidates AS (
       SELECT status, application_id AS duplicate_application_id, created_at
       FROM application_submission_runs
       WHERE application_id = ?
         AND status IN ('approved', 'submitting', 'submitted', 'uncertain')
       UNION ALL
       SELECT duplicateRun.status, duplicateApplication.id, duplicateRun.created_at
-      FROM applications AS currentApplication
-      JOIN job_source_records AS currentSource
-        ON currentSource.job_posting_id = currentApplication.job_posting_id
-      JOIN job_source_records AS duplicateSource
-        ON duplicateSource.job_posting_id <> currentSource.job_posting_id
-        AND (
-          (
-            duplicateSource.source_configuration_id = currentSource.source_configuration_id
-            AND duplicateSource.source_job_id = currentSource.source_job_id
-          )
-          OR (
-            currentSource.apply_url IS NOT NULL
-            AND trim(currentSource.apply_url) <> ''
-            AND duplicateSource.apply_url = currentSource.apply_url
-          )
-        )
+      FROM duplicate_jobs
       JOIN applications AS duplicateApplication
-        ON duplicateApplication.job_posting_id = duplicateSource.job_posting_id
-        AND duplicateApplication.id <> currentApplication.id
+        ON duplicateApplication.job_posting_id = duplicate_jobs.job_posting_id
+        AND duplicateApplication.id <> ?
       JOIN application_submission_runs AS duplicateRun
         ON duplicateRun.application_id = duplicateApplication.id
         AND duplicateRun.status IN ('approved', 'submitting', 'submitted', 'uncertain')
-      WHERE currentApplication.id = ?
     )
     SELECT status, duplicate_application_id AS duplicateApplicationId
     FROM candidates
@@ -59,7 +82,10 @@ export function findExactDuplicateApplicationSubmission(
       END,
       created_at DESC
     LIMIT 1
-  `).get(applicationId, applicationId) as { status: string; duplicateApplicationId: string } | undefined;
+  `).get(applicationId, applicationId, applicationId, applicationId) as {
+    status: string;
+    duplicateApplicationId: string;
+  } | undefined;
 }
 
 type ApplicationSubmissionResult =

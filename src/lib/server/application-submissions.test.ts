@@ -15,6 +15,14 @@ beforeEach(() => {
       source_job_id TEXT NOT NULL,
       apply_url TEXT
     );
+    CREATE TABLE custom_feed_job_records (
+      id TEXT PRIMARY KEY,
+      feed_id TEXT NOT NULL,
+      job_posting_id TEXT NOT NULL,
+      source_job_id TEXT NOT NULL,
+      source_url TEXT,
+      apply_url TEXT
+    );
     CREATE TABLE application_submission_runs (
       id TEXT PRIMARY KEY,
       application_id TEXT NOT NULL,
@@ -95,6 +103,26 @@ describe('exact duplicate application submission guard', () => {
   it('blocks the same source job ID across separately ingested job records', () => {
     addApplication('current', 'job-current', 'greenhouse-main', 'job-123', 'https://jobs.example.test/apply/current');
     addApplication('previous', 'job-previous', 'greenhouse-main', 'job-123', 'https://jobs.example.test/apply/old', 'submitted');
+
+    expect(findExactDuplicateApplicationSubmission(database, 'current')).toEqual({
+      status: 'submitted',
+      duplicateApplicationId: 'previous'
+    });
+  });
+
+  it('blocks exact duplicate custom-feed IDs and apply URLs', () => {
+    database.prepare(
+      'INSERT INTO applications (id, job_posting_id) VALUES (?, ?), (?, ?)'
+    ).run('current', 'job-current', 'previous', 'job-previous');
+    database.prepare(
+      'INSERT INTO custom_feed_job_records (id, feed_id, job_posting_id, source_job_id, source_url, apply_url) VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)'
+    ).run(
+      'source-current', 'feed-1', 'job-current', 'external-123', null, 'https://jobs.example.test/apply/current',
+      'source-previous', 'feed-1', 'job-previous', 'external-123', null, 'https://jobs.example.test/apply/old'
+    );
+    database.prepare(
+      'INSERT INTO application_submission_runs (id, application_id, status, created_at) VALUES (?, ?, ?, ?)'
+    ).run('run-previous', 'previous', 'submitted', '2026-01-01T00:00:00.000Z');
 
     expect(findExactDuplicateApplicationSubmission(database, 'current')).toEqual({
       status: 'submitted',
