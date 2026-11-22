@@ -2523,7 +2523,6 @@ async function selectBrowserComboboxOption(
         keyboardFallbackState.role === 'combobox') {
       if (!keyboardFallbackState.expanded) {
         await locator.click({ timeout: 1500 }).catch(() => undefined);
-        await locator.press('ArrowDown', { timeout: 1500 }).catch(() => undefined);
       }
       await locator.press('ArrowDown', { timeout: 1500 }).catch(() => undefined);
       const activeSuggestion = await locator.evaluate((element) => ({
