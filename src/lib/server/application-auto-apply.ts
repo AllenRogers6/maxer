@@ -373,6 +373,7 @@ async function executeApplicationAutoApply(input: {
     : existingBrowserSession?.status === 'running'
       ? existingBrowserSession.headless
       : getSearchPreferences().browserHeadless ?? false;
+  let browserSessionReady = false;
   if (queue && ['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status)) {
     if (queue.status === 'awaiting_approval' && getApplicationCapabilityStatus(applicationId, 'submit').allowed) {
       const restored = await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
@@ -384,52 +385,23 @@ async function executeApplicationAutoApply(input: {
           review: null
         };
       }
-      const preview = await getApplicationSubmissionPreview(queue.sessionId, queue.itemId);
-      if (preview.canSubmit && !preview.requiresManualReview) {
-        const submission = await approveAndSubmitApplication({
-          sessionId: queue.sessionId,
-          itemId: queue.itemId,
-          reviewHash: preview.reviewHash,
-          approvalToken: preview.approvalToken!,
-          confirmed: true,
-          manualReviewConfirmed: true
-        });
-        if (submission.status === 'submitted') {
-          return {
-            status: 'submitted', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
-            message: submission.result ?? 'The employer confirmed receipt of the application.',
-            headless: requestedHeadless, missingFields: [],
-          review: null
-          };
-        }
-        return {
-          status: 'needs_user', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
-          message: submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.',
-          headless: requestedHeadless, missingFields: [],
-          review: null
-        };
-      }
+      browserSessionReady = true;
+    } else {
       return {
-        status: 'awaiting_approval', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
-        message: 'The application is prepared, but Maxer did not submit it automatically. ' + preview.reasons.join(' '),
-        headless: requestedHeadless, missingFields: [],
-          review: null
+        status: queue.status === 'awaiting_approval' ? 'awaiting_approval' : 'needs_user',
+        sessionId: queue.sessionId,
+        itemId: queue.itemId,
+        applicationId,
+        message: queue.status === 'awaiting_approval'
+          ? 'The form is prepared. Enable Submit in workspace and employer permissions to allow one-run automatic submission, or finish it manually in Application Sessions.'
+          : queue.status === 'needs_user'
+            ? 'A previous submission outcome needs manual verification. Check the employer account and resolve the uncertain result in Application Sessions before any retry.'
+            : 'A submission is already in progress. Check its outcome in Application Sessions; Auto Apply will not start another attempt.',
+        headless: requestedHeadless,
+        missingFields: [],
+        review: null
       };
     }
-    return {
-      status: queue.status === 'awaiting_approval' ? 'awaiting_approval' : 'needs_user',
-      sessionId: queue.sessionId,
-      itemId: queue.itemId,
-      applicationId,
-      message: queue.status === 'awaiting_approval'
-        ? 'The form is prepared. Enable Submit in workspace and employer permissions to allow one-run automatic submission, or finish it manually in Application Sessions.'
-        : queue.status === 'needs_user'
-          ? 'A previous submission outcome needs manual verification. Check the employer account and resolve the uncertain result in Application Sessions before any retry.'
-          : 'A submission is already in progress. Check its outcome in Application Sessions; Auto Apply will not start another attempt.',
-      headless: requestedHeadless,
-      missingFields: [],
-      review: null
-    };
   }
 
   const application = getDatabase().sqlite.prepare('SELECT status FROM applications WHERE id = ?').get(applicationId) as { status: string } | undefined;
@@ -458,7 +430,6 @@ async function executeApplicationAutoApply(input: {
   const withReadinessNotes = (message: string) => readinessNotice ? message + ' ' + readinessNotice : message;
   ensureApplicationReview(applicationId);
 
-  let browserSessionReady = false;
   if (input.action === 'visible') {
     if (!queue || queue.status !== 'paused') {
       throw new Error('Pause the Auto Apply queue before reopening it in a visible browser.');

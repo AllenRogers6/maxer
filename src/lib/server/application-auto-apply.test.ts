@@ -396,3 +396,36 @@ describe('bounded Auto Apply form convergence', () => {
     expect(source).toContain('changed: convergenceEndHash !== convergenceStartHash');
   });
 });
+
+
+describe('awaiting-approval browser restoration', () => {
+  it('reuses the normal form preparation pipeline before requesting a fresh submission preview', () => {
+    const queueRecovery = run.slice(
+      run.indexOf("if (queue && ['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status))"),
+      run.indexOf('const application = getDatabase().sqlite.prepare')
+    );
+    const preparation = run.slice(
+      run.indexOf('const application = getDatabase().sqlite.prepare'),
+      run.indexOf('const review = await getBrowserFinalApplicationReview')
+    );
+    expect(queueRecovery).toContain("queue.status === 'awaiting_approval' && getApplicationCapabilityStatus(applicationId, 'submit').allowed");
+    expect(queueRecovery).toContain('browserSessionReady = true');
+    expect(queueRecovery).not.toContain('getApplicationSubmissionPreview(');
+    expect(queueRecovery).not.toContain('approveAndSubmitApplication(');
+    expect(preparation).toContain('await openEmployerApplicationForm(applicationId)');
+    expect(preparation).toContain('attachSelectedApplicationDocuments(applicationId)');
+    expect(preparation).toContain('autofillConfirmedProfile(applicationId)');
+    expect(preparation).toContain('for (let convergencePass = 0; convergencePass < 3; convergencePass += 1)');
+    expect(preparation).toContain('getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId)');
+  });
+
+  it('does not resume or retry a submitting or uncertain queue item', () => {
+    const queueRecovery = run.slice(
+      run.indexOf("if (queue && ['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status))"),
+      run.indexOf('const application = getDatabase().sqlite.prepare')
+    );
+    expect(queueRecovery).toContain("queue.status === 'needs_user'");
+    expect(queueRecovery).toContain("'A submission is already in progress'");
+    expect(queueRecovery).not.toContain("queue.status === 'submitting' &&");
+  });
+});
