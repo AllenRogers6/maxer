@@ -3532,6 +3532,8 @@ export interface BrowserFinalApplicationReview {
     fingerprint: string | null;
     reason: string | null;
     captureAvailable: boolean;
+    transport: 'native_form' | 'api' | null;
+    actionPath: string | null;
   };
 }
 
@@ -3834,9 +3836,12 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     fieldCount: 0,
     fingerprint: null,
     reason: gateStatus.reason,
-    captureAvailable: false
+    captureAvailable: false,
+    transport: null,
+    actionPath: null
   };
   if (capturedApiSnapshot) {
+    const apiAction = new URL(capturedApiSnapshot.action);
     submissionPayloadGate = {
       supported: true,
       available: true,
@@ -3845,7 +3850,9 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       fieldCount: capturedApiSnapshot.entries.length,
       fingerprint: capturedApiSnapshot.fingerprint,
       reason: null,
-      captureAvailable: false
+      captureAvailable: false,
+      transport: 'api',
+      actionPath: apiAction.origin + apiAction.pathname
     };
   } else if (gateStatus.supported && gateStatus.available && submitControlIndex !== null) {
     try {
@@ -3875,7 +3882,9 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
             fieldCount: snapshot.entries.length,
             fingerprint: snapshot.fingerprint,
             reason: null,
-            captureAvailable: false
+            captureAvailable: false,
+            transport: 'native_form',
+            actionPath: action.origin + action.pathname
           };
         } else {
           submissionPayloadGate.reason = 'The employer form action is not a supported same-origin HTTPS POST. Submit manually.';

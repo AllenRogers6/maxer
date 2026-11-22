@@ -136,6 +136,8 @@ export function createApplicationSubmissionReviewSnapshot(
     payload: {
       method: review.submissionPayloadGate.method,
       encoding: review.submissionPayloadGate.encoding,
+      transport: review.submissionPayloadGate.transport,
+      actionPath: review.submissionPayloadGate.actionPath,
       fieldCount: review.submissionPayloadGate.fieldCount,
       fingerprint: review.submissionPayloadGate.fingerprint
     }
@@ -300,6 +302,7 @@ export async function getApplicationSubmissionPreview(
     } : null,
     platformLimits: { maxDailySubmissions: MAX_PLATFORM_SUBMISSIONS_PER_DAY, maxConcurrency: MAX_PLATFORM_SUBMISSION_CONCURRENCY },
     reviewSnapshot,
+    requiresApiSubmissionConfirmation: review?.submissionPayloadGate.transport === 'api',
     confirmationEmailEvidence: client.prepare(
       'SELECT e.sender_domain AS senderDomain, e.subject, e.message_date AS messageDate, e.matched_signals_json AS matchedSignalsJson FROM application_submission_email_evidence e WHERE e.application_id = ? ORDER BY e.message_date DESC LIMIT 5'
     ).all(item.applicationId).map((entry) => {
@@ -334,9 +337,17 @@ export async function getApplicationSubmissionPreview(
   };
 }
 
+export function mayApproveApplicationApiSubmission(
+  transport: 'native_form' | 'api' | null,
+  explicitlyConfirmed: boolean
+): boolean {
+  return transport !== 'api' || explicitlyConfirmed === true;
+}
+
 export async function approveAndSubmitApplication(input: {
   sessionId: string; itemId: string; reviewHash: string; approvalToken: string;
   confirmed: boolean; manualReviewConfirmed: boolean; duplicateOverrideConfirmed?: boolean;
+  apiSubmissionConfirmed?: boolean;
 }): Promise<ApplicationSubmissionResult> {
   if (input.confirmed !== true || input.manualReviewConfirmed !== true) {
     throw new Error('Explicit approval and confirmation of manual screening/legal review are required.');
@@ -348,6 +359,12 @@ export async function approveAndSubmitApplication(input: {
     input.duplicateOverrideConfirmed === true
   );
   if (preview.reviewHash !== input.reviewHash) throw new Error('The application changed after review. Refresh the review and approve the current version.');
+  if (!mayApproveApplicationApiSubmission(
+    preview.review?.submissionPayloadGate.transport ?? null,
+    input.apiSubmissionConfirmed === true
+  )) {
+    throw new Error('Confirm that the captured same-origin API endpoint is the employer final-application submission endpoint, not an upload or auxiliary operation.');
+  }
   if (!preview.canSubmit || !preview.permission || !preview.review) {
     throw new Error(preview.reasons.join(' ') || 'The current review is not ready for submission.');
   }
