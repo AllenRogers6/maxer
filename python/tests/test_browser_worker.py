@@ -413,7 +413,8 @@ class LocalIpcTests(unittest.IsolatedAsyncioTestCase):
             "v": 2, "id": "request-3", "token": self.token, "op": "health"
         })
         self.assertFalse(result["ok"])
-        self.assertEqual(result["error"], "Unsupported local IPC protocol version.")
+        self.assertEqual(result["error"], "The browser worker rejected an invalid request.")
+        self.assertNotIn("Unsupported local IPC protocol version", json.dumps(result))
 
 
 if __name__ == "__main__":
