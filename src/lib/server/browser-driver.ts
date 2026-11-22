@@ -129,6 +129,17 @@ const AUXILIARY_HOSTS = new Set([
   'www.hcaptcha.com', 'hcaptcha.com'
 ]);
 const GREENHOUSE_GEOCODING_HOST = 'api-geocode-earth-proxy.greenhouse.io';
+
+export function incrementBlockedBrowserHostCount(
+  counts: Map<string, number>,
+  hostname: string
+): { host: string; count: number; shouldRecord: boolean } | null {
+  const host = hostname.toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 180);
+  if (!host || (!counts.has(host) && counts.size >= 100)) return null;
+  const count = (counts.get(host) ?? 0) + 1;
+  counts.set(host, count);
+  return { host, count, shouldRecord: count === 1 || count % 10 === 0 };
+}
 const AUXILIARY_POST_HOSTS = new Set(['www.google.com', 'www.recaptcha.net', 'recaptcha.net', 'www.hcaptcha.com', 'hcaptcha.com']);
 
 export function getBrowserDriverName(): BrowserDriverName {
@@ -728,6 +739,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         events: [],
         requests: new Map()
       };
+      const blockedHostCounts = new Map<string, number>();
       const recordUploadDiagnostic = (event: BrowserUploadNetworkDiagnostic) => {
         uploadDiagnostics.events.push(event);
         if (uploadDiagnostics.events.length > 32) uploadDiagnostics.events.shift();
@@ -753,6 +765,16 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           !requestUrl.port && (isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) || greenhouseUploadStorageAllowed) &&
           (provider !== 'custom' || await isPublicHostname(requestUrl.hostname));
         if (!allowed) {
+          const blockedHost = incrementBlockedBrowserHostCount(blockedHostCounts, requestUrl.hostname);
+          if (blockedHost?.shouldRecord) {
+            recordDiagnostic({
+              scope: 'browser',
+              level: 'warn',
+              event: 'browser.network.host_blocked',
+              message: 'A browser request was blocked by the employer host policy.',
+              details: { provider, host: blockedHost.host, count: blockedHost.count }
+            });
+          }
           if (provider === 'greenhouse' && uploadDiagnostics.active) {
             const routeClass = classifyBrowserUploadRoute(requestUrl, method, resourceType, requestMime);
             if (routeClass) {

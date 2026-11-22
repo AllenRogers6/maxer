@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, incrementBlockedBrowserHostCount, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -466,5 +466,32 @@ describe('unpermitted requests while the submission gate is armed', () => {
     const reviewed = createInterceptedRequest(fixture.body);
     expect(await gate.inspect(reviewed.route as never)).toBe('continued');
     expect(reviewed.state.continued).toBe(true);
+  });
+});
+
+
+describe('blocked browser host telemetry aggregation', () => {
+  it('records normalized host and a count without retaining request URLs', () => {
+    const counts = new Map<string, number>();
+    expect(incrementBlockedBrowserHostCount(counts, 'API.Example.test')).toEqual({
+      host: 'api.example.test',
+      count: 1,
+      shouldRecord: true
+    });
+    for (let index = 0; index < 8; index += 1) incrementBlockedBrowserHostCount(counts, 'api.example.test');
+    expect(incrementBlockedBrowserHostCount(counts, 'api.example.test')).toEqual({
+      host: 'api.example.test',
+      count: 10,
+      shouldRecord: true
+    });
+  });
+
+  it('bounds the number of distinct hostnames retained per browser session', () => {
+    const counts = new Map<string, number>();
+    for (let index = 0; index < 100; index += 1) {
+      expect(incrementBlockedBrowserHostCount(counts, 'host-' + index + '.example.test')).not.toBeNull();
+    }
+    expect(incrementBlockedBrowserHostCount(counts, 'extra.example.test')).toBeNull();
+    expect(counts.size).toBe(100);
   });
 });
