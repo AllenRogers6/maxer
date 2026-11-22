@@ -285,7 +285,7 @@ describe('expanded ATS adapter registry fixtures', () => {
     for (const fixture of fixtures) {
       expect(APPLICATION_ADAPTER_IDS).toContain(fixture.id);
       expect(APPLICATION_ADAPTER_REGISTRY[fixture.id].capabilities).toContain('open');
-      expect(getApplicationAdapterFieldSelector(fixture.id)).toContain('form');
+      expect(getApplicationAdapterFieldSelector(fixture.id)).toContain('input');
     }
   });
 
