@@ -4748,6 +4748,23 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
     const invalidContent = uploadDocuments.filter((document) =>
       !isApplicationAdapterUploadContentAllowed(current.details.provider, document.filename, document.contentType, document.bytes)
     );
+    const advertisedLimitViolations = [...assignments.entries()].flatMap(([inputIndex, assignedDocuments]) => {
+      const input = fileInputs.find((candidate) => candidate.index === inputIndex);
+      if (!input) return assignedDocuments.map((document) => ({
+        filename: document.filename, field: 'Unresolved employer upload field', limit: 'field_changed'
+      }));
+      const sizeViolations = assignedDocuments.flatMap((document) =>
+        input.advertisedMaxBytes !== null && document.bytes.length > input.advertisedMaxBytes
+          ? [{ filename: document.filename, field: input.label || input.accessibleLabel || 'Employer upload field', limit: 'max_file_size' }]
+          : []
+      );
+      const countViolations = input.advertisedMaxCount !== null && assignedDocuments.length > input.advertisedMaxCount
+        ? assignedDocuments.map((document) => ({
+            filename: document.filename, field: input.label || input.accessibleLabel || 'Employer upload field', limit: 'max_file_count'
+          }))
+        : [];
+      return [...sizeViolations, ...countViolations];
+    });
     const advertisedLimits = fileInputs.map((input) => input.advertisedMaxBytes).filter((value): value is number => value !== null);
     recordBrowserDebug(debugEnabled, 'browser', 'employer upload size requirements compared', {
       provider: current.details.provider,
@@ -4759,11 +4776,12 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
       smallestAdvertisedLimitBytes: advertisedLimits.length ? Math.min(...advertisedLimits) : null,
       oversizedDocumentCount: oversized.length,
       invalidContentDocumentCount: invalidContent.length,
+      advertisedLimitViolationCount: advertisedLimitViolations.length,
       combinedLimitExceeded: total > maxTotalBytes,
       fileCountLimitExceeded: tooManyFiles,
       uploadConfirmationMode: uploadSpec.confirmation
-    }, oversized.length || invalidContent.length || total > maxTotalBytes || tooManyFiles ? 'warn' : 'info');
-    if (oversized.length || invalidContent.length || total > maxTotalBytes || tooManyFiles) {
+    }, oversized.length || invalidContent.length || advertisedLimitViolations.length || total > maxTotalBytes || tooManyFiles ? 'warn' : 'info');
+    if (oversized.length || invalidContent.length || advertisedLimitViolations.length || total > maxTotalBytes || tooManyFiles) {
       const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
       const reasons = [
         ...(oversized.length
@@ -4771,6 +4789,9 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           : []),
         ...(invalidContent.length
           ? ['Files whose content does not match the allowed document type: ' + invalidContent.map((document) => document.filename).join(', ')]
+          : []),
+        ...(advertisedLimitViolations.length
+          ? ['Files exceeding employer-advertised upload limits: ' + advertisedLimitViolations.map((item) => item.filename + ' (' + item.limit + ' on ' + item.field + ')').join(', ')]
           : []),
         ...(total > maxTotalBytes
           ? ['Combined upload size: ' + formatSize(total) + ' (' + formatSize(maxTotalBytes) + ' maximum)']

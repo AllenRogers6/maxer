@@ -2435,6 +2435,22 @@ describe('adapter-driven document upload preflight', () => {
   });
 });
 
+describe('employer-advertised upload limit preflight', () => {
+  it('enforces the employer file-size and file-count limits before writing temporary files', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const start = source.indexOf('const uploadDocuments = [...assigned]');
+    const end = source.indexOf('tempDirectory = mkdtempSync', start);
+    const preflight = source.slice(start, end);
+    expect(preflight).toContain('input.advertisedMaxBytes !== null');
+    expect(preflight).toContain('input.advertisedMaxCount !== null');
+    expect(preflight).toContain('advertisedLimitViolations');
+    expect(preflight).toContain('max_file_size');
+    expect(preflight).toContain('max_file_count');
+    expect(preflight.indexOf('advertisedLimitViolations'))
+      .toBeLessThan(preflight.indexOf('tempDirectory'));
+  });
+});
+
 describe('employer attachment upload idempotence', () => {
   const availableInput = {
     disabled: false,
