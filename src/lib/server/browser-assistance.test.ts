@@ -482,7 +482,10 @@ describe('confirmed-profile autofill field selection', () => {
     expect(combobox).toContain('keyboardOpenRetried');
     expect(datalist).toContain('element.list.options');
     expect(datalist).toContain('slice(0, 300)');
-    expect(source).toContain('phone country selection delegated to international phone control');
+    expect(source).not.toContain('phone country selection delegated to international phone control');
+    expect(source).toContain('phone country combobox selection completed');
+    expect(source).toContain('city free-text fallback completed');
+    expect(source).toContain('[aria-selected="true"]');
   });
 
   it('reports sanitized Greenhouse geocoding diagnostics when city suggestions are absent', () => {
