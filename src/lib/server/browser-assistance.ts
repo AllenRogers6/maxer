@@ -256,7 +256,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const tagName = field.tagName.toLowerCase();
   const type = field.type.toLowerCase();
   if (!['input', 'textarea', 'select'].includes(tagName)) return null;
-  if (tagName === 'input' && !['text', 'email', 'tel', 'url', 'number', 'date'].includes(type)) return null;
+  if (tagName === 'input' && !['text', 'email', 'tel', 'url', 'number', 'date', 'month'].includes(type)) return null;
 
   const signal = fieldSignal(field);
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
@@ -268,7 +268,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
   const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
   const employmentContext = employmentEmployerField || employmentJobTitleField ||
-    /\b(?:work|employment|professional|career)\s*(?:experience|history|record|details|background)\b|\b(?:experience|employment)\s*(?:record|history|details)\b|\bexperience\b.{0,80}\b(?:employer|company|organization|organisation|job title|position title|role title)\b|\bemployment\b/i.test(signal);
+    /\b(?:work|employment|professional|career)\s*(?:experience|history|record|details|background)\b|\b(?:experience|employment)\s*(?:record|history|details)\b|\bexperience\b.{0,80}\b(?:employer|company|organization|organisation|job title|position title|role title)\b|\bemployment\s+(?:start|end|from|to)\s*(?:date|month|year)\b|\bemployment\b/i.test(signal);
   const educationContext = /\b(?:educat\w*|academic|school|university|college|institution|degree|graduat\w*|major|field of study|stud(?:y|ied|ying))\b/i.test(signal);
   const asksForEducationDetail =
     /\b(?:what|which|where)\s+(?:school|university|college|institution|degree|qualification|major|field|year)\b|\b(?:what|where) did you study\b|\bwhen did you graduate\b|\b(?:school|university|college|institution)\s+(?:name|attended)\b|\bname of (?:your )?(?:school|university|college|institution)\b/i.test(signal);
@@ -525,6 +525,61 @@ function profileExperienceEntries(profile: ExtractedResumeProfile) {
   return buildStructuredResumeEntries(profile)
     .filter((entry) => entry.section === 'experience' && entry.entryType === 'experience')
     .sort((left, right) => left.sortOrder - right.sortOrder);
+}
+
+export function parseProfileMonthYear(value: string): string | null {
+  const source = value.trim();
+  if (!source || /^(?:present|current|ongoing|now)$/i.test(source)) return null;
+  let year = '';
+  let month = '';
+  let match = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(source);
+  if (match) {
+    year = match[1]!;
+    month = match[2]!;
+  } else if ((match = /^(\d{1,2})[/-](\d{4})$/.exec(source))) {
+    month = match[1]!.padStart(2, '0');
+    year = match[2]!;
+  } else if ((match = /^(\d{4})[/-](\d{1,2})$/.exec(source))) {
+    year = match[1]!;
+    month = match[2]!.padStart(2, '0');
+  } else if ((match = /^([a-z]{3,9})[,\s]+(\d{4})$/i.exec(source))) {
+    const months: Record<string, string> = {
+      jan: '01', january: '01', feb: '02', february: '02',
+      mar: '03', march: '03', apr: '04', april: '04',
+      may: '05', jun: '06', june: '06', jul: '07', july: '07',
+      aug: '08', august: '08', sep: '09', sept: '09', september: '09',
+      oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12'
+    };
+    month = months[match[1]!.toLowerCase()] ?? '';
+    year = match[2]!;
+  }
+  const monthNumber = Number(month);
+  if (!/^\d{4}$/.test(year) || monthNumber < 1 || monthNumber > 12) return null;
+  return year + '-' + month;
+}
+
+export function formatProfileDateForControl(
+  field: ConfirmedProfileField,
+  value: string,
+  controlType: string,
+  label: string,
+  placeholder: string
+): string | null {
+  const source = value.trim();
+  if (!source) return '';
+  if ((field === 'experienceEndDate' || field === 'educationEndDate') &&
+      /^(?:present|current|ongoing|now)$/i.test(source)) return null;
+  const type = controlType.toLowerCase();
+  if (type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(source) ? source : null;
+  const formatSignal = [label, placeholder].join(' ');
+  if (type === 'month' || /\b(?:mm\s*[/-]\s*yyyy|month\s*[/-]\s*year)\b/i.test(formatSignal)) {
+    const monthYear = parseProfileMonthYear(source);
+    if (!monthYear) return null;
+    if (type === 'month') return monthYear;
+    return formatSignal.includes('-') ? monthYear.slice(5, 7) + '-' + monthYear.slice(0, 4)
+      : monthYear.slice(5, 7) + '/' + monthYear.slice(0, 4);
+  }
+  return source;
 }
 
 function highestEducationRecordIndex(records: EducationProfileRecord[]): number {
@@ -1618,7 +1673,7 @@ export function buildBrowserApplicationQuestions(
           ? 'multi-select'
           : tagName === 'textarea'
             ? 'long-text'
-            : type === 'date'
+            : type === 'date' || type === 'month'
               ? 'date'
               : type === 'number'
                 ? 'number'
@@ -5541,8 +5596,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       if (control.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
       continue;
     }
-    let value = confirmedProfileFieldValueForControl(field, control, profile, controls);
-    if (!value || (control.type.toLowerCase() === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value))) {
+    const rawValue = confirmedProfileFieldValueForControl(field, control, profile, controls);
+    const value = formatProfileDateForControl(field, rawValue, control.type, control.label ?? '', control.placeholder ?? '');
+    if (!value) {
       if (control.required) skipped.push({ field: fieldLabel, reason: value
         ? 'The confirmed profile does not contain a complete date accepted by this employer date control.'
         : 'No confirmed value for this field exists in your local profile.' });

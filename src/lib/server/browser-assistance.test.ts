@@ -2529,3 +2529,33 @@ describe('localized classifier signal precedence', () => {
     expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', autocomplete: 'given-name', label: 'Apellido' })).toBe('firstName');
   });
 });
+
+
+describe('profile date control normalization', () => {
+  it('converts partial textual dates to month input values', () => {
+    for (const [source, expected] of [
+      ['Jan 2020', '2020-01'],
+      ['January 2020', '2020-01'],
+      ['2020-01-15', '2020-01'],
+      ['01/2020', '2020-01'],
+      ['2020/01', '2020-01']
+    ]) {
+      expect(parseProfileMonthYear(source)).toBe(expected);
+      expect(formatProfileDateForControl('experienceStartDate', source, 'month', 'Employment start date', '')).toBe(expected);
+    }
+  });
+
+  it('formats explicit MM/YYYY text fields without guessing unsupported date formats', () => {
+    expect(formatProfileDateForControl('experienceStartDate', 'Jan 2020', 'text', 'Start date (MM/YYYY)', '')).toBe('01/2020');
+    expect(formatProfileDateForControl('experienceStartDate', 'Jan 2020', 'text', 'Start date', 'MM/YYYY')).toBe('01/2020');
+    expect(formatProfileDateForControl('experienceStartDate', '2020', 'month', 'Start date', '')).toBeNull();
+    expect(formatProfileDateForControl('experienceStartDate', '32/2020', 'month', 'Start date', '')).toBeNull();
+  });
+
+  it('keeps full-date inputs ISO-only and abstains on Present end dates', () => {
+    expect(formatProfileDateForControl('experienceStartDate', '2020-01-15', 'date', 'Start date', '')).toBe('2020-01-15');
+    expect(formatProfileDateForControl('experienceStartDate', 'Jan 2020', 'date', 'Start date', '')).toBeNull();
+    expect(formatProfileDateForControl('experienceEndDate', 'Present', 'date', 'End date', '')).toBeNull();
+    expect(formatProfileDateForControl('educationEndDate', 'Current', 'text', 'End date', '')).toBeNull();
+  });
+});
