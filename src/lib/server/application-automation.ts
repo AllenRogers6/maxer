@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG, parseStoredApplicationAdapterMappingConfig, resolveConfiguredEmployerApplicationLandingUrl, type ApplicationAdapterMappingConfig } from '../application-adapter-config.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { resolveEmployerApplicationLandingUrl, APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, isApplicationAdapterCapabilitySupported, type ApplicationAdapterDefinition } from '../application-adapters.js';
+import { resolveEmployerApplicationLandingUrl, APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, isApplicationAdapterCapabilitySupported, getApplicationAdapterMaturity, type ApplicationAdapterDefinition, type ApplicationAdapterId } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
 import { createApplicationSubmissionConfirmationSnapshot } from './application-submission-snapshots.js';
@@ -18,6 +18,7 @@ export const APPLICATION_PLATFORM_ADAPTERS = APPLICATION_ADAPTER_REGISTRY;
 export interface ApplicationAdapter {
   id: string;
   platformId: string;
+  maturity: 'recognized-only' | 'generic-manual' | 'provider-specialized';
   employerName: string;
   host: string;
   permissionStatus: 'unreviewed' | 'declared' | 'approved' | 'blocked';
@@ -125,6 +126,7 @@ function mapApplicationAdapterRow(row: Record<string, unknown>, defaults: readon
   return {
     id: String(row.id),
     platformId: String(row.platform_id),
+    maturity: getApplicationAdapterMaturity(String(row.platform_id) as ApplicationAdapterId),
     employerName: String(row.employer_name),
     host: String(row.host),
     permissionStatus: row.permission_status as ApplicationAdapter['permissionStatus'],
@@ -165,8 +167,6 @@ export function saveApplicationAdapter(input: {
   if (evidenceUrl && !normalizePublicHttpsUrl(evidenceUrl)) {
     throw new Error('Permission evidence must use a public HTTPS URL.');
   }
-  const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
-  if (mappingConfigJson.length > 32_000) throw new Error('Employer mapping configuration exceeds its storage limit.');
   const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
   const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
   const client = getDatabase().sqlite;

@@ -5,7 +5,7 @@ import { listConnectedAccounts } from '#lib/server/connected-accounts.js';
 import { getApplicationPermissionDefaults, listApplicationAdapters, listApplicationSessions } from '#lib/server/application-automation.js';
 import { detectApplicationPlatform } from '#lib/application-platforms.js';
 import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
-import { recoverInterruptedApplicationSubmissions } from '#lib/server/application-submissions.js';
+import { getApplicationSubmissionStatistics, recoverInterruptedApplicationSubmissions } from '#lib/server/application-submissions.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -26,6 +26,7 @@ export const load: PageServerLoad = ({ locals }) => {
     accounts: listConnectedAccounts(),
     adapters: listApplicationAdapters(),
     applicationPermissionDefaults: getApplicationPermissionDefaults(),
-    sessions: listApplicationSessions()
+    sessions: listApplicationSessions(),
+    submissionStatistics: getApplicationSubmissionStatistics()
   };
 };

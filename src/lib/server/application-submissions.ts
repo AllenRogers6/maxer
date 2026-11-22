@@ -5,6 +5,7 @@ import { getApplicationPreparationReview } from './application-preparation.js';
 import { getApplicationSessionItem, requireApplicationCapability } from './application-automation.js';
 import { BrowserSubmissionPayloadRejectedError, getBrowserFinalApplicationReview, submitReviewedBrowserApplication } from './browser-assistance.js';
 import { createUserNotification } from './notifications.js';
+import type { ApplicationBlocker } from './application-fill-plan.js';
 
 function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -181,6 +182,75 @@ export function mayOverrideDuplicateApplicationSubmission(
   );
 }
 
+export interface ApplicationSubmissionStatistics {
+  total: number;
+  confirmed: number;
+  uncertain: number;
+  failed: number;
+  manualRequired: number;
+  active: number;
+  successRate: number | null;
+  byAdapter: Array<{ platformId: string; employerName: string; host: string; total: number; confirmed: number; uncertain: number; failed: number }>;
+}
+
+export function getApplicationSubmissionStatistics(): ApplicationSubmissionStatistics {
+  const client = getDatabase().sqlite;
+  const aggregate = client.prepare(`
+    SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status = 'submitted' THEN 1 ELSE 0 END) AS confirmed,
+      SUM(CASE WHEN status = 'uncertain' THEN 1 ELSE 0 END) AS uncertain,
+      SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
+      SUM(CASE WHEN status = 'manual_required' THEN 1 ELSE 0 END) AS manualRequired,
+      SUM(CASE WHEN status IN ('approved','submitting') THEN 1 ELSE 0 END) AS active
+    FROM application_submission_runs
+  `).get() as Record<string, number | null>;
+  const confirmed = Number(aggregate.confirmed ?? 0);
+  const uncertain = Number(aggregate.uncertain ?? 0);
+  const failed = Number(aggregate.failed ?? 0);
+  const completed = confirmed + uncertain + failed;
+  const byAdapter = client.prepare(`
+    SELECT COALESCE(a.platform_id, 'unknown') AS platformId,
+      COALESCE(a.employer_name, 'Unmapped destination') AS employerName,
+      COALESCE(a.host, 'unknown') AS host,
+      COUNT(*) AS total,
+      SUM(CASE WHEN r.status = 'submitted' THEN 1 ELSE 0 END) AS confirmed,
+      SUM(CASE WHEN r.status = 'uncertain' THEN 1 ELSE 0 END) AS uncertain,
+      SUM(CASE WHEN r.status = 'failed' THEN 1 ELSE 0 END) AS failed
+    FROM application_submission_runs r
+    LEFT JOIN application_adapters a ON a.id = r.adapter_id
+    GROUP BY platformId, employerName, host
+    ORDER BY total DESC, employerName COLLATE NOCASE
+    LIMIT 12
+  `).all() as ApplicationSubmissionStatistics['byAdapter'];
+  return {
+    total: Number(aggregate.total ?? 0), confirmed, uncertain, failed,
+    manualRequired: Number(aggregate.manualRequired ?? 0),
+    active: Number(aggregate.active ?? 0),
+    successRate: completed ? confirmed / completed : null,
+    byAdapter
+  };
+}
+
+function createSubmissionBlockers(reasons: readonly string[]): ApplicationBlocker[] {
+  return reasons.map((message) => {
+    const value = message.toLowerCase();
+    const code: ApplicationBlocker['code'] =
+      /uncertain|verify (?:it|the application|directly) with the employer|outcome is uncertain/.test(value) ? 'submission_uncertain'
+      : /duplicate|already (?:approved|in progress|recorded)/.test(value) ? 'submission_duplicate'
+      : /attachment|resume|document upload/.test(value) ? 'attachment_missing'
+      : /captcha|mfa|verification|challenge/.test(value) ? 'verification_required'
+      : /invalid|validation/.test(value) ? 'field_invalid'
+      : /required employer field|complete required|missing.*field/.test(value) ? 'required_field_missing'
+      : /payload|endpoint|request/.test(value) ? 'payload_unverified'
+      : /host|destination|url/.test(value) ? 'destination_mismatch'
+      : /permission|submit capability|not enabled/.test(value) ? 'permission_missing'
+      : /unsupported|cannot automate|manual submission/.test(value) ? 'unsupported_transport'
+      : /stale|changed after review/.test(value) ? 'review_stale'
+      : 'user_input_required';
+    return { code, severity: 'blocking', fieldId: null, message };
+  });
+}
+
 export async function getApplicationSubmissionPreview(
   sessionId: string,
   itemId: string,
@@ -281,6 +351,14 @@ export async function getApplicationSubmissionPreview(
       submissionPayloadGate: review.submissionPayloadGate
     } : null
   };
+  const blockers = createSubmissionBlockers([...new Set(reasons)]);
+  const uncertainOutcome = item.status === 'needs_user' || duplicate?.status === 'uncertain';
+  const recovery = {
+    state: uncertainOutcome ? 'uncertain' as const : blockers.length ? 'blocked' as const : 'ready' as const,
+    nextAction: uncertainOutcome ? 'verify_with_employer' as const : blockers.length ? 'resolve_blockers' as const : 'review_and_approve' as const,
+    retryAllowed: !uncertainOutcome && !(['approved','submitting','submitted'].includes(duplicate?.status ?? '')),
+    mustVerifyBeforeRetry: uncertainOutcome
+  };
   const canSubmit = reasons.length === 0;
   const reviewHash = snapshotHash(hashPayload);
   const approval = canSubmit && issueApprovalToken
@@ -324,6 +402,8 @@ export async function getApplicationSubmissionPreview(
       ...(review?.evidence.filter((entry) => entry.verifyResult !== 'passed').map((entry) => entry.label + ' (autofill verification failed)') ?? [])
     ],
     canSubmit,
+    blockers,
+    recovery,
     reasons: [...new Set(reasons)],
     reviewHash,
     approvalToken: approval?.token ?? null,
