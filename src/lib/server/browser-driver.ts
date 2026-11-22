@@ -571,7 +571,7 @@ export class PlaywrightSubmissionPayloadGate {
       let targetsEmployerHost = false;
       try {
         const destination = new URL(request.url());
-        const submission = new URL(active.snapshot.action);
+        const submission = new URL(active.snapshot?.action ?? active.resetUrl);
         targetsEmployerHost = destination.hostname.toLowerCase() === submission.hostname.toLowerCase();
       } catch { /* Invalid destinations are blocked without changing the reviewed gate state. */ }
       if (targetsEmployerHost) {
