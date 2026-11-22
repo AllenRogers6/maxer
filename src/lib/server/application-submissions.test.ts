@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { findExactDuplicateApplicationSubmission } from './application-submissions.js';
+import { findExactDuplicateApplicationSubmission, mayOverrideDuplicateApplicationSubmission } from './application-submissions.js';
 
 let database: Database.Database;
 
