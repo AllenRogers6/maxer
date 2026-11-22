@@ -208,11 +208,12 @@ export function getApplicationAutoApplyReadiness(
   const warnings: string[] = [];
   const duplicate = findRecentApplicationDuplicate(applicationId);
   const activeQueue = getActiveApplicationSessionItemForApplication(applicationId);
-  const allowStoredDuplicateOverride = duplicateOverrideConfirmed || Boolean(
-    getDatabase().sqlite.prepare(
-      "SELECT duplicate_override_confirmed FROM application_session_items WHERE id = ? AND status IN ('queued','preparing','ready','awaiting_approval','needs_user','paused')"
-    ).get(activeQueue?.itemId) as { duplicate_override_confirmed: number } | undefined
-  );
+  const storedOverride = activeQueue
+    ? getDatabase().sqlite.prepare(
+        "SELECT duplicate_override_confirmed FROM application_session_items WHERE id = ? AND status IN ('queued','preparing','ready','awaiting_approval','needs_user','paused')"
+      ).get(activeQueue.itemId) as { duplicate_override_confirmed: number } | undefined
+    : undefined;
+  const allowStoredDuplicateOverride = duplicateOverrideConfirmed || storedOverride?.duplicate_override_confirmed === 1;
   if (duplicate?.exact && !allowStoredDuplicateOverride) blockers.push(duplicate.message);
   else if (duplicate) warnings.push(allowStoredDuplicateOverride && duplicate.exact
     ? 'Explicit reapplication override confirmed. The earlier matching application remains in history.'
