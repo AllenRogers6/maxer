@@ -707,6 +707,14 @@ export async function selectBrowserComboboxOption(
       };
 }
 
+export function shouldSelectConfirmedPhoneCountry(
+  currentCountryCode: string,
+  confirmedCountryCode: string,
+  allowReplaceExisting: boolean
+): boolean {
+  return !currentCountryCode || currentCountryCode === confirmedCountryCode || allowReplaceExisting;
+}
+
 export async function ensureInternationalPhoneCountry(
   page: BrowserPage,
   locator: BrowserLocator,
@@ -758,7 +766,7 @@ export async function ensureInternationalPhoneCountry(
       return null;
     }
     const target = matches[0]!;
-    if (selected.code && selected.code !== target.code && !allowReplaceExisting) {
+    if (!shouldSelectConfirmedPhoneCountry(selected.code, target.code, allowReplaceExisting)) {
       await countryButton.click({ timeout: 1500 }).catch(() => undefined);
       const currentDialCode = countries.find((country) => country.code === selected.code)?.dialCode ??
         await page.locator('.iti__country[data-country-code="' + selected.code + '"]')
