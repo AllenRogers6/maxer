@@ -14,7 +14,6 @@ import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { recordBrowserDebug } from './browser-debug.js';
-import type { BrowserLocator, BrowserPage } from './browser-driver.js';
 import type { BrowserAutofillRuntime } from './browser-assistance-runtime.js';
 
 export interface EmployerResumeAutofillResult {
