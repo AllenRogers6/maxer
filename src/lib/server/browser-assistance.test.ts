@@ -2245,3 +2245,22 @@ describe('shared browser label normalization', () => {
     })).toBe('current city');
   });
 });
+
+
+describe('state and province option aliases', () => {
+  it.each([
+    ['abbreviation to full name', 'MN', 'Minnesota', 'minnesota', true],
+    ['full name to abbreviation', 'Minnesota', 'MN', 'mn', true],
+    ['same abbreviation', 'MN', 'MN', 'MN', true],
+    ['different state', 'MN', 'Wisconsin', 'WI', false],
+    ['state key prompt', 'MN', 'Minnesota', 'Minnesota', true],
+    ['non-state prompt', 'MN', 'Minnesota', 'Minnesota', false]
+  ])('%s', (label, answer, optionLabel, optionValue, expected) => {
+    const prompt = label === 'non-state prompt' ? 'Work authorization' : 'state';
+    expect(applicationAnswerMatchesOption(prompt, answer, optionLabel, optionValue)).toBe(expected);
+  });
+
+  it('does not fall back to a conflicting option value when a visible label exists', () => {
+    expect(applicationAnswerMatchesOption('state', 'MN', 'Wisconsin', 'MN')).toBe(false);
+  });
+});

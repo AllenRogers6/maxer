@@ -1763,6 +1763,13 @@ export function applicationAnswerMatchesOption(
     const answerLevel = educationDegreeLevel(answer);
     if (answerLevel && answerLevel === educationDegreeLevel(optionLabel || optionValue)) return true;
   }
+  if (/\b(?:state|province|region)\b/i.test(prompt)) {
+    const targetAliases = applicationStateOptionAliases(answer);
+    const labelAliases = applicationStateOptionAliases(optionLabel);
+    const valueAliases = applicationStateOptionAliases(optionValue);
+    return targetAliases.some((alias) => labelAliases.includes(alias)) ||
+      (!label && targetAliases.some((alias) => valueAliases.includes(alias)));
+  }
   if (!/\bcountr(?:y|ies)\b/i.test(prompt)) return false;
   const countryTarget = normalizeApplicationCountryOption(answer);
   const countryLabel = normalizeApplicationCountryOption(optionLabel);
