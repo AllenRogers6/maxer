@@ -54,6 +54,11 @@ export interface AutoApplyResult {
   headless: boolean;
   missingFields: string[];
   readinessWarnings?: string[];
+  profileAutofill?: {
+    filledCount: number;
+    fields: string[];
+    skipped: Array<{ field: string; reason: string }>;
+  };
   review: BrowserFinalApplicationReview | null;
 }
 
@@ -493,6 +498,13 @@ export async function runApplicationAutoApply(input: {
 
   queue = findOrCreateQueue(applicationId, account.accountId);
   const activeQueue = queue;
+  const profileAutofillFields = new Set<string>();
+  let profileAutofillSkips: Array<{ field: string; reason: string }> = [];
+  const getProfileAutofillSummary = () => ({
+    filledCount: profileAutofillFields.size,
+    fields: [...profileAutofillFields],
+    skipped: [...new Map(profileAutofillSkips.map((item) => [item.field + '\\u0000' + item.reason, item])).values()].slice(0, 30)
+  });
   try {
     if (!browserSessionReady) await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await openEmployerApplicationForm(applicationId);
@@ -513,7 +525,6 @@ export async function runApplicationAutoApply(input: {
     let stepMissingFields: string[] = [];
     let stepValidationErrors: string[] = [];
     let reviewedAnswerSkips: Array<{ prompt: string; reason: string }> = [];
-    let profileAutofillSkips: Array<{ field: string; reason: string }> = [];
     let exceededStepLimit = false;
     let preparation = getApplicationPreparationReview(applicationId);
     for (let step = 0; step < MAX_AUTOMATED_APPLICATION_STEPS; step += 1) {
@@ -524,10 +535,11 @@ export async function runApplicationAutoApply(input: {
       });
       if (getConfirmedResumeProfile() && autofillPermission.allowed) {
         const profileFill = await autofillConfirmedProfile(applicationId);
+        for (const field of profileFill.verifiedFields) profileAutofillFields.add(field);
         profileAutofillSkips = [...profileAutofillSkips, ...profileFill.skipped];
         recordBrowserDebug(debugEnabled, 'auto-apply', 'confirmed profile autofill completed', {
           filledCount: profileFill.filledCount,
-          fields: profileFill.fields.join(','),
+          fields: profileFill.verifiedFields.join(','),
           skippedCount: profileFill.skipped.length,
           skippedFields: profileFill.skipped.map((item) => item.field).join(',')
         });
@@ -684,8 +696,8 @@ export async function runApplicationAutoApply(input: {
         headless: requestedHeadless,
         missingFields: [...missingFields, ...missingAttachments, ...unattachedDocuments],
         readinessWarnings: readiness.warnings,
-        review
-      };
+        profileAutofill: getProfileAutofillSummary(),
+        review      };
     }
 
     updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval');
@@ -706,14 +718,18 @@ export async function runApplicationAutoApply(input: {
             status: 'submitted', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
             message: withReadinessNotes(submission.result ?? 'The employer confirmed receipt of the application.'),
             headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings, review
+          readinessWarnings: readiness.warnings,
+            profileAutofill: getProfileAutofillSummary(),
+            review
           };
         }
         return {
           status: 'needs_user', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
           message: withReadinessNotes(submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.'),
           headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings, review
+          readinessWarnings: readiness.warnings,
+            profileAutofill: getProfileAutofillSummary(),
+            review
         };
       }
       const manualReviewMessage = submissionPreview.requiresManualReview
@@ -724,14 +740,18 @@ export async function runApplicationAutoApply(input: {
         status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
         message: withReadinessNotes('The application is prepared, but Maxer did not submit it automatically.' + manualReviewMessage + readinessMessage),
         headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings, review
+          readinessWarnings: readiness.warnings,
+            profileAutofill: getProfileAutofillSummary(),
+            review
       };
     }
     return {
       status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
       message: withReadinessNotes('The application is prepared. Automatic submission is not enabled for this employer; finish and submit in the visible employer browser.'),
       headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings, review
+          readinessWarnings: readiness.warnings,
+            profileAutofill: getProfileAutofillSummary(),
+            review
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Auto Apply stopped before the application could be prepared.';
@@ -755,7 +775,8 @@ export async function runApplicationAutoApply(input: {
       message,
       headless: requestedHeadless,
       missingFields: [],
-          readinessWarnings: readiness.warnings,
+      readinessWarnings: readiness.warnings,
+      profileAutofill: getProfileAutofillSummary(),
       review: null
     };
   }
