@@ -9,6 +9,7 @@ import {
   getApplicationAdapterUploadSpec,
   isApplicationAdapterHost,
   isApplicationAdapterUploadFileAllowed,
+  isApplicationAdapterUploadContentAllowed,
   resolveApplicationAdapterUrl,
   resolveApplicationAdapterUrlFromCandidates,
   resolveEmployerApplicationLandingUrl
@@ -4736,6 +4737,9 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
     const maxTotalBytes = uploadSpec.maxTotalBytes;
     const tooManyFiles = uploadDocuments.length > uploadSpec.maxFileCount;
     const oversized = uploadDocuments.filter((document) => document.bytes.length > maxFileBytes);
+    const invalidContent = uploadDocuments.filter((document) =>
+      !isApplicationAdapterUploadContentAllowed(current.details.provider, document.filename, document.contentType, document.bytes)
+    );
     const advertisedLimits = fileInputs.map((input) => input.advertisedMaxBytes).filter((value): value is number => value !== null);
     recordBrowserDebug(debugEnabled, 'browser', 'employer upload size requirements compared', {
       provider: current.details.provider,
@@ -4746,15 +4750,19 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
       configuredCombinedBytes: maxTotalBytes,
       smallestAdvertisedLimitBytes: advertisedLimits.length ? Math.min(...advertisedLimits) : null,
       oversizedDocumentCount: oversized.length,
+      invalidContentDocumentCount: invalidContent.length,
       combinedLimitExceeded: total > maxTotalBytes,
       fileCountLimitExceeded: tooManyFiles,
       uploadConfirmationMode: uploadSpec.confirmation
-    }, oversized.length || total > maxTotalBytes || tooManyFiles ? 'warn' : 'info');
-    if (oversized.length || total > maxTotalBytes || tooManyFiles) {
+    }, oversized.length || invalidContent.length || total > maxTotalBytes || tooManyFiles ? 'warn' : 'info');
+    if (oversized.length || invalidContent.length || total > maxTotalBytes || tooManyFiles) {
       const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
       const reasons = [
         ...(oversized.length
           ? ['Files over the ' + formatSize(maxFileBytes) + ' per-file limit: ' + oversized.map((document) => document.filename + ' (' + formatSize(document.bytes.length) + ')').join(', ')]
+          : []),
+        ...(invalidContent.length
+          ? ['Files whose content does not match the allowed document type: ' + invalidContent.map((document) => document.filename).join(', ')]
           : []),
         ...(total > maxTotalBytes
           ? ['Combined upload size: ' + formatSize(total) + ' (' + formatSize(maxTotalBytes) + ' maximum)']

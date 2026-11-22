@@ -439,6 +439,57 @@ export function isApplicationAdapterUploadFileAllowed(
     (!mime || mime === 'application/octet-stream' || spec.allowedMimeTypes.includes(mime));
 }
 
+function startsWithBytes(bytes: Uint8Array, signature: readonly number[]): boolean {
+  return signature.every((value, index) => bytes[index] === value);
+}
+
+function containsAscii(bytes: Uint8Array, value: string): boolean {
+  const encoded = new TextEncoder().encode(value);
+  if (encoded.length > bytes.length) return false;
+  for (let offset = 0; offset <= bytes.length - encoded.length; offset += 1) {
+    if (encoded.every((byte, index) => bytes[offset + index] === byte)) return true;
+  }
+  return false;
+}
+
+export function isApplicationAdapterUploadContentAllowed(
+  platformId: ApplicationAdapterId,
+  filename: string,
+  contentType: string,
+  bytes: Uint8Array
+): boolean {
+  if (!bytes.length || !isApplicationAdapterUploadFileAllowed(platformId, filename, contentType)) return false;
+  const extension = filename.toLowerCase().split('.').at(-1) ?? '';
+  switch (extension) {
+    case 'pdf': {
+      const header = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(1024, bytes.length)));
+      return header.includes('%PDF-');
+    }
+    case 'doc':
+      return startsWithBytes(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    case 'docx':
+      return startsWithBytes(bytes, [0x50, 0x4b, 0x03, 0x04]) && containsAscii(bytes, '[Content_Types].xml');
+    case 'odt':
+      return startsWithBytes(bytes, [0x50, 0x4b, 0x03, 0x04]) && containsAscii(bytes, 'mimetype');
+    case 'rtf':
+      return startsWithBytes(bytes, [0x7b, 0x5c, 0x72, 0x74, 0x66]);
+    case 'txt':
+      try {
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        return !text.includes('\0');
+      } catch {
+        return false;
+      }
+    case 'jpg':
+    case 'jpeg':
+      return startsWithBytes(bytes, [0xff, 0xd8, 0xff]);
+    case 'png':
+      return startsWithBytes(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    default:
+      return false;
+  }
+}
+
 export function getApplicationAdapterFieldSelector(platformId: ApplicationAdapterId): string {
   const selectors = APPLICATION_ADAPTER_REGISTRY[platformId].fieldSelectors;
   return selectors.join(', ');

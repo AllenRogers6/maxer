@@ -2404,9 +2404,12 @@ describe('adapter-driven document upload preflight', () => {
     const attachment = source.slice(start, source.indexOf('\nexport async function ', start + 1));
     expect(attachment).toContain('getApplicationAdapterUploadSpec(current.details.provider)');
     expect(attachment).toContain('isApplicationAdapterUploadFileAllowed');
+    expect(attachment).toContain('isApplicationAdapterUploadContentAllowed');
     expect(attachment).toContain('uploadSpec.maxFileCount');
     expect(attachment).toContain('uploadSpec.confirmation');
     expect(attachment.indexOf('isApplicationAdapterUploadFileAllowed'))
+      .toBeLessThan(attachment.indexOf('mkdtempSync(join(tmpdir()'));
+    expect(attachment.indexOf('isApplicationAdapterUploadContentAllowed'))
       .toBeLessThan(attachment.indexOf('mkdtempSync(join(tmpdir()'));
   });
 });

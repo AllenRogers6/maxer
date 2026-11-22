@@ -63,6 +63,29 @@ describe('adapter-specific upload and submission transport specs', () => {
     expect(isApplicationAdapterUploadFileAllowed('lever', 'resume.pdf', 'application/x-msdownload')).toBe(false);
   });
 
+  it('validates file signatures rather than trusting extensions or MIME labels alone', () => {
+    expect(isApplicationAdapterUploadContentAllowed(
+      'lever', 'resume.pdf', 'application/pdf',
+      new TextEncoder().encode('%PDF-1.7')
+    )).toBe(true);
+    expect(isApplicationAdapterUploadContentAllowed(
+      'lever', 'resume.pdf', 'application/pdf',
+      new Uint8Array([0x4d, 0x5a, 0x90, 0x00])
+    )).toBe(false);
+    expect(isApplicationAdapterUploadContentAllowed(
+      'lever', 'resume.png', 'image/png',
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    )).toBe(true);
+    expect(isApplicationAdapterUploadContentAllowed(
+      'lever', 'resume.txt', 'text/plain',
+      new Uint8Array([0x41, 0x00, 0x42])
+    )).toBe(false);
+    expect(isApplicationAdapterUploadContentAllowed(
+      'lever', 'resume.exe', 'application/octet-stream',
+      new Uint8Array([0x4d, 0x5a, 0x90, 0x00])
+    )).toBe(false);
+  });
+
   it('keeps JSON/API submission manual-only until exact serializers are verified', () => {
     for (const id of APPLICATION_ADAPTER_IDS) {
       const spec = getApplicationAdapterSubmissionSpec(id);
