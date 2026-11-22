@@ -429,3 +429,13 @@ describe('awaiting-approval browser restoration', () => {
     expect(queueRecovery).not.toContain("queue.status === 'submitting' &&");
   });
 });
+
+
+describe('typed browser assistance recovery', () => {
+  it('uses stable error codes instead of parsing exception text', () => {
+    expect(source).toContain("error.code !== 'VAULT_REAUTH_REQUIRED'");
+    expect(source).toContain("error.code !== 'UPLOAD_CONTROLS_MISSING'");
+    expect(source).not.toContain("startsWith('Re-authenticate your vault to use reviewed application answers')");
+    expect(source).not.toContain("includes('No file upload controls were found')");
+  });
+});

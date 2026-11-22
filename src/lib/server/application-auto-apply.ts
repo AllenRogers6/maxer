@@ -565,7 +565,7 @@ async function executeApplicationAutoApply(input: {
             });
           }
         } catch (error) {
-          if (!(error instanceof Error) || !error.message.includes('No file upload controls were found')) throw error;
+          if (!(error instanceof BrowserAssistanceError) || error.code !== 'UPLOAD_CONTROLS_MISSING') throw error;
         }
       }
       for (let convergencePass = 0; convergencePass < 3; convergencePass += 1) {
@@ -614,7 +614,7 @@ async function executeApplicationAutoApply(input: {
                 });
               } catch (error) {
                 if (!(error instanceof BrowserAssistanceError) ||
-                    !error.message.startsWith('Re-authenticate your vault to use reviewed application answers')) throw error;
+                    error.code !== 'VAULT_REAUTH_REQUIRED') throw error;
                 reviewedAnswerSkips.push({
                   prompt: 'Saved screening answers',
                   reason: 'Re-authenticate your vault to insert reviewed application answers, then continue Auto Apply.'

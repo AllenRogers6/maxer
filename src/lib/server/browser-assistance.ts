@@ -111,8 +111,10 @@ const MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES = 100 * 1000 * 1000;
 const BROWSER_SESSION_LEASE_MS = 45_000;
 const BROWSER_SESSION_HEARTBEAT_MS = 10_000;
 
+export type BrowserAssistanceErrorCode = 'BROWSER_ASSISTANCE_FAILED' | 'VAULT_REAUTH_REQUIRED' | 'UPLOAD_CONTROLS_MISSING';
+
 export class BrowserAssistanceError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly code: BrowserAssistanceErrorCode = 'BROWSER_ASSISTANCE_FAILED') {
     super(message);
     this.name = 'BrowserAssistanceError';
   }
@@ -2006,7 +2008,7 @@ export async function fillReviewedApplicationAnswers(
   try {
     requireRecentVaultAuthentication();
   } catch {
-    throw new BrowserAssistanceError('Re-authenticate your vault to use reviewed application answers. No saved answers were inserted.', 423);
+    throw new BrowserAssistanceError('Re-authenticate your vault to use reviewed application answers. No saved answers were inserted.', 423, 'VAULT_REAUTH_REQUIRED');
   }
   await requireRunningBrowserSession(session);
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
@@ -4369,7 +4371,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         provider: current.details.provider,
         applicationFormVisible: (await current.page.inspect()).applicationFormVisible ?? false
       }, 'warn');
-      throw new BrowserAssistanceError('No file upload controls were found on the current employer page. Continue manually in the visible browser.', 409);
+      throw new BrowserAssistanceError('No file upload controls were found on the current employer page. Continue manually in the visible browser.', 409, 'UPLOAD_CONTROLS_MISSING');
     }
     recordBrowserDebug(debugEnabled, 'browser', 'employer upload controls inspected', {
       provider: current.details.provider,
