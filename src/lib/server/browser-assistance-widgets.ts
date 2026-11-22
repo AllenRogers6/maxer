@@ -613,6 +613,9 @@ export async function selectBrowserComboboxOption(
   }
   await page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a')
     .nth(currentTargets[0]!.index).click({ timeout: 1500 });
+  await locator.press('Tab', { timeout: 1500 }).catch(() =>
+    locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined)
+  );
   const selectedDeadline = Date.now() + 1500;
   let selected = '';
   let selectedMatches = false;
