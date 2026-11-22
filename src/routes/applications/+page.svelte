@@ -1658,7 +1658,7 @@
                 onclick={() => fillReviewedApplicationAnswers(questionDialogApplicationId)}
               >{autofillAnswersBusyId === questionDialogApplicationId ? 'Filling approved answers…' : 'Fill approved screening answers'}</button>
             {/if}
-            <p class="fine-print">Existing employer values are never overwritten. Review filled values on the employer form; nothing is submitted here.</p>
+            <p class="fine-print">Valid existing employer values are never overwritten. A value marked invalid is replaced only after you review and approve a correction. Review the employer form; nothing is submitted here.</p>
           </div>
         {:else}
           <div class="application-question-empty">No unanswered required questions were detected in the current form. Rescan after the employer page changes if a required field is still shown as incomplete.</div>
