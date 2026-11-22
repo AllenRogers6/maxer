@@ -2,18 +2,58 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity } from './browser-assistance.js';
 
 describe('employer native resume autofill action matching', () => {
   it('matches explicit resume-autofill controls without matching submit or unrelated actions', () => {
     expect(isEmployerResumeAutofillControlLabel('Autofill my application')).toBe(true);
+    expect(isEmployerResumeAutofillControlLabel('Autofill my application with my resume')).toBe(true);
+    expect(isEmployerResumeAutofillControlLabel('Autofill application')).toBe(true);
     expect(isEmployerResumeAutofillControlLabel('Autofill with Resume')).toBe(true);
+    expect(isEmployerResumeAutofillControlLabel('Autofill with my resume')).toBe(true);
+    expect(isEmployerResumeAutofillControlLabel('Autofill using your resume')).toBe(true);
     expect(isEmployerResumeAutofillControlLabel('Use my resume to autofill')).toBe(true);
     expect(isEmployerResumeAutofillControlLabel('Fill application from my resume')).toBe(true);
     expect(isEmployerResumeAutofillControlLabel('Submit application')).toBe(false);
     expect(isEmployerResumeAutofillControlLabel('Upload resume')).toBe(false);
     expect(isEmployerResumeAutofillControlLabel('Autofill with LinkedIn')).toBe(false);
     expect(isEmployerResumeAutofillControlLabel('Continue')).toBe(false);
+  });
+
+  it('recognizes a verified resume attachment after an ATS clears input.files', () => {
+    expect(countVerifiedEmployerResumeAttachments([
+      { label: 'Resume/CV', files: [{ name: 'resume.pdf' }] },
+      { label: 'Cover letter', files: [{ name: 'cover.pdf' }] },
+      { label: 'Resume/CV', files: [] }
+    ])).toBe(1);
+    expect(countVerifiedEmployerResumeAttachments([
+      { label: 'Resume', files: [{ name: 'one.pdf' }] },
+      { label: 'Resume', files: [{ name: 'two.pdf' }] }
+    ])).toBe(2);
+    expect(countVerifiedEmployerResumeAttachments([
+      { label: 'File attachment', files: [{ name: 'resume.pdf' }] }
+    ])).toBe(0);
+  });
+
+  it('waits for asynchronous employer validation to settle', async () => {
+    let calls = 0;
+    const locator = {
+      evaluate: async () => ({
+        valid: ++calls >= 3,
+        message: '',
+        invalid: false,
+        hiddenRequiredInvalid: false,
+        nativeFlags: {
+          valueMissing: false, typeMismatch: false, patternMismatch: false,
+          tooShort: false, tooLong: false, badInput: false, customError: false
+        },
+        intlTelInputValid: null,
+        intlTelInputErrorCode: null
+      })
+    };
+    const result = await waitForBrowserControlValidity(locator as never, 4, 1);
+    expect(result.valid).toBe(true);
+    expect(calls).toBe(3);
   });
 });
 
