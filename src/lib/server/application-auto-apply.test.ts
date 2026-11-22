@@ -316,3 +316,23 @@ describe('value-bound, expiring submission approval', () => {
     expect(route).toContain('approvalToken: z.string().min(40).max(64)');
   });
 });
+
+
+describe('resume attachment ordering', () => {
+  it('uploads selected documents before profile and screening autofill', () => {
+    const loop = run.slice(run.indexOf('for (let step = 0; step < MAX_AUTOMATED_APPLICATION_STEPS'));
+    const upload = loop.indexOf('attachSelectedApplicationDocuments(applicationId)');
+    const profile = loop.indexOf('autofillConfirmedProfile(applicationId)');
+    const answers = loop.indexOf('fillReviewedApplicationAnswers(applicationId, reviewedKeys)');
+    expect(upload).toBeGreaterThan(-1);
+    expect(profile).toBeGreaterThan(upload);
+    expect(answers).toBeGreaterThan(upload);
+    expect(loop.indexOf('advanceApplicationFormStep(applicationId)')).toBeGreaterThan(profile);
+  });
+
+  it('waits for form values to stabilize after uploaded documents and pauses on timeout', () => {
+    expect(ba).toContain('waitForEmployerResumeParsing(current)');
+    expect(ba).toContain('stableSamples >= 4');
+    expect(ba).toContain('The employer has not finished processing the uploaded resume.');
+  });
+});

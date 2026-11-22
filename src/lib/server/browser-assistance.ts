@@ -4091,6 +4091,50 @@ function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadD
   return documents;
 }
 
+async function waitForEmployerResumeParsing(session: ActiveBrowserSession): Promise<{ settled: boolean; elapsedMs: number; sampleCount: number }> {
+  const startedAt = Date.now();
+  const deadline = startedAt + 10_000;
+  const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  let previousFingerprint = '';
+  let stableSamples = 0;
+  let sampleCount = 0;
+
+  while (Date.now() < deadline) {
+    await requireRunningBrowserSession(session);
+    const values = await session.page.locator(selector).evaluateAll((elements) =>
+      elements.flatMap((element) => {
+        const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(control.tagName) ||
+            control.disabled || control.getAttribute('aria-hidden') === 'true' ||
+            control.closest('[aria-hidden="true"]') ||
+            (control instanceof HTMLInputElement && ['password', 'file'].includes(control.type))) return [];
+        return [{
+          tag: control.tagName,
+          type: control instanceof HTMLInputElement ? control.type : control.tagName,
+          name: control.getAttribute('name') ?? '',
+          id: control.id,
+          value: control.value,
+          selected: control instanceof HTMLSelectElement
+            ? Array.from(control.selectedOptions).map((option) => option.value)
+            : []
+        }];
+      })
+    );
+    const fingerprint = createHash('sha256').update(JSON.stringify(values)).digest('hex');
+    const inspection = await session.page.inspect();
+    const parsingVisible = /\b(?:parsing|extracting|importing|processing)\b.{0,40}\b(?:resume|cv|curriculum vitae|profile)\b|\b(?:resume|cv|curriculum vitae|profile)\b.{0,40}\b(?:parsing|extracting|importing|processing)\b/i.test(inspection.text);
+    sampleCount += 1;
+    if (fingerprint === previousFingerprint && !parsingVisible) stableSamples += 1;
+    else stableSamples = 0;
+    previousFingerprint = fingerprint;
+    if (Date.now() - startedAt >= 2_500 && stableSamples >= 4) {
+      return { settled: true, elapsedMs: Date.now() - startedAt, sampleCount };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return { settled: false, elapsedMs: Date.now() - startedAt, sampleCount };
+}
+
 export async function attachSelectedApplicationDocuments(applicationId: string): Promise<{
   attachedCount: number;
   attachedFiles: string[];
@@ -4494,6 +4538,20 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
       );
     }
 
+    if (attachedFiles.length) {
+      const parsing = await waitForEmployerResumeParsing(current);
+      recordBrowserDebug(debugEnabled, 'browser', 'employer resume parsing settle check completed', {
+        settled: parsing.settled,
+        elapsedMs: parsing.elapsedMs,
+        sampleCount: parsing.sampleCount
+      }, parsing.settled ? 'info' : 'warn');
+      if (!parsing.settled) {
+        throw new BrowserAssistanceError(
+          'The employer has not finished processing the uploaded resume. Maxer paused before filling profile fields so parsed values are not overwritten. Wait for the employer form to finish, then continue Auto Apply.',
+          409
+        );
+      }
+    }
     const notAttached = documents.filter((document) => !assigned.has(document)).map((document) => document.filename);
     return { attachedCount: attachedFiles.length, attachedFiles, notAttached };
   } finally {

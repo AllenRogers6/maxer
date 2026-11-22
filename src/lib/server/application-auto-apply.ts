@@ -568,6 +568,22 @@ export async function runApplicationAutoApply(input: {
         batchStep: step + 1,
         limit: MAX_AUTOMATED_APPLICATION_STEPS
       });
+      preparation = getApplicationPreparationReview(applicationId);
+      const selectedDocumentCount = Number(Boolean(preparation.selection.resumeId || preparation.selection.tailoringId)) +
+        Number(Boolean(preparation.selection.coverLetterId)) + preparation.selection.attachmentIds.length;
+      if (selectedDocumentCount && getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
+        try {
+          const upload = await attachSelectedApplicationDocuments(applicationId);
+          if (upload.attachedCount > 0) {
+            recordBrowserDebug(debugEnabled, 'auto-apply', 'resume and supporting documents uploaded before autofill', {
+              attachedCount: upload.attachedCount,
+              unmatchedCount: upload.notAttached.length
+            });
+          }
+        } catch (error) {
+          if (!(error instanceof Error) || !error.message.includes('No file upload controls were found')) throw error;
+        }
+      }
       if (getConfirmedResumeProfile() && autofillPermission.allowed) {
         const profileFill = await autofillConfirmedProfile(applicationId);
         for (const field of profileFill.verifiedFields) profileAutofillFields.add(field);
@@ -625,14 +641,6 @@ export async function runApplicationAutoApply(input: {
         }
       }
       preparation = getApplicationPreparationReview(applicationId);
-      const selectedDocumentCount = Number(Boolean(preparation.selection.resumeId || preparation.selection.tailoringId)) +
-        Number(Boolean(preparation.selection.coverLetterId)) + preparation.selection.attachmentIds.length;
-      if (selectedDocumentCount && getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
-        try { await attachSelectedApplicationDocuments(applicationId); }
-        catch (error) {
-          if (!(error instanceof Error) || !error.message.includes('No file upload controls were found')) throw error;
-        }
-      }
       const stepResult = await advanceApplicationFormStep(applicationId);
       stepMissingFields = stepResult.missingFields;
       stepValidationErrors = stepResult.validationErrors;
