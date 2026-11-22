@@ -495,3 +495,17 @@ describe('blocked browser host telemetry aggregation', () => {
     expect(counts.size).toBe(100);
   });
 });
+
+
+describe('isolated employer browser context policy', () => {
+  it('requests reduced motion and grants no browser permissions', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const context = source.slice(
+      source.indexOf('const context = await browser.newContext'),
+      source.indexOf('const submissionPayloadGate')
+    );
+    expect(context).toContain("reducedMotion: 'reduce'");
+    expect(context).toContain('permissions: []');
+    expect(context).toContain("serviceWorkers: 'block'");
+  });
+});

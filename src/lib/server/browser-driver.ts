@@ -731,6 +731,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       const context = await browser.newContext({
         ...(storageState ? { storageState: storageState as never } : {}),
         acceptDownloads: false,
+        permissions: [],
+        reducedMotion: 'reduce',
         serviceWorkers: 'block'
       });
       const submissionPayloadGate = new PlaywrightSubmissionPayloadGate();
