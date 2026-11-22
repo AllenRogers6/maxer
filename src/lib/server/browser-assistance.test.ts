@@ -486,6 +486,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(source).toContain('phone country combobox selection completed');
     expect(source).toContain('city free-text fallback completed');
     expect(source).toContain("control.role = 'combobox'");
+    expect(source).toContain("if (schemaField.options.length && control.tagName === 'input' && control.type === 'text')");
     expect(source).toContain('question.options.length > 0');
     expect(source).toContain('[aria-selected="true"]');
     expect(source).toContain(String.raw`button, li, div, span, p, a';`);
