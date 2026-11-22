@@ -165,7 +165,7 @@ function findRecentApplicationDuplicate(applicationId: string): ApplicationDupli
     const sameTitleAndLocation = normalizeDuplicateFingerprint(candidate.title) === titleKey &&
       normalizeDuplicateFingerprint(candidate.locationText) === locationKey;
     if (!exactSourceId && !exactApplyUrl && !sameTitleAndLocation) continue;
-    const kind = exactSourceId ? 'exact_source_id' : exactApplyUrl ? 'exact_apply_url' : 'similar_title_location';
+    const kind: ApplicationDuplicateMatch['kind'] = exactSourceId ? 'exact_source_id' : exactApplyUrl ? 'exact_apply_url' : 'similar_title_location';
     const exact = kind !== 'similar_title_location';
     const date = (candidate.appliedAt ?? candidate.createdAt).slice(0, 10);
     const message = exact
