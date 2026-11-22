@@ -91,6 +91,15 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   try {
     if (parsed.data.profileField) {
       if (!parsed.data.reviewed) return json({ error: 'Confirm that this profile value is accurate before saving it.' }, { status: 400 });
+      if (!parsed.data.prompt) return json({ error: 'The profile field prompt is missing. Rescan the employer form and try again.' }, { status: 400 });
+      const detectedProfileField = classifyConfirmedProfileField({
+        tagName: 'input',
+        type: 'text',
+        label: parsed.data.prompt
+      });
+      if (detectedProfileField !== parsed.data.profileField) {
+        return json({ error: 'The profile field identity changed. Rescan the employer form before saving this value.' }, { status: 409 });
+      }
       const changed = saveMissingProfileField(parsed.data.profileField, parsed.data.answer);
       return json({ ok: true, profileFieldSaved: true, profileFieldChanged: changed });
     }
