@@ -583,15 +583,124 @@ export function classifyBrowserUploadRoute(url: URL, method: string, resourceTyp
   return null;
 }
 
+class DeferredPlaywrightLocator implements BrowserLocator {
+  constructor(
+    private readonly resolveLocator: () => Promise<Locator>,
+    private readonly assertActive: () => void
+  ) {}
+  private async target(): Promise<PlaywrightLocator> {
+    this.assertActive();
+    return new PlaywrightLocator(await this.resolveLocator(), this.assertActive);
+  }
+  async count(): Promise<number> { return (await this.target()).count(); }
+  first(): BrowserLocator {
+    return new DeferredPlaywrightLocator(async () => (await this.resolveLocator()).first(), this.assertActive);
+  }
+  nth(index: number): BrowserLocator {
+    return new DeferredPlaywrightLocator(async () => (await this.resolveLocator()).nth(index), this.assertActive);
+  }
+  async evaluate<R>(callback: (element: Element) => R): Promise<R> {
+    return (await this.target()).evaluate(callback);
+  }
+  async evaluateAll<R>(callback: (elements: Element[]) => R): Promise<R> {
+    return (await this.target()).evaluateAll(callback);
+  }
+  async click(options?: { timeout?: number }): Promise<void> { await (await this.target()).click(options); }
+  async inputValue(options?: { timeout?: number }): Promise<string> { return (await this.target()).inputValue(options); }
+  async isVisible(): Promise<boolean> { return (await this.target()).isVisible(); }
+  async isEnabled(): Promise<boolean> { return (await this.target()).isEnabled(); }
+  async isDisabled(): Promise<boolean> { return (await this.target()).isDisabled(); }
+  async fill(value: string, options?: { timeout?: number; expectedCurrentValue?: string }): Promise<void> {
+    await (await this.target()).fill(value, options);
+  }
+  async pressSequentially(value: string, options?: { timeout?: number }): Promise<void> {
+    await (await this.target()).pressSequentially(value, options);
+  }
+  async press(key: string, options?: { timeout?: number }): Promise<void> {
+    await (await this.target()).press(key, options);
+  }
+  async selectOption(value: string | string[], options?: { timeout?: number }): Promise<void> {
+    await (await this.target()).selectOption(value, options);
+  }
+  async setInputFiles(paths: string[]): Promise<void> {
+    await (await this.target()).setInputFiles(paths);
+  }
+}
+
 class PlaywrightPage implements BrowserPage {
   constructor(
-    private readonly page: Page,
+    private page: Page,
+    private readonly provider: BrowserProvider,
+    private readonly expectedHost: string,
     private readonly isPaused: () => boolean,
     private readonly responseStatus: () => number | null,
     private readonly geocodingIssues: () => string[],
     private readonly submissionPayloadGate: PlaywrightSubmissionPayloadGate,
     private readonly uploadDiagnostics: BrowserUploadDiagnosticState
   ) {}
+  private assertActive(): void {
+    if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
+    if (this.page.isClosed()) throw new Error('The active employer browser page is closed.');
+  }
+  private async resolveFormLocator(selector: string): Promise<Locator> {
+    this.assertActive();
+    if (!selector || selector.length > 4000) throw new Error('The employer field selector is invalid.');
+    const frames = this.page.frames().filter((frame) =>
+      frame !== this.page.mainFrame() &&
+      isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost)
+    );
+    const candidates = [this.page.mainFrame(), ...frames];
+    const matches: Array<{ frame: import('playwright').Frame; locator: Locator }> = [];
+    for (const frame of candidates) {
+      const locator = frame.locator(selector);
+      const visibleCount = await locator.evaluateAll((elements) => elements.filter((element) => {
+        const style = getComputedStyle(element);
+        return element.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+          style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
+          !element.closest('[aria-hidden="true"]');
+      }).length).catch(() => 0);
+      if (visibleCount > 0) matches.push({ frame, locator });
+    }
+    if (matches.length > 1) {
+      throw new Error('The employer selector matches controls in multiple permitted frames. Maxer left the page unchanged for manual review.');
+    }
+    return matches[0]?.locator ?? this.page.locator(selector);
+  }
+  async adoptPopup(popup: Page, record: (type: string) => void): Promise<boolean> {
+    const opener = await popup.opener().catch(() => null);
+    if (opener !== this.page) {
+      await popup.close().catch(() => undefined);
+      record('unrelated_popup_blocked');
+      return false;
+    }
+    const isPermitted = () => isPermittedApplicationFrameUrl(popup.url(), this.provider, this.expectedHost);
+    if (popup.url() === 'about:blank') {
+      await popup.waitForURL((url) => isPermittedApplicationFrameUrl(url.toString(), this.provider, this.expectedHost), {
+        timeout: 5000
+      }).catch(() => undefined);
+    } else {
+      await popup.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => undefined);
+    }
+    if (!isPermitted()) {
+      record('off_host_popup_blocked');
+      await popup.close().catch(() => undefined);
+      return false;
+    }
+    await installBrowserPageHelpers(popup);
+    popup.on('response', (response) => this.submissionPayloadGate.recordResponse(response));
+    popup.on('dialog', (dialog) => {
+      record('javascript_dialog_dismissed');
+      void dialog.dismiss().catch(() => undefined);
+    });
+    popup.on('pageerror', () => record('popup_page_error'));
+    const previousPage = this.page;
+    popup.on('close', () => {
+      if (this.page === popup && !previousPage.isClosed()) this.page = previousPage;
+    });
+    this.page = popup;
+    record('same_host_popup_adopted');
+    return true;
+  }
   startUploadDiagnostics(): void {
     this.uploadDiagnostics.events.length = 0;
     this.uploadDiagnostics.requests.clear();
@@ -604,21 +713,25 @@ class PlaywrightPage implements BrowserPage {
   }
   async url(): Promise<string> { return this.page.url(); }
   async navigate(url: string): Promise<void> {
-    if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
-    await this.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+    this.assertActive();
+    let target: URL;
+    try { target = new URL(url); } catch { throw new Error('The employer navigation URL is invalid.'); }
+    if (!isPermittedApplicationFrameUrl(target.href, this.provider, this.expectedHost)) {
+      throw new Error('The employer navigation destination does not match the selected provider and host.');
+    }
+    await this.page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 20_000 });
   }
   async isClosed(): Promise<boolean> { return this.page.isClosed(); }
   locator(selector: string): BrowserLocator {
-    return new PlaywrightLocator(this.page.locator(selector), () => {
-      if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
-    });
+    return new DeferredPlaywrightLocator(() => this.resolveFormLocator(selector), () => this.assertActive());
   }
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus {
     return this.submissionPayloadGate.status();
   }
   async captureSubmissionPayload(selector: string, index: number): Promise<CapturedSubmissionPayload | null> {
+    this.assertActive();
     if (!this.submissionPayloadGate.status().available) return null;
-    const captured = await this.page.locator(selector).nth(index).evaluate(async (element) => {
+    const captured = await (await this.resolveFormLocator(selector)).nth(index).evaluate(async (element) => {
       const submitter = element as HTMLButtonElement | HTMLInputElement;
       const form = submitter.form;
       if (!form || !(submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement && submitter.type === 'submit')) return null;
@@ -664,6 +777,7 @@ class PlaywrightPage implements BrowserPage {
     return captured;
   }
   async armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void> {
+    this.assertActive();
     await this.submissionPayloadGate.arm(snapshot, secretHex, this.page.url());
   }
   waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult> {
@@ -854,6 +968,16 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         socket.close({ code: 1008, reason: 'WebSocket access is disabled in the assisted session.' });
       });
       const page = await context.newPage();
+      page.on('dialog', (dialog) => {
+        recordDiagnostic({
+          scope: 'browser',
+          level: 'warn',
+          event: 'browser.page.dialog_dismissed',
+          message: 'An employer JavaScript dialog was dismissed to keep the assisted browser responsive.',
+          details: { provider, dialogType: dialog.type() }
+        });
+        void dialog.dismiss().catch(() => undefined);
+      });
       page.on('pageerror', (error) => recordException(error, {
         scope: 'browser',
         event: 'browser.page.uncaught_error',
@@ -1075,8 +1199,26 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           this.browser = null;
         }
       });
+      const browserPage = new PlaywrightPage(
+        page, provider, expectedHost ?? new URL(url.toString()).hostname,
+        () => paused, () => lastHttpStatus, () => [...geocodingNetworkIssues],
+        submissionPayloadGate, uploadDiagnostics
+      );
+      page.on('popup', (popup) => {
+        void browserPage.adoptPopup(popup, (event) => recordDiagnostic({
+          scope: 'browser',
+          level: event === 'same_host_popup_adopted' ? 'info' : 'warn',
+          event: 'browser.page.popup',
+          message: event === 'same_host_popup_adopted'
+            ? 'A same-host employer popup was adopted for assisted review.'
+            : 'An employer popup was not permitted and was closed.',
+          details: { provider, outcome: event }
+        })).catch(() => {
+          void popup.close().catch(() => undefined);
+        });
+      });
       return {
-        page: new PlaywrightPage(page, () => paused, () => lastHttpStatus, () => [...geocodingNetworkIssues], submissionPayloadGate, uploadDiagnostics),
+        page: browserPage,
         isConnected: async () => !closed && browser?.isConnected() === true && !page.isClosed(),
         isPaused: async () => paused,
         pause: async () => { if (closed) throw new Error('The browser session is closed.'); paused = true; },

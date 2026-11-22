@@ -460,6 +460,25 @@ describe('browser driver selection', () => {
 });
 
 
+describe('popup and dialog guardrails', () => {
+  it('handles same-host popup adoption and dismisses JavaScript dialogs', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    expect(driver).toContain("page.on('popup', (popup) =>");
+    expect(driver).toContain('browserPage.adoptPopup(popup');
+    expect(driver).toContain("page.on('dialog', (dialog) =>");
+    expect(driver).toContain("void dialog.dismiss().catch(() => undefined)");
+    expect(driver).toContain("record('off_host_popup_blocked')");
+  });
+
+  it('resolves form selectors only from a single permitted frame', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    expect(driver).toContain('private async resolveFormLocator(selector: string)');
+    expect(driver).toContain('matches.length > 1');
+    expect(driver).toContain('multiple permitted frames');
+    expect(driver).toContain('isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost)');
+  });
+});
+
 describe('permitted employer application frames', () => {
   it('allows only same-host HTTPS frames for the selected adapter', () => {
     expect(isPermittedApplicationFrameUrl('https://jobs.lever.co/acme/application', 'lever', 'jobs.lever.co')).toBe(true);
