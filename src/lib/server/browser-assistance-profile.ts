@@ -13,6 +13,7 @@ export type ConfirmedProfileField =
   | 'nameSuffix'
   | 'email'
   | 'phone'
+  | 'phoneCountry'
   | 'phoneExtension'
   | 'location'
   | 'city'
@@ -200,7 +201,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const currentResidenceLocation = /\b(?:current|home|residential|residence)\s+(?:city|town|state|province|zip(?: code)?|postal code|location|address)\b|\bwhere (?:do|are) you (?:currently )?(?:live|reside|based)\b|\bcurrently (?:live|reside|based)\b/.test(signal);
   const targetWorkLocation = /\b(?:work|working|employment|job|role|position|office|target|preferred|intended|anticipated|prospective)\s+(?:city|town|state|province|zip(?: code)?|postal code|location|address)\b|\b(?:city|town|state|province|zip(?: code)?|postal code|location|address)\b.{0,80}\b(?:intend|plan|anticipate|expect|work|working|employment|role|job|position|office|commute|for this job|for this role)\b|\b(?:intend|plan|anticipate|expect)\b.{0,80}\b(?:work|working|employment|role|job|position|office)\b.{0,80}\b(?:city|town|state|province|zip|postal|location|address)\b/.test(signal);
   if (targetWorkLocation && !currentResidenceLocation) return null;
-  const countryField = (currentResidenceCountry || phoneCountry) && !futureWorkCountry;
+  const countryField = currentResidenceCountry && !futureWorkCountry;
   const referralField = /(where|how) did you hear (about|of)|application referral source|source of application/.test(signal);
   const selectLabelSignal = [field.groupLabel, field.label, field.ariaLabel, field.placeholder]
     .filter(Boolean)
@@ -210,6 +211,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     ['address-level1', 'address-level2', 'postal-code'].includes(token)
   ) || /\b(city|town|state|province|zip|postal code)\b/.test(selectLabelSignal);
 
+  if (phoneCountry && !futureWorkCountry) return 'phoneCountry';
   if (countryField) return 'country';
   if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
   if (phoneField) return 'phone';
@@ -674,6 +676,7 @@ export function confirmedProfileFieldValueForControl(
     case 'state': return location.state;
     case 'postalCode': return location.postalCode;
     case 'country': return profile.country?.trim() ?? '';
+    case 'phoneCountry': return profile.phoneCountry?.trim() ?? '';
     case 'employer':
     case 'jobTitle':
     case 'experienceStartDate':
