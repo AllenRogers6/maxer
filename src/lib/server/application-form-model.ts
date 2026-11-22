@@ -2,6 +2,19 @@ import { z } from 'zod';
 import type { BrowserFieldEvidenceSignal } from './application-field-evidence.js';
 
 export const APPLICATION_FORM_MODEL_VERSION = 1 as const;
+export const ApplicationFormWidgetSchema = z.enum([
+  'native', 'aria-combobox', 'custom-select', 'international-phone', 'checkbox', 'radio', 'date-picker'
+]);
+export function classifyApplicationFormWidget(input: {
+  tagName: string; type: string; role?: string; dataIntlTelInputId?: string;
+}): z.infer<typeof ApplicationFormWidgetSchema> {
+  if (input.type === 'checkbox') return 'checkbox';
+  if (input.type === 'radio') return 'radio';
+  if (input.dataIntlTelInputId) return 'international-phone';
+  if (input.type === 'date' || input.type === 'month') return 'date-picker';
+  if (input.role === 'combobox') return input.tagName === 'input' ? 'aria-combobox' : 'custom-select';
+  return 'native';
+}
 export const ApplicationFormModelSchema = z.object({
   version: z.literal(APPLICATION_FORM_MODEL_VERSION),
   provider: z.string().min(1).max(40),
@@ -14,6 +27,7 @@ export const ApplicationFormModelSchema = z.object({
     tagName: z.enum(['input','textarea','select']),
     type: z.string().max(32),
     role: z.string().max(32),
+    widget: ApplicationFormWidgetSchema,
     classification: z.string().max(64).nullable(),
     required: z.boolean(),
     state: z.enum(['blank','populated','invalid','disabled','readonly']),

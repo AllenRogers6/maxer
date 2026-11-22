@@ -3,6 +3,10 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
+import { parseInternationalProfilePhone } from '../international-profile.js';
+import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
+import { buildApplicationFormModel, classifyApplicationFormWidget } from './application-form-model.js';
+import { buildApplicationFillPlan } from './application-fill-plan.js';
 import {
   getApplicationAdapterFieldSelector,
   getApplicationAdapterSubmissionSpec,
@@ -31,6 +35,7 @@ import { getApplicationPreparationReview } from './application-preparation.js';
 import { buildCoverLetterDocumentBlocks, buildResumeDocumentBlocks, renderDocumentPdf } from './document-rendering.js';
 import {
   listApplicationAnswerDrafts,
+  getApplicationAdapterMappingConfig,
   stableApplicationAnswerQuestionKey,
   pauseApplicationSessionsForInterruption,
   pauseApplicationSessionsForVerification,
@@ -182,6 +187,7 @@ export type ConfirmedProfileField =
   | 'languagesSummary'
   | 'experienceStartDate'
   | 'experienceEndDate'
+  | 'experienceCurrent'
   | 'experienceDescription'
   | 'educationInstitution'
   | 'educationDegree'
@@ -204,6 +210,7 @@ export interface BrowserFormField {
   optionLabel?: string;
   selectedValue?: string;
   value?: string;
+  checked?: boolean;
   label?: string;
   ariaLabel?: string;
   ariaLabelledBy?: string;
@@ -243,6 +250,13 @@ export function fieldSignal(field: BrowserFormField): string {
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
+}
+
+export function isCurrentEmploymentCheckbox(field: BrowserFormField): boolean {
+  if (field.tagName.toLowerCase() !== 'input' || field.type.toLowerCase() !== 'checkbox') return false;
+  const signal = fieldSignal(field);
+  return /\b(?:i currently work here|i am currently employed|i'm currently employed|currently employed|currently working here|this is my current (?:job|position|role)|current (?:job|position|role) at this employer)\b/i.test(signal) &&
+    !SENSITIVE_FIELD_SIGNAL.test(signal);
 }
 
 function classifyLocalizedCoreProfileField(field: BrowserFormField): ConfirmedProfileField | null {
@@ -3164,22 +3178,14 @@ export function parseInternationalPhoneValue(value: string, selectedDialCode: st
   nationalNumber: string;
   extension?: string;
 } | null {
-  const source = value.trim();
-  const extension = parsePhoneExtension(source);
+  const extension = parsePhoneExtension(value);
   if (extension.length > 10) return null;
-  const numberSource = phoneNumberWithoutExtension(source);
-  const dialCode = selectedDialCode.replace(/\D/g, '');
-  if (!numberSource || !/^\d{1,4}$/.test(dialCode) ||
-      !/^(?:\+|00)?[\d\s()./-]+$/.test(numberSource)) return null;
-  const digits = numberSource.replace(/\D/g, '');
-  if (!/^\d+$/.test(digits)) return null;
-  const international = numberSource.startsWith('+') || numberSource.startsWith('00');
-  const internationalDigits = numberSource.startsWith('00') ? digits.slice(2) : digits;
-  if (international && !internationalDigits.startsWith(dialCode)) return null;
-  const nationalNumber = international ? internationalDigits.slice(dialCode.length) : digits;
-  const e164 = dialCode + nationalNumber;
-  if (nationalNumber.length < 3 || e164.length < 7 || e164.length > 15) return null;
-  return { e164: '+' + e164, nationalNumber, ...(extension ? { extension } : {}) };
+  const parsed = parseInternationalProfilePhone(phoneNumberWithoutExtension(value), selectedDialCode);
+  return parsed ? { e164: parsed.e164, nationalNumber: parsed.nationalNumber, ...(extension ? { extension } : {}) } : null;
+}
+
+export function validateInternationalPhoneValue(value: string, selectedDialCode: string): boolean {
+  return parseInternationalProfilePhone(phoneNumberWithoutExtension(value), selectedDialCode)?.valid === true;
 }
 function phoneWidgetNationalValue(value: string, dialCode: string): string | null {
   return parseInternationalPhoneValue(value, dialCode)?.nationalNumber ?? null;
@@ -5744,7 +5750,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   }
 
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
-  const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
+  const mappingConfig = getApplicationAdapterMappingConfig(applicationId);
+  const baseSelector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
+  const selector = [...new Set([baseSelector, ...mappingConfig.landingPage.applicationFormSelectors])].join(', ');
   const currentPageUrl = new URL(await session.page.url());
   const pageUrl = currentPageUrl.origin + currentPageUrl.pathname;
   const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
@@ -5866,6 +5874,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
         dataIntlTelInputId: control.getAttribute('data-intl-tel-input-id') ?? '',
         value: control.value,
+        checked: control instanceof HTMLInputElement ? control.checked : false,
         multiple: control instanceof HTMLSelectElement ? control.multiple :
           role === 'combobox' && control.getAttribute('aria-multiselectable') === 'true',
         visible: control.getClientRects().length > 0 &&
@@ -5889,6 +5898,83 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     ariaLabel: cleanBrowserLabel(control.ariaLabel),
     placeholder: cleanBrowserLabel(control.placeholder)
   }));
+  const profileFieldForControl = (control: BrowserFormField): ApplicationProfileField | null => {
+    const configured = resolveConfiguredProfileField(
+      control as unknown as Readonly<Record<string, unknown>>,
+      mappingConfig,
+      fieldSignal(control)
+    );
+    if (configured) return configured;
+    if (isCurrentEmploymentCheckbox(control)) return 'experienceCurrent';
+    const classified = classifyConfirmedProfileField(control);
+    return classified && APPLICATION_PROFILE_FIELDS.includes(classified as ApplicationProfileField)
+      ? classified as ApplicationProfileField
+      : null;
+  };
+  const modelFields = controls.map((control) => {
+    const schemaMatches = greenhouseSchema?.fields.filter((field) =>
+      field.name === control.name || field.name === control.id
+    ) ?? [];
+    const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]!.name : undefined;
+    const signals = buildBrowserFieldIdentitySignals(control, exactSchemaName);
+    const controlValue = control.type === 'checkbox' || control.type === 'radio'
+      ? control.checked ? 'checked' : ''
+      : control.role === 'combobox' ? control.selectedValue ?? '' : control.value ?? '';
+    const state = control.disabled ? 'disabled' as const
+      : control.readOnly ? 'readonly' as const
+      : controlValue.trim() ? (control.valid ? 'populated' as const : 'invalid' as const)
+      : 'blank' as const;
+    return {
+      id: control.uid,
+      label: cleanBrowserLabel(control.label || control.ariaLabel || control.placeholder || '').slice(0, 160),
+      tagName: control.tagName as 'input' | 'textarea' | 'select',
+      type: control.type,
+      role: control.role ?? '',
+      widget: classifyApplicationFormWidget(control),
+      classification: profileFieldForControl(control),
+      required: control.required,
+      state,
+      confidence: scoreBrowserFieldIdentitySignals(signals),
+      evidence: signals,
+      optionCount: 0,
+      maxLength: control.maxLength
+    };
+  });
+  const formModel = buildApplicationFormModel({
+    version: 1,
+    provider: session.details.provider,
+    pageUrl,
+    scannedAt: new Date().toISOString(),
+    mutationVersion: null,
+    fields: modelFields
+  });
+  const fillPlan = buildApplicationFillPlan(formModel, controls.flatMap((control) => {
+    const profileField = profileFieldForControl(control);
+    if (!profileField) return [];
+    const schemaMatches = greenhouseSchema?.fields.filter((field) =>
+      field.name === control.name || field.name === control.id
+    ) ?? [];
+    const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]!.name : undefined;
+    const evidence = buildBrowserFieldIdentitySignals(control, exactSchemaName);
+    const configuredMapping = mappingConfig.fieldMappings.some((mapping) => {
+      const value = (control as unknown as Record<string, unknown>)[mapping.attribute];
+      return typeof value === 'string' && value.trim().toLowerCase() === mapping.value.toLowerCase();
+    });
+    return [{
+      fieldId: control.uid,
+      profileField,
+      valueSource: 'confirmed_profile' as const,
+      mappingRule: configuredMapping ? 'reviewed_mapping' as const : 'profile_field' as const,
+      evidence
+    }];
+  }));
+  const fillActions = new Map(fillPlan.actions.map((action) => [action.fieldId, action]));
+  recordBrowserDebug(debugEnabled, 'browser', 'validated application FormModel and FillPlan', {
+    provider: session.details.provider,
+    modelFieldCount: formModel.fields.length,
+    plannedActionCount: fillPlan.actions.length,
+    blockerCount: fillPlan.blockers.length
+  });
   const fields = new Set<ConfirmedProfileField>();
   const verifiedFields = new Set<string>();
   const skipped: Array<{ field: string; reason: string }> = [];
@@ -5912,8 +5998,70 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   );
   for (const control of orderedControls) {
     if (!control.visible || control.disabled || control.readOnly) continue;
-    const field = classifyConfirmedProfileField(control);
+    const field = profileFieldForControl(control);
     if (!field) continue;
+    const fillAction = fillActions.get(control.uid);
+    if (!fillAction) {
+      const modelField = formModel.fields.find((candidate) => candidate.id === control.uid);
+      if (control.required && modelField?.state === 'blank') {
+        skipped.push({ field: cleanBrowserLabel(control.label || control.ariaLabel || field), reason: 'The field did not pass the validated FillPlan confidence threshold and was left unchanged.' });
+      }
+      continue;
+    }
+    if (field === 'experienceCurrent') {
+      const currentEntries = buildStructuredResumeEntries(profile).filter((entry) =>
+        entry.section === 'experience' && entry.entryType === 'experience' && /^(?:present|current|now)$/i.test(entry.endDate ?? '')
+      );
+      const checkboxLabel = cleanBrowserLabel(control.label || control.ariaLabel || 'Currently employed').slice(0, 120);
+      if (currentEntries.length !== 1) {
+        if (control.required) skipped.push({
+          field: checkboxLabel,
+          reason: currentEntries.length > 1
+            ? 'More than one current work-history entry exists. Select the matching employer record manually.'
+            : 'No explicitly current work-history entry exists in the confirmed profile. This checkbox was left unchanged.'
+        });
+        continue;
+      }
+      const checkboxSignals = buildBrowserFieldIdentitySignals(control);
+      const checkboxFieldId = 'field-' + createHash('sha256').update(JSON.stringify([
+        applicationId, session.details.provider, control.name, control.id, field, checkboxLabel
+      ])).digest('hex').slice(0, 20);
+      if (!mayWriteBrowserField({
+        fieldId: checkboxFieldId,
+        signals: checkboxSignals,
+        valueSource: 'confirmed_profile',
+        mappingRule: fillAction.mappingRule
+      })) continue;
+      if (control.checked) continue;
+      try {
+        const checkbox = session.page.locator('[data-maxer-uid="' + control.uid + '"]');
+        if (await checkbox.count() !== 1 || await checkbox.isDisabled()) continue;
+        await checkbox.click({ timeout: 2500 });
+        const checked = await checkbox.evaluate((element) => (element as HTMLInputElement).checked);
+        const record = createBrowserFieldEvidenceRecord({
+          fieldId: checkboxFieldId,
+          label: checkboxLabel,
+          pageUrl,
+          signals: checkboxSignals,
+          valueSource: 'confirmed_profile',
+          mappingRule: fillAction.mappingRule,
+          verifyResult: checked ? 'passed' : 'failed',
+          verificationReason: checked ? 'current_employment_checkbox_checked' : 'current_employment_checkbox_not_checked',
+          recordedAt: new Date().toISOString()
+        });
+        session.evidenceLedger = [...session.evidenceLedger.filter((entry) => entry.fieldId !== checkboxFieldId), record].slice(-150);
+        if (checked) {
+          fields.add(field);
+          verifiedFields.add('Currently employed');
+          filledCount += 1;
+        } else if (control.required) {
+          skipped.push({ field: checkboxLabel, reason: 'The employer checkbox did not retain the confirmed current-employment state.' });
+        }
+      } catch {
+        if (control.required) skipped.push({ field: checkboxLabel, reason: 'The employer checkbox could not be verified. Select it manually.' });
+      }
+      continue;
+    }
     const fieldLabel = cleanBrowserLabel(control.label || control.ariaLabel || control.placeholder || field).slice(0, 120);
     const schemaMatches = greenhouseSchema?.fields.filter((schemaField) =>
       schemaField.name === control.name || schemaField.name === control.id
@@ -5944,7 +6092,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     }
     let attemptedWrite = false;
     let operationStage = 'resolve_live_control';
-    let evidenceMappingRule: BrowserFieldMappingRule = 'profile_field';
+    let evidenceMappingRule: BrowserFieldMappingRule = fillAction.mappingRule;
     const recordEvidence = (verifyResult: 'passed' | 'failed', verificationReason: string) => {
       const record = createBrowserFieldEvidenceRecord({
         fieldId,

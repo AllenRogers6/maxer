@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { buildApplicationFormModel, classifyApplicationFormWidget } from './application-form-model.js';
+import { buildApplicationFillPlan } from './application-fill-plan.js';
+import { buildBrowserFieldIdentitySignals } from './application-field-evidence.js';
+
+describe('validated application FormModel', () => {
+  it('classifies native and custom form widgets', () => {
+    expect(classifyApplicationFormWidget({ tagName: 'input', type: 'tel', dataIntlTelInputId: 'tel-1' })).toBe('international-phone');
+    expect(classifyApplicationFormWidget({ tagName: 'input', type: 'text', role: 'combobox' })).toBe('aria-combobox');
+    expect(classifyApplicationFormWidget({ tagName: 'input', type: 'checkbox' })).toBe('checkbox');
+    expect(classifyApplicationFormWidget({ tagName: 'input', type: 'date' })).toBe('date-picker');
+  });
+
+  it('rejects duplicate IDs and invalid confidence values', () => {
+    const field = {
+      id: 'field-1', label: 'Email', tagName: 'input', type: 'email', role: '', widget: 'native',
+      classification: 'email', required: true, state: 'blank', confidence: 75,
+      evidence: [{ kind: 'control_identifier', value: 'name:email' }, { kind: 'accessible_name', value: 'Email' }],
+      optionCount: 0, maxLength: 254
+    };
+    const base = {
+      version: 1, provider: 'greenhouse', pageUrl: 'https://boards.greenhouse.io/acme/jobs/1',
+      scannedAt: new Date().toISOString(), mutationVersion: null
+    };
+    expect(() => buildApplicationFormModel({ ...base, fields: [field, field] })).toThrow('live application form model');
+    expect(() => buildApplicationFormModel({ ...base, fields: [{ ...field, confidence: 120 }] })).toThrow('live application form model');
+  });
+
+  it('creates only high-confidence fill actions and blocks duplicate mappings', () => {
+    const evidence = buildBrowserFieldIdentitySignals({ tagName: 'input', type: 'email', name: 'email', label: 'Email' });
+    const model = buildApplicationFormModel({
+      version: 1, provider: 'greenhouse', pageUrl: 'https://boards.greenhouse.io/acme/jobs/1',
+      scannedAt: new Date().toISOString(), mutationVersion: null,
+      fields: [{
+        id: 'maxer-control-0', label: 'Email', tagName: 'input', type: 'email', role: '',
+        widget: 'native', classification: 'email', required: true, state: 'blank',
+        confidence: 75, evidence, optionCount: 0, maxLength: 254
+      }]
+    });
+    const proposal = {
+      fieldId: 'maxer-control-0', profileField: 'email', valueSource: 'confirmed_profile',
+      mappingRule: 'profile_field', evidence
+    } as const;
+    expect(buildApplicationFillPlan(model, [proposal]).actions).toHaveLength(1);
+    expect(buildApplicationFillPlan(model, [proposal, proposal]).blockers[0]?.code).toBe('field_ambiguous');
+    expect(buildApplicationFillPlan(model, [{ ...proposal, evidence: [{ kind: 'accessible_name', value: 'Email' }] }]).actions).toHaveLength(0);
+  });
+});

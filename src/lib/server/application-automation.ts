@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG, parseStoredApplicationAdapterMappingConfig, resolveConfiguredEmployerApplicationLandingUrl, type ApplicationAdapterMappingConfig } from '../application-adapter-config.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { resolveEmployerApplicationLandingUrl, APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, isApplicationAdapterCapabilitySupported, isApplicationAdapterHost, type ApplicationAdapterDefinition } from '../application-adapters.js';
+import { resolveEmployerApplicationLandingUrl, APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, isApplicationAdapterCapabilitySupported, type ApplicationAdapterDefinition } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
 import { createApplicationSubmissionConfirmationSnapshot } from './application-submission-snapshots.js';
@@ -165,15 +165,17 @@ export function saveApplicationAdapter(input: {
   if (evidenceUrl && !normalizePublicHttpsUrl(evidenceUrl)) {
     throw new Error('Permission evidence must use a public HTTPS URL.');
   }
-  const mappingConfig = input.mappingConfig ?? (existing ? parseStoredApplicationAdapterMappingConfig(existing.mapping_config_json) : DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG);
-  const mappingConfigJson = JSON.stringify(mappingConfig);
+  const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
   if (mappingConfigJson.length > 32_000) throw new Error('Employer mapping configuration exceeds its storage limit.');
   const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
   const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
   const client = getDatabase().sqlite;
   const existing = input.id
     ? client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults, mapping_config_json FROM application_adapters WHERE id = ?').get(input.id) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number; mapping_config_json: string } | undefined
-    : client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults, mapping_config_json FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number } | undefined;
+    : client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults, mapping_config_json FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number; mapping_config_json: string } | undefined;
+  const mappingConfig = input.mappingConfig ?? (existing ? parseStoredApplicationAdapterMappingConfig(existing.mapping_config_json) : DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG);
+  const mappingConfigJson = JSON.stringify(mappingConfig);
+  if (mappingConfigJson.length > 32_000) throw new Error('Employer mapping configuration exceeds its storage limit.');
   const inheritsPermissionDefaults = input.inheritPermissionDefaults ?? (existing ? existing.inherits_permission_defaults === 1 : true);
   const effectiveCapabilities = inheritsPermissionDefaults ? getApplicationPermissionDefaults() : capabilities;
   const status = existing?.permission_status === 'blocked'

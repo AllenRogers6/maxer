@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
 
 describe('structured international phone values', () => {
   it('normalizes E.164 values and preserves phone extensions', () => {
@@ -27,6 +27,8 @@ describe('structured international phone values', () => {
       extension: '9'
     });
     expect(parseInternationalPhoneValue('6125550123x12345678901', '1')).toBeNull();
+    expect(validateInternationalPhoneValue('+1 213 373 4253', '1')).toBe(true);
+    expect(validateInternationalPhoneValue('+1 123', '1')).toBe(false);
   });
 });
 
@@ -35,6 +37,16 @@ describe('phone extension field classification', () => {
     expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: 'Phone extension' })).toBe('phoneExtension');
     expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', autocomplete: 'tel-extension' })).toBe('phoneExtension');
     expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: 'Extension' })).toBeNull();
+  });
+});
+
+describe('current employment checkbox classification', () => {
+  it('recognizes only explicit current-employment checkbox controls', () => {
+    expect(isCurrentEmploymentCheckbox({ tagName: 'input', type: 'checkbox', label: 'I currently work here' })).toBe(true);
+    expect(isCurrentEmploymentCheckbox({ tagName: 'input', type: 'checkbox', label: 'This is my current position' })).toBe(true);
+    expect(isCurrentEmploymentCheckbox({ tagName: 'input', type: 'checkbox', label: 'I am willing to relocate' })).toBe(false);
+    expect(isCurrentEmploymentCheckbox({ tagName: 'input', type: 'text', label: 'Currently employed' })).toBe(false);
+    expect(isCurrentEmploymentCheckbox({ tagName: 'input', type: 'checkbox', label: 'Are you currently authorized to work?' })).toBe(false);
   });
 });
 
