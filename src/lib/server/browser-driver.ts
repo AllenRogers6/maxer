@@ -263,20 +263,60 @@ class PlaywrightLocator implements BrowserLocator {
     return this.locator.evaluateAll(callback as never, argument as never) as Promise<R>;
   }
   click(options?: { timeout?: number }): Promise<void> { this.assertActive(); return this.locator.click(options); }
-  inputValue(options?: { timeout?: number }): Promise<string> { this.assertActive(); return this.locator.inputValue(options); }
+  async inputValue(options?: { timeout?: number }): Promise<string> {
+    this.assertActive();
+    try { return await this.locator.inputValue(options); }
+    catch {
+      return this.locator.evaluate((element) => {
+        if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+            element instanceof HTMLSelectElement) return element.value;
+        const control = element as HTMLElement;
+        const role = control.getAttribute('role') ?? '';
+        if (control.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role)) {
+          return control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
+            (control.innerText || control.textContent || '');
+        }
+        return '';
+      });
+    }
+  }
   isVisible(): Promise<boolean> { this.assertActive(); return this.locator.isVisible(); }
   isEnabled(): Promise<boolean> { this.assertActive(); return this.locator.isEnabled(); }
   isDisabled(): Promise<boolean> { this.assertActive(); return this.locator.isDisabled(); }
   async fill(value: string, options?: { timeout?: number; expectedCurrentValue?: string }): Promise<void> {
     this.assertActive();
     const { expectedCurrentValue, ...fillOptions } = options ?? {};
-    const existingValue = (await this.locator.inputValue(fillOptions)).trim();
+    if (Buffer.byteLength(value, 'utf8') > 8192) throw new Error('The browser field value is too large.');
+    const state = await this.locator.evaluate((element) => {
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        return { kind: 'native', value: element.value };
+      }
+      const control = element as HTMLElement;
+      const role = control.getAttribute('role') ?? '';
+      if (control.isContentEditable) return { kind: 'editable', value: control.innerText || control.textContent || '' };
+      if (['textbox', 'searchbox', 'spinbutton'].includes(role)) {
+        return {
+          kind: 'aria',
+          value: control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
+            (control.innerText || control.textContent || '')
+        };
+      }
+      return { kind: 'unsupported', value: '' };
+    });
+    const existingValue = state.value.trim();
     if (expectedCurrentValue !== undefined) {
       if (existingValue !== expectedCurrentValue.trim()) throw new Error('Browser field changed before the confirmed replacement.');
     } else if (existingValue) {
       throw new Error('Refusing to overwrite a populated browser field.');
     }
-    await this.locator.fill(value, fillOptions);
+    if (state.kind === 'native' || state.kind === 'editable') {
+      await this.locator.fill(value, fillOptions);
+      return;
+    }
+    if (state.kind !== 'aria') throw new Error('The custom employer control does not support verified text entry.');
+    await this.locator.click(fillOptions);
+    await this.locator.press('ControlOrMeta+A', fillOptions);
+    await this.locator.pressSequentially(value, fillOptions);
   }
   async pressSequentially(value: string, options?: { timeout?: number }): Promise<void> {
     this.assertActive();
@@ -1821,7 +1861,17 @@ class NodriverLocator implements BrowserLocator {
     if (!result.clicked) throw new Error('The browser could not click the selected control.');
   }
   inputValue(): Promise<string> {
-    return this.evaluate((element) => (element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value);
+    return this.evaluate((element) => {
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+          element instanceof HTMLSelectElement) return element.value;
+      const control = element as HTMLElement;
+      const role = control.getAttribute('role') ?? '';
+      if (control.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role)) {
+        return control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
+          (control.innerText || control.textContent || '');
+      }
+      return '';
+    });
   }
   async isVisible(): Promise<boolean> {
     try { return await this.evaluate((element) => element.getClientRects().length > 0); } catch { return false; }
@@ -1835,15 +1885,42 @@ class NodriverLocator implements BrowserLocator {
     catch { return true; }
   }
   async fill(value: string, options?: { timeout?: number; expectedCurrentValue?: string }): Promise<void> {
-    if (Buffer.byteLength(value, 'utf8') > 8192) throw new Error('The browser field value is too large.');
+    if (!value || Buffer.byteLength(value, 'utf8') > 8192) throw new Error('Invalid browser text input.');
+    const state = await this.evaluate((element) => {
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        return { kind: 'native', value: element.value };
+      }
+      const control = element as HTMLElement;
+      const role = control.getAttribute('role') ?? '';
+      if (control.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role)) {
+        return {
+          kind: 'keyboard',
+          value: control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
+            (control.innerText || control.textContent || '')
+        };
+      }
+      return { kind: 'unsupported', value: '' };
+    });
     if (options?.expectedCurrentValue !== undefined &&
-        (await this.inputValue()).trim() !== options.expectedCurrentValue.trim()) {
+        state.value.trim() !== options.expectedCurrentValue.trim()) {
       throw new Error('Browser field changed before the confirmed replacement.');
     }
-    await supervisor.request('fill', {
-      sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value,
-      ...(options?.expectedCurrentValue !== undefined ? { expectedCurrentValue: options.expectedCurrentValue } : {})
-    });
+    if (options?.expectedCurrentValue === undefined && state.value.trim()) {
+      throw new Error('Refusing to overwrite a populated browser field.');
+    }
+    if (state.kind === 'native') {
+      await supervisor.request('fill', {
+        sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
+      });
+      return;
+    }
+    if (state.kind !== 'keyboard') throw new Error('The custom employer control does not support verified text entry.');
+    await this.click({ timeout: options?.timeout });
+    await this.press('Control+A', { timeout: options?.timeout });
+    const result = await supervisor.request<{ typed: boolean }>('type_text', {
+      sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
+    }, options?.timeout ?? WORKER_REQUEST_TIMEOUT_MS);
+    if (!result.typed) throw new Error('The browser did not accept text input for the custom employer control.');
   }
   async pressSequentially(value: string, options?: { timeout?: number }): Promise<void> {
     if (!value || Buffer.byteLength(value, 'utf8') > 8192) throw new Error('Invalid browser text input.');
