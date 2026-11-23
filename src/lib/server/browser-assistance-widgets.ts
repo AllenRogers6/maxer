@@ -156,6 +156,11 @@ async function readBrowserComboboxOptions(
         scopeMode = 'ambiguous';
       }
 
+      if (!scopedOptions.length && active && googlePlacesOptions.length) {
+        scopedOptions = googlePlacesOptions;
+        scopeMode = 'google-places';
+      }
+
       if (!scopedOptions.length && fallbackRoot) {
         scopedOptions = Array.from(fallbackRoot.querySelectorAll(fallbackOptionSelector))
           .filter(visible)
@@ -685,6 +690,8 @@ export async function selectBrowserComboboxOption(
       reason: 'The employer option list changed before Maxer could safely select the matching option. The field was left unchanged.'
     };
   }
+  const expectedSelectionValues = [expectedOption.label, expectedOption.value]
+    .map(normalizeApplicationAnswerOption).filter(Boolean);
   const optionLocator = currentTargets[0]!.source === 'google-places'
     ? page.locator('.pac-container:visible .pac-item:visible').nth(currentTargets[0]!.index)
     : page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a').nth(currentTargets[0]!.index);
@@ -698,27 +705,29 @@ export async function selectBrowserComboboxOption(
       reason: 'The matching employer suggestion closed or changed before it could be selected. Maxer restored the original field text.'
     };
   }
-  await locator.press('Tab', { timeout: 1500 }).catch(() =>
-    locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined)
-  );
   const selectedDeadline = Date.now() + 1500;
   let selected = '';
   let selectedMatches = false;
   while (Date.now() < selectedDeadline) {
-    selected = await locator.evaluate((element) => {
+    const state = await locator.evaluate((element) => {
       const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
-          const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
-            .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-          const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])
-            .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
-          return visibleLabels.length
-            ? visibleLabels.join(', ')
-            : hiddenValues.length === 1
-              ? hiddenValues[0]!
-              : element instanceof HTMLInputElement ? element.value.trim() : '';
+      const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+        .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])
+        .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
+      return {
+        selectedValue: visibleLabels.join(', ') || (hiddenValues.length === 1 ? hiddenValues[0]! : '') ||
+          element.getAttribute('aria-valuetext')?.trim() || '',
+        inputValue: element instanceof HTMLInputElement ? element.value.trim() : '',
+        expanded: element.getAttribute('aria-expanded') === 'true'
+      };
     });
-    selectedMatches = matchesAnswer(selected, selected);
-    if (selected && selectedMatches) break;
+    const typedValueIsSelectedOption = Boolean(state.inputValue &&
+      expectedSelectionValues.includes(normalizeApplicationAnswerOption(state.inputValue)) &&
+      !state.expanded);
+    selected = state.selectedValue || (typedValueIsSelectedOption ? state.inputValue : '');
+    selectedMatches = Boolean(selected && matchesAnswer(selected, selected));
+    if (selectedMatches) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   const stage = selected && selectedMatches ? 'ok' : 'not_retained';
@@ -729,6 +738,9 @@ export async function selectBrowserComboboxOption(
         element.addEventListener('input', () => element.removeAttribute('data-maxer-option-selection-verified'), { once: true });
       }
     });
+    await locator.press('Tab', { timeout: 1500 }).catch(() =>
+      locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined)
+    );
   } else {
     await restoreSearchValue();
   }
@@ -738,12 +750,12 @@ export async function selectBrowserComboboxOption(
     optionCount: menu.options.length,
     matchCount: matches.length,
     scopeMode: menu.scopeMode
-  }, selected ? 'info' : 'warn');
+  }, stage === 'ok' ? 'info' : 'warn');
   return selected && selectedMatches
     ? { stage: 'ok', selected, optionCount: menu.options.length, matchCount: matches.length }
     : {
         stage: 'not_retained', selected: '', optionCount: menu.options.length, matchCount: matches.length,
-        reason: 'The employer dropdown did not retain the selected suggestion. Maxer left the field unchanged.'
+        reason: 'The employer dropdown did not retain the selected suggestion. Maxer restored the original field text.'
       };
 }
 
