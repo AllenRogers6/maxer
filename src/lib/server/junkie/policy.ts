@@ -26,8 +26,11 @@ export function evaluateJunkieFillPolicy(input: {
     return { allowed: false, reason: 'The configured confidence threshold is outside the safe range.' };
   }
   if (!input.value.trim()) return { allowed: false, reason: 'No confirmed value is available.' };
-  if (input.assessment.sensitive || input.assessment.requiresReview) {
-    return { allowed: false, reason: 'This question requires application-specific review.' };
+  if (input.assessment.sensitive) {
+    return { allowed: false, reason: 'Sensitive questions cannot be auto-filled by Junkie.' };
+  }
+  if (input.assessment.requiresReview && input.source !== 'reviewed_answer') {
+    return { allowed: false, reason: 'This question requires an explicitly reviewed application answer.' };
   }
   if (input.assessment.confidence < threshold) {
     return { allowed: false, reason: 'The control identity did not reach the safe confidence threshold.' };
