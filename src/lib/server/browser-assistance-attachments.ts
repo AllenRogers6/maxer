@@ -401,7 +401,7 @@ async function inspectEmployerFileInputSelection(
   expected: EmployerFileInput,
   includeDigest = true
 ): Promise<Array<{ name: string; size: number; contentType: string; sha256: string }> | null> {
-  return page.locator('input[type="file"]').evaluateAll(async (elements, identity = { id: '', name: '', testId: '', automationId: '', accessibleLabel: '', label: '', accept: '', multiple: false, includeDigest: true }) => {
+  return await page.locator('input[type="file"]').evaluateAll(async (elements, identity = { id: '', name: '', testId: '', automationId: '', accessibleLabel: '', label: '', accept: '', multiple: false, includeDigest: true }) => {
     const inputs = elements.filter((element): element is HTMLInputElement => element instanceof HTMLInputElement);
     let target: HTMLInputElement | undefined;
     for (const [attribute, value] of [
