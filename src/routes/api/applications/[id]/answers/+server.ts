@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/server/application-automation.js';
 import { getDatabase } from '#lib/server/db/index.js';
-import { getApplicationBrowserQuestions, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
+import { classifyConfirmedProfileField, getApplicationBrowserQuestions, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
 import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption } from '#lib/server/browser-assistance-questions.js';
 import { getReusableApplicationQuestionKey } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
