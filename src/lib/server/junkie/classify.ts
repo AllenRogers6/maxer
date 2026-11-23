@@ -12,33 +12,35 @@ import type {
 const NATIVE_TAGS = new Set(['input', 'textarea', 'select']);
 const SUPPORTED_ROLES = new Set([
   'textbox', 'searchbox', 'combobox', 'listbox', 'radio', 'checkbox',
-  'switch', 'spinbutton', 'slider'
+  'menuitemradio', 'menuitemcheckbox', 'switch', 'spinbutton', 'slider'
 ]);
 
 const SENSITIVE_PROMPT = /\b(?:work authorization|authorized to work|authorised to work|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|religion|sexual orientation|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency contact|reference|password|attestation|consent|privacy|accommodation|medical|health condition|drug test|credit check|security clearance|relocation|relocate|work location|commute|street address|work email|business email|office email|alternate email|secondary email|work phone|office phone|alternate phone|secondary phone)\b/i;
 
 export function isJunkieControlCandidate(input: Pick<JunkieControlDescriptor,
-  'tagName' | 'role' | 'contentEditable' | 'ariaHasPopup'
+  'tagName' | 'role' | 'contentEditable' | 'ariaHasPopup' | 'ariaPressed'
 >): boolean {
   const tagName = input.tagName.toLowerCase();
   const role = (input.role ?? '').toLowerCase() ||
-    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' : '');
+    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' :
+      input.ariaPressed !== undefined ? 'switch' : '');
   return NATIVE_TAGS.has(tagName) || input.contentEditable === true ||
     SUPPORTED_ROLES.has(role);
 }
 
 export function classifyJunkieWidget(input: Pick<JunkieControlDescriptor,
-  'tagName' | 'type' | 'role' | 'contentEditable' | 'multiline' | 'multiple' | 'ariaHasPopup'
+  'tagName' | 'type' | 'role' | 'contentEditable' | 'multiline' | 'multiple' | 'ariaHasPopup' | 'ariaPressed'
 >): JunkieWidget {
   const tagName = input.tagName.toLowerCase();
   const type = (input.type ?? '').toLowerCase();
   const role = (input.role ?? '').toLowerCase() ||
-    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' : '');
+    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' :
+      input.ariaPressed !== undefined ? 'switch' : '');
 
   if (type === 'password' || ['hidden', 'submit', 'button', 'reset', 'image'].includes(type)) return 'unsupported';
   if (type === 'file') return 'file-upload';
-  if (type === 'radio' || role === 'radio') return 'radio';
-  if (type === 'checkbox' || role === 'checkbox') return 'checkbox';
+  if (type === 'radio' || role === 'radio' || role === 'menuitemradio') return 'radio';
+  if (type === 'checkbox' || role === 'checkbox' || role === 'menuitemcheckbox') return 'checkbox';
   if (role === 'switch') return 'switch';
   if (role === 'combobox') return 'combobox';
   if (role === 'listbox') return 'listbox';
@@ -53,12 +55,13 @@ export function classifyJunkieWidget(input: Pick<JunkieControlDescriptor,
 }
 
 export function classifyJunkieQuestionKind(input: Pick<JunkieControlDescriptor,
-  'tagName' | 'type' | 'role' | 'contentEditable' | 'multiline' | 'multiple' | 'ariaHasPopup'
+  'tagName' | 'type' | 'role' | 'contentEditable' | 'multiline' | 'multiple' | 'ariaHasPopup' | 'ariaPressed'
 >): JunkieQuestionKind {
   const widget = classifyJunkieWidget(input);
   const type = (input.type ?? '').toLowerCase();
   const role = (input.role ?? '').toLowerCase() ||
-    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' : '');
+    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' :
+      input.ariaPressed !== undefined ? 'switch' : '');
 
   if (widget === 'file-upload') return 'file';
   if (widget === 'radio' || widget === 'combobox' && input.multiple !== true ||
@@ -87,7 +90,8 @@ function evidenceFor(input: JunkieControlDescriptor, prompt: string): JunkieEvid
     input.dataTestId ? 'data-testid:' + input.dataTestId : '',
     input.dataTest ? 'data-test:' + input.dataTest : '',
     input.dataQa ? 'data-qa:' + input.dataQa : '',
-    input.dataFieldId ? 'data-field-id:' + input.dataFieldId : ''
+    input.dataFieldId ? 'data-field-id:' + input.dataFieldId : '',
+    input.reviewedUid ? 'reviewed-control:' + input.reviewedUid : ''
   ].find(Boolean);
   if (identifier) evidence.push({ kind: 'identifier', value: identifier.slice(0, 160) });
   if (input.autocomplete?.trim() && !/^(?:on|off)$/i.test(input.autocomplete.trim())) {
@@ -95,7 +99,8 @@ function evidenceFor(input: JunkieControlDescriptor, prompt: string): JunkieEvid
   }
   if (prompt) evidence.push({ kind: 'accessible-name', value: prompt.slice(0, 160) });
   const role = input.role?.trim() ||
-    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' : '');
+    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' :
+      input.ariaPressed !== undefined ? 'switch' : '');
   if (role) evidence.push({ kind: 'role', value: role.toLowerCase().slice(0, 40) });
   const type = (input.type ?? '').toLowerCase();
   if (['email', 'tel', 'url', 'date', 'number'].includes(type)) {
@@ -147,11 +152,18 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
   const prompt = junkiePromptFromControl(input);
   const normalizedPrompt = normalizeJunkieText(prompt);
   const widget = classifyJunkieWidget(input);
-  const questionKind = classifyJunkieQuestionKind(input);
+  const baseQuestionKind = classifyJunkieQuestionKind(input);
   const evidence = evidenceFor(input, prompt);
   const autocomplete = (input.autocomplete ?? '').toLowerCase().trim();
   const type = (input.type ?? '').toLowerCase();
   const profileField = inferJunkieProfileField(prompt, input.autocomplete);
+  const questionKind: JunkieQuestionKind = profileField === 'email'
+    ? 'email'
+    : profileField === 'phone'
+      ? 'telephone'
+      : profileField === 'linkedinUrl' || profileField === 'githubUrl' || profileField === 'portfolioUrl'
+        ? 'url'
+        : baseQuestionKind;
   const analysis = analyzeJunkieQuestion(
     [prompt, input.description].filter(Boolean).join(' '),
     questionKind,
