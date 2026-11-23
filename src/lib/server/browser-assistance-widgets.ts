@@ -19,6 +19,7 @@ interface BrowserComboboxOption {
   index: number;
   listboxId?: string;
   source?: 'google-places';
+  sourceIndex?: number;
 }
 
 interface BrowserComboboxRead {
@@ -99,6 +100,7 @@ async function readBrowserComboboxOptions(
       let scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'google-places' | 'ambiguous' | 'empty' = 'empty';
       const active = expandedComboboxes.includes(combobox) || document.activeElement === combobox;
       const placesContainers = Array.from(document.querySelectorAll('.pac-container')).filter(visible);
+      const allGooglePlacesOptions = Array.from(document.querySelectorAll('.pac-container .pac-item'));
       const googlePlacesOptions = placesContainers.length === 1
         ? Array.from(placesContainers[0]!.querySelectorAll('.pac-item')).filter(visible)
         : [];
@@ -179,7 +181,10 @@ async function readBrowserComboboxOptions(
             label: (item.innerText || item.textContent || '').replace(/\s+/g, ' ').trim(),
             value: item.getAttribute('data-value') ?? item.getAttribute('data-option-value') ?? item.getAttribute('value') ?? item.id,
             index: googlePlacesIndex >= 0 ? googlePlacesIndex : allOptions.indexOf(item),
-            ...(googlePlacesIndex >= 0 ? { source: 'google-places' as const } : {}),
+            ...(googlePlacesIndex >= 0 ? {
+              source: 'google-places' as const,
+              sourceIndex: allGooglePlacesOptions.indexOf(item)
+            } : {}),
             listboxId: item.closest('[role="listbox"]')?.id ?? ''
           };
         }).filter((option) => option.label)
@@ -701,7 +706,7 @@ export async function selectBrowserComboboxOption(
     };
   }
   const optionLocator = currentTargets[0]!.source === 'google-places'
-    ? page.locator('.pac-container:visible .pac-item:visible').nth(currentTargets[0]!.index)
+    ? page.locator('.pac-container .pac-item').nth(currentTargets[0]!.sourceIndex ?? currentTargets[0]!.index)
     : page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a').nth(currentTargets[0]!.index);
   try {
     await optionLocator.click({ timeout: 2000 });
