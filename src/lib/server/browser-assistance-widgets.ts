@@ -302,7 +302,8 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
     element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement;
   if (!nativeControl) {
     const control = element as HTMLElement;
-    const role = control.getAttribute('role') ?? '';
+    const rawRole = control.getAttribute('role') ?? '';
+    const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
     const group = control.closest('fieldset, [role="group"], [role="radiogroup"]');
     const container = control.closest(
       '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
