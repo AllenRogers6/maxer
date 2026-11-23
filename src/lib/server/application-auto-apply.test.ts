@@ -217,6 +217,7 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain('draft?.reusable === true');
     expect(run).toContain('preferences.autoUseReviewedApplicationAnswers && Boolean(draft?.reviewedAt)');
     expect(run).toContain('stableApplicationAnswerQuestionKey');
+    expect(run).toContain("question.manualOnly === 'voluntary-disclosure'");
     expect(run).toContain('draft?.reviewedAt && draft.answer.trim()');
     expect(run).not.toContain('generateApplicationAnswer');
     expect(run).not.toContain('Switch to visible browser mode to provide the missing information');
