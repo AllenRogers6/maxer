@@ -111,6 +111,15 @@ export function isEmployerPendingFileSelectionMatch(
     );
 }
 
+export function canReplaceEmployerFileInputSelection(
+  currentFiles: readonly { name: string; size: number; contentType: string }[],
+  pendingFiles?: readonly { name: string; sizeBytes: number; contentType: string }[]
+): boolean {
+  return pendingFiles
+    ? isEmployerPendingFileSelectionMatch(currentFiles, pendingFiles)
+    : currentFiles.length === 0;
+}
+
 export function isEmployerFileInputAvailable(
   input: Pick<EmployerFileInput, 'disabled' | 'hasFiles' | 'hasRemoveAction' | 'contextText'>,
   knownFilenames: readonly string[],
@@ -739,6 +748,19 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         const resumingPendingSelection = Boolean(
           pendingSelection && isEmployerPendingFileSelectionMatch(expectedInput.files, pendingSelection.files)
         );
+        const liveFiles = await uploadInput.evaluate((element) =>
+          Array.from((element as HTMLInputElement).files ?? []).map((file) => ({
+            name: file.name,
+            size: file.size,
+            contentType: file.type
+          }))
+        );
+        if (!canReplaceEmployerFileInputSelection(liveFiles, resumingPendingSelection ? pendingSelection?.files : undefined)) {
+          throw new BrowserAssistanceError(
+            'The employer file input changed after Maxer inspected it. No selected document was replaced; review the field and retry.',
+            409
+          );
+        }
         const expectedMetadata = assignedDocuments.map((item) => ({
           name: safeEmployerFilename(item.filename),
           size: item.bytes.length
