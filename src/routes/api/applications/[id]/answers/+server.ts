@@ -41,9 +41,8 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
                     : field === 'location' ? profile.location
                       : field === 'city' ? profile.city ?? ''
                         : field === 'cityState' ? [profile.city, profile.state].filter(Boolean).join(', ')
-                        : field === 'state' ? profile.state ?? ''
-                        : field === 'state' ? profile.state ?? ''
-                          : field === 'postalCode' ? profile.postalCode ?? ''
+                          : field === 'state' ? profile.state ?? ''
+                            : field === 'postalCode' ? profile.postalCode ?? ''
                             : field === 'country' ? profile.country ?? ''
                               : profile.applicationSource ?? '';
   const matchesExisting = !existing.trim()
