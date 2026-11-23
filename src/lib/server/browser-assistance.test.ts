@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { shouldPersistConfirmedCountryOptionValue, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox } from './browser-assistance-questions.js';
-import { applicationComboboxSearchValue } from './browser-assistance-widgets.js';
+import { applicationComboboxSearchValue, resolveSelectedInternationalPhoneCountry } from './browser-assistance-widgets.js';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
 import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, applicationCountryOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, resolveConfirmedPhoneCountryPreference, applicationCountrySearchVariants, applicationPhoneCountryOptionMatches, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
@@ -14,10 +14,39 @@ describe('international phone dialing country selection', () => {
     expect(shouldSelectConfirmedPhoneCountry('us', 'gb', true)).toBe(true);
   });
 
+  it('reuses the live dialing country unless an explicitly approved repair conflicts', () => {
+    const unitedStates = { code: 'us', label: 'United States', dialCode: '1' };
+    expect(resolveSelectedInternationalPhoneCountry(unitedStates, 'United States', false))
+      .toEqual({ code: 'us', dialCode: '1' });
+    expect(resolveSelectedInternationalPhoneCountry(unitedStates, 'United Kingdom', false))
+      .toEqual({ code: 'us', dialCode: '1' });
+    expect(resolveSelectedInternationalPhoneCountry(
+      { code: 'gb', label: 'United Kingdom', dialCode: '44' }, 'United Kingdom', true
+    )).toEqual({ code: 'gb', dialCode: '44' });
+    expect(resolveSelectedInternationalPhoneCountry(unitedStates, 'United Kingdom', true)).toBeNull();
+    expect(resolveSelectedInternationalPhoneCountry(
+      { code: 'us', label: 'United States', dialCode: '' }, 'United States', false
+    )).toBeNull();
+  });
+
   it('resolves a country name before using an ambiguous dialing prefix', () => {
     expect(resolveConfirmedPhoneCountryPreference('US', '', 'Canada')).toBe('US');
     expect(resolveConfirmedPhoneCountryPreference('+1', '', 'United States')).toBe('United States');
     expect(resolveConfirmedPhoneCountryPreference('', '', 'United States')).toBe('United States');
+  });
+});
+
+describe('international phone form control scanning', () => {
+  it('excludes the widget country-search input from independent profile fields', () => {
+    const autofill = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
+    expect(autofill).toContain("control.closest('.iti__country-list, .iti__dropdown-content, .iti__search-input')");
+    expect(autofill).toContain('rawControls.filter((control) => !control.isInternationalPhoneCountrySearch)');
+  });
+
+  it('commits phone-country combobox choices before checking their readback', () => {
+    const widgets = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
+    expect(widgets).toContain("const focusCommitted = profileField === 'phoneCountry'");
+    expect(widgets).toContain('if (!focusCommitted)');
   });
 });
 
