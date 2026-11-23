@@ -83,7 +83,7 @@ export function shouldReplaceInvalidEmployerAnswer(
 export function filterRequiredUnansweredBrowserQuestions(
   questions: readonly BrowserApplicationQuestion[]
 ): BrowserApplicationQuestion[] {
-  return questions.filter((question) => question.required && (!question.answered || question.invalid === true));
+  return questions.filter((question) => (question.required && !question.answered) || question.invalid === true);
 }
 
 export function filterBrowserApplicationQuestionsForPermissions(
@@ -123,7 +123,7 @@ export function buildBrowserApplicationQuestions(
     const profileField = classifyConfirmedProfileField(control);
     const questionSignal = fieldSignal(control);
     if (/\b(?:longitude|latitude)\b/.test(questionSignal)) continue;
-    const missingRequiredProfileField = Boolean(profileField && PROFILE_QUESTION_FIELDS.has(profileField) && control.required && (control.answered === false || control.invalid === true));
+    const missingRequiredProfileField = Boolean(profileField && PROFILE_QUESTION_FIELDS.has(profileField) && (control.required || control.invalid === true) && (control.answered === false || control.invalid === true));
     if (profileField && !phoneCountry && !missingRequiredProfileField) continue;
     if (phoneCountry && !control.choices?.length && !missingRequiredProfileField) continue;
     if (!control.required && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
