@@ -1842,11 +1842,6 @@
 
   .application-question-required,
   .application-question-manual,
-  .application-question-manual {
-    background: var(--mx-surface-muted);
-    color: var(--mx-text);
-  }
-
   .application-question-saved {
     display: inline-flex;
     align-items: center;
@@ -1856,6 +1851,10 @@
     color: var(--mx-muted);
     font-size: 0.72rem;
     font-weight: 600;
+  }
+
+  .application-question-manual {
+    color: var(--mx-text);
   }
 
   .application-question-saved {
