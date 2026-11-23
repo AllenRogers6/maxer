@@ -15,7 +15,7 @@ const SUPPORTED_ROLES = new Set([
   'menuitemradio', 'menuitemcheckbox', 'switch', 'spinbutton', 'slider'
 ]);
 
-const SENSITIVE_PROMPT = /\b(?:work authorization|authorized to work|authorised to work|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|religion|sexual orientation|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency contact|reference|password|attestation|consent|privacy|accommodation|medical|health condition|drug test|credit check|security clearance|relocation|relocate|work location|commute|street address|work email|business email|office email|alternate email|secondary email|work phone|office phone|alternate phone|secondary phone)\b/i;
+const PROFILE_MAPPING_BLOCKLIST = /\b(?:work authorization|authorized to work|authorised to work|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|religion|sexual orientation|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency contact|reference|password|attestation|consent|privacy|accommodation|medical|health condition|drug test|credit check|security clearance|relocation|relocate|work location|commute|street address|work email|business email|office email|alternate email|secondary email|work phone|office phone|alternate phone|secondary phone)\b/i;
 
 export function isJunkieControlCandidate(input: Pick<JunkieControlDescriptor,
   'tagName' | 'role' | 'contentEditable' | 'ariaHasPopup' | 'ariaPressed'
@@ -127,7 +127,7 @@ export function scoreJunkieEvidence(evidence: readonly JunkieEvidenceSignal[]): 
 export function inferJunkieProfileField(promptValue: string, autocompleteValue = ''): JunkieProfileField | null {
   const prompt = normalizeJunkieText(promptValue);
   const autocomplete = autocompleteValue.toLowerCase().split(/\s+/);
-  if (!prompt || SENSITIVE_PROMPT.test(prompt)) return null;
+  if (!prompt || PROFILE_MAPPING_BLOCKLIST.test(prompt)) return null;
   if (/\b(?:phone|telephone|mobile|cell)\b.{0,30}\bcountry\b|\bcountry\b.{0,30}\b(?:phone|telephone|mobile|cell)\b/.test(prompt)) return null;
   if (/\b(?:work|working|employment|job|role|position|office|commute|relocat(?:e|ion)|preferred|desired|target|anticipated|prospective)\b/.test(prompt) &&
       /\b(?:city|town|state|province|region|zip|postal|post code|postcode|country|location|address)\b/.test(prompt)) return null;
