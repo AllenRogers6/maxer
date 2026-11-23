@@ -2,14 +2,16 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/server/application-automation.js';
 import { getDatabase } from '#lib/server/db/index.js';
-import { classifyConfirmedProfileField } from '#lib/server/browser-assistance.js';
+import { classifyConfirmedProfileField, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
 import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption } from '#lib/server/browser-assistance-questions.js';
 import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { RequestHandler } from './$types.js';
 
 const profileQuestionFieldSchema = z.enum([
-  'phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'
+  'fullName', 'firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix',
+  'email', 'phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode',
+  'country', 'applicationSource'
 ]);
 
 const inputSchema = z.object({
@@ -26,14 +28,22 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
   const profile = getConfirmedResumeProfile();
   if (!profile) throw new Error('Confirm a resume profile before saving contact or location details.');
 
-  const existing = field === 'phone' ? profile.phone
-    : field === 'phoneCountry' ? profile.phoneCountry ?? ''
-      : field === 'location' ? profile.location
-      : field === 'city' ? profile.city ?? ''
-        : field === 'state' ? profile.state ?? ''
-          : field === 'postalCode' ? profile.postalCode ?? ''
-            : field === 'country' ? profile.country ?? ''
-              : profile.applicationSource ?? '';
+  const nameParts = parseConfirmedProfileName(profile.fullName);
+  const existing = field === 'fullName' ? profile.fullName
+    : field === 'firstName' ? nameParts.firstName
+      : field === 'middleName' ? nameParts.middleName
+        : field === 'middleInitial' ? nameParts.middleInitial
+          : field === 'lastName' ? nameParts.lastName
+            : field === 'nameSuffix' ? nameParts.suffix
+              : field === 'email' ? profile.email
+                : field === 'phone' ? profile.phone
+                  : field === 'phoneCountry' ? profile.phoneCountry ?? ''
+                    : field === 'location' ? profile.location
+                      : field === 'city' ? profile.city ?? ''
+                        : field === 'state' ? profile.state ?? ''
+                          : field === 'postalCode' ? profile.postalCode ?? ''
+                            : field === 'country' ? profile.country ?? ''
+                              : profile.applicationSource ?? '';
   const matchesExisting = !existing.trim()
     ? false
     : field === 'country' || field === 'phoneCountry'
@@ -43,34 +53,63 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
         : normalizeApplicationAnswerOption(existing) === normalizeApplicationAnswerOption(value);
   if (matchesExisting) return false;
 
+  if (['firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix'].includes(field) &&
+      profile.fullName.trim() && !nameParts.firstName && !nameParts.middleName && !nameParts.lastName && !nameParts.suffix) {
+    throw new Error('Maxer could not safely split the existing full name. Correct the full-name field instead of replacing one part.');
+  }
+
   const previousStructuredLocation = [profile.city, profile.state, profile.postalCode]
     .filter(Boolean).join(', ');
+  const locationVariants = [
+    previousStructuredLocation,
+    profile.city ?? '',
+    [profile.city, profile.state].filter(Boolean).join(', '),
+    [profile.city, profile.postalCode].filter(Boolean).join(', ')
+  ].filter(Boolean);
   const locationTracksStructuredFields = !profile.location.trim() ||
-    normalizeApplicationAnswerOption(profile.location) === normalizeApplicationAnswerOption(previousStructuredLocation);
+    locationVariants.some((candidate) =>
+      normalizeApplicationAnswerOption(profile.location) === normalizeApplicationAnswerOption(candidate)
+    );
 
-  switch (field) {
-    case 'phone': profile.phone = value; break;
-    case 'phoneCountry': profile.phoneCountry = value; break;
-    case 'location': profile.location = value; break;
-    case 'city':
-      profile.city = value;
-      if (locationTracksStructuredFields) profile.location = [value, profile.state, profile.postalCode].filter(Boolean).join(', ');
-      break;
-    case 'state':
-      profile.state = value;
-      if (locationTracksStructuredFields) profile.location = [profile.city, value, profile.postalCode].filter(Boolean).join(', ');
-      break;
-    case 'postalCode':
-      profile.postalCode = value;
-      if (locationTracksStructuredFields) profile.location = [profile.city, profile.state, value].filter(Boolean).join(', ');
-      break;
-    case 'country': profile.country = value; break;
-    case 'applicationSource': profile.applicationSource = value; break;
+  if (field === 'fullName') {
+    profile.fullName = value;
+  } else if (['firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix'].includes(field)) {
+    const updatedName = { ...nameParts };
+    switch (field) {
+      case 'firstName': updatedName.firstName = value; break;
+      case 'middleName': updatedName.middleName = value; break;
+      case 'middleInitial': updatedName.middleName = value; break;
+      case 'lastName': updatedName.lastName = value; break;
+      case 'nameSuffix': updatedName.suffix = value; break;
+    }
+    profile.fullName = [updatedName.firstName, updatedName.middleName, updatedName.lastName, updatedName.suffix]
+      .filter(Boolean).join(' ');
+  } else {
+    switch (field) {
+      case 'email': profile.email = value; break;
+      case 'phone': profile.phone = value; break;
+      case 'phoneCountry': profile.phoneCountry = value; break;
+      case 'location': profile.location = value; break;
+      case 'city':
+        profile.city = value;
+        if (locationTracksStructuredFields) profile.location = [value, profile.state, profile.postalCode].filter(Boolean).join(', ');
+        break;
+      case 'state':
+        profile.state = value;
+        if (locationTracksStructuredFields) profile.location = [profile.city, value, profile.postalCode].filter(Boolean).join(', ');
+        break;
+      case 'postalCode':
+        profile.postalCode = value;
+        if (locationTracksStructuredFields) profile.location = [profile.city, profile.state, value].filter(Boolean).join(', ');
+        break;
+      case 'country': profile.country = value; break;
+      case 'applicationSource': profile.applicationSource = value; break;
+    }
   }
+
   updateConfirmedResumeProfile(profile);
   return true;
 }
-
 export const GET: RequestHandler = ({ locals, params }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   if (!getDatabase().sqlite.prepare('SELECT 1 FROM applications WHERE id = ?').get(params.id)) return json({ error: 'Application not found.' }, { status: 404 });
@@ -120,7 +159,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
       const profileField = prompt
         ? classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: prompt })
         : null;
-      if (profileField && ['phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'].includes(profileField)) {
+      if (profileField && ['fullName', 'firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix', 'email', 'phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'].includes(profileField)) {
         saveMissingProfileField(profileField as z.infer<typeof profileQuestionFieldSchema>, parsed.data.answer);
       }
     }
