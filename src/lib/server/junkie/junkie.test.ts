@@ -277,6 +277,63 @@ describe('Junkie semantic question analysis', () => {
     expect(analysis.confidence).toBeGreaterThan(0);
   });
 
+  it('uses guarded profile-field evidence to classify terse personal contact labels', () => {
+    const city = classifyJunkieControl({
+      tagName: 'input', type: 'text', name: 'city', id: 'city', label: 'City'
+    });
+    const state = classifyJunkieControl({
+      tagName: 'input', type: 'text', name: 'state', id: 'state', label: 'State'
+    });
+    expect(city.profileField).toBe('city');
+    expect(city.analysis.intent).toBe('personal-contact');
+    expect(city.analysis.requiresReview).toBe(false);
+    expect(state.profileField).toBe('state');
+    expect(state.analysis.intent).toBe('personal-contact');
+    expect(state.analysis.requiresReview).toBe(false);
+  });
+
+  it('blocks sponsorship and visa questions even when the question is phrased without work context', () => {
+    for (const prompt of [
+      'Do you require sponsorship?',
+      'Do you need visa sponsorship?',
+      'Will this employer need to sponsor your work permit?'
+    ]) {
+      const assessment = classifyJunkieControl({
+        tagName: 'input', type: 'text', name: 'eligibility', id: 'eligibility', label: prompt
+      });
+      expect(assessment.sensitive, prompt).toBe(true);
+      expect(assessment.analysis.risk, prompt).toBe('sensitive');
+    }
+  });
+
+  it('allows an exact reviewed answer for a high-risk work-location question', () => {
+    const assessment = classifyJunkieControl({
+      tagName: 'input', type: 'text', role: 'textbox',
+      name: 'target_work_location', id: 'target-work-location',
+      label: 'Where do you intend to work?'
+    });
+    const resolution = resolveJunkieAnswer({
+      assessment,
+      questionId: 'question-target-work-location',
+      candidates: [{
+        source: 'reviewed_answer',
+        value: 'Minneapolis, Minnesota',
+        questionId: 'question-target-work-location',
+        reviewedAt: '2026-11-23T12:00:00.000Z'
+      }]
+    });
+    expect(assessment.analysis.intent).toBe('work-location');
+    expect(assessment.analysis.risk).toBe('high');
+    expect(assessment.sensitive).toBe(false);
+    expect(resolution.status).toBe('resolved');
+    expect(evaluateJunkieFillPolicy({
+      assessment,
+      value: resolution.value ?? '',
+      source: 'reviewed_answer',
+      mapping: 'reviewed_question'
+    }).allowed).toBe(true);
+  });
+
   it('classifies multi-checkbox questions as many-valued instead of boolean', () => {
     const analysis = analyzeJunkieQuestion('Select your preferred work locations', 'checkbox', { multiple: true });
     expect(analysis.answerFormat).toBe('multi-select');
