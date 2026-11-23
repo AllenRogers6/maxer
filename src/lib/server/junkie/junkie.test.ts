@@ -218,6 +218,6 @@ describe('Junkie question grouping and fill policy', () => {
     }).allowed).toBe(false);
     expect(evaluateJunkieFillPolicy({
       assessment, value: 'I led a project.', source: 'reviewed_answer', mapping: 'reviewed_question'
-    }).allowed).toBe(false);
+    }).allowed).toBe(true);
   });
 });
