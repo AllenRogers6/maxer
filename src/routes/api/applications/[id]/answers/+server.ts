@@ -10,7 +10,7 @@ import type { RequestHandler } from './$types.js';
 
 const profileQuestionFieldSchema = z.enum([
   'fullName', 'firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix',
-  'email', 'phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode',
+  'email', 'phone', 'phoneCountry', 'location', 'city', 'cityState', 'state', 'postalCode',
   'country', 'applicationSource'
 ]);
 
@@ -40,6 +40,8 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
                   : field === 'phoneCountry' ? profile.phoneCountry ?? ''
                     : field === 'location' ? profile.location
                       : field === 'city' ? profile.city ?? ''
+                        : field === 'cityState' ? [profile.city, profile.state].filter(Boolean).join(', ')
+                        : field === 'state' ? profile.state ?? ''
                         : field === 'state' ? profile.state ?? ''
                           : field === 'postalCode' ? profile.postalCode ?? ''
                             : field === 'country' ? profile.country ?? ''
@@ -94,6 +96,16 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
         profile.city = value;
         if (locationTracksStructuredFields) profile.location = [value, profile.state, profile.postalCode].filter(Boolean).join(', ');
         break;
+      case 'cityState': {
+        const parts = value.split(',').map((part) => part.trim()).filter(Boolean);
+        if (parts.length !== 2 || parts.some((part) => part.length > 100)) {
+          throw new Error('Enter the city and state as “City, State”.');
+        }
+        profile.city = parts[0]!;
+        profile.state = parts[1]!;
+        if (locationTracksStructuredFields) profile.location = [profile.city, profile.state, profile.postalCode].filter(Boolean).join(', ');
+        break;
+      }
       case 'state':
         profile.state = value;
         if (locationTracksStructuredFields) profile.location = [profile.city, value, profile.postalCode].filter(Boolean).join(', ');
@@ -159,7 +171,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
       const profileField = prompt
         ? classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: prompt })
         : null;
-      if (profileField && ['fullName', 'firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix', 'email', 'phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'].includes(profileField)) {
+      if (profileField && ['fullName', 'firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix', 'email', 'phone', 'phoneCountry', 'location', 'city', 'cityState', 'state', 'postalCode', 'country', 'applicationSource'].includes(profileField)) {
         saveMissingProfileField(profileField as z.infer<typeof profileQuestionFieldSchema>, parsed.data.answer);
       }
     }
