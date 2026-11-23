@@ -3,10 +3,28 @@ import {
   classifyApplicationQuestionIntent,
   classifyReusableApplicationQuestionCategory,
   getReusableApplicationQuestionKey,
-  isEmployerScopedApplicationQuestion
+  humanizeVoluntarySelfIdentificationPrompt,
+  isEmployerScopedApplicationQuestion,
+  isVoluntarySelfIdentificationPrompt
 } from './application-question-intents.js';
 
 describe('application question intents', () => {
+  it('recognizes and safely labels voluntary self-identification prompts', () => {
+    for (const prompt of [
+      'eeoc.questions.gender.label',
+      'eeoc.questions.hispanic_ethnicity.label',
+      'Race and ethnicity',
+      'Veteran Status',
+      'Disability status'
+    ]) {
+      expect(isVoluntarySelfIdentificationPrompt(prompt)).toBe(true);
+    }
+    expect(humanizeVoluntarySelfIdentificationPrompt('eeoc.questions.hispanic_ethnicity.label select.placeholder')).toBe('Ethnicity');
+    expect(humanizeVoluntarySelfIdentificationPrompt('Gender identity')).toBe('Gender');
+    expect(humanizeVoluntarySelfIdentificationPrompt('Veteran Status')).toBe('Veteran status');
+    expect(isVoluntarySelfIdentificationPrompt('Why are you interested in this role?')).toBe(false);
+  });
+
   it('separates work authorization from future sponsorship requirements', () => {
     expect(classifyApplicationQuestionIntent('Are you legally authorized to work in the United States?')).toBe('work_authorized');
     expect(classifyApplicationQuestionIntent('Will you require sponsorship now or in the future?')).toBe('needs_sponsorship');
