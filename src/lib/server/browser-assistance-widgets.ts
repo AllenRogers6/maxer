@@ -321,7 +321,10 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
         .map((item) => (item.getAttribute('aria-label') || item.textContent || '').trim())
         .filter(Boolean).join(', ') ||
       hiddenRequired?.value.trim() || '';
-    const textValue = control.isContentEditable ? (control.innerText || control.textContent || '').trim() : '';
+    const textValue = control.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role)
+      ? (control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
+        control.innerText || control.textContent || '').trim()
+      : '';
     const choiceRole = ['radio', 'checkbox', 'switch'].includes(role);
     const selectedChoice = control.getAttribute('aria-checked') === 'true' ||
       control.getAttribute('aria-selected') === 'true' || control.getAttribute('data-checked') === 'true' ||
