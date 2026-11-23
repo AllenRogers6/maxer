@@ -139,8 +139,10 @@ export async function fillReviewedApplicationAnswersForSession(
         const role = control.getAttribute('role') ||
           (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' :
             control.hasAttribute('aria-pressed') ? 'switch' : '');
+        const treeRoot = control.getRootNode() as Document | ShadowRoot;
+        const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
         const controlledList = control.getAttribute('aria-controls')
-          ? document.getElementById(control.getAttribute('aria-controls')!)
+          ? findById(control.getAttribute('aria-controls')!)
           : null;
         const multiple = element instanceof HTMLSelectElement ? element.multiple :
           control.getAttribute('aria-multiselectable') === 'true' ||
@@ -213,7 +215,7 @@ export async function fillReviewedApplicationAnswersForSession(
                 const roots = [...new Set([
                   ...[control.getAttribute('aria-controls'), control.getAttribute('aria-owns')]
                     .filter(Boolean).flatMap((value) => (value ?? '').split(/\s+/))
-                    .map((id) => document.getElementById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
+                    .map((id) => findById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
                   ...(role === 'listbox' ? [control] : [])
                 ])];
                 return roots.flatMap((root) => Array.from(root.querySelectorAll('[role="option"]')).map((option) => ({
@@ -935,8 +937,10 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           style.display === 'none' || control.getAttribute('aria-hidden') === 'true' ||
           control.closest('[aria-hidden="true"]') || control.getAttribute('aria-disabled') === 'true' ||
           control.getAttribute('aria-readonly') === 'true') return [];
+      const treeRoot = control.getRootNode() as Document | ShadowRoot;
+      const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
       const textForIds = (value: string | null) => (value ?? '').split(/\s+/)
-        .filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+        .filter(Boolean).map((id) => findById(id)?.textContent ?? '').join(' ');
       const ariaLabelledBy = control.getAttribute('aria-labelledby') ?? '';
       const ariaDescribedBy = control.getAttribute('aria-describedby') ?? '';
       const group = control.closest('fieldset, [role="group"], [role="radiogroup"]');
