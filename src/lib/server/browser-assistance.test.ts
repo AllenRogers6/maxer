@@ -44,6 +44,14 @@ describe('country combobox option matching', () => {
     expect(applicationCountryOptionMatches('+1', 'Canada (+1)', '')).toBe(false);
   });
 
+  it('matches saved full country names to abbreviated checkbox options', () => {
+    const prompt = 'Please select the country or countries you anticipate working in for the role.';
+    expect(applicationAnswerMatchesOption(prompt, 'United States', 'US', 'US')).toBe(true);
+    expect(applicationAnswerMatchesOption(prompt, 'United Kingdom', 'UK', 'UK')).toBe(true);
+    expect(applicationAnswerMatchesOption(prompt, 'Malaysia', 'MY', 'MY')).toBe(true);
+    expect(applicationAnswerMatchesOption(prompt, 'United States', 'United Kingdom', 'UK')).toBe(false);
+  });
+
   it('uses the US ISO code in the dialog while retaining employer option values for other countries', () => {
     const [question] = buildBrowserApplicationQuestions([{
       tagName: 'select',
