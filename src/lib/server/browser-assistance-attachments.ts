@@ -400,7 +400,7 @@ async function inspectEmployerFileInputSelection(
   page: BrowserPage,
   expected: EmployerFileInput
 ): Promise<Array<{ name: string; size: number; contentType: string; sha256: string }> | null> {
-  return page.locator('input[type="file"]').evaluateAll(async (elements, identity) => {
+  return page.locator('input[type="file"]').evaluateAll(async (elements, identity = { id: '', name: '', testId: '', automationId: '', accessibleLabel: '', label: '', accept: '', multiple: false }) => {
     const inputs = elements.filter((element): element is HTMLInputElement => element instanceof HTMLInputElement);
     let target: HTMLInputElement | undefined;
     for (const [attribute, value] of [
@@ -426,12 +426,12 @@ async function inspectEmployerFileInputSelection(
       const explicitLabels = Array.from(document.querySelectorAll('label'))
         .filter((label) => label.htmlFor === input.id && Boolean(input.id))
         .map((label) => label.textContent ?? '');
-      const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+      const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '');
       return [
         input.name, input.id, input.getAttribute('data-testid'), input.getAttribute('data-automation-id'),
         input.getAttribute('aria-label'), ...explicitLabels, ...labelledBy
-      ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 300);
+      ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
     };
     const contextText = (input: HTMLInputElement) => {
       const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid="field"], [data-test="field"], [data-field]');
@@ -440,7 +440,7 @@ async function inspectEmployerFileInputSelection(
         input.parentElement?.parentElement?.textContent,
         input.parentElement?.parentElement?.parentElement?.textContent
       ].filter((value): value is string => Boolean(value) && value!.length <= 1200)
-        .find((value) => /\\b(resume|cv|cover letter|supporting document|additional document|portfolio|transcript|certification|upload|attach)\\b/i.test(value)) ?? '';
+        .find((value) => /\b(resume|cv|cover letter|supporting document|additional document|portfolio|transcript|certification|upload|attach)\b/i.test(value)) ?? '';
     };
 
     if (!target) {
@@ -454,7 +454,7 @@ async function inspectEmployerFileInputSelection(
     if (!target) {
       const contextMatches = inputs.filter((input) => {
         const label = [accessibleLabel(input), contextText(input)].filter(Boolean).join(' ')
-          .replace(/\\s+/g, ' ').trim().slice(0, 500);
+          .replace(/\s+/g, ' ').trim().slice(0, 500);
         return label === identity.label && input.accept === identity.accept && input.multiple === identity.multiple;
       });
       if (contextMatches.length === 1) target = contextMatches[0];
