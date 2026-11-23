@@ -40,6 +40,7 @@ export interface BrowserApplicationQuestion {
   kind: BrowserApplicationQuestionKind;
   required: boolean;
   options: string[];
+  optionValues?: string[];
   controlIndexes: number[];
   controlIdentities: BrowserQuestionControlIdentity[];
   controlOptionLabels: string[];
@@ -60,6 +61,7 @@ export interface BrowserQuestionControl extends BrowserFormField {
   required: boolean;
   labels: string[];
   choices?: string[];
+  choiceValues?: string[];
   multiple?: boolean;
   answered?: boolean;
   invalid?: boolean;
@@ -102,6 +104,7 @@ export function buildBrowserApplicationQuestions(
     kind: BrowserApplicationQuestionKind;
     required: boolean;
     options: string[];
+    optionValues: string[];
     controlIndexes: number[];
     controlIdentities: BrowserQuestionControlIdentity[];
     controlOptionLabels: string[];
@@ -189,10 +192,19 @@ export function buildBrowserApplicationQuestions(
       optionLabel,
       optionValue: control.optionValue ?? ''
     };
-    const options = isChoice
-      ? [optionLabel]
-      : (control.choices ?? []).map(cleanQuestionText);
-    const validOptions = options.filter(Boolean).slice(0, 30);
+    const choices = isChoice
+      ? [{ label: optionLabel, value: optionLabel }]
+      : (control.choices ?? []).map((label, choiceIndex) => {
+        const cleanLabel = cleanQuestionText(label);
+        const employerValue = control.choiceValues?.[choiceIndex]?.trim() ?? '';
+        const countryValue = (profileField === 'country' || profileField === 'phoneCountry') &&
+          normalizeApplicationCountryOption(cleanLabel) &&
+          normalizeApplicationCountryOption(cleanLabel) === normalizeApplicationCountryOption(employerValue)
+          ? employerValue
+          : cleanLabel;
+        return { label: cleanLabel, value: countryValue };
+      });
+    const validChoices = choices.filter((choice) => choice.label).slice(0, 30);
 
     if (existing) {
       existing.required ||= control.required;
@@ -202,15 +214,22 @@ export function buildBrowserApplicationQuestions(
       existing.controlIndexes.push(controlIndex);
       existing.controlIdentities.push(controlIdentity);
       existing.controlOptionLabels.push(optionLabel);
-      for (const option of validOptions) {
-        if (!existing.options.includes(option) && existing.options.length < 30) existing.options.push(option);
+      for (const choice of validChoices) {
+        const existingIndex = existing.options.indexOf(choice.label);
+        if (existingIndex === -1 && existing.options.length < 30) {
+          existing.options.push(choice.label);
+          existing.optionValues.push(choice.value);
+        } else if (existingIndex !== -1 && existing.optionValues[existingIndex] !== choice.value) {
+          existing.optionValues[existingIndex] = choice.label;
+        }
       }
     } else {
       grouped.set(groupingKey, {
         prompt,
         kind,
         required: control.required,
-        options: [...new Set(validOptions)],
+        options: validChoices.map((choice) => choice.label),
+        optionValues: validChoices.map((choice) => choice.value),
         controlIndexes: [controlIndex],
         controlIdentities: [controlIdentity],
         controlOptionLabels: [optionLabel],
@@ -253,6 +272,8 @@ export function buildBrowserApplicationQuestions(
       kind: question.kind,
       required: question.required,
       options: question.options,
+      ...(question.optionValues.some((value, optionIndex) => value !== question.options[optionIndex])
+        ? { optionValues: question.optionValues } : {}),
       controlIndexes: question.controlIndexes,
       controlIdentities: question.controlIdentities,
       controlOptionLabels: question.controlOptionLabels,
@@ -415,6 +436,13 @@ export function applicationCountrySearchVariants(value: string): string[] {
     ? new Intl.DisplayNames(['en'], { type: 'region' }).of(normalizedInput.toUpperCase()) ?? ''
     : '';
   return [...new Set([cleaned, displayName, ...aliases].map((item) => item.trim()).filter(Boolean))].slice(0, 8);
+}
+
+
+export function shouldPersistConfirmedCountryOptionValue(existing: string, selected: string): boolean {
+  return Boolean(existing.trim() && selected.trim() &&
+    existing.trim() !== selected.trim() &&
+    normalizeApplicationCountryOption(existing) === normalizeApplicationCountryOption(selected));
 }
 
 export function applicationCountryOptionMatches(answer: string, optionLabel: string, optionValue: string): boolean {
