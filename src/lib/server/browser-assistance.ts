@@ -151,7 +151,7 @@ import {
   requireApplicationCapability,
   resumeApplicationSessionsAfterVerification
 } from './application-automation.js';
-import { isVaultUnlocked, registerVaultLockHandler, requireRecentVaultAuthentication } from './vault.js';
+import { isVaultUnlocked, registerVaultLockHandler } from './vault.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import {
@@ -838,7 +838,7 @@ const browserQuestionWorkflowRuntime: BrowserQuestionWorkflowRuntime = {
   getSession: (applicationId) => activeSession?.details.applicationId === applicationId ? activeSession : null,
   requireApplicationCapability: (applicationId, capability) => requireApplicationCapability(applicationId, capability),
   requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
-  requireRecentVaultAuthentication: () => requireRecentVaultAuthentication(),
+  isVaultUnlocked: () => isVaultUnlocked(),
   isPermittedBrowserRequestUrl,
   isBrowserDebugEnabled: () => getSearchPreferences().browserDebugEnabled ?? false
 };
