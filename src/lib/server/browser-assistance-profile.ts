@@ -376,7 +376,7 @@ function confirmedProfileNameParts(profile: ExtractedResumeProfile): ReturnType<
   const hasStoredParts = [
     profile.firstName, profile.middleName, profile.middleInitial, profile.lastName, profile.nameSuffix
   ].some((part) => part !== undefined);
-  const storedFullName = [stored.firstName, stored.middleName, stored.lastName, stored.suffix]
+  const storedFullName = [stored.firstName, stored.middleName || stored.middleInitial, stored.lastName, stored.suffix]
     .filter(Boolean).join(' ');
   return hasStoredParts && (!profile.fullName.trim() || storedFullName === profile.fullName.trim())
     ? stored
