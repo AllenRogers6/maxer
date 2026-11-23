@@ -8,6 +8,10 @@ export const JUNKIE_CUSTOM_CONTROL_SELECTOR = [
   '[role="switch"]',
   '[role="spinbutton"]',
   '[role="slider"]',
+  '[role="menuitemradio"]',
+  '[role="menuitemcheckbox"]',
+  '[aria-haspopup="listbox"]',
+  'button[aria-pressed]',
   '[contenteditable="true"]',
   '[contenteditable=""]',
   'button[aria-haspopup="listbox"]'
