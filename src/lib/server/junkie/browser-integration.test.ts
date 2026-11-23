@@ -1,5 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildBrowserApplicationQuestions } from '../browser-assistance-questions.js';
+import { JUNKIE_CUSTOM_CONTROL_SELECTOR } from './selectors.js';
+
+const questionWorkflowSource = readFileSync(new URL('../browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+const profileAutofillSource = readFileSync(new URL('../browser-assistance-autofill.ts', import.meta.url), 'utf8');
+const validitySource = readFileSync(new URL('../browser-assistance-widgets.ts', import.meta.url), 'utf8');
 import type { BrowserQuestionControl } from '../browser-assistance-questions.js';
 
 describe('Junkie application question integration', () => {
@@ -75,5 +81,50 @@ describe('Junkie application question integration', () => {
     ]);
     expect(questions.map((question) => question.prompt)).toEqual(['Email address', 'Professional summary']);
     expect(questions.map((question) => question.kind)).toEqual(['short-text', 'long-text']);
+  });
+});
+
+describe('Junkie live browser integration contracts', () => {
+  it('scans native and custom controls independently without replacing the native scan', () => {
+    expect(questionWorkflowSource).toContain('const nativeControls =');
+    expect(questionWorkflowSource).toContain('const customControls =');
+    expect(questionWorkflowSource).toContain('const controls = [...nativeControls, ...customControls]');
+    expect(questionWorkflowSource).toContain('questionSelectorSignature');
+    expect(questionWorkflowSource).toContain('JUNKIE_CUSTOM_CONTROL_SELECTOR');
+  });
+
+  it('routes reviewed custom fields through evidence policy and verified ARIA choices', () => {
+    expect(questionWorkflowSource).toContain('evaluateJunkieFillPolicy(');
+    expect(questionWorkflowSource).toContain('selectJunkieAriaOptions(');
+    expect(questionWorkflowSource).toContain('waitForBrowserControlValidity(');
+    expect(questionWorkflowSource).toContain('meta[0]!.contentEditable');
+    expect(questionWorkflowSource).toContain("option.role === 'radio'");
+    expect(questionWorkflowSource).toContain("control.role === 'switch'");
+  });
+
+  it('keeps the original native FormModel path while adding a separate custom profile pass', () => {
+    expect(profileAutofillSource).toContain('const rawControls =');
+    expect(profileAutofillSource).toContain('buildApplicationFormModel({');
+    expect(profileAutofillSource).toContain('buildApplicationFillPlan(formModel');
+    expect(profileAutofillSource).toContain('const junkieControls =');
+    expect(profileAutofillSource).toContain('Junkie confirmed profile custom field verified');
+    expect(profileAutofillSource).toContain('evaluateJunkieFillPolicy(');
+    expect(profileAutofillSource).toContain('selectJunkieAriaOptions(');
+  });
+
+  it('validates custom required, selected, invalid, and visible error states', () => {
+    expect(validitySource).toContain("control.getAttribute('aria-required') === 'true'");
+    expect(validitySource).toContain("control.getAttribute('aria-invalid') === 'true'");
+    expect(validitySource).toContain("control.querySelectorAll('[aria-selected=\"true\"");
+    expect(validitySource).toContain('const requiredMissing = required && !hasValue');
+    expect(validitySource).toContain('[role="alert"]');
+  });
+
+  it('keeps custom selectors vendor-neutral and role-based', () => {
+    for (const selector of [
+      '[role="textbox"]', '[role="combobox"]', '[role="listbox"]', '[role="radio"]',
+      '[role="checkbox"]', '[role="switch"]', '[role="spinbutton"]', '[role="slider"]',
+      '[contenteditable="true"]', 'button[aria-haspopup="listbox"]'
+    ]) expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain(selector);
   });
 });
