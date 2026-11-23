@@ -582,11 +582,21 @@ export async function selectBrowserComboboxOption(
       if (activeSuggestion.expanded && activeSuggestion.activeDescendant) {
         await locator.press('Enter', { timeout: 1500 });
         const selected = (await locator.inputValue()).trim();
-        const matches = profileField === 'city' && location?.city
-          ? applicationCityOptionMatches(location.city, location.state, selected) ||
+        const matches = profileField === 'city' || profileField === 'location'
+          ? Boolean(location?.city && (
+            applicationCityOptionMatches(location.city, location.state, selected) ||
             confirmedProfileReadbackMatches('city', location.city, selected)
+          ))
           : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
             (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected, profileControl) : false);
+        if (matches && selected) {
+          await locator.evaluate((element) => {
+            if (element instanceof HTMLInputElement && element.value.trim()) {
+              element.setAttribute('data-maxer-option-selection-verified', 'true');
+              element.addEventListener('input', () => element.removeAttribute('data-maxer-option-selection-verified'), { once: true });
+            }
+          });
+        }
         await locator.evaluate((element) => (element as HTMLElement).blur());
         const validity = await locator.evaluate(readBrowserControlValidity);
         const accepted = matches && validity.valid;
