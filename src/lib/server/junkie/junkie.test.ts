@@ -35,6 +35,23 @@ describe('Junkie universal control detection', () => {
     }
   });
 
+  it('recognizes week inputs and never treats credential or submission controls as answer fields', () => {
+    expect(classifyJunkieWidget({ tagName: 'input', type: 'week' })).toBe('date-picker');
+    expect(classifyJunkieQuestionKind({ tagName: 'input', type: 'week' })).toBe('date');
+    for (const type of ['password', 'hidden', 'submit', 'button', 'reset', 'image']) {
+      expect(classifyJunkieWidget({ tagName: 'input', type })).toBe('unsupported');
+    }
+    for (const autocomplete of ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc']) {
+      const assessment = classifyJunkieControl({
+        tagName: 'input', type: 'text', autocomplete, label: 'Additional information', name: 'extra'
+      });
+      expect(assessment.sensitive).toBe(true);
+      expect(evaluateJunkieFillPolicy({
+        assessment, value: 'untrusted', source: 'reviewed_answer', mapping: 'reviewed_question'
+      }).allowed).toBe(false);
+    }
+  });
+
   it('recognizes native select and textarea multiplicity', () => {
     expect(classifyJunkieWidget({ tagName: 'select' })).toBe('native-select');
     expect(classifyJunkieQuestionKind({ tagName: 'select' })).toBe('single-choice');
