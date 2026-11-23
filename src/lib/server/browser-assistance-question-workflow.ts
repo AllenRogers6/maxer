@@ -304,7 +304,7 @@ export async function fillReviewedApplicationAnswersForSession(
             source: 'reviewed_answer',
             value: saved.answer,
             questionId: question.id,
-            reviewedAt: saved.reviewedAt,
+            ...(saved.reviewedAt ? { reviewedAt: saved.reviewedAt } : {}),
             confidence: assessment.confidence,
             provenance: 'application answer explicitly reviewed by the user'
           }]
