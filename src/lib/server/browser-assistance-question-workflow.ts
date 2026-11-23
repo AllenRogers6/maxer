@@ -652,6 +652,14 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     });
   }, fieldSelector);
 
+  for (const control of controls) {
+    if (control.tagName.toLowerCase() === 'input' && control.type.toLowerCase() === 'text' &&
+        (isConfirmedLocationAutocompleteControl(control) ||
+          isConfirmedPhoneCountryControl({ ...control, role: 'combobox' }))) {
+      control.role = 'combobox';
+    }
+  }
+
   if (schema) {
     let schemaMatches = 0;
     for (const control of controls) {
