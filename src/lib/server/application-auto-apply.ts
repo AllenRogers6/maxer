@@ -673,6 +673,7 @@ async function executeApplicationAutoApply(input: {
   let profileAutofillSkips: Array<{ field: string; reason: string }> = [];
   let employerResumeAutofillAttempted = false;
   let employerResumeAutofillNotice = '';
+  let employerDocumentUploadFailure = '';
   const getProfileAutofillSummary = () => ({
     filledCount: profileAutofillFields.size,
     fields: [...profileAutofillFields],
@@ -718,6 +719,7 @@ async function executeApplicationAutoApply(input: {
           assertApplicationRunActive(activeRun);
           const upload = await attachSelectedApplicationDocuments(applicationId);
           assertApplicationRunActive(activeRun);
+          employerDocumentUploadFailure = '';
           if (upload.attachedCount > 0) {
             recordBrowserDebug(debugEnabled, 'auto-apply', 'resume and supporting documents uploaded before autofill', {
               attachedCount: upload.attachedCount,
@@ -726,8 +728,11 @@ async function executeApplicationAutoApply(input: {
           }
         } catch (error) {
           assertApplicationRunActive(activeRun);
-          employerResumeAutofillNotice = 'Maxer could not verify one or more selected document uploads. Check the employer attachment fields manually before continuing; confirmed-profile autofill will still run.';
-          recordBrowserDebug(debugEnabled, 'auto-apply', 'employer document upload did not complete; continuing profile preparation', {
+          const failure = error instanceof Error ? error.message : 'The selected documents could not be uploaded.';
+          employerDocumentUploadFailure = 'Selected document upload was not confirmed: ' + failure +
+            '. Review the employer attachment field and retry, or attach the file manually before continuing.';
+          employerResumeAutofillNotice = employerDocumentUploadFailure;
+          recordBrowserDebug(debugEnabled, 'auto-apply', 'employer document upload did not complete', {
             errorType: error instanceof Error ? error.name : 'UnknownError',
             failureCode: error instanceof BrowserAssistanceError ? error.code : 'UPLOAD_OPERATION_FAILED'
           }, 'warn');
@@ -906,7 +911,7 @@ async function executeApplicationAutoApply(input: {
     const missingAttachments = review.attachments
       .filter((field) => field.required && field.files.length === 0)
       .map((field) => field.label);
-    const expectedSelectedDocuments = review.attachments.length > 0 && getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed
+    const expectedSelectedDocuments = getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed
       ? [
           preparation.selectedDocuments.resume?.filename,
           ...(preparation.selection.coverLetterId ? [(preparation.jobTitle || 'application') + '-cover-letter.pdf'] : []),
@@ -936,6 +941,7 @@ async function executeApplicationAutoApply(input: {
       ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
       ...stepValidationErrors.map((error) => 'Employer validation: ' + error),
       ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
+      ...(employerDocumentUploadFailure ? [employerDocumentUploadFailure] : []),
       ...unattachedDocuments.map((filename) => 'Attach or clear the selected document: ' + filename + '.'),
       ...reviewedAnswerSkips.slice(0, 5).map(({ prompt, reason }) => 'Maxer could not fill "' + prompt + '": ' + reason),
       ...profileAutofillSkips.slice(0, 5).map(({ field, reason }) => 'Maxer could not autofill "' + field + '": ' + reason),

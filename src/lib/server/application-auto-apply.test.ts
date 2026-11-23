@@ -275,8 +275,22 @@ describe('resumable Auto Apply orchestration', () => {
     expect(automation).toContain('const attempts = countAttempt ? row.attempts + 1 : row.attempts');
   });
 
-  it('does not flag selected documents before an employer upload control is present', () => {
-    expect(run).toContain('review.attachments.length > 0 && getApplicationCapabilityStatus(applicationId, \'attach_documents\').allowed');
+  it('checks selected documents even when no employer attachment fields are detected', () => {
+    const expectedDocuments = run.slice(
+      run.indexOf('const expectedSelectedDocuments'),
+      run.indexOf('const normalizeUploadedFilename')
+    );
+    expect(expectedDocuments).toContain("const expectedSelectedDocuments = getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed");
+    expect(expectedDocuments).not.toContain('review.attachments.length > 0');
+    expect(run).toContain('...unattachedDocuments.map((filename) =>');
+  });
+
+  it('pauses Auto Apply and exposes the upload failure when document attachment throws', () => {
+    const upload = run.slice(run.indexOf('const upload = await attachSelectedApplicationDocuments'), run.indexOf('if (!employerResumeAutofillAttempted'));
+    expect(upload).toContain('const failure = error instanceof Error ? error.message');
+    expect(upload).toContain('employerDocumentUploadFailure =');
+    expect(run).toContain('...(employerDocumentUploadFailure ? [employerDocumentUploadFailure] : [])');
+    expect(run).toContain("pauseApplicationSessionItemForInput(activeQueue.itemId, message)");
   });
 
   it('reuses a running browser only after confirming the local browser process and page are live', () => {
