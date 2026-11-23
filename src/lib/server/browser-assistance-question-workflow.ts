@@ -349,10 +349,15 @@ export async function fillReviewedApplicationAnswersForSession(
         continue;
       }
       if (question.kind === 'checkbox') {
-        const values = saved.answer.split(/[\r\n;,]+/).map((value) => normalizeApplicationAnswerOption(value)).filter(Boolean);
+        const values = splitApplicationMultiSelectAnswer(saved.answer);
         const singleExplicitCheck = locators.length === 1 && ['checked', 'yes', 'true', 'agree', 'iagree', 'acknowledge', 'iacknowledge'].includes(normalizeApplicationAnswerOption(saved.answer));
-        const targets = question.controlOptionLabels.map((label, index) => ({ label, index }))
-          .filter((item) => singleExplicitCheck || values.includes(normalizeApplicationAnswerOption(item.label)));
+        const targets = question.controlOptionLabels.map((label, index) => ({
+          label,
+          index,
+          value: question.controlIdentities[index]?.optionValue ?? ''
+        })).filter((item) => singleExplicitCheck || values.some((answer) =>
+          applicationAnswerMatchesOption(question.prompt, answer, item.label, item.value)
+        ));
         if (!targets.length || targets.some((item) => !item.label && !singleExplicitCheck)) {
           skipped.push({ prompt: question.prompt, reason: 'The saved answer does not exactly identify a checkbox choice.' });
           continue;
