@@ -4,7 +4,7 @@ import { autofillConfirmedProfile, BrowserAssistanceError } from '#lib/server/br
 import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
-  repairFields: z.array(z.enum(['fullName', 'firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix', 'email', 'phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'])).max(15).optional()
+  repairFields: z.array(z.enum(['fullName', 'firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix', 'email', 'phone', 'phoneCountry', 'location', 'city', 'cityState', 'state', 'postalCode', 'country', 'applicationSource'])).max(15).optional()
 }).strict();
 
 export const POST: RequestHandler = async ({ locals, params, request }) => {
