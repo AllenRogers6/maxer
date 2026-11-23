@@ -366,13 +366,21 @@ export function parseConfirmedProfileName(fullName: string): {
 }
 function confirmedProfileNameParts(profile: ExtractedResumeProfile): ReturnType<typeof parseConfirmedProfileName> {
   const parsed = parseConfirmedProfileName(profile.fullName);
-  return {
-    firstName: profile.firstName !== undefined ? profile.firstName.trim() : parsed.firstName,
-    middleName: profile.middleName !== undefined ? profile.middleName.trim() : parsed.middleName,
-    middleInitial: profile.middleInitial !== undefined ? profile.middleInitial.trim() : parsed.middleInitial,
-    lastName: profile.lastName !== undefined ? profile.lastName.trim() : parsed.lastName,
-    suffix: profile.nameSuffix !== undefined ? profile.nameSuffix.trim() : parsed.suffix
+  const stored = {
+    firstName: profile.firstName?.trim() ?? '',
+    middleName: profile.middleName?.trim() ?? '',
+    middleInitial: profile.middleInitial?.trim() ?? '',
+    lastName: profile.lastName?.trim() ?? '',
+    suffix: profile.nameSuffix?.trim() ?? ''
   };
+  const hasStoredParts = [
+    profile.firstName, profile.middleName, profile.middleInitial, profile.lastName, profile.nameSuffix
+  ].some((part) => part !== undefined);
+  const storedFullName = [stored.firstName, stored.middleName, stored.lastName, stored.suffix]
+    .filter(Boolean).join(' ');
+  return hasStoredParts && (!profile.fullName.trim() || storedFullName === profile.fullName.trim())
+    ? stored
+    : parsed;
 }
 
 
