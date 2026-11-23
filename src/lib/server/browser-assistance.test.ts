@@ -1912,13 +1912,39 @@ describe('user-controlled application question review', () => {
     expect(JSON.stringify(questions)).not.toMatch(/candidate-specific-answer-value/i);
   });
 
-  it('keeps optional demographic disclosures on the employer form instead of asking for them in Maxer', () => {
+  it('surfaces unanswered voluntary demographic disclosures as employer-only tasks without exposing answer choices', () => {
     const questions = buildBrowserApplicationQuestions([
       { tagName: 'select', type: 'select', name: 'race_ethnicity', id: 'race-ethnicity', label: 'Race and ethnicity', labels: ['Race and ethnicity'], choices: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'], multiple: true, required: false },
       { tagName: 'select', type: 'select', name: 'gender', id: 'gender', label: 'Gender identity', labels: ['Gender identity'], choices: ['Woman', 'Man', 'Prefer not to say'], required: false },
       { tagName: 'select', type: 'select', name: 'veteran_status', id: 'veteran-status', label: 'Veteran Status', labels: ['Veteran Status'], choices: ['Protected veteran', 'Not a protected veteran', 'Prefer not to answer'], required: false }
     ]);
-    expect(questions).toEqual([]);
+    expect(questions).toMatchObject([
+      { prompt: 'Race and ethnicity', required: false, answered: false, manualOnly: 'voluntary-disclosure', options: [], controlIndexes: [], controlIdentities: [], controlOptionLabels: [] },
+      { prompt: 'Gender', required: false, answered: false, manualOnly: 'voluntary-disclosure', options: [], controlIndexes: [], controlIdentities: [], controlOptionLabels: [] },
+      { prompt: 'Veteran status', required: false, answered: false, manualOnly: 'voluntary-disclosure', options: [], controlIndexes: [], controlIdentities: [], controlOptionLabels: [] }
+    ]);
+    expect(filterRequiredUnansweredBrowserQuestions(questions)).toHaveLength(3);
+    expect(filterBrowserApplicationQuestionsForPermissions(questions, false)).toHaveLength(3);
+  });
+
+  it('humanizes Greenhouse EEOC localization keys without showing generic select placeholders', () => {
+    const questions = buildBrowserApplicationQuestions([
+      {
+        tagName: 'select',
+        type: 'select',
+        name: 'eeoc.questions.hispanic_ethnicity.label',
+        id: 'eeoc-hispanic-ethnicity',
+        label: 'select.placeholder',
+        labels: ['select.placeholder'],
+        placeholder: 'select.placeholder',
+        choices: ['Hispanic or Latino', 'Not Hispanic or Latino', 'I do not wish to answer'],
+        required: false
+      }
+    ]);
+    expect(questions).toMatchObject([
+      { prompt: 'Ethnicity', manualOnly: 'voluntary-disclosure', options: [] }
+    ]);
+    expect(questions[0]?.prompt).not.toContain('select.placeholder');
   });
 
   it('excludes standard confirmed-profile fields but keeps sensitive questions for manual review', () => {
