@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, applicationCountryOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, applicationCountryOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, resolveConfirmedPhoneCountryPreference, applicationCountrySearchVariants, applicationPhoneCountryOptionMatches, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
 
 describe('international phone dialing country selection', () => {
   it('preserves an existing dialing country unless the user explicitly repairs it', () => {
@@ -11,15 +11,45 @@ describe('international phone dialing country selection', () => {
     expect(shouldSelectConfirmedPhoneCountry('us', 'gb', false)).toBe(false);
     expect(shouldSelectConfirmedPhoneCountry('us', 'gb', true)).toBe(true);
   });
+
+  it('resolves a country name before using an ambiguous dialing prefix', () => {
+    expect(resolveConfirmedPhoneCountryPreference('US', '', 'Canada')).toBe('US');
+    expect(resolveConfirmedPhoneCountryPreference('+1', '', 'United States')).toBe('United States');
+    expect(resolveConfirmedPhoneCountryPreference('', '', 'United States')).toBe('United States');
+  });
 });
 
 describe('country combobox option matching', () => {
-  it('matches ISO country codes, dial-code labels, and country-name variants without cross-matching', () => {
+  it('matches ISO codes and common display-name variants without cross-matching', () => {
     expect(applicationCountryOptionMatches('EG', 'Egypt (+20)', 'EG')).toBe(true);
     expect(applicationCountryOptionMatches('US', 'US - United States (+1)', 'united_states')).toBe(true);
+    expect(applicationCountryOptionMatches('United States', 'USA (+1)', 'US')).toBe(true);
+    expect(applicationCountryOptionMatches('United States', 'United States of America', '')).toBe(true);
     expect(applicationCountryOptionMatches('GB', 'United Kingdom +44', 'GBR')).toBe(true);
+    expect(applicationCountryOptionMatches('United Kingdom', 'Great Britain', 'UK')).toBe(true);
+    expect(applicationCountryOptionMatches('EGY', 'Egypt', '')).toBe(true);
     expect(applicationCountryOptionMatches('United States', 'United Kingdom (+44)', 'GB')).toBe(false);
-    expect(applicationCountryOptionMatches('+1', 'Canada (+1)', '')).toBe(true);
+    expect(applicationCountryOptionMatches('+1', 'Canada (+1)', '')).toBe(false);
+  });
+
+  it('generates alternate queries when the employer uses a different country label', () => {
+    expect(applicationCountrySearchVariants('United States')).toEqual([
+      'United States', 'US', 'USA', 'United States of America'
+    ]);
+    expect(applicationCountrySearchVariants('EG')).toContain('EGY');
+    expect(applicationCountrySearchVariants('GB')).toContain('Great Britain');
+  });
+
+  it('never treats a shared calling code as a unique phone country', () => {
+    const sharedCallingCodeOptions = [
+      { label: 'United States (+1)', value: 'US' },
+      { label: 'Canada (+1)', value: 'CA' },
+      { label: 'Puerto Rico (+1)', value: 'PR' }
+    ];
+    expect(sharedCallingCodeOptions.filter((option) =>
+      applicationPhoneCountryOptionMatches('+1', option.label, option.value)
+    )).toHaveLength(0);
+    expect(applicationPhoneCountryOptionMatches('United States', 'US (+1)', 'us')).toBe(true);
   });
 });
 
@@ -730,8 +760,11 @@ describe('confirmed-profile autofill field selection', () => {
     expect(assistance).toContain("locator.click({ timeout: 1500 }).catch(() => undefined)");
     expect(assistance).toContain('locator.fill(search, { timeout: 4000 })');
     expect(autofill).toContain('international phone control re-resolved after country selection');
+    expect(autofill).toContain('resolveConfirmedPhoneCountryPreference');
     expect(assistance).toContain('applicationCountryOptionMatches(answer, label, value)');
-    expect(assistance).toContain('locator.pressSequentially(search, { timeout: 4000 })');
+    expect(assistance).toContain('applicationCountrySearchVariants(answer)');
+    expect(assistance).toContain('country combobox search variant completed');
+    expect(assistance).not.toContain('locator.pressSequentially(search, { timeout: 4000 })');
     expect(assistance).toContain('country free-text fallback completed');
     expect(autofill).toContain('input[type="tel"][data-intl-tel-input-id="');
     expect(driver).toContain('this.locator.pressSequentially(value, options)');
