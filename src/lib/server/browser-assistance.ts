@@ -29,13 +29,14 @@ import {
   readBrowserControlValidity,
   selectBrowserComboboxOption,
   ensureInternationalPhoneCountry,
+  resolveConfirmedPhoneCountryPreference,
   parseInternationalPhoneValue,
   validateInternationalPhoneValue,
   phoneWidgetNationalValue,
   confirmedProfileReadbackMatches
 } from './browser-assistance-widgets.js';
 import type { BrowserControlValidity } from './browser-assistance-widgets.js';
-export { shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, waitForBrowserControlValidity, parseInternationalPhoneValue, validateInternationalPhoneValue } from './browser-assistance-widgets.js';
+export { shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, resolveConfirmedPhoneCountryPreference, waitForBrowserControlValidity, parseInternationalPhoneValue, validateInternationalPhoneValue } from './browser-assistance-widgets.js';
 import { BrowserAssistanceError, BrowserSubmissionPayloadRejectedError } from './browser-assistance-errors.js';
 import type { BrowserAssistanceErrorCode } from './browser-assistance-errors.js';
 import { captureBrowserApiSubmissionPayloadForSession, submitReviewedBrowserApplicationForSession } from './browser-assistance-submission.js';
@@ -119,7 +120,7 @@ import type {
 
 export { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, isExplicitManualEmploymentQuestion, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, isConfirmedLocationAutocompleteControl, parseConfirmedProfileName, parseProfileMonthYear, formatProfileDateForControl, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, confirmedProfileFieldValue, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
 export type { ConfirmedProfileField, BrowserFormField, ConfirmedProfileControlIdentity } from './browser-assistance-profile.js';
-export { buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, applicationCityOptionMatches, applicationCountryOptionMatches, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer, applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices } from './browser-assistance-questions.js';
+export { buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, applicationCityOptionMatches, applicationCountryOptionMatches, applicationPhoneCountryOptionMatches, applicationCountrySearchVariants, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer, applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices } from './browser-assistance-questions.js';
 export type { BrowserApplicationQuestionKind, BrowserQuestionControlIdentity, BrowserApplicationQuestion, BrowserQuestionControl } from './browser-assistance-questions.js';
 export { parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers } from './browser-assistance-greenhouse.js';
 export type { GreenhouseSchemaField, GreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
