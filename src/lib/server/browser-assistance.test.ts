@@ -749,6 +749,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(combobox).not.toContain("if (!state.expanded) await locator.press('Escape'");
     expect(combobox).toContain("document.querySelectorAll('.pac-container')");
     expect(combobox).toContain("scopeMode = 'google-places'");
+    expect(widgets).toContain("page.locator('.pac-container .pac-item').nth");
+    expect(widgets).toContain('sourceIndex: allGooglePlacesOptions.indexOf(item)');
     expect(widgets).toContain('data-maxer-option-selection-verified');
     expect(widgets).not.toContain('settledInputValue');
     expect(widgets).toContain('matchesAnswer(state.inputValue, state.inputValue) && !state.expanded');
