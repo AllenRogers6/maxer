@@ -1530,12 +1530,13 @@ describe('user-controlled application question review', () => {
       { tagName: 'input', type: 'text', name: 'firstName', label: 'First name', labels: ['First name'], required: true, answered: false },
       { tagName: 'input', type: 'email', name: 'email', label: 'Email', labels: ['Email'], required: true, answered: false },
       { tagName: 'input', type: 'text', name: 'city', label: 'Location (City)', labels: ['Location (City)'], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'location', label: 'If located in the US, in what city and state do you reside?', labels: ['If located in the US, in what city and state do you reside?'], required: true, answered: false },
       { tagName: 'select', type: 'select', name: 'country', label: 'Please select the country where you currently reside.', labels: [], choices: ['United States', 'Canada'], required: true, answered: false },
       { tagName: 'textarea', type: 'textarea', name: 'authorization', label: 'Are you authorized to work?', labels: ['Are you authorized to work?'], required: true, answered: false }
     ]);
     expect(filterBrowserApplicationQuestionsForPermissions(questions, false).map((question) => question.profileField))
-      .toEqual(['firstName', 'email', 'city', 'country']);
-    expect(filterBrowserApplicationQuestionsForPermissions(questions, true)).toHaveLength(5);
+      .toEqual(['firstName', 'email', 'city', 'cityState', 'country']);
+    expect(filterBrowserApplicationQuestionsForPermissions(questions, true)).toHaveLength(6);
   });
 
   it('does not expose unsupported confirmed-profile fields as editable profile repairs', () => {
