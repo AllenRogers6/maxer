@@ -110,6 +110,12 @@ export function isCurrentEmploymentCheckbox(field: BrowserFormField): boolean {
     !SENSITIVE_FIELD_SIGNAL.test(signal);
 }
 
+export function isExplicitManualEmploymentQuestion(field: BrowserFormField): boolean {
+  const signal = fieldSignal(field);
+  return /\b(?:who is your current or previous employer|current or previous employer)\b/i.test(signal) ||
+    /\b(?:what is your current or previous job title|current or previous job title)\b/i.test(signal);
+}
+
 function classifyLocalizedCoreProfileField(field: BrowserFormField): ConfirmedProfileField | null {
   const label = [field.label, field.ariaLabel, field.placeholder]
     .map((value) => cleanBrowserLabel(value).normalize('NFKD').replace(/[\u0300-\u036f]/g, ''))
