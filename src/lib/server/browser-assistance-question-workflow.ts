@@ -571,7 +571,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const selectedSelectLabel = selectedSelectOption ? (selectedSelectOption.label || selectedSelectOption.textContent || '').trim() : '';
       const selectedSelectValue = selectedSelectOption?.value.trim() ?? '';
       const selectedSelectPlaceholder = [selectedSelectLabel, selectedSelectValue].some((value) =>
-        /^(?:select[._\\s-]*placeholder|select an option|choose an option|please select|select one)$/i.test(value)
+        /^(?:select[._\s-]*placeholder|select an option|choose an option|please select|select one)$/i.test(value)
       );
       const selectedSelectAnswered = Boolean(selectedSelectLabel || selectedSelectValue) && !selectedSelectPlaceholder;
       const rawRole = control.getAttribute('role') ?? '';
