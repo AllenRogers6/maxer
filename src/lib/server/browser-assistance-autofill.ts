@@ -1043,11 +1043,13 @@ export async function autofillConfirmedProfileForSession(
           element instanceof HTMLSelectElement) return [];
       const control = element as HTMLElement;
       const rawRole = (control.getAttribute('role') ?? '').toLowerCase();
-      const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
+      const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' :
+        control.hasAttribute('aria-pressed') ? 'switch' : '');
       const contentEditable = control.isContentEditable || control.getAttribute('contenteditable') === 'true' ||
         control.getAttribute('contenteditable') === '';
       if (!contentEditable && ![
-        'textbox', 'searchbox', 'combobox', 'listbox', 'radio', 'checkbox', 'switch', 'spinbutton', 'slider'
+        'textbox', 'searchbox', 'combobox', 'listbox', 'radio', 'checkbox', 'menuitemradio',
+        'menuitemcheckbox', 'switch', 'spinbutton', 'slider'
       ].includes(role)) return [];
       const style = getComputedStyle(control);
       if (control.getClientRects().length === 0 || style.visibility === 'hidden' ||
@@ -1097,6 +1099,8 @@ export async function autofillConfirmedProfileForSession(
         type: role === 'spinbutton' ? 'number' : role === 'slider' ? 'range' :
           contentEditable ? 'contenteditable' : role || 'text',
         role,
+        ariaPressed: control.getAttribute('aria-pressed') ?? '',
+        reviewedUid: uid,
         name: control.getAttribute('name') ?? '',
         id: control.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
@@ -1160,6 +1164,8 @@ export async function autofillConfirmedProfileForSession(
         tagName: control.tagName,
         type: control.type,
         role: control.role,
+        ariaPressed: control.ariaPressed,
+        reviewedUid: control.uid,
         name: control.name,
         id: control.id,
         autocomplete: control.autocomplete,
