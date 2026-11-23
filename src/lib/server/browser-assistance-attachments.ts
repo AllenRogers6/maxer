@@ -194,7 +194,7 @@ export async function inspectEmployerFileInputs(page: BrowserPage): Promise<Empl
         .filter((node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden' &&
           getComputedStyle(node).display !== 'none')
         .map((node) => node.textContent ?? '')
-        .filter((text) => /\b(upload|file|resume|document|attachment)\b/i.test(text))
+        .filter((text) => /\b(uploadFile|upload|file|resume|document|attachment)\b/i.test(text))
         .slice(0, 5);
       const constraintText = [helpText, context, contextText, ...globalAlerts].filter(Boolean).join(' ');
       const advertisedFormats = [...new Set([
