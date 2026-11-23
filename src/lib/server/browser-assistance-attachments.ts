@@ -1026,7 +1026,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
                 expectedMetadata.every((expected, index) =>
                   retainedFiles[index]?.name === expected.name && retainedFiles[index]?.size === expected.size
                 ));
-              if (matchesAttempt) {
+              if (matchesAttempt && retainedFiles) {
                 await cleanupInput.setInputFiles([]);
                 current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
                 recordBrowserDebug(debugEnabled, 'browser', 'unconfirmed employer file selection cleared after explicit employer rejection', {
