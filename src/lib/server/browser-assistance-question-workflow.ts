@@ -553,10 +553,11 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       )?.textContent ?? '';
       const ariaDescription = control.getAttribute('aria-description') ?? '';
       const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
-      const choices = control instanceof HTMLSelectElement
+      const selectableOptions = control instanceof HTMLSelectElement
         ? Array.from(control.options).filter((option) => !option.disabled)
-          .map((option) => option.label || option.textContent || '')
         : [];
+      const choices = selectableOptions.map((option) => option.label || option.textContent || '');
+      const choiceValues = selectableOptions.map((option) => option.value);
       const rawRole = control.getAttribute('role') ?? '';
       const locationAutocomplete = [control.getAttribute('name'), control.id, control.getAttribute('data-automation-id'),
         control.getAttribute('data-testid'), control.getAttribute('aria-label'), control.getAttribute('placeholder')]
@@ -641,6 +642,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         optionLabel: isChoice ? labels.join(' ') || control.getAttribute('aria-label') || ariaLabelledBy : '',
         selectedValue,
         choices,
+        choiceValues,
         multiple: control instanceof HTMLSelectElement ? control.multiple : control.getAttribute('aria-multiselectable') === 'true',
         required: fieldMetadata?.required || control.required || control.getAttribute('aria-required') === 'true' ||
           container?.getAttribute('aria-required') === 'true' ||
