@@ -123,8 +123,10 @@ export function buildBrowserApplicationQuestions(
     const profileField = classifyConfirmedProfileField(control);
     const questionSignal = fieldSignal(control);
     if (/\b(?:longitude|latitude)\b/.test(questionSignal)) continue;
-    const missingRequiredProfileField = Boolean(profileField && PROFILE_QUESTION_FIELDS.has(profileField) && (control.required || control.invalid === true) && (control.answered === false || control.invalid === true));
-    if (profileField && !phoneCountry && !missingRequiredProfileField) continue;
+    const supportedProfileField = Boolean(profileField && PROFILE_QUESTION_FIELDS.has(profileField));
+    const missingRequiredProfileField = Boolean(supportedProfileField && profileField &&
+      (control.required || control.invalid === true) && (control.answered === false || control.invalid === true));
+    if (supportedProfileField && !phoneCountry && !missingRequiredProfileField) continue;
     if (phoneCountry && !control.choices?.length && !missingRequiredProfileField) continue;
     if (!control.required && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
 
