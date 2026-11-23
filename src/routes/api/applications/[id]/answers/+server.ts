@@ -39,7 +39,7 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
   const hasStoredNameParts = [
     profile.firstName, profile.middleName, profile.middleInitial, profile.lastName, profile.nameSuffix
   ].some((part) => part !== undefined);
-  const storedFullName = [storedNameParts.firstName, storedNameParts.middleName, storedNameParts.lastName, storedNameParts.suffix]
+  const storedFullName = [storedNameParts.firstName, storedNameParts.middleName || storedNameParts.middleInitial, storedNameParts.lastName, storedNameParts.suffix]
     .filter(Boolean).join(' ');
   const useStoredNameParts = hasStoredNameParts &&
     (!profile.fullName.trim() || storedFullName === profile.fullName.trim());
@@ -113,15 +113,20 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
         profile.middleName = value;
         profile.middleInitial = value.replace(/[^a-z]/gi, '').slice(0, 1);
         break;
-      case 'middleInitial':
-        profile.middleName = value;
-        profile.middleInitial = value.replace(/[^a-z]/gi, '').slice(0, 1);
+      case 'middleInitial': {
+        if (!/^[a-z]\.?$/i.test(value)) throw new Error('Enter one letter for the middle initial.');
+        profile.middleInitial = value.replace(/[^a-z]/gi, '').toUpperCase();
         break;
+      }
       case 'lastName': profile.lastName = value; break;
       case 'nameSuffix': profile.nameSuffix = value; break;
     }
-    profile.fullName = [profile.firstName, profile.middleName, profile.lastName, profile.nameSuffix]
-      .map((part) => part?.trim() ?? '').filter(Boolean).join(' ');
+    profile.fullName = [
+      profile.firstName,
+      profile.middleName?.trim() || profile.middleInitial,
+      profile.lastName,
+      profile.nameSuffix
+    ].map((part) => part?.trim() ?? '').filter(Boolean).join(' ');
   } else {
     switch (field) {
       case 'email': profile.email = value; break;
