@@ -215,6 +215,8 @@ describe('resumable Auto Apply orchestration', () => {
   it('treats Greenhouse select.placeholder as an unanswered employer choice', () => {
     expect(browserQuestionWorkflowSource).toContain('selectedSelectPlaceholder');
     expect(browserQuestionWorkflowSource).toContain('!selectedSelectPlaceholder');
+    expect(browserQuestionWorkflowSource).toContain('!isSelectPlaceholder(selectedValue)');
+    expect(browserQuestionWorkflowSource).toContain('isSelectPlaceholder(control.value) ? false');
     expect(browserQuestionWorkflowSource).toContain('control instanceof HTMLSelectElement ? selectedSelectAnswered');
   });
 
