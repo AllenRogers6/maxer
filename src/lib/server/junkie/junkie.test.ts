@@ -169,12 +169,22 @@ describe('Junkie semantic question analysis', () => {
     }
   });
 
+  it('does not guess that generic city and state fields represent home residence', () => {
+    expect(inferJunkieProfileField('City')).toBeNull();
+    expect(inferJunkieProfileField('State')).toBeNull();
+    expect(inferJunkieProfileField('City for the position')).toBeNull();
+    expect(inferJunkieProfileField('Current city')).toBe('city');
+    expect(inferJunkieProfileField('Current state')).toBe('state');
+  });
+
   it('does not map hypothetical, future-employment, or sensitive prompts into profile values', () => {
     for (const label of [
       'Will you now or in the future require visa sponsorship?',
       'Are you legally authorized to work in the United States?',
       'What is your expected salary?',
       'Date of birth',
+      'How old are you?',
+      'Age',
       'Social Security Number',
       'Gender identity',
       'Disability status',
@@ -279,10 +289,10 @@ describe('Junkie semantic question analysis', () => {
 
   it('uses guarded profile-field evidence to classify terse personal contact labels', () => {
     const city = classifyJunkieControl({
-      tagName: 'input', type: 'text', name: 'city', id: 'city', label: 'City'
+      tagName: 'input', type: 'text', name: 'city', id: 'city', label: 'Current city'
     });
     const state = classifyJunkieControl({
-      tagName: 'input', type: 'text', name: 'state', id: 'state', label: 'State'
+      tagName: 'input', type: 'text', name: 'state', id: 'state', label: 'Current state'
     });
     expect(city.profileField).toBe('city');
     expect(city.analysis.intent).toBe('personal-contact');
