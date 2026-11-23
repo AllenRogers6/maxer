@@ -134,7 +134,7 @@ export function buildBrowserApplicationQuestions(
     const profileField = classifyConfirmedProfileField(control);
     const questionSignal = fieldSignal(control);
     const explicitVoluntarySection = /\b(?:eeoc|voluntary self identification|self identification|affirmative action)\b/.test(questionSignal);
-    const voluntaryDisclosure = isVoluntarySelfIdentificationPrompt(questionSignal) && (!control.required || explicitVoluntarySection)
+    const voluntaryDisclosure = isVoluntarySelfIdentificationPrompt(questionSignal)
       ? true as const
       : undefined;
     if (/\b(?:longitude|latitude)\b/.test(questionSignal)) continue;
