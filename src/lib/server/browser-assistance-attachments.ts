@@ -31,6 +31,11 @@ export function shouldClearUnconfirmedEmployerFileSelection(input: {
     input.uploadFailed;
 }
 
+export interface PendingEmployerAttachment {
+  controlIdentity: string;
+  files: Array<{ name: string; sizeBytes: number; contentType: string }>;
+}
+
 export interface VerifiedEmployerAttachment {
   controlIdentity: string;
   label: string;
@@ -41,6 +46,7 @@ export interface BrowserAttachmentSession {
   page: BrowserPage;
   driverSession: Pick<BrowserDriverSession, 'isConnected'>;
   verifiedAttachments: VerifiedEmployerAttachment[];
+  pendingAttachments: PendingEmployerAttachment[];
 }
 export interface BrowserAttachmentRuntime {
   getSession(applicationId: string): BrowserAttachmentSession | null;
@@ -93,14 +99,30 @@ export function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 
     .join('\u0000');
 }
 
+export function isEmployerPendingFileSelectionMatch(
+  inputFiles: readonly { name: string; size: number; contentType: string }[],
+  pendingFiles: readonly { name: string; sizeBytes: number; contentType: string }[]
+): boolean {
+  return pendingFiles.length > 0 && inputFiles.length === pendingFiles.length &&
+    pendingFiles.every((pending, index) =>
+      inputFiles[index]?.name === pending.name &&
+      inputFiles[index]?.size === pending.sizeBytes &&
+      inputFiles[index]?.contentType.toLowerCase() === pending.contentType.toLowerCase()
+    );
+}
+
 export function isEmployerFileInputAvailable(
   input: Pick<EmployerFileInput, 'disabled' | 'hasFiles' | 'hasRemoveAction' | 'contextText'>,
   knownFilenames: readonly string[],
-  alreadyVerified = false
+  alreadyVerified = false,
+  matchingPendingSelection = false
 ): boolean {
   const context = input.contextText.toLowerCase();
   const filenameVisible = knownFilenames.some((filename) => filename.trim() && context.includes(filename.toLowerCase()));
-  return !input.disabled && !input.hasFiles && !input.hasRemoveAction && !filenameVisible && !alreadyVerified;
+  return !input.disabled && !alreadyVerified && (
+    matchingPendingSelection ||
+    (!input.hasFiles && !input.hasRemoveAction && !filenameVisible)
+  );
 }
 
 export function resolveEmployerAttachmentReviewFiles(
@@ -538,11 +560,24 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
     const assignments = new Map<number, ApplicationUploadDocument[]>();
     const assigned = new Set<ApplicationUploadDocument>();
     const knownFilenames = documents.flatMap((document) => [document.filename, safeEmployerFilename(document.filename)]);
-    const available = (input: EmployerFileInput) => isEmployerFileInputAvailable(
-      input,
-      knownFilenames,
-      current.verifiedAttachments.some((item) => item.controlIdentity === employerFileInputIdentity(input))
-    );
+    const available = (input: EmployerFileInput) => {
+      const controlIdentity = employerFileInputIdentity(input);
+      const pending = current.pendingAttachments.find((item) => item.controlIdentity === controlIdentity);
+      const matchingPendingSelection = Boolean(pending && isEmployerPendingFileSelectionMatch(input.files, pending.files));
+      if (pending && !matchingPendingSelection) {
+        current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
+        recordBrowserDebug(debugEnabled, 'browser', 'pending employer upload selection no longer matches; treating it as user-owned', {
+          provider: current.details.provider,
+          controlIndex: input.index
+        }, 'warn');
+      }
+      return isEmployerFileInputAvailable(
+        input,
+        knownFilenames,
+        current.verifiedAttachments.some((item) => item.controlIdentity === controlIdentity),
+        matchingPendingSelection
+      );
+    };
     const assign = (input: EmployerFileInput | undefined, document: ApplicationUploadDocument): boolean => {
       if (!input || !available(input) ||
           !isApplicationAdapterUploadFileAllowed(current.details.provider, document.filename, document.contentType) ||
