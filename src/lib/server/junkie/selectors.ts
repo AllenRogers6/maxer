@@ -11,7 +11,8 @@ export const JUNKIE_CUSTOM_CONTROL_SELECTOR = [
   '[role="menuitemradio"]',
   '[role="menuitemcheckbox"]',
   '[aria-haspopup="listbox"]',
-  'button[aria-pressed]',
+  '[aria-pressed="true"]',
+  '[aria-pressed="false"]',
   '[contenteditable="true"]',
   '[contenteditable=""]',
   'button[aria-haspopup="listbox"]'
