@@ -74,7 +74,7 @@ const RULES: readonly IntentRule[] = [
     patterns: [
       /\b(?:where|which|what)\b/i,
       /\b(?:work|working|office|job|role|position|employment)\b/i,
-      /\b(?:city|state|province|country|location|office|site|region)\b/i
+      /\b(?:city|state|province|country|location|office|site|region|where)\b/i
     ]
   },
   {
@@ -138,7 +138,7 @@ const RULES: readonly IntentRule[] = [
     intent: 'personal-contact',
     risk: 'low',
     signal: 'personal-contact',
-    patterns: [/\b(?:first name|last name|full name|email|telephone|phone|mobile|linkedin|github|portfolio|postal code|zip code)\b/i]
+    patterns: [/\b(?:first name|middle name|last name|family name|given name|full name|surname|email|telephone|phone|mobile|linkedin|github|portfolio|personal website|postal code|zip code|country of residence|current city|current state|current location|residential city|home address)\b/i]
   }
 ];
 
