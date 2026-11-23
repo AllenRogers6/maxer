@@ -1565,12 +1565,21 @@ describe('user-controlled application question review', () => {
     expect(filterBrowserApplicationQuestionsForPermissions(questions, true)).toHaveLength(6);
   });
 
-  it('does not expose unsupported confirmed-profile fields as editable profile repairs', () => {
+  it('surfaces employment and education questions for explicit user entry, not profile autofill', () => {
     const questions = buildBrowserApplicationQuestions([
       { tagName: 'input', type: 'text', name: 'employer', label: 'Who is your current employer?', labels: [], required: true, answered: false },
-      { tagName: 'input', type: 'text', name: 'job_title', label: 'What is your current job title?', labels: [], required: true, answered: false }
+      { tagName: 'input', type: 'text', name: 'job_title', label: 'What is your current job title?', labels: [], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'school_name', label: 'What school did you attend?', labels: [], required: true, answered: false },
+      { tagName: 'select', type: 'select', name: 'education_level', label: 'What is your highest degree or qualification?', labels: [], choices: ['High school', 'Bachelor degree', 'Master degree'], required: true, answered: false }
     ]);
-    expect(questions).toEqual([]);
+    expect(questions.map((question) => question.prompt)).toEqual([
+      'Who is your current employer?',
+      'What is your current job title?',
+      'What school did you attend?',
+      'What is your highest degree or qualification?'
+    ]);
+    expect(questions.every((question) => question.profileField === undefined)).toBe(true);
+    expect(filterRequiredUnansweredBrowserQuestions(questions)).toHaveLength(4);
   });
 
   it('scans custom combobox options lazily instead of opening every required menu', () => {
