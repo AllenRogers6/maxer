@@ -11,7 +11,7 @@ from types import ModuleType, SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from browser_worker import BrowserWorker, is_public_hostname, permitted_url, selector_source, unpack_evaluation_result, valid_callback, valid_selector, serve_client, watch_parent, upload_limits_for_provider, PROVIDER_HOSTS
+from browser_worker import MAX_FIELD_BYTES, BrowserWorker, is_public_hostname, permitted_url, selector_source, unpack_evaluation_result, valid_callback, valid_selector, serve_client, watch_parent, upload_limits_for_provider, PROVIDER_HOSTS
 
 
 class BrowserPolicyTests(unittest.TestCase):
