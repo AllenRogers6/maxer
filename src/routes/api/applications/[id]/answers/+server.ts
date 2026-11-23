@@ -187,9 +187,6 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     if (!liveQuestion) {
       return json({ error: 'The employer question changed or is no longer unanswered. Rescan the current form before saving.' }, { status: 409 });
     }
-    if (liveQuestion.manualOnly === 'voluntary-disclosure') {
-      return json({ error: 'Voluntary self-identification responses must be completed directly on the employer form. Maxer does not save or reuse them.' }, { status: 400 });
-    }
     if (prompt && liveQuestion.prompt !== prompt) {
       return json({ error: 'The employer question changed after it was reviewed. Rescan the form and confirm the updated field before saving.' }, { status: 409 });
     }
@@ -205,7 +202,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     if (liveQuestion.profileField) {
       return json({ error: 'This is a confirmed profile field. Save it to your profile instead of the screening-answer vault.' }, { status: 400 });
     }
-    const reusableQuestionKey = prompt
+    const reusableQuestionKey = prompt && !liveQuestion.voluntaryDisclosure
       ? getReusableApplicationQuestionKey(prompt, application.employerName)
       : null;
     saveApplicationAnswerDraft(
