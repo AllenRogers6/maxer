@@ -58,7 +58,8 @@ export function classifyApplicationQuestionIntent(prompt: string): ApplicationQu
 }
 
 export function isEmployerScopedApplicationQuestion(prompt: string): boolean {
-  return ['prior_employee', 'current_employer', 'current_job_title'].includes(classifyApplicationQuestionIntent(prompt));
+  const intent = classifyApplicationQuestionIntent(prompt);
+  return intent === 'prior_employee' || intent === 'current_employer' || intent === 'current_job_title';
 }
 
 export function classifyReusableApplicationQuestionCategory(prompt: string): ReusableApplicationQuestionCategory | null {
