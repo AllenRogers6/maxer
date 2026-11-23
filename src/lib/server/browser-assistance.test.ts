@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
 
 describe('international phone dialing country selection', () => {
   it('preserves an existing dialing country unless the user explicitly repairs it', () => {
@@ -2655,6 +2655,38 @@ describe('employer-advertised upload limit preflight', () => {
     expect(preflight).toContain('max_file_count');
     expect(source.indexOf('advertisedLimitViolations', start))
       .toBeLessThan(source.indexOf('tempDirectory = mkdtempSync', start));
+  });
+});
+
+describe('Maxer-owned pending employer upload identity', () => {
+  const pending = [
+    { name: 'Resume.pdf', sizeBytes: 1024, contentType: 'application/pdf' },
+    { name: 'Cover Letter.pdf', sizeBytes: 512, contentType: 'application/pdf' }
+  ];
+
+  it('recognizes only the exact files Maxer staged in the same input', () => {
+    expect(isEmployerPendingFileSelectionMatch([
+      { name: 'Resume.pdf', size: 1024, contentType: 'application/pdf' },
+      { name: 'Cover Letter.pdf', size: 512, contentType: 'application/pdf' }
+    ], pending)).toBe(true);
+    expect(isEmployerPendingFileSelectionMatch([
+      { name: 'Resume.pdf', size: 1024, contentType: 'application/pdf' }
+    ], pending)).toBe(false);
+    expect(isEmployerPendingFileSelectionMatch([
+      { name: 'Resume.pdf', size: 1025, contentType: 'application/pdf' },
+      { name: 'Cover Letter.pdf', size: 512, contentType: 'application/pdf' }
+    ], pending)).toBe(false);
+    expect(isEmployerPendingFileSelectionMatch([
+      { name: 'Resume.pdf', size: 1024, contentType: 'application/pdf' },
+      { name: 'Cover Letter.pdf', size: 512, contentType: 'application/pdf' }
+    ], [])).toBe(false);
+  });
+
+  it('reuses an occupied input only when its retained selection matches Maxer pending metadata', () => {
+    const occupied = { disabled: false, hasFiles: true, hasRemoveAction: false, contextText: 'Resume.pdf' };
+    expect(isEmployerFileInputAvailable(occupied, ['Resume.pdf'], false, true)).toBe(true);
+    expect(isEmployerFileInputAvailable(occupied, ['Resume.pdf'], false, false)).toBe(false);
+    expect(isEmployerFileInputAvailable(occupied, ['Resume.pdf'], true, true)).toBe(false);
   });
 });
 
