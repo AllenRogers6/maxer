@@ -1086,8 +1086,10 @@ export async function autofillConfirmedProfileForSession(
           .map((item) => (item.getAttribute('aria-label') || item.textContent || '').replace(/\s+/g, ' ').trim())
       ].filter(Boolean).join(', ') || control.getAttribute('aria-valuetext')?.trim() ||
         control.getAttribute('data-value')?.trim() || '';
-      const value = contentEditable ? (control.innerText || control.textContent || '') :
-        control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') || '';
+      const value = contentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role)
+        ? control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
+          (control.innerText || control.textContent || '')
+        : control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') || '';
       return [{
         uid,
         tagName: control.tagName.toLowerCase(),
@@ -1238,7 +1240,7 @@ export async function autofillConfirmedProfileForSession(
         );
         mappingRule = normalizeApplicationAnswerOption(value) === normalizeApplicationAnswerOption(retainedValue)
           ? 'exact_option' : 'closed_alias';
-      } else if (control.contentEditable && ['textbox', 'searchbox'].includes(control.role)) {
+      } else if (control.contentEditable || ['textbox', 'searchbox'].includes(control.role)) {
         if (control.maxLength >= 0 && !browserTextValueFitsMaxLength(value, control.maxLength)) {
           if (control.required) skipped.push({ field: fieldLabel, reason: 'The confirmed value exceeds the custom employer field character limit.' });
           continue;
