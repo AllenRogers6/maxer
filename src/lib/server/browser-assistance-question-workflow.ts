@@ -188,7 +188,7 @@ export async function fillReviewedApplicationAnswersForSession(
             control.getAttribute('data-checked') === 'true',
           selectedOptionsCount: element instanceof HTMLSelectElement ? element.selectedOptions.length :
             control.querySelectorAll('[aria-selected="true"], [aria-checked="true"]').length,
-          multiple: control.getAttribute('aria-multiselectable') === 'true',
+          multiple,
           maxLength: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.maxLength : -1,
           disabled: ('disabled' in element && Boolean((element as HTMLInputElement).disabled)) ||
             control.getAttribute('aria-disabled') === 'true',
@@ -926,6 +926,10 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         ...Array.from(root.querySelectorAll('[role="option"]'))
       ]).filter((option) => option.getAttribute('aria-disabled') !== 'true' &&
         option.getAttribute('aria-hidden') !== 'true');
+      const multiple = control.getAttribute('aria-multiselectable') === 'true' ||
+        roots.some((root) => root.getAttribute('aria-multiselectable') === 'true') ||
+        control.getAttribute('data-multi-select') === 'true' ||
+        container?.getAttribute('data-multi-select') === 'true';
       const choiceOptions = options.map((option) => ({
         label: (option.getAttribute('aria-label') || option.textContent || '').replace(/\s+/g, ' ').trim(),
         value: option.getAttribute('data-value') || option.getAttribute('aria-valuetext') ||
