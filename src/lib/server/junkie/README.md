@@ -9,7 +9,7 @@ Junkie separates form handling into five stages:
 1. **Discovery** — scan native controls and visible semantic widgets, including ARIA controls, pressed-state buttons, and controls inside open Shadow DOM.
 2. **Control analysis** — collect accessible names, labels, descriptions, autocomplete, IDs, data attributes, roles, option lists, value state, required state, and validation state.
 3. **Question analysis** — infer intent, response format, cardinality, risk, and evidence confidence. Intent categories include contact details, employment, experience, education, skills, certifications, work location, work mode, relocation, travel, availability, compensation, legal eligibility, self-identification, consent, references, and open-ended screening.
-4. **Answer resolution** — accept a matching confirmed profile field or an explicitly reviewed answer tied to the exact question identity and review timestamp. Conflicting sources are marked ambiguous.
+4. **Answer resolution** — accept a matching confirmed profile field or an explicitly reviewed answer tied to the exact question identity and review timestamp. Conflicting sources are marked ambiguous. Profile-inference exclusions are separate from hard-blocked sensitive-question categories.
 5. **Safe execution** — check response format and policy, re-identify the live control, apply the value or exact option, then verify readback and employer validity.
 
 ## Supported controls
