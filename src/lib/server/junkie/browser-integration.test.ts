@@ -103,6 +103,8 @@ describe('Junkie live browser integration contracts', () => {
   it('routes reviewed custom fields through evidence policy and verified ARIA choices', () => {
     expect(questionWorkflowSource).toContain('evaluateJunkieFillPolicy(');
     expect(questionWorkflowSource).toContain('resolveJunkieAnswer(');
+    expect(questionWorkflowSource).toContain('matchesJunkieReviewedQuestionIdentity(');
+    expect(questionWorkflowSource).toContain('persistedQuestionIdentity');
     expect(profileAutofillSource).toContain('resolveJunkieAnswer(');
     expect(questionWorkflowSource).toContain('selectJunkieAriaOptions(');
     expect(questionWorkflowSource).toContain('waitForBrowserControlValidity(');
