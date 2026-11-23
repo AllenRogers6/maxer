@@ -69,6 +69,10 @@ describe('scoped Greenhouse application assets', () => {
       isPermittedBrowserAssetRequest(new URL(url), 'greenhouse', method, type);
     expect(allowed('https://job-boards.cdn.greenhouse.io/assets/application.js', 'GET', 'script')).toBe(true);
     expect(allowed('https://job-boards.cdn.greenhouse.io/assets/application.css', 'GET', 'stylesheet')).toBe(true);
+    expect(allowed('https://job-boards.cdn.greenhouse.io/assets/route-loader.js', 'GET', 'fetch')).toBe(true);
+    expect(allowed('https://job-boards.cdn.greenhouse.io/api/application-fields', 'GET', 'fetch')).toBe(false);
+    expect(allowed('https://job-boards.cdn.greenhouse.io/assets/route-loader.js?email=private', 'GET', 'fetch')).toBe(false);
+    expect(allowed('https://job-boards.cdn.greenhouse.io/assets/route-loader.js', 'POST', 'fetch')).toBe(false);
     expect(allowed('https://fonts.googleapis.com/css?family=Inter', 'GET', 'stylesheet')).toBe(true);
     expect(allowed('https://fonts.gstatic.com/s/inter.woff2', 'GET', 'font')).toBe(true);
     expect(allowed('https://evil.example/application.js', 'GET', 'script')).toBe(false);
