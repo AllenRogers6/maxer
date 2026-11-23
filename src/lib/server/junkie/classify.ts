@@ -14,7 +14,7 @@ const SUPPORTED_ROLES = new Set([
   'switch', 'spinbutton', 'slider'
 ]);
 
-const SENSITIVE_PROMPT = /\b(?:work authorization|authorized to work|authorised to work|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|religion|sexual orientation|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency contact|reference|password|attestation|consent|privacy|accommodation|medical|health condition|drug test|credit check|security clearance|relocation|work location|commute|street address)\b/i;
+const SENSITIVE_PROMPT = /\b(?:work authorization|authorized to work|authorised to work|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|religion|sexual orientation|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency contact|reference|password|attestation|consent|privacy|accommodation|medical|health condition|drug test|credit check|security clearance|relocation|relocate|work location|commute|street address)\b/i;
 
 export function isJunkieControlCandidate(input: Pick<JunkieControlDescriptor, 'tagName' | 'role' | 'contentEditable'>): boolean {
   const tagName = input.tagName.toLowerCase();
