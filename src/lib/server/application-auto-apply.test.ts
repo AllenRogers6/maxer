@@ -207,8 +207,8 @@ describe('resumable Auto Apply orchestration', () => {
     expect(screening).toContain('runtime.isVaultUnlocked()');
     expect(screening.indexOf('runtime.isVaultUnlocked()')).toBeLessThan(screening.indexOf('listApplicationAnswerDrafts(applicationId)'));
     expect(screening).toContain("'VAULT_LOCKED'");
-    expect(screening).toContain("question.manualOnly === 'voluntary-disclosure'");
-    expect(screening.indexOf("question.manualOnly === 'voluntary-disclosure'")).toBeLessThan(screening.indexOf('listApplicationAnswerDrafts(applicationId)'));
+    expect(screening).toContain("question.voluntaryDisclosure && saved?.scope === 'shared'");
+    expect(screening.indexOf("question.voluntaryDisclosure && saved?.scope === 'shared'")).toBeGreaterThan(screening.indexOf('listApplicationAnswerDrafts(applicationId)'));
     expect(screening).not.toContain('requireRecentVaultAuthentication');
   });
 
