@@ -463,6 +463,23 @@ export function applicationPhoneCountryOptionMatches(answer: string, optionLabel
   return applicationCountryOptionMatches(answer, optionLabel, optionValue);
 }
 
+export function mergeReviewedApplicationOptionValues(
+  existingValues: readonly string[],
+  requestedValues: readonly string[],
+  replaceExisting = false
+): string[] {
+  const retained = replaceExisting ? [] : existingValues;
+  return [...new Set([...retained, ...requestedValues].map((value) => value.trim()).filter(Boolean))].sort();
+}
+
+export function shouldRetainReviewedApplicationCheckbox(
+  currentlyChecked: boolean,
+  requested: boolean,
+  replaceExisting = false
+): boolean {
+  return requested || (!replaceExisting && currentlyChecked);
+}
+
 export function confirmedProfileValueForMaxLength(
   field: ConfirmedProfileField,
   value: string,
