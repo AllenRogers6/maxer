@@ -165,9 +165,10 @@ export function buildBrowserApplicationQuestions(
     if (phoneCountry && !control.choices?.length && !missingRequiredProfileField) continue;
     if (!control.required && !voluntaryDisclosure && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
 
-    const isRadio = tagName === 'input' && type === 'radio' || control.role?.toLowerCase() === 'radio';
+    const isRadio = tagName === 'input' && type === 'radio' ||
+      ['radio', 'menuitemradio'].includes(control.role?.toLowerCase() ?? '');
     const isCheckbox = tagName === 'input' && type === 'checkbox' ||
-      control.role?.toLowerCase() === 'checkbox' || control.role?.toLowerCase() === 'switch';
+      ['checkbox', 'menuitemcheckbox', 'switch'].includes(control.role?.toLowerCase() ?? '');
     const isSelect = tagName === 'select' || isCustomSelect;
     const isChoice = isRadio || isCheckbox;
     const prompt = voluntaryDisclosure
