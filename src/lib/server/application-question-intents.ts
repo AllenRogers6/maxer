@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 
 export type ApplicationQuestionIntent =
   | 'prior_employee'
+  | 'current_employer'
+  | 'current_job_title'
   | 'work_authorized'
   | 'work_authorization_negated'
   | 'needs_sponsorship'
@@ -11,6 +13,8 @@ export type ApplicationQuestionIntent =
  
 export type ReusableApplicationQuestionCategory =
   | 'prior_employee'
+  | 'current_employer'
+  | 'current_job_title'
   | 'work_authorization'
   | 'sponsorship'
   | 'remote_work'
@@ -31,6 +35,15 @@ export function classifyApplicationQuestionIntent(prompt: string): ApplicationQu
     /\b(?:employed by|worked for|worked at)\b.{0,100}\b(?:company|employer|organization|organisation|us|our)\b/.test(text);
   if (priorEmployee) return 'prior_employee';
 
+  if (/\\b(?:current|present|most recent|latest|last)\\b.{0,60}\\b(?:employer|company|organization|organisation)\\b/.test(text) ||
+      /\\b(?:employer|company|organization|organisation)\\b.{0,60}\\b(?:current|present)\\b/.test(text)) {
+    return 'current_employer';
+  }
+  if (/\\b(?:current|present|most recent|latest|last)\\b.{0,60}\\b(?:job title|position title|role title)\\b/.test(text) ||
+      /\\b(?:job title|position title|role title)\\b.{0,60}\\b(?:current|present)\\b/.test(text)) {
+    return 'current_job_title';
+  }
+
   const authorizationPositive = /\b(?:authorized|authorised|eligible|legally permitted)\b.{0,100}\b(?:work|employment)\b/.test(text) ||
     /\b(?:work|employment)\b.{0,100}\b(?:authorized|authorised|eligible)\b/.test(text);
   const authorizationNegative = /\b(?:not|never|ineligible|unauthorized|unauthorised)\b.{0,45}\b(?:authorized|authorised|eligible)\b/.test(text) ||
@@ -47,12 +60,12 @@ export function classifyApplicationQuestionIntent(prompt: string): ApplicationQu
 }
 
 export function isEmployerScopedApplicationQuestion(prompt: string): boolean {
-  return classifyApplicationQuestionIntent(prompt) === 'prior_employee';
+  return ['prior_employee', 'current_employer', 'current_job_title'].includes(classifyApplicationQuestionIntent(prompt));
 }
 
 export function classifyReusableApplicationQuestionCategory(prompt: string): ReusableApplicationQuestionCategory | null {
   const intent = classifyApplicationQuestionIntent(prompt);
-  if (intent === 'prior_employee') return 'prior_employee';
+  if (intent === 'prior_employee' || intent === 'current_employer' || intent === 'current_job_title') return intent;
   if (intent === 'work_authorized' || intent === 'work_authorization_negated') return 'work_authorization';
   if (intent === 'needs_sponsorship' || intent === 'does_not_need_sponsorship') return 'sponsorship';
 
@@ -74,7 +87,7 @@ export function getReusableApplicationQuestionKey(prompt: string, employerName =
   const category = classifyReusableApplicationQuestionCategory(prompt);
   if (!category) return null;
   let scope = 'global';
-  if (category === 'prior_employee') {
+  if (category === 'prior_employee' || category === 'current_employer' || category === 'current_job_title') {
     const employer = normalizeApplicationQuestionPrompt(employerName).replace(/\s+/g, '');
     if (!employer) return null;
     scope = 'employer:' + employer.slice(0, 160);
