@@ -327,7 +327,8 @@ describe('resumable Auto Apply orchestration', () => {
 
   it('does not require optional selected documents when the employer disallows attachment', () => {
     expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed");
-    expect(run).toContain('const expectedSelectedDocuments = review.attachments.length > 0 && getApplicationCapabilityStatus(applicationId, \'attach_documents\').allowed');
+    expect(run).toMatch(/const expectedSelectedDocuments = getApplicationCapabilityStatus\(applicationId, 'attach_documents'\)\.allowed\s*\?/);
+    expect(run.slice(run.indexOf('const expectedSelectedDocuments'), run.indexOf('const normalizeUploadedFilename'))).toContain(': []');
   });
 
   it('does not require a saved platform account or unlocked vault to open a fresh browser', () => {

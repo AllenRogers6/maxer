@@ -724,13 +724,14 @@ describe('provider-scoped API payload capture', () => {
 });
 
 describe('permitted employer application frames', () => {
-  it('allows only same-host HTTPS frames for the selected adapter', () => {
+  it('allows same-host HTTPS frames and trusted Greenhouse peer frames', () => {
     expect(isPermittedApplicationFrameUrl('https://jobs.lever.co/acme/application', 'lever', 'jobs.lever.co')).toBe(true);
     expect(isPermittedApplicationFrameUrl('https://attacker.invalid/application', 'lever', 'jobs.lever.co')).toBe(false);
     expect(isPermittedApplicationFrameUrl('http://jobs.lever.co/application', 'lever', 'jobs.lever.co')).toBe(false);
     expect(isPermittedApplicationFrameUrl('https://jobs.lever.co.evil.invalid/application', 'lever', 'jobs.lever.co')).toBe(false);
     expect(isPermittedApplicationFrameUrl('https://jobs.lever.co:8443/application', 'lever', 'jobs.lever.co')).toBe(false);
-    expect(isPermittedApplicationFrameUrl('https://boards.greenhouse.io/embed/job_app', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
+    expect(isPermittedApplicationFrameUrl('https://boards.greenhouse.io/embed/job_app', 'greenhouse', 'job-boards.greenhouse.io')).toBe(true);
+    expect(isPermittedApplicationFrameUrl('https://boards.greenhouse.io.evil.invalid/embed/job_app', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
   });
 
   it('allows submission-frame requests only on the exact HTTPS origin of the captured form action', () => {
@@ -746,7 +747,8 @@ describe('provider-scoped browser request hosts', () => {
   it('rejects requests to other ATS providers or hosts from the active session', () => {
     expect(isPermittedDriverHost('jobs.lever.co', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
     expect(isPermittedDriverHost('myworkdayjobs.com', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
-    expect(isPermittedDriverHost('boards.greenhouse.io', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
+    expect(isPermittedDriverHost('boards.greenhouse.io', 'greenhouse', 'job-boards.greenhouse.io')).toBe(true);
+    expect(isPermittedDriverHost('boards.greenhouse.io.evil.invalid', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
   });
 
   it('allows the active employer host and explicit verification/geocoding auxiliaries', () => {
