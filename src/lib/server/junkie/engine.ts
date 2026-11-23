@@ -15,8 +15,9 @@ export interface JunkieDetectedQuestion extends Omit<JunkieControlAssessment, 'a
 function groupingKey(input: JunkieControlDescriptor, index: number, kind: JunkieQuestionKind): string {
   const role = (input.role ?? '').toLowerCase();
   const type = (input.type ?? '').toLowerCase();
-  const groupedChoice = kind === 'single-choice' && (type === 'radio' || role === 'radio') ||
-    kind === 'checkbox' && (type === 'checkbox' || role === 'checkbox' || role === 'switch');
+  const groupedChoice = kind === 'single-choice' &&
+    ['radio', 'menuitemradio'].includes(type || role) ||
+    kind === 'checkbox' && ['checkbox', 'menuitemcheckbox', 'switch'].includes(type || role);
   if (groupedChoice && input.groupName) return kind + ':' + input.groupName;
   return 'control:' + (input.id || input.name || input.index?.toString() || index);
 }
