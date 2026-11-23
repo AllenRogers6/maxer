@@ -10,6 +10,7 @@ import {
   normalizeJunkieOption,
   normalizeJunkieText,
   scoreJunkieEvidence,
+  resolveJunkieOptionMatches,
   JUNKIE_CUSTOM_CONTROL_SELECTOR
 } from './index.js';
 
@@ -220,6 +221,55 @@ describe('Junkie semantic question analysis', () => {
   });
 });
 
+describe('Junkie deterministic option matching', () => {
+  const match = (answer: string, label: string, value: string) =>
+    normalizeJunkieOption(answer) === normalizeJunkieOption(label) ||
+    normalizeJunkieOption(answer) === normalizeJunkieOption(value);
+
+  it('requires exactly one enabled match for a single-choice answer', () => {
+    const result = resolveJunkieOptionMatches([
+      { label: 'Remote', value: 'remote', selected: false, disabled: false },
+      { label: 'Hybrid', value: 'hybrid', selected: false, disabled: false },
+      { label: 'Remote', value: 'remote-disabled', selected: false, disabled: true }
+    ], ['Remote'], false, match);
+    expect(result.stage).toBe('ok');
+    expect(result.matches.map((items) => items[0]?.value)).toEqual(['remote']);
+    expect(result.matchCount).toBe(1);
+  });
+
+  it('refuses multiple enabled matches instead of choosing the first', () => {
+    const result = resolveJunkieOptionMatches([
+      { label: 'Other', value: 'Other', selected: false, disabled: false },
+      { label: 'Other', value: 'Other', selected: false, disabled: false }
+    ], ['Other'], false, match);
+    expect(result.stage).toBe('ambiguous');
+    expect(result.matchCount).toBe(2);
+  });
+
+  it('requires every requested multi-select answer to match one distinct enabled option', () => {
+    const options = [
+      { label: 'United States', value: 'US', selected: false, disabled: false },
+      { label: 'Canada', value: 'CA', selected: false, disabled: false },
+      { label: 'Mexico', value: 'MX', selected: false, disabled: true }
+    ];
+    const matched = resolveJunkieOptionMatches(options, ['United States', 'Canada', 'United States'], true, match);
+    expect(matched.stage).toBe('ok');
+    expect(matched.matches.map((items) => items[0]?.value)).toEqual(['US', 'CA']);
+    const missing = resolveJunkieOptionMatches(options, ['United States', 'Mexico'], true, match);
+    expect(missing.stage).toBe('no_match');
+    expect(missing.matchCount).toBe(1);
+  });
+
+  it('rejects empty answers, missing options, and multiple values for single-choice controls', () => {
+    expect(resolveJunkieOptionMatches([], ['Remote'], false, match).stage).toBe('no_options');
+    expect(resolveJunkieOptionMatches([{ label: 'Remote', value: 'remote', selected: false, disabled: false }], [], false, match).stage).toBe('no_match');
+    expect(resolveJunkieOptionMatches([
+      { label: 'Remote', value: 'remote', selected: false, disabled: false },
+      { label: 'Hybrid', value: 'hybrid', selected: false, disabled: false }
+    ], ['Remote', 'Hybrid'], false, match).stage).toBe('no_match');
+  });
+});
+
 describe('Junkie question grouping and fill policy', () => {
   it('groups radio controls by their shared form identity and preserves visible choices', () => {
     const questions = detectJunkieQuestions([
@@ -230,6 +280,15 @@ describe('Junkie question grouping and fill policy', () => {
     expect(questions).toHaveLength(1);
     expect(questions[0]?.options.map((option) => option.label)).toEqual(['Remote', 'Hybrid', 'On-site']);
     expect(questions[0]?.controlIndexes).toEqual([1, 2, 3]);
+  });
+
+  it('marks a grouped question ambiguous when duplicate labels have conflicting values', () => {
+    const questions = detectJunkieQuestions([
+      { index: 0, tagName: 'input', type: 'radio', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Work mode', label: 'Other', value: 'other-a' },
+      { index: 1, tagName: 'input', type: 'radio', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Work mode', label: 'Other', value: 'other-b' }
+    ]);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]?.ambiguous).toBe(true);
   });
 
   it('keeps different controls separate even when their labels are repeated', () => {
