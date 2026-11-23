@@ -41,8 +41,9 @@ export function junkiePromptFromControl(input: {
   dataQa?: string;
   dataFieldId?: string;
 }): string {
+  const groupLabel = (input.groupLabel ?? '').replace(/\s+/g, ' ').trim();
+  if (groupLabel) return groupLabel.slice(0, 400);
   const labelled = [
-    input.groupLabel,
     input.label,
     input.ariaLabel,
     input.ariaLabelledBy,
