@@ -6,3 +6,4 @@ export * from './policy.js';
 export * from './selectors.js';
 export * from './aria-options.js';
 export * from './intent.js';
+export * from './answer-resolution.js';
