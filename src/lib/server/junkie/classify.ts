@@ -160,11 +160,14 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
   const autocomplete = (input.autocomplete ?? '').toLowerCase().trim();
   const type = (input.type ?? '').toLowerCase();
   const profileField = inferJunkieProfileField(prompt, input.autocomplete);
-  const questionKind: JunkieQuestionKind = profileField === 'email'
+  const questionKind: JunkieQuestionKind = profileField === 'email' ||
+    baseQuestionKind === 'short-text' && /\b(?:email|e mail)\b/.test(normalizedPrompt)
     ? 'email'
-    : profileField === 'phone'
+    : profileField === 'phone' ||
+      baseQuestionKind === 'short-text' && /\b(?:phone|telephone|mobile|cell(?:ular)?)\b/.test(normalizedPrompt)
       ? 'telephone'
-      : profileField === 'linkedinUrl' || profileField === 'githubUrl' || profileField === 'portfolioUrl'
+      : profileField === 'linkedinUrl' || profileField === 'githubUrl' || profileField === 'portfolioUrl' ||
+        baseQuestionKind === 'short-text' && /\b(?:url|website address|web address)\b/.test(normalizedPrompt)
         ? 'url'
         : baseQuestionKind;
   const analysis = analyzeJunkieQuestion(
