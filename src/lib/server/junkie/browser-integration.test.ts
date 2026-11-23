@@ -177,6 +177,13 @@ describe('Junkie live browser integration contracts', () => {
     expect(profileAutofillSource).toContain('profileField: confirmedField');
   });
 
+  it('includes semantic menu and toggle controls in provider-neutral discovery', () => {
+    expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain('[role="menuitemradio"]');
+    expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain('[role="menuitemcheckbox"]');
+    expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain('[aria-pressed="true"]');
+    expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain('[aria-pressed="false"]');
+  });
+
   it('keeps custom selectors vendor-neutral and role-based', () => {
     for (const selector of [
       '[role="textbox"]', '[role="combobox"]', '[role="listbox"]', '[role="radio"]',
