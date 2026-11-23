@@ -28,7 +28,14 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
   const profile = getConfirmedResumeProfile();
   if (!profile) throw new Error('Confirm a resume profile before saving contact or location details.');
 
-  const nameParts = parseConfirmedProfileName(profile.fullName);
+  const parsedNameParts = parseConfirmedProfileName(profile.fullName);
+  const nameParts = {
+    firstName: profile.firstName !== undefined ? profile.firstName.trim() : parsedNameParts.firstName,
+    middleName: profile.middleName !== undefined ? profile.middleName.trim() : parsedNameParts.middleName,
+    middleInitial: profile.middleInitial !== undefined ? profile.middleInitial.trim() : parsedNameParts.middleInitial,
+    lastName: profile.lastName !== undefined ? profile.lastName.trim() : parsedNameParts.lastName,
+    suffix: profile.nameSuffix !== undefined ? profile.nameSuffix.trim() : parsedNameParts.suffix
+  };
   const existing = field === 'fullName' ? profile.fullName
     : field === 'firstName' ? nameParts.firstName
       : field === 'middleName' ? nameParts.middleName
@@ -74,17 +81,32 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
 
   if (field === 'fullName') {
     profile.fullName = value;
+    delete profile.firstName;
+    delete profile.middleName;
+    delete profile.middleInitial;
+    delete profile.lastName;
+    delete profile.nameSuffix;
   } else if (['firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix'].includes(field)) {
-    const updatedName = { ...nameParts };
+    profile.firstName ??= nameParts.firstName;
+    profile.middleName ??= nameParts.middleName;
+    profile.middleInitial ??= nameParts.middleInitial;
+    profile.lastName ??= nameParts.lastName;
+    profile.nameSuffix ??= nameParts.suffix;
     switch (field) {
-      case 'firstName': updatedName.firstName = value; break;
-      case 'middleName': updatedName.middleName = value; break;
-      case 'middleInitial': updatedName.middleName = value; break;
-      case 'lastName': updatedName.lastName = value; break;
-      case 'nameSuffix': updatedName.suffix = value; break;
+      case 'firstName': profile.firstName = value; break;
+      case 'middleName':
+        profile.middleName = value;
+        profile.middleInitial = value.replace(/[^a-z]/gi, '').slice(0, 1);
+        break;
+      case 'middleInitial':
+        profile.middleName = value;
+        profile.middleInitial = value.replace(/[^a-z]/gi, '').slice(0, 1);
+        break;
+      case 'lastName': profile.lastName = value; break;
+      case 'nameSuffix': profile.nameSuffix = value; break;
     }
-    profile.fullName = [updatedName.firstName, updatedName.middleName, updatedName.lastName, updatedName.suffix]
-      .filter(Boolean).join(' ');
+    profile.fullName = [profile.firstName, profile.middleName, profile.lastName, profile.nameSuffix]
+      .map((part) => part?.trim() ?? '').filter(Boolean).join(' ');
   } else {
     switch (field) {
       case 'email': profile.email = value; break;
