@@ -26,6 +26,19 @@ export interface JunkieAnswerResolution {
   provenance?: string;
 }
 
+export function matchesJunkieReviewedQuestionIdentity(input: {
+  currentQuestionId: string;
+  persistedQuestionId: string;
+  scope: 'shared' | 'application';
+  reusableQuestionId?: string;
+}): boolean {
+  if (!input.currentQuestionId || !input.persistedQuestionId) return false;
+  if (input.persistedQuestionId === input.currentQuestionId) return true;
+  return input.scope === 'shared' &&
+    Boolean(input.reusableQuestionId) &&
+    input.persistedQuestionId === input.reusableQuestionId;
+}
+
 export function resolveJunkieAnswer(input: {
   assessment: JunkieControlAssessment;
   questionId: string;
