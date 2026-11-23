@@ -49,7 +49,7 @@ export interface BrowserApplicationQuestion {
   profileKey?: string;
   profileField?: ConfirmedProfileField;
   employerScoped?: boolean;
-  manualOnly?: 'voluntary-disclosure';
+  voluntaryDisclosure?: true;
 }
 
 const PROFILE_QUESTION_FIELDS = new Set<ConfirmedProfileField>([
@@ -88,7 +88,7 @@ export function filterRequiredUnansweredBrowserQuestions(
 ): BrowserApplicationQuestion[] {
   return questions.filter((question) =>
     (question.required && !question.answered) ||
-    (question.manualOnly === 'voluntary-disclosure' && !question.answered) ||
+    (question.voluntaryDisclosure === true && !question.answered) ||
     question.invalid === true
   );
 }
@@ -97,7 +97,7 @@ export function filterBrowserApplicationQuestionsForPermissions(
   questions: readonly BrowserApplicationQuestion[],
   screeningAllowed: boolean
 ): BrowserApplicationQuestion[] {
-  return screeningAllowed ? [...questions] : questions.filter((question) => Boolean(question.profileField) || question.manualOnly === 'voluntary-disclosure');
+  return screeningAllowed ? [...questions] : questions.filter((question) => Boolean(question.profileField) || question.voluntaryDisclosure === true);
 }
 
 export function buildBrowserApplicationQuestions(
@@ -117,7 +117,7 @@ export function buildBrowserApplicationQuestions(
     invalid: boolean;
     identity: string;
     profileField?: ConfirmedProfileField;
-    manualOnly?: 'voluntary-disclosure';
+    voluntaryDisclosure?: true;
   }>();
 
   for (const [index, control] of controls.entries()) {
@@ -134,8 +134,8 @@ export function buildBrowserApplicationQuestions(
     const profileField = classifyConfirmedProfileField(control);
     const questionSignal = fieldSignal(control);
     const explicitVoluntarySection = /\b(?:eeoc|voluntary self identification|self identification|affirmative action)\b/.test(questionSignal);
-    const manualOnly = isVoluntarySelfIdentificationPrompt(questionSignal) && (!control.required || explicitVoluntarySection)
-      ? 'voluntary-disclosure' as const
+    const voluntaryDisclosure = isVoluntarySelfIdentificationPrompt(questionSignal) && (!control.required || explicitVoluntarySection)
+      ? true as const
       : undefined;
     if (/\b(?:longitude|latitude)\b/.test(questionSignal)) continue;
     const supportedProfileField = Boolean(profileField && PROFILE_QUESTION_FIELDS.has(profileField));
@@ -145,13 +145,13 @@ export function buildBrowserApplicationQuestions(
       (control.required || control.invalid === true) && (control.answered === false || control.invalid === true));
     if (profileField && !phoneCountry && !missingRequiredProfileField && !missingManualProfileField) continue;
     if (phoneCountry && !control.choices?.length && !missingRequiredProfileField) continue;
-    if (!control.required && !manualOnly && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
+    if (!control.required && !voluntaryDisclosure && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
 
     const isRadio = tagName === 'input' && type === 'radio';
     const isCheckbox = tagName === 'input' && type === 'checkbox';
     const isSelect = tagName === 'select' || isCustomSelect;
     const isChoice = isRadio || isCheckbox;
-    const prompt = manualOnly
+    const prompt = voluntaryDisclosure
       ? humanizeVoluntarySelfIdentificationPrompt(questionSignal)
       : cleanQuestionText(
       isChoice
@@ -219,7 +219,7 @@ export function buildBrowserApplicationQuestions(
             : cleanLabel;
         return { label: cleanLabel, value: countryValue };
       });
-    const validChoices = (manualOnly ? [] : choices).filter((choice) => choice.label).slice(0, 30).reduce<Array<{ label: string; value: string }>>((result, choice) => {
+    const validChoices = choices.filter((choice) => choice.label).slice(0, 30).reduce<Array<{ label: string; value: string }>>((result, choice) => {
       const existingChoice = result.find((item) => item.label === choice.label);
       if (!existingChoice) result.push(choice);
       else if (existingChoice.value !== choice.value) existingChoice.value = choice.label;
@@ -230,7 +230,7 @@ export function buildBrowserApplicationQuestions(
       existing.required ||= control.required;
       existing.answered ||= control.answered === true;
       existing.invalid ||= control.invalid === true;
-      if (manualOnly) existing.manualOnly = manualOnly;
+      if (voluntaryDisclosure) existing.voluntaryDisclosure = true;
       if (missingRequiredProfileField && profileField) existing.profileField = profileField;
       existing.controlIndexes.push(controlIndex);
       existing.controlIdentities.push(controlIdentity);
@@ -258,7 +258,7 @@ export function buildBrowserApplicationQuestions(
         invalid: control.invalid === true,
         identity: cleanQuestionText(control.groupName || control.name || control.id || ''),
         ...(missingRequiredProfileField && profileField ? { profileField } : {}),
-        ...(manualOnly ? { manualOnly } : {})
+        ...(voluntaryDisclosure ? { voluntaryDisclosure } : {})
       });
     }
     if (grouped.size >= 40) break;
@@ -292,19 +292,19 @@ export function buildBrowserApplicationQuestions(
       id: 'question-' + hash + '-' + (index + 1),
       prompt: question.prompt,
       kind: question.kind,
-      required: question.manualOnly ? false : question.required,
+      required: question.voluntaryDisclosure ? false : question.required,
       options: question.options,
       ...(question.optionValues.some((value, optionIndex) => value !== question.options[optionIndex])
         ? { optionValues: question.optionValues } : {}),
-      controlIndexes: question.manualOnly ? [] : question.controlIndexes,
-      controlIdentities: question.manualOnly ? [] : question.controlIdentities,
-      controlOptionLabels: question.manualOnly ? [] : question.controlOptionLabels,
+      controlIndexes: question.controlIndexes,
+      controlIdentities: question.controlIdentities,
+      controlOptionLabels: question.controlOptionLabels,
       answered: question.answered,
       ...(question.invalid ? { invalid: true } : {}),
       ...(profileKey ? { profileKey } : {}),
       ...(question.profileField ? { profileField: question.profileField } : {}),
       ...(employerScoped ? { employerScoped: true } : {}),
-      ...(question.manualOnly ? { manualOnly: question.manualOnly } : {})
+      ...(question.voluntaryDisclosure ? { voluntaryDisclosure: true } : {})
     };
   });
 }
