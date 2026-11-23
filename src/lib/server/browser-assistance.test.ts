@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
 
 describe('international phone dialing country selection', () => {
   it('preserves an existing dialing country unless the user explicitly repairs it', () => {
@@ -662,6 +662,36 @@ describe('confirmed-profile autofill field selection', () => {
     expect(isConfirmedCurrentResidenceCountry(residenceCountry)).toBe(true);
     expect(isConfirmedPhoneCountryControl(residenceCountry)).toBe(false);
     expect(classifyConfirmedProfileField(residenceCountry)).toBe('country');
+
+    const stripePhoneCountry = field({
+      name: 'application.country',
+      role: 'combobox',
+      groupLabel: 'Phone',
+      label: 'application.country'
+    });
+    expect(isConfirmedPhoneCountryControl(stripePhoneCountry)).toBe(true);
+    expect(classifyConfirmedProfileField(stripePhoneCountry)).toBe('phoneCountry');
+  });
+
+  it('recognizes Stripe location.label as the current profile location widget', () => {
+    const location = field({ name: 'location', id: 'location', label: 'location.label *', role: 'combobox' });
+    expect(isConfirmedLocationAutocompleteControl(location)).toBe(true);
+    expect(classifyConfirmedProfileField(location)).toBe('location');
+
+    const questions = buildBrowserApplicationQuestions([{
+      ...location,
+      required: true,
+      labels: ['location.label'],
+      answered: false
+    }]);
+    expect(questions).toMatchObject([
+      { prompt: 'Location', profileField: 'location', required: true, answered: false }
+    ]);
+
+    for (const label of ['Preferred location', 'Job location', 'Location for this role']) {
+      expect(isConfirmedLocationAutocompleteControl(field({ label }))).toBe(false);
+      expect(classifyConfirmedProfileField(field({ label }))).toBeNull();
+    }
   });
 
   it('keeps classifier, listbox, phone, and verification patterns correctly escaped', () => {
@@ -710,6 +740,11 @@ describe('confirmed-profile autofill field selection', () => {
     expect(combobox).toContain('[data-option-index]');
     expect(combobox).toContain('[data-value]');
     expect(combobox).toContain('keyboardOpenRetried');
+    expect(combobox).not.toContain("if (!state.expanded) await locator.press('Escape'");
+    expect(combobox).toContain("document.querySelectorAll('.pac-container')");
+    expect(combobox).toContain("scopeMode = 'google-places'");
+    expect(widgets).toContain('data-maxer-option-selection-verified');
+    expect(autofill).toContain("const hasCurrentValue = control.role === 'combobox'");
     expect(datalist).toContain('element.list.options');
     expect(datalist).toContain('slice(0, 300)');
     expect(source).not.toContain('phone country selection delegated to international phone control');
