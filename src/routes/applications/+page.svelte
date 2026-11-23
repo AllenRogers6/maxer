@@ -688,6 +688,7 @@
     profileKey?: string;
     profileField?: 'fullName' | 'firstName' | 'middleName' | 'middleInitial' | 'lastName' | 'nameSuffix' | 'email' | 'phone' | 'phoneCountry' | 'location' | 'city' | 'cityState' | 'state' | 'postalCode' | 'country' | 'applicationSource';
     employerScoped?: boolean;
+    manualOnly?: 'voluntary-disclosure';
   }
 
   type QuestionDraft = { answer: string; reviewed: boolean };
@@ -735,38 +736,41 @@
         }
       }
       const savedByKey = new Map(savedDrafts.map((draft) => [stableQuestionKey(draft.questionKey), draft]));
-      const savedForQuestion = (question: BrowserQuestion) =>
-        (question.profileKey ? savedByKey.get(question.profileKey) : undefined) ??
-        savedByKey.get(stableQuestionKey(question.id));
+      const savedForQuestion = (question: BrowserQuestion) => question.manualOnly
+        ? undefined
+        : (question.profileKey ? savedByKey.get(question.profileKey) : undefined) ??
+          savedByKey.get(stableQuestionKey(question.id));
       questionDrafts = {
         ...questionDrafts,
         [id]: Object.fromEntries(result.questions.map((question) => {
           const saved = savedForQuestion(question);
           const current = currentDrafts[question.id];
-          return [question.id, current
-            ? { ...current }
-            : { answer: saved?.answer ?? '', reviewed: false }];
+          return [question.id, question.manualOnly
+            ? { answer: '', reviewed: false }
+            : current
+              ? { ...current }
+              : { answer: saved?.answer ?? '', reviewed: false }];
         }))
       };
       savedAnswerFlags = {
         ...savedAnswerFlags,
         [id]: Object.fromEntries(result.questions.map((question) => [
           question.id,
-          currentSavedFlags[question.id] ?? Boolean(savedForQuestion(question)?.reviewedAt)
+          question.manualOnly ? false : currentSavedFlags[question.id] ?? Boolean(savedForQuestion(question)?.reviewedAt)
         ]))
       };
       useSavedAnswers = {
         ...useSavedAnswers,
         [id]: Object.fromEntries(result.questions.map((question) => [
           question.id,
-          currentUseSavedAnswers[question.id] ?? false
+          question.manualOnly ? false : currentUseSavedAnswers[question.id] ?? false
         ]))
       };
       questionDialogApplicationId = id;
       questionDialogOpen = true;
       questionNotice = result.questions.length
-        ? 'Loaded ' + result.questions.length + ' employer question(s). Saved profile answers are suggestions; verify each answer for this application before filling it.'
-        : 'No unanswered required fields were found on the current employer form.';
+        ? 'Loaded ' + result.questions.length + ' outstanding employer field(s). Voluntary self-identification stays on the employer form and is never saved or filled by Maxer.'
+        : 'No unanswered required fields or incomplete voluntary self-identification fields were found on the current employer form.';
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to read application questions.';
       browserQuestionErrors = { ...browserQuestionErrors, [id]: message };
@@ -876,8 +880,8 @@
           (browserQuestionErrors[applicationId]
             ? ' The profile value was saved, but Maxer could not refresh the employer question list. Retry the question scan before continuing.'
             : (browserQuestions[applicationId]?.length ?? 0)
-              ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' unanswered required question(s) remain.'
-              : ' The refreshed form scan found no remaining unanswered required questions.');
+              ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' outstanding employer field(s) remain.'
+              : ' The refreshed form scan found no outstanding employer fields.');
         return true;
       }
 
@@ -901,6 +905,7 @@
     const requestedQuestionIds = questionIds ? new Set(questionIds) : null;
     const selected = browserQuestions[applicationId]?.filter((question) =>
       !question.profileField &&
+      !question.manualOnly &&
       (!requestedQuestionIds || requestedQuestionIds.has(question.id)) &&
       useSavedAnswers[applicationId]?.[question.id] &&
       questionDrafts[applicationId]?.[question.id]?.reviewed &&
@@ -1535,15 +1540,15 @@
   {:else}
     <div class="empty-state"><h2>{data.applications.length ? 'No applications match' : 'No applications tracked'}</h2><p>{data.applications.length ? 'Try a different search term or status.' : 'Use the Track action on a job to create an application record.'}</p><a class="text-link" href="/">Find jobs</a></div>
   {/if}
-<Dialog bind:open={questionDialogOpen} wide title="Complete application questions" description="Review the required answers Maxer could not safely infer. Nothing is submitted from this dialog.">
+<Dialog bind:open={questionDialogOpen} wide title="Complete application questions" description="Review unresolved employer fields. Nothing is submitted from this dialog.">
     {#if questionDialogApplicationId}
       <div class="application-question-dialog">
         <p class="application-question-employer">Questions for <strong>{data.applications.find((application) => application.id === questionDialogApplicationId)?.employerName ?? 'this employer'}</strong></p>
         <div class="application-question-profile-note">
           <strong>Maxer tries confirmed-profile autofill first.</strong>
-          Required contact or location fields that Maxer could not verify are shown here. Saving one adds the reviewed value to <a href="/resumes#profile">Resumes → Local profile</a> and immediately retries employer autofill. Work authorization, sponsorship, and other screening answers stay under your direct control.
+          Required contact or location fields that Maxer could not verify are shown here. Saving one adds the reviewed value to <a href="/resumes#profile">Resumes → Local profile</a> and immediately retries employer autofill. Screening answers stay under your direct control. Voluntary self-identification fields are listed for visibility but must be completed directly on the employer form; Maxer never collects or stores those responses.
         </div>
-        {#if !data.vaultUnlocked && (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField)}
+        {#if !data.vaultUnlocked && (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField && !question.manualOnly)}
           <p class="application-question-vault-note" role="status">
             Unlock the <a href="/vault">credential vault</a> to view, save, and fill reviewed screening answers. Missing contact and location profile fields can be saved without unlocking the vault.
           </p>
@@ -1554,7 +1559,7 @@
         {:else if (browserQuestions[questionDialogApplicationId]?.length ?? 0) > 0}
           <div class="application-question-summary">
             <strong>{(browserQuestions[questionDialogApplicationId] ?? []).length} question(s) detected</strong>
-            <span>{(browserQuestions[questionDialogApplicationId] ?? []).filter((question) => question.required).length} required</span>
+            <span>{(browserQuestions[questionDialogApplicationId] ?? []).filter((question) => question.required).length} required · {(browserQuestions[questionDialogApplicationId] ?? []).filter((question) => question.manualOnly === 'voluntary-disclosure').length} voluntary self-identification</span>
           </div>
           {#if questionNotice}<p class="fine-print" role="status">{questionNotice}</p>{/if}
           <div class="application-question-list">
@@ -1562,10 +1567,12 @@
               <article class="application-question-card">
                 <div class="application-question-heading">
                   <strong>{question.prompt}</strong>
-                  {#if question.required}<span class="application-question-required">Required</span>{:else if question.invalid}<span class="application-question-required">Employer flagged</span>{/if}
+                  {#if question.manualOnly === 'voluntary-disclosure'}<span class="application-question-manual">Voluntary · employer form</span>{:else if question.required}<span class="application-question-required">Required</span>{:else if question.invalid}<span class="application-question-required">Employer flagged</span>{/if}
                   {#if savedAnswerFlags[questionDialogApplicationId]?.[question.id]}<span class="application-question-saved">{question.profileField ? 'Saved to profile' : 'Saved answer'}</span>{/if}
                 </div>
-                {#if question.profileField && ['country', 'phoneCountry'].includes(question.profileField)}
+                {#if question.manualOnly === 'voluntary-disclosure'}
+                  <p class="fine-print">This is an optional self-identification disclosure. Complete it directly on the employer form only if you choose. Maxer does not read, save, reuse, copy, or autofill your response.</p>
+                {:else if question.profileField && ['country', 'phoneCountry'].includes(question.profileField)}
                   <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Country or country code</label>
                   <input
                     id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
@@ -1628,6 +1635,7 @@
                     placeholder="Enter your answer…"
                   />
                 {/if}
+                {#if !question.manualOnly}
                 <div class="application-question-confirmations">
                   <label>
                     <input type="checkbox" bind:checked={questionDrafts[questionDialogApplicationId]![question.id]!.reviewed} />
@@ -1670,22 +1678,23 @@
                         ? 'Save and fill approved answer'
                         : question.employerScoped ? (question.profileKey ? 'Save for this employer' : 'Save for this application') : 'Save answer'}</button>
                 </div>
+                {/if}
               </article>
             {/each}
           </div>
           <div class="application-question-fill">
-            {#if (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField)}
+            {#if (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField && !question.manualOnly)}
               <button
                 class="primary"
                 type="button"
-                disabled={!data.vaultUnlocked || autofillAnswersBusyId === questionDialogApplicationId || !(browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField && useSavedAnswers[questionDialogApplicationId]?.[question.id] && questionDrafts[questionDialogApplicationId]?.[question.id]?.reviewed)}
+                disabled={!data.vaultUnlocked || autofillAnswersBusyId === questionDialogApplicationId || !(browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField && !question.manualOnly && useSavedAnswers[questionDialogApplicationId]?.[question.id] && questionDrafts[questionDialogApplicationId]?.[question.id]?.reviewed)}
                 onclick={() => fillReviewedApplicationAnswers(questionDialogApplicationId)}
               >{autofillAnswersBusyId === questionDialogApplicationId ? 'Filling approved answers…' : 'Fill approved screening answers'}</button>
             {/if}
             <p class="fine-print">Valid existing employer values are never overwritten. A value marked invalid is replaced only after you review and approve a correction. Review the employer form; nothing is submitted here.</p>
           </div>
         {:else}
-          <div class="application-question-empty">No unanswered required questions were detected in the current form. Rescan after the employer page changes if a required field is still shown as incomplete.</div>
+          <div class="application-question-empty">No unanswered required fields or incomplete voluntary self-identification fields were detected. Rescan after the employer page changes if the employer still shows a field that needs attention.</div>
         {/if}
       </div>
     {/if}
@@ -1832,6 +1841,12 @@
   }
 
   .application-question-required,
+  .application-question-manual,
+  .application-question-manual {
+    background: var(--mx-surface-muted);
+    color: var(--mx-text);
+  }
+
   .application-question-saved {
     display: inline-flex;
     align-items: center;
