@@ -367,11 +367,11 @@ export function parseConfirmedProfileName(fullName: string): {
 function confirmedProfileNameParts(profile: ExtractedResumeProfile): ReturnType<typeof parseConfirmedProfileName> {
   const parsed = parseConfirmedProfileName(profile.fullName);
   return {
-    firstName: profile.firstName?.trim() || parsed.firstName,
-    middleName: profile.middleName?.trim() || parsed.middleName,
-    middleInitial: profile.middleInitial?.trim() || parsed.middleInitial,
-    lastName: profile.lastName?.trim() || parsed.lastName,
-    suffix: profile.nameSuffix?.trim() || parsed.suffix
+    firstName: profile.firstName !== undefined ? profile.firstName.trim() : parsed.firstName,
+    middleName: profile.middleName !== undefined ? profile.middleName.trim() : parsed.middleName,
+    middleInitial: profile.middleInitial !== undefined ? profile.middleInitial.trim() : parsed.middleInitial,
+    lastName: profile.lastName !== undefined ? profile.lastName.trim() : parsed.lastName,
+    suffix: profile.nameSuffix !== undefined ? profile.nameSuffix.trim() : parsed.suffix
   };
 }
 
