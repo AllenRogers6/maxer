@@ -68,6 +68,7 @@ import { attachSelectedApplicationDocumentsForSession } from './browser-assistan
 import type { VerifiedEmployerAttachment, PendingEmployerAttachment, BrowserAttachmentRuntime } from './browser-assistance-attachments.js';
 import {
   isEmployerFileInputAvailable,
+  isEmployerPendingFileSelectionMatch,
   shouldClearUnconfirmedEmployerFileSelection,
   resolveEmployerAttachmentReviewFiles,
   hasSuccessfulGreenhouseUploadStorageResponse,
