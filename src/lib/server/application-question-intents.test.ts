@@ -23,6 +23,8 @@ describe('application question intents', () => {
     expect(humanizeVoluntarySelfIdentificationPrompt('Gender identity')).toBe('Gender');
     expect(humanizeVoluntarySelfIdentificationPrompt('Veteran Status')).toBe('Veteran status');
     expect(isVoluntarySelfIdentificationPrompt('Why are you interested in this role?')).toBe(false);
+    expect(getReusableApplicationQuestionKey('Gender identity', 'Stripe')).toBeNull();
+    expect(getReusableApplicationQuestionKey('What is your veteran status?', 'Stripe')).toBeNull();
   });
 
   it('separates work authorization from future sponsorship requirements', () => {
