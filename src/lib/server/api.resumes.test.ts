@@ -145,7 +145,15 @@ describe('private resume document API', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       confirmed: true,
-      profile: { phoneCountry: 'US', country: 'United States' }
+      profile: {
+        phoneCountry: 'US',
+        country: 'United States',
+        firstName: 'Jane',
+        middleName: '',
+        middleInitial: '',
+        lastName: 'Doe',
+        nameSuffix: ''
+      }
     });
     expect(getConfirmedResumeProfile()).toMatchObject({
       phone: '+1 612 555 0108',
@@ -249,7 +257,18 @@ describe('private resume document API', () => {
     const saved = await confirmProfile(event('PUT', '/api/resumes/' + uploadBody.resume.id + '/extract', { body: JSON.stringify({ ...profile, reviewed: true }) }));
     expect(saved.status).toBe(200);
     const savedBody = await saved.json() as { profile: { fullName: string }; confirmed: boolean };
-    expect(savedBody).toMatchObject({ confirmed: true, profile: { fullName: 'Jane Example', phoneCountry: 'US' } });
+    expect(savedBody).toMatchObject({
+      confirmed: true,
+      profile: {
+        fullName: 'Jane Example',
+        phoneCountry: 'US',
+        firstName: '',
+        middleName: '',
+        middleInitial: '',
+        lastName: '',
+        nameSuffix: ''
+      }
+    });
     expect(getDatabase().sqlite.prepare('SELECT source_resume_id FROM resume_profiles WHERE id = 1').get())
       .toMatchObject({ source_resume_id: uploadBody.resume.id });
   }, 15000);
