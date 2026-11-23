@@ -138,9 +138,12 @@ export function inferJunkieProfileField(promptValue: string, autocompleteValue =
   if (autocomplete.includes('family-name') || /\b(?:last|family) name\b|\bsurname\b/.test(prompt)) return 'lastName';
   if (autocomplete.includes('name') || /\b(?:full name|candidate name|applicant name|legal name)\b/.test(prompt)) return 'fullName';
   if (autocomplete.includes('tel') || /\b(?:phone|telephone|mobile|cell(?:ular)? phone|contact number)\b/.test(prompt)) return 'phone';
-  if (autocomplete.includes('address-level2') || /\b(?:city|town)\b/.test(prompt)) return 'city';
-  if (autocomplete.includes('address-level1') || /\b(?:state|province|region)\b/.test(prompt)) return 'state';
-  if (autocomplete.includes('postal-code') || /\b(?:zip|postal code|postcode|post code)\b/.test(prompt)) return 'postalCode';
+  if (autocomplete.includes('address-level2') ||
+      /\b(?:current|home|residential|residence)\s+(?:city|town)\b/.test(prompt)) return 'city';
+  if (autocomplete.includes('address-level1') ||
+      /\b(?:current|home|residential|residence)\s+(?:state|province|region)\b/.test(prompt)) return 'state';
+  if (autocomplete.includes('postal-code') ||
+      /\b(?:current|home|residential|residence)\s+(?:zip|postal code|postcode|post code)\b/.test(prompt)) return 'postalCode';
   if (autocomplete.includes('country-name') || /\b(?:current country|country of residence|residence country)\b/.test(prompt)) return 'country';
   if (/\blinkedin\b/.test(prompt)) return 'linkedinUrl';
   if (/\bgithub\b/.test(prompt)) return 'githubUrl';
