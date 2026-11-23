@@ -1918,7 +1918,11 @@ class NodriverLocator implements BrowserLocator {
     await this.click({ timeout: options?.timeout });
     await this.press('Control+A', { timeout: options?.timeout });
     const result = await supervisor.request<{ typed: boolean }>('type_text', {
-      sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
+      sessionId: this.sessionId,
+      selector: this.selector,
+      index: this.index ?? 0,
+      value,
+      ...(options?.expectedCurrentValue !== undefined ? { expectedCurrentValue: options.expectedCurrentValue } : {})
     }, options?.timeout ?? WORKER_REQUEST_TIMEOUT_MS);
     if (!result.typed) throw new Error('The browser did not accept text input for the custom employer control.');
   }
