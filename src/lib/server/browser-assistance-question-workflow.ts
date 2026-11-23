@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { listApplicationAnswerDrafts, stableApplicationAnswerQuestionKey } from './application-automation.js';
-import { requireRecentVaultAuthentication } from './vault.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
 import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox } from './browser-assistance-questions.js';
@@ -31,7 +30,7 @@ export interface BrowserQuestionWorkflowRuntime {
   getSession(applicationId: string): BrowserQuestionWorkflowSession | null;
   requireApplicationCapability(applicationId: string, capability: 'autofill' | 'screening'): unknown;
   requireRunningBrowserSession(session: BrowserQuestionWorkflowSession): Promise<void>;
-  requireRecentVaultAuthentication(): void;
+  isVaultUnlocked(): boolean;
   isPermittedBrowserRequestUrl(value: string, provider: BrowserProvider, expectedHost: string): boolean;
   isBrowserDebugEnabled(): boolean;
 }
@@ -56,10 +55,8 @@ export async function fillReviewedApplicationAnswersForSession(
   } catch (error) {
     throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening answer autofill is not permitted.', 423);
   }
-  try {
-    runtime.requireRecentVaultAuthentication();
-  } catch {
-    throw new BrowserAssistanceError('Re-authenticate your vault to use reviewed application answers. No saved answers were inserted.', 423, 'VAULT_REAUTH_REQUIRED');
+  if (!runtime.isVaultUnlocked()) {
+    throw new BrowserAssistanceError('Unlock your vault to use reviewed application answers. No saved answers were inserted.', 423, 'VAULT_LOCKED');
   }
   await runtime.requireRunningBrowserSession(session);
   if (!runtime.isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
