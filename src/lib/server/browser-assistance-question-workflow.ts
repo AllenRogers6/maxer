@@ -15,6 +15,7 @@ import {
   JUNKIE_CUSTOM_CONTROL_SELECTOR,
   classifyJunkieControl,
   evaluateJunkieFillPolicy,
+  resolveJunkieAnswer,
   selectJunkieAriaOptions
 } from './junkie/index.js';
 
@@ -284,11 +285,27 @@ export async function fillReviewedApplicationAnswersForSession(
           invalid: question.invalid === true,
           contentEditable: customControl.contentEditable,
           multiline: customControl.contentEditable,
-          multiple: customControl.multiple
+          multiple: customControl.multiple || question.kind === 'checkbox' && locators.length > 1
         });
+        const resolution = resolveJunkieAnswer({
+          assessment,
+          questionId: question.id,
+          candidates: [{
+            source: 'reviewed_answer',
+            value: saved.answer,
+            questionId: question.id,
+            reviewedAt: saved.reviewedAt,
+            confidence: assessment.confidence,
+            provenance: 'application answer explicitly reviewed by the user'
+          }]
+        });
+        if (resolution.status !== 'resolved' || !resolution.value) {
+          skipped.push({ prompt: question.prompt, reason: resolution.reason });
+          continue;
+        }
         const decision = evaluateJunkieFillPolicy({
           assessment,
-          value: saved.answer,
+          value: resolution.value,
           source: 'reviewed_answer',
           mapping: 'reviewed_question',
           replaceInvalid: repairInvalid
