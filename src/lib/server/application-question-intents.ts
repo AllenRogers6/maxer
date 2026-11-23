@@ -21,19 +21,19 @@ export type ReusableApplicationQuestionCategory =
 export function isVoluntarySelfIdentificationPrompt(prompt: string): boolean {
   const text = normalizeApplicationQuestionPrompt(prompt);
   return Boolean(text && text.length <= 600 &&
-    /\\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|sexual orientation|eeoc|voluntary self identification|self identification|affirmative action|protected veteran)\\b/.test(text));
+    /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|sexual orientation|eeoc|voluntary self identification|self identification|affirmative action|protected veteran)\b/.test(text));
 }
 
 export function humanizeVoluntarySelfIdentificationPrompt(prompt: string): string {
   const text = normalizeApplicationQuestionPrompt(prompt);
-  if (/\\b(?:race|ethnicity|hispanic|latino)\\b/.test(text)) {
-    return /\\brace\\b/.test(text) ? 'Race and ethnicity' : 'Ethnicity';
+  if (/\b(?:race|ethnicity|hispanic|latino)\b/.test(text)) {
+    return /\brace\b/.test(text) ? 'Race and ethnicity' : 'Ethnicity';
   }
-  if (/\\b(?:veteran|military|armed forces|service medal)\\b/.test(text)) return 'Veteran status';
-  if (/\\b(?:disability|disabled)\\b/.test(text)) return 'Disability status';
-  if (/\\bsexual orientation\\b/.test(text)) return 'Sexual orientation';
-  if (/\\bpronoun\\b/.test(text)) return 'Pronouns';
-  if (/\\b(?:gender|sex)\\b/.test(text)) return 'Gender';
+  if (/\b(?:veteran|military|armed forces|service medal)\b/.test(text)) return 'Veteran status';
+  if (/\b(?:disability|disabled)\b/.test(text)) return 'Disability status';
+  if (/\bsexual orientation\b/.test(text)) return 'Sexual orientation';
+  if (/\bpronoun\b/.test(text)) return 'Pronouns';
+  if (/\b(?:gender|sex)\b/.test(text)) return 'Gender';
   return 'Voluntary self-identification';
 }
 
