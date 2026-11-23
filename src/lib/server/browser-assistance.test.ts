@@ -1570,7 +1570,8 @@ describe('user-controlled application question review', () => {
       { tagName: 'input', type: 'text', name: 'employer', label: 'Who is your current employer?', labels: [], required: true, answered: false },
       { tagName: 'input', type: 'text', name: 'job_title', label: 'What is your current job title?', labels: [], required: true, answered: false },
       { tagName: 'input', type: 'text', name: 'school_name', label: 'What school did you attend?', labels: [], required: true, answered: false },
-      { tagName: 'select', type: 'select', name: 'education_level', label: 'What is your highest degree or qualification?', labels: [], choices: ['High school', 'Bachelor degree', 'Master degree'], required: true, answered: false }
+      { tagName: 'select', type: 'select', name: 'education_level', label: 'What is your highest degree or qualification?', labels: [], choices: ['High school', 'Bachelor degree', 'Master degree'], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'optional_employer', label: 'Additional employer', labels: [], required: false, answered: true }
     ]);
     expect(questions.map((question) => question.prompt)).toEqual([
       'Who is your current employer?',
@@ -1579,6 +1580,7 @@ describe('user-controlled application question review', () => {
       'What is your highest degree or qualification?'
     ]);
     expect(questions.every((question) => question.profileField === undefined)).toBe(true);
+    expect(questions.some((question) => question.prompt === 'Additional employer')).toBe(false);
     expect(filterRequiredUnansweredBrowserQuestions(questions)).toHaveLength(4);
   });
 
