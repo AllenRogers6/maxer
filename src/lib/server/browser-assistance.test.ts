@@ -50,6 +50,7 @@ describe('country combobox option matching', () => {
       applicationPhoneCountryOptionMatches('+1', option.label, option.value)
     )).toHaveLength(0);
     expect(applicationPhoneCountryOptionMatches('United States', 'US (+1)', 'us')).toBe(true);
+    expect(applicationPhoneCountryOptionMatches('+1', 'United States (+1)', '+1')).toBe(false);
   });
 });
 
