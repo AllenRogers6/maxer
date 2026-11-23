@@ -734,7 +734,7 @@ export async function autofillConfirmedProfileForSession(
         operationStage = 'initialize_phone_country';
         phoneCountry = await ensureInternationalPhoneCountry(session.page, locator,
           resolveConfirmedPhoneCountryPreference(profile.phoneCountry ?? '', profile.phone ?? '', profile.country ?? ''),
-          repairFields.includes('phoneCountry'));
+          repairFields.includes('phoneCountry') || repairFields.includes('phone'));
         recordBrowserDebug(debugEnabled, 'browser', 'international phone country initialized', {
           selected: Boolean(phoneCountry),
           controlType: control.type
