@@ -297,16 +297,31 @@ export async function fillReviewedApplicationAnswersForSession(
           multiline: customControl.contentEditable,
           multiple: customControl.multiple || question.kind === 'checkbox' && locators.length > 1
         });
+        const persistedQuestionIdentity = stableApplicationAnswerQuestionKey(saved.questionKey);
+        const activeQuestionIdentity = stableApplicationAnswerQuestionKey(question.id);
+        const reusableQuestionIdentity = question.profileKey
+          ? stableApplicationAnswerQuestionKey(question.profileKey)
+          : '';
+        const identityMatches = persistedQuestionIdentity === activeQuestionIdentity ||
+          saved.scope === 'shared' && Boolean(reusableQuestionIdentity) &&
+            persistedQuestionIdentity === reusableQuestionIdentity;
+        if (!identityMatches) {
+          skipped.push({
+            prompt: question.prompt,
+            reason: 'The saved answer was reviewed for a different question identity. Review the current question before filling it.'
+          });
+          continue;
+        }
         const resolution = resolveJunkieAnswer({
           assessment,
-          questionId: question.id,
+          questionId: persistedQuestionIdentity,
           candidates: [{
             source: 'reviewed_answer',
             value: saved.answer,
-            questionId: question.id,
+            questionId: persistedQuestionIdentity,
             ...(saved.reviewedAt ? { reviewedAt: saved.reviewedAt } : {}),
             confidence: assessment.confidence,
-            provenance: 'application answer explicitly reviewed by the user'
+            provenance: 'persisted reviewed application-answer question key'
           }]
         });
         if (resolution.status !== 'resolved' || !resolution.value) {
