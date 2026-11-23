@@ -1959,7 +1959,9 @@ describe('DOM-first ATS control handling', () => {
     expect(combobox).toContain('readBrowserComboboxOptions(locator, 4000)');
     expect(combobox).toContain('[location.city, location.state]');
     expect(widgetSource).toContain('.slice(0, 300)');
-    expect(combobox).toContain('applicationCityOptionMatches(location.city, location.state, option.label)');
+    expect(combobox).toContain("const matchesLocation = (value: string) => Boolean(");
+    expect(combobox).toContain('applicationCityOptionMatches(location.city, location.state, value)');
+    expect(combobox).toContain('matchesLocation(label) || matchesLocation(value)');
     expect(autofillSource).toContain('ensureInternationalPhoneCountry(session.page, locator, profile.phoneCountry ??');
     expect(autofillSource).toContain('phoneWidgetNationalValue(value, phoneCountry.dialCode)');
     expect(autofillSource).toContain('expectedCurrentValue: currentValue');
