@@ -21,6 +21,7 @@ import {
   classifyJunkieControl,
   evaluateJunkieFillPolicy,
   inferJunkieProfileField,
+  resolveJunkieAnswer,
   selectJunkieAriaOptions
 } from './junkie/index.js';
 
@@ -1182,9 +1183,25 @@ export async function autofillConfirmedProfileForSession(
         multiline: control.multiline,
         multiple: control.multiple
       });
+      const resolution = resolveJunkieAnswer({
+        assessment,
+        questionId: 'profile-' + confirmedField,
+        candidates: [{
+          source: 'confirmed_profile',
+          value,
+          profileField: confirmedField,
+          confidence: assessment.confidence,
+          provenance: 'confirmed resume profile field'
+        }]
+      });
+      if (resolution.status !== 'resolved' || !resolution.value) {
+        if (control.required) skipped.push({ field: fieldLabel, reason: resolution.reason });
+        continue;
+      }
+      const resolvedValue = resolution.value;
       const decision = evaluateJunkieFillPolicy({
         assessment,
-        value,
+        value: resolvedValue,
         source: 'confirmed_profile',
         mapping: 'confirmed_profile_field',
         replaceInvalid: repairAllowed
@@ -1221,7 +1238,7 @@ export async function autofillConfirmedProfileForSession(
         const selection = await selectJunkieAriaOptions(
           session.page,
           locator,
-          [value],
+          [resolvedValue],
           false,
           repairAllowed,
           (answer, label, optionValue) =>
@@ -1235,22 +1252,22 @@ export async function autofillConfirmedProfileForSession(
         }
         retainedValue = selection.selected.join(', ');
         readbackMatchesSource = selection.selected.some((selected) =>
-          applicationAnswerMatchesOption(fieldLabel, value, selected, selected) ||
-          confirmedProfileOptionMatches(confirmedField, value, selected, selected, control)
+          applicationAnswerMatchesOption(fieldLabel, resolvedValue, selected, selected) ||
+          confirmedProfileOptionMatches(confirmedField, resolvedValue, selected, selected, control)
         );
-        mappingRule = normalizeApplicationAnswerOption(value) === normalizeApplicationAnswerOption(retainedValue)
+        mappingRule = normalizeApplicationAnswerOption(resolvedValue) === normalizeApplicationAnswerOption(retainedValue)
           ? 'exact_option' : 'closed_alias';
       } else if (control.contentEditable || ['textbox', 'searchbox'].includes(control.role)) {
-        if (control.maxLength >= 0 && !browserTextValueFitsMaxLength(value, control.maxLength)) {
+        if (control.maxLength >= 0 && !browserTextValueFitsMaxLength(resolvedValue, control.maxLength)) {
           if (control.required) skipped.push({ field: fieldLabel, reason: 'The confirmed value exceeds the custom employer field character limit.' });
           continue;
         }
-        await locator.fill(value, { timeout: 2500 });
+        await locator.fill(resolvedValue, { timeout: 2500 });
         await locator.evaluate((element) => (element as HTMLElement).blur());
         retainedValue = await locator.evaluate((element) =>
           (element as HTMLElement).innerText || (element as HTMLElement).textContent || ''
         );
-        readbackMatchesSource = confirmedProfileReadbackMatches(confirmedField, value, retainedValue);
+        readbackMatchesSource = confirmedProfileReadbackMatches(confirmedField, resolvedValue, retainedValue);
       } else {
         continue;
       }
