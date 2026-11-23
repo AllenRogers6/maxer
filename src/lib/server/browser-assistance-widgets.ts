@@ -460,7 +460,7 @@ export async function selectBrowserComboboxOption(
   const location = profile ? profileLocationParts(profile) : null;
   const originalInputValue = await locator.inputValue().catch(() => '');
   const existing = await locator.evaluate((element) => {
-    const container = element.closest('[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], [data-automation-id*="select"], [data-automation-id*="combobox"]);
+    const container = element.closest('[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], [data-automation-id*="select"], [data-automation-id*="combobox"]');
     const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
       .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
     const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])
