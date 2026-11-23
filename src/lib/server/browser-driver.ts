@@ -1910,7 +1910,11 @@ class NodriverLocator implements BrowserLocator {
     }
     if (state.kind === 'native') {
       await supervisor.request('fill', {
-        sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
+        sessionId: this.sessionId,
+        selector: this.selector,
+        index: this.index ?? 0,
+        value,
+        ...(options?.expectedCurrentValue !== undefined ? { expectedCurrentValue: options.expectedCurrentValue } : {})
       });
       return;
     }
