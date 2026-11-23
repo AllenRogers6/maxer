@@ -29,13 +29,22 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
   if (!profile) throw new Error('Confirm a resume profile before saving contact or location details.');
 
   const parsedNameParts = parseConfirmedProfileName(profile.fullName);
-  const nameParts = {
-    firstName: profile.firstName !== undefined ? profile.firstName.trim() : parsedNameParts.firstName,
-    middleName: profile.middleName !== undefined ? profile.middleName.trim() : parsedNameParts.middleName,
-    middleInitial: profile.middleInitial !== undefined ? profile.middleInitial.trim() : parsedNameParts.middleInitial,
-    lastName: profile.lastName !== undefined ? profile.lastName.trim() : parsedNameParts.lastName,
-    suffix: profile.nameSuffix !== undefined ? profile.nameSuffix.trim() : parsedNameParts.suffix
+  const storedNameParts = {
+    firstName: profile.firstName?.trim() ?? '',
+    middleName: profile.middleName?.trim() ?? '',
+    middleInitial: profile.middleInitial?.trim() ?? '',
+    lastName: profile.lastName?.trim() ?? '',
+    suffix: profile.nameSuffix?.trim() ?? ''
   };
+  const hasStoredNameParts = [
+    profile.firstName, profile.middleName, profile.middleInitial, profile.lastName, profile.nameSuffix
+  ].some((part) => part !== undefined);
+  const storedFullName = [storedNameParts.firstName, storedNameParts.middleName, storedNameParts.lastName, storedNameParts.suffix]
+    .filter(Boolean).join(' ');
+  const nameParts = hasStoredNameParts &&
+    (!profile.fullName.trim() || storedFullName === profile.fullName.trim())
+    ? storedNameParts
+    : parsedNameParts;
   const existing = field === 'fullName' ? profile.fullName
     : field === 'firstName' ? nameParts.firstName
       : field === 'middleName' ? nameParts.middleName
