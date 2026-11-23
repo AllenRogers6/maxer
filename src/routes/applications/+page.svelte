@@ -279,16 +279,19 @@
       }
       if (result.status === 'submitted') {
         browserAssistanceNotice = result.message ?? 'The employer confirmed receipt of the application.';
+        showToast(browserAssistanceNotice, { tone: 'success' });
         await invalidateAll();
         return;
       }
       if (result.status === 'needs_user') {
         browserAssistanceNotice = result.message ?? 'Verify the previous submission outcome in Application Sessions before retrying.';
+        showToast(browserAssistanceNotice, { tone: 'error' });
         location.assign('/application-sessions');
         return;
       }
       if (result.status === 'awaiting_approval') {
         browserAssistanceNotice = result.message ?? 'The application is prepared. Resolve the remaining review item or enable automatic submission for this employer.';
+        showToast(browserAssistanceNotice, { tone: 'warning' });
         await invalidateAll();
         return;
       }
@@ -304,16 +307,16 @@
         }
       };
       browserAssistanceNotice = result.message ?? 'Auto Apply paused and is waiting for your input.';
+      showToast(browserAssistanceNotice, { tone: 'warning' });
       activeBrowserAssistanceId = id;
       await invalidateAll();
       await refreshBrowserAssistance(id);
       await reviewBrowserQuestions(id);
       await loadFinalApplicationReview(id);
     } catch (error) {
-      applicationErrors = {
-        ...applicationErrors,
-        [id]: error instanceof Error ? error.message : 'Auto Apply could not continue.'
-      };
+      const message = error instanceof Error ? error.message : 'Auto Apply could not continue.';
+      applicationErrors = { ...applicationErrors, [id]: message };
+      showToast(message, { tone: 'error' });
     } finally {
       autoApplyBusyId = '';
     }
