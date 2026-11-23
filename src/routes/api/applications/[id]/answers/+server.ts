@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/server/application-automation.js';
 import { getDatabase } from '#lib/server/db/index.js';
-import { classifyConfirmedProfileField, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
+import { getApplicationBrowserQuestions, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
 import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption } from '#lib/server/browser-assistance-questions.js';
 import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
@@ -184,16 +184,11 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     if (parsed.data.profileField) {
       if (!parsed.data.reviewed) return json({ error: 'Confirm that this profile value is accurate before saving it.' }, { status: 400 });
       if (!parsed.data.prompt) return json({ error: 'The profile field prompt is missing. Rescan the employer form and try again.' }, { status: 400 });
-      const detectedProfileField = classifyConfirmedProfileField({
-        tagName: 'input',
-        type: 'text',
-        label: parsed.data.prompt
-      });
-      const metadataDependentProfileLabel =
-        (parsed.data.profileField === 'fullName' && /^(?:name|full name|applicant name|candidate name)$/i.test(parsed.data.prompt)) ||
-        (parsed.data.profileField === 'nameSuffix' && /^suffix$/i.test(parsed.data.prompt));
-      if (detectedProfileField !== parsed.data.profileField && !metadataDependentProfileLabel) {
-        return json({ error: 'The profile field identity changed. Rescan the employer form before saving this value.' }, { status: 409 });
+      const liveQuestions = await getApplicationBrowserQuestions(params.id);
+      const liveQuestion = liveQuestions.find((question) => question.id === parsed.data.questionKey);
+      if (!liveQuestion || liveQuestion.profileField !== parsed.data.profileField ||
+          liveQuestion.prompt !== parsed.data.prompt) {
+        return json({ error: 'The employer field changed after it was reviewed. Rescan the form and confirm the updated field before saving.' }, { status: 409 });
       }
       const changed = saveMissingProfileField(parsed.data.profileField, parsed.data.answer);
       return json({ ok: true, profileFieldSaved: true, profileFieldChanged: changed });
