@@ -2671,8 +2671,8 @@ describe('employer-advertised upload limit preflight', () => {
 
 describe('Maxer-owned pending employer upload identity', () => {
   const pending = [
-    { name: 'Resume.pdf', sizeBytes: 1024, contentType: 'application/pdf' },
-    { name: 'Cover Letter.pdf', sizeBytes: 512, contentType: 'application/pdf' }
+    { name: 'Resume.pdf', sizeBytes: 1024, contentType: 'application/pdf', sha256: 'a'.repeat(64) },
+    { name: 'Cover Letter.pdf', sizeBytes: 512, contentType: 'application/pdf', sha256: 'b'.repeat(64) }
   ];
 
   it('recognizes only the exact files Maxer staged in the same input', () => {
@@ -2695,9 +2695,13 @@ describe('Maxer-owned pending employer upload identity', () => {
     expect(canReplaceEmployerFileInputSelection([{ name: 'Resume.pdf', size: 1024, contentType: 'application/pdf' }])).toBe(false);
     expect(canReplaceEmployerFileInputSelection([], undefined)).toBe(true);
     expect(canReplaceEmployerFileInputSelection([
-      { name: 'Resume.pdf', size: 1024, contentType: 'application/pdf' },
-      { name: 'Cover Letter.pdf', size: 512, contentType: 'application/pdf' }
+      { name: 'Resume.pdf', size: 1024, contentType: 'application/pdf', sha256: 'a'.repeat(64) },
+      { name: 'Cover Letter.pdf', size: 512, contentType: 'application/pdf', sha256: 'b'.repeat(64) }
     ], pending)).toBe(true);
+    expect(canReplaceEmployerFileInputSelection([
+      { name: 'Resume.pdf', size: 1024, contentType: 'application/pdf', sha256: 'c'.repeat(64) },
+      { name: 'Cover Letter.pdf', size: 512, contentType: 'application/pdf', sha256: 'b'.repeat(64) }
+    ], pending)).toBe(false);
   });
 
   it('reuses an occupied input only when its retained selection matches Maxer pending metadata', () => {
