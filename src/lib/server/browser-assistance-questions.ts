@@ -307,7 +307,7 @@ const COUNTRY_ALPHA3_ALIASES: Record<string, string> = {
   bra: 'brazil', mex: 'mexico', ind: 'india', chn: 'china', jpn: 'japan', kor: 'southkorea',
   sgp: 'singapore', zaf: 'southafrica', are: 'unitedarabemirates', sau: 'saudiarabia',
   egy: 'egypt', arg: 'argentina', bel: 'belgium', chl: 'chile', col: 'colombia',
-  cri: 'costarica', cze: 'czechia', egy: 'egypt', grc: 'greece', hkg: 'hongkong',
+  cri: 'costarica', cze: 'czechia', grc: 'greece', hkg: 'hongkong',
   hun: 'hungary', idn: 'indonesia', isl: 'iceland', isr: 'israel', ken: 'kenya',
   mys: 'malaysia', nga: 'nigeria', nor: 'norway', pak: 'pakistan', phl: 'philippines',
   rou: 'romania', rus: 'russia', swe: 'sweden', tha: 'thailand', tur: 'turkiye',
