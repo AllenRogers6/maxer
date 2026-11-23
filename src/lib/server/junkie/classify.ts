@@ -16,19 +16,23 @@ const SUPPORTED_ROLES = new Set([
 
 const SENSITIVE_PROMPT = /\b(?:work authorization|authorized to work|authorised to work|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|religion|sexual orientation|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency contact|reference|password|attestation|consent|privacy|accommodation|medical|health condition|drug test|credit check|security clearance|relocation|relocate|work location|commute|street address)\b/i;
 
-export function isJunkieControlCandidate(input: Pick<JunkieControlDescriptor, 'tagName' | 'role' | 'contentEditable'>): boolean {
+export function isJunkieControlCandidate(input: Pick<JunkieControlDescriptor,
+  'tagName' | 'role' | 'contentEditable' | 'ariaHasPopup'
+>): boolean {
   const tagName = input.tagName.toLowerCase();
-  const role = (input.role ?? '').toLowerCase();
+  const role = (input.role ?? '').toLowerCase() ||
+    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' : '');
   return NATIVE_TAGS.has(tagName) || input.contentEditable === true ||
     SUPPORTED_ROLES.has(role);
 }
 
 export function classifyJunkieWidget(input: Pick<JunkieControlDescriptor,
-  'tagName' | 'type' | 'role' | 'contentEditable' | 'multiline' | 'multiple'
+  'tagName' | 'type' | 'role' | 'contentEditable' | 'multiline' | 'multiple' | 'ariaHasPopup'
 >): JunkieWidget {
   const tagName = input.tagName.toLowerCase();
   const type = (input.type ?? '').toLowerCase();
-  const role = (input.role ?? '').toLowerCase();
+  const role = (input.role ?? '').toLowerCase() ||
+    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' : '');
 
   if (type === 'file') return 'file-upload';
   if (type === 'radio' || role === 'radio') return 'radio';
@@ -47,11 +51,12 @@ export function classifyJunkieWidget(input: Pick<JunkieControlDescriptor,
 }
 
 export function classifyJunkieQuestionKind(input: Pick<JunkieControlDescriptor,
-  'tagName' | 'type' | 'role' | 'contentEditable' | 'multiline' | 'multiple'
+  'tagName' | 'type' | 'role' | 'contentEditable' | 'multiline' | 'multiple' | 'ariaHasPopup'
 >): JunkieQuestionKind {
   const widget = classifyJunkieWidget(input);
   const type = (input.type ?? '').toLowerCase();
-  const role = (input.role ?? '').toLowerCase();
+  const role = (input.role ?? '').toLowerCase() ||
+    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' : '');
 
   if (widget === 'file-upload') return 'file';
   if (widget === 'radio' || widget === 'combobox' && input.multiple !== true ||
@@ -114,6 +119,9 @@ export function inferJunkieProfileField(promptValue: string, autocompleteValue =
   const prompt = normalizeJunkieText(promptValue);
   const autocomplete = autocompleteValue.toLowerCase().split(/\s+/);
   if (!prompt || SENSITIVE_PROMPT.test(prompt)) return null;
+  if (/\b(?:phone|telephone|mobile|cell)\b.{0,30}\bcountry\b|\bcountry\b.{0,30}\b(?:phone|telephone|mobile|cell)\b/.test(prompt)) return null;
+  if (/\b(?:work|working|employment|job|role|position|office|commute|relocat(?:e|ion)|preferred|desired|target|anticipated|prospective)\b/.test(prompt) &&
+      /\b(?:city|town|state|province|region|zip|postal|post code|postcode|country|location|address)\b/.test(prompt)) return null;
 
   if (autocomplete.includes('email') || /\b(?:email|e mail)\b/.test(prompt)) return 'email';
   if (autocomplete.includes('given-name') || /\b(?:first|given) name\b|\bforename\b/.test(prompt)) return 'firstName';
