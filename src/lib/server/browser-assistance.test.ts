@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { shouldPersistConfirmedCountryOptionValue } from './browser-assistance-questions.js';
 import { describe, expect, it } from 'vitest';
+import { shouldPersistConfirmedCountryOptionValue } from './browser-assistance-questions.js';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
 import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, applicationCountryOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, resolveConfirmedPhoneCountryPreference, applicationCountrySearchVariants, applicationPhoneCountryOptionMatches, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
@@ -1644,6 +1644,10 @@ describe('user-controlled application question review', () => {
       options: ['United States'],
       optionValues: ['US']
     });
+    const page = readFileSync(new URL('../../routes/applications/+page.svelte', import.meta.url), 'utf8');
+    expect(page).toContain('question.optionValues?.[optionIndex] ?? option');
+    const answerRoute = readFileSync(new URL('../../routes/api/applications/[id]/answers/+server.ts', import.meta.url), 'utf8');
+    expect(answerRoute).toContain("field === 'country' && shouldPersistConfirmedCountryOptionValue(existing, value)");
   });
 
   it('persists an explicitly selected country code when it aliases the saved country name', () => {
