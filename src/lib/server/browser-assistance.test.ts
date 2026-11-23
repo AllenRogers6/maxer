@@ -1505,7 +1505,7 @@ describe('user-controlled application question review', () => {
     expect(questions[0]!.id.split('-').slice(0, 2).join('-')).not.toBe(questions[1]!.id.split('-').slice(0, 2).join('-'));
   });
 
-  it('leaves required confirmed-profile fields to the automatic profile autofill path', () => {
+  it('routes missing core profile fields to profile autofill and employment fields to manual review', () => {
     const controls = [
       { tagName: 'input', type: 'text', name: 'firstName', id: 'first-name', label: 'First Name', labels: ['First Name'], required: true, answered: false },
       { tagName: 'input', type: 'text', name: 'lastName', id: 'last-name', label: 'Last Name', labels: ['Last Name'], required: true, answered: false },
@@ -1520,12 +1520,17 @@ describe('user-controlled application question review', () => {
     expect(controls.map((control) => classifyConfirmedProfileField(control))).toEqual([
       'firstName', 'lastName', 'email', 'phoneCountry', 'phone', 'city', 'country', 'employer', 'jobTitle'
     ]);
-    expect(buildBrowserApplicationQuestions(controls)).toEqual([]);
-    const unanswered = buildBrowserApplicationQuestions([
-      { tagName: 'input', type: 'text', role: 'combobox', name: 'country', id: 'phone-country', groupLabel: 'Phone', label: 'Country', labels: [], required: true, answered: false },
-      { tagName: 'input', type: 'text', name: 'location', id: 'city', label: 'Location (City)', labels: ['Location (City)'], required: true, answered: false },
-      { tagName: 'select', type: 'select', name: 'country', id: 'residence-country', label: 'Please select the country where you currently reside.', labels: [], choices: ['United States', 'Canada'], required: true, answered: false }
-    ]);
+    const questions = buildBrowserApplicationQuestions(controls);
+    expect(questions.filter((question) => question.profileField).map((question) => question.profileField))
+      .toEqual(['firstName', 'lastName', 'email', 'phoneCountry', 'phone', 'city', 'country']);
+    expect(questions.filter((question) => !question.profileField).map((question) => question.prompt))
+      .toEqual([
+        'Who is your current or previous employer?',
+        'What is your current or previous job title?'
+      ]);
+    expect(questions.filter((question) => !question.profileField).every((question) => question.employerScoped)).toBe(true);
+    const unanswered = questions.filter((question) => question.profileField === 'phoneCountry' ||
+      question.profileField === 'city' || question.profileField === 'country');
     expect(unanswered).toMatchObject([
       { prompt: 'Phone country', profileField: 'phoneCountry', required: true, answered: false },
       { prompt: 'Location (City)', profileField: 'city', required: true, answered: false },
