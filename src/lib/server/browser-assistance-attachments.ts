@@ -354,7 +354,11 @@ function findEmployerFileInput(liveInputs: EmployerFileInput[], expected: Employ
   return contextMatches.length === 1 ? contextMatches[0] : undefined;
 }
 
-async function resolveCurrentEmployerFileInput(page: BrowserPage, expected: EmployerFileInput): Promise<BrowserLocator> {
+async function resolveCurrentEmployerFileInput(
+  page: BrowserPage,
+  expected: EmployerFileInput,
+  allowPendingSelection = false
+): Promise<BrowserLocator> {
   const liveInputs = await inspectEmployerFileInputs(page);
   const match = findEmployerFileInput(liveInputs, expected);
   if (!match) {
@@ -363,7 +367,7 @@ async function resolveCurrentEmployerFileInput(page: BrowserPage, expected: Empl
       409
     );
   }
-  if (match.disabled || match.hasFiles || match.hasRemoveAction) {
+  if (match.disabled || (!allowPendingSelection && (match.hasFiles || match.hasRemoveAction))) {
     throw new BrowserAssistanceError(
       'The employer upload field is no longer empty and enabled. Review the visible form before attaching another document.',
       409
@@ -742,11 +746,13 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           writeFileSync(path, item.bytes, { mode: 0o600, flag: 'wx' });
           return path;
         });
-        const uploadInput = await resolveCurrentEmployerFileInput(current.page, expectedInput);
         const controlIdentity = employerFileInputIdentity(expectedInput);
         const pendingSelection = current.pendingAttachments.find((item) => item.controlIdentity === controlIdentity);
         const resumingPendingSelection = Boolean(
           pendingSelection && isEmployerPendingFileSelectionMatch(expectedInput.files, pendingSelection.files)
+        );
+        const uploadInput = await resolveCurrentEmployerFileInput(
+          current.page, expectedInput, resumingPendingSelection
         );
         const liveFiles = await uploadInput.evaluate(async (element) =>
           Promise.all(Array.from((element as HTMLInputElement).files ?? []).map(async (file) => {
