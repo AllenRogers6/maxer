@@ -17,6 +17,49 @@ export interface JunkieAriaSelectionResult {
 
 type JunkieOptionMatcher = (answer: string, label: string, value: string) => boolean;
 
+export interface JunkieAriaOptionMatchResolution {
+  stage: 'ok' | 'no_options' | 'no_match' | 'ambiguous';
+  matches: JunkieAriaOption[][];
+  matchCount: number;
+  reason?: string;
+}
+
+export function resolveJunkieOptionMatches(
+  options: readonly JunkieAriaOption[],
+  answers: readonly string[],
+  multiple: boolean,
+  matcher: JunkieOptionMatcher
+): JunkieAriaOptionMatchResolution {
+  const requested = [...new Set(answers.map((answer) => answer.trim()).filter(Boolean))];
+  if (!options.length) {
+    return { stage: 'no_options', matches: [], matchCount: 0, reason: 'The employer custom control did not expose a readable option list.' };
+  }
+  if (!requested.length || (!multiple && requested.length !== 1)) {
+    return {
+      stage: 'no_match', matches: [], matchCount: 0,
+      reason: !requested.length ? 'The reviewed response is empty.' :
+        'A single-choice employer control requires exactly one reviewed answer.'
+    };
+  }
+  const matches = requested.map((answer) => options.filter((option) =>
+    !option.disabled && matcher(answer, option.label, option.value)
+  ));
+  const matchCount = matches.reduce((sum, values) => sum + values.length, 0);
+  if (matches.some((values) => values.length > 1)) {
+    return {
+      stage: 'ambiguous', matches, matchCount,
+      reason: 'More than one employer option matches the reviewed answer.'
+    };
+  }
+  if (matches.some((values) => values.length !== 1)) {
+    return {
+      stage: 'no_match', matches, matchCount,
+      reason: 'The reviewed answer does not match an available employer option.'
+    };
+  }
+  return { stage: 'ok', matches, matchCount };
+}
+
 export async function selectJunkieAriaOptions(
   page: BrowserPage,
   control: BrowserLocator,
@@ -56,30 +99,18 @@ export async function selectJunkieAriaOptions(
       reason: 'The employer custom control did not expose a readable option list.'
     };
   }
-  const matches = requested.map((answer) => state.options.filter((option) =>
-    !option.disabled && matcher(answer, option.label, option.value)
-  ));
-  if (matches.some((options) => options.length !== 1)) {
+  const resolution = resolveJunkieOptionMatches(state.options, requested, multiple, matcher);
+  if (resolution.stage !== 'ok') {
     await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
-    const ambiguous = matches.some((options) => options.length > 1);
     return {
-      stage: ambiguous ? 'ambiguous' : 'no_match',
+      stage: resolution.stage,
       selected: state.selected,
       optionCount: state.options.length,
-      matchCount: matches.reduce((sum, options) => sum + options.length, 0),
-      reason: ambiguous
-        ? 'More than one employer option matches the reviewed answer.'
-        : 'The reviewed answer does not match an available employer option.'
+      matchCount: resolution.matchCount,
+      reason: resolution.reason
     };
   }
-  if (!multiple && matches.length !== 1) {
-    await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
-    return {
-      stage: 'no_match', selected: state.selected, optionCount: state.options.length, matchCount: 0,
-      reason: 'A single-choice employer control requires exactly one reviewed answer.'
-    };
-  }
-  const targets = matches.map((options) => options[0]!);
+  const targets = resolution.matches.map((options) => options[0]!);
   const token = 'junkie-' + questionId.replace(/[^a-z0-9-]/gi, '').slice(0, 72);
   for (let index = 0; index < targets.length; index += 1) {
     const target = targets[index]!;
@@ -92,12 +123,14 @@ export async function selectJunkieAriaOptions(
     const currentOption = state.options.filter((option) =>
       option.label === target.label && option.value === target.value
     );
-    if (currentOption.length !== 1) {
+    if (currentOption.length !== 1 || currentOption[0]!.disabled) {
       await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
       return {
-        stage: currentOption.length ? 'ambiguous' : 'not_retained',
+        stage: 'not_retained',
         selected: state.selected, optionCount: state.options.length, matchCount: currentOption.length,
-        reason: 'The employer option list changed before Maxer could safely select the reviewed value.'
+        reason: currentOption.length
+          ? 'The matching employer option became disabled before selection.'
+          : 'The employer option list changed before Maxer could safely select the reviewed value.'
       };
     }
     if (currentOption[0]!.selected) continue;
@@ -120,11 +153,15 @@ export async function selectJunkieAriaOptions(
         ...(root.matches('[role="option"]') ? [root] : []),
         ...Array.from(root.querySelectorAll('[role="option"]'))
       ]);
-      const exact = options.filter((option) =>
-        (option.getAttribute('aria-label') || option.textContent || '').replace(/\\s+/g, ' ').trim() === argument.label &&
-        (option.getAttribute('data-value') || option.getAttribute('aria-valuetext') ||
-          option.getAttribute('value') || (option.textContent || '').replace(/\\s+/g, ' ').trim()) === argument.value
-      );
+      const exact = options.filter((option) => {
+        const style = getComputedStyle(option);
+        return option.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+          style.display !== 'none' && option.getAttribute('aria-hidden') !== 'true' &&
+          option.getAttribute('aria-disabled') !== 'true' &&
+          (option.getAttribute('aria-label') || option.textContent || '').replace(/\\s+/g, ' ').trim() === argument.label &&
+          (option.getAttribute('data-value') || option.getAttribute('aria-valuetext') ||
+            option.getAttribute('value') || (option.textContent || '').replace(/\\s+/g, ' ').trim()) === argument.value;
+      });
       if (exact.length !== 1) return exact.length;
       exact[0]!.setAttribute('data-maxer-junkie-option-uid', argument.token);
       return 1;
