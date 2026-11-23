@@ -13,6 +13,7 @@ import {
   scoreJunkieEvidence,
   resolveJunkieOptionMatches,
   resolveJunkieAnswer,
+  matchesJunkieReviewedQuestionIdentity,
   validateJunkieAnswerFormat,
   JUNKIE_CUSTOM_CONTROL_SELECTOR
 } from './index.js';
@@ -401,6 +402,45 @@ describe('Junkie answer format validation', () => {
     expect(validateJunkieAnswerFormat('boolean', 'maybe').valid).toBe(false);
     expect(validateJunkieAnswerFormat('file', 'resume.pdf').valid).toBe(false);
     expect(validateJunkieAnswerFormat('unknown', 'some answer').valid).toBe(false);
+  });
+});
+
+describe('Junkie persisted review identity', () => {
+  it('accepts an exact application-scoped question identity', () => {
+    expect(matchesJunkieReviewedQuestionIdentity({
+      currentQuestionId: 'question-1234567890abcdefabcd',
+      persistedQuestionId: 'question-1234567890abcdefabcd',
+      scope: 'application'
+    })).toBe(true);
+  });
+
+  it('accepts a shared answer only through the exact reusable key', () => {
+    expect(matchesJunkieReviewedQuestionIdentity({
+      currentQuestionId: 'question-current123456789012',
+      persistedQuestionId: 'question-reusable123456789',
+      scope: 'shared',
+      reusableQuestionId: 'question-reusable123456789'
+    })).toBe(true);
+  });
+
+  it('rejects stale, unrelated, and cross-scope question identities', () => {
+    expect(matchesJunkieReviewedQuestionIdentity({
+      currentQuestionId: 'question-current123456789012',
+      persistedQuestionId: 'question-previous123456789',
+      scope: 'application',
+      reusableQuestionId: 'question-previous123456789'
+    })).toBe(false);
+    expect(matchesJunkieReviewedQuestionIdentity({
+      currentQuestionId: 'question-current123456789012',
+      persistedQuestionId: 'question-reusable123456789',
+      scope: 'application',
+      reusableQuestionId: 'question-reusable123456789'
+    })).toBe(false);
+    expect(matchesJunkieReviewedQuestionIdentity({
+      currentQuestionId: '',
+      persistedQuestionId: 'question-current123456789012',
+      scope: 'application'
+    })).toBe(false);
   });
 });
 
