@@ -11,7 +11,12 @@ import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse
 import { recordBrowserDebug } from './browser-debug.js';
 import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, readBrowserComboboxOptionsForReview } from './browser-assistance-widgets.js';
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
-import { JUNKIE_CUSTOM_CONTROL_SELECTOR } from './junkie/index.js';
+import {
+  JUNKIE_CUSTOM_CONTROL_SELECTOR,
+  classifyJunkieControl,
+  evaluateJunkieFillPolicy,
+  selectJunkieAriaOptions
+} from './junkie/index.js';
 
 export interface BrowserQuestionCache {
   pageUrl: string;
@@ -144,13 +149,13 @@ export async function fillReviewedApplicationAnswersForSession(
               '[class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], ' +
               '[data-automation-id*="select"], [data-automation-id*="combobox"]'
             );
-            const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
-              Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
-              control.getAttribute('aria-haspopup') === 'listbox' ||
-              control.hasAttribute('aria-expanded') ||
-              ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
-              Boolean(comboboxContainer)
-            );
+            const hasComboboxSignals = control.getAttribute('aria-haspopup') === 'listbox' ||
+              control instanceof HTMLInputElement && control.type === 'text' && (
+                Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+                control.hasAttribute('aria-expanded') ||
+                ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+                Boolean(comboboxContainer)
+              );
             return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
           })(),
           selectedValue: (() => {
@@ -173,6 +178,7 @@ export async function fillReviewedApplicationAnswersForSession(
             control.getAttribute('data-checked') === 'true',
           selectedOptionsCount: element instanceof HTMLSelectElement ? element.selectedOptions.length :
             control.querySelectorAll('[aria-selected="true"], [aria-checked="true"]').length,
+          multiple: control.getAttribute('aria-multiselectable') === 'true',
           maxLength: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.maxLength : -1,
           disabled: ('disabled' in element && Boolean((element as HTMLInputElement).disabled)) ||
             control.getAttribute('aria-disabled') === 'true',
@@ -218,6 +224,45 @@ export async function fillReviewedApplicationAnswersForSession(
         skipped.push({ prompt: question.prompt, reason: 'The employer replaced or changed a matched control after the question scan. Rescan the current form before retrying this answer.' });
         continue;
       }
+      const customControl = meta.find((item) =>
+        !['input', 'textarea', 'select'].includes(item.tagName)
+      );
+      if (customControl) {
+        const assessment = classifyJunkieControl({
+          tagName: customControl.tagName,
+          type: customControl.type,
+          role: customControl.role,
+          name: customControl.name,
+          id: customControl.id,
+          autocomplete: question.controlIdentities[meta.indexOf(customControl)]?.labelledBy ?? '',
+          label: question.prompt,
+          ariaLabel: customControl.role,
+          dataTestId: question.controlIdentities[meta.indexOf(customControl)]?.testId,
+          dataAutomationId: question.controlIdentities[meta.indexOf(customControl)]?.automationId,
+          dataTest: question.controlIdentities[meta.indexOf(customControl)]?.dataTest,
+          dataQa: question.controlIdentities[meta.indexOf(customControl)]?.dataQa,
+          dataFieldId: question.controlIdentities[meta.indexOf(customControl)]?.fieldId,
+          required: question.required,
+          value: customControl.contentEditable ? customControl.value : '',
+          selectedValue: customControl.selectedValue,
+          checked: customControl.checked,
+          invalid: question.invalid === true,
+          contentEditable: customControl.contentEditable,
+          multiline: customControl.contentEditable,
+          multiple: customControl.multiple
+        });
+        const decision = evaluateJunkieFillPolicy({
+          assessment,
+          value: saved.answer,
+          source: 'reviewed_answer',
+          mapping: 'reviewed_question',
+          replaceInvalid: repairInvalid
+        });
+        if (!decision.allowed) {
+          skipped.push({ prompt: question.prompt, reason: decision.reason });
+          continue;
+        }
+      }
       if (meta.some((item) => item.disabled || item.readOnly)) {
         skipped.push({ prompt: question.prompt, reason: 'One or more matching controls are disabled or read-only.' });
         continue;
@@ -260,6 +305,28 @@ export async function fillReviewedApplicationAnswersForSession(
         const target = normalizeApplicationAnswerOption(saved.answer);
         if (!target) {
           skipped.push({ prompt: question.prompt, reason: 'The saved answer is empty.' });
+          continue;
+        }
+        if (locators.length === 1 && meta[0]!.role === 'combobox' && meta[0]!.tagName !== 'input') {
+          const selected = await selectJunkieAriaOptions(
+            session.page,
+            locators[0]!,
+            [saved.answer],
+            false,
+            repairInvalid,
+            (answer, label, value) => applicationAnswerMatchesOption(question.prompt, answer, label, value),
+            question.id
+          );
+          if (selected.stage !== 'ok') {
+            skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The custom employer choice could not be verified.' });
+            continue;
+          }
+          const validity = await waitForBrowserControlValidity(locators[0]!);
+          if (!validity.valid) {
+            skipped.push({ prompt: question.prompt, reason: validity.message || 'The custom employer choice failed validation after selection.' });
+            continue;
+          }
+          filledQuestions.push(question.prompt);
           continue;
         }
         if (locators.length === 1 && (
@@ -366,6 +433,30 @@ export async function fillReviewedApplicationAnswersForSession(
         continue;
       }
       if (question.kind === 'multi-select') {
+        if (locators.length === 1 &&
+            (meta[0]!.role === 'listbox' || meta[0]!.role === 'combobox' && meta[0]!.multiple)) {
+          const requested = splitApplicationMultiSelectAnswer(saved.answer);
+          const selected = await selectJunkieAriaOptions(
+            session.page,
+            locators[0]!,
+            requested,
+            true,
+            repairInvalid,
+            (answer, label, value) => applicationAnswerMatchesOption(question.prompt, answer, label, value),
+            question.id
+          );
+          if (selected.stage !== 'ok') {
+            skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The custom employer multi-select could not be verified.' });
+            continue;
+          }
+          const validity = await waitForBrowserControlValidity(locators[0]!);
+          if (!validity.valid) {
+            skipped.push({ prompt: question.prompt, reason: validity.message || 'The custom employer multi-select failed validation after selection.' });
+            continue;
+          }
+          filledQuestions.push(question.prompt);
+          continue;
+        }
         if (locators.length !== 1 || meta[0]!.tagName !== 'select') {
           skipped.push({ prompt: question.prompt, reason: 'The employer field is not a supported multi-select control.' });
           continue;
