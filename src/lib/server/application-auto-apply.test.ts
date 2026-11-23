@@ -450,6 +450,7 @@ describe('bounded Auto Apply form convergence', () => {
     const convergence = stepLoop.slice(convergenceStart, convergenceEnd);
     expect(convergence).toContain('autofillConfirmedProfile(applicationId)');
     expect(convergence).toContain('getApplicationBrowserQuestions(applicationId)');
+    expect(convergence).toContain('(question.profileKey ? draftsByKey.get(question.profileKey) : undefined)');
     expect(convergence).toContain('fillReviewedApplicationAnswers(applicationId, reviewedKeys)');
     expect(convergence).toContain('convergenceEndHash === convergenceStartHash');
     expect(stepLoop.indexOf('attachSelectedApplicationDocuments(applicationId)')).toBeLessThan(convergenceStart);
