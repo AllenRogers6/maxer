@@ -398,9 +398,10 @@ async function resolveCurrentEmployerFileInput(
 
 async function inspectEmployerFileInputSelection(
   page: BrowserPage,
-  expected: EmployerFileInput
+  expected: EmployerFileInput,
+  includeDigest = true
 ): Promise<Array<{ name: string; size: number; contentType: string; sha256: string }> | null> {
-  return page.locator('input[type="file"]').evaluateAll(async (elements, identity = { id: '', name: '', testId: '', automationId: '', accessibleLabel: '', label: '', accept: '', multiple: false }) => {
+  return page.locator('input[type="file"]').evaluateAll(async (elements, identity = { id: '', name: '', testId: '', automationId: '', accessibleLabel: '', label: '', accept: '', multiple: false, includeDigest: true }) => {
     const inputs = elements.filter((element): element is HTMLInputElement => element instanceof HTMLInputElement);
     let target: HTMLInputElement | undefined;
     for (const [attribute, value] of [
@@ -462,8 +463,11 @@ async function inspectEmployerFileInputSelection(
     if (!target) return null;
 
     return Promise.all(Array.from(target.files ?? []).slice(0, 10).map(async (file) => {
-      const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-      const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      let sha256 = '';
+      if (identity.includeDigest) {
+        const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+        sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      }
       return { name: file.name, size: file.size, contentType: file.type, sha256 };
     }));
   }, {
@@ -474,7 +478,8 @@ async function inspectEmployerFileInputSelection(
     accessibleLabel: expected.accessibleLabel,
     label: expected.label,
     accept: expected.accept,
-    multiple: expected.multiple
+    multiple: expected.multiple,
+    includeDigest
   });
 }
 
@@ -1015,7 +1020,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           if (clearUnconfirmedSelection) {
             try {
               const cleanupInput = await resolveCurrentEmployerFileInput(current.page, expectedInput);
-              const retainedFiles = await inspectEmployerFileInputSelection(current.page, expectedInput);
+              const retainedFiles = await inspectEmployerFileInputSelection(current.page, expectedInput, false);
               const matchesAttempt = Boolean(retainedFiles &&
                 retainedFiles.length === expectedMetadata.length &&
                 expectedMetadata.every((expected, index) =>
