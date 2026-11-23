@@ -1838,11 +1838,14 @@ describe('user-controlled application question review', () => {
     expect(filterRequiredUnansweredBrowserQuestions(questions)).toHaveLength(4);
   });
 
-  it('scans custom combobox options lazily instead of opening every required menu', () => {
-    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
-    const scan = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
-    expect(scan).not.toContain('readBrowserComboboxOptions');
-    expect(source).toContain('question.controlIdentities.flatMap((identity) =>');
+  it('reads options only for unanswered voluntary comboboxes missing static choices', () => {
+    const workflow = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    const scan = workflow.slice(workflow.indexOf('export async function getApplicationBrowserQuestionsForSession'));
+    const widgets = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
+    expect(scan).toContain("question.voluntaryDisclosure !== true || question.kind !== 'single-choice' || question.options.length");
+    expect(scan).toContain('readBrowserComboboxOptionsForReview(locator)');
+    expect(scan).not.toContain('readBrowserComboboxOptions(');
+    expect(widgets).toContain("await locator.press('Escape', { timeout: 1000 })");
   });
 
   it('uses the enclosing field label for unlabeled radio and checkbox options', () => {
@@ -2037,11 +2040,42 @@ describe('DOM-first ATS control handling', () => {
     });
 
     const page = readFileSync(new URL('../../routes/applications/+page.svelte', import.meta.url), 'utf8');
-    expect(page).toContain("{:else if question.kind === 'single-choice' && question.options.length}");
+    expect(page).toContain("{:else if question.kind === 'single-choice'}");
+    expect(page).toContain("some((question) => !question.profileField)");
     const scanner = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     expect(scanner).toContain("control.getAttribute('aria-haspopup') === 'listbox'");
     expect(scanner).toContain("control.hasAttribute('aria-expanded')");
     expect(scanner).toContain("root.querySelectorAll('[role=\"option\"], option')");
+    expect(scanner).toContain('readBrowserComboboxOptionsForReview(locator)');
+    const fillMetadata = scanner.slice(scanner.indexOf('const meta = await Promise.all'), scanner.indexOf('const currentValidity'));
+    expect(fillMetadata).toContain("control.getAttribute('aria-haspopup') === 'listbox'");
+    expect(fillMetadata).toContain("control.hasAttribute('aria-expanded')");
+    expect(page).not.toContain('!question.profileField && !question.voluntaryDisclosure');
+  });
+
+  it('keeps voluntary comboboxes as choice controls when choices are mounted lazily', () => {
+    const question = buildBrowserApplicationQuestions([{
+      tagName: 'input',
+      type: 'text',
+      role: 'combobox',
+      id: 'eeoc-gender',
+      name: 'eeoc.questions.gender.label',
+      label: 'Gender',
+      labels: [],
+      choices: [],
+      required: false,
+      answered: false
+    }])[0];
+    expect(question).toMatchObject({
+      prompt: 'Gender',
+      kind: 'single-choice',
+      voluntaryDisclosure: true,
+      required: false,
+      options: []
+    });
+
+    const page = readFileSync(new URL('../../routes/applications/+page.svelte', import.meta.url), 'utf8');
+    expect(page).toContain("{:else if question.kind === 'single-choice'}");
   });
 
   it('classifies custom combobox fields as single-choice questions with DOM options', () => {

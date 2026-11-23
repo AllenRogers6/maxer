@@ -9,7 +9,7 @@ import { isConfirmedLocationAutocompleteControl, isConfirmedPhoneCountryControl 
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
 import { recordBrowserDebug } from './browser-debug.js';
-import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption } from './browser-assistance-widgets.js';
+import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, readBrowserComboboxOptionsForReview } from './browser-assistance-widgets.js';
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
 
 export interface BrowserQuestionCache {
@@ -134,15 +134,26 @@ export async function fillReviewedApplicationAnswersForSession(
           type,
           role: (() => {
             const rawRole = control.getAttribute('role') ?? '';
+            const comboboxContainer = control.closest(
+              '[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], ' +
+              '[class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], ' +
+              '[data-automation-id*="select"], [data-automation-id*="combobox"]'
+            );
             const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
               Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+              control.getAttribute('aria-haspopup') === 'listbox' ||
+              control.hasAttribute('aria-expanded') ||
               ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
-              Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+              Boolean(comboboxContainer)
             );
             return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
           })(),
           selectedValue: (() => {
-            const container = control.closest('[class*="select__container"], [class*="select__control"], [data-testid*="select"], [data-automation-id*="select"]');
+            const container = control.closest(
+              '[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], ' +
+              '[class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], ' +
+              '[data-automation-id*="select"], [data-automation-id*="combobox"]'
+            );
             const visible = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
               .map((item) => (item.textContent ?? '').trim()).filter(Boolean);
             const hidden = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])
@@ -734,6 +745,23 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       matchedControls: schemaMatches,
       scannedControls: controls.length
     });
+  }
+
+  const initialQuestions = buildBrowserApplicationQuestions(controls, session.details.employerName);
+  for (const question of initialQuestions) {
+    if (question.voluntaryDisclosure !== true || question.kind !== 'single-choice' || question.options.length) continue;
+    for (const identity of question.controlIdentities) {
+      if (!identity.reviewedUid) continue;
+      const control = controls.find((item) => item.reviewedUid === identity.reviewedUid);
+      if (!control || control.tagName.toLowerCase() !== 'input' ||
+          control.type.toLowerCase() !== 'text' || control.role !== 'combobox') continue;
+      const locator = session.page.locator('[data-maxer-question-uid="' + identity.reviewedUid + '"]');
+      if (await locator.count() !== 1) continue;
+      const options = await readBrowserComboboxOptionsForReview(locator);
+      if (!options.length) continue;
+      control.choices = options.map((option) => option.label);
+      control.choiceValues = options.map((option) => option.value);
+    }
   }
 
   const questions = buildBrowserApplicationQuestions(controls, session.details.employerName);

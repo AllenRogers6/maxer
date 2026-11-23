@@ -250,6 +250,22 @@ async function readBrowserComboboxOptions(
     scopeMode
   };
 }
+
+export async function readBrowserComboboxOptionsForReview(
+  locator: BrowserLocator,
+  waitForOptionsMs = 1500
+): Promise<Array<{ label: string; value: string }>> {
+  try {
+    const result = await readBrowserComboboxOptions(locator, waitForOptionsMs);
+    return result.options.slice(0, 30).map((option) => ({
+      label: option.label,
+      value: option.value || option.label
+    }));
+  } finally {
+    await locator.press('Escape', { timeout: 1000 }).catch(() => undefined);
+  }
+}
+
 export interface BrowserControlValidity {
   valid: boolean;
   message: string;
@@ -283,10 +299,20 @@ export async function waitForBrowserControlValidity(
 
 export function readBrowserControlValidity(element: Element): BrowserControlValidity {
   const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-  const isCombobox = input.getAttribute('role') === 'combobox';
-  const container = isCombobox
-    ? input.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')
-    : null;
+  const comboboxContainer = input.closest(
+    '[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], ' +
+    '[class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], ' +
+    '[data-automation-id*="select"], [data-automation-id*="combobox"]'
+  );
+  const isCombobox = input.getAttribute('role') === 'combobox' ||
+    (input instanceof HTMLInputElement && input.type === 'text' && (
+      Boolean(input.getAttribute('aria-controls') || input.getAttribute('aria-owns')) ||
+      input.getAttribute('aria-haspopup') === 'listbox' ||
+      input.hasAttribute('aria-expanded') ||
+      ['list', 'both'].includes((input.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+      Boolean(comboboxContainer)
+    ));
+  const container = isCombobox ? comboboxContainer : null;
   const hiddenRequiredInput = container?.querySelector('input[required][type="hidden"], input[required][aria-hidden="true"]') as HTMLInputElement | null;
   const selectedLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
     .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
@@ -434,7 +460,7 @@ export async function selectBrowserComboboxOption(
   const location = profile ? profileLocationParts(profile) : null;
   const originalInputValue = await locator.inputValue().catch(() => '');
   const existing = await locator.evaluate((element) => {
-    const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
+    const container = element.closest('[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], [data-automation-id*="select"], [data-automation-id*="combobox"]);
     const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
       .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
     const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])

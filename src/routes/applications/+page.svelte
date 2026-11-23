@@ -1585,14 +1585,15 @@
                       <option value={question.optionValues?.[optionIndex] ?? option}>{option}</option>
                     {/each}
                   </datalist>
-                {:else if question.kind === 'single-choice' && question.options.length}
+                {:else if question.kind === 'single-choice'}
                   <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Choose one answer</label>
                   <select
                     id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
                     value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                    disabled={!question.options.length}
                     onchange={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
                   >
-                    <option value="">Select an answer</option>
+                    <option value="">{question.options.length ? 'Select an answer' : 'Employer choices unavailable; choose this on the employer page'}</option>
                     {#each question.options as option, optionIndex}
                       <option value={question.optionValues?.[optionIndex] ?? option}>{option}</option>
                     {/each}
@@ -1680,7 +1681,7 @@
             {/each}
           </div>
           <div class="application-question-fill">
-            {#if (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField && !question.voluntaryDisclosure)}
+            {#if (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField)}
               <button
                 class="primary"
                 type="button"
