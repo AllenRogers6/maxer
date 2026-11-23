@@ -135,7 +135,12 @@ export async function fillReviewedApplicationAnswersForSession(
           : control.getAttribute('data-maxer-question-type') || tagName;
         const contentEditable = control.isContentEditable || control.getAttribute('contenteditable') === 'true' ||
           control.getAttribute('contenteditable') === '';
-        const role = control.getAttribute('role') ?? '';
+        const role = control.getAttribute('role') ||
+          (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
+        const multiple = element instanceof HTMLSelectElement ? element.multiple :
+          control.getAttribute('aria-multiselectable') === 'true' ||
+          control.getAttribute('data-multi-select') === 'true' ||
+          control.parentElement?.getAttribute('aria-multiselectable') === 'true';
         return {
           reviewedUid: control.getAttribute('data-maxer-question-uid') ?? '',
           id: control.id,
@@ -262,16 +267,16 @@ export async function fillReviewedApplicationAnswersForSession(
           ariaLabelledBy: customControl.ariaLabelledBy,
           placeholder: customControl.placeholder,
           title: customControl.title,
-          dataTestId: customControl.dataTestId,
-          dataAutomationId: customControl.dataAutomationId,
-          dataTest: customControl.dataTest,
-          dataQa: customControl.dataQa,
-          dataFieldId: customControl.dataFieldId,
-          dataTestId: question.controlIdentities[meta.indexOf(customControl)]?.testId,
-          dataAutomationId: question.controlIdentities[meta.indexOf(customControl)]?.automationId,
-          dataTest: question.controlIdentities[meta.indexOf(customControl)]?.dataTest,
-          dataQa: question.controlIdentities[meta.indexOf(customControl)]?.dataQa,
-          dataFieldId: question.controlIdentities[meta.indexOf(customControl)]?.fieldId,
+          dataTestId: customControl.dataTestId ||
+            question.controlIdentities[meta.indexOf(customControl)]?.testId,
+          dataAutomationId: customControl.dataAutomationId ||
+            question.controlIdentities[meta.indexOf(customControl)]?.automationId,
+          dataTest: customControl.dataTest ||
+            question.controlIdentities[meta.indexOf(customControl)]?.dataTest,
+          dataQa: customControl.dataQa ||
+            question.controlIdentities[meta.indexOf(customControl)]?.dataQa,
+          dataFieldId: customControl.dataFieldId ||
+            question.controlIdentities[meta.indexOf(customControl)]?.fieldId,
           required: question.required,
           value: customControl.contentEditable ? customControl.value : '',
           selectedValue: customControl.selectedValue,
