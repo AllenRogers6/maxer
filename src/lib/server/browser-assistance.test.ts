@@ -1939,10 +1939,21 @@ describe('user-controlled application question review', () => {
         placeholder: 'select.placeholder',
         choices: ['Hispanic or Latino', 'Not Hispanic or Latino', 'I do not wish to answer'],
         required: false
+      },
+      {
+        tagName: 'select',
+        type: 'select',
+        name: 'eeoc.questions.gender.label',
+        id: 'eeoc-gender',
+        label: 'select.placeholder',
+        labels: ['select.placeholder'],
+        choices: ['Woman', 'Man', 'Prefer not to answer'],
+        required: true
       }
     ]);
     expect(questions).toMatchObject([
-      { prompt: 'Ethnicity', manualOnly: 'voluntary-disclosure', options: [] }
+      { prompt: 'Ethnicity', required: false, manualOnly: 'voluntary-disclosure', options: [] },
+      { prompt: 'Gender', required: false, manualOnly: 'voluntary-disclosure', options: [] }
     ]);
     expect(questions[0]?.prompt).not.toContain('select.placeholder');
   });
