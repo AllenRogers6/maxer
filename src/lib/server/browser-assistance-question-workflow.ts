@@ -15,6 +15,7 @@ import {
   JUNKIE_CUSTOM_CONTROL_SELECTOR,
   classifyJunkieControl,
   evaluateJunkieFillPolicy,
+  matchesJunkieReviewedQuestionIdentity,
   resolveJunkieAnswer,
   selectJunkieAriaOptions
 } from './junkie/index.js';
@@ -302,9 +303,12 @@ export async function fillReviewedApplicationAnswersForSession(
         const reusableQuestionIdentity = question.profileKey
           ? stableApplicationAnswerQuestionKey(question.profileKey)
           : '';
-        const identityMatches = persistedQuestionIdentity === activeQuestionIdentity ||
-          saved.scope === 'shared' && Boolean(reusableQuestionIdentity) &&
-            persistedQuestionIdentity === reusableQuestionIdentity;
+        const identityMatches = matchesJunkieReviewedQuestionIdentity({
+          currentQuestionId: activeQuestionIdentity,
+          persistedQuestionId: persistedQuestionIdentity,
+          scope: saved.scope,
+          ...(reusableQuestionIdentity ? { reusableQuestionId: reusableQuestionIdentity } : {})
+        });
         if (!identityMatches) {
           skipped.push({
             prompt: question.prompt,
