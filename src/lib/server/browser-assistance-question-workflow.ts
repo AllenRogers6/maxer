@@ -234,6 +234,18 @@ export async function fillReviewedApplicationAnswersForSession(
         skipped.push({ prompt: question.prompt, reason: 'The employer replaced or changed a matched control after the question scan. Rescan the current form before retrying this answer.' });
         continue;
       }
+      if (question.kind === 'single-choice' || question.kind === 'checkbox') {
+        const labels = question.controlOptionLabels
+          .map((label) => normalizeApplicationAnswerOption(label))
+          .filter(Boolean);
+        if (new Set(labels).size !== labels.length) {
+          skipped.push({
+            prompt: question.prompt,
+            reason: 'The employer repeats a choice label within this question. Maxer left the group unchanged rather than selecting an ambiguous option.'
+          });
+          continue;
+        }
+      }
       const customControl = meta.find((item) =>
         !['input', 'textarea', 'select'].includes(item.tagName)
       );
