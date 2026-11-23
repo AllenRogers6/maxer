@@ -148,6 +148,7 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
   const questionKind = classifyJunkieQuestionKind(input);
   const evidence = evidenceFor(input, prompt);
   const autocomplete = (input.autocomplete ?? '').toLowerCase().trim();
+  const type = (input.type ?? '').toLowerCase();
   const sensitive = SENSITIVE_PROMPT.test(normalizedPrompt) || type === 'password' ||
     ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year'].includes(autocomplete);
   const profileField = inferJunkieProfileField(prompt, input.autocomplete);
