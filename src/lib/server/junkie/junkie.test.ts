@@ -9,7 +9,8 @@ import {
   isJunkieControlCandidate,
   normalizeJunkieOption,
   normalizeJunkieText,
-  scoreJunkieEvidence
+  scoreJunkieEvidence,
+  JUNKIE_CUSTOM_CONTROL_SELECTOR
 } from './index.js';
 
 describe('Junkie universal control detection', () => {
@@ -60,6 +61,22 @@ describe('Junkie universal control detection', () => {
       expect(classifyJunkieQuestionKind(input)).toBe(kind);
       expect(isJunkieControlCandidate(input)).toBe(true);
     }
+  });
+
+  it('recognizes button-based ARIA comboboxes without an explicit role', () => {
+    const control = { tagName: 'button', ariaHasPopup: 'listbox', label: 'Country of residence', id: 'residence-country' };
+    expect(isJunkieControlCandidate(control)).toBe(true);
+    expect(classifyJunkieWidget(control)).toBe('combobox');
+    expect(classifyJunkieQuestionKind(control)).toBe('single-choice');
+    expect(classifyJunkieControl(control).confidence).toBeGreaterThanOrEqual(75);
+  });
+
+  it('includes common ARIA custom widgets in the browser selector', () => {
+    for (const role of ['textbox', 'searchbox', 'combobox', 'listbox', 'radio', 'checkbox', 'switch', 'spinbutton', 'slider']) {
+      expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain('[role="' + role + '"]');
+    }
+    expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain('[contenteditable="true"]');
+    expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain('button[aria-haspopup="listbox"]');
   });
 
   it('recognizes contenteditable and rejects arbitrary non-controls', () => {
@@ -154,6 +171,28 @@ describe('Junkie semantic question analysis', () => {
     expect(normalizeJunkieOption('São-Paulo')).toBe('saopaulo');
   });
 
+  it('does not map destination work locations or phone-country widgets to personal profile data', () => {
+    expect(inferJunkieProfileField('What city will you work in?')).toBeNull();
+    expect(inferJunkieProfileField('Preferred state for this role')).toBeNull();
+    expect(inferJunkieProfileField('Country where you anticipate working')).toBeNull();
+    expect(inferJunkieProfileField('Phone country')).toBeNull();
+    expect(inferJunkieProfileField('Current city')).toBe('city');
+    expect(inferJunkieProfileField('Country of residence')).toBe('country');
+    expect(inferJunkieProfileField('Personal email address')).toBe('email');
+    expect(inferJunkieProfileField('Work email address')).toBeNull();
+  });
+
+  it('bounds question extraction for extremely large forms', () => {
+    const controls = Array.from({ length: 600 }, (_, index) => ({
+      index,
+      tagName: 'input',
+      type: 'text',
+      name: 'custom_field_' + index,
+      label: 'Custom question ' + index
+    }));
+    expect(detectJunkieQuestions(controls)).toHaveLength(100);
+  });
+
   it('scores independent evidence and does not inflate duplicated label evidence', () => {
     expect(scoreJunkieEvidence([
       { kind: 'identifier', value: 'name:email' },
@@ -212,7 +251,7 @@ describe('Junkie question grouping and fill policy', () => {
   });
 
   it('requires a reviewed-answer source for arbitrary application questions', () => {
-    const assessment = classifyJunkieControl({ tagName: 'textarea', label: 'Describe a project you led', name: 'project_story', required: true });
+    const assessment = classifyJunkieControl({ tagName: 'textarea', type: 'textarea', role: 'textbox', label: 'Describe a project you led', name: 'project_story', required: true });
     expect(evaluateJunkieFillPolicy({
       assessment, value: 'I led a project.', source: 'confirmed_profile', mapping: 'confirmed_profile_field'
     }).allowed).toBe(false);
