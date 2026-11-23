@@ -301,31 +301,70 @@ export function applicationCityOptionMatches(city: string, state: string, option
 }
 
 const COUNTRY_ALPHA3_ALIASES: Record<string, string> = {
-  usa: 'unitedstates',
-  gbr: 'unitedkingdom',
-  can: 'canada',
-  aus: 'australia',
-  nzl: 'newzealand',
-  deu: 'germany',
-  fra: 'france',
-  esp: 'spain',
-  ita: 'italy',
-  nld: 'netherlands',
-  che: 'switzerland',
-  aut: 'austria',
-  irl: 'ireland',
-  pol: 'poland',
-  prt: 'portugal',
-  bra: 'brazil',
-  mex: 'mexico',
-  ind: 'india',
-  chn: 'china',
-  jpn: 'japan',
-  kor: 'southkorea',
-  sgp: 'singapore',
-  zaf: 'southafrica',
-  are: 'unitedarabemirates',
-  sau: 'saudiarabia'
+  usa: 'unitedstates', gbr: 'unitedkingdom', can: 'canada', aus: 'australia', nzl: 'newzealand',
+  deu: 'germany', fra: 'france', esp: 'spain', ita: 'italy', nld: 'netherlands',
+  che: 'switzerland', aut: 'austria', irl: 'ireland', pol: 'poland', prt: 'portugal',
+  bra: 'brazil', mex: 'mexico', ind: 'india', chn: 'china', jpn: 'japan', kor: 'southkorea',
+  sgp: 'singapore', zaf: 'southafrica', are: 'unitedarabemirates', sau: 'saudiarabia',
+  egy: 'egypt', arg: 'argentina', bel: 'belgium', chl: 'chile', col: 'colombia',
+  cri: 'costarica', cze: 'czechia', egy: 'egypt', grc: 'greece', hkg: 'hongkong',
+  hun: 'hungary', idn: 'indonesia', isl: 'iceland', isr: 'israel', ken: 'kenya',
+  mys: 'malaysia', nga: 'nigeria', nor: 'norway', pak: 'pakistan', phl: 'philippines',
+  rou: 'romania', rus: 'russia', swe: 'sweden', tha: 'thailand', tur: 'turkiye',
+  ukr: 'ukraine', vnm: 'vietnam', twn: 'taiwan', hrv: 'croatia', fin: 'finland',
+  dnk: 'denmark', per: 'peru', qat: 'qatar', lka: 'srilanka', bgd: 'bangladesh'
+};
+
+const COUNTRY_SEARCH_VARIANTS: Record<string, string[]> = {
+  unitedstates: ['United States', 'US', 'USA', 'United States of America'],
+  unitedkingdom: ['United Kingdom', 'UK', 'GB', 'GBR', 'Great Britain', 'Britain'],
+  canada: ['Canada', 'CA', 'CAN'],
+  australia: ['Australia', 'AU', 'AUS'],
+  newzealand: ['New Zealand', 'NZ', 'NZL'],
+  egypt: ['Egypt', 'EG', 'EGY'],
+  germany: ['Germany', 'DE', 'DEU'],
+  france: ['France', 'FR', 'FRA'],
+  india: ['India', 'IN', 'IND'],
+  japan: ['Japan', 'JP', 'JPN'],
+  china: ['China', 'CN', 'CHN'],
+  southkorea: ['South Korea', 'Korea, Republic of', 'KR', 'KOR'],
+  northkorea: ['North Korea', 'Korea, Democratic People\'s Republic of', 'KP', 'PRK'],
+  mexico: ['Mexico', 'MX', 'MEX'],
+  brazil: ['Brazil', 'BR', 'BRA'],
+  ireland: ['Ireland', 'IE', 'IRL'],
+  italy: ['Italy', 'IT', 'ITA'],
+  spain: ['Spain', 'ES', 'ESP'],
+  netherlands: ['Netherlands', 'The Netherlands', 'NL', 'NLD'],
+  switzerland: ['Switzerland', 'CH', 'CHE'],
+  austria: ['Austria', 'AT', 'AUT'],
+  portugal: ['Portugal', 'PT', 'PRT'],
+  singapore: ['Singapore', 'SG', 'SGP'],
+  southafrica: ['South Africa', 'ZA', 'ZAF'],
+  unitedarabemirates: ['United Arab Emirates', 'UAE', 'AE', 'ARE'],
+  saudiarabia: ['Saudi Arabia', 'SA', 'SAU'],
+  sweden: ['Sweden', 'SE', 'SWE'],
+  norway: ['Norway', 'NO', 'NOR'],
+  denmark: ['Denmark', 'DK', 'DNK'],
+  finland: ['Finland', 'FI', 'FIN'],
+  poland: ['Poland', 'PL', 'POL'],
+  turkey: ['Turkey', 'Türkiye', 'TR', 'TUR'],
+  turkiye: ['Türkiye', 'Turkey', 'TR', 'TUR'],
+  russia: ['Russia', 'Russian Federation', 'RU', 'RUS'],
+  ukraine: ['Ukraine', 'UA', 'UKR'],
+  israel: ['Israel', 'IL', 'ISR'],
+  philippines: ['Philippines', 'PH', 'PHL'],
+  pakistan: ['Pakistan', 'PK', 'PAK'],
+  bangladesh: ['Bangladesh', 'BD', 'BGD'],
+  indonesia: ['Indonesia', 'ID', 'IDN'],
+  malaysia: ['Malaysia', 'MY', 'MYS'],
+  thailand: ['Thailand', 'TH', 'THA'],
+  vietnam: ['Vietnam', 'Viet Nam', 'VN', 'VNM'],
+  taiwan: ['Taiwan', 'TW', 'TWN'],
+  argentina: ['Argentina', 'AR', 'ARG'],
+  chile: ['Chile', 'CL', 'CHL'],
+  colombia: ['Colombia', 'CO', 'COL'],
+  nigeria: ['Nigeria', 'NG', 'NGA'],
+  kenya: ['Kenya', 'KE', 'KEN']
 };
 
 export function normalizeApplicationCountryOption(value: string): string {
@@ -352,20 +391,33 @@ export function normalizeApplicationCountryOption(value: string): string {
 }
 
 function applicationCountryOptionVariants(value: string): string[] {
+  const expanded = value.replace(/\(([^)]*)\)/g, ' | $1');
   return [...new Set([
     value,
-    ...value.split(/\s*(?:[|•·/])\s*|\s+(?:[-–—:])\s+/).filter(Boolean)
+    ...expanded.split(/[|•·/;,()[\]]|\s+(?:[-–—:])\s+/).filter(Boolean)
   ].map(normalizeApplicationCountryOption).filter(Boolean))];
+}
+
+export function applicationCountrySearchVariants(value: string): string[] {
+  const cleaned = value.trim();
+  if (!cleaned) return [];
+  const canonical = normalizeApplicationCountryOption(cleaned);
+  const aliases = COUNTRY_SEARCH_VARIANTS[canonical] ?? [];
+  const normalizedInput = normalizeApplicationAnswerOption(cleaned);
+  const displayName = /^[a-z]{2}$/.test(normalizedInput)
+    ? new Intl.DisplayNames(['en'], { type: 'region' }).of(normalizedInput.toUpperCase()) ?? ''
+    : '';
+  return [...new Set([cleaned, displayName, ...aliases].map((item) => item.trim()).filter(Boolean))].slice(0, 8);
 }
 
 export function applicationCountryOptionMatches(answer: string, optionLabel: string, optionValue: string): boolean {
   const target = applicationCountryOptionVariants(answer);
   const options = [...applicationCountryOptionVariants(optionLabel), ...applicationCountryOptionVariants(optionValue)];
-  if (target.some((candidate) => options.includes(candidate))) return true;
-  const dialCode = /^\+\s*(\d{1,4})$/.exec(answer.trim())?.[1];
-  return Boolean(dialCode && [optionLabel, optionValue].some((value) =>
-    [...value.matchAll(/\+\s*(\d{1,4})\b/g)].some((match) => match[1] === dialCode)
-  ));
+  return target.some((candidate) => options.includes(candidate));
+}
+
+export function applicationPhoneCountryOptionMatches(answer: string, optionLabel: string, optionValue: string): boolean {
+  return applicationCountryOptionMatches(answer, optionLabel, optionValue);
 }
 
 export function confirmedProfileValueForMaxLength(
