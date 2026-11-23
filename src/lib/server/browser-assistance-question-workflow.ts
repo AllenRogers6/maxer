@@ -11,6 +11,7 @@ import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse
 import { recordBrowserDebug } from './browser-debug.js';
 import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, readBrowserComboboxOptionsForReview } from './browser-assistance-widgets.js';
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
+import { JUNKIE_CUSTOM_CONTROL_SELECTOR } from './junkie/index.js';
 
 export interface BrowserQuestionCache {
   pageUrl: string;
@@ -123,9 +124,13 @@ export async function fillReviewedApplicationAnswersForSession(
     }
     try {
       const meta = await Promise.all(locators.map((locator) => locator.evaluate((element) => {
-        const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const control = element as HTMLElement;
         const tagName = control.tagName.toLowerCase();
-        const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+        const type = element instanceof HTMLInputElement ? element.type.toLowerCase()
+          : control.getAttribute('data-maxer-question-type') || tagName;
+        const contentEditable = control.isContentEditable || control.getAttribute('contenteditable') === 'true' ||
+          control.getAttribute('contenteditable') === '';
+        const role = control.getAttribute('role') ?? '';
         return {
           reviewedUid: control.getAttribute('data-maxer-question-uid') ?? '',
           id: control.id,
@@ -133,7 +138,7 @@ export async function fillReviewedApplicationAnswersForSession(
           tagName,
           type,
           role: (() => {
-            const rawRole = control.getAttribute('role') ?? '';
+            const rawRole = role;
             const comboboxContainer = control.closest(
               '[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], ' +
               '[class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], ' +
@@ -160,15 +165,35 @@ export async function fillReviewedApplicationAnswersForSession(
               .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
             return visible.join(', ') || hidden.join(', ') || control.getAttribute('aria-valuetext')?.trim() || '';
           })(),
-          value: control.value,
-          checked: control instanceof HTMLInputElement && control.checked,
-          selectedOptionsCount: control instanceof HTMLSelectElement ? control.selectedOptions.length : 0,
-          maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : -1,
-          disabled: control.disabled,
-          readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false,
-          options: control instanceof HTMLSelectElement
-            ? Array.from(control.options).filter((option) => !option.disabled).map((option) => ({ value: option.value, label: option.label || option.textContent || '', selected: option.selected }))
-            : []
+          value: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+            element instanceof HTMLSelectElement ? element.value :
+            contentEditable ? control.innerText : control.getAttribute('aria-valuetext') ?? control.getAttribute('aria-valuenow') ?? '',
+          checked: element instanceof HTMLInputElement ? element.checked :
+            control.getAttribute('aria-checked') === 'true' || control.getAttribute('aria-selected') === 'true' ||
+            control.getAttribute('data-checked') === 'true',
+          selectedOptionsCount: element instanceof HTMLSelectElement ? element.selectedOptions.length :
+            control.querySelectorAll('[aria-selected="true"], [aria-checked="true"]').length,
+          maxLength: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.maxLength : -1,
+          disabled: ('disabled' in element && Boolean((element as HTMLInputElement).disabled)) ||
+            control.getAttribute('aria-disabled') === 'true',
+          readOnly: ('readOnly' in element && Boolean((element as HTMLInputElement).readOnly)) ||
+            control.getAttribute('aria-readonly') === 'true',
+          contentEditable,
+          options: element instanceof HTMLSelectElement
+            ? Array.from(element.options).filter((option) => !option.disabled).map((option) => ({ value: option.value, label: option.label || option.textContent || '', selected: option.selected }))
+            : (() => {
+                const roots = [...new Set([
+                  ...[control.getAttribute('aria-controls'), control.getAttribute('aria-owns')]
+                    .filter(Boolean).flatMap((value) => (value ?? '').split(/\s+/))
+                    .map((id) => document.getElementById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
+                  ...(role === 'listbox' ? [control] : [])
+                ])];
+                return roots.flatMap((root) => Array.from(root.querySelectorAll('[role="option"]')).map((option) => ({
+                  value: option.getAttribute('data-value') || option.getAttribute('aria-valuetext') || option.textContent?.trim() || '',
+                  label: option.getAttribute('aria-label') || option.textContent?.trim() || '',
+                  selected: option.getAttribute('aria-selected') === 'true'
+                }))).filter((option) => option.label).slice(0, 50);
+              })()
         };
       })));
       const currentValidity = await Promise.all(locators.map((locator) =>
@@ -198,7 +223,8 @@ export async function fillReviewedApplicationAnswersForSession(
         continue;
       }
       if (question.kind === 'short-text' || question.kind === 'long-text' || question.kind === 'date' || question.kind === 'number') {
-        if (locators.length !== 1 || meta[0]!.tagName === 'select' || meta[0]!.type === 'radio' || meta[0]!.type === 'checkbox') {
+        if (locators.length !== 1 || meta[0]!.tagName === 'select' || meta[0]!.type === 'radio' ||
+            meta[0]!.type === 'checkbox' || (!['input', 'textarea'].includes(meta[0]!.tagName) && !meta[0]!.contentEditable)) {
           skipped.push({ prompt: question.prompt, reason: 'The employer form uses an unsupported control for this saved response.' });
           continue;
         }
@@ -215,7 +241,12 @@ export async function fillReviewedApplicationAnswersForSession(
         await new Promise((resolve) => setTimeout(resolve, 300));
         await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
         const [retainedValue, validity] = await Promise.all([
-          locators[0]!.inputValue({ timeout: 1500 }),
+          locators[0]!.evaluate((element) => {
+            if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+                element instanceof HTMLSelectElement) return element.value;
+            const target = element as HTMLElement;
+            return target.isContentEditable ? target.innerText : target.getAttribute('aria-valuetext') ?? '';
+          }),
           locators[0]!.evaluate(readBrowserControlValidity)
         ]);
         if (!reviewedApplicationValueReadbackMatches(expectedValue, retainedValue) || !validity.valid) {
@@ -313,17 +344,20 @@ export async function fillReviewedApplicationAnswersForSession(
         }
         const optionIndex = matches[0]!.index;
         const option = await locators[optionIndex]!.evaluate((element) => ({
-          type: (element as HTMLInputElement).type.toLowerCase(),
-          tagName: element.tagName.toLowerCase()
+          type: element instanceof HTMLInputElement ? element.type.toLowerCase() : '',
+          tagName: element.tagName.toLowerCase(),
+          role: element.getAttribute('role') ?? ''
         }));
-        if (option.tagName !== 'input' || option.type !== 'radio') {
+        if (!((option.tagName === 'input' && option.type === 'radio') || option.role === 'radio')) {
           skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported radio option.' });
           continue;
         }
         await locators[optionIndex]!.click({ timeout: 1500 });
         await locators[optionIndex]!.evaluate((element) => (element as HTMLElement).blur());
         const validity = await waitForBrowserControlValidity(locators[optionIndex]!);
-        const checked = await locators[optionIndex]!.evaluate((element) => (element as HTMLInputElement).checked);
+        const checked = await locators[optionIndex]!.evaluate((element) =>
+          element instanceof HTMLInputElement ? element.checked : element.getAttribute('aria-checked') === 'true'
+        );
         if (!checked || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain the reviewed radio selection or the control failed validation.' });
           continue;
@@ -380,10 +414,14 @@ export async function fillReviewedApplicationAnswersForSession(
         const targetControls = await Promise.all(targets.map((item) =>
           locators[item.index]!.evaluate((element) => ({
             tagName: element.tagName.toLowerCase(),
-            type: (element as HTMLInputElement).type.toLowerCase()
+            type: element instanceof HTMLInputElement ? element.type.toLowerCase() : '',
+            role: element.getAttribute('role') ?? ''
           }))
         ));
-        if (targetControls.some((control) => control.tagName !== 'input' || control.type !== 'checkbox')) {
+        if (targetControls.some((control) =>
+          !((control.tagName === 'input' && control.type === 'checkbox') ||
+            control.role === 'checkbox' || control.role === 'switch')
+        )) {
           skipped.push({ prompt: question.prompt, reason: 'The employer checkbox group contains unsupported controls.' });
           continue;
         }
@@ -397,7 +435,9 @@ export async function fillReviewedApplicationAnswersForSession(
         await locators[targets[0]!.index]!.evaluate((element) => (element as HTMLElement).blur());
         const validity = await waitForBrowserControlValidity(locators[targets[0]!.index]!);
         const checked = await Promise.all(locators.map((locator) =>
-          locator.evaluate((element) => (element as HTMLInputElement).checked)
+          locator.evaluate((element) => element instanceof HTMLInputElement
+            ? element.checked
+            : element.getAttribute('aria-checked') === 'true' || element.getAttribute('aria-selected') === 'true')
         ));
         if (checked.some((value, index) =>
           value !== shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid)
@@ -479,15 +519,16 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   }
 
   const fieldSelector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
+  const questionSelectorSignature = fieldSelector + '|' + JUNKIE_CUSTOM_CONTROL_SELECTOR;
   const pageUrl = (await session.page.url()).split('#', 1)[0]!;
   const mutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
   const cachedQuestions = session.questionCache;
   if (mutationVersion && cachedQuestions?.pageUrl === pageUrl &&
-      cachedQuestions.selector === fieldSelector && cachedQuestions.mutationVersion === mutationVersion) {
+      cachedQuestions.selector === questionSelectorSignature && cachedQuestions.mutationVersion === mutationVersion) {
     return visibleQuestions(cachedQuestions.questions);
   }
   const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
-  const controls = await session.page.locator(fieldSelector).evaluateAll((elements, selector) => {
+  const nativeControls = await session.page.locator(fieldSelector).evaluateAll((elements, selector) => {
     const helper = window.__maxerBrowserPageHelpers;
     const scannedControls = helper?.scanControls(selector ?? 'input, textarea, select') ?? elements;
     return scannedControls.flatMap((element, controlIndex) => {
@@ -717,6 +758,133 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       }];
     });
   }, fieldSelector);
+  const customControls = await session.page.locator(JUNKIE_CUSTOM_CONTROL_SELECTOR).evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+          element instanceof HTMLSelectElement) return [];
+      const control = element as HTMLElement;
+      const role = (control.getAttribute('role') ?? '').toLowerCase();
+      const contentEditable = control.isContentEditable || control.getAttribute('contenteditable') === 'true' ||
+        control.getAttribute('contenteditable') === '';
+      if (!contentEditable && ![
+        'textbox', 'searchbox', 'combobox', 'listbox', 'radio', 'checkbox', 'switch', 'spinbutton', 'slider'
+      ].includes(role)) return [];
+      const style = getComputedStyle(control);
+      if (control.getClientRects().length === 0 || style.visibility === 'hidden' ||
+          style.display === 'none' || control.getAttribute('aria-hidden') === 'true' ||
+          control.closest('[aria-hidden="true"]') || control.getAttribute('aria-disabled') === 'true' ||
+          control.getAttribute('aria-readonly') === 'true') return [];
+      const textForIds = (value: string | null) => (value ?? '').split(/\s+/)
+        .filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const ariaLabelledBy = control.getAttribute('aria-labelledby') ?? '';
+      const ariaDescribedBy = control.getAttribute('aria-describedby') ?? '';
+      const group = control.closest('fieldset, [role="group"], [role="radiogroup"]');
+      const container = control.closest(
+        '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
+        '[data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], ' +
+        '[data-field], [data-field-id], .field, .form-field, .form-group, .application-field, .application-question'
+      );
+      const groupLabel = group?.querySelector('legend')?.textContent?.trim() ||
+        group?.getAttribute('aria-label') || textForIds(group?.getAttribute('aria-labelledby') ?? null) ||
+        container?.querySelector(
+          '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], ' +
+          '[data-test*="label"], [data-qa*="label"], label, legend'
+        )?.textContent?.trim() || '';
+      const label = control.getAttribute('aria-label')?.trim() ||
+        textForIds(ariaLabelledBy).trim() ||
+        (control.closest('label')?.textContent ?? '').replace(/\s+/g, ' ').trim() ||
+        control.getAttribute('title')?.trim() ||
+        (role === 'radio' || role === 'checkbox' || role === 'switch'
+          ? (control.innerText || control.textContent || '').replace(/\s+/g, ' ').trim()
+          : '');
+      const description = textForIds(ariaDescribedBy) || control.getAttribute('aria-description') || '';
+      const groupName = control.getAttribute('name') || group?.id ||
+        group?.getAttribute('data-field-id') || container?.getAttribute('data-field-id') ||
+        container?.getAttribute('data-testid') || control.id || 'junkie-group-' + index;
+      const roots = [...new Set([
+        ...[control.getAttribute('aria-controls'), control.getAttribute('aria-owns')]
+          .filter(Boolean).flatMap((value) => (value ?? '').split(/\s+/))
+          .map((id) => document.getElementById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
+        ...(role === 'listbox' ? [control] : [])
+      ])];
+      const options = [...new Set(roots)].flatMap((root) => [
+        ...(root.matches('[role="option"]') ? [root] : []),
+        ...Array.from(root.querySelectorAll('[role="option"]'))
+      ]).filter((option) => option.getAttribute('aria-disabled') !== 'true' &&
+        option.getAttribute('aria-hidden') !== 'true');
+      const choiceOptions = options.map((option) => ({
+        label: (option.getAttribute('aria-label') || option.textContent || '').replace(/\s+/g, ' ').trim(),
+        value: option.getAttribute('data-value') || option.getAttribute('aria-valuetext') ||
+          option.getAttribute('value') || (option.textContent || '').replace(/\s+/g, ' ').trim()
+      })).filter((option) => option.label).slice(0, 50);
+      const selectedValue = [
+        ...Array.from(control.querySelectorAll('[aria-selected="true"], [aria-checked="true"], [data-selected="true"]'))
+          .map((item) => (item.getAttribute('aria-label') || item.textContent || '').replace(/\s+/g, ' ').trim()),
+        ...options.filter((option) => option.getAttribute('aria-selected') === 'true')
+          .map((option) => (option.getAttribute('aria-label') || option.textContent || '').replace(/\s+/g, ' ').trim())
+      ].filter(Boolean).join(', ') || control.getAttribute('aria-valuetext')?.trim() ||
+        control.getAttribute('data-value')?.trim() || '';
+      const value = contentEditable
+        ? (control.innerText || control.textContent || '')
+        : control.getAttribute('aria-valuenow') || control.getAttribute('aria-valuetext') || '';
+      const checked = control.getAttribute('aria-checked') === 'true' ||
+        control.getAttribute('aria-selected') === 'true' || control.getAttribute('data-checked') === 'true';
+      const required = control.getAttribute('aria-required') === 'true' ||
+        group?.getAttribute('aria-required') === 'true' ||
+        container?.getAttribute('aria-required') === 'true' ||
+        Boolean(container?.querySelector(
+          '[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], ' +
+          '[data-qa*="required"], .required-indicator, .field-required'
+        ));
+      const invalid = control.getAttribute('aria-invalid') === 'true' ||
+        group?.getAttribute('aria-invalid') === 'true' || container?.getAttribute('aria-invalid') === 'true';
+      const type = role === 'spinbutton' ? 'number' :
+        role === 'slider' ? 'range' : contentEditable ? 'contenteditable' : role || 'text';
+      const reviewedUid = 'maxer-question-junkie-' + index;
+      control.setAttribute('data-maxer-question-uid', reviewedUid);
+      control.setAttribute('data-maxer-question-type', type);
+      return [{
+        controlIndex: 10000 + index,
+        reviewedUid,
+        tagName: control.tagName.toLowerCase(),
+        type,
+        role,
+        name: control.getAttribute('name') ?? '',
+        id: control.id,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        inputMode: control.getAttribute('inputmode') ?? '',
+        dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+        dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+        dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+        dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+        dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+        ariaLabelledBy,
+        title: control.getAttribute('title') ?? '',
+        description,
+        optionValue: control.getAttribute('data-value') ?? '',
+        label: [label, groupLabel].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
+        labels: label ? [label] : [],
+        ariaLabel: control.getAttribute('aria-label') ?? textForIds(ariaLabelledBy),
+        placeholder: control.getAttribute('placeholder') ?? '',
+        groupLabel,
+        groupName,
+        optionLabel: ['radio', 'checkbox', 'switch'].includes(role) ? label : '',
+        selectedValue,
+        choices: choiceOptions.map((option) => option.label),
+        choiceValues: choiceOptions.map((option) => option.value),
+        multiple: control.getAttribute('aria-multiselectable') === 'true',
+        required,
+        answered: ['radio', 'checkbox', 'switch'].includes(role) ? checked :
+          role === 'combobox' || role === 'listbox' ? Boolean(selectedValue) : Boolean(value.trim()),
+        invalid,
+        value,
+        checked,
+        contentEditable,
+        multiline: contentEditable || control.getAttribute('aria-multiline') === 'true'
+      }];
+    })
+  );
+  const controls = [...nativeControls, ...customControls];
 
   for (const control of controls) {
     if (control.tagName.toLowerCase() === 'input' && control.type.toLowerCase() === 'text' &&
@@ -767,7 +935,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   const questions = buildBrowserApplicationQuestions(controls, session.details.employerName);
   const afterMutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
   if (mutationVersion && afterMutationVersion === mutationVersion) {
-    session.questionCache = { pageUrl, selector: fieldSelector, mutationVersion, questions };
+    session.questionCache = { pageUrl, selector: questionSelectorSignature, mutationVersion, questions };
   } else {
     session.questionCache = null;
   }
