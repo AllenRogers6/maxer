@@ -169,7 +169,10 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
         type: 'text',
         label: parsed.data.prompt
       });
-      if (detectedProfileField !== parsed.data.profileField) {
+      const metadataDependentProfileLabel =
+        (parsed.data.profileField === 'fullName' && /^(?:name|full name|applicant name|candidate name)$/i.test(parsed.data.prompt)) ||
+        (parsed.data.profileField === 'nameSuffix' && /^suffix$/i.test(parsed.data.prompt));
+      if (detectedProfileField !== parsed.data.profileField && !metadataDependentProfileLabel) {
         return json({ error: 'The profile field identity changed. Rescan the employer form before saving this value.' }, { status: 409 });
       }
       const changed = saveMissingProfileField(parsed.data.profileField, parsed.data.answer);
