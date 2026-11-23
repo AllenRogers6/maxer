@@ -1559,7 +1559,7 @@
               <article class="application-question-card">
                 <div class="application-question-heading">
                   <strong>{question.prompt}</strong>
-                  {#if question.required}<span class="application-question-required">Required</span>{/if}
+                  {#if question.required}<span class="application-question-required">Required</span>{:else if question.invalid}<span class="application-question-required">Employer flagged</span>{/if}
                   {#if savedAnswerFlags[questionDialogApplicationId]?.[question.id]}<span class="application-question-saved">{question.profileField ? 'Saved to profile' : 'Saved answer'}</span>{/if}
                 </div>
                 {#if question.kind === 'single-choice' && question.options.length}
