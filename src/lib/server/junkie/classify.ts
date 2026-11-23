@@ -34,6 +34,7 @@ export function classifyJunkieWidget(input: Pick<JunkieControlDescriptor,
   const role = (input.role ?? '').toLowerCase() ||
     (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' : '');
 
+  if (type === 'password' || ['hidden', 'submit', 'button', 'reset', 'image'].includes(type)) return 'unsupported';
   if (type === 'file') return 'file-upload';
   if (type === 'radio' || role === 'radio') return 'radio';
   if (type === 'checkbox' || role === 'checkbox') return 'checkbox';
@@ -42,7 +43,7 @@ export function classifyJunkieWidget(input: Pick<JunkieControlDescriptor,
   if (role === 'listbox') return 'listbox';
   if (role === 'spinbutton' || type === 'number') return 'spinbutton';
   if (role === 'slider' || type === 'range') return 'slider';
-  if (type === 'date' || type === 'month' || type === 'datetime-local' || type === 'time') return 'date-picker';
+  if (type === 'date' || type === 'month' || type === 'datetime-local' || type === 'time' || type === 'week') return 'date-picker';
   if (input.contentEditable === true) return 'contenteditable';
   if (tagName === 'select') return 'native-select';
   if (NATIVE_TAGS.has(tagName)) return 'native-text';
@@ -147,7 +148,9 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
   const widget = classifyJunkieWidget(input);
   const questionKind = classifyJunkieQuestionKind(input);
   const evidence = evidenceFor(input, prompt);
-  const sensitive = SENSITIVE_PROMPT.test(normalizedPrompt);
+  const autocomplete = (input.autocomplete ?? '').toLowerCase().trim();
+  const sensitive = SENSITIVE_PROMPT.test(normalizedPrompt) || type === 'password' ||
+    ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year'].includes(autocomplete);
   const profileField = inferJunkieProfileField(prompt, input.autocomplete);
   const selected = Boolean(input.selectedValue?.trim() || input.checked || input.selected);
   const value = Boolean(input.value?.trim());
