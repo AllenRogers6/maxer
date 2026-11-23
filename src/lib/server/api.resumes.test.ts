@@ -241,7 +241,7 @@ describe('private resume document API', () => {
     expect((await (await listResumes(event('GET', '/api/resumes'))).json() as { resumes: unknown[] }).resumes).toHaveLength(1);
     expect(getDatabase().sqlite.prepare('SELECT id FROM resume_profiles').all()).toHaveLength(0);
 
-    const profile = { ...extractionBody.extraction.profile, fullName: 'Jane Example' };
+    const profile = { ...extractionBody.extraction.profile, fullName: 'Jane Example', phoneCountry: 'US' };
     const unconfirmed = await confirmProfile(event('PUT', '/api/resumes/' + uploadBody.resume.id + '/extract', { body: JSON.stringify(profile) }));
     expect(unconfirmed.status).toBe(400);
     expect(getDatabase().sqlite.prepare('SELECT id FROM resume_profiles').all()).toHaveLength(0);
@@ -249,7 +249,7 @@ describe('private resume document API', () => {
     const saved = await confirmProfile(event('PUT', '/api/resumes/' + uploadBody.resume.id + '/extract', { body: JSON.stringify({ ...profile, reviewed: true }) }));
     expect(saved.status).toBe(200);
     const savedBody = await saved.json() as { profile: { fullName: string }; confirmed: boolean };
-    expect(savedBody).toMatchObject({ confirmed: true, profile: { fullName: 'Jane Example' } });
+    expect(savedBody).toMatchObject({ confirmed: true, profile: { fullName: 'Jane Example', phoneCountry: 'US' } });
     expect(getDatabase().sqlite.prepare('SELECT source_resume_id FROM resume_profiles WHERE id = 1').get())
       .toMatchObject({ source_resume_id: uploadBody.resume.id });
   }, 15000);
