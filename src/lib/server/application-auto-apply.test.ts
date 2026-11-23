@@ -199,14 +199,15 @@ describe('resumable Auto Apply orchestration', () => {
     expect(profileAutofill).not.toContain('isVaultUnlocked');
   });
 
-  it('checks recent vault authentication before decrypting reviewed application answers', () => {
+  it('requires an unlocked vault before decrypting reviewed application answers', () => {
     const screening = browserQuestionWorkflowSource.slice(
       browserQuestionWorkflowSource.indexOf('export async function fillReviewedApplicationAnswersForSession'),
       browserQuestionWorkflowSource.indexOf('export async function getApplicationBrowserQuestionsForSession')
     );
-    expect(browserQuestionWorkflowSource).toContain('runtime.requireRecentVaultAuthentication()');
-    expect(screening.indexOf('runtime.requireRecentVaultAuthentication()')).toBeLessThan(screening.indexOf('listApplicationAnswerDrafts(applicationId)'));
-    expect(screening).toContain('requireRecentVaultAuthentication');
+    expect(screening).toContain('runtime.isVaultUnlocked()');
+    expect(screening.indexOf('runtime.isVaultUnlocked()')).toBeLessThan(screening.indexOf('listApplicationAnswerDrafts(applicationId)'));
+    expect(screening).toContain("'VAULT_LOCKED'");
+    expect(screening).not.toContain('requireRecentVaultAuthentication');
   });
 
   it('reuses encrypted reviewed profile answers in headless Auto Apply with destination grants', () => {
