@@ -590,7 +590,7 @@ export async function selectBrowserComboboxOption(
       const accepted = readbackMatches && validity.valid;
       recordBrowserDebug(debugEnabled, 'browser', profileField === 'city'
         ? 'city free-text fallback completed' : 'country free-text fallback completed', {
-        fieldType: profileField,
+        fieldType: profileField ?? 'unknown',
         stage: accepted ? 'verified' : 'rejected',
         valid: validity.valid,
         inputType: 'text',
