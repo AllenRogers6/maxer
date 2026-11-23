@@ -103,6 +103,12 @@ export function fieldSignal(field: BrowserFormField): string {
     .toLowerCase();
 }
 
+export function isConfirmedLocationAutocompleteControl(field: BrowserFormField): boolean {
+  return [field.name, field.id, field.dataAutomationId, field.dataTestId, field.dataTest, field.dataQa, field.label, field.ariaLabel, field.placeholder]
+    .filter((value): value is string => Boolean(value))
+    .some((value) => /^(?:location(?:[._-]label)?|locationlabel)$/i.test(value.trim()));
+}
+
 export function isCurrentEmploymentCheckbox(field: BrowserFormField): boolean {
   if (field.tagName.toLowerCase() !== 'input' || field.type.toLowerCase() !== 'checkbox') return false;
   const signal = fieldSignal(field);
@@ -209,6 +215,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const currentResidenceLocation = /\b(?:current|home|residential|residence)\s+(?:city|town|state|province|zip(?: code)?|postal code|location|address)\b|\bwhere (?:do|are) you (?:currently )?(?:live|reside|based)\b|\bcurrently (?:live|reside|based)\b/.test(signal);
   const targetWorkLocation = /\b(?:work|working|employment|job|role|position|office|target|preferred|intended|anticipated|prospective)\s+(?:city|town|state|province|zip(?: code)?|postal code|location|address)\b|\b(?:city|town|state|province|zip(?: code)?|postal code|location|address)\b.{0,80}\b(?:intend|plan|anticipate|expect|work|working|employment|role|job|position|office|commute|for this job|for this role)\b|\b(?:intend|plan|anticipate|expect)\b.{0,80}\b(?:work|working|employment|role|job|position|office)\b.{0,80}\b(?:city|town|state|province|zip|postal|location|address)\b/.test(signal);
   if (targetWorkLocation && !currentResidenceLocation) return null;
+  if (isConfirmedLocationAutocompleteControl(field)) return 'location';
   const countryField = currentResidenceCountry && !futureWorkCountry;
   const referralField = /(where|how) did you hear (about|of)|application referral source|source of application/.test(signal);
   const selectLabelSignal = [field.groupLabel, field.label, field.ariaLabel, field.placeholder]
