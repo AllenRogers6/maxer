@@ -1938,7 +1938,7 @@ describe('user-controlled application question review', () => {
         label: 'select.placeholder',
         labels: ['select.placeholder'],
         placeholder: 'select.placeholder',
-        choices: ['Hispanic or Latino', 'Not Hispanic or Latino', 'I do not wish to answer'],
+        choices: ['select.placeholder', 'Hispanic or Latino', 'Not Hispanic or Latino', 'I do not wish to answer'],
         required: false
       },
       {
