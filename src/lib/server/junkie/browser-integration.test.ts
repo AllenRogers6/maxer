@@ -102,6 +102,8 @@ describe('Junkie live browser integration contracts', () => {
 
   it('routes reviewed custom fields through evidence policy and verified ARIA choices', () => {
     expect(questionWorkflowSource).toContain('evaluateJunkieFillPolicy(');
+    expect(questionWorkflowSource).toContain('resolveJunkieAnswer(');
+    expect(profileAutofillSource).toContain('resolveJunkieAnswer(');
     expect(questionWorkflowSource).toContain('selectJunkieAriaOptions(');
     expect(questionWorkflowSource).toContain('waitForBrowserControlValidity(');
     expect(questionWorkflowSource).toContain('meta[0]!.contentEditable');
@@ -153,11 +155,34 @@ describe('Junkie live browser integration contracts', () => {
     expect(profileAutofillSource).toContain("control.contentEditable || ['textbox', 'searchbox'].includes(control.role)");
   });
 
+  it('captures open-shadow-root labels and linked controls without weakening origin policy', () => {
+    expect(questionWorkflowSource).toContain('control.getRootNode() as Document | ShadowRoot');
+    expect(questionWorkflowSource).toContain('treeRoot.getElementById(id)');
+    expect(questionWorkflowSource).toContain('findById(id)');
+    expect(questionWorkflowSource).toContain("control.getAttribute('aria-pressed') === 'true'");
+  });
+
+  it('supports ARIA menu choice items and pressed-state toggles end to end', () => {
+    expect(questionWorkflowSource).toContain("'menuitemradio'");
+    expect(questionWorkflowSource).toContain("'menuitemcheckbox'");
+    expect(questionWorkflowSource).toContain("option.role === 'menuitemradio'");
+    expect(questionWorkflowSource).toContain("control.role === 'menuitemcheckbox'");
+    expect(validitySource).toContain("control.getAttribute('aria-pressed') === 'true'");
+  });
+
+  it('resolves reviewed answers by exact question identity and confirmed profile provenance', () => {
+    expect(questionWorkflowSource).toContain("source: 'reviewed_answer'");
+    expect(questionWorkflowSource).toContain('questionId: question.id');
+    expect(profileAutofillSource).toContain("source: 'confirmed_profile'");
+    expect(profileAutofillSource).toContain('profileField: confirmedField');
+  });
+
   it('keeps custom selectors vendor-neutral and role-based', () => {
     for (const selector of [
       '[role="textbox"]', '[role="combobox"]', '[role="listbox"]', '[role="radio"]',
       '[role="checkbox"]', '[role="switch"]', '[role="spinbutton"]', '[role="slider"]',
-      '[contenteditable="true"]', 'button[aria-haspopup="listbox"]'
+      '[contenteditable="true"]', 'button[aria-haspopup="listbox"]',
+      '[aria-pressed="true"]', '[aria-pressed="false"]', '[role="menuitemradio"]', '[role="menuitemcheckbox"]'
     ]) expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain(selector);
   });
 });
