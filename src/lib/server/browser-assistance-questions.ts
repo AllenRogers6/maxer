@@ -204,7 +204,12 @@ export function buildBrowserApplicationQuestions(
           : cleanLabel;
         return { label: cleanLabel, value: countryValue };
       });
-    const validChoices = choices.filter((choice) => choice.label).slice(0, 30);
+    const validChoices = choices.filter((choice) => choice.label).slice(0, 30).reduce<Array<{ label: string; value: string }>>((result, choice) => {
+      const existingChoice = result.find((item) => item.label === choice.label);
+      if (!existingChoice) result.push(choice);
+      else if (existingChoice.value !== choice.value) existingChoice.value = choice.label;
+      return result;
+    }, []);
 
     if (existing) {
       existing.required ||= control.required;
