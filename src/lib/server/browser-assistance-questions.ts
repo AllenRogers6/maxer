@@ -117,6 +117,7 @@ export function buildBrowserApplicationQuestions(
     const type = control.type.toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) continue;
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
+    if (!control.required && control.answered === true && control.invalid !== true) continue;
     const isCustomSelect = tagName === 'input' &&
       (control.role?.toLowerCase() === 'combobox' || (type === 'text' && Boolean(control.choices?.length)));
     const phoneCountry = isCustomSelect && isConfirmedPhoneCountryControl(control);
