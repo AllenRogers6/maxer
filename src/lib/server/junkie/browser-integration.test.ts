@@ -6,6 +6,7 @@ import { JUNKIE_CUSTOM_CONTROL_SELECTOR } from './selectors.js';
 const questionWorkflowSource = readFileSync(new URL('../browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
 const profileAutofillSource = readFileSync(new URL('../browser-assistance-autofill.ts', import.meta.url), 'utf8');
 const validitySource = readFileSync(new URL('../browser-assistance-widgets.ts', import.meta.url), 'utf8');
+const browserDriverSource = readFileSync(new URL('../browser-driver.ts', import.meta.url), 'utf8');
 import type { BrowserQuestionControl } from '../browser-assistance-questions.js';
 
 describe('Junkie application question integration', () => {
@@ -118,6 +119,32 @@ describe('Junkie live browser integration contracts', () => {
     expect(validitySource).toContain("control.querySelectorAll('[aria-selected=\"true\"");
     expect(validitySource).toContain('const requiredMissing = required && !hasValue');
     expect(validitySource).toContain('[role="alert"]');
+  });
+
+  it('supports verified text entry and readback for contenteditable and ARIA text widgets', () => {
+    expect(browserDriverSource).toContain("if (control.isContentEditable) return");
+    expect(browserDriverSource).toContain("['textbox', 'searchbox', 'spinbutton'].includes(role)");
+    expect(browserDriverSource).toContain("state.kind === 'editable'");
+    expect(browserDriverSource).toContain("state.kind === 'aria'");
+    expect(browserDriverSource).toContain("await this.locator.press('ControlOrMeta+A'");
+    expect(browserDriverSource).toContain("await this.locator.pressSequentially(value");
+    expect(browserDriverSource).toContain('Refusing to overwrite a populated browser field.');
+    expect(browserDriverSource).toContain('The custom employer control does not support verified text entry.');
+  });
+
+  it('supports conservative keyboard entry in Nodriver for semantic text controls', () => {
+    const nodriver = browserDriverSource.slice(browserDriverSource.indexOf('class NodriverLocator implements BrowserLocator'));
+    expect(nodriver).toContain("if (control.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role))");
+    expect(nodriver).toContain("if (state.kind !== 'keyboard') throw");
+    expect(nodriver).toContain("supervisor.request('type_text'");
+    expect(nodriver).toContain('Refusing to overwrite a populated browser field.');
+  });
+
+  it('allows question and profile workflows to use accessible textbox and spinbutton widgets', () => {
+    expect(questionWorkflowSource).toContain("!['input', 'textarea'].includes(meta[0]!.tagName)");
+    expect(questionWorkflowSource).toContain("!['textbox', 'searchbox', 'spinbutton'].includes(meta[0]!.role)");
+    expect(questionWorkflowSource).toContain("['textbox', 'searchbox', 'spinbutton'].includes(target.getAttribute('role') ?? '')");
+    expect(profileAutofillSource).toContain("control.contentEditable || ['textbox', 'searchbox'].includes(control.role)");
   });
 
   it('keeps custom selectors vendor-neutral and role-based', () => {
