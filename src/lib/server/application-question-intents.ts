@@ -13,8 +13,6 @@ export type ApplicationQuestionIntent =
  
 export type ReusableApplicationQuestionCategory =
   | 'prior_employee'
-  | 'current_employer'
-  | 'current_job_title'
   | 'work_authorization'
   | 'sponsorship'
   | 'remote_work'
@@ -65,7 +63,7 @@ export function isEmployerScopedApplicationQuestion(prompt: string): boolean {
 
 export function classifyReusableApplicationQuestionCategory(prompt: string): ReusableApplicationQuestionCategory | null {
   const intent = classifyApplicationQuestionIntent(prompt);
-  if (intent === 'prior_employee' || intent === 'current_employer' || intent === 'current_job_title') return intent;
+  if (intent === 'prior_employee') return 'prior_employee';
   if (intent === 'work_authorized' || intent === 'work_authorization_negated') return 'work_authorization';
   if (intent === 'needs_sponsorship' || intent === 'does_not_need_sponsorship') return 'sponsorship';
 
