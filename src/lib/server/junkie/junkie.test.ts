@@ -606,6 +606,22 @@ describe('Junkie question grouping and fill policy', () => {
     expect(questions[0]?.ambiguous).toBe(true);
   });
 
+  it('groups custom ARIA menu radio and checkbox items by their form group', () => {
+    const radioQuestions = detectJunkieQuestions([
+      { index: 0, tagName: 'div', type: 'text', role: 'menuitemradio', groupName: 'work_mode', groupLabel: 'Work mode', label: 'Remote' },
+      { index: 1, tagName: 'div', type: 'text', role: 'menuitemradio', groupName: 'work_mode', groupLabel: 'Work mode', label: 'Hybrid' }
+    ]);
+    const checkboxQuestions = detectJunkieQuestions([
+      { index: 0, tagName: 'div', type: 'text', role: 'menuitemcheckbox', groupName: 'regions', groupLabel: 'Regions', label: 'North' },
+      { index: 1, tagName: 'div', type: 'text', role: 'menuitemcheckbox', groupName: 'regions', groupLabel: 'Regions', label: 'South' }
+    ]);
+    expect(radioQuestions).toHaveLength(1);
+    expect(radioQuestions[0]?.options.map((item) => item.label)).toEqual(['Remote', 'Hybrid']);
+    expect(checkboxQuestions).toHaveLength(1);
+    expect(checkboxQuestions[0]?.questionKind).toBe('checkbox');
+    expect(checkboxQuestions[0]?.options.map((item) => item.label)).toEqual(['North', 'South']);
+  });
+
   it('keeps different controls separate even when their labels are repeated', () => {
     const questions = detectJunkieQuestions([
       { index: 0, tagName: 'input', type: 'text', name: 'first_name', label: 'First name' },
