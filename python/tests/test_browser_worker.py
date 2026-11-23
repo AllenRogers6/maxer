@@ -369,6 +369,61 @@ class BrowserWorkerTests(unittest.TestCase):
         self.assertIn('expected = "Previous response"', scripts[0])
         self.assertEqual(calls, [("text", "Updated response")])
 
+    def test_text_entry_rejects_existing_custom_value_without_exact_repair_approval(self):
+        worker = BrowserWorker()
+        scripts = []
+        calls = []
+
+        async def evaluate(script, return_by_value=False):
+            scripts.append(script)
+            return SimpleNamespace(value=False)
+
+        async def send(command):
+            calls.append(command)
+
+        input_api = SimpleNamespace(insert_text=lambda value: ("text", value))
+        nodriver = ModuleType("nodriver")
+        nodriver.cdp = SimpleNamespace(input_=input_api)
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(
+            url="https://jobs.example.test/application",
+            evaluate=evaluate,
+            send=send,
+        )
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "custom"
+
+        with mock.patch.dict(sys.modules, {"nodriver": nodriver}):
+            with self.assertRaisesRegex(ValueError, "populated, changed, or cannot receive text"):
+                asyncio.run(worker.handle({
+                    "op": "type_text",
+                    "sessionId": worker.session_id,
+                    "selector": '[role="textbox"]',
+                    "index": 0,
+                    "value": "Replacement",
+                }))
+
+        self.assertIn("current.length > 0", scripts[0])
+        self.assertEqual(calls, [])
+
+    def test_text_entry_rejects_invalid_or_oversized_expected_values(self):
+        worker = BrowserWorker()
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(url="https://jobs.example.test/application")
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "custom"
+        for expected in [7, "x" * (MAX_FIELD_BYTES + 1)]:
+            with self.subTest(expected_type=type(expected).__name__):
+                with self.assertRaisesRegex(ValueError, "Invalid browser text input"):
+                    asyncio.run(worker.handle({
+                        "op": "type_text",
+                        "sessionId": worker.session_id,
+                        "selector": '[role="textbox"]',
+                        "index": 0,
+                        "value": "safe",
+                        "expectedCurrentValue": expected,
+                    }))
+
     def test_control_a_dispatches_a_bounded_modifier_sequence(self):
         worker = BrowserWorker()
         calls = []
