@@ -1967,7 +1967,7 @@ describe('user-controlled application question review', () => {
     ]);
     expect(questions).toHaveLength(1);
     expect(questions[0]).toMatchObject({
-      prompt: 'Gender identity',
+      prompt: 'Gender',
       kind: 'single-choice',
       options: ['Woman', 'Man', 'Prefer not to say']
     });
