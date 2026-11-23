@@ -723,7 +723,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(source).toContain(String.raw`button, li, div, span, p, a')`);
     expect(source).toContain('button, li, div');
     expect(source).toContain("element instanceof HTMLInputElement ? element.value.trim() : ''");
-    expect(source).toContain("confirmedProfileReadbackMatches('city', location.city, retained)");
+    expect(source).toContain("confirmedProfileReadbackMatches('city', freeTextAnswer, retained)");
     expect(source).toContain('combobox keyboard selection fallback completed');
     expect(source).toContain("menu.visibleListboxCount === 1");
     expect(source).toContain("element.getAttribute('aria-activedescendant')");
@@ -1770,7 +1770,7 @@ describe('DOM-first ATS control handling', () => {
     });
   });
 
-  it('identifies the Phone fieldset country combobox as a profile country control', () => {
+  it('identifies the Phone fieldset country combobox as a phone dialing-country control', () => {
     const control = {
       tagName: 'input',
       type: 'text',
@@ -1785,7 +1785,7 @@ describe('DOM-first ATS control handling', () => {
       answered: false
     };
 
-    expect(classifyConfirmedProfileField(control)).toBe('country');
+    expect(classifyConfirmedProfileField(control)).toBe('phoneCountry');
     expect(isConfirmedPhoneCountryControl(control)).toBe(true);
     expect(isConfirmedCurrentResidenceCountry(control)).toBe(false);
     expect(buildBrowserApplicationQuestions([control])).toMatchObject([{
@@ -1800,7 +1800,7 @@ describe('DOM-first ATS control handling', () => {
       tagName: 'select',
       type: 'select',
       label: 'Phone country'
-    })).toBe('country');
+    })).toBe('phoneCountry');
     expect(classifyConfirmedProfileField({
       tagName: 'select',
       type: 'select',
