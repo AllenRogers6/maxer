@@ -545,6 +545,14 @@ describe('browser driver selection', () => {
     expect(nodriverPage).toContain('does not yet expose outgoing request-body interception');
   });
 
+  it('preserves expected-current-value checks for native and custom Nodriver fields', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const nodriver = source.slice(source.indexOf('class NodriverLocator implements BrowserLocator'));
+    expect(nodriver).toContain("...(options?.expectedCurrentValue !== undefined ? { expectedCurrentValue: options.expectedCurrentValue } : {})");
+    expect(nodriver).toContain("await this.press('Control+A'");
+    expect(nodriver).toContain("supervisor.request<{ typed: boolean }>('type_text'");
+  });
+
   it('keeps Playwright as the default driver', () => {
     delete process.env.MAXER_BROWSER_DRIVER;
     expect(getBrowserDriverName()).toBe('playwright');
