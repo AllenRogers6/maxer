@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  analyzeJunkieQuestion,
   classifyJunkieControl,
   classifyJunkieQuestionKind,
   classifyJunkieWidget,
@@ -11,6 +12,8 @@ import {
   normalizeJunkieText,
   scoreJunkieEvidence,
   resolveJunkieOptionMatches,
+  resolveJunkieAnswer,
+  validateJunkieAnswerFormat,
   JUNKIE_CUSTOM_CONTROL_SELECTOR
 } from './index.js';
 
@@ -225,11 +228,11 @@ describe('Junkie semantic question analysis', () => {
       { kind: 'accessible-name', value: 'Email address' }
     ])).toBe(65);
     expect(scoreJunkieEvidence([{ kind: 'accessible-name', value: 'Email address' }])).toBe(0);
-    expect(scoreJunkieEvidence([{ kind: 'schema', value: 'email' }])).toBe(0);
+    expect(scoreJunkieEvidence([{ kind: 'schema', value: 'email' }])).toBe(100);
     expect(scoreJunkieEvidence([
       { kind: 'schema', value: 'email' },
       { kind: 'accessible-name', value: 'Email address' }
-    ])).toBe(85);
+    ])).toBe(100);
   });
 
   it('does not allow weak accessible labels alone to authorize a write', () => {
@@ -239,6 +242,202 @@ describe('Junkie semantic question analysis', () => {
     });
     expect(decision.allowed).toBe(false);
     expect(decision.reason).toContain('confidence');
+  });
+});
+
+describe('Junkie semantic question analysis', () => {
+  it.each([
+    ['Where do you intend to work?', 'short-text', 'work-location', 'high'],
+    ['Are you willing to relocate?', 'single-choice', 'relocation', 'high'],
+    ['How much travel are you comfortable with?', 'short-text', 'travel', 'high'],
+    ['What is your expected salary?', 'number', 'compensation', 'sensitive'],
+    ['Describe your most relevant project', 'long-text', 'application-screening', 'medium'],
+    ['List your technical skills', 'long-text', 'skills', 'medium'],
+    ['What degree did you earn?', 'short-text', 'education', 'medium'],
+    ['What certifications do you hold?', 'long-text', 'certifications', 'medium'],
+    ['When can you start?', 'date', 'availability', 'medium'],
+    ['What is your country of residence?', 'single-choice', 'personal-contact', 'low']
+  ] as const)('classifies "%s" by intent and risk', (prompt, kind, intent, risk) => {
+    const analysis = analyzeJunkieQuestion(prompt, kind);
+    expect(analysis.intent).toBe(intent);
+    expect(analysis.risk).toBe(risk);
+    expect(analysis.confidence).toBeGreaterThan(0);
+  });
+
+  it('classifies multi-checkbox questions as many-valued instead of boolean', () => {
+    const analysis = analyzeJunkieQuestion('Select your preferred work locations', 'checkbox', { multiple: true });
+    expect(analysis.answerFormat).toBe('multi-select');
+    expect(analysis.cardinality).toBe('many');
+  });
+
+  it('keeps high-risk reviewed answers separate from sensitive prohibited answers', () => {
+    const location = classifyJunkieControl({
+      tagName: 'input', type: 'text', name: 'work_location', id: 'work-location',
+      label: 'Where do you intend to work?'
+    });
+    const eligibility = classifyJunkieControl({
+      tagName: 'input', type: 'text', name: 'eligibility', id: 'work-eligibility',
+      label: 'Are you legally authorized to work in this country?'
+    });
+    expect(location.analysis.risk).toBe('high');
+    expect(location.sensitive).toBe(false);
+    expect(eligibility.analysis.risk).toBe('sensitive');
+    expect(eligibility.sensitive).toBe(true);
+  });
+});
+
+describe('Junkie answer format validation', () => {
+  it('validates email, absolute HTTP URLs, telephone numbers, numbers, and calendar dates', () => {
+    expect(validateJunkieAnswerFormat('email', 'person@example.com').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('email', 'person@invalid').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('url', 'https://example.com/profile').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('url', 'javascript:alert(1)').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('url', 'https://user:password@example.com').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('telephone', '+1 (612) 555-0199').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('telephone', '123').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('number', '75,000.50').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('number', 'seventy five').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('date', '2026-02-28').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('date', '2026-02-30').valid).toBe(false);
+  });
+
+  it('validates boolean states and leaves files to the attachment subsystem', () => {
+    expect(validateJunkieAnswerFormat('boolean', 'I agree').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('boolean', 'maybe').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('file', 'resume.pdf').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('unknown', 'some answer').valid).toBe(false);
+  });
+});
+
+describe('Junkie provenance-aware answer resolution', () => {
+  it('resolves a confirmed profile candidate only for the exact inferred profile field', () => {
+    const assessment = classifyJunkieControl({
+      tagName: 'input', type: 'text', role: 'textbox',
+      name: 'first_name', id: 'first-name', label: 'First name', required: true
+    });
+    const result = resolveJunkieAnswer({
+      assessment,
+      questionId: 'profile-first-name',
+      candidates: [{
+        source: 'confirmed_profile',
+        value: 'Jane',
+        profileField: 'firstName',
+        provenance: 'confirmed profile'
+      }]
+    });
+    expect(assessment.profileField).toBe('firstName');
+    expect(result.status).toBe('resolved');
+    expect(result.value).toBe('Jane');
+  });
+
+  it('accepts a reviewed screening answer only for the exact question and a valid review timestamp', () => {
+    const assessment = classifyJunkieControl({
+      tagName: 'textarea', type: 'textarea', role: 'textbox',
+      name: 'project_story', id: 'project-story',
+      label: 'Describe a project you led', multiline: true, required: true
+    });
+    const reviewedAt = '2026-11-23T12:00:00.000Z';
+    const result = resolveJunkieAnswer({
+      assessment,
+      questionId: 'question-project-story',
+      candidates: [{
+        source: 'reviewed_answer',
+        value: 'I led the migration of our deployment pipeline.',
+        questionId: 'question-project-story',
+        reviewedAt
+      }]
+    });
+    expect(result.status).toBe('resolved');
+    expect(result.source).toBe('reviewed_answer');
+  });
+
+  it('rejects stale question identities, missing review timestamps, and conflicting answers', () => {
+    const assessment = classifyJunkieControl({
+      tagName: 'textarea', type: 'textarea', role: 'textbox',
+      name: 'project_story', id: 'project-story',
+      label: 'Describe a project you led', multiline: true
+    });
+    const wrongQuestion = resolveJunkieAnswer({
+      assessment,
+      questionId: 'question-current',
+      candidates: [{
+        source: 'reviewed_answer', value: 'Reviewed answer',
+        questionId: 'question-previous', reviewedAt: '2026-11-23T12:00:00.000Z'
+      }]
+    });
+    expect(wrongQuestion.status).toBe('missing');
+
+    const noTimestamp = resolveJunkieAnswer({
+      assessment,
+      questionId: 'question-current',
+      candidates: [{
+        source: 'reviewed_answer', value: 'Reviewed answer',
+        questionId: 'question-current'
+      }]
+    });
+    expect(noTimestamp.status).toBe('missing');
+
+    const conflict = resolveJunkieAnswer({
+      assessment,
+      questionId: 'question-current',
+      candidates: [
+        {
+          source: 'reviewed_answer', value: 'Answer A',
+          questionId: 'question-current', reviewedAt: '2026-11-23T12:00:00.000Z'
+        },
+        {
+          source: 'reviewed_answer', value: 'Answer B',
+          questionId: 'question-current', reviewedAt: '2026-11-23T12:00:00.000Z'
+        }
+      ]
+    });
+    expect(conflict.status).toBe('ambiguous');
+  });
+
+  it('never resolves legal or sensitive questions, even when an answer is reviewed', () => {
+    const assessment = classifyJunkieControl({
+      tagName: 'input', type: 'text', id: 'work-eligibility',
+      name: 'work_eligibility', label: 'Are you legally authorized to work?'
+    });
+    const result = resolveJunkieAnswer({
+      assessment,
+      questionId: 'question-work-eligibility',
+      candidates: [{
+        source: 'reviewed_answer', value: 'Yes',
+        questionId: 'question-work-eligibility', reviewedAt: '2026-11-23T12:00:00.000Z'
+      }]
+    });
+    expect(result.status).toBe('blocked');
+  });
+
+  it('requires answer confidence and rejects malformed reviewed values', () => {
+    const email = classifyJunkieControl({
+      tagName: 'input', type: 'email', name: 'email', id: 'email',
+      label: 'Email address'
+    });
+    const malformed = resolveJunkieAnswer({
+      assessment: email,
+      questionId: 'question-email',
+      candidates: [{
+        source: 'reviewed_answer', value: 'invalid-email',
+        questionId: 'question-email', reviewedAt: '2026-11-23T12:00:00.000Z'
+      }]
+    });
+    expect(malformed.status).toBe('invalid');
+
+    const weak = classifyJunkieControl({
+      tagName: 'input', type: 'text', label: 'First name'
+    });
+    const lowConfidence = resolveJunkieAnswer({
+      assessment: weak,
+      questionId: 'question-first-name',
+      candidates: [{
+        source: 'reviewed_answer', value: 'Jane',
+        questionId: 'question-first-name', reviewedAt: '2026-11-23T12:00:00.000Z',
+        confidence: 100
+      }]
+    });
+    expect(lowConfidence.status).toBe('blocked');
   });
 });
 
