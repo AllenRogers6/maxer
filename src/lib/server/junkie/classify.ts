@@ -167,7 +167,7 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
   const analysis = analyzeJunkieQuestion(
     [prompt, input.description].filter(Boolean).join(' '),
     questionKind,
-    { multiple: input.multiple === true }
+    { multiple: input.multiple === true, profileField }
   );
   const sensitive = analysis.risk === 'sensitive' || type === 'password' ||
     ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year'].includes(autocomplete);
