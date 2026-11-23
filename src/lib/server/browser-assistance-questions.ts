@@ -133,7 +133,6 @@ export function buildBrowserApplicationQuestions(
     const phoneCountry = isCustomSelect && isConfirmedPhoneCountryControl(control);
     const profileField = classifyConfirmedProfileField(control);
     const questionSignal = fieldSignal(control);
-    const explicitVoluntarySection = /\b(?:eeoc|voluntary self identification|self identification|affirmative action)\b/.test(questionSignal);
     const voluntaryDisclosure = isVoluntarySelfIdentificationPrompt(questionSignal)
       ? true as const
       : undefined;
