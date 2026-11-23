@@ -94,6 +94,12 @@ describe('Junkie live browser integration contracts', () => {
     expect(questionWorkflowSource).toContain('JUNKIE_CUSTOM_CONTROL_SELECTOR');
   });
 
+  it('refuses grouped radio and checkbox choices with duplicate visible labels', () => {
+    expect(questionWorkflowSource).toContain("question.kind === 'single-choice' || question.kind === 'checkbox'");
+    expect(questionWorkflowSource).toContain("new Set(labels).size !== labels.length");
+    expect(questionWorkflowSource).toContain('Maxer left the group unchanged rather than selecting an ambiguous option.');
+  });
+
   it('routes reviewed custom fields through evidence policy and verified ARIA choices', () => {
     expect(questionWorkflowSource).toContain('evaluateJunkieFillPolicy(');
     expect(questionWorkflowSource).toContain('selectJunkieAriaOptions(');
