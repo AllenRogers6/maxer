@@ -79,6 +79,14 @@ describe('Junkie universal control detection', () => {
     expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain('button[aria-haspopup="listbox"]');
   });
 
+  it('classifies ARIA text and numeric widgets for reviewed answer entry', () => {
+    expect(classifyJunkieQuestionKind({ tagName: 'div', role: 'textbox', multiline: false })).toBe('short-text');
+    expect(classifyJunkieQuestionKind({ tagName: 'div', role: 'textbox', multiline: true })).toBe('long-text');
+    expect(classifyJunkieQuestionKind({ tagName: 'div', role: 'searchbox' })).toBe('short-text');
+    expect(classifyJunkieQuestionKind({ tagName: 'div', role: 'spinbutton', type: 'number' })).toBe('number');
+    expect(classifyJunkieQuestionKind({ tagName: 'button', ariaHasPopup: 'listbox' })).toBe('single-choice');
+  });
+
   it('recognizes contenteditable and rejects arbitrary non-controls', () => {
     expect(classifyJunkieWidget({ tagName: 'div', contentEditable: true })).toBe('contenteditable');
     expect(classifyJunkieQuestionKind({ tagName: 'div', contentEditable: true })).toBe('long-text');
