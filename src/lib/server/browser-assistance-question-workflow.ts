@@ -172,7 +172,7 @@ export async function fillReviewedApplicationAnswersForSession(
           item.name !== expected.name ||
           item.tagName !== expected.tagName ||
           item.type !== expected.type ||
-          Boolean(expected.role && item.role !== expected.role);
+          Boolean(expected.role && item.role && item.role !== expected.role);
       });
       if (identityMismatch) {
         skipped.push({ prompt: question.prompt, reason: 'The employer replaced or changed a matched control after the question scan. Rescan the current form before retrying this answer.' });
