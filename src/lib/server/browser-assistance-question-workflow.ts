@@ -197,7 +197,7 @@ export async function fillReviewedApplicationAnswersForSession(
             contentEditable ? control.innerText : control.getAttribute('aria-valuetext') ?? control.getAttribute('aria-valuenow') ?? '',
           checked: element instanceof HTMLInputElement ? element.checked :
             control.getAttribute('aria-checked') === 'true' || control.getAttribute('aria-selected') === 'true' ||
-            control.getAttribute('data-checked') === 'true',
+            control.getAttribute('aria-pressed') === 'true' || control.getAttribute('data-checked') === 'true',
           selectedOptionsCount: element instanceof HTMLSelectElement ? element.selectedOptions.length :
             control.querySelectorAll('[aria-selected="true"], [aria-checked="true"]').length,
           multiple,
@@ -479,7 +479,8 @@ export async function fillReviewedApplicationAnswersForSession(
           tagName: element.tagName.toLowerCase(),
           role: element.getAttribute('role') ?? ''
         }));
-        if (!((option.tagName === 'input' && option.type === 'radio') || option.role === 'radio')) {
+        if (!((option.tagName === 'input' && option.type === 'radio') ||
+            option.role === 'radio' || option.role === 'menuitemradio')) {
           skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported radio option.' });
           continue;
         }
@@ -487,7 +488,8 @@ export async function fillReviewedApplicationAnswersForSession(
         await locators[optionIndex]!.evaluate((element) => (element as HTMLElement).blur());
         const validity = await waitForBrowserControlValidity(locators[optionIndex]!);
         const checked = await locators[optionIndex]!.evaluate((element) =>
-          element instanceof HTMLInputElement ? element.checked : element.getAttribute('aria-checked') === 'true'
+          element instanceof HTMLInputElement ? element.checked :
+            element.getAttribute('aria-checked') === 'true' || element.getAttribute('aria-pressed') === 'true'
         );
         if (!checked || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain the reviewed radio selection or the control failed validation.' });
@@ -575,7 +577,7 @@ export async function fillReviewedApplicationAnswersForSession(
         ));
         if (targetControls.some((control) =>
           !((control.tagName === 'input' && control.type === 'checkbox') ||
-            control.role === 'checkbox' || control.role === 'switch')
+            control.role === 'checkbox' || control.role === 'menuitemcheckbox' || control.role === 'switch')
         )) {
           skipped.push({ prompt: question.prompt, reason: 'The employer checkbox group contains unsupported controls.' });
           continue;
@@ -592,7 +594,8 @@ export async function fillReviewedApplicationAnswersForSession(
         const checked = await Promise.all(locators.map((locator) =>
           locator.evaluate((element) => element instanceof HTMLInputElement
             ? element.checked
-            : element.getAttribute('aria-checked') === 'true' || element.getAttribute('aria-selected') === 'true')
+            : element.getAttribute('aria-checked') === 'true' || element.getAttribute('aria-selected') === 'true' ||
+              element.getAttribute('aria-pressed') === 'true')
         ));
         if (checked.some((value, index) =>
           value !== shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid)
