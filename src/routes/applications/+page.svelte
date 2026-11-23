@@ -1565,7 +1565,23 @@
                   {#if question.required}<span class="application-question-required">Required</span>{:else if question.invalid}<span class="application-question-required">Employer flagged</span>{/if}
                   {#if savedAnswerFlags[questionDialogApplicationId]?.[question.id]}<span class="application-question-saved">{question.profileField ? 'Saved to profile' : 'Saved answer'}</span>{/if}
                 </div>
-                {#if question.kind === 'single-choice' && question.options.length}
+                {#if question.profileField && ['country', 'phoneCountry'].includes(question.profileField)}
+                  <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Country or country code</label>
+                  <input
+                    id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
+                    type="text"
+                    list={'country-options-' + questionDialogApplicationId + '-' + question.id}
+                    value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                    oninput={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
+                    maxlength="100"
+                    placeholder="Enter a country name or ISO code (for example, US)"
+                  />
+                  <datalist id={'country-options-' + questionDialogApplicationId + '-' + question.id}>
+                    {#each question.options as option, optionIndex}
+                      <option value={question.optionValues?.[optionIndex] ?? option}>{option}</option>
+                    {/each}
+                  </datalist>
+                {:else if question.kind === 'single-choice' && question.options.length}
                   <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Choose one answer</label>
                   <select
                     id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
