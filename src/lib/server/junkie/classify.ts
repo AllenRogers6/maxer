@@ -104,9 +104,8 @@ function evidenceFor(input: JunkieControlDescriptor, prompt: string): JunkieEvid
 }
 
 export function scoreJunkieEvidence(evidence: readonly JunkieEvidenceSignal[]): number {
-  if (evidence.some((item) => item.kind === 'schema' && item.value.trim())) return 100;
   const weights: Record<JunkieEvidenceSignal['kind'], number> = {
-    schema: 100,
+    schema: 55,
     identifier: 35,
     autocomplete: 45,
     'accessible-name': 30,
