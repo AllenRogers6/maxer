@@ -157,7 +157,8 @@ export function isPermittedBrowserAssetRequest(
   const type = resourceType.toLowerCase();
   const host = url.hostname.toLowerCase();
   if (host === GREENHOUSE_STATIC_HOST) {
-    const staticAssetPath = /^\/assets\/[a-z0-9/_-]+\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(url.pathname);
+    const staticAssetPath = /^\/assets\/[a-z0-9/_.-]+\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(url.pathname) &&
+      !/(?:^|\/)\.\.(?:\/|$)/.test(url.pathname);
     return ['script', 'stylesheet', 'image', 'font'].includes(type) ||
       (type === 'fetch' && staticAssetPath && !url.search && !url.hash);
   }
