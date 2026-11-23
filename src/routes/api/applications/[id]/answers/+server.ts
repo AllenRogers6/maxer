@@ -4,7 +4,7 @@ import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/se
 import { getDatabase } from '#lib/server/db/index.js';
 import { classifyConfirmedProfileField, getApplicationBrowserQuestions, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
 import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption, shouldPersistConfirmedCountryOptionValue } from '#lib/server/browser-assistance-questions.js';
-import { getReusableApplicationQuestionKey, isVoluntarySelfIdentificationPrompt } from '#lib/server/application-question-intents.js';
+import { getReusableApplicationQuestionKey } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { RequestHandler } from './$types.js';
 
@@ -182,24 +182,28 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   if (!application) return json({ error: 'Application not found.' }, { status: 404 });
   try {
     const prompt = parsed.data.prompt ?? '';
-    if (!parsed.data.profileField && prompt && isVoluntarySelfIdentificationPrompt(prompt)) {
-      const liveQuestion = (await getApplicationBrowserQuestions(params.id))
-        .find((question) => question.id === parsed.data.questionKey);
-      if (liveQuestion?.manualOnly === 'voluntary-disclosure') {
-        return json({ error: 'Voluntary self-identification responses must be completed directly on the employer form. Maxer does not save or reuse them.' }, { status: 400 });
-      }
+    const liveQuestion = (await getApplicationBrowserQuestions(params.id))
+      .find((question) => question.id === parsed.data.questionKey);
+    if (!liveQuestion) {
+      return json({ error: 'The employer question changed or is no longer unanswered. Rescan the current form before saving.' }, { status: 409 });
+    }
+    if (liveQuestion.manualOnly === 'voluntary-disclosure') {
+      return json({ error: 'Voluntary self-identification responses must be completed directly on the employer form. Maxer does not save or reuse them.' }, { status: 400 });
+    }
+    if (prompt && liveQuestion.prompt !== prompt) {
+      return json({ error: 'The employer question changed after it was reviewed. Rescan the form and confirm the updated field before saving.' }, { status: 409 });
     }
     if (parsed.data.profileField) {
       if (!parsed.data.reviewed) return json({ error: 'Confirm that this profile value is accurate before saving it.' }, { status: 400 });
       if (!parsed.data.prompt) return json({ error: 'The profile field prompt is missing. Rescan the employer form and try again.' }, { status: 400 });
-      const liveQuestions = await getApplicationBrowserQuestions(params.id);
-      const liveQuestion = liveQuestions.find((question) => question.id === parsed.data.questionKey);
-      if (!liveQuestion || liveQuestion.profileField !== parsed.data.profileField ||
-          liveQuestion.prompt !== parsed.data.prompt) {
+      if (liveQuestion.profileField !== parsed.data.profileField) {
         return json({ error: 'The employer field changed after it was reviewed. Rescan the form and confirm the updated field before saving.' }, { status: 409 });
       }
       const changed = saveMissingProfileField(parsed.data.profileField, parsed.data.answer);
       return json({ ok: true, profileFieldSaved: true, profileFieldChanged: changed });
+    }
+    if (liveQuestion.profileField) {
+      return json({ error: 'This is a confirmed profile field. Save it to your profile instead of the screening-answer vault.' }, { status: 400 });
     }
     const reusableQuestionKey = prompt
       ? getReusableApplicationQuestionKey(prompt, application.employerName)
