@@ -152,7 +152,7 @@ export async function fillReviewedApplicationAnswersForSession(
           disabled: control.disabled,
           readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false,
           options: control instanceof HTMLSelectElement
-            ? Array.from(control.options).filter((option) => !option.disabled).map((option) => ({ value: option.value, label: option.label || option.textContent || '' }))
+            ? Array.from(control.options).filter((option) => !option.disabled).map((option) => ({ value: option.value, label: option.label || option.textContent || '', selected: option.selected }))
             : []
         };
       })));
@@ -317,9 +317,8 @@ export async function fillReviewedApplicationAnswersForSession(
         continue;
       }
       if (question.kind === 'multi-select') {
-        if (locators.length !== 1 || meta[0]!.tagName !== 'select' ||
-            (meta[0]!.selectedOptionsCount > 0 && !repairInvalid)) {
-          skipped.push({ prompt: question.prompt, reason: 'The employer field is not an empty supported multi-select control or does not require a user-approved invalid-value repair.' });
+        if (locators.length !== 1 || meta[0]!.tagName !== 'select') {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field is not a supported multi-select control.' });
           continue;
         }
         const requested = splitApplicationMultiSelectAnswer(saved.answer);
@@ -332,14 +331,19 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'Every saved response must exactly match one available employer option. Separate choices with new lines or semicolons.' });
           continue;
         }
-        const expectedValues = matches.map((options) => options[0]!.value).sort();
+        const requestedValues = matches.map((options) => options[0]!.value);
+        const existingValues = repairInvalid
+          ? []
+          : meta[0]!.options.filter((option) => option.selected).map((option) => option.value);
+        const expectedValues = [...new Set([...existingValues, ...requestedValues])].sort();
         await locators[0]!.selectOption(expectedValues, { timeout: 2500 });
         await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
         const validity = await waitForBrowserControlValidity(locators[0]!);
         const selectedValues = await locators[0]!.evaluate((element) =>
           Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).sort()
         );
-        if (!reviewedApplicationValueReadbackMatches(expectedValues.join('|'), selectedValues.join('|')) || !validity.valid) {
+        if (!reviewedApplicationValueReadbackMatches(expectedValues.join('|'), selectedValues.join('|')) ||
+            !requestedValues.every((value) => selectedValues.includes(value)) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer multi-select did not retain every reviewed choice or failed validation.' });
           continue;
         }
@@ -347,10 +351,6 @@ export async function fillReviewedApplicationAnswersForSession(
         continue;
       }
       if (question.kind === 'checkbox') {
-        if (meta.some((item) => item.checked) && !repairInvalid) {
-          skipped.push({ prompt: question.prompt, reason: 'At least one checkbox is already selected; existing choices were not changed.' });
-          continue;
-        }
         const values = saved.answer.split(/[\r\n;,]+/).map((value) => normalizeApplicationAnswerOption(value)).filter(Boolean);
         const singleExplicitCheck = locators.length === 1 && ['checked', 'yes', 'true', 'agree', 'iagree', 'acknowledge', 'iacknowledge'].includes(normalizeApplicationAnswerOption(saved.answer));
         const targets = question.controlOptionLabels.map((label, index) => ({ label, index }))
@@ -371,7 +371,7 @@ export async function fillReviewedApplicationAnswersForSession(
         }
         const targetIndexes = new Set(targets.map((item) => item.index));
         for (let index = 0; index < locators.length; index += 1) {
-          const shouldBeChecked = targetIndexes.has(index);
+          const shouldBeChecked = targetIndexes.has(index) || (!repairInvalid && meta[index]!.checked);
           if (meta[index]!.checked !== shouldBeChecked) {
             await locators[index]!.click({ timeout: 1500 });
           }
@@ -381,7 +381,8 @@ export async function fillReviewedApplicationAnswersForSession(
         const checked = await Promise.all(locators.map((locator) =>
           locator.evaluate((element) => (element as HTMLInputElement).checked)
         ));
-        if (checked.some((value, index) => value !== targetIndexes.has(index)) || !validity.valid) {
+        if (checked.some((value, index) => value !== (targetIndexes.has(index) || (!repairInvalid && meta[index]!.checked))) ||
+            targets.some((target) => !checked[target.index]) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain every reviewed checkbox selection or the group failed validation.' });
           continue;
         }
