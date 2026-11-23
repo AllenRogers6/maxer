@@ -84,6 +84,17 @@ describe('Junkie universal control detection', () => {
     }
   });
 
+  it('recognizes pressed-state toggle buttons and menu choice roles', () => {
+    const toggle = { tagName: 'button', ariaPressed: 'false', label: 'Enable notifications', id: 'notifications' };
+    expect(isJunkieControlCandidate(toggle)).toBe(true);
+    expect(classifyJunkieWidget(toggle)).toBe('switch');
+    expect(classifyJunkieQuestionKind(toggle)).toBe('checkbox');
+    expect(classifyJunkieWidget({ tagName: 'div', role: 'menuitemradio' })).toBe('radio');
+    expect(classifyJunkieQuestionKind({ tagName: 'div', role: 'menuitemradio' })).toBe('single-choice');
+    expect(classifyJunkieWidget({ tagName: 'div', role: 'menuitemcheckbox' })).toBe('checkbox');
+    expect(classifyJunkieQuestionKind({ tagName: 'div', role: 'menuitemcheckbox' })).toBe('checkbox');
+  });
+
   it('recognizes button-based ARIA comboboxes without an explicit role', () => {
     const control = { tagName: 'button', ariaHasPopup: 'listbox', label: 'Country of residence', id: 'residence-country' };
     expect(isJunkieControlCandidate(control)).toBe(true);
