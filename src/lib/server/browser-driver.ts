@@ -156,7 +156,11 @@ export function isPermittedBrowserAssetRequest(
       !['GET', 'HEAD'].includes(method.toUpperCase())) return false;
   const type = resourceType.toLowerCase();
   const host = url.hostname.toLowerCase();
-  if (host === GREENHOUSE_STATIC_HOST) return ['script', 'stylesheet', 'image', 'font'].includes(type);
+  if (host === GREENHOUSE_STATIC_HOST) {
+    const staticAssetPath = /^\/assets\/[a-z0-9/_-]+\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|gif)$/i.test(url.pathname);
+    return ['script', 'stylesheet', 'image', 'font'].includes(type) ||
+      (type === 'fetch' && staticAssetPath && !url.search && !url.hash);
+  }
   if (host === GOOGLE_FONTS_STYLESHEET_HOST) return type === 'stylesheet';
   if (host === GOOGLE_FONTS_ASSET_HOST) return type === 'font';
   return false;
