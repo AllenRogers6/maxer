@@ -53,6 +53,28 @@ describe('application question intents', () => {
       .not.toBe(authorizationKey);
   });
 
+  it('keeps current employer and job title answers scoped to the same employer', () => {
+    for (const [prompt, category] of [
+      ['Who is your current or previous employer?', 'current_employer'],
+      ['What is your current job title?', 'current_job_title'],
+      ['What was your most recent position title?', 'current_job_title']
+    ] as const) {
+      expect(classifyApplicationQuestionIntent(prompt)).toBe(category);
+      expect(isEmployerScopedApplicationQuestion(prompt)).toBe(true);
+      const employerKey = getReusableApplicationQuestionKey(prompt, 'Example Corp');
+      expect(employerKey).toMatch(/^question-[a-f0-9]{20}$/);
+      expect(getReusableApplicationQuestionKey(prompt, 'Other Corp')).not.toBe(employerKey);
+      expect(getReusableApplicationQuestionKey(prompt)).toBeNull();
+    }
+  });
+
+  it('does not assign global reusable keys to unclassified employer answers', () => {
+    expect(classifyReusableApplicationQuestionCategory('What school did you attend?')).toBeNull();
+    expect(getReusableApplicationQuestionKey('What school did you attend?')).toBeNull();
+    expect(classifyReusableApplicationQuestionCategory('What is your highest degree?')).toBeNull();
+    expect(getReusableApplicationQuestionKey('What is your highest degree?')).toBeNull();
+  });
+
   it('reuses prior-employment answers only for the same employer', () => {
     const prompt = 'Have you ever been employed by this company or an affiliate?';
     const stripeKey = getReusableApplicationQuestionKey(prompt, 'Stripe');
