@@ -313,7 +313,9 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
       'input[type="hidden"][required], input[required][aria-hidden="true"]'
     ) as HTMLInputElement | null;
     const selectedGroupChoice = Boolean(group?.querySelector(
-      '[role="radio"][aria-checked="true"], [role="checkbox"][aria-checked="true"], [role="switch"][aria-checked="true"], input[type="radio"]:checked, input[type="checkbox"]:checked'
+      '[role="radio"][aria-checked="true"], [role="menuitemradio"][aria-checked="true"], ' +
+      '[role="checkbox"][aria-checked="true"], [role="menuitemcheckbox"][aria-checked="true"], ' +
+      '[role="switch"][aria-checked="true"], [aria-pressed="true"], input[type="radio"]:checked, input[type="checkbox"]:checked'
     ));
     const selectedValue = control.getAttribute('aria-valuetext')?.trim() ||
       control.getAttribute('data-value')?.trim() ||
@@ -325,10 +327,10 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
       ? (control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
         control.innerText || control.textContent || '').trim()
       : '';
-    const choiceRole = ['radio', 'checkbox', 'switch'].includes(role);
+    const choiceRole = ['radio', 'checkbox', 'menuitemradio', 'menuitemcheckbox', 'switch'].includes(role);
     const selectedChoice = control.getAttribute('aria-checked') === 'true' ||
-      control.getAttribute('aria-selected') === 'true' || control.getAttribute('data-checked') === 'true' ||
-      (choiceRole && selectedGroupChoice);
+      control.getAttribute('aria-selected') === 'true' || control.getAttribute('aria-pressed') === 'true' ||
+      control.getAttribute('data-checked') === 'true' || (choiceRole && selectedGroupChoice);
     const hasValue = choiceRole ? selectedChoice :
       role === 'combobox' || role === 'listbox' ? Boolean(selectedValue) :
         Boolean(textValue || selectedValue);
