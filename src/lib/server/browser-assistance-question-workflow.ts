@@ -567,12 +567,12 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         : [];
       const choices = selectableOptions.map((option) => option.label || option.textContent || '');
       const choiceValues = selectableOptions.map((option) => option.value);
+      const isSelectPlaceholder = (value: string) =>
+        /^(?:select[._\s-]*placeholder|select an option|choose an option|please select|select one)$/i.test(value.trim());
       const selectedSelectOption = control instanceof HTMLSelectElement ? control.selectedOptions.item(0) : null;
       const selectedSelectLabel = selectedSelectOption ? (selectedSelectOption.label || selectedSelectOption.textContent || '').trim() : '';
       const selectedSelectValue = selectedSelectOption?.value.trim() ?? '';
-      const selectedSelectPlaceholder = [selectedSelectLabel, selectedSelectValue].some((value) =>
-        /^(?:select[._\s-]*placeholder|select an option|choose an option|please select|select one)$/i.test(value)
-      );
+      const selectedSelectPlaceholder = [selectedSelectLabel, selectedSelectValue].some(isSelectPlaceholder);
       const selectedSelectAnswered = Boolean(selectedSelectLabel || selectedSelectValue) && !selectedSelectPlaceholder;
       const rawRole = control.getAttribute('role') ?? '';
       const locationAutocomplete = [control.getAttribute('name'), control.id, control.getAttribute('data-automation-id'),
@@ -665,7 +665,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           Boolean(container?.querySelector('[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], [data-qa*="required"], .required-indicator, .field-required')),
         answered: isChoice ? control instanceof HTMLInputElement && control.checked
           : control instanceof HTMLSelectElement ? selectedSelectAnswered
-            : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0,
+            : role === 'combobox' ? Boolean(selectedValue) && !isSelectPlaceholder(selectedValue)
+              : isSelectPlaceholder(control.value) ? false : control.value.trim().length > 0,
         invalid
       }];
     });
