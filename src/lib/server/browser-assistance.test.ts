@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { shouldPersistConfirmedCountryOptionValue } from './browser-assistance-questions.js';
+import { shouldPersistConfirmedCountryOptionValue, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox } from './browser-assistance-questions.js';
 import { applicationComboboxSearchValue } from './browser-assistance-widgets.js';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
@@ -86,7 +86,30 @@ describe('country combobox option matching', () => {
   });
 });
 
+describe('reviewed multi-select answer preservation', () => {
+  it('adds reviewed selections without removing choices already selected by the applicant', () => {
+    expect(mergeReviewedApplicationOptionValues(['Canada', 'US'], ['Australia', 'US'])).toEqual([
+      'Australia', 'Canada', 'US'
+    ]);
+  });
+
+  it('replaces the existing selection only for an explicitly approved invalid-answer repair', () => {
+    expect(mergeReviewedApplicationOptionValues(['Canada', 'US'], ['Australia'], true)).toEqual(['Australia']);
+  });
+
+  it('preserves checked employer boxes while adding reviewed choices', () => {
+    expect(shouldRetainReviewedApplicationCheckbox(true, false)).toBe(true);
+    expect(shouldRetainReviewedApplicationCheckbox(false, true)).toBe(true);
+    expect(shouldRetainReviewedApplicationCheckbox(true, false, true)).toBe(false);
+  });
+});
+
 describe('reviewed screening answer control identity', () => {
+  it('allows a reviewed phone correction to update its linked dialing-country selector', () => {
+    const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
+    expect(source).toContain("repairFields.includes('phoneCountry') || repairFields.includes('phone')");
+  });
+
   it('does not reject a combobox when its role was inferred during the question scan', () => {
     const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     expect(source).toContain('Boolean(expected.role && item.role && item.role !== expected.role)');
