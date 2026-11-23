@@ -169,7 +169,7 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
     questionKind,
     { multiple: input.multiple === true }
   );
-  const sensitive = SENSITIVE_PROMPT.test(normalizedPrompt) || analysis.risk === 'sensitive' || type === 'password' ||
+  const sensitive = analysis.risk === 'sensitive' || type === 'password' ||
     ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year'].includes(autocomplete);
   const selected = Boolean(input.selectedValue?.trim() || input.checked || input.selected);
   const value = Boolean(input.value?.trim());
