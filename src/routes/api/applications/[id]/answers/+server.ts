@@ -5,6 +5,7 @@ import { getDatabase } from '#lib/server/db/index.js';
 import { classifyConfirmedProfileField, getApplicationBrowserQuestions, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
 import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption, shouldPersistConfirmedCountryOptionValue } from '#lib/server/browser-assistance-questions.js';
 import { getReusableApplicationQuestionKey } from '#lib/server/application-question-intents.js';
+import { isVoluntarySelfIdentificationPrompt } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { RequestHandler } from './$types.js';
 
@@ -181,6 +182,14 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   ).get(params.id) as { employerName: string } | undefined;
   if (!application) return json({ error: 'Application not found.' }, { status: 404 });
   try {
+    const prompt = parsed.data.prompt ?? '';
+    if (!parsed.data.profileField && prompt && isVoluntarySelfIdentificationPrompt(prompt)) {
+      const liveQuestion = (await getApplicationBrowserQuestions(params.id))
+        .find((question) => question.id === parsed.data.questionKey);
+      if (liveQuestion?.manualOnly === 'voluntary-disclosure') {
+        return json({ error: 'Voluntary self-identification responses must be completed directly on the employer form. Maxer does not save or reuse them.' }, { status: 400 });
+      }
+    }
     if (parsed.data.profileField) {
       if (!parsed.data.reviewed) return json({ error: 'Confirm that this profile value is accurate before saving it.' }, { status: 400 });
       if (!parsed.data.prompt) return json({ error: 'The profile field prompt is missing. Rescan the employer form and try again.' }, { status: 400 });
