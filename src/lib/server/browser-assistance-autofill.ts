@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
 import { parsePhoneExtension, phoneNumberWithoutExtension } from '../international-profile.js';
 import { readBrowserControlValidity, selectBrowserComboboxOption, ensureInternationalPhoneCountry, phoneWidgetNationalValue, confirmedProfileReadbackMatches } from './browser-assistance-widgets.js';
-import { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, isExplicitManualEmploymentQuestion, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, formatProfileDateForControl, profileCollectionValues, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
+import { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, isExplicitManualEmploymentQuestion, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, isConfirmedLocationAutocompleteControl, formatProfileDateForControl, profileCollectionValues, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
 import type { ConfirmedProfileField, BrowserFormField } from './browser-assistance-profile.js';
 import { normalizeApplicationAnswerOption, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, applicationAnswerMatchesOption, resolveApplicationFormFieldSelector } from './browser-assistance-questions.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
@@ -197,9 +197,16 @@ export async function autofillConfirmedProfileForSession(
         group?.getAttribute('aria-label') ??
         (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const rawRole = control.getAttribute('role') ?? '';
+      const locationAutocomplete = [control.getAttribute('name'), control.id, control.getAttribute('data-automation-id'),
+        control.getAttribute('data-testid'), control.getAttribute('aria-label'), control.getAttribute('placeholder')]
+        .some((value) => Boolean(value && /^(?:location(?:[._-]label)?|locationlabel)$/i.test(value.trim())));
+      const phoneCountryAutocomplete = control instanceof HTMLInputElement && control.type === 'text' &&
+        /\bcountry\b/i.test([control.getAttribute('name'), control.id, labelledBy].filter(Boolean).join(' ')) &&
+        /\bphone\b/i.test(groupLabel ?? '');
       const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
         Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
         ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+        locationAutocomplete || phoneCountryAutocomplete ||
         Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
       );
       const role = rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
@@ -212,8 +219,10 @@ export async function autofillConfirmedProfileForSession(
       const selectedHiddenValues = Array.from(comboboxContainer?.querySelectorAll(
         'input[type="hidden"], input[aria-hidden="true"]'
       ) ?? []).map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
+      const verifiedInputValue = control instanceof HTMLInputElement &&
+        control.getAttribute('data-maxer-option-selection-verified') === 'true' ? control.value.trim() : '';
       const selectedValue = role === 'combobox'
-        ? selectedLabels.join(', ') || selectedHiddenValues.join(', ') || control.getAttribute('aria-valuetext')?.trim() || ''
+        ? selectedLabels.join(', ') || selectedHiddenValues.join(', ') || control.getAttribute('aria-valuetext')?.trim() || verifiedInputValue
         : '';
         const host = location.hostname.toLowerCase();
         const providerContainerSelector = host.endsWith('.lever.co')
@@ -347,6 +356,13 @@ export async function autofillConfirmedProfileForSession(
       placeholder: cleanBrowserLabel(control.placeholder)
     };
   }));
+  for (const control of controls) {
+    if (control.tagName.toLowerCase() === 'input' && control.type.toLowerCase() === 'text' &&
+        (isConfirmedLocationAutocompleteControl(control) ||
+          isConfirmedPhoneCountryControl({ ...control, role: 'combobox' }))) {
+      control.role = 'combobox';
+    }
+  }
   const profileFieldForControl = (control: BrowserFormField): ApplicationProfileField | null => {
     if (isExplicitManualEmploymentQuestion(control)) return null;
     const configured = resolveConfiguredProfileField(
@@ -753,7 +769,9 @@ export async function autofillConfirmedProfileForSession(
       operationStage = 'read_current_value';
       const currentValue = (await locator.inputValue()).trim();
       const currentPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(currentValue);
-      const hasCurrentValue = (currentValue && !currentPhoneDialCode) || Boolean(control.role === 'combobox' && control.selectedValue?.trim());
+      const hasCurrentValue = control.role === 'combobox'
+        ? Boolean(control.selectedValue?.trim())
+        : Boolean(currentValue && !currentPhoneDialCode);
       if (hasCurrentValue) {
         if (field === 'phone' && repairFields.includes('phoneCountry') && currentValue && !currentPhoneDialCode) continue;
         const currentValidity = await locator.evaluate(readBrowserControlValidity);
