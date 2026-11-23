@@ -1668,7 +1668,7 @@
                       ? 'Save to profile and fill'
                       : useSavedAnswers[questionDialogApplicationId]![question.id]
                         ? 'Save and fill approved answer'
-                        : question.employerScoped ? 'Save for this employer' : 'Save answer'}</button>
+                        : question.employerScoped ? (question.profileKey ? 'Save for this employer' : 'Save for this application') : 'Save answer'}</button>
                 </div>
               </article>
             {/each}
