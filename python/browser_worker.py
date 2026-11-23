@@ -570,12 +570,17 @@ class BrowserWorker:
             tab = self._require_session(request)
             selector = request.get("selector")
             value = request.get("value")
+            expected_current_value = request.get("expectedCurrentValue")
             index = request.get("index", 0)
             if (
                 not valid_selector(selector)
                 or not isinstance(value, str)
                 or not value
                 or len(value.encode("utf-8")) > MAX_FIELD_BYTES
+                or (expected_current_value is not None and (
+                    not isinstance(expected_current_value, str)
+                    or len(expected_current_value.encode("utf-8")) > MAX_FIELD_BYTES
+                ))
                 or not isinstance(index, int)
                 or isinstance(index, bool)
                 or index < 0
@@ -587,15 +592,26 @@ class BrowserWorker:
                 "all.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none')"
                 if visible_only else "all"
             )
+            expected_json = json.dumps(expected_current_value)
             script = (
                 "(() => { const all = Array.from(document.querySelectorAll(" + selector_json + ")); "
                 "const selected = " + filter_expression + "; const el = selected[" + str(index) + "]; "
-                "if (!el || !('value' in el) || el.disabled || el.readOnly || String(el.value).trim()) return false; "
-                "el.focus({preventScroll:true}); return document.activeElement === el && !String(el.value).trim(); })()"
+                "if (!el || el.disabled || el.readOnly || el.getAttribute('aria-disabled') === 'true' || "
+                "el.getAttribute('aria-readonly') === 'true') return false; "
+                "const editable = el.isContentEditable || el.getAttribute('contenteditable') === 'true' || "
+                "el.getAttribute('contenteditable') === ''; "
+                "const role = el.getAttribute('role') || ''; "
+                "const supportsText = 'value' in el || editable || ['textbox','searchbox','spinbutton'].includes(role); "
+                "if (!supportsText) return false; "
+                "const raw = 'value' in el ? el.value : (el.getAttribute('aria-valuetext') || "
+                "el.getAttribute('aria-valuenow') || el.innerText || el.textContent || ''); "
+                "const current = String(raw).trim(); const expected = " + expected_json + "; "
+                "if (expected === null ? current.length > 0 : current !== String(expected).trim()) return false; "
+                "el.focus({preventScroll:true}); return document.activeElement === el; })()"
             )
             focused = await tab.evaluate(script, return_by_value=True)
             if unpack_evaluation_result(focused) is not True:
-                raise ValueError("The selected browser field is populated or cannot receive text.")
+                raise ValueError("The selected browser field is populated, changed, or cannot receive text.")
             from nodriver import cdp
             await tab.send(cdp.input_.insert_text(value))
             return {"typed": True}
@@ -605,7 +621,7 @@ class BrowserWorker:
             selector = request.get("selector")
             key = request.get("key")
             index = request.get("index", 0)
-            key_codes = {"ArrowDown": 40, "ArrowUp": 38, "Enter": 13, "Escape": 27}
+            key_codes = {"ArrowDown": 40, "ArrowUp": 38, "Enter": 13, "Escape": 27, "Control+A": 0}
             if (
                 not valid_selector(selector)
                 or key not in key_codes
@@ -630,9 +646,23 @@ class BrowserWorker:
             focused = await tab.evaluate(script, return_by_value=True)
             if unpack_evaluation_result(focused) is not True:
                 raise ValueError("The selected browser control could not receive keyboard focus.")
-            code = key_codes[key]
-            await tab.send(cdp.input_.dispatch_key_event("keyDown", key=key, code=key, windows_virtual_key_code=code))
-            await tab.send(cdp.input_.dispatch_key_event("keyUp", key=key, code=key, windows_virtual_key_code=code))
+            if key == "Control+A":
+                await tab.send(cdp.input_.dispatch_key_event(
+                    "keyDown", key="Control", code="ControlLeft", windows_virtual_key_code=17
+                ))
+                await tab.send(cdp.input_.dispatch_key_event(
+                    "keyDown", key="a", code="KeyA", modifiers=2, windows_virtual_key_code=65
+                ))
+                await tab.send(cdp.input_.dispatch_key_event(
+                    "keyUp", key="a", code="KeyA", modifiers=2, windows_virtual_key_code=65
+                ))
+                await tab.send(cdp.input_.dispatch_key_event(
+                    "keyUp", key="Control", code="ControlLeft", windows_virtual_key_code=17
+                ))
+            else:
+                code = key_codes[key]
+                await tab.send(cdp.input_.dispatch_key_event("keyDown", key=key, code=key, windows_virtual_key_code=code))
+                await tab.send(cdp.input_.dispatch_key_event("keyUp", key=key, code=key, windows_virtual_key_code=code))
             return {"pressed": True}
 
         if op == "fill":
