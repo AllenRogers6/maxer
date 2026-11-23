@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
 
 describe('international phone dialing country selection', () => {
   it('preserves an existing dialing country unless the user explicitly repairs it', () => {
@@ -745,6 +745,28 @@ describe('confirmed-profile autofill field selection', () => {
     expect(worker).toContain('self.geocoding_request_ids[request_id]');
     expect(worker).toContain('BLOCKED_BY_POLICY');
     expect(worker).not.toContain('request.url +');
+  });
+
+  it('keeps explicit current-employer and current-job-title questions user-authored', () => {
+    expect(isExplicitManualEmploymentQuestion(field({
+      tagName: 'input',
+      type: 'text',
+      label: 'Who is your current or previous employer?'
+    }))).toBe(true);
+    expect(isExplicitManualEmploymentQuestion(field({
+      tagName: 'input',
+      type: 'text',
+      label: 'What is your current or previous job title?'
+    }))).toBe(true);
+    expect(isExplicitManualEmploymentQuestion(field({
+      tagName: 'input',
+      type: 'text',
+      groupLabel: 'Work Experience',
+      label: 'Employer'
+    }))).toBe(false);
+
+    const autofill = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
+    expect(autofill).toContain('if (isExplicitManualEmploymentQuestion(control)) return null;');
   });
 
   it('recognizes Greenhouse question_* profile controls without treating their IDs as screening questions', () => {
