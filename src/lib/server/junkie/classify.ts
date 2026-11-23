@@ -1,4 +1,5 @@
 import { junkiePromptFromControl, normalizeJunkieText } from './normalize.js';
+import { analyzeJunkieQuestion } from './intent.js';
 import type {
   JunkieControlAssessment,
   JunkieControlDescriptor,
@@ -104,6 +105,7 @@ function evidenceFor(input: JunkieControlDescriptor, prompt: string): JunkieEvid
 }
 
 export function scoreJunkieEvidence(evidence: readonly JunkieEvidenceSignal[]): number {
+  if (evidence.some((item) => item.kind === 'schema' && item.value.trim())) return 100;
   const weights: Record<JunkieEvidenceSignal['kind'], number> = {
     schema: 55,
     identifier: 35,
@@ -149,9 +151,14 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
   const evidence = evidenceFor(input, prompt);
   const autocomplete = (input.autocomplete ?? '').toLowerCase().trim();
   const type = (input.type ?? '').toLowerCase();
-  const sensitive = SENSITIVE_PROMPT.test(normalizedPrompt) || type === 'password' ||
-    ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year'].includes(autocomplete);
   const profileField = inferJunkieProfileField(prompt, input.autocomplete);
+  const analysis = analyzeJunkieQuestion(
+    [prompt, input.description].filter(Boolean).join(' '),
+    questionKind,
+    { multiple: input.multiple === true }
+  );
+  const sensitive = SENSITIVE_PROMPT.test(normalizedPrompt) || analysis.risk === 'sensitive' || type === 'password' ||
+    ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year'].includes(autocomplete);
   const selected = Boolean(input.selectedValue?.trim() || input.checked || input.selected);
   const value = Boolean(input.value?.trim());
   return {
@@ -160,8 +167,9 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
     prompt,
     normalizedPrompt,
     profileField,
+    analysis,
     sensitive,
-    requiresReview: sensitive || questionKind === 'unknown' || profileField === null,
+    requiresReview: sensitive || analysis.requiresReview || questionKind === 'unknown' || profileField === null,
     required: input.required === true,
     answered: selected || value,
     invalid: input.invalid === true,
