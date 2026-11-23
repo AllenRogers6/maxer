@@ -84,6 +84,11 @@ export async function selectJunkieAriaOptions(
   for (let index = 0; index < targets.length; index += 1) {
     const target = targets[index]!;
     state = await readState(control);
+    if (!state.options.length && multiple && state.role !== 'listbox') {
+      await control.click({ timeout: 1500 }).catch(() => undefined);
+      await control.press('ArrowDown', { timeout: 1000 }).catch(() => undefined);
+      state = await readState(control);
+    }
     const currentOption = state.options.filter((option) =>
       option.label === target.label && option.value === target.value
     );
@@ -174,7 +179,8 @@ async function readState(control: BrowserLocator): Promise<{
 }> {
   return control.evaluate((element) => {
     const trigger = element as HTMLElement;
-    const role = trigger.getAttribute('role') ?? '';
+    const rawRole = trigger.getAttribute('role') ?? '';
+    const role = rawRole || (trigger.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
     const ids = [trigger.getAttribute('aria-controls'), trigger.getAttribute('aria-owns')]
       .filter(Boolean).flatMap((value) => (value ?? '').split(/\\s+/));
     const roots = [...new Set([
