@@ -133,7 +133,8 @@ export function buildBrowserApplicationQuestions(
     const phoneCountry = isCustomSelect && isConfirmedPhoneCountryControl(control);
     const profileField = classifyConfirmedProfileField(control);
     const questionSignal = fieldSignal(control);
-    const manualOnly = !control.required && isVoluntarySelfIdentificationPrompt(questionSignal)
+    const explicitVoluntarySection = /\b(?:eeoc|voluntary self identification|self identification|affirmative action)\b/.test(questionSignal);
+    const manualOnly = isVoluntarySelfIdentificationPrompt(questionSignal) && (!control.required || explicitVoluntarySection)
       ? 'voluntary-disclosure' as const
       : undefined;
     if (/\b(?:longitude|latitude)\b/.test(questionSignal)) continue;
@@ -291,7 +292,7 @@ export function buildBrowserApplicationQuestions(
       id: 'question-' + hash + '-' + (index + 1),
       prompt: question.prompt,
       kind: question.kind,
-      required: question.required,
+      required: question.manualOnly ? false : question.required,
       options: question.options,
       ...(question.optionValues.some((value, optionIndex) => value !== question.options[optionIndex])
         ? { optionValues: question.optionValues } : {}),
