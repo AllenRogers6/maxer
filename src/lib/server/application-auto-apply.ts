@@ -793,7 +793,7 @@ async function executeApplicationAutoApply(input: {
             const drafts = listApplicationAnswerDrafts(applicationId);
             const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
             const reviewedKeys = questions.filter((question) => {
-              if (question.manualOnly === 'voluntary-disclosure') return false;
+              if (question.voluntaryDisclosure === true) return false;
               const draft = draftsByKey.get(stableApplicationAnswerQuestionKey(question.id)) ??
                 (question.profileKey ? draftsByKey.get(question.profileKey) : undefined);
               const reusable = draft?.reusable === true;
