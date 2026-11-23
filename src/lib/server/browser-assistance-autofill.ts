@@ -1056,11 +1056,19 @@ export async function autofillConfirmedProfileForSession(
           style.display === 'none' || control.getAttribute('aria-hidden') === 'true' ||
           control.closest('[aria-hidden="true"]') || control.getAttribute('aria-disabled') === 'true' ||
           control.getAttribute('aria-readonly') === 'true') return [];
+      const treeRoot = control.getRootNode() as Document | ShadowRoot;
+      const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
       const textForIds = (value: string | null) => (value ?? '').split(/\s+/)
-        .filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+        .filter(Boolean).map((id) => findById(id)?.textContent ?? '').join(' ');
       const ariaLabelledBy = control.getAttribute('aria-labelledby') ?? '';
       const ariaDescribedBy = control.getAttribute('aria-describedby') ?? '';
-      const group = control.closest('fieldset, [role="group"], [role="radiogroup"]');
+      const group = control.closest('fieldset, [role="group"], [role="radiogroup"], [role="menu"], [role="menubar"]');
+      const roots = [...new Set([
+        ...[control.getAttribute('aria-controls'), control.getAttribute('aria-owns')]
+          .filter(Boolean).flatMap((value) => (value ?? '').split(/\s+/))
+          .map((id) => findById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
+        ...(role === 'listbox' ? [control] : [])
+      ])];
       const container = control.closest(
         '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
         '[data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], ' +
@@ -1075,7 +1083,7 @@ export async function autofillConfirmedProfileForSession(
       const label = control.getAttribute('aria-label')?.trim() || textForIds(ariaLabelledBy).trim() ||
         (control.closest('label')?.textContent ?? '').replace(/\s+/g, ' ').trim() ||
         control.getAttribute('title')?.trim() ||
-        (['radio', 'checkbox', 'switch', 'combobox', 'listbox'].includes(role)
+        (['radio', 'checkbox', 'menuitemradio', 'menuitemcheckbox', 'switch', 'combobox', 'listbox'].includes(role)
           ? (control.innerText || control.textContent || '').replace(/\s+/g, ' ').trim()
           : '');
       const description = textForIds(ariaDescribedBy) || control.getAttribute('aria-description') || '';
@@ -1086,7 +1094,9 @@ export async function autofillConfirmedProfileForSession(
       control.setAttribute('data-maxer-junkie-profile-uid', uid);
       const selectedValue = [
         ...Array.from(control.querySelectorAll('[aria-selected="true"], [aria-checked="true"], [data-selected="true"]'))
-          .map((item) => (item.getAttribute('aria-label') || item.textContent || '').replace(/\s+/g, ' ').trim())
+          .map((item) => (item.getAttribute('aria-label') || item.textContent || '').replace(/\s+/g, ' ').trim()),
+        ...roots.flatMap((root) => Array.from(root.querySelectorAll('[aria-selected="true"], [aria-checked="true"]'))
+          .map((item) => (item.getAttribute('aria-label') || item.textContent || '').replace(/\s+/g, ' ').trim()))
       ].filter(Boolean).join(', ') || control.getAttribute('aria-valuetext')?.trim() ||
         control.getAttribute('data-value')?.trim() || '';
       const value = contentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role)
@@ -1120,7 +1130,8 @@ export async function autofillConfirmedProfileForSession(
         value,
         selectedValue,
         checked: control.getAttribute('aria-checked') === 'true' ||
-          control.getAttribute('aria-selected') === 'true' || control.getAttribute('data-checked') === 'true',
+          control.getAttribute('aria-selected') === 'true' || control.getAttribute('aria-pressed') === 'true' ||
+          control.getAttribute('data-checked') === 'true',
         contentEditable,
         multiline: contentEditable || control.getAttribute('aria-multiline') === 'true',
         multiple: control.getAttribute('aria-multiselectable') === 'true' ||
