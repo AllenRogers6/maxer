@@ -260,6 +260,8 @@ export async function fillReviewedApplicationAnswersForSession(
           tagName: customControl.tagName,
           type: customControl.type,
           role: customControl.role,
+          ariaPressed: customControl.ariaPressed,
+          reviewedUid: customControl.reviewedUid,
           name: customControl.name,
           id: customControl.id,
           autocomplete: customControl.autocomplete,
@@ -915,7 +917,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const contentEditable = control.isContentEditable || control.getAttribute('contenteditable') === 'true' ||
         control.getAttribute('contenteditable') === '';
       if (!contentEditable && ![
-        'textbox', 'searchbox', 'combobox', 'listbox', 'radio', 'checkbox', 'switch', 'spinbutton', 'slider'
+        'textbox', 'searchbox', 'combobox', 'listbox', 'radio', 'checkbox', 'menuitemradio',
+        'menuitemcheckbox', 'switch', 'spinbutton', 'slider'
       ].includes(role)) return [];
       const style = getComputedStyle(control);
       if (control.getClientRects().length === 0 || style.visibility === 'hidden' ||
