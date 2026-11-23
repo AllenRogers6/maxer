@@ -41,10 +41,16 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
   ].some((part) => part !== undefined);
   const storedFullName = [storedNameParts.firstName, storedNameParts.middleName, storedNameParts.lastName, storedNameParts.suffix]
     .filter(Boolean).join(' ');
-  const nameParts = hasStoredNameParts &&
-    (!profile.fullName.trim() || storedFullName === profile.fullName.trim())
-    ? storedNameParts
-    : parsedNameParts;
+  const useStoredNameParts = hasStoredNameParts &&
+    (!profile.fullName.trim() || storedFullName === profile.fullName.trim());
+  const nameParts = useStoredNameParts ? storedNameParts : parsedNameParts;
+  if (hasStoredNameParts && !useStoredNameParts) {
+    profile.firstName = parsedNameParts.firstName;
+    profile.middleName = parsedNameParts.middleName;
+    profile.middleInitial = parsedNameParts.middleInitial;
+    profile.lastName = parsedNameParts.lastName;
+    profile.nameSuffix = parsedNameParts.suffix;
+  }
   const existing = field === 'fullName' ? profile.fullName
     : field === 'firstName' ? nameParts.firstName
       : field === 'middleName' ? nameParts.middleName
