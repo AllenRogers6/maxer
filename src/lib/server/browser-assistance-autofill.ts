@@ -221,7 +221,7 @@ export async function autofillConfirmedProfileForSession(
       ) ?? []).map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
       const verifiedInputValue = control instanceof HTMLInputElement &&
         control.getAttribute('data-maxer-option-selection-verified') === 'true' ? control.value.trim() : '';
-      const selectedValue = role === 'combobox'
+      const selectedValue = role === 'combobox' || verifiedInputValue
         ? selectedLabels.join(', ') || selectedHiddenValues.join(', ') || control.getAttribute('aria-valuetext')?.trim() || verifiedInputValue
         : '';
         const host = location.hostname.toLowerCase();
