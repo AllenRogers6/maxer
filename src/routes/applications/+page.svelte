@@ -954,8 +954,8 @@
         (browserQuestionErrors[applicationId]
           ? ' Maxer could not refresh the employer question list; retry the scan.'
           : (browserQuestions[applicationId]?.length ?? 0)
-            ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' unanswered required question(s) remain.'
-            : ' The refreshed form scan found no remaining unanswered required questions.');
+            ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' outstanding employer field(s) remain.'
+            : ' The refreshed form scan found no outstanding employer fields.');
     } catch (error) {
       questionNotice = error instanceof Error ? error.message : 'Reviewed answers could not be filled.';
       showToast(questionNotice, { tone: 'error' });
