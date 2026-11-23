@@ -990,7 +990,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         ? (control.innerText || control.textContent || '')
         : control.getAttribute('aria-valuenow') || control.getAttribute('aria-valuetext') || '';
       const checked = control.getAttribute('aria-checked') === 'true' ||
-        control.getAttribute('aria-selected') === 'true' || control.getAttribute('data-checked') === 'true';
+        control.getAttribute('aria-selected') === 'true' || control.getAttribute('aria-pressed') === 'true' ||
+        control.getAttribute('data-checked') === 'true';
       const required = control.getAttribute('aria-required') === 'true' ||
         group?.getAttribute('aria-required') === 'true' ||
         container?.getAttribute('aria-required') === 'true' ||
@@ -1036,9 +1037,11 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         choices: choiceOptions.map((option) => option.label),
         choiceValues: choiceOptions.map((option) => option.value),
         multiple: control.getAttribute('aria-multiselectable') === 'true' ||
-          controlledList?.getAttribute('aria-multiselectable') === 'true',
+          roots.some((root) => root.getAttribute('aria-multiselectable') === 'true') ||
+          control.getAttribute('data-multi-select') === 'true' ||
+          container?.getAttribute('data-multi-select') === 'true',
         required,
-        answered: ['radio', 'checkbox', 'switch'].includes(role) ? checked :
+        answered: ['radio', 'checkbox', 'menuitemradio', 'menuitemcheckbox', 'switch'].includes(role) ? checked :
           role === 'combobox' || role === 'listbox' ? Boolean(selectedValue) : Boolean(value.trim()),
         invalid,
         value,
