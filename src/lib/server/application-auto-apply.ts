@@ -796,7 +796,7 @@ async function executeApplicationAutoApply(input: {
               const draft = draftsByKey.get(stableApplicationAnswerQuestionKey(question.id));
               const reusable = draft?.reusable === true;
               const applicationOptIn = preferences.autoUseReviewedApplicationAnswers && Boolean(draft?.reviewedAt);
-              return question.required && !question.answered && Boolean(draft?.reviewedAt && draft.answer.trim()) && (reusable || applicationOptIn);
+              return question.required && (!question.answered || question.invalid === true) && Boolean(draft?.reviewedAt && draft.answer.trim()) && (reusable || applicationOptIn);
             }).map((question) => question.id);
             if (reviewedKeys.length) {
               try {
