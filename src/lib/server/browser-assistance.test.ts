@@ -671,6 +671,12 @@ describe('confirmed-profile autofill field selection', () => {
     });
     expect(isConfirmedPhoneCountryControl(stripePhoneCountry)).toBe(true);
     expect(classifyConfirmedProfileField(stripePhoneCountry)).toBe('phoneCountry');
+    expect(buildBrowserApplicationQuestions([{
+      ...stripePhoneCountry,
+      required: true,
+      labels: [],
+      answered: false
+    }])).toMatchObject([{ prompt: 'Phone country', profileField: 'phoneCountry', required: true, answered: false }]);
   });
 
   it('recognizes Stripe location.label as the current profile location widget', () => {
@@ -744,7 +750,10 @@ describe('confirmed-profile autofill field selection', () => {
     expect(combobox).toContain("document.querySelectorAll('.pac-container')");
     expect(combobox).toContain("scopeMode = 'google-places'");
     expect(widgets).toContain('data-maxer-option-selection-verified');
+    expect(widgets).not.toContain('settledInputValue');
+    expect(widgets).toContain('matchesAnswer(state.inputValue, state.inputValue) && !state.expanded');
     expect(autofill).toContain("const hasCurrentValue = control.role === 'combobox'");
+    expect(workflow).toContain('control.answered = Boolean(control.selectedValue?.trim())');
     expect(datalist).toContain('element.list.options');
     expect(datalist).toContain('slice(0, 300)');
     expect(source).not.toContain('phone country selection delegated to international phone control');
