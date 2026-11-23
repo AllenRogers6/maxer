@@ -4,7 +4,7 @@ import { listApplicationAnswerDrafts, stableApplicationAnswerQuestionKey } from 
 import { requireRecentVaultAuthentication } from './vault.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
-import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer } from './browser-assistance-questions.js';
+import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox } from './browser-assistance-questions.js';
 import { isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import { isConfirmedLocationAutocompleteControl, isConfirmedPhoneCountryControl } from './browser-assistance-profile.js';
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
@@ -332,10 +332,8 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         const requestedValues = matches.map((options) => options[0]!.value);
-        const existingValues = repairInvalid
-          ? []
-          : meta[0]!.options.filter((option) => option.selected).map((option) => option.value);
-        const expectedValues = [...new Set([...existingValues, ...requestedValues])].sort();
+        const existingValues = meta[0]!.options.filter((option) => option.selected).map((option) => option.value);
+        const expectedValues = mergeReviewedApplicationOptionValues(existingValues, requestedValues, repairInvalid);
         await locators[0]!.selectOption(expectedValues, { timeout: 2500 });
         await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
         const validity = await waitForBrowserControlValidity(locators[0]!);
@@ -371,7 +369,7 @@ export async function fillReviewedApplicationAnswersForSession(
         }
         const targetIndexes = new Set(targets.map((item) => item.index));
         for (let index = 0; index < locators.length; index += 1) {
-          const shouldBeChecked = targetIndexes.has(index) || (!repairInvalid && meta[index]!.checked);
+          const shouldBeChecked = shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid);
           if (meta[index]!.checked !== shouldBeChecked) {
             await locators[index]!.click({ timeout: 1500 });
           }
@@ -382,7 +380,9 @@ export async function fillReviewedApplicationAnswersForSession(
           locator.evaluate((element) => (element as HTMLInputElement).checked)
         ));
         if (checked.some((value, index) => value !== (targetIndexes.has(index) || (!repairInvalid && meta[index]!.checked))) ||
-            targets.some((target) => !checked[target.index]) || !validity.valid) {
+            targets.some((target) => !checked[target.index]) ||
+            checked.some((value, index) => value !== shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid)) ||
+            !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain every reviewed checkbox selection or the group failed validation.' });
           continue;
         }
