@@ -565,8 +565,21 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const selectableOptions = control instanceof HTMLSelectElement
         ? Array.from(control.options).filter((option) => !option.disabled)
         : [];
-      const choices = selectableOptions.map((option) => option.label || option.textContent || '');
-      const choiceValues = selectableOptions.map((option) => option.value);
+      const accessibleComboboxOptions = comboboxOptions.map((option) => ({
+        label: (option.getAttribute('aria-label') || option.textContent || '').replace(/\\s+/g, ' ').trim(),
+        value: option.getAttribute('data-value') || option.getAttribute('value') ||
+          option.getAttribute('aria-valuetext') || option.textContent?.replace(/\\s+/g, ' ').trim() || ''
+      })).filter((option) => option.label);
+      const choices = selectableOptions.length
+        ? selectableOptions.map((option) => option.label || option.textContent || '')
+        : accessibleComboboxOptions.length
+          ? accessibleComboboxOptions.map((option) => option.label)
+          : datalist.map((option) => option.label || option.value).filter(Boolean);
+      const choiceValues = selectableOptions.length
+        ? selectableOptions.map((option) => option.value)
+        : accessibleComboboxOptions.length
+          ? accessibleComboboxOptions.map((option) => option.value)
+          : datalist.map((option) => option.value || option.label).filter(Boolean);
       const isSelectPlaceholder = (value: string) =>
         /^(?:select[._\s-]*placeholder|select an option|choose an option|please select|select one)$/i.test(value.trim());
       const selectedSelectOption = control instanceof HTMLSelectElement ? control.selectedOptions.item(0) : null;
@@ -581,16 +594,38 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const phoneCountryAutocomplete = control instanceof HTMLInputElement && control.type === 'text' &&
         /\bcountry\b/i.test([control.getAttribute('name'), control.id, labels.join(' '), ariaLabelledBy].filter(Boolean).join(' ')) &&
         /\bphone\b/i.test(groupLabel ?? '');
+      const comboboxContainer = control.closest(
+        '[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], ' +
+        '[class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], ' +
+        '[data-automation-id*="select"], [data-automation-id*="combobox"]'
+      );
       const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
         Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+        control.getAttribute('aria-haspopup') === 'listbox' ||
+        control.hasAttribute('aria-expanded') ||
         ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
-        locationAutocomplete || phoneCountryAutocomplete ||
-        Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+        locationAutocomplete || phoneCountryAutocomplete || Boolean(comboboxContainer)
       );
       const role = rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
-      const comboboxContainer = role === 'combobox'
-        ? control.closest('[class*="select__container"], [class*="select__control"], [data-testid*="select"], [data-automation-id*="select"]')
-        : null;
+      const comboboxOptionRoots = role === 'combobox'
+        ? [
+            ...[control.getAttribute('aria-controls'), control.getAttribute('aria-owns')]
+              .filter(Boolean)
+              .flatMap((value) => (value ?? '').split(/\\s+/))
+              .map((id) => document.getElementById(id))
+              .filter((element): element is HTMLElement => element instanceof HTMLElement),
+            ...(comboboxContainer ? [comboboxContainer] : [])
+          ]
+        : [];
+      const comboboxOptions = [...new Set(comboboxOptionRoots)].flatMap((root) => [
+        ...(root.matches('[role="option"], option') ? [root] : []),
+        ...Array.from(root.querySelectorAll('[role="option"], option'))
+      ]).filter((option) =>
+        option.getAttribute('aria-disabled') !== 'true' && !option.hasAttribute('disabled')
+      );
+      const datalist = control instanceof HTMLInputElement && control.list
+        ? Array.from(control.list.options)
+        : [];
       const selectedLabels = Array.from(comboboxContainer?.querySelectorAll(
         '[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]'
       ) ?? []).map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
