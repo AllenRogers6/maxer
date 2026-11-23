@@ -552,6 +552,42 @@ export async function selectBrowserComboboxOption(
 
   let menu = await readBrowserComboboxOptions(locator, 4000);
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
+  let matches = menu.options.filter((option) => matchesAnswer(option.label, option.value));
+
+  if (matches.length !== 1 && (profileField === 'country' || profileField === 'phoneCountry')) {
+    const searchVariants = applicationCountrySearchVariants(answer)
+      .filter((variant) => normalizeApplicationAnswerOption(variant) !== normalizeApplicationAnswerOption(search));
+    for (const [variantIndex, variant] of searchVariants.entries()) {
+      try {
+        await locator.fill('', { timeout: 1500 });
+        await locator.fill(variant, { timeout: 2500 });
+        const variantMenu = await readBrowserComboboxOptions(locator, 1600);
+        const variantMatches = variantMenu.options.filter((option) => matchesAnswer(option.label, option.value));
+        recordBrowserDebug(debugEnabled, 'browser', 'country combobox search variant completed', {
+          fieldType: profileField,
+          variantIndex: variantIndex + 1,
+          optionCount: variantMenu.options.length,
+          matchCount: variantMatches.length,
+          scopeMode: variantMenu.scopeMode
+        }, variantMatches.length === 1 ? 'info' : 'warn');
+        if (variantMatches.length === 1) {
+          menu = variantMenu;
+          matches = variantMatches;
+          break;
+        }
+        if (variantMatches.length > 1 || (!matches.length && variantMenu.options.length)) {
+          menu = variantMenu;
+          matches = variantMatches;
+        }
+      } catch {
+        recordBrowserDebug(debugEnabled, 'browser', 'country combobox search variant failed', {
+          fieldType: profileField,
+          variantIndex: variantIndex + 1
+        }, 'warn');
+      }
+    }
+  }
+
   if (!menu.options.length) {
     const inspection = profileField === 'city' || profileField === 'location' ? await page.inspect().catch(() => null) : null;
     const diagnostics = inspection?.geocodingNetworkIssues?.slice(-5) ?? [];
@@ -675,41 +711,7 @@ export async function selectBrowserComboboxOption(
     };
   }
 
-  let matches = menu.options.filter((option) => matchesAnswer(option.label, option.value));
 
-  if (matches.length !== 1 && (profileField === 'country' || profileField === 'phoneCountry')) {
-    const searchVariants = applicationCountrySearchVariants(answer)
-      .filter((variant) => normalizeApplicationAnswerOption(variant) !== normalizeApplicationAnswerOption(search));
-    for (const [variantIndex, variant] of searchVariants.entries()) {
-      try {
-        await locator.fill('', { timeout: 1500 });
-        await locator.fill(variant, { timeout: 2500 });
-        const variantMenu = await readBrowserComboboxOptions(locator, 1600);
-        const variantMatches = variantMenu.options.filter((option) => matchesAnswer(option.label, option.value));
-        recordBrowserDebug(debugEnabled, 'browser', 'country combobox search variant completed', {
-          fieldType: profileField,
-          variantIndex: variantIndex + 1,
-          optionCount: variantMenu.options.length,
-          matchCount: variantMatches.length,
-          scopeMode: variantMenu.scopeMode
-        }, variantMatches.length === 1 ? 'info' : 'warn');
-        if (variantMatches.length === 1) {
-          menu = variantMenu;
-          matches = variantMatches;
-          break;
-        }
-        if (variantMatches.length > 1 || (!matches.length && variantMenu.options.length)) {
-          menu = variantMenu;
-          matches = variantMatches;
-        }
-      } catch {
-        recordBrowserDebug(debugEnabled, 'browser', 'country combobox search variant failed', {
-          fieldType: profileField,
-          variantIndex: variantIndex + 1
-        }, 'warn');
-      }
-    }
-  }
 
   if (matches.length !== 1) {
     if (!matches.length && profileField === 'country') {
