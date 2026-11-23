@@ -38,7 +38,7 @@ describe('explicit invalid profile repair', () => {
       { tagName: 'select', type: 'select', name: 'country', id: 'residence-country', label: 'Please select the country where you currently reside.', labels: [], choices: ['United States', 'Canada'], required: true, answered: false }
     ]);
     expect(questions).toMatchObject([
-      { prompt: 'Location (City)', profileField: 'city', answered: true, invalid: true },
+      { prompt: 'Location', profileField: 'location', answered: true, invalid: true },
       { prompt: 'Please select the country where you currently reside.', profileField: 'country', answered: false }
     ]);
     expect(filterRequiredUnansweredBrowserQuestions(questions)).toHaveLength(2);
@@ -1588,11 +1588,11 @@ describe('user-controlled application question review', () => {
       { tagName: 'input', type: 'text', name: 'job_title', id: 'current-job-title', label: 'What is your current or previous job title?', labels: ['What is your current or previous job title?'], required: true, answered: false }
     ];
     expect(controls.map((control) => classifyConfirmedProfileField(control))).toEqual([
-      'firstName', 'lastName', 'email', 'phoneCountry', 'phone', 'city', 'country', 'employer', 'jobTitle'
+      'firstName', 'lastName', 'email', 'phoneCountry', 'phone', 'location', 'country', 'employer', 'jobTitle'
     ]);
     const questions = buildBrowserApplicationQuestions(controls);
     expect(questions.filter((question) => question.profileField).map((question) => question.profileField))
-      .toEqual(['firstName', 'lastName', 'email', 'phoneCountry', 'phone', 'city', 'country']);
+      .toEqual(['firstName', 'lastName', 'email', 'phoneCountry', 'phone', 'location', 'country']);
     expect(questions.filter((question) => !question.profileField).map((question) => question.prompt))
       .toEqual([
         'Who is your current or previous employer?',
@@ -1600,10 +1600,10 @@ describe('user-controlled application question review', () => {
       ]);
     expect(questions.filter((question) => !question.profileField).every((question) => question.employerScoped)).toBe(true);
     const unanswered = questions.filter((question) => question.profileField === 'phoneCountry' ||
-      question.profileField === 'city' || question.profileField === 'country');
+      question.profileField === 'location' || question.profileField === 'country');
     expect(unanswered).toMatchObject([
       { prompt: 'Phone country', profileField: 'phoneCountry', required: true, answered: false },
-      { prompt: 'Location (City)', profileField: 'city', required: true, answered: false },
+      { prompt: 'Location', profileField: 'location', required: true, answered: false },
       { prompt: 'Please select the country where you currently reside.', profileField: 'country', required: true, answered: false }
     ]);
   });
@@ -1636,7 +1636,7 @@ describe('user-controlled application question review', () => {
       { tagName: 'textarea', type: 'textarea', name: 'authorization', label: 'Are you authorized to work?', labels: ['Are you authorized to work?'], required: true, answered: false }
     ]);
     expect(filterBrowserApplicationQuestionsForPermissions(questions, false).map((question) => question.profileField))
-      .toEqual(['firstName', 'email', 'city', 'cityState', 'country']);
+      .toEqual(['firstName', 'email', 'city', 'location', 'country']);
     expect(filterBrowserApplicationQuestionsForPermissions(questions, true)).toHaveLength(6);
   });
 
