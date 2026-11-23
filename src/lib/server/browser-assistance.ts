@@ -29,7 +29,6 @@ import {
   readBrowserControlValidity,
   selectBrowserComboboxOption,
   ensureInternationalPhoneCountry,
-  resolveConfirmedPhoneCountryPreference,
   parseInternationalPhoneValue,
   validateInternationalPhoneValue,
   phoneWidgetNationalValue,
