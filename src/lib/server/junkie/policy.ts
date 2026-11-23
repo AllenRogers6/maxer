@@ -1,3 +1,4 @@
+import { validateJunkieAnswerFormat } from './intent.js';
 import type { JunkieControlAssessment, JunkieProfileField } from './types.js';
 
 export type JunkieValueSource = 'confirmed_profile' | 'reviewed_answer';
@@ -26,7 +27,11 @@ export function evaluateJunkieFillPolicy(input: {
     return { allowed: false, reason: 'The configured confidence threshold is outside the safe range.' };
   }
   if (!input.value.trim()) return { allowed: false, reason: 'No confirmed value is available.' };
-  if (input.assessment.sensitive) {
+  const formatValidation = validateJunkieAnswerFormat(input.assessment.analysis.answerFormat, input.value);
+  if (!formatValidation.valid) {
+    return { allowed: false, reason: formatValidation.reason ?? 'The answer does not match the employer field format.' };
+  }
+  if (input.assessment.sensitive || input.assessment.analysis.risk === 'sensitive') {
     return { allowed: false, reason: 'Sensitive questions cannot be auto-filled by Junkie.' };
   }
   if (input.assessment.requiresReview && input.source !== 'reviewed_answer') {
