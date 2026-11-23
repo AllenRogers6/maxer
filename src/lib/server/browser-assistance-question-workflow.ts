@@ -379,10 +379,9 @@ export async function fillReviewedApplicationAnswersForSession(
         const checked = await Promise.all(locators.map((locator) =>
           locator.evaluate((element) => (element as HTMLInputElement).checked)
         ));
-        if (checked.some((value, index) => value !== (targetIndexes.has(index) || (!repairInvalid && meta[index]!.checked))) ||
-            targets.some((target) => !checked[target.index]) ||
-            checked.some((value, index) => value !== shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid)) ||
-            !validity.valid) {
+        if (checked.some((value, index) =>
+          value !== shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid)
+        ) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain every reviewed checkbox selection or the group failed validation.' });
           continue;
         }
