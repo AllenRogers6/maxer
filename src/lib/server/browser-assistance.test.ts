@@ -3501,9 +3501,30 @@ describe('date autofill abstention guidance', () => {
 });
 
 
+describe('reviewed application answer vault access', () => {
+  it('requires an unlocked vault without applying the short credential reauthentication window', () => {
+    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    const fill = source.slice(
+      source.indexOf('export async function fillReviewedApplicationAnswersForSession'),
+      source.indexOf('export async function getApplicationBrowserQuestionsForSession')
+    );
+    expect(fill).toContain('runtime.isVaultUnlocked()');
+    expect(fill).toContain('listApplicationAnswerDrafts(applicationId)');
+    expect(fill).not.toContain('requireRecentVaultAuthentication');
+    expect(fill).not.toContain('VAULT_REAUTH_REQUIRED');
+  });
+
+  it('does not share current-employer or job-title answers across applications', () => {
+    expect(getReusableApplicationQuestionKey('Who is your current or previous employer?', 'Stripe')).toBeNull();
+    expect(getReusableApplicationQuestionKey('What is your current or previous job title?', 'Stripe')).toBeNull();
+    expect(getReusableApplicationQuestionKey('Have you ever been employed by Stripe or a Stripe affiliate?', 'Stripe'))
+      .toMatch(/^question-[a-f0-9]{20}$/);
+  });
+});
+
 describe('typed browser assistance errors', () => {
   it('exposes stable codes independently of message wording', () => {
-    expect(new BrowserAssistanceError('Changed wording', 423, 'VAULT_REAUTH_REQUIRED').code).toBe('VAULT_REAUTH_REQUIRED');
+    expect(new BrowserAssistanceError('Changed wording', 423, 'VAULT_LOCKED').code).toBe('VAULT_LOCKED');
     expect(new BrowserAssistanceError('Changed wording', 409, 'UPLOAD_CONTROLS_MISSING').code).toBe('UPLOAD_CONTROLS_MISSING');
     expect(new BrowserAssistanceError('Other error', 400).code).toBe('BROWSER_ASSISTANCE_FAILED');
   });
