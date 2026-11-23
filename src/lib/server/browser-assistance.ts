@@ -75,6 +75,7 @@ import {
 } from './browser-assistance-attachments.js';
 export {
   isEmployerFileInputAvailable,
+  canReplaceEmployerFileInputSelection,
   isEmployerPendingFileSelectionMatch,
   shouldClearUnconfirmedEmployerFileSelection,
   resolveEmployerAttachmentReviewFiles,
