@@ -298,6 +298,72 @@ export async function waitForBrowserControlValidity(
 }
 
 export function readBrowserControlValidity(element: Element): BrowserControlValidity {
+  const nativeControl = element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement;
+  if (!nativeControl) {
+    const control = element as HTMLElement;
+    const role = control.getAttribute('role') ?? '';
+    const group = control.closest('fieldset, [role="group"], [role="radiogroup"]');
+    const container = control.closest(
+      '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
+      '[data-test*="field"], [data-qa*="field"], [data-field], [data-field-id], .field, .form-field, .form-group'
+    );
+    const hiddenRequired = container?.querySelector(
+      'input[type="hidden"][required], input[required][aria-hidden="true"]'
+    ) as HTMLInputElement | null;
+    const selectedGroupChoice = Boolean(group?.querySelector(
+      '[role="radio"][aria-checked="true"], [role="checkbox"][aria-checked="true"], [role="switch"][aria-checked="true"], input[type="radio"]:checked, input[type="checkbox"]:checked'
+    ));
+    const selectedValue = control.getAttribute('aria-valuetext')?.trim() ||
+      control.getAttribute('data-value')?.trim() ||
+      Array.from(control.querySelectorAll('[aria-selected="true"], [aria-checked="true"]'))
+        .map((item) => (item.getAttribute('aria-label') || item.textContent || '').trim())
+        .filter(Boolean).join(', ') ||
+      hiddenRequired?.value.trim() || '';
+    const textValue = control.isContentEditable ? (control.innerText || control.textContent || '').trim() : '';
+    const choiceRole = ['radio', 'checkbox', 'switch'].includes(role);
+    const selectedChoice = control.getAttribute('aria-checked') === 'true' ||
+      control.getAttribute('aria-selected') === 'true' || control.getAttribute('data-checked') === 'true' ||
+      (choiceRole && selectedGroupChoice);
+    const hasValue = choiceRole ? selectedChoice :
+      role === 'combobox' || role === 'listbox' ? Boolean(selectedValue) :
+        Boolean(textValue || selectedValue);
+    const required = control.getAttribute('aria-required') === 'true' ||
+      group?.getAttribute('aria-required') === 'true' ||
+      container?.getAttribute('aria-required') === 'true' ||
+      Boolean(hiddenRequired?.required);
+    const hiddenRequiredInvalid = Boolean(hiddenRequired && (
+      hiddenRequired.getAttribute('aria-invalid') === 'true' || !hiddenRequired.checkValidity()
+    ));
+    const validationErrors = Array.from(container?.querySelectorAll(
+      '[role="alert"], [data-field-error], .error-message, .field-error, [aria-live="assertive"], [class*="error"]'
+    ) ?? []).filter((node) => {
+      const style = getComputedStyle(node);
+      return node.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+        style.display !== 'none' && node.getAttribute('aria-hidden') !== 'true' &&
+        !node.closest('[aria-hidden="true"]');
+    }).map((node) => (node.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const employerValidationMessage = validationErrors.find((message) =>
+      /\b(?:required|incomplete|invalid|please check|please select|must be|is required|not valid|failed validation)\b/i.test(message)
+    ) ?? '';
+    const invalid = control.getAttribute('aria-invalid') === 'true' ||
+      group?.getAttribute('aria-invalid') === 'true' || container?.getAttribute('aria-invalid') === 'true' ||
+      hiddenRequiredInvalid || Boolean(employerValidationMessage);
+    const requiredMissing = required && !hasValue;
+    return {
+      valid: !invalid && !hiddenRequiredInvalid && !requiredMissing,
+      message: employerValidationMessage || (requiredMissing ? 'Complete the required employer control.' :
+        hiddenRequired?.validationMessage ?? ''),
+      invalid,
+      hiddenRequiredInvalid,
+      nativeFlags: {
+        valueMissing: false, typeMismatch: false, patternMismatch: false,
+        tooShort: false, tooLong: false, badInput: false, customError: false
+      },
+      intlTelInputValid: null,
+      intlTelInputErrorCode: null
+    };
+  }
   const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   const comboboxContainer = input.closest(
     '[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], ' +
