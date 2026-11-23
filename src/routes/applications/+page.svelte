@@ -1615,7 +1615,9 @@
                     <span>{question.profileField
                       ? 'I confirm this is my correct profile information. Save it to my confirmed profile and retry autofill.'
                       : question.employerScoped
-                        ? 'I verified this answer for this employer. Remember it only for this employer.'
+                        ? (question.profileKey
+                          ? 'I verified this answer for this employer. Remember it only for this employer.'
+                          : 'I verified this answer for this application. Keep it separate from other applications.')
                         : 'I verified this answer is accurate. Remember it in my encrypted vault.'}</span>
                   </label>
                   {#if !question.profileField}
