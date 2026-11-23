@@ -2215,11 +2215,14 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain('async function inspectEmployerFileInputs(page: BrowserPage)');
     expect(source).toContain('function findEmployerFileInput(');
     expect(resolver).toContain('findEmployerFileInput(liveInputs, expected)');
+    expect(resolver).toContain('allowPendingSelection = false');
+    expect(resolver).toContain('!allowPendingSelection && (match.hasFiles || match.hasRemoveAction)');
     expect(resolver).toContain("page.locator(selector).first()");
     expect(resolver).toContain("['id', match.id]");
     expect(resolver).toContain("['name', match.name]");
     expect(resolver).toContain("['data-testid', match.testId]");
-    expect(attachment).toContain('resolveCurrentEmployerFileInput(current.page, expectedInput)');
+    expect(attachment).toContain('current.page, expectedInput, resumingPendingSelection');
+    expect(attachment).toContain('canReplaceEmployerFileInputSelection(liveFiles, resumingPendingSelection ? pendingSelection?.files : undefined)');
     expect(attachment).toContain('const liveInputs = await inspectEmployerFileInputs(current.page)');
     expect(attachment).toContain('const liveInput = findEmployerFileInput(liveInputs, expectedInput)');
     expect(attachment).not.toContain('uploadInput.evaluate(');
