@@ -144,7 +144,9 @@ const RULES: readonly IntentRule[] = [
 
 const SENSITIVE_TERMS = /\b(?:password|one time code|verification code|authenticator code|credit card|card number|bank account|routing number|date of birth|birth date|social security|ssn|passport number|driver.?s license|immigration|citizenship|nationality|race|ethnicity|gender|sexual orientation|religion|medical|health condition|criminal record|background check|salary|compensation|desired pay|attestation|consent|signature|accommodation|work authorization|authorized to work|authorised to work|visa sponsorship|security clearance)\b/i;
 
-function answerFormat(kind: JunkieQuestionKind): JunkieAnswerFormat {
+interface AnalysisOptions { multiple?: boolean; }
+
+function answerFormat(kind: JunkieQuestionKind, options: AnalysisOptions): JunkieAnswerFormat {
   switch (kind) {
     case 'long-text': return 'long-text';
     case 'email': return 'email';
@@ -154,24 +156,25 @@ function answerFormat(kind: JunkieQuestionKind): JunkieAnswerFormat {
     case 'number': return 'number';
     case 'single-choice': return 'single-choice';
     case 'multi-select': return 'multi-select';
-    case 'checkbox': return 'boolean';
+    case 'checkbox': return options.multiple ? 'multi-select' : 'boolean';
     case 'file': return 'file';
     case 'short-text': return 'text';
     default: return 'unknown';
   }
 }
 
-function cardinality(kind: JunkieQuestionKind): JunkieCardinality {
+function cardinality(kind: JunkieQuestionKind, options: AnalysisOptions): JunkieCardinality {
   if (kind === 'single-choice' || kind === 'date' || kind === 'number' || kind === 'email' ||
       kind === 'url' || kind === 'telephone' || kind === 'short-text' || kind === 'long-text') return 'one';
-  if (kind === 'multi-select') return 'many';
+  if (kind === 'multi-select' || kind === 'checkbox' && options.multiple) return 'many';
   if (kind === 'checkbox') return 'boolean';
   return 'unknown';
 }
 
 export function analyzeJunkieQuestion(
   promptValue: string,
-  kind: JunkieQuestionKind
+  kind: JunkieQuestionKind,
+  options: AnalysisOptions = {}
 ): JunkieQuestionAnalysis {
   const prompt = normalizeJunkieText(promptValue).slice(0, 1200);
   const matched = RULES.filter((rule) => rule.patterns.every((pattern) => pattern.test(prompt)));
@@ -195,12 +198,12 @@ export function analyzeJunkieQuestion(
   }
   const confidence = selected ? (selected.patterns.length > 1 ? 92 : 78) :
     intent === 'application-screening' ? 72 : sensitive ? 90 : 0;
-  const format = answerFormat(kind);
+  const format = answerFormat(kind, options);
   return {
     intent,
     risk,
     answerFormat: format,
-    cardinality: cardinality(kind),
+    cardinality: cardinality(kind, options),
     confidence,
     signals: [...new Set(signals)],
     requiresReview: risk !== 'low' || intent === 'unknown' || intent === 'application-screening'
@@ -219,10 +222,17 @@ export function validateJunkieAnswerFormat(format: JunkieAnswerFormat, value: st
       return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)
         ? { valid: true }
         : { valid: false, reason: 'The answer is not a valid email address.' };
-    case 'url':
-      return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(candidate)
-        ? { valid: true }
-        : { valid: false, reason: 'The answer must be an absolute HTTP or HTTPS URL.' };
+    case 'url': {
+      try {
+        const url = new URL(candidate);
+        return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname) &&
+          !url.username && !url.password
+          ? { valid: true }
+          : { valid: false, reason: 'The answer must be an absolute HTTP or HTTPS URL.' };
+      } catch {
+        return { valid: false, reason: 'The answer must be an absolute HTTP or HTTPS URL.' };
+      }
+    }
     case 'telephone': {
       const digits = candidate.replace(/\D/g, '');
       return digits.length >= 7 && digits.length <= 20
@@ -242,6 +252,10 @@ export function validateJunkieAnswerFormat(format: JunkieAnswerFormat, value: st
         ? { valid: false, reason: 'The answer is not a valid calendar date.' }
         : { valid: true };
     }
+    case 'boolean':
+      return /^(?:yes|no|true|false|checked|unchecked|agree|disagree|accept|decline|acknowledge|i agree|i do not agree)$/i.test(candidate)
+        ? { valid: true }
+        : { valid: false, reason: 'The answer must explicitly represent a supported yes/no or checkbox state.' };
     case 'file':
       return { valid: false, reason: 'File answers must use Maxer’s verified document attachment workflow.' };
     case 'unknown':
