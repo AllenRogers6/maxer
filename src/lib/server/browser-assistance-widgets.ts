@@ -8,6 +8,7 @@ import {
   normalizeApplicationAnswerOption,
   applicationCityOptionMatches,
   normalizeApplicationCountryOption,
+  applicationCountryOptionMatches,
   applicationAnswerMatchesOption
 } from './browser-assistance-questions.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
@@ -379,8 +380,13 @@ async function readBrowserDatalistOptions(locator: BrowserLocator): Promise<Brow
   });
 }
 
-function applicationComboboxSearchValue(value: string, prompt: string): string {
-  if (!/\bcountr(?:y|ies)\b/i.test(prompt)) return value;
+function applicationComboboxSearchValue(
+  value: string,
+  prompt: string,
+  profileField?: ConfirmedProfileField
+): string {
+  if (profileField !== 'country' && profileField !== 'phoneCountry' && !/\bcountr(?:y|ies)\b/i.test(prompt)) return value;
+  const countryValue = value.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*\+\s*\d+\s*$/, ' ').trim();
   const aliases: Record<string, string> = {
     us: 'United States',
     usa: 'United States',
@@ -390,8 +396,13 @@ function applicationComboboxSearchValue(value: string, prompt: string): string {
     britain: 'United Kingdom',
     uae: 'United Arab Emirates'
   };
-  const normalized = normalizeApplicationAnswerOption(value);
-  return aliases[normalized] ?? value;
+  const normalized = normalizeApplicationAnswerOption(countryValue);
+  if (aliases[normalized]) return aliases[normalized]!;
+  if (/^[a-z]{2}$/.test(normalized)) {
+    const displayName = new Intl.DisplayNames(['en'], { type: 'region' }).of(normalized.toUpperCase());
+    if (displayName && displayName.toLowerCase() !== normalized) return displayName;
+  }
+  return countryValue || value;
 }
 
 export function shouldUseConfirmedProfileComboboxFreeTextFallback(
@@ -452,8 +463,12 @@ export async function selectBrowserComboboxOption(
   );
   const matchesAnswer = (label: string, value: string) => profileField === 'city' || profileField === 'location'
     ? matchesLocation(label) || matchesLocation(value) || applicationAnswerMatchesOption(prompt, answer, label, value)
-    : applicationAnswerMatchesOption(prompt, answer, label, value) ||
-      (profileField ? confirmedProfileOptionMatches(profileField, answer, label, value, profileControl) : false);
+    : profileField === 'country' || profileField === 'phoneCountry'
+      ? applicationCountryOptionMatches(answer, label, value) ||
+        applicationAnswerMatchesOption(prompt, answer, label, value) ||
+        confirmedProfileOptionMatches(profileField, answer, label, value, profileControl)
+      : applicationAnswerMatchesOption(prompt, answer, label, value) ||
+        (profileField ? confirmedProfileOptionMatches(profileField, answer, label, value, profileControl) : false);
   const restoreSearchValue = async () => {
     const current = await locator.inputValue().catch(() => '');
     if (current !== originalInputValue) {
@@ -480,7 +495,7 @@ export async function selectBrowserComboboxOption(
   const citySearch = (profileField === 'city' || profileField === 'location') && location?.city
     ? [location.city, location.state].filter(Boolean).join(', ')
     : answer;
-  const search = applicationComboboxSearchValue(citySearch, prompt);
+  const search = applicationComboboxSearchValue(citySearch, prompt, profileField);
   const datalistOptions = await readBrowserDatalistOptions(locator);
   if (datalistOptions.length) {
     const datalistMatches = datalistOptions.filter((option) => matchesAnswer(option.label, option.value));
@@ -529,7 +544,7 @@ export async function selectBrowserComboboxOption(
     };
   }
 
-  const menu = await readBrowserComboboxOptions(locator, 4000);
+  let menu = await readBrowserComboboxOptions(locator, 4000);
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   if (!menu.options.length) {
     const inspection = profileField === 'city' || profileField === 'location' ? await page.inspect().catch(() => null) : null;
@@ -660,9 +675,75 @@ export async function selectBrowserComboboxOption(
     };
   }
 
-  const matches = menu.options.filter((option) => matchesAnswer(option.label, option.value));
+  let matches = menu.options.filter((option) => matchesAnswer(option.label, option.value));
+
+  if (!matches.length && search && (profileField === 'country' || profileField === 'phoneCountry')) {
+    try {
+      await locator.fill('', { timeout: 1500 });
+      await locator.pressSequentially(search, { timeout: 4000 });
+      const typedMenu = await readBrowserComboboxOptions(locator, 2500);
+      const typedMatches = typedMenu.options.filter((option) => matchesAnswer(option.label, option.value));
+      recordBrowserDebug(debugEnabled, 'browser', 'country combobox typed-search retry completed', {
+        fieldType: profileField,
+        optionCount: typedMenu.options.length,
+        matchCount: typedMatches.length,
+        scopeMode: typedMenu.scopeMode
+      }, typedMatches.length ? 'info' : 'warn');
+      if (typedMatches.length) {
+        menu = typedMenu;
+        matches = typedMatches;
+      }
+    } catch {
+      recordBrowserDebug(debugEnabled, 'browser', 'country combobox typed-search retry failed', {
+        fieldType: profileField
+      }, 'warn');
+    }
+  }
 
   if (matches.length !== 1) {
+    if (!matches.length && profileField === 'country') {
+      const freeTextState = await locator.evaluate((element) => {
+        const field = element.closest(
+          '#application_form .field, #application_form .application-field, ' +
+          '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
+          '[data-test*="field"], [data-test*="question"], [data-field], [data-field-id]'
+        );
+        return {
+          textInput: element instanceof HTMLInputElement && element.type === 'text' &&
+            element.getAttribute('role') === 'combobox',
+          customSelect: Boolean(element.closest(
+            '[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]'
+          )),
+          hasDatalist: element instanceof HTMLInputElement && Boolean(element.getAttribute('list')),
+          hasRequiredHiddenControl: Boolean(field?.querySelector(
+            'input[type="hidden"][required], input[required][aria-hidden="true"]'
+          )),
+          autocomplete: element.getAttribute('aria-autocomplete') ?? ''
+        };
+      });
+      if (shouldUseConfirmedProfileComboboxFreeTextFallback(profileField, answer, freeTextState)) {
+        await locator.fill(answer, { timeout: 2500 });
+        const retained = (await locator.inputValue()).trim();
+        await locator.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await locator.evaluate(readBrowserControlValidity);
+        const readbackMatches = applicationCountryOptionMatches(answer, retained, retained) ||
+          confirmedProfileReadbackMatches('country', answer, retained);
+        const accepted = readbackMatches && validity.valid;
+        recordBrowserDebug(debugEnabled, 'browser', 'country free-text fallback completed', {
+          fieldType: profileField,
+          stage: accepted ? 'verified' : 'rejected',
+          valid: validity.valid,
+          inputType: 'text'
+        }, accepted ? 'info' : 'warn');
+        if (accepted) {
+          return { stage: 'ok', selected: retained, optionCount: menu.options.length, matchCount: 1 };
+        }
+        if (retained === answer) {
+          await locator.fill('', { timeout: 1500 }).catch(() => undefined);
+          await locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined);
+        }
+      }
+    }
     await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
     await restoreSearchValue();
     const stage = matches.length ? 'ambiguous' : 'no_match';
