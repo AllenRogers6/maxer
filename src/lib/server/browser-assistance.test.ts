@@ -2013,7 +2013,8 @@ describe('DOM-first ATS control handling', () => {
     expect(combobox).toContain("const matchesLocation = (value: string) => Boolean(");
     expect(combobox).toContain('applicationCityOptionMatches(location.city, location.state, value)');
     expect(combobox).toContain('matchesLocation(label) || matchesLocation(value)');
-    expect(autofillSource).toContain('ensureInternationalPhoneCountry(session.page, locator, profile.phoneCountry ??');
+    expect(autofillSource).toContain('ensureInternationalPhoneCountry(session.page, locator,');
+    expect(autofillSource).toContain("resolveConfirmedPhoneCountryPreference(profile.phoneCountry ?? '', profile.phone ?? '', profile.country ?? '')");
     expect(autofillSource).toContain('phoneWidgetNationalValue(value, phoneCountry.dialCode)');
     expect(autofillSource).toContain('expectedCurrentValue: currentValue');
   });
