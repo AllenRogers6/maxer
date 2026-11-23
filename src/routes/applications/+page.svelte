@@ -682,6 +682,8 @@
     kind: string;
     required: boolean;
     options: string[];
+    answered?: boolean;
+    invalid?: boolean;
     profileKey?: string;
     profileField?: 'fullName' | 'firstName' | 'middleName' | 'middleInitial' | 'lastName' | 'nameSuffix' | 'email' | 'phone' | 'phoneCountry' | 'location' | 'city' | 'cityState' | 'state' | 'postalCode' | 'country' | 'applicationSource';
     employerScoped?: boolean;
