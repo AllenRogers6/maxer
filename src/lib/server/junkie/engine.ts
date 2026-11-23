@@ -16,8 +16,10 @@ function groupingKey(input: JunkieControlDescriptor, index: number, kind: Junkie
   const role = (input.role ?? '').toLowerCase();
   const type = (input.type ?? '').toLowerCase();
   const groupedChoice = kind === 'single-choice' &&
-    ['radio', 'menuitemradio'].includes(type || role) ||
-    kind === 'checkbox' && ['checkbox', 'menuitemcheckbox', 'switch'].includes(type || role);
+    (['radio', 'menuitemradio'].includes(type) || ['radio', 'menuitemradio'].includes(role)) ||
+    kind === 'checkbox' &&
+    (['checkbox', 'menuitemcheckbox', 'switch'].includes(type) ||
+      ['checkbox', 'menuitemcheckbox', 'switch'].includes(role));
   if (groupedChoice && input.groupName) return kind + ':' + input.groupName;
   return 'control:' + (input.id || input.name || input.index?.toString() || index);
 }
