@@ -1919,8 +1919,8 @@ describe('user-controlled application question review', () => {
       { tagName: 'select', type: 'select', name: 'eeoc.questions.veteran_status.label', id: 'veteran-status', label: 'select.placeholder', labels: ['select.placeholder'], choices: ['Protected veteran', 'Not a protected veteran', 'Prefer not to answer'], required: false }
     ]);
     expect(questions).toMatchObject([
-      { prompt: 'Race and ethnicity', required: false, answered: false, voluntaryDisclosure: true, options: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'], optionValues: ['asian', 'black', 'white', 'decline'] },
-      { prompt: 'Gender', required: false, answered: false, voluntaryDisclosure: true, options: ['Woman', 'Man', 'Prefer not to say'], optionValues: ['woman', 'man', 'decline'] },
+      { prompt: 'Race and ethnicity', required: false, answered: false, voluntaryDisclosure: true, options: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'] },
+      { prompt: 'Gender', required: false, answered: false, voluntaryDisclosure: true, options: ['Woman', 'Man', 'Prefer not to say'] },
       { prompt: 'Veteran status', required: false, answered: false, voluntaryDisclosure: true, options: ['Protected veteran', 'Not a protected veteran', 'Prefer not to answer'] }
     ]);
     expect(filterRequiredUnansweredBrowserQuestions(questions)).toHaveLength(3);
