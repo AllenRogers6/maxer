@@ -140,6 +140,16 @@ export async function fillReviewedApplicationAnswersForSession(
           reviewedUid: control.getAttribute('data-maxer-question-uid') ?? '',
           id: control.id,
           name: control.getAttribute('name') ?? '',
+          autocomplete: control.getAttribute('autocomplete') ?? '',
+          ariaLabel: control.getAttribute('aria-label') ?? '',
+          ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
+          placeholder: control.getAttribute('placeholder') ?? '',
+          title: control.getAttribute('title') ?? '',
+          dataTestId: control.getAttribute('data-testid') ?? '',
+          dataAutomationId: control.getAttribute('data-automation-id') ?? '',
+          dataTest: control.getAttribute('data-test') ?? '',
+          dataQa: control.getAttribute('data-qa') ?? '',
+          dataFieldId: control.getAttribute('data-field-id') ?? '',
           tagName,
           type,
           role: (() => {
@@ -234,9 +244,17 @@ export async function fillReviewedApplicationAnswersForSession(
           role: customControl.role,
           name: customControl.name,
           id: customControl.id,
-          autocomplete: question.controlIdentities[meta.indexOf(customControl)]?.labelledBy ?? '',
+          autocomplete: customControl.autocomplete,
           label: question.prompt,
-          ariaLabel: customControl.role,
+          ariaLabel: customControl.ariaLabel || question.prompt,
+          ariaLabelledBy: customControl.ariaLabelledBy,
+          placeholder: customControl.placeholder,
+          title: customControl.title,
+          dataTestId: customControl.dataTestId,
+          dataAutomationId: customControl.dataAutomationId,
+          dataTest: customControl.dataTest,
+          dataQa: customControl.dataQa,
+          dataFieldId: customControl.dataFieldId,
           dataTestId: question.controlIdentities[meta.indexOf(customControl)]?.testId,
           dataAutomationId: question.controlIdentities[meta.indexOf(customControl)]?.automationId,
           dataTest: question.controlIdentities[meta.indexOf(customControl)]?.dataTest,
@@ -854,7 +872,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
           element instanceof HTMLSelectElement) return [];
       const control = element as HTMLElement;
-      const role = (control.getAttribute('role') ?? '').toLowerCase();
+      const rawRole = (control.getAttribute('role') ?? '').toLowerCase();
+      const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
       const contentEditable = control.isContentEditable || control.getAttribute('contenteditable') === 'true' ||
         control.getAttribute('contenteditable') === '';
       if (!contentEditable && ![
