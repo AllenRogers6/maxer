@@ -582,7 +582,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       ) ?? []).map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
       const verifiedInputValue = control instanceof HTMLInputElement &&
         control.getAttribute('data-maxer-option-selection-verified') === 'true' ? control.value.trim() : '';
-      const selectedValue = role === 'combobox'
+      const selectedValue = role === 'combobox' || verifiedInputValue
         ? selectedLabels.join(', ') || selectedHiddenValues.join(', ') || control.getAttribute('aria-valuetext')?.trim() || verifiedInputValue
         : '';
       const phoneCountry = role === 'combobox' && groupLabel?.trim().toLowerCase() === 'phone' &&
@@ -657,6 +657,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         (isConfirmedLocationAutocompleteControl(control) ||
           isConfirmedPhoneCountryControl({ ...control, role: 'combobox' }))) {
       control.role = 'combobox';
+      control.answered = Boolean(control.selectedValue?.trim());
     }
   }
 
