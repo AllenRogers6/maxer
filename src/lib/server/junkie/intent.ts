@@ -143,7 +143,7 @@ const RULES: readonly IntentRule[] = [
   }
 ];
 
-const SENSITIVE_TERMS = /\b(?:password|one time code|verification code|authenticator code|credit card|card number|bank account|routing number|date of birth|birth date|social security|ssn|passport number|driver.?s license|sponsorship|visa|work permit|eligible to work|legally permitted to work|immigration|citizenship|nationality|race|ethnicity|gender|sexual orientation|religion|medical|health condition|criminal record|background check|salary|compensation|desired pay|attestation|consent|signature|accommodation|work authorization|authorized to work|authorised to work|visa sponsorship|security clearance)\b/i;
+const SENSITIVE_TERMS = /\b(?:password|one time code|verification code|authenticator code|credit card|card number|bank account|routing number|date of birth|birth date|how old are you|\bage\b|dob|social security|ssn|passport number|driver.?s license|sponsorship|visa|work permit|eligible to work|legally permitted to work|immigration|citizenship|nationality|race|ethnicity|gender|sexual orientation|religion|medical|health condition|criminal record|background check|salary|compensation|desired pay|attestation|consent|signature|accommodation|work authorization|authorized to work|authorised to work|visa sponsorship|security clearance)\b/i;
 
 interface AnalysisOptions {
   multiple?: boolean;
