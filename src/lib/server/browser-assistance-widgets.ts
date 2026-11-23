@@ -884,7 +884,7 @@ export function resolveSelectedInternationalPhoneCountry(
 ): { code: string; dialCode: string } | null {
   const code = selected.code.trim().toLowerCase();
   const dialCode = selected.dialCode.trim();
-  if (!/^[a-z]{2}$/.test(code) || !/^\\d{1,4}$/.test(dialCode)) return null;
+  if (!/^[a-z]{2}$/.test(code) || !/^\d{1,4}$/.test(dialCode)) return null;
   const expected = normalizeApplicationCountryOption(confirmedCountry);
   const current = normalizeApplicationCountryOption(selected.label);
   return !expected || !allowReplaceExisting || current === expected
@@ -923,7 +923,7 @@ export async function ensureInternationalPhoneCountry(
       label: country?.querySelector('.iti__country-name')?.textContent?.trim() ??
         buttonLabel.split(':')[0]?.trim() ?? '',
       dialCode: country?.getAttribute('data-dial-code') ??
-        /\\+(\\d{1,4})\\b/.exec(buttonLabel)?.[1] ?? ''
+        /\+(\d{1,4})\b/.exec(buttonLabel)?.[1] ?? ''
     };
   });
   let selected = await readSelectedCountry();
