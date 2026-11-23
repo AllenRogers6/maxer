@@ -2033,10 +2033,11 @@ describe('DOM-first ATS control handling', () => {
       kind: 'single-choice',
       voluntaryDisclosure: true,
       required: false,
-      options: ['Woman', 'Man', 'Non-binary', 'Prefer not to say'],
-      optionValues: ['woman', 'man', 'non_binary', 'decline']
+      options: ['Woman', 'Man', 'Non-binary', 'Prefer not to say']
     });
 
+    const page = readFileSync(new URL('../../routes/applications/+page.svelte', import.meta.url), 'utf8');
+    expect(page).toContain("{:else if question.kind === 'single-choice' && question.options.length}");
     const scanner = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     expect(scanner).toContain("control.getAttribute('aria-haspopup') === 'listbox'");
     expect(scanner).toContain("control.hasAttribute('aria-expanded')");
