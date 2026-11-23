@@ -4,7 +4,7 @@ import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/se
 import { getDatabase } from '#lib/server/db/index.js';
 import { getApplicationBrowserQuestions, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
 import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption } from '#lib/server/browser-assistance-questions.js';
-import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from '#lib/server/application-question-intents.js';
+import { getReusableApplicationQuestionKey } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { RequestHandler } from './$types.js';
 
@@ -197,7 +197,6 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     const reusableQuestionKey = prompt
       ? getReusableApplicationQuestionKey(prompt, application.employerName)
       : null;
-    const employerScoped = isEmployerScopedApplicationQuestion(prompt);
     saveApplicationAnswerDraft(
       params.id,
       parsed.data.questionKey,
