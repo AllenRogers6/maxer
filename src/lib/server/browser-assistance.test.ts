@@ -1912,19 +1912,20 @@ describe('user-controlled application question review', () => {
     expect(JSON.stringify(questions)).not.toMatch(/candidate-specific-answer-value/i);
   });
 
-  it('surfaces unanswered voluntary demographic disclosures as employer-only tasks without exposing answer choices', () => {
+  it('surfaces voluntary demographic disclosures for explicit per-application review and filling', () => {
     const questions = buildBrowserApplicationQuestions([
-      { tagName: 'select', type: 'select', name: 'race_ethnicity', id: 'race-ethnicity', label: 'Race and ethnicity', labels: ['Race and ethnicity'], choices: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'], multiple: true, required: false },
-      { tagName: 'select', type: 'select', name: 'gender', id: 'gender', label: 'Gender identity', labels: ['Gender identity'], choices: ['Woman', 'Man', 'Prefer not to say'], required: false },
-      { tagName: 'select', type: 'select', name: 'veteran_status', id: 'veteran-status', label: 'Veteran Status', labels: ['Veteran Status'], choices: ['Protected veteran', 'Not a protected veteran', 'Prefer not to answer'], required: false }
+      { tagName: 'select', type: 'select', name: 'eeoc.questions.race_ethnicity.label', id: 'race-ethnicity', label: 'select.placeholder', labels: ['select.placeholder'], choices: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'], choiceValues: ['asian', 'black', 'white', 'decline'], multiple: true, required: false },
+      { tagName: 'select', type: 'select', name: 'eeoc.questions.gender.label', id: 'gender', label: 'select.placeholder', labels: ['select.placeholder'], choices: ['Woman', 'Man', 'Prefer not to say'], choiceValues: ['woman', 'man', 'decline'], required: true },
+      { tagName: 'select', type: 'select', name: 'eeoc.questions.veteran_status.label', id: 'veteran-status', label: 'select.placeholder', labels: ['select.placeholder'], choices: ['Protected veteran', 'Not a protected veteran', 'Prefer not to answer'], required: false }
     ]);
     expect(questions).toMatchObject([
-      { prompt: 'Race and ethnicity', required: false, answered: false, manualOnly: 'voluntary-disclosure', options: [], controlIndexes: [], controlIdentities: [], controlOptionLabels: [] },
-      { prompt: 'Gender', required: false, answered: false, manualOnly: 'voluntary-disclosure', options: [], controlIndexes: [], controlIdentities: [], controlOptionLabels: [] },
-      { prompt: 'Veteran status', required: false, answered: false, manualOnly: 'voluntary-disclosure', options: [], controlIndexes: [], controlIdentities: [], controlOptionLabels: [] }
+      { prompt: 'Race and ethnicity', required: false, answered: false, voluntaryDisclosure: true, options: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'], optionValues: ['asian', 'black', 'white', 'decline'] },
+      { prompt: 'Gender', required: false, answered: false, voluntaryDisclosure: true, options: ['Woman', 'Man', 'Prefer not to say'], optionValues: ['woman', 'man', 'decline'] },
+      { prompt: 'Veteran status', required: false, answered: false, voluntaryDisclosure: true, options: ['Protected veteran', 'Not a protected veteran', 'Prefer not to answer'] }
     ]);
     expect(filterRequiredUnansweredBrowserQuestions(questions)).toHaveLength(3);
     expect(filterBrowserApplicationQuestionsForPermissions(questions, false)).toHaveLength(3);
+    expect(questions.every((question) => question.controlIdentities.length === 1)).toBe(true);
   });
 
   it('humanizes Greenhouse EEOC localization keys without showing generic select placeholders', () => {
@@ -1952,8 +1953,8 @@ describe('user-controlled application question review', () => {
       }
     ]);
     expect(questions).toMatchObject([
-      { prompt: 'Ethnicity', required: false, manualOnly: 'voluntary-disclosure', options: [] },
-      { prompt: 'Gender', required: false, manualOnly: 'voluntary-disclosure', options: [] }
+      { prompt: 'Ethnicity', required: false, voluntaryDisclosure: true, options: ['Hispanic or Latino', 'Not Hispanic or Latino', 'I do not wish to answer'] },
+      { prompt: 'Gender', required: false, voluntaryDisclosure: true, options: ['Woman', 'Man', 'Prefer not to answer'] }
     ]);
     expect(questions[0]?.prompt).not.toContain('select.placeholder');
   });
