@@ -53,18 +53,16 @@ describe('application question intents', () => {
       .not.toBe(authorizationKey);
   });
 
-  it('keeps current employer and job title answers scoped to the same employer', () => {
-    for (const [prompt, category] of [
+  it('keeps current employer and job title answers application scoped', () => {
+    for (const [prompt, intent] of [
       ['Who is your current or previous employer?', 'current_employer'],
       ['What is your current job title?', 'current_job_title'],
       ['What was your most recent position title?', 'current_job_title']
     ] as const) {
-      expect(classifyApplicationQuestionIntent(prompt)).toBe(category);
+      expect(classifyApplicationQuestionIntent(prompt)).toBe(intent);
       expect(isEmployerScopedApplicationQuestion(prompt)).toBe(true);
-      const employerKey = getReusableApplicationQuestionKey(prompt, 'Example Corp');
-      expect(employerKey).toMatch(/^question-[a-f0-9]{20}$/);
-      expect(getReusableApplicationQuestionKey(prompt, 'Other Corp')).not.toBe(employerKey);
-      expect(getReusableApplicationQuestionKey(prompt)).toBeNull();
+      expect(classifyReusableApplicationQuestionCategory(prompt)).toBeNull();
+      expect(getReusableApplicationQuestionKey(prompt, 'Example Corp')).toBeNull();
     }
   });
 
