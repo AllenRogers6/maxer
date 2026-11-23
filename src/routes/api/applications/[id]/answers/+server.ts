@@ -4,8 +4,7 @@ import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/se
 import { getDatabase } from '#lib/server/db/index.js';
 import { classifyConfirmedProfileField, getApplicationBrowserQuestions, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
 import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption, shouldPersistConfirmedCountryOptionValue } from '#lib/server/browser-assistance-questions.js';
-import { getReusableApplicationQuestionKey } from '#lib/server/application-question-intents.js';
-import { isVoluntarySelfIdentificationPrompt } from '#lib/server/application-question-intents.js';
+import { getReusableApplicationQuestionKey, isVoluntarySelfIdentificationPrompt } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { RequestHandler } from './$types.js';
 
@@ -202,7 +201,6 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
       const changed = saveMissingProfileField(parsed.data.profileField, parsed.data.answer);
       return json({ ok: true, profileFieldSaved: true, profileFieldChanged: changed });
     }
-    const prompt = parsed.data.prompt ?? '';
     const reusableQuestionKey = prompt
       ? getReusableApplicationQuestionKey(prompt, application.employerName)
       : null;
