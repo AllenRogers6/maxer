@@ -177,6 +177,21 @@ describe('Junkie semantic question analysis', () => {
     expect(inferJunkieProfileField('Current state')).toBe('state');
   });
 
+  it('infers response formats without mapping alternate work contact fields to the profile', () => {
+    const workEmail = classifyJunkieControl({
+      tagName: 'input', type: 'text', name: 'work_email', id: 'work-email', label: 'Work email'
+    });
+    const alternatePhone = classifyJunkieControl({
+      tagName: 'input', type: 'text', name: 'alternate_phone', id: 'alternate-phone', label: 'Alternate phone'
+    });
+    expect(workEmail.profileField).toBeNull();
+    expect(workEmail.questionKind).toBe('email');
+    expect(workEmail.analysis.answerFormat).toBe('email');
+    expect(alternatePhone.profileField).toBeNull();
+    expect(alternatePhone.questionKind).toBe('telephone');
+    expect(alternatePhone.analysis.answerFormat).toBe('telephone');
+  });
+
   it('does not map hypothetical, future-employment, or sensitive prompts into profile values', () => {
     for (const label of [
       'Will you now or in the future require visa sponsorship?',
