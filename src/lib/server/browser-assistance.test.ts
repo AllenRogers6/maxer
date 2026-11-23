@@ -765,6 +765,10 @@ describe('confirmed-profile autofill field selection', () => {
     expect(assistance).toContain('applicationCountryOptionMatches(answer, label, value)');
     expect(assistance).toContain('applicationCountrySearchVariants(answer)');
     expect(assistance).toContain('country combobox search variant completed');
+    const variantSearchIndex = assistance.indexOf('const searchVariants = applicationCountrySearchVariants(answer)');
+    const emptyMenuFallbackIndex = assistance.indexOf('if (!menu.options.length)', variantSearchIndex);
+    expect(variantSearchIndex).toBeGreaterThan(-1);
+    expect(emptyMenuFallbackIndex).toBeGreaterThan(variantSearchIndex);
     expect(assistance).not.toContain('locator.pressSequentially(search, { timeout: 4000 })');
     expect(assistance).toContain('country free-text fallback completed');
     expect(autofill).toContain('input[type="tel"][data-intl-tel-input-id="');
