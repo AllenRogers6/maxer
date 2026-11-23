@@ -65,16 +65,6 @@ export async function fillReviewedApplicationAnswersForSession(
 
   const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
   const questions = await getApplicationBrowserQuestionsForSession(applicationId, runtime);
-  const voluntaryDisclosure = questions.find((question) =>
-    question.manualOnly === 'voluntary-disclosure' &&
-    questionKeys.some((key) => stableApplicationAnswerQuestionKey(key) === stableApplicationAnswerQuestionKey(question.id))
-  );
-  if (voluntaryDisclosure) {
-    throw new BrowserAssistanceError(
-      'Voluntary self-identification responses must be completed directly on the employer form. Maxer does not save or autofill them.',
-      400
-    );
-  }
   const drafts = listApplicationAnswerDrafts(applicationId);
   const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
   const debugEnabled = runtime.isBrowserDebugEnabled();
@@ -91,6 +81,13 @@ export async function fillReviewedApplicationAnswersForSession(
       (question?.profileKey ? draftsByKey.get(question.profileKey) : undefined);
     if (!question) {
       skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
+      continue;
+    }
+    if (question.voluntaryDisclosure && saved?.scope === 'shared') {
+      skipped.push({
+        prompt: question.prompt,
+        reason: 'Voluntary self-identification answers are saved only for this application and cannot be reused.'
+      });
       continue;
     }
     if (isEmployerScopedApplicationQuestion(question.prompt) && saved?.scope === 'shared' && !question.profileKey) {
