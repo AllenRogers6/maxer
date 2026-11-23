@@ -904,7 +904,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         textForIds(ariaLabelledBy).trim() ||
         (control.closest('label')?.textContent ?? '').replace(/\s+/g, ' ').trim() ||
         control.getAttribute('title')?.trim() ||
-        (role === 'radio' || role === 'checkbox' || role === 'switch'
+        (role === 'radio' || role === 'checkbox' || role === 'switch' || role === 'combobox' || role === 'listbox'
           ? (control.innerText || control.textContent || '').replace(/\s+/g, ' ').trim()
           : '');
       const description = textForIds(ariaDescribedBy) || control.getAttribute('aria-description') || '';
