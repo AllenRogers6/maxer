@@ -683,7 +683,7 @@
     required: boolean;
     options: string[];
     profileKey?: string;
-    profileField?: 'fullName' | 'firstName' | 'middleName' | 'middleInitial' | 'lastName' | 'nameSuffix' | 'email' | 'phone' | 'phoneCountry' | 'location' | 'city' | 'state' | 'postalCode' | 'country' | 'applicationSource';
+    profileField?: 'fullName' | 'firstName' | 'middleName' | 'middleInitial' | 'lastName' | 'nameSuffix' | 'email' | 'phone' | 'phoneCountry' | 'location' | 'city' | 'cityState' | 'state' | 'postalCode' | 'country' | 'applicationSource';
     employerScoped?: boolean;
   }
 
