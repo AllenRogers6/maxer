@@ -287,7 +287,8 @@ export async function fillReviewedApplicationAnswersForSession(
       }
       if (question.kind === 'short-text' || question.kind === 'long-text' || question.kind === 'date' || question.kind === 'number') {
         if (locators.length !== 1 || meta[0]!.tagName === 'select' || meta[0]!.type === 'radio' ||
-            meta[0]!.type === 'checkbox' || (!['input', 'textarea'].includes(meta[0]!.tagName) && !meta[0]!.contentEditable)) {
+            meta[0]!.type === 'checkbox' || (!['input', 'textarea'].includes(meta[0]!.tagName) &&
+              !meta[0]!.contentEditable && !['textbox', 'searchbox', 'spinbutton'].includes(meta[0]!.role))) {
           skipped.push({ prompt: question.prompt, reason: 'The employer form uses an unsupported control for this saved response.' });
           continue;
         }
@@ -308,7 +309,10 @@ export async function fillReviewedApplicationAnswersForSession(
             if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
                 element instanceof HTMLSelectElement) return element.value;
             const target = element as HTMLElement;
-            return target.isContentEditable ? target.innerText : target.getAttribute('aria-valuetext') ?? '';
+            return target.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(target.getAttribute('role') ?? '')
+              ? target.getAttribute('aria-valuetext') || target.getAttribute('aria-valuenow') ||
+                (target.innerText || target.textContent || '')
+              : '';
           }),
           locators[0]!.evaluate(readBrowserControlValidity)
         ]);
