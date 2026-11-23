@@ -203,7 +203,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
       parsed.data.questionKey,
       parsed.data.answer,
       parsed.data.reviewed,
-      Boolean(prompt) && (!employerScoped || Boolean(reusableQuestionKey)),
+      Boolean(prompt) && Boolean(reusableQuestionKey),
       reusableQuestionKey ?? undefined
     );
     if (parsed.data.reviewed) {
