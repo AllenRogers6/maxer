@@ -14,7 +14,7 @@ const SUPPORTED_ROLES = new Set([
   'switch', 'spinbutton', 'slider'
 ]);
 
-const SENSITIVE_PROMPT = /\b(?:work authorization|authorized to work|authorised to work|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|religion|sexual orientation|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency contact|reference|password|attestation|consent|privacy|accommodation|medical|health condition|drug test|credit check|security clearance|relocation|relocate|work location|commute|street address)\b/i;
+const SENSITIVE_PROMPT = /\b(?:work authorization|authorized to work|authorised to work|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|religion|sexual orientation|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency contact|reference|password|attestation|consent|privacy|accommodation|medical|health condition|drug test|credit check|security clearance|relocation|relocate|work location|commute|street address|work email|business email|office email|alternate email|secondary email|work phone|office phone|alternate phone|secondary phone)\b/i;
 
 export function isJunkieControlCandidate(input: Pick<JunkieControlDescriptor,
   'tagName' | 'role' | 'contentEditable' | 'ariaHasPopup'
@@ -92,7 +92,9 @@ function evidenceFor(input: JunkieControlDescriptor, prompt: string): JunkieEvid
     evidence.push({ kind: 'autocomplete', value: input.autocomplete.trim().slice(0, 160) });
   }
   if (prompt) evidence.push({ kind: 'accessible-name', value: prompt.slice(0, 160) });
-  if (input.role?.trim()) evidence.push({ kind: 'role', value: input.role.trim().toLowerCase().slice(0, 40) });
+  const role = input.role?.trim() ||
+    (input.ariaHasPopup?.toLowerCase() === 'listbox' ? 'combobox' : '');
+  if (role) evidence.push({ kind: 'role', value: role.toLowerCase().slice(0, 40) });
   const type = (input.type ?? '').toLowerCase();
   if (['email', 'tel', 'url', 'date', 'number'].includes(type)) {
     evidence.push({ kind: 'specialized-type', value: type });
