@@ -9,6 +9,8 @@ import {
   applicationCityOptionMatches,
   normalizeApplicationCountryOption,
   applicationCountryOptionMatches,
+  applicationPhoneCountryOptionMatches,
+  applicationCountrySearchVariants,
   applicationAnswerMatchesOption
 } from './browser-assistance-questions.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
@@ -463,12 +465,15 @@ export async function selectBrowserComboboxOption(
   );
   const matchesAnswer = (label: string, value: string) => profileField === 'city' || profileField === 'location'
     ? matchesLocation(label) || matchesLocation(value) || applicationAnswerMatchesOption(prompt, answer, label, value)
-    : profileField === 'country' || profileField === 'phoneCountry'
-      ? applicationCountryOptionMatches(answer, label, value) ||
-        applicationAnswerMatchesOption(prompt, answer, label, value) ||
+    : profileField === 'phoneCountry'
+      ? applicationPhoneCountryOptionMatches(answer, label, value) ||
         confirmedProfileOptionMatches(profileField, answer, label, value, profileControl)
-      : applicationAnswerMatchesOption(prompt, answer, label, value) ||
-        (profileField ? confirmedProfileOptionMatches(profileField, answer, label, value, profileControl) : false);
+      : profileField === 'country'
+        ? applicationCountryOptionMatches(answer, label, value) ||
+          applicationAnswerMatchesOption(prompt, answer, label, value) ||
+          confirmedProfileOptionMatches(profileField, answer, label, value, profileControl)
+        : applicationAnswerMatchesOption(prompt, answer, label, value) ||
+          (profileField ? confirmedProfileOptionMatches(profileField, answer, label, value, profileControl) : false);
   const restoreSearchValue = async () => {
     const current = await locator.inputValue().catch(() => '');
     if (current !== originalInputValue) {
@@ -677,26 +682,37 @@ export async function selectBrowserComboboxOption(
 
   let matches = menu.options.filter((option) => matchesAnswer(option.label, option.value));
 
-  if (!matches.length && search && (profileField === 'country' || profileField === 'phoneCountry')) {
-    try {
-      await locator.fill('', { timeout: 1500 });
-      await locator.pressSequentially(search, { timeout: 4000 });
-      const typedMenu = await readBrowserComboboxOptions(locator, 2500);
-      const typedMatches = typedMenu.options.filter((option) => matchesAnswer(option.label, option.value));
-      recordBrowserDebug(debugEnabled, 'browser', 'country combobox typed-search retry completed', {
-        fieldType: profileField,
-        optionCount: typedMenu.options.length,
-        matchCount: typedMatches.length,
-        scopeMode: typedMenu.scopeMode
-      }, typedMatches.length ? 'info' : 'warn');
-      if (typedMatches.length) {
-        menu = typedMenu;
-        matches = typedMatches;
+  if (matches.length !== 1 && (profileField === 'country' || profileField === 'phoneCountry')) {
+    const searchVariants = applicationCountrySearchVariants(answer)
+      .filter((variant) => normalizeApplicationAnswerOption(variant) !== normalizeApplicationAnswerOption(search));
+    for (const [variantIndex, variant] of searchVariants.entries()) {
+      try {
+        await locator.fill('', { timeout: 1500 });
+        await locator.fill(variant, { timeout: 2500 });
+        const variantMenu = await readBrowserComboboxOptions(locator, 1600);
+        const variantMatches = variantMenu.options.filter((option) => matchesAnswer(option.label, option.value));
+        recordBrowserDebug(debugEnabled, 'browser', 'country combobox search variant completed', {
+          fieldType: profileField,
+          variantIndex: variantIndex + 1,
+          optionCount: variantMenu.options.length,
+          matchCount: variantMatches.length,
+          scopeMode: variantMenu.scopeMode
+        }, variantMatches.length === 1 ? 'info' : 'warn');
+        if (variantMatches.length === 1) {
+          menu = variantMenu;
+          matches = variantMatches;
+          break;
+        }
+        if (variantMatches.length > 1 || (!matches.length && variantMenu.options.length)) {
+          menu = variantMenu;
+          matches = variantMatches;
+        }
+      } catch {
+        recordBrowserDebug(debugEnabled, 'browser', 'country combobox search variant failed', {
+          fieldType: profileField,
+          variantIndex: variantIndex + 1
+        }, 'warn');
       }
-    } catch {
-      recordBrowserDebug(debugEnabled, 'browser', 'country combobox typed-search retry failed', {
-        fieldType: profileField
-      }, 'warn');
     }
   }
 
@@ -851,6 +867,17 @@ export async function selectBrowserComboboxOption(
         stage: 'not_retained', selected: '', optionCount: menu.options.length, matchCount: matches.length,
         reason: 'The employer dropdown did not retain the selected suggestion. Maxer restored the original field text.'
       };
+}
+
+export function resolveConfirmedPhoneCountryPreference(
+  phoneCountry: string,
+  phoneNumber: string,
+  residenceCountry: string
+): string {
+  const configured = phoneCountry.trim();
+  if (configured && !/^\+?\s*\d{1,4}$/.test(configured)) return configured;
+  const parsed = parseInternationalProfilePhone(phoneNumber);
+  return parsed?.country ?? residenceCountry.trim();
 }
 
 export function shouldSelectConfirmedPhoneCountry(
