@@ -68,6 +68,16 @@ export interface BrowserQuestionControl extends BrowserFormField {
   invalid?: boolean;
 }
 
+function isApplicationQuestionPlaceholder(value: string): boolean {
+  return [
+    'selectplaceholder',
+    'selectanoption',
+    'chooseanoption',
+    'pleaseselect',
+    'selectone'
+  ].includes(normalizeApplicationAnswerOption(value));
+}
+
 export function cleanQuestionText(value: string | undefined): string {
   return cleanBrowserLabel(value);
 }
@@ -218,7 +228,7 @@ export function buildBrowserApplicationQuestions(
             : cleanLabel;
         return { label: cleanLabel, value: countryValue };
       });
-    const validChoices = choices.filter((choice) => choice.label).slice(0, 30).reduce<Array<{ label: string; value: string }>>((result, choice) => {
+    const validChoices = choices.filter((choice) => choice.label && !isApplicationQuestionPlaceholder(choice.label) && !isApplicationQuestionPlaceholder(choice.value)).slice(0, 30).reduce<Array<{ label: string; value: string }>>((result, choice) => {
       const existingChoice = result.find((item) => item.label === choice.label);
       if (!existingChoice) result.push(choice);
       else if (existingChoice.value !== choice.value) existingChoice.value = choice.label;
