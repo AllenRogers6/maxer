@@ -466,8 +466,9 @@ export async function selectBrowserComboboxOption(
   const matchesAnswer = (label: string, value: string) => profileField === 'city' || profileField === 'location'
     ? matchesLocation(label) || matchesLocation(value) || applicationAnswerMatchesOption(prompt, answer, label, value)
     : profileField === 'phoneCountry'
-      ? applicationPhoneCountryOptionMatches(answer, label, value) ||
-        confirmedProfileOptionMatches(profileField, answer, label, value, profileControl)
+      ? !/^\+?\s*\d{1,4}$/.test(answer.trim()) &&
+        (applicationPhoneCountryOptionMatches(answer, label, value) ||
+          confirmedProfileOptionMatches(profileField, answer, label, value, profileControl))
       : profileField === 'country'
         ? applicationCountryOptionMatches(answer, label, value) ||
           applicationAnswerMatchesOption(prompt, answer, label, value) ||
