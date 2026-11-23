@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { shouldPersistConfirmedCountryOptionValue, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox } from './browser-assistance-questions.js';
 import { applicationComboboxSearchValue, resolveSelectedInternationalPhoneCountry } from './browser-assistance-widgets.js';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
+import { isPermittedApplicationFrameUrl, isPermittedDriverHost } from './browser-driver.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
 import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, applicationCountryOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, resolveConfirmedPhoneCountryPreference, applicationCountrySearchVariants, applicationPhoneCountryOptionMatches, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
 
@@ -406,6 +407,41 @@ describe('Greenhouse upload confirmation', () => {
     expect(hasSuccessfulGreenhouseUploadStorageResponse([
       { ...successfulResponse, status: 403, responseErrorCategory: 'permission_denied' }
     ])).toBe(false);
+  });
+});
+
+describe('permitted employer application frames', () => {
+  it('allows hidden upload controls in registered Greenhouse application frames only', () => {
+    expect(isPermittedApplicationFrameUrl(
+      'https://job-boards.greenhouse.io/embed/job_app?for=acme&token=123',
+      'greenhouse',
+      'boards.greenhouse.io'
+    )).toBe(true);
+    expect(isPermittedApplicationFrameUrl(
+      'https://boards.eu.greenhouse.io/embed/job_app?for=acme&token=123',
+      'greenhouse',
+      'job-boards.eu.greenhouse.io'
+    )).toBe(true);
+    expect(isPermittedApplicationFrameUrl(
+      'https://attacker.example/embed/job_app',
+      'greenhouse',
+      'boards.greenhouse.io'
+    )).toBe(false);
+    expect(isPermittedApplicationFrameUrl(
+      'https://jobs.lever.co/acme/123',
+      'lever',
+      'jobs.eu.lever.co'
+    )).toBe(false);
+    expect(isPermittedDriverHost('job-boards.greenhouse.io', 'greenhouse', 'boards.greenhouse.io')).toBe(true);
+    expect(isPermittedDriverHost('attacker.example', 'greenhouse', 'boards.greenhouse.io')).toBe(false);
+  });
+
+  it('searches trusted frames for hidden enabled file inputs instead of falling back to the top-level page', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const resolve = source.slice(source.indexOf('private async resolveFormLocator'), source.indexOf('async adoptPopup'));
+    expect(resolve).toContain('isFileInputSelector');
+    expect(resolve).toContain('enabledFileInputCount');
+    expect(resolve).toContain("element instanceof HTMLInputElement && element.type === 'file' && !element.disabled");
   });
 });
 

@@ -143,6 +143,12 @@ const AUXILIARY_HOSTS = new Set([
 const GREENHOUSE_GEOCODING_HOST = 'api-geocode-earth-proxy.greenhouse.io';
 
 const GREENHOUSE_STATIC_HOST = 'job-boards.cdn.greenhouse.io';
+const GREENHOUSE_APPLICATION_FRAME_HOSTS = new Set([
+  'boards.greenhouse.io',
+  'job-boards.greenhouse.io',
+  'boards.eu.greenhouse.io',
+  'job-boards.eu.greenhouse.io'
+]);
 const GOOGLE_FONTS_STYLESHEET_HOST = 'fonts.googleapis.com';
 const GOOGLE_FONTS_ASSET_HOST = 'fonts.gstatic.com';
 
@@ -203,10 +209,16 @@ function validateTarget(urlValue: string, provider: BrowserProvider, expectedHos
 export function isPermittedApplicationFrameUrl(value: string, provider: BrowserProvider, expectedHost: string): boolean {
   try {
     const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    const expected = expectedHost.toLowerCase();
+    const sameHost = host === expected;
+    const trustedGreenhousePeer = provider === 'greenhouse' &&
+      GREENHOUSE_APPLICATION_FRAME_HOSTS.has(host) &&
+      GREENHOUSE_APPLICATION_FRAME_HOSTS.has(expected);
     return url.protocol === 'https:' &&
       !url.username && !url.password && !url.port &&
-      url.hostname.toLowerCase() === expectedHost.toLowerCase() &&
-      isPermittedDriverHost(url.hostname, provider, expectedHost);
+      (sameHost || trustedGreenhousePeer) &&
+      isPermittedDriverHost(host, provider, expectedHost);
   } catch {
     return false;
   }
@@ -228,7 +240,12 @@ export function isPermittedDriverHost(hostname: string, provider: BrowserProvide
   const host = hostname.toLowerCase();
   if (AUXILIARY_HOSTS.has(host) || (provider === 'greenhouse' && host === GREENHOUSE_GEOCODING_HOST)) return true;
   if (provider === 'custom') return Boolean(expectedHost && host === expectedHost.toLowerCase() && isApplicationAdapterHost(host, 'custom'));
-  if (expectedHost && host !== expectedHost.toLowerCase()) return false;
+  if (expectedHost && host !== expectedHost.toLowerCase()) {
+    const trustedGreenhousePeer = provider === 'greenhouse' &&
+      GREENHOUSE_APPLICATION_FRAME_HOSTS.has(host) &&
+      GREENHOUSE_APPLICATION_FRAME_HOSTS.has(expectedHost.toLowerCase());
+    if (!trustedGreenhousePeer) return false;
+  }
   return isApplicationAdapterHost(host, provider);
 }
 
@@ -809,6 +826,7 @@ class PlaywrightPage implements BrowserPage {
       isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost)
     );
     const candidates = [this.page.mainFrame(), ...frames];
+    const isFileInputSelector = /^\s*input\s*\[\s*type\s*=\s*["']?file["']?\s*\]/i.test(selector);
     const matches: Array<{ frame: import('playwright').Frame; locator: Locator }> = [];
     for (const frame of candidates) {
       const locator = frame.locator(selector);
@@ -818,7 +836,12 @@ class PlaywrightPage implements BrowserPage {
           style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
           !element.closest('[aria-hidden="true"]');
       }).length).catch(() => 0);
-      if (visibleCount > 0) matches.push({ frame, locator });
+      const enabledFileInputCount = isFileInputSelector
+        ? await locator.evaluateAll((elements) => elements.filter((element) =>
+            element instanceof HTMLInputElement && element.type === 'file' && !element.disabled
+          ).length).catch(() => 0)
+        : 0;
+      if (visibleCount > 0 || enabledFileInputCount > 0) matches.push({ frame, locator });
     }
     if (matches.length > 1) {
       throw new Error('The employer selector matches controls in multiple permitted frames. Maxer left the page unchanged for manual review.');
