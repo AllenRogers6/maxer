@@ -6,6 +6,7 @@ import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
 import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer } from './browser-assistance-questions.js';
 import { isEmployerScopedApplicationQuestion } from './application-question-intents.js';
+import { isConfirmedLocationAutocompleteControl, isConfirmedPhoneCountryControl } from './browser-assistance-profile.js';
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
 import { recordBrowserDebug } from './browser-debug.js';
@@ -557,9 +558,16 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           .map((option) => option.label || option.textContent || '')
         : [];
       const rawRole = control.getAttribute('role') ?? '';
+      const locationAutocomplete = [control.getAttribute('name'), control.id, control.getAttribute('data-automation-id'),
+        control.getAttribute('data-testid'), control.getAttribute('aria-label'), control.getAttribute('placeholder')]
+        .some((value) => Boolean(value && /^(?:location(?:[._-]label)?|locationlabel)$/i.test(value.trim())));
+      const phoneCountryAutocomplete = control instanceof HTMLInputElement && control.type === 'text' &&
+        /\bcountry\b/i.test([control.getAttribute('name'), control.id, labels.join(' '), ariaLabelledBy].filter(Boolean).join(' ')) &&
+        /\bphone\b/i.test(groupLabel ?? '');
       const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
         Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
         ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+        locationAutocomplete || phoneCountryAutocomplete ||
         Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
       );
       const role = rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
@@ -572,8 +580,10 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const selectedHiddenValues = Array.from(comboboxContainer?.querySelectorAll(
         'input[type="hidden"], input[aria-hidden="true"]'
       ) ?? []).map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
+      const verifiedInputValue = control instanceof HTMLInputElement &&
+        control.getAttribute('data-maxer-option-selection-verified') === 'true' ? control.value.trim() : '';
       const selectedValue = role === 'combobox'
-        ? selectedLabels.join(', ') || selectedHiddenValues.join(', ') || control.getAttribute('aria-valuetext')?.trim() || ''
+        ? selectedLabels.join(', ') || selectedHiddenValues.join(', ') || control.getAttribute('aria-valuetext')?.trim() || verifiedInputValue
         : '';
       const phoneCountry = role === 'combobox' && groupLabel?.trim().toLowerCase() === 'phone' &&
         /\bcountry\b/i.test([labels.join(' '), ariaLabelledBy].join(' '));
