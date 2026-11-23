@@ -225,7 +225,11 @@ describe('Junkie semantic question analysis', () => {
       { kind: 'accessible-name', value: 'Email address' }
     ])).toBe(65);
     expect(scoreJunkieEvidence([{ kind: 'accessible-name', value: 'Email address' }])).toBe(0);
-    expect(scoreJunkieEvidence([{ kind: 'schema', value: 'email' }])).toBe(100);
+    expect(scoreJunkieEvidence([{ kind: 'schema', value: 'email' }])).toBe(0);
+    expect(scoreJunkieEvidence([
+      { kind: 'schema', value: 'email' },
+      { kind: 'accessible-name', value: 'Email address' }
+    ])).toBe(85);
   });
 
   it('does not allow weak accessible labels alone to authorize a write', () => {
