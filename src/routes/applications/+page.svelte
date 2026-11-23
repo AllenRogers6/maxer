@@ -682,6 +682,7 @@
     kind: string;
     required: boolean;
     options: string[];
+    optionValues?: string[];
     answered?: boolean;
     invalid?: boolean;
     profileKey?: string;
@@ -1572,8 +1573,8 @@
                     onchange={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
                   >
                     <option value="">Select an answer</option>
-                    {#each question.options as option}
-                      <option value={option}>{option}</option>
+                    {#each question.options as option, optionIndex}
+                      <option value={question.optionValues?.[optionIndex] ?? option}>{option}</option>
                     {/each}
                   </select>
                 {:else if (question.kind === 'multi-select' || question.kind === 'checkbox') && question.options.length}
