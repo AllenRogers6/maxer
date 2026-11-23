@@ -324,8 +324,92 @@ class BrowserWorkerTests(unittest.TestCase):
             }))
 
         self.assertEqual(result, {"typed": True})
-        self.assertIn("String(el.value).trim()", scripts[0])
+        self.assertIn("'value' in el", scripts[0])
+        self.assertIn("supportsText", scripts[0])
+        self.assertIn("current !== String(expected).trim()", scripts[0])
         self.assertEqual(calls, [("text", "Minneapolis, MN")])
+
+    def test_trusted_text_entry_supports_contenteditable_and_aria_text_with_exact_repair_value(self):
+        worker = BrowserWorker()
+        scripts = []
+        calls = []
+
+        async def evaluate(script, return_by_value=False):
+            scripts.append(script)
+            return SimpleNamespace(value=True)
+
+        async def send(command):
+            calls.append(command)
+
+        input_api = SimpleNamespace(insert_text=lambda value: ("text", value))
+        nodriver = ModuleType("nodriver")
+        nodriver.cdp = SimpleNamespace(input_=input_api)
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(
+            url="https://jobs.example.test/application",
+            evaluate=evaluate,
+            send=send,
+        )
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "custom"
+
+        with mock.patch.dict(sys.modules, {"nodriver": nodriver}):
+            result = asyncio.run(worker.handle({
+                "op": "type_text",
+                "sessionId": worker.session_id,
+                "selector": '[role="textbox"]',
+                "index": 0,
+                "value": "Updated response",
+                "expectedCurrentValue": "Previous response",
+            }))
+
+        self.assertEqual(result, {"typed": True})
+        self.assertIn("el.isContentEditable", scripts[0])
+        self.assertIn("['textbox','searchbox','spinbutton'].includes(role)", scripts[0])
+        self.assertIn('expected = "Previous response"', scripts[0])
+        self.assertEqual(calls, [("text", "Updated response")])
+
+    def test_control_a_dispatches_a_bounded_modifier_sequence(self):
+        worker = BrowserWorker()
+        calls = []
+        scripts = []
+
+        async def evaluate(script, return_by_value=False):
+            scripts.append(script)
+            return SimpleNamespace(value=True)
+
+        async def send(command):
+            calls.append(command)
+
+        input_api = SimpleNamespace(
+            dispatch_key_event=lambda *args, **kwargs: ("key", args, kwargs)
+        )
+        nodriver = ModuleType("nodriver")
+        nodriver.cdp = SimpleNamespace(input_=input_api)
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(
+            url="https://jobs.example.test/application",
+            evaluate=evaluate,
+            send=send,
+        )
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "custom"
+
+        with mock.patch.dict(sys.modules, {"nodriver": nodriver}):
+            result = asyncio.run(worker.handle({
+                "op": "press",
+                "sessionId": worker.session_id,
+                "selector": '[role="textbox"]',
+                "index": 0,
+                "key": "Control+A",
+            }))
+
+        self.assertEqual(result, {"pressed": True})
+        self.assertIn("document.activeElement === el", scripts[0])
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(calls[0][2]["windows_virtual_key_code"], 17)
+        self.assertEqual(calls[1][2]["windows_virtual_key_code"], 65)
+        self.assertEqual(calls[1][2]["modifiers"], 2)
 
     def test_keyboard_operation_rejects_unapproved_keys(self):
         worker = BrowserWorker()
