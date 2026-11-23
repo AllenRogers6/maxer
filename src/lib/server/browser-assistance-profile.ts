@@ -107,7 +107,7 @@ export function isConfirmedLocationAutocompleteControl(field: BrowserFormField):
   return [field.name, field.id, field.dataAutomationId, field.dataTestId, field.dataTest, field.dataQa, field.label, field.ariaLabel, field.placeholder]
     .filter((value): value is string => Boolean(value))
     .some((value) => /^(?:location(?:[._-]label)?|locationlabel)$/i.test(
-      value.trim().replace(/\\s*\\*+\\s*$/, '').replace(/\\s+/g, '').toLowerCase()
+      value.trim().replace(/\s*\*+\s*$/, '').replace(/\s+/g, '').toLowerCase()
     ));
 }
 
