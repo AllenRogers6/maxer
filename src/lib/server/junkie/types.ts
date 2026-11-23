@@ -100,6 +100,7 @@ export interface JunkieControlAssessment {
   prompt: string;
   normalizedPrompt: string;
   profileField: JunkieProfileField | null;
+  analysis: JunkieQuestionAnalysis;
   sensitive: boolean;
   requiresReview: boolean;
   required: boolean;
