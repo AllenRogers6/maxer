@@ -318,7 +318,7 @@ class BrowserWorkerTests(unittest.TestCase):
             result = asyncio.run(worker.handle({
                 "op": "type_text",
                 "sessionId": worker.session_id,
-                "selector": '[role="combobox"]',
+                "selector": '[role="textbox"]',
                 "index": 0,
                 "value": "Minneapolis, MN",
             }))
