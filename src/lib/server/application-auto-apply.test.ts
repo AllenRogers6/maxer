@@ -212,6 +212,12 @@ describe('resumable Auto Apply orchestration', () => {
     expect(screening).not.toContain('requireRecentVaultAuthentication');
   });
 
+  it('treats Greenhouse select.placeholder as an unanswered employer choice', () => {
+    expect(browserQuestionWorkflowSource).toContain('selectedSelectPlaceholder');
+    expect(browserQuestionWorkflowSource).toContain('!selectedSelectPlaceholder');
+    expect(browserQuestionWorkflowSource).toContain('control instanceof HTMLSelectElement ? selectedSelectAnswered');
+  });
+
   it('reuses encrypted reviewed profile answers in headless Auto Apply with destination grants', () => {
     expect(run).toContain('isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, \'screening\').allowed');
     expect(run).toContain('draft?.reusable === true');
