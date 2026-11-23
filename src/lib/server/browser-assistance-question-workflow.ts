@@ -919,7 +919,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           element instanceof HTMLSelectElement) return [];
       const control = element as HTMLElement;
       const rawRole = (control.getAttribute('role') ?? '').toLowerCase();
-      const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
+      const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' :
+        control.hasAttribute('aria-pressed') ? 'switch' : '');
       const contentEditable = control.isContentEditable || control.getAttribute('contenteditable') === 'true' ||
         control.getAttribute('contenteditable') === '';
       if (!contentEditable && ![
@@ -1029,11 +1030,13 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         placeholder: control.getAttribute('placeholder') ?? '',
         groupLabel,
         groupName,
-        optionLabel: ['radio', 'checkbox', 'switch'].includes(role) ? label : '',
+        optionLabel: ['radio', 'checkbox', 'menuitemradio', 'menuitemcheckbox', 'switch'].includes(role) ? label : '',
+        ariaPressed: control.getAttribute('aria-pressed') ?? '',
         selectedValue,
         choices: choiceOptions.map((option) => option.label),
         choiceValues: choiceOptions.map((option) => option.value),
-        multiple: control.getAttribute('aria-multiselectable') === 'true',
+        multiple: control.getAttribute('aria-multiselectable') === 'true' ||
+          controlledList?.getAttribute('aria-multiselectable') === 'true',
         required,
         answered: ['radio', 'checkbox', 'switch'].includes(role) ? checked :
           role === 'combobox' || role === 'listbox' ? Boolean(selectedValue) : Boolean(value.trim()),
