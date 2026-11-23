@@ -18,6 +18,7 @@ interface BrowserComboboxOption {
   value: string;
   index: number;
   listboxId?: string;
+  source?: 'google-places';
 }
 
 interface BrowserComboboxRead {
@@ -27,7 +28,7 @@ interface BrowserComboboxRead {
   keyboardOpenFailed: boolean;
   pointerOpenRetried: boolean;
   keyboardOpenRetried: boolean;
-  scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty';
+  scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'google-places' | 'ambiguous' | 'empty';
 }
 
 export function shouldRetryBrowserComboboxPointerOpen(
@@ -95,8 +96,12 @@ async function readBrowserComboboxOptions(
       const expandedComboboxes = Array.from(document.querySelectorAll('[role="combobox"][aria-expanded="true"]')).filter(visible);
       let scopedOptions: Element[] = [];
       let fallbackRoot: Element | null = null;
-      let scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty' = 'empty';
+      let scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'google-places' | 'ambiguous' | 'empty' = 'empty';
       const active = expandedComboboxes.includes(combobox) || document.activeElement === combobox;
+      const placesContainers = Array.from(document.querySelectorAll('.pac-container')).filter(visible);
+      const googlePlacesOptions = placesContainers.length === 1
+        ? Array.from(placesContainers[0]!.querySelectorAll('.pac-item')).filter(visible)
+        : [];
 
       if (controlledRoots.length) {
         scopedOptions = visibleRoleOptions.filter((option) => controlledRoots.some((root) =>
@@ -144,6 +149,9 @@ async function readBrowserComboboxOptions(
           fallbackRoot = container;
           scopeMode = 'single-expanded-combobox';
         }
+      } else if (active && googlePlacesOptions.length) {
+        scopedOptions = googlePlacesOptions;
+        scopeMode = 'google-places';
       } else if (visibleRoleOptions.length) {
         scopeMode = 'ambiguous';
       }
@@ -160,11 +168,13 @@ async function readBrowserComboboxOptions(
         scopeMode,
         options: scopedOptions.map((option) => {
           const item = option as HTMLElement;
+          const googlePlacesIndex = googlePlacesOptions.indexOf(item);
           return {
             id: item.id,
             label: (item.innerText || item.textContent || '').replace(/\s+/g, ' ').trim(),
             value: item.getAttribute('data-value') ?? item.getAttribute('data-option-value') ?? item.getAttribute('value') ?? item.id,
-            index: allOptions.indexOf(item),
+            index: googlePlacesIndex >= 0 ? googlePlacesIndex : allOptions.indexOf(item),
+            ...(googlePlacesIndex >= 0 ? { source: 'google-places' as const } : {}),
             listboxId: item.closest('[role="listbox"]')?.id ?? ''
           };
         }).filter((option) => option.label)
@@ -217,7 +227,6 @@ async function readBrowserComboboxOptions(
     await new Promise((resolve) => setTimeout(resolve, 80));
   } while (Date.now() <= deadline);
 
-  if (!state.expanded) await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
   return {
     options,
     visibleOptionCount,
@@ -269,10 +278,11 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
   const selectedLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
     .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
   const hiddenValue = hiddenRequiredInput?.value.trim() ?? '';
-  const settledInputValue = isCombobox && input.getAttribute('aria-expanded') !== 'true' &&
-    !input.getAttribute('aria-activedescendant') ? input.value.trim() : '';
+  const verifiedInputValue = isCombobox && input.getAttribute('data-maxer-option-selection-verified') === 'true'
+    ? input.value.trim()
+    : '';
   const selectedValue = selectedLabels.join(', ') || hiddenValue ||
-    input.getAttribute('aria-valuetext')?.trim() || settledInputValue;
+    input.getAttribute('aria-valuetext')?.trim() || verifiedInputValue;
   const native = 'validity' in input ? input.validity : null;
   const phoneApi = (window as Window & {
     intlTelInputGlobals?: {
@@ -301,6 +311,9 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
     !native.typeMismatch && !native.patternMismatch && !native.tooShort && !native.tooLong &&
     !native.badInput && !native.customError);
   const nativeValid = input.checkValidity() || nativeValueMissingOnly;
+  const requiredComboboxSelectionMissing = isCombobox &&
+    (input.required || input.getAttribute('aria-required') === 'true' || Boolean(hiddenRequiredInput?.required)) &&
+    !selectedValue;
   const hiddenRequiredInvalid = Boolean(hiddenRequiredInput && (
     hiddenRequiredInput.getAttribute('aria-invalid') === 'true' || !hiddenRequiredInput.checkValidity()
   ));
@@ -325,8 +338,9 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
     fieldContainer?.getAttribute('aria-invalid') === 'true' ||
     hiddenRequiredInvalid || Boolean(employerValidationMessage);
   return {
-    valid: nativeValid && !hiddenRequiredInvalid && !invalid && intlTelInputValid !== false,
-    message: employerValidationMessage || (nativeValueMissingOnly ? hiddenRequiredInput?.validationMessage ?? '' :
+    valid: nativeValid && !requiredComboboxSelectionMissing && !hiddenRequiredInvalid && !invalid && intlTelInputValid !== false,
+    message: employerValidationMessage || (requiredComboboxSelectionMissing ? 'Select an option from the employer list.' :
+      nativeValueMissingOnly ? hiddenRequiredInput?.validationMessage ?? '' :
       input.validationMessage || hiddenRequiredInput?.validationMessage || ''),
     invalid,
     hiddenRequiredInvalid,
@@ -411,60 +425,74 @@ export async function selectBrowserComboboxOption(
   allowReplaceInvalid = false
 ): Promise<BrowserComboboxSelection> {
   const location = profile ? profileLocationParts(profile) : null;
+  const originalInputValue = await locator.inputValue().catch(() => '');
   const existing = await locator.evaluate((element) => {
     const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
-        const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
-          .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-        const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])
-          .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
-        return visibleLabels.length
-          ? visibleLabels.join(', ')
-          : hiddenValues.length === 1
-            ? hiddenValues[0]!
-            : element instanceof HTMLInputElement ? element.value.trim() : '';
+    const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+      .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])
+      .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
+    const verifiedValue = element instanceof HTMLInputElement &&
+      element.getAttribute('data-maxer-option-selection-verified') === 'true' ? element.value.trim() : '';
+    return visibleLabels.join(', ') || (hiddenValues.length === 1 ? hiddenValues[0]! : '') ||
+      element.getAttribute('aria-valuetext')?.trim() || verifiedValue;
   });
+  const matchesLocation = (value: string) => Boolean(
+    location?.city && applicationCityOptionMatches(location.city, location.state, value)
+  );
+  const matchesAnswer = (label: string, value: string) => profileField === 'city' || profileField === 'location'
+    ? matchesLocation(label) || matchesLocation(value) || applicationAnswerMatchesOption(prompt, answer, label, value)
+    : applicationAnswerMatchesOption(prompt, answer, label, value) ||
+      (profileField ? confirmedProfileOptionMatches(profileField, answer, label, value, profileControl) : false);
+  const restoreSearchValue = async () => {
+    const current = await locator.inputValue().catch(() => '');
+    if (current !== originalInputValue) {
+      await locator.fill(originalInputValue, { timeout: 1500 }).catch(() => undefined);
+    }
+  };
   if (existing) {
-    const matchesConfirmedValue = profileField === 'city' && location?.city
-      ? applicationCityOptionMatches(location.city, location.state, existing) ||
-        confirmedProfileReadbackMatches('city', location.city, existing)
-      : applicationAnswerMatchesOption(prompt, answer, existing, existing) ||
-        (profileField ? confirmedProfileOptionMatches(profileField, answer, existing, existing, profileControl) : false);
-    if (matchesConfirmedValue && !allowReplaceInvalid) {
+    if (matchesAnswer(existing, existing) && !allowReplaceInvalid) {
       return { stage: 'ok', selected: existing, optionCount: 0, matchCount: 1 };
     }
-    if (!matchesConfirmedValue && !allowReplaceInvalid) {
+    if (!allowReplaceInvalid) {
       return {
         stage: 'not_retained', selected: '', optionCount: 0, matchCount: 0,
-        reason: 'The employer field already contains a value that does not match the confirmed profile. Maxer left it unchanged.'
+        reason: 'The employer field already contains a selected value that does not match the confirmed profile. Maxer left it unchanged.'
       };
     }
   }
-  const citySearch = profileField === 'city' && location?.city
+  if (originalInputValue && !existing && !allowReplaceInvalid && !matchesAnswer(originalInputValue, originalInputValue)) {
+    return {
+      stage: 'not_retained', selected: '', optionCount: 0, matchCount: 0,
+      reason: 'The employer field contains unselected text that does not match the confirmed profile. Maxer left it unchanged.'
+    };
+  }
+  const citySearch = (profileField === 'city' || profileField === 'location') && location?.city
     ? [location.city, location.state].filter(Boolean).join(', ')
     : answer;
   const search = applicationComboboxSearchValue(citySearch, prompt);
   const datalistOptions = await readBrowserDatalistOptions(locator);
   if (datalistOptions.length) {
-    const datalistMatches = datalistOptions.filter((option) =>
-      profileField === 'city' && location?.city
-        ? applicationCityOptionMatches(location.city, location.state, option.label)
-        : applicationAnswerMatchesOption(prompt, answer, option.label, option.value) ||
-          (profileField ? confirmedProfileOptionMatches(profileField, answer, option.label, option.value, profileControl) : false)
-    );
+    const datalistMatches = datalistOptions.filter((option) => matchesAnswer(option.label, option.value));
     if (datalistMatches.length === 1) {
       await locator.fill(datalistMatches[0]!.value, { timeout: 2500 });
       const selected = (await locator.inputValue()).trim();
-      const retained = profileField === 'city' && location?.city
-        ? applicationCityOptionMatches(location.city, location.state, selected)
-        : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
-          (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected, profileControl) : false);
+      const retained = matchesAnswer(selected, selected);
       recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'combobox datalist selection completed', {
         fieldType: profileField ?? 'screening',
         optionCount: datalistOptions.length,
         matchCount: datalistMatches.length,
         retained
       }, retained ? 'info' : 'warn');
-      if (retained) return { stage: 'ok', selected, optionCount: datalistOptions.length, matchCount: 1 };
+      if (retained) {
+        await locator.evaluate((element) => {
+          if (element instanceof HTMLInputElement && element.value.trim()) {
+            element.setAttribute('data-maxer-option-selection-verified', 'true');
+            element.addEventListener('input', () => element.removeAttribute('data-maxer-option-selection-verified'), { once: true });
+          }
+        });
+        return { stage: 'ok', selected, optionCount: datalistOptions.length, matchCount: 1 };
+      }
       return {
         stage: 'not_retained', selected: '', optionCount: datalistOptions.length, matchCount: 1,
         reason: 'The employer datalist did not retain the confirmed profile option. Maxer left the field unchanged.'
@@ -494,7 +522,7 @@ export async function selectBrowserComboboxOption(
   const menu = await readBrowserComboboxOptions(locator, 4000);
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   if (!menu.options.length) {
-    const inspection = profileField === 'city' ? await page.inspect().catch(() => null) : null;
+    const inspection = profileField === 'city' || profileField === 'location' ? await page.inspect().catch(() => null) : null;
     const diagnostics = inspection?.geocodingNetworkIssues?.slice(-5) ?? [];
     const diagnosticMessage = diagnostics.length
       ? ' Greenhouse location service diagnostics: ' + diagnostics.join(', ') + '.'
@@ -535,7 +563,7 @@ export async function selectBrowserComboboxOption(
       expanded: element.getAttribute('aria-expanded') === 'true',
       activeDescendant: element.getAttribute('aria-activedescendant') ?? ''
     }));
-    if (['country', 'city'].includes(profileField ?? '') &&
+    if (['country', 'city', 'location'].includes(profileField ?? '') &&
         menu.visibleListboxCount === 1 &&
         keyboardFallbackState.role === 'combobox') {
       if (!keyboardFallbackState.expanded) {
@@ -605,24 +633,18 @@ export async function selectBrowserComboboxOption(
       }
     }
     await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
+    await restoreSearchValue();
     return {
       stage: 'no_options', selected: '', optionCount: menu.visibleOptionCount, matchCount: 0,
       reason: 'The employer combobox exposed no readable options in its active listbox. Maxer left the field unchanged.' + diagnosticMessage
     };
   }
 
-  let matches = menu.options.filter((option) =>
-    applicationAnswerMatchesOption(prompt, answer, option.label, option.value) ||
-    (profileField ? confirmedProfileOptionMatches(profileField, answer, option.label, option.value, profileControl) : false)
-  );
-  if (profileField === 'city' && location?.city) {
-    matches = menu.options.filter((option) =>
-      applicationCityOptionMatches(location.city, location.state, option.label)
-    );
-  }
+  const matches = menu.options.filter((option) => matchesAnswer(option.label, option.value));
 
   if (matches.length !== 1) {
     await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
+    await restoreSearchValue();
     const stage = matches.length ? 'ambiguous' : 'no_match';
     recordBrowserDebug(debugEnabled, 'browser', 'combobox option matching completed', {
       fieldType: profileField ?? 'screening',
@@ -642,11 +664,12 @@ export async function selectBrowserComboboxOption(
   const currentMenu = await readBrowserComboboxOptions(locator, 1000);
   const expectedOption = matches[0]!;
   const currentTargets = currentMenu.options.filter((option) =>
-    expectedOption.id
+    option.source === expectedOption.source && (expectedOption.id
       ? option.id === expectedOption.id && option.label === expectedOption.label
-      : option.label === expectedOption.label && option.value === expectedOption.value
+      : option.label === expectedOption.label && option.value === expectedOption.value)
   );
   if (currentTargets.length !== 1) {
+    await restoreSearchValue();
     recordBrowserDebug(debugEnabled, 'browser', 'combobox option identity changed before selection', {
       fieldType: profileField ?? 'screening',
       stage: currentTargets.length ? 'ambiguous' : 'not_retained',
@@ -662,8 +685,19 @@ export async function selectBrowserComboboxOption(
       reason: 'The employer option list changed before Maxer could safely select the matching option. The field was left unchanged.'
     };
   }
-  await page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a')
-    .nth(currentTargets[0]!.index).click({ timeout: 1500 });
+  const optionLocator = currentTargets[0]!.source === 'google-places'
+    ? page.locator('.pac-container:visible .pac-item:visible').nth(currentTargets[0]!.index)
+    : page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a').nth(currentTargets[0]!.index);
+  try {
+    await optionLocator.click({ timeout: 2000 });
+  } catch {
+    await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
+    await restoreSearchValue();
+    return {
+      stage: 'not_retained', selected: '', optionCount: currentMenu.options.length, matchCount: 0,
+      reason: 'The matching employer suggestion closed or changed before it could be selected. Maxer restored the original field text.'
+    };
+  }
   await locator.press('Tab', { timeout: 1500 }).catch(() =>
     locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined)
   );
@@ -683,15 +717,21 @@ export async function selectBrowserComboboxOption(
               ? hiddenValues[0]!
               : element instanceof HTMLInputElement ? element.value.trim() : '';
     });
-    selectedMatches = profileField === 'city' && location?.city
-      ? applicationCityOptionMatches(location.city, location.state, selected) ||
-        confirmedProfileReadbackMatches('city', location.city, selected)
-      : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
-        (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected, profileControl) : false);
+    selectedMatches = matchesAnswer(selected, selected);
     if (selected && selectedMatches) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   const stage = selected && selectedMatches ? 'ok' : 'not_retained';
+  if (stage === 'ok') {
+    await locator.evaluate((element) => {
+      if (element instanceof HTMLInputElement && element.value.trim()) {
+        element.setAttribute('data-maxer-option-selection-verified', 'true');
+        element.addEventListener('input', () => element.removeAttribute('data-maxer-option-selection-verified'), { once: true });
+      }
+    });
+  } else {
+    await restoreSearchValue();
+  }
   recordBrowserDebug(debugEnabled, 'browser', 'combobox selection completed', {
     fieldType: profileField ?? 'screening',
     stage,
