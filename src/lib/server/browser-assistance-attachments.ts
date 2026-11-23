@@ -202,8 +202,9 @@ export async function inspectEmployerFileInputs(page: BrowserPage): Promise<Empl
         ...Array.from(constraintText.matchAll(/\b(pdf|docx?|rtf|txt|odt|pages|jpe?g|png|gif)\b/gi)).map((match) => match[1]!.toLowerCase())
       ])].slice(0, 12);
       const uploadPending = /\b(uploading|processing upload|scanning file|upload pending|please wait)\b/i.test(contextText);
-      const uploadError = constraintText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size|invalid file type|file is required|only (?:pdf|docx?|rtf|txt) files?[^.!\n]{0,100})[^.!\n]{0,180}/i)?.[0] ?? '';
+      const uploadError = constraintText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size|invalid file type|file is required|only (?:pdf|docx?|rtf|txt) files?[^.!\n]{0,100}|cannot read properties of (?:undefined|null) \(reading ['"]uploadFile['"]\))[^.!\n]{0,180}/i)?.[0] ?? '';
       const uploadErrorCategory = !uploadError ? '' :
+        /cannot read properties of (?:undefined|null) \(reading ['"]uploadFile['"]\)/i.test(uploadError) ? 'employer_script_error' :
         /unsupported|invalid file type|type not allowed|only (?:pdf|docx?|rtf|txt)/i.test(uploadError) ? 'unsupported_type' :
         /too large|exceeds|maximum file size/i.test(uploadError) ? 'size_limit' :
         /required/i.test(uploadError) ? 'required' :
@@ -946,8 +947,9 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
             nearbyRemoveSignalCount = nearbySignals.filter((signal) => signal.remove).length;
             pageLevelPending = nearbySignals.some((signal) => signal.pending) ||
               /\b(uploading|processing upload|scanning file|upload pending)\b/i.test(pageText);
-            const pageError = pageText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|maximum file size|invalid file type)[^.!\n]{0,180}/i)?.[0] ?? '';
+            const pageError = pageText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|maximum file size|invalid file type|cannot read properties of (?:undefined|null) \(reading ['"]uploadFile['"]\))[^.!\n]{0,180}/i)?.[0] ?? '';
             pageLevelErrorCategory = !pageError ? 'none' :
+              /cannot read properties of (?:undefined|null) \(reading ['"]uploadFile['"]\)/i.test(pageError) ? 'employer_script_error' :
               /unsupported|invalid file type|type not allowed/i.test(pageError) ? 'unsupported_type' :
               /too large|maximum file size/i.test(pageError) ? 'size_limit' : 'employer_validation';
             pageLevelUploadConfirmed = nearbySignals.length === expectedMetadata.length &&
@@ -1063,10 +1065,13 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
             pageLevelErrorCategory,
             elapsedMs: verificationPolls * 400
           }, 'warn');
+          const employerScriptUploadError = lastObservedInput?.uploadErrorCategory === 'employer_script_error' || pageLevelErrorCategory === 'employer_script_error';
           throw new BrowserAssistanceError(
-            uploadFailure
-              ? 'The employer rejected the document upload: ' + uploadFailure + '. Review the upload diagnostics for the field requirements and network response.'
-              : 'The employer has not confirmed that the selected document finished uploading. Review the upload diagnostics for its accepted format, size hints, UI state, and network response; continue manually only after the employer shows the attachment.',
+            employerScriptUploadError
+              ? 'The employer upload widget encountered a JavaScript error while processing the selected file. Maxer did not mark the document as uploaded. Refresh the employer form and retry, or attach it manually if the error persists.'
+              : uploadFailure
+                ? 'The employer rejected the document upload: ' + uploadFailure + '. Review the upload diagnostics for the field requirements and network response.'
+                : 'The employer has not confirmed that the selected document finished uploading. Review the upload diagnostics for its accepted format, size hints, UI state, and network response; continue manually only after the employer shows the attachment.',
             409
           );
         }
