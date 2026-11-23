@@ -63,10 +63,20 @@ export async function fillReviewedApplicationAnswersForSession(
     throw new BrowserAssistanceError('The employer page is no longer on the permitted host. Saved answers were not filled.', 403);
   }
 
-  const drafts = listApplicationAnswerDrafts(applicationId);
-  const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
   const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
   const questions = await getApplicationBrowserQuestionsForSession(applicationId, runtime);
+  const voluntaryDisclosure = questions.find((question) =>
+    question.manualOnly === 'voluntary-disclosure' &&
+    questionKeys.some((key) => stableApplicationAnswerQuestionKey(key) === stableApplicationAnswerQuestionKey(question.id))
+  );
+  if (voluntaryDisclosure) {
+    throw new BrowserAssistanceError(
+      'Voluntary self-identification responses must be completed directly on the employer form. Maxer does not save or autofill them.',
+      400
+    );
+  }
+  const drafts = listApplicationAnswerDrafts(applicationId);
+  const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
   const debugEnabled = runtime.isBrowserDebugEnabled();
   const filledQuestions: string[] = [];
   const skipped: Array<{ prompt: string; reason: string }> = [];
