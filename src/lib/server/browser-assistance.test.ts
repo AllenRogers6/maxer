@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { shouldPersistConfirmedCountryOptionValue } from './browser-assistance-questions.js';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
@@ -1624,6 +1625,31 @@ describe('user-controlled application question review', () => {
     expect(questions[0]!.prompt).toBe('Unlabeled required field');
     expect(questions[1]!.prompt).toBe('Unlabeled required field');
     expect(questions[0]!.id.split('-').slice(0, 2).join('-')).not.toBe(questions[1]!.id.split('-').slice(0, 2).join('-'));
+  });
+
+  it('preserves the employer country option value in the required-question dialog', () => {
+    const question = buildBrowserApplicationQuestions([{
+      tagName: 'select',
+      type: 'select',
+      name: 'residence_country',
+      label: 'Please select the country where you currently reside.',
+      labels: [],
+      choices: ['United States'],
+      choiceValues: ['US'],
+      required: true,
+      answered: false
+    }])[0];
+    expect(question).toMatchObject({
+      profileField: 'country',
+      options: ['United States'],
+      optionValues: ['US']
+    });
+  });
+
+  it('persists an explicitly selected country code when it aliases the saved country name', () => {
+    expect(shouldPersistConfirmedCountryOptionValue('United States', 'US')).toBe(true);
+    expect(shouldPersistConfirmedCountryOptionValue('US', 'US')).toBe(false);
+    expect(shouldPersistConfirmedCountryOptionValue('Canada', 'US')).toBe(false);
   });
 
   it('routes missing core profile fields to profile autofill and employment fields to manual review', () => {
