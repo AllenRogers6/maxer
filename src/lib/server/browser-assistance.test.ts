@@ -33,6 +33,26 @@ describe('country combobox option matching', () => {
     expect(applicationCountryOptionMatches('+1', 'Canada (+1)', '')).toBe(false);
   });
 
+  it('uses the US ISO code in the dialog while retaining employer option values for other countries', () => {
+    const [question] = buildBrowserApplicationQuestions([{
+      tagName: 'select',
+      type: 'select',
+      name: 'country',
+      id: 'residence-country',
+      label: 'Please select the country where you currently reside.',
+      labels: [],
+      choices: ['United States of America', 'Malaysia'],
+      choiceValues: ['United States of America', 'MY'],
+      required: true,
+      answered: false
+    }]);
+    expect(question).toMatchObject({
+      profileField: 'country',
+      options: ['United States of America', 'Malaysia'],
+      optionValues: ['US', 'MY']
+    });
+  });
+
   it('generates alternate queries when the employer uses a different country label', () => {
     expect(applicationCountrySearchVariants('United States')).toEqual([
       'United States', 'US', 'USA', 'United States of America'
@@ -52,6 +72,13 @@ describe('country combobox option matching', () => {
     )).toHaveLength(0);
     expect(applicationPhoneCountryOptionMatches('United States', 'US (+1)', 'us')).toBe(true);
     expect(applicationPhoneCountryOptionMatches('+1', 'United States (+1)', '+1')).toBe(false);
+  });
+});
+
+describe('reviewed screening answer control identity', () => {
+  it('does not reject a combobox when its role was inferred during the question scan', () => {
+    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    expect(source).toContain('Boolean(expected.role && item.role && item.role !== expected.role)');
   });
 });
 
