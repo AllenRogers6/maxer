@@ -382,29 +382,13 @@ async function readBrowserDatalistOptions(locator: BrowserLocator): Promise<Brow
   });
 }
 
-function applicationComboboxSearchValue(
+export function applicationComboboxSearchValue(
   value: string,
   prompt: string,
   profileField?: ConfirmedProfileField
 ): string {
-  if (profileField !== 'country' && profileField !== 'phoneCountry' && !/\bcountr(?:y|ies)\b/i.test(prompt)) return value;
-  const countryValue = value.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*\+\s*\d+\s*$/, ' ').trim();
-  const aliases: Record<string, string> = {
-    us: 'United States',
-    usa: 'United States',
-    unitedstatesofamerica: 'United States',
-    uk: 'United Kingdom',
-    greatbritain: 'United Kingdom',
-    britain: 'United Kingdom',
-    uae: 'United Arab Emirates'
-  };
-  const normalized = normalizeApplicationAnswerOption(countryValue);
-  if (aliases[normalized]) return aliases[normalized]!;
-  if (/^[a-z]{2}$/.test(normalized)) {
-    const displayName = new Intl.DisplayNames(['en'], { type: 'region' }).of(normalized.toUpperCase());
-    if (displayName && displayName.toLowerCase() !== normalized) return displayName;
-  }
-  return countryValue || value;
+  if (profileField !== 'country' && profileField !== 'phoneCountry' && !/\\bcountr(?:y|ies)\\b/i.test(prompt)) return value;
+  return value.replace(/\\s*\\([^)]*\\)\\s*/g, ' ').replace(/\\s*\\+\\s*\\d+\\s*$/, ' ').trim() || value;
 }
 
 export function shouldUseConfirmedProfileComboboxFreeTextFallback(
