@@ -377,7 +377,14 @@ export function normalizeApplicationCountryOption(value: string): string {
     uk: 'unitedkingdom',
     greatbritain: 'unitedkingdom',
     britain: 'unitedkingdom',
-    uae: 'unitedarabemirates'
+    uae: 'unitedarabemirates',
+    turkey: 'turkiye',
+    czechrepublic: 'czechia',
+    russianfederation: 'russia',
+    vietnamsocialistrepublic: 'vietnam',
+    republicofkorea: 'southkorea',
+    korearepublicof: 'southkorea',
+    democraticpeoplesrepublicofkorea: 'northkorea'
   };
   if (aliases[normalized]) return aliases[normalized]!;
   if (COUNTRY_ALPHA3_ALIASES[normalized]) return COUNTRY_ALPHA3_ALIASES[normalized]!;
