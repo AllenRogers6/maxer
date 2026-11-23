@@ -32,6 +32,7 @@ export function detectJunkieQuestions(
     ids: string[];
     options: Array<{ label: string; value: string }>;
     signatures: Set<string>;
+    ambiguous: boolean;
   }>();
 
   controls.slice(0, 500).forEach((control, index) => {
@@ -50,6 +51,9 @@ export function detectJunkieQuestions(
       if (optionLabel && !group.signatures.has(signature)) {
         group.signatures.add(signature);
         group.options.push({ label: optionLabel, value: optionValue || optionLabel });
+      } else if (optionLabel) {
+        const existing = group.options.find((option) => normalizeJunkieText(option.label) === signature);
+        if (existing && existing.value !== (optionValue || optionLabel)) group.ambiguous = true;
       }
       group.assessment.answered ||= assessment.answered;
       group.assessment.invalid ||= assessment.invalid;
@@ -61,15 +65,15 @@ export function detectJunkieQuestions(
         indexes: [control.index ?? index],
         ids: [control.id || control.name || 'control-' + index],
         options: optionLabel ? [{ label: optionLabel, value: optionValue || optionLabel }] : [],
-        signatures: new Set(optionLabel ? [signature] : [])
+        signatures: new Set(optionLabel ? [signature] : []),
+        ambiguous: false
       });
     }
   });
 
   return [...groups.values()].slice(0, maximumQuestions).map((group, index) => {
     const prompt = group.assessment.prompt;
-    const ambiguous = group.indexes.length > 1 &&
-      new Set(group.options.map((option) => normalizeJunkieText(option.label))).size !== group.options.length;
+    const ambiguous = group.ambiguous;
     const confidence = scoreJunkieEvidence(group.assessment.evidence);
     return {
       ...group.assessment,
