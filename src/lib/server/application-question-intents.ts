@@ -33,12 +33,12 @@ export function classifyApplicationQuestionIntent(prompt: string): ApplicationQu
     /\b(?:employed by|worked for|worked at)\b.{0,100}\b(?:company|employer|organization|organisation|us|our)\b/.test(text);
   if (priorEmployee) return 'prior_employee';
 
-  if (/\\b(?:current|present|most recent|latest|last)\\b.{0,60}\\b(?:employer|company|organization|organisation)\\b/.test(text) ||
-      /\\b(?:employer|company|organization|organisation)\\b.{0,60}\\b(?:current|present)\\b/.test(text)) {
+  if (/\b(?:current|present|most recent|latest|last)\b.{0,60}\b(?:employer|company|organization|organisation)\b/.test(text) ||
+      /\b(?:employer|company|organization|organisation)\b.{0,60}\b(?:current|present)\b/.test(text)) {
     return 'current_employer';
   }
-  if (/\\b(?:current|present|most recent|latest|last)\\b.{0,60}\\b(?:job title|position title|role title)\\b/.test(text) ||
-      /\\b(?:job title|position title|role title)\\b.{0,60}\\b(?:current|present)\\b/.test(text)) {
+  if (/\b(?:current|present|most recent|latest|last)\b.{0,60}\b(?:job title|position title|role title)\b/.test(text) ||
+      /\b(?:job title|position title|role title)\b.{0,60}\b(?:current|present)\b/.test(text)) {
     return 'current_job_title';
   }
 
@@ -86,7 +86,7 @@ export function getReusableApplicationQuestionKey(prompt: string, employerName =
   const category = classifyReusableApplicationQuestionCategory(prompt);
   if (!category) return null;
   let scope = 'global';
-  if (category === 'prior_employee' || category === 'current_employer' || category === 'current_job_title') {
+  if (category === 'prior_employee') {
     const employer = normalizeApplicationQuestionPrompt(employerName).replace(/\s+/g, '');
     if (!employer) return null;
     scope = 'employer:' + employer.slice(0, 160);
