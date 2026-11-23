@@ -226,6 +226,16 @@ function parseTrueTypeFont(name: string): TrueTypeFont {
   return font;
 }
 
+const COMPRESSED_PDF_FONT_ASSETS = new WeakMap<Buffer, Buffer>();
+
+function compressedPdfFontAsset(font: TrueTypeFont): Buffer {
+  const cached = COMPRESSED_PDF_FONT_ASSETS.get(font.bytes);
+  if (cached) return cached;
+  const compressed = deflateSync(font.bytes, { level: 6 });
+  COMPRESSED_PDF_FONT_ASSETS.set(font.bytes, compressed);
+  return compressed;
+}
+
 function utf16Hex(codePoint: number): string {
   if (codePoint <= 0xffff) return codePoint.toString(16).padStart(4, '0').toUpperCase();
   const value = codePoint - 0x10000;
@@ -582,7 +592,7 @@ function pdfFontObjects(fonts: PdfFontFamily): { objects: Buffer[]; resources: s
       ' /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>' +
       ' /FontDescriptor ' + descriptorId + ' 0 R /DW 1000 /W [' + entry.font.widths +
       '] /CIDToGIDMap ' + cidMapId + ' 0 R >>';
-    const compressedFont = deflateSync(font.bytes, { level: 9 });
+    const compressedFont = compressedPdfFontAsset(font);
     const compressedMap = deflateSync(entry.font.cidToGid, { level: 9 });
     add('<< /Type /Font /Subtype /Type0 /BaseFont /' + entry.name +
       ' /Encoding /Identity-H /DescendantFonts [' + cidFontId + ' 0 R] /ToUnicode ' + unicodeId + ' 0 R >>');
