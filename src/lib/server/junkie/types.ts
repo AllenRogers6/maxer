@@ -62,6 +62,7 @@ export interface JunkieControlDescriptor {
   label?: string;
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  ariaHasPopup?: string;
   placeholder?: string;
   title?: string;
   description?: string;
