@@ -197,11 +197,14 @@ export function buildBrowserApplicationQuestions(
       : (control.choices ?? []).map((label, choiceIndex) => {
         const cleanLabel = cleanQuestionText(label);
         const employerValue = control.choiceValues?.[choiceIndex]?.trim() ?? '';
-        const countryValue = (profileField === 'country' || profileField === 'phoneCountry') &&
-          normalizeApplicationCountryOption(cleanLabel) &&
-          normalizeApplicationCountryOption(cleanLabel) === normalizeApplicationCountryOption(employerValue)
-          ? employerValue
-          : cleanLabel;
+        const normalizedCountry = profileField === 'country' || profileField === 'phoneCountry'
+          ? normalizeApplicationCountryOption(cleanLabel)
+          : '';
+        const countryValue = normalizedCountry === 'unitedstates'
+          ? 'US'
+          : normalizedCountry && normalizedCountry === normalizeApplicationCountryOption(employerValue)
+            ? employerValue
+            : cleanLabel;
         return { label: cleanLabel, value: countryValue };
       });
     const validChoices = choices.filter((choice) => choice.label).slice(0, 30).reduce<Array<{ label: string; value: string }>>((result, choice) => {
