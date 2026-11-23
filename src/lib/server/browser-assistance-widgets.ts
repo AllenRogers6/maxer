@@ -690,8 +690,6 @@ export async function selectBrowserComboboxOption(
       reason: 'The employer option list changed before Maxer could safely select the matching option. The field was left unchanged.'
     };
   }
-  const expectedSelectionValues = [expectedOption.label, expectedOption.value]
-    .map(normalizeApplicationAnswerOption).filter(Boolean);
   const optionLocator = currentTargets[0]!.source === 'google-places'
     ? page.locator('.pac-container:visible .pac-item:visible').nth(currentTargets[0]!.index)
     : page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a').nth(currentTargets[0]!.index);
@@ -722,9 +720,9 @@ export async function selectBrowserComboboxOption(
         expanded: element.getAttribute('aria-expanded') === 'true'
       };
     });
-    const typedValueIsSelectedOption = Boolean(state.inputValue &&
-      expectedSelectionValues.includes(normalizeApplicationAnswerOption(state.inputValue)) &&
-      !state.expanded);
+    const typedValueIsSelectedOption = Boolean(
+      state.inputValue && matchesAnswer(state.inputValue, state.inputValue) && !state.expanded
+    );
     selected = state.selectedValue || (typedValueIsSelectedOption ? state.inputValue : '');
     selectedMatches = Boolean(selected && matchesAnswer(selected, selected));
     if (selectedMatches) break;
