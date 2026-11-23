@@ -33,7 +33,7 @@ export function shouldClearUnconfirmedEmployerFileSelection(input: {
 
 export interface PendingEmployerAttachment {
   controlIdentity: string;
-  files: Array<{ name: string; sizeBytes: number; contentType: string }>;
+  files: Array<{ name: string; sizeBytes: number; contentType: string; sha256: string }>;
 }
 
 export interface VerifiedEmployerAttachment {
@@ -112,12 +112,12 @@ export function isEmployerPendingFileSelectionMatch(
 }
 
 export function canReplaceEmployerFileInputSelection(
-  currentFiles: readonly { name: string; size: number; contentType: string }[],
-  pendingFiles?: readonly { name: string; sizeBytes: number; contentType: string }[]
+  currentFiles: readonly { name: string; size: number; contentType: string; sha256?: string }[],
+  pendingFiles?: readonly { name: string; sizeBytes: number; contentType: string; sha256: string }[]
 ): boolean {
-  return pendingFiles
-    ? isEmployerPendingFileSelectionMatch(currentFiles, pendingFiles)
-    : currentFiles.length === 0;
+  if (!pendingFiles) return currentFiles.length === 0;
+  return isEmployerPendingFileSelectionMatch(currentFiles, pendingFiles) &&
+    currentFiles.every((file, index) => Boolean(file.sha256) && file.sha256 === pendingFiles[index]?.sha256);
 }
 
 export function isEmployerFileInputAvailable(
@@ -748,14 +748,17 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         const resumingPendingSelection = Boolean(
           pendingSelection && isEmployerPendingFileSelectionMatch(expectedInput.files, pendingSelection.files)
         );
-        const liveFiles = await uploadInput.evaluate((element) =>
-          Array.from((element as HTMLInputElement).files ?? []).map((file) => ({
-            name: file.name,
-            size: file.size,
-            contentType: file.type
+        const liveFiles = await uploadInput.evaluate(async (element) =>
+          Promise.all(Array.from((element as HTMLInputElement).files ?? []).map(async (file) => {
+            const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+            const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+            return { name: file.name, size: file.size, contentType: file.type, sha256 };
           }))
         );
         if (!canReplaceEmployerFileInputSelection(liveFiles, resumingPendingSelection ? pendingSelection?.files : undefined)) {
+          if (resumingPendingSelection) {
+            current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
+          }
           throw new BrowserAssistanceError(
             'The employer file input changed after Maxer inspected it. No selected document was replaced; review the field and retry.',
             409
@@ -797,7 +800,8 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         const pendingFiles = assignedDocuments.map((item) => ({
           name: safeEmployerFilename(item.filename),
           sizeBytes: item.bytes.length,
-          contentType: item.contentType
+          contentType: item.contentType,
+          sha256: createHash('sha256').update(item.bytes).digest('hex')
         }));
         current.pendingAttachments = [
           ...current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity),
