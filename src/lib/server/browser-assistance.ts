@@ -65,7 +65,7 @@ export { hasNewBrowserFormValidation, hasBrowserFormAdvanced, createBrowserFormC
 export type { BrowserFormProgressState, BrowserFormCheckpointControlIdentity } from './browser-assistance-progress.js';
 
 import { attachSelectedApplicationDocumentsForSession } from './browser-assistance-attachments.js';
-import type { VerifiedEmployerAttachment, BrowserAttachmentRuntime } from './browser-assistance-attachments.js';
+import type { VerifiedEmployerAttachment, PendingEmployerAttachment, BrowserAttachmentRuntime } from './browser-assistance-attachments.js';
 import {
   isEmployerFileInputAvailable,
   shouldClearUnconfirmedEmployerFileSelection,
@@ -188,6 +188,7 @@ interface ActiveBrowserSession {
   leaseHeartbeat: NodeJS.Timeout | null;
   evidenceLedger: BrowserFieldEvidenceRecord[];
   verifiedAttachments: VerifiedEmployerAttachment[];
+  pendingAttachments: PendingEmployerAttachment[];
   submissionPayloadKey: string;
   submissionPayloadSnapshot: SubmissionPayloadSnapshot | null;
   questionCache: BrowserQuestionCache | null;
@@ -722,7 +723,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
       if (details.attention) await driverSession.pause();
       const current: ActiveBrowserSession = {
         details, driverSession, page: driverSession.page, monitor: null, leaseHeartbeat: null,
-        evidenceLedger: [], verifiedAttachments: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null, questionCache: null
+        evidenceLedger: [], verifiedAttachments: [], pendingAttachments: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null, questionCache: null
       };
       activeSession = current;
       if (!persistBrowserSession(details)) throw new BrowserAssistanceError('The employer browser session lease was lost during startup. Reopen it from this Maxer process.', 409);
