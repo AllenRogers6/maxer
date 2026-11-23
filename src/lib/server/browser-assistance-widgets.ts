@@ -796,6 +796,12 @@ export async function selectBrowserComboboxOption(
       reason: 'The matching employer suggestion closed or changed before it could be selected. Maxer restored the original field text.'
     };
   }
+  const focusCommitted = profileField === 'phoneCountry';
+  if (focusCommitted) {
+    await locator.press('Tab', { timeout: 1500 }).catch(() =>
+      locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined)
+    );
+  }
   const selectedDeadline = Date.now() + 1500;
   let selected = '';
   let selectedMatches = false;
@@ -829,9 +835,11 @@ export async function selectBrowserComboboxOption(
         element.addEventListener('input', () => element.removeAttribute('data-maxer-option-selection-verified'), { once: true });
       }
     });
-    await locator.press('Tab', { timeout: 1500 }).catch(() =>
-      locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined)
-    );
+    if (!focusCommitted) {
+      await locator.press('Tab', { timeout: 1500 }).catch(() =>
+        locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined)
+      );
+    }
   } else {
     await restoreSearchValue();
   }
