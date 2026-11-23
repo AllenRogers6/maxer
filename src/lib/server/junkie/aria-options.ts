@@ -137,13 +137,15 @@ export async function selectJunkieAriaOptions(
     const stamped = await control.evaluateAll((elements, argument) => {
       const trigger = elements[0] as HTMLElement | undefined;
       if (!trigger || !argument) return 0;
+      const treeRoot = trigger.getRootNode() as Document | ShadowRoot;
+      const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
       const roots = [...new Set([
         ...[trigger.getAttribute('aria-controls'), trigger.getAttribute('aria-owns')]
           .filter(Boolean).flatMap((value) => (value ?? '').split(/\\s+/))
-          .map((id) => document.getElementById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
+          .map((id) => findById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
         ...(trigger.getAttribute('role') === 'listbox' ? [trigger] : []),
         ...(trigger.getAttribute('role') !== 'listbox' && !trigger.getAttribute('aria-controls') && !trigger.getAttribute('aria-owns')
-          ? Array.from(document.querySelectorAll('[role="listbox"]')).filter((root) => {
+          ? Array.from(treeRoot.querySelectorAll('[role="listbox"]')).filter((root) => {
               const style = getComputedStyle(root);
               return root.getClientRects().length > 0 && style.visibility !== 'hidden' && style.display !== 'none';
             }) as HTMLElement[]
@@ -218,10 +220,12 @@ async function readState(control: BrowserLocator): Promise<{
     const trigger = element as HTMLElement;
     const rawRole = trigger.getAttribute('role') ?? '';
     const role = rawRole || (trigger.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
+    const treeRoot = trigger.getRootNode() as Document | ShadowRoot;
+    const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
     const ids = [trigger.getAttribute('aria-controls'), trigger.getAttribute('aria-owns')]
       .filter(Boolean).flatMap((value) => (value ?? '').split(/\\s+/));
     const roots = [...new Set([
-      ...ids.map((id) => document.getElementById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
+      ...ids.map((id) => findById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
       ...(role === 'listbox' ? [trigger] : [])
     ])];
     const isVisible = (item: Element) => {
@@ -230,7 +234,7 @@ async function readState(control: BrowserLocator): Promise<{
         style.display !== 'none' && item.getAttribute('aria-hidden') !== 'true' &&
         !item.closest('[aria-hidden="true"]');
     };
-    const visibleListboxes = Array.from(document.querySelectorAll('[role="listbox"]')).filter(isVisible);
+    const visibleListboxes = Array.from(treeRoot.querySelectorAll('[role="listbox"]')).filter(isVisible);
     const resolvedRoots = roots.length ? roots : visibleListboxes.length === 1 ? [visibleListboxes[0] as HTMLElement] : [];
     const ambiguous = !roots.length && visibleListboxes.length > 1;
     const options = [...new Set(resolvedRoots)].flatMap((root) => [
