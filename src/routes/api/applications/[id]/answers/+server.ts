@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/server/application-automation.js';
 import { getDatabase } from '#lib/server/db/index.js';
 import { classifyConfirmedProfileField, getApplicationBrowserQuestions, parseConfirmedProfileName } from '#lib/server/browser-assistance.js';
-import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption } from '#lib/server/browser-assistance-questions.js';
+import { normalizeApplicationAnswerOption, normalizeApplicationCountryOption, shouldPersistConfirmedCountryOptionValue } from '#lib/server/browser-assistance-questions.js';
 import { getReusableApplicationQuestionKey } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { RequestHandler } from './$types.js';
@@ -74,7 +74,7 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
       : field === 'phone'
         ? existing.replace(/[^+\d]/g, '') === value.replace(/[^+\d]/g, '')
         : normalizeApplicationAnswerOption(existing) === normalizeApplicationAnswerOption(value);
-  if (matchesExisting) return false;
+  if (matchesExisting && !(field === 'country' && shouldPersistConfirmedCountryOptionValue(existing, value))) return false;
 
   if (['firstName', 'middleName', 'middleInitial', 'lastName', 'nameSuffix'].includes(field) &&
       profile.fullName.trim() && !nameParts.firstName && !nameParts.middleName && !nameParts.lastName && !nameParts.suffix) {
