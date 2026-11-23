@@ -6,6 +6,7 @@ import { cleanBrowserLabel, isConfirmedPhoneCountryControl, isConfirmedLocationA
 import { normalizeApplicationAnswerOption } from './application-value-normalization.js';
 export { normalizeApplicationAnswerOption };
 import type { BrowserFormField, ConfirmedProfileField } from './browser-assistance-profile.js';
+import { classifyJunkieControl, isJunkieControlCandidate } from './junkie/index.js';
 
 export type BrowserApplicationQuestionKind =
   | 'short-text'
@@ -134,15 +135,23 @@ export function buildBrowserApplicationQuestions(
     const controlIndex = control.controlIndex ?? index;
     const tagName = control.tagName.toLowerCase();
     const type = control.type.toLowerCase();
-    if (!['input', 'textarea', 'select'].includes(tagName)) continue;
+    const nativeControl = ['input', 'textarea', 'select'].includes(tagName);
+    if (!nativeControl && !isJunkieControlCandidate({
+      tagName,
+      role: control.role,
+      contentEditable: control.contentEditable
+    })) continue;
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
     if (!control.required && control.answered === true && control.invalid !== true) continue;
-    const isCustomSelect = tagName === 'input' &&
-      (control.role?.toLowerCase() === 'combobox' || (type === 'text' && Boolean(control.choices?.length)) ||
-        (type === 'text' && isConfirmedLocationAutocompleteControl(control)));
+    const isCustomSelect = control.role?.toLowerCase() === 'combobox' || control.role?.toLowerCase() === 'listbox' ||
+      tagName === 'select' || (tagName === 'input' &&
+        (type === 'text' && Boolean(control.choices?.length) ||
+          type === 'text' && isConfirmedLocationAutocompleteControl(control)));
     const phoneCountry = isCustomSelect && isConfirmedPhoneCountryControl(control);
-    const profileField = classifyConfirmedProfileField(control);
     const questionSignal = fieldSignal(control);
+    const junkieAssessment = classifyJunkieControl(control);
+    const profileField = classifyConfirmedProfileField(control) ??
+      (junkieAssessment.profileField as ConfirmedProfileField | null);
     const voluntaryDisclosure = isVoluntarySelfIdentificationPrompt(questionSignal)
       ? true as const
       : undefined;
@@ -156,8 +165,9 @@ export function buildBrowserApplicationQuestions(
     if (phoneCountry && !control.choices?.length && !missingRequiredProfileField) continue;
     if (!control.required && !voluntaryDisclosure && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
 
-    const isRadio = tagName === 'input' && type === 'radio';
-    const isCheckbox = tagName === 'input' && type === 'checkbox';
+    const isRadio = tagName === 'input' && type === 'radio' || control.role?.toLowerCase() === 'radio';
+    const isCheckbox = tagName === 'input' && type === 'checkbox' ||
+      control.role?.toLowerCase() === 'checkbox' || control.role?.toLowerCase() === 'switch';
     const isSelect = tagName === 'select' || isCustomSelect;
     const isChoice = isRadio || isCheckbox;
     const prompt = voluntaryDisclosure
@@ -182,18 +192,20 @@ export function buildBrowserApplicationQuestions(
         ? 'checkbox'
         : isSelect
           ? 'multi-select'
-          : tagName === 'textarea'
+          : tagName === 'textarea' || control.contentEditable === true ||
+            control.multiline === true || control.role?.toLowerCase() === 'textbox' && control.multiline === true
             ? 'long-text'
-            : type === 'date' || type === 'month'
+            : type === 'date' || type === 'month' || junkieAssessment.questionKind === 'date'
               ? 'date'
-              : type === 'number'
+              : type === 'number' || control.role?.toLowerCase() === 'spinbutton' ||
+                control.role?.toLowerCase() === 'slider' || junkieAssessment.questionKind === 'number'
                 ? 'number'
                 : 'short-text';
     const groupingKey = isRadio && control.groupName
       ? `radio:${control.groupName}`
       : isCheckbox && control.groupName && control.groupLabel
         ? `checkbox:${control.groupName}`
-        : `field:${control.id || control.name || index}`;
+        : `field:${control.id || control.name || control.reviewedUid || index}`;
     const existing = grouped.get(groupingKey);
     const optionLabel = isChoice ? cleanQuestionText(control.optionLabel || control.labels.join(' ')) : '';
     const controlIdentity: BrowserQuestionControlIdentity = {
