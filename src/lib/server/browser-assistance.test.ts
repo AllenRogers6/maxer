@@ -1544,10 +1544,11 @@ describe('user-controlled application question review', () => {
     const questions = [
       { id: 'required-missing', prompt: 'Work authorization', kind: 'single-choice' as const, required: true, options: ['Yes', 'No'], controlIndexes: [0], controlIdentities: [], controlOptionLabels: [], answered: false },
       { id: 'required-answered', prompt: 'Remote work', kind: 'single-choice' as const, required: true, options: ['Yes', 'No'], controlIndexes: [1], controlIdentities: [], controlOptionLabels: [], answered: true },
-      { id: 'optional-missing', prompt: 'Additional details', kind: 'short-text' as const, required: false, options: [], controlIndexes: [2], controlIdentities: [], controlOptionLabels: [], answered: false }
+      { id: 'optional-missing', prompt: 'Additional details', kind: 'short-text' as const, required: false, options: [], controlIndexes: [2], controlIdentities: [], controlOptionLabels: [], answered: false },
+      { id: 'employer-invalid', prompt: 'Country selection', kind: 'checkbox' as const, required: false, options: ['United States'], controlIndexes: [3], controlIdentities: [], controlOptionLabels: ['United States'], answered: true, invalid: true }
     ];
     expect(filterRequiredUnansweredBrowserQuestions(questions).map((question) => question.id))
-      .toEqual(['required-missing']);
+      .toEqual(['required-missing', 'employer-invalid']);
   });
 
   it('shows only missing profile repairs when screening permission is disabled', () => {
