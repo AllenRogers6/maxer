@@ -5,7 +5,8 @@ import type {
   JunkieQuestionAnalysis,
   JunkieQuestionIntent,
   JunkieQuestionKind,
-  JunkieRiskLevel
+  JunkieRiskLevel,
+  JunkieProfileField
 } from './types.js';
 
 interface IntentRule {
@@ -144,7 +145,10 @@ const RULES: readonly IntentRule[] = [
 
 const SENSITIVE_TERMS = /\b(?:password|one time code|verification code|authenticator code|credit card|card number|bank account|routing number|date of birth|birth date|social security|ssn|passport number|driver.?s license|sponsorship|visa|work permit|eligible to work|legally permitted to work|immigration|citizenship|nationality|race|ethnicity|gender|sexual orientation|religion|medical|health condition|criminal record|background check|salary|compensation|desired pay|attestation|consent|signature|accommodation|work authorization|authorized to work|authorised to work|visa sponsorship|security clearance)\b/i;
 
-interface AnalysisOptions { multiple?: boolean; }
+interface AnalysisOptions {
+  multiple?: boolean;
+  profileField?: JunkieProfileField | null;
+}
 
 function answerFormat(kind: JunkieQuestionKind, options: AnalysisOptions): JunkieAnswerFormat {
   switch (kind) {
@@ -188,7 +192,11 @@ export function analyzeJunkieQuestion(
     risk = 'sensitive';
     signals.push('sensitive-language');
   }
-  if (!selected && (
+  if (!selected && options.profileField) {
+    intent = 'personal-contact';
+    risk = 'low';
+    signals.push('confirmed-profile-field-inference');
+  } else if (!selected && (
     kind === 'long-text' ||
     /\b(?:why|how|describe|explain|tell us|share an example|walk us through|what would you)\b/i.test(prompt)
   )) {
@@ -197,7 +205,8 @@ export function analyzeJunkieQuestion(
     signals.push('open-ended-screening');
   }
   const confidence = selected ? (selected.patterns.length > 1 ? 92 : 78) :
-    intent === 'application-screening' ? 72 : sensitive ? 90 : 0;
+    intent === 'personal-contact' ? 82 :
+      intent === 'application-screening' ? 72 : sensitive ? 90 : 0;
   const format = answerFormat(kind, options);
   return {
     intent,
