@@ -22,7 +22,7 @@ const RULES: readonly IntentRule[] = [
     signal: 'legal-work-eligibility',
     patterns: [
       /\b(?:authori[sz]ed|eligible|legally permitted|work permit|visa|sponsor(?:ship)?)\b/i,
-      /\b(?:work|employment|job|role|country|immigration)\b/i
+      /\b(?:work|employment|job|role|country|immigration|employer|sponsor)\b/i
     ]
   },
   {
@@ -73,8 +73,8 @@ const RULES: readonly IntentRule[] = [
     signal: 'target-work-location',
     patterns: [
       /\b(?:where|which|what)\b/i,
-      /\b(?:work|working|office|job|role|position|employment)\b/i,
-      /\b(?:city|state|province|country|location|office|site|region|where)\b/i
+      /\b(?:work|working|office|job|role|position|employment|preferred|prefer|target|intended|anticipated|desired)\b/i,
+      /\b(?:city|state|province|country|location|office|site|region|where|workplace)\b/i
     ]
   },
   {
@@ -142,7 +142,7 @@ const RULES: readonly IntentRule[] = [
   }
 ];
 
-const SENSITIVE_TERMS = /\b(?:password|one time code|verification code|authenticator code|credit card|card number|bank account|routing number|date of birth|birth date|social security|ssn|passport number|driver.?s license|immigration|citizenship|nationality|race|ethnicity|gender|sexual orientation|religion|medical|health condition|criminal record|background check|salary|compensation|desired pay|attestation|consent|signature|accommodation|work authorization|authorized to work|authorised to work|visa sponsorship|security clearance)\b/i;
+const SENSITIVE_TERMS = /\b(?:password|one time code|verification code|authenticator code|credit card|card number|bank account|routing number|date of birth|birth date|social security|ssn|passport number|driver.?s license|sponsorship|visa|work permit|eligible to work|legally permitted to work|immigration|citizenship|nationality|race|ethnicity|gender|sexual orientation|religion|medical|health condition|criminal record|background check|salary|compensation|desired pay|attestation|consent|signature|accommodation|work authorization|authorized to work|authorised to work|visa sponsorship|security clearance)\b/i;
 
 interface AnalysisOptions { multiple?: boolean; }
 
