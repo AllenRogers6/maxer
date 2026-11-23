@@ -1135,7 +1135,7 @@ export async function autofillConfirmedProfileForSession(
   ]);
   for (const control of junkieControls) {
     const field = inferJunkieProfileField(fieldSignal(control), control.autocomplete);
-    if (!field || !junkieProfileFields.has(field as ConfirmedProfileField)) continue;
+    if (!field || control.multiple || !junkieProfileFields.has(field as ConfirmedProfileField)) continue;
     const confirmedField = field as ConfirmedProfileField;
     const fieldLabel = cleanBrowserLabel(control.label || control.ariaLabel || field).slice(0, 120);
     if (confirmedField === 'country' && !isConfirmedCurrentResidenceCountry(control)) continue;
