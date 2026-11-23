@@ -499,9 +499,9 @@ describe('awaiting-approval browser restoration', () => {
 
 
 describe('typed browser assistance recovery', () => {
-  it('uses stable error codes instead of parsing exception text', () => {
+  it('uses stable browser error codes in recovery diagnostics instead of parsing exception text', () => {
     expect(source).toContain("error.code !== 'VAULT_REAUTH_REQUIRED'");
-    expect(source).toContain("error.code !== 'UPLOAD_CONTROLS_MISSING'");
+    expect(run).toContain("failureCode: error instanceof BrowserAssistanceError ? error.code : 'UPLOAD_OPERATION_FAILED'");
     expect(source).not.toContain("startsWith('Re-authenticate your vault to use reviewed application answers')");
     expect(source).not.toContain("includes('No file upload controls were found')");
   });
