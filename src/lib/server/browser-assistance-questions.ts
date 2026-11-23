@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import type { BrowserPage, BrowserProvider } from './browser-driver.js';
 import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from './application-question-intents.js';
-import { cleanBrowserLabel, isConfirmedPhoneCountryControl, classifyConfirmedProfileField, fieldSignal } from './browser-assistance-profile.js';
+import { cleanBrowserLabel, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, classifyConfirmedProfileField, fieldSignal } from './browser-assistance-profile.js';
 import { normalizeApplicationAnswerOption } from './application-value-normalization.js';
 export { normalizeApplicationAnswerOption };
 import type { BrowserFormField, ConfirmedProfileField } from './browser-assistance-profile.js';
@@ -119,7 +119,8 @@ export function buildBrowserApplicationQuestions(
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
     if (!control.required && control.answered === true && control.invalid !== true) continue;
     const isCustomSelect = tagName === 'input' &&
-      (control.role?.toLowerCase() === 'combobox' || (type === 'text' && Boolean(control.choices?.length)));
+      (control.role?.toLowerCase() === 'combobox' || (type === 'text' && Boolean(control.choices?.length)) ||
+        (type === 'text' && isConfirmedLocationAutocompleteControl(control)));
     const phoneCountry = isCustomSelect && isConfirmedPhoneCountryControl(control);
     const profileField = classifyConfirmedProfileField(control);
     const questionSignal = fieldSignal(control);
@@ -142,7 +143,9 @@ export function buildBrowserApplicationQuestions(
         ? control.groupLabel || control.ariaLabel || control.label || control.labels.join(' ')
         : phoneCountry
           ? 'Phone country'
-          : control.ariaLabel || control.label || control.labels.join(' ') ||
+          : profileField === 'location' && isConfirmedLocationAutocompleteControl(control)
+            ? 'Location'
+            : control.ariaLabel || control.label || control.labels.join(' ') ||
             control.placeholder || control.title ||
             humanizeQuestionName(control.dataAutomationId || control.dataTestId || control.dataTest || control.groupName || control.name || control.id) ||
             (control.required ? 'Unlabeled required field' : 'Unlabeled field')
