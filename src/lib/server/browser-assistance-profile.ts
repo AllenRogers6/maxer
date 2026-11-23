@@ -365,7 +365,14 @@ export function parseConfirmedProfileName(fullName: string): {
   };
 }
 function confirmedProfileNameParts(profile: ExtractedResumeProfile): ReturnType<typeof parseConfirmedProfileName> {
-  return parseConfirmedProfileName(profile.fullName);
+  const parsed = parseConfirmedProfileName(profile.fullName);
+  return {
+    firstName: profile.firstName?.trim() || parsed.firstName,
+    middleName: profile.middleName?.trim() || parsed.middleName,
+    middleInitial: profile.middleInitial?.trim() || parsed.middleInitial,
+    lastName: profile.lastName?.trim() || parsed.lastName,
+    suffix: profile.nameSuffix?.trim() || parsed.suffix
+  };
 }
 
 
