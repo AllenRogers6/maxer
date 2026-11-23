@@ -1175,7 +1175,7 @@ export async function autofillConfirmedProfileForSession(
         value: control.contentEditable ? control.value : '',
         selectedValue: control.selectedValue,
         checked: control.checked,
-        invalid: control.invalid || !currentValidity.valid,
+        invalid: control.invalid || currentValidity.invalid,
         contentEditable: control.contentEditable,
         multiline: control.multiline,
         multiple: control.multiple
