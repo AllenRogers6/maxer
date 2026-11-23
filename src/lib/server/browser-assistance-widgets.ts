@@ -303,8 +303,9 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
   if (!nativeControl) {
     const control = element as HTMLElement;
     const rawRole = control.getAttribute('role') ?? '';
-    const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
-    const group = control.closest('fieldset, [role="group"], [role="radiogroup"]');
+    const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' :
+      control.hasAttribute('aria-pressed') ? 'switch' : '');
+    const group = control.closest('fieldset, [role="group"], [role="radiogroup"], [role="menu"], [role="menubar"]');
     const container = control.closest(
       '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
       '[data-test*="field"], [data-qa*="field"], [data-field], [data-field-id], .field, .form-field, .form-group'
