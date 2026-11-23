@@ -943,7 +943,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         .filter(Boolean).map((id) => findById(id)?.textContent ?? '').join(' ');
       const ariaLabelledBy = control.getAttribute('aria-labelledby') ?? '';
       const ariaDescribedBy = control.getAttribute('aria-describedby') ?? '';
-      const group = control.closest('fieldset, [role="group"], [role="radiogroup"]');
+      const group = control.closest('fieldset, [role="group"], [role="radiogroup"], [role="menu"], [role="menubar"]');
       const container = control.closest(
         '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
         '[data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], ' +
@@ -959,7 +959,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         textForIds(ariaLabelledBy).trim() ||
         (control.closest('label')?.textContent ?? '').replace(/\s+/g, ' ').trim() ||
         control.getAttribute('title')?.trim() ||
-        (role === 'radio' || role === 'checkbox' || role === 'switch' || role === 'combobox' || role === 'listbox'
+        (role === 'radio' || role === 'checkbox' || role === 'menuitemradio' || role === 'menuitemcheckbox' ||
+          role === 'switch' || role === 'combobox' || role === 'listbox'
           ? (control.innerText || control.textContent || '').replace(/\s+/g, ' ').trim()
           : '');
       const description = textForIds(ariaDescribedBy) || control.getAttribute('aria-description') || '';
