@@ -396,6 +396,88 @@ async function resolveCurrentEmployerFileInput(
   return page.locator('input[type="file"]').nth(match.index);
 }
 
+async function inspectEmployerFileInputSelection(
+  page: BrowserPage,
+  expected: EmployerFileInput
+): Promise<Array<{ name: string; size: number; contentType: string; sha256: string }> | null> {
+  return page.locator('input[type="file"]').evaluateAll(async (elements, identity) => {
+    const inputs = elements.filter((element): element is HTMLInputElement => element instanceof HTMLInputElement);
+    let target: HTMLInputElement | undefined;
+    for (const [attribute, value] of [
+      ['id', identity.id],
+      ['name', identity.name],
+      ['data-testid', identity.testId],
+      ['data-automation-id', identity.automationId]
+    ] as const) {
+      if (!value) continue;
+      const matches = inputs.filter((input) => {
+        if (attribute === 'id') return input.id === value;
+        if (attribute === 'name') return input.name === value;
+        if (attribute === 'data-testid') return input.getAttribute('data-testid') === value;
+        return input.getAttribute('data-automation-id') === value;
+      });
+      if (matches.length === 1) {
+        target = matches[0];
+        break;
+      }
+    }
+
+    const accessibleLabel = (input: HTMLInputElement) => {
+      const explicitLabels = Array.from(document.querySelectorAll('label'))
+        .filter((label) => label.htmlFor === input.id && Boolean(input.id))
+        .map((label) => label.textContent ?? '');
+      const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '');
+      return [
+        input.name, input.id, input.getAttribute('data-testid'), input.getAttribute('data-automation-id'),
+        input.getAttribute('aria-label'), ...explicitLabels, ...labelledBy
+      ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 300);
+    };
+    const contextText = (input: HTMLInputElement) => {
+      const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid="field"], [data-test="field"], [data-field]');
+      return fieldContainer?.textContent ?? [
+        input.parentElement?.textContent,
+        input.parentElement?.parentElement?.textContent,
+        input.parentElement?.parentElement?.parentElement?.textContent
+      ].filter((value): value is string => Boolean(value) && value!.length <= 1200)
+        .find((value) => /\\b(resume|cv|cover letter|supporting document|additional document|portfolio|transcript|certification|upload|attach)\\b/i.test(value)) ?? '';
+    };
+
+    if (!target) {
+      const accessibleMatches = inputs.filter((input) =>
+        accessibleLabel(input) === identity.accessibleLabel &&
+        input.accept === identity.accept &&
+        input.multiple === identity.multiple
+      );
+      if (accessibleMatches.length === 1) target = accessibleMatches[0];
+    }
+    if (!target) {
+      const contextMatches = inputs.filter((input) => {
+        const label = [accessibleLabel(input), contextText(input)].filter(Boolean).join(' ')
+          .replace(/\\s+/g, ' ').trim().slice(0, 500);
+        return label === identity.label && input.accept === identity.accept && input.multiple === identity.multiple;
+      });
+      if (contextMatches.length === 1) target = contextMatches[0];
+    }
+    if (!target) return null;
+
+    return Promise.all(Array.from(target.files ?? []).slice(0, 10).map(async (file) => {
+      const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      return { name: file.name, size: file.size, contentType: file.type, sha256 };
+    }));
+  }, {
+    id: expected.id,
+    name: expected.name,
+    testId: expected.testId,
+    automationId: expected.automationId,
+    accessibleLabel: expected.accessibleLabel,
+    label: expected.label,
+    accept: expected.accept,
+    multiple: expected.multiple
+  });
+}
+
 function safeEmployerFilename(value: string): string {
   const safe = value.normalize('NFKD').replace(/[^a-zA-Z0-9._ -]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100);
   return safe || 'document.pdf';
@@ -754,14 +836,8 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         const uploadInput = await resolveCurrentEmployerFileInput(
           current.page, expectedInput, resumingPendingSelection
         );
-        const liveFiles = await uploadInput.evaluate(async (element) =>
-          Promise.all(Array.from((element as HTMLInputElement).files ?? []).map(async (file) => {
-            const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-            const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-            return { name: file.name, size: file.size, contentType: file.type, sha256 };
-          }))
-        );
-        if (!canReplaceEmployerFileInputSelection(liveFiles, resumingPendingSelection ? pendingSelection?.files : undefined)) {
+        const liveFiles = await inspectEmployerFileInputSelection(current.page, expectedInput);
+        if (!liveFiles || !canReplaceEmployerFileInputSelection(liveFiles, resumingPendingSelection ? pendingSelection?.files : undefined)) {
           if (resumingPendingSelection) {
             current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
           }
@@ -939,13 +1015,12 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           if (clearUnconfirmedSelection) {
             try {
               const cleanupInput = await resolveCurrentEmployerFileInput(current.page, expectedInput);
-              const retainedFiles = await cleanupInput.evaluate((element) =>
-                Array.from((element as HTMLInputElement).files ?? []).map((file) => ({ name: file.name, size: file.size }))
-              );
-              const matchesAttempt = retainedFiles.length === expectedMetadata.length &&
+              const retainedFiles = await inspectEmployerFileInputSelection(current.page, expectedInput);
+              const matchesAttempt = Boolean(retainedFiles &&
+                retainedFiles.length === expectedMetadata.length &&
                 expectedMetadata.every((expected, index) =>
                   retainedFiles[index]?.name === expected.name && retainedFiles[index]?.size === expected.size
-                );
+                ));
               if (matchesAttempt) {
                 await cleanupInput.setInputFiles([]);
                 current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
