@@ -387,8 +387,8 @@ export function applicationComboboxSearchValue(
   prompt: string,
   profileField?: ConfirmedProfileField
 ): string {
-  if (profileField !== 'country' && profileField !== 'phoneCountry' && !/\\bcountr(?:y|ies)\\b/i.test(prompt)) return value;
-  return value.replace(/\\s*\\([^)]*\\)\\s*/g, ' ').replace(/\\s*\\+\\s*\\d+\\s*$/, ' ').trim() || value;
+  if (profileField !== 'country' && profileField !== 'phoneCountry' && !/\bcountr(?:y|ies)\b/i.test(prompt)) return value;
+  return value.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*\+\s*\d+\s*$/, ' ').trim() || value;
 }
 
 export function shouldUseConfirmedProfileComboboxFreeTextFallback(
