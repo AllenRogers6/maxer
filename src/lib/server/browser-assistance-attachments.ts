@@ -734,9 +734,25 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           return path;
         });
         const uploadInput = await resolveCurrentEmployerFileInput(current.page, expectedInput);
+        const controlIdentity = employerFileInputIdentity(expectedInput);
+        const pendingSelection = current.pendingAttachments.find((item) => item.controlIdentity === controlIdentity);
+        const resumingPendingSelection = Boolean(
+          pendingSelection && isEmployerPendingFileSelectionMatch(expectedInput.files, pendingSelection.files)
+        );
+        const expectedMetadata = assignedDocuments.map((item) => ({
+          name: safeEmployerFilename(item.filename),
+          size: item.bytes.length
+        }));
         const selectedBytes = assignedDocuments.reduce((sum, item) => sum + item.bytes.length, 0);
         const selectedExtensions = [...new Set(assignedDocuments.map((item) => item.filename.toLowerCase().split('.').at(-1) ?? 'unknown'))];
         const selectedMediaTypes = [...new Set(assignedDocuments.map((item) => item.contentType.toLowerCase()))];
+        if (resumingPendingSelection) {
+          recordBrowserDebug(debugEnabled, 'browser', 'resuming matching Maxer-owned employer file selection', {
+            provider: current.details.provider,
+            controlIndex: inputIndex,
+            fileCount: expectedMetadata.length
+          });
+        }
         recordBrowserDebug(debugEnabled, 'browser', 'employer upload transfer starting', {
           provider: current.details.provider,
           controlIndex: inputIndex,
@@ -756,10 +772,15 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         current.page.startUploadDiagnostics?.();
         uploadDiagnosticsStarted = typeof current.page.startUploadDiagnostics === 'function' && typeof current.page.stopUploadDiagnostics === 'function';
         await uploadInput.setInputFiles(paths);
-        const expectedMetadata = assignedDocuments.map((item) => ({
+        const pendingFiles = assignedDocuments.map((item) => ({
           name: safeEmployerFilename(item.filename),
-          size: item.bytes.length
+          sizeBytes: item.bytes.length,
+          contentType: item.contentType
         }));
+        current.pendingAttachments = [
+          ...current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity),
+          { controlIdentity, files: pendingFiles }
+        ];
         const uploadDeadline = Date.now() + (uploadSpec.confirmation === 'rendered-item-and-storage-evidence' ? 30_000 : 20_000);
         let confirmedUpload: EmployerFileInput | undefined;
         let uploadFailure = '';
@@ -895,7 +916,8 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
                 );
               if (matchesAttempt) {
                 await cleanupInput.setInputFiles([]);
-                recordBrowserDebug(debugEnabled, 'browser', 'unconfirmed employer file selection cleared for retry', {
+                current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
+                recordBrowserDebug(debugEnabled, 'browser', 'unconfirmed employer file selection cleared after explicit employer rejection', {
                   provider: current.details.provider,
                   controlIndex: inputIndex,
                   fileCount: retainedFiles.length
@@ -937,7 +959,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           );
         }
         attachedFiles.push(...assignedDocuments.map((item) => item.filename));
-        const controlIdentity = employerFileInputIdentity(expectedInput);
+        current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
         current.verifiedAttachments = [
           ...current.verifiedAttachments.filter((item) => item.controlIdentity !== controlIdentity),
           {
