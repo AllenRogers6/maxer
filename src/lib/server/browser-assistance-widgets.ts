@@ -869,6 +869,21 @@ export function shouldSelectConfirmedPhoneCountry(
   return !currentCountryCode || currentCountryCode === confirmedCountryCode || allowReplaceExisting;
 }
 
+export function resolveSelectedInternationalPhoneCountry(
+  selected: { code: string; label: string; dialCode: string },
+  confirmedCountry: string,
+  allowReplaceExisting: boolean
+): { code: string; dialCode: string } | null {
+  const code = selected.code.trim().toLowerCase();
+  const dialCode = selected.dialCode.trim();
+  if (!/^[a-z]{2}$/.test(code) || !/^\\d{1,4}$/.test(dialCode)) return null;
+  const expected = normalizeApplicationCountryOption(confirmedCountry);
+  const current = normalizeApplicationCountryOption(selected.label);
+  return !expected || !allowReplaceExisting || current === expected
+    ? { code, dialCode }
+    : null;
+}
+
 export async function ensureInternationalPhoneCountry(
   page: BrowserPage,
   locator: BrowserLocator,
@@ -885,20 +900,40 @@ export async function ensureInternationalPhoneCountry(
   const countryButton = page.locator(widgetSelector);
   if (await countryButton.count() !== 1) return null;
   const readSelectedCountry = () => locator.evaluate((element) => {
-    const button = element.closest('.iti')?.querySelector('.iti__selected-country');
+    const widget = element.closest('.iti');
+    const button = widget?.querySelector('.iti__selected-country');
     const flag = button?.querySelector('.iti__flag');
     const countryClass = Array.from(flag?.classList ?? []).find((name) => /^iti__[a-z]{2}$/.test(name));
-    return { hasButton: Boolean(button), code: countryClass?.slice(5) ?? '' };
+    const code = countryClass?.slice(5) ?? '';
+    const country = /^[a-z]{2}$/.test(code)
+      ? widget?.querySelector('.iti__country[data-country-code="' + code + '"]')
+      : null;
+    const buttonLabel = button?.getAttribute('aria-label') ?? button?.getAttribute('title') ?? '';
+    return {
+      hasButton: Boolean(button),
+      code,
+      label: country?.querySelector('.iti__country-name')?.textContent?.trim() ??
+        buttonLabel.split(':')[0]?.trim() ?? '',
+      dialCode: country?.getAttribute('data-dial-code') ??
+        /\\+(\\d{1,4})\\b/.exec(buttonLabel)?.[1] ?? ''
+    };
   });
   let selected = await readSelectedCountry();
   if (!selected.hasButton) return null;
+
+  const existingSelection = resolveSelectedInternationalPhoneCountry(selected, confirmedCountry, allowReplaceExisting);
+  if (existingSelection) return existingSelection;
 
   const expectedCountry = normalizeApplicationCountryOption(confirmedCountry);
   let countries: Array<{ label: string; code: string; dialCode: string }> = [];
   if (expectedCountry) {
     const list = page.locator('.iti__country-list:visible');
     if (!(await list.count())) {
-      await countryButton.click({ timeout: 1500 });
+      try {
+        await countryButton.click({ timeout: 1500 });
+      } catch {
+        return null;
+      }
       await new Promise((resolve) => setTimeout(resolve, 120));
     }
     countries = await page.locator('.iti__country[data-country-code]').evaluateAll((elements) =>
