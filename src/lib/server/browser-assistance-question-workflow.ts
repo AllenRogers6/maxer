@@ -137,13 +137,19 @@ export async function fillReviewedApplicationAnswersForSession(
         const contentEditable = control.isContentEditable || control.getAttribute('contenteditable') === 'true' ||
           control.getAttribute('contenteditable') === '';
         const role = control.getAttribute('role') ||
-          (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
+          (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' :
+            control.hasAttribute('aria-pressed') ? 'switch' : '');
+        const controlledList = control.getAttribute('aria-controls')
+          ? document.getElementById(control.getAttribute('aria-controls')!)
+          : null;
         const multiple = element instanceof HTMLSelectElement ? element.multiple :
           control.getAttribute('aria-multiselectable') === 'true' ||
+          controlledList?.getAttribute('aria-multiselectable') === 'true' ||
           control.getAttribute('data-multi-select') === 'true' ||
           control.parentElement?.getAttribute('aria-multiselectable') === 'true';
         return {
           reviewedUid: control.getAttribute('data-maxer-question-uid') ?? '',
+          ariaPressed: control.getAttribute('aria-pressed') ?? '',
           id: control.id,
           name: control.getAttribute('name') ?? '',
           autocomplete: control.getAttribute('autocomplete') ?? '',
