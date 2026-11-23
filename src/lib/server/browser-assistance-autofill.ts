@@ -16,6 +16,13 @@ import { getConfirmedResumeProfile } from './resumes.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import type { BrowserAutofillRuntime } from './browser-assistance-runtime.js';
 import type { BrowserLocator } from './browser-driver.js';
+import {
+  JUNKIE_CUSTOM_CONTROL_SELECTOR,
+  classifyJunkieControl,
+  evaluateJunkieFillPolicy,
+  inferJunkieProfileField,
+  selectJunkieAriaOptions
+} from './junkie/index.js';
 
 export interface EmployerResumeAutofillResult {
   triggered: boolean;
@@ -1026,6 +1033,266 @@ export async function autofillConfirmedProfileForSession(
         ? 'The employer field changed before Maxer could fill it.'
         : 'The browser rejected the autofill operation (' + (error instanceof Error ? error.name : 'unknown error') + ').';
       if (control.required) skipped.push({ field: fieldLabel, reason });
+    }
+  }
+
+  const junkieControls = await session.page.locator(JUNKIE_CUSTOM_CONTROL_SELECTOR).evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+          element instanceof HTMLSelectElement) return [];
+      const control = element as HTMLElement;
+      const rawRole = (control.getAttribute('role') ?? '').toLowerCase();
+      const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : '');
+      const contentEditable = control.isContentEditable || control.getAttribute('contenteditable') === 'true' ||
+        control.getAttribute('contenteditable') === '';
+      if (!contentEditable && ![
+        'textbox', 'searchbox', 'combobox', 'listbox', 'radio', 'checkbox', 'switch', 'spinbutton', 'slider'
+      ].includes(role)) return [];
+      const style = getComputedStyle(control);
+      if (control.getClientRects().length === 0 || style.visibility === 'hidden' ||
+          style.display === 'none' || control.getAttribute('aria-hidden') === 'true' ||
+          control.closest('[aria-hidden="true"]') || control.getAttribute('aria-disabled') === 'true' ||
+          control.getAttribute('aria-readonly') === 'true') return [];
+      const textForIds = (value: string | null) => (value ?? '').split(/\s+/)
+        .filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const ariaLabelledBy = control.getAttribute('aria-labelledby') ?? '';
+      const ariaDescribedBy = control.getAttribute('aria-describedby') ?? '';
+      const group = control.closest('fieldset, [role="group"], [role="radiogroup"]');
+      const container = control.closest(
+        '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
+        '[data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], ' +
+        '[data-field], [data-field-id], .field, .form-field, .form-group, .application-field, .application-question'
+      );
+      const groupLabel = group?.querySelector('legend')?.textContent?.trim() ||
+        group?.getAttribute('aria-label') || textForIds(group?.getAttribute('aria-labelledby') ?? null) ||
+        container?.querySelector(
+          '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], ' +
+          '[data-test*="label"], [data-qa*="label"], label, legend'
+        )?.textContent?.trim() || '';
+      const label = control.getAttribute('aria-label')?.trim() || textForIds(ariaLabelledBy).trim() ||
+        (control.closest('label')?.textContent ?? '').replace(/\s+/g, ' ').trim() ||
+        control.getAttribute('title')?.trim() ||
+        (['radio', 'checkbox', 'switch', 'combobox', 'listbox'].includes(role)
+          ? (control.innerText || control.textContent || '').replace(/\s+/g, ' ').trim()
+          : '');
+      const description = textForIds(ariaDescribedBy) || control.getAttribute('aria-description') || '';
+      const prompt = groupLabel || label || control.getAttribute('placeholder') || control.id ||
+        control.getAttribute('name') || control.getAttribute('data-testid') ||
+        control.getAttribute('data-automation-id') || '';
+      const uid = 'maxer-junkie-profile-' + index;
+      control.setAttribute('data-maxer-junkie-profile-uid', uid);
+      const selectedValue = [
+        ...Array.from(control.querySelectorAll('[aria-selected="true"], [aria-checked="true"], [data-selected="true"]'))
+          .map((item) => (item.getAttribute('aria-label') || item.textContent || '').replace(/\s+/g, ' ').trim())
+      ].filter(Boolean).join(', ') || control.getAttribute('aria-valuetext')?.trim() ||
+        control.getAttribute('data-value')?.trim() || '';
+      const value = contentEditable ? (control.innerText || control.textContent || '') :
+        control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') || '';
+      return [{
+        uid,
+        tagName: control.tagName.toLowerCase(),
+        type: role === 'spinbutton' ? 'number' : role === 'slider' ? 'range' :
+          contentEditable ? 'contenteditable' : role || 'text',
+        role,
+        name: control.getAttribute('name') ?? '',
+        id: control.id,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        inputMode: control.getAttribute('inputmode') ?? '',
+        label: [label, groupLabel].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
+        groupLabel,
+        ariaLabel: control.getAttribute('aria-label') ?? textForIds(ariaLabelledBy),
+        ariaLabelledBy,
+        placeholder: control.getAttribute('placeholder') ?? '',
+        title: control.getAttribute('title') ?? '',
+        description,
+        dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+        dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+        dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+        dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+        dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+        value,
+        selectedValue,
+        checked: control.getAttribute('aria-checked') === 'true' ||
+          control.getAttribute('aria-selected') === 'true' || control.getAttribute('data-checked') === 'true',
+        contentEditable,
+        multiline: contentEditable || control.getAttribute('aria-multiline') === 'true',
+        multiple: control.getAttribute('aria-multiselectable') === 'true',
+        required: control.getAttribute('aria-required') === 'true' ||
+          group?.getAttribute('aria-required') === 'true' || container?.getAttribute('aria-required') === 'true',
+        invalid: control.getAttribute('aria-invalid') === 'true' ||
+          group?.getAttribute('aria-invalid') === 'true' || container?.getAttribute('aria-invalid') === 'true',
+        disabled: control.getAttribute('aria-disabled') === 'true',
+        readOnly: control.getAttribute('aria-readonly') === 'true',
+        maxLength: Number(control.getAttribute('maxlength') ?? -1)
+      }];
+    })
+  );
+  const junkieProfileFields = new Set<ConfirmedProfileField>([
+    'fullName', 'firstName', 'middleName', 'lastName', 'email', 'phone', 'city', 'state',
+    'postalCode', 'country', 'linkedinUrl', 'githubUrl', 'portfolioUrl'
+  ]);
+  for (const control of junkieControls) {
+    const field = inferJunkieProfileField(fieldSignal(control), control.autocomplete);
+    if (!field || !junkieProfileFields.has(field as ConfirmedProfileField)) continue;
+    const confirmedField = field as ConfirmedProfileField;
+    const fieldLabel = cleanBrowserLabel(control.label || control.ariaLabel || field).slice(0, 120);
+    if (confirmedField === 'country' && !isConfirmedCurrentResidenceCountry(control)) continue;
+    const value = confirmedProfileFieldValueForControl(confirmedField, control, profile);
+    if (!value.trim()) {
+      if (control.required) skipped.push({ field: fieldLabel, reason: 'No confirmed profile value exists for this custom employer field.' });
+      continue;
+    }
+    const locator = session.page.locator('[data-maxer-junkie-profile-uid="' + control.uid + '"]');
+    try {
+      if (await locator.count() !== 1 || !(await locator.isVisible()) || !(await locator.isEnabled())) {
+        if (control.required) skipped.push({ field: fieldLabel, reason: 'The custom employer field changed or is unavailable. It was left unchanged.' });
+        continue;
+      }
+      const currentValidity = await locator.evaluate(readBrowserControlValidity);
+      const repairAllowed = isConfirmedProfileRepairAllowed(confirmedField, repairFields, currentValidity.valid);
+      const existingValue = control.role === 'combobox' || control.role === 'listbox'
+        ? control.selectedValue.trim()
+        : control.value.trim();
+      const assessment = classifyJunkieControl({
+        tagName: control.tagName,
+        type: control.type,
+        role: control.role,
+        name: control.name,
+        id: control.id,
+        autocomplete: control.autocomplete,
+        label: control.label || fieldLabel,
+        ariaLabel: control.ariaLabel || fieldLabel,
+        ariaLabelledBy: control.ariaLabelledBy,
+        placeholder: control.placeholder,
+        title: control.title,
+        description: control.description,
+        dataTestId: control.dataTestId,
+        dataAutomationId: control.dataAutomationId,
+        dataTest: control.dataTest,
+        dataQa: control.dataQa,
+        dataFieldId: control.dataFieldId,
+        groupLabel: control.groupLabel,
+        required: control.required,
+        value: control.contentEditable ? control.value : '',
+        selectedValue: control.selectedValue,
+        checked: control.checked,
+        invalid: control.invalid || !currentValidity.valid,
+        contentEditable: control.contentEditable,
+        multiline: control.multiline,
+        multiple: control.multiple
+      });
+      const decision = evaluateJunkieFillPolicy({
+        assessment,
+        value,
+        source: 'confirmed_profile',
+        mapping: 'confirmed_profile_field',
+        replaceInvalid: repairAllowed
+      });
+      if (!decision.allowed) {
+        if (control.required) skipped.push({ field: fieldLabel, reason: decision.reason });
+        continue;
+      }
+      if (existingValue && !repairAllowed) {
+        if (control.required) skipped.push({ field: fieldLabel, reason: 'The custom employer field already contains a value and was not overwritten.' });
+        continue;
+      }
+      const signals = buildBrowserFieldIdentitySignals(control);
+      const fieldId = 'field-' + createHash('sha256').update(JSON.stringify([
+        applicationId, session.details.provider, control.name, control.id, confirmedField, fieldLabel
+      ])).digest('hex').slice(0, 20);
+      if (!mayWriteBrowserField({
+        fieldId,
+        signals,
+        valueSource: 'confirmed_profile',
+        mappingRule: 'profile_field'
+      })) {
+        if (control.required) skipped.push({
+          field: fieldLabel,
+          reason: 'Junkie could not establish this custom field identity from two independent signals. It was left unchanged.'
+        });
+        continue;
+      }
+      let retainedValue = '';
+      let readbackMatchesSource = false;
+      let mappingRule: BrowserFieldMappingRule = 'profile_field';
+      const fillStartedAt = Date.now();
+      if ((control.role === 'combobox' || control.role === 'listbox') && !control.contentEditable) {
+        const selection = await selectJunkieAriaOptions(
+          session.page,
+          locator,
+          [value],
+          false,
+          repairAllowed,
+          (answer, label, optionValue) =>
+            applicationAnswerMatchesOption(fieldLabel, answer, label, optionValue) ||
+            confirmedProfileOptionMatches(confirmedField, answer, label, optionValue, control),
+          'profile-' + fieldId
+        );
+        if (selection.stage !== 'ok') {
+          if (control.required) skipped.push({ field: fieldLabel, reason: selection.reason ?? 'The custom employer choice did not exactly match the confirmed profile value.' });
+          continue;
+        }
+        retainedValue = selection.selected.join(', ');
+        readbackMatchesSource = selection.selected.some((selected) =>
+          applicationAnswerMatchesOption(fieldLabel, value, selected, selected) ||
+          confirmedProfileOptionMatches(confirmedField, value, selected, selected, control)
+        );
+        mappingRule = normalizeApplicationAnswerOption(value) === normalizeApplicationAnswerOption(retainedValue)
+          ? 'exact_option' : 'closed_alias';
+      } else if (control.contentEditable && ['textbox', 'searchbox'].includes(control.role)) {
+        if (control.maxLength >= 0 && !browserTextValueFitsMaxLength(value, control.maxLength)) {
+          if (control.required) skipped.push({ field: fieldLabel, reason: 'The confirmed value exceeds the custom employer field character limit.' });
+          continue;
+        }
+        await locator.fill(value, { timeout: 2500 });
+        await locator.evaluate((element) => (element as HTMLElement).blur());
+        retainedValue = await locator.evaluate((element) =>
+          (element as HTMLElement).innerText || (element as HTMLElement).textContent || ''
+        );
+        readbackMatchesSource = confirmedProfileReadbackMatches(confirmedField, value, retainedValue);
+      } else {
+        continue;
+      }
+      const validity = await waitForBrowserControlValidity(locator);
+      if (!readbackMatchesSource || !validity.valid) {
+        const record = createBrowserFieldEvidenceRecord({
+          fieldId, label: fieldLabel, pageUrl, signals, valueSource: 'confirmed_profile',
+          mappingRule, verifyResult: 'failed',
+          verificationReason: !readbackMatchesSource ? 'custom_dom_readback_mismatch' : 'custom_employer_validation_failed',
+          recordedAt: new Date().toISOString()
+        });
+        session.evidenceLedger = [...session.evidenceLedger.filter((entry) => entry.fieldId !== fieldId), record].slice(-150);
+        if (control.required) skipped.push({
+          field: fieldLabel,
+          reason: validity.message || 'The custom employer field did not retain a valid confirmed profile value.'
+        });
+        continue;
+      }
+      const record = createBrowserFieldEvidenceRecord({
+        fieldId, label: fieldLabel, pageUrl, signals, valueSource: 'confirmed_profile',
+        mappingRule, verifyResult: 'passed',
+        verificationReason: 'custom_widget_readback_and_validity_passed',
+        recordedAt: new Date().toISOString()
+      });
+      session.evidenceLedger = [...session.evidenceLedger.filter((entry) => entry.fieldId !== fieldId), record].slice(-150);
+      fields.add(confirmedField);
+      verifiedFields.add(confirmedField.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase()));
+      filledCount += 1;
+      recordBrowserDebug(debugEnabled, 'browser', 'Junkie confirmed profile custom field verified', {
+        fieldType: confirmedField,
+        widget: control.role,
+        elapsedMs: Date.now() - fillStartedAt
+      });
+    } catch (error) {
+      recordBrowserDebug(debugEnabled, 'browser', 'Junkie custom profile fill failed', {
+        fieldType: confirmedField,
+        widget: control.role,
+        errorType: error instanceof Error ? error.name : 'unknown'
+      }, 'warn');
+      if (control.required) skipped.push({
+        field: fieldLabel,
+        reason: 'The custom employer field could not be safely filled. Enter the confirmed value manually.'
+      });
     }
   }
 
