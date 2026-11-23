@@ -1912,7 +1912,7 @@ describe('DOM-first ATS control handling', () => {
     expect(combobox).toContain('[location.city, location.state]');
     expect(widgetSource).toContain('.slice(0, 300)');
     expect(combobox).toContain('applicationCityOptionMatches(location.city, location.state, option.label)');
-    expect(autofillSource).toContain('ensureInternationalPhoneCountry(session.page, locator, profile.country ??');
+    expect(autofillSource).toContain('ensureInternationalPhoneCountry(session.page, locator, profile.phoneCountry ??');
     expect(autofillSource).toContain('phoneWidgetNationalValue(value, phoneCountry.dialCode)');
     expect(autofillSource).toContain('expectedCurrentValue: currentValue');
   });
