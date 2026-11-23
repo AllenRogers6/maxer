@@ -567,6 +567,13 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         : [];
       const choices = selectableOptions.map((option) => option.label || option.textContent || '');
       const choiceValues = selectableOptions.map((option) => option.value);
+      const selectedSelectOption = control instanceof HTMLSelectElement ? control.selectedOptions.item(0) : null;
+      const selectedSelectLabel = selectedSelectOption ? (selectedSelectOption.label || selectedSelectOption.textContent || '').trim() : '';
+      const selectedSelectValue = selectedSelectOption?.value.trim() ?? '';
+      const selectedSelectPlaceholder = [selectedSelectLabel, selectedSelectValue].some((value) =>
+        /^(?:select[._\\s-]*placeholder|select an option|choose an option|please select|select one)$/i.test(value)
+      );
+      const selectedSelectAnswered = Boolean(selectedSelectLabel || selectedSelectValue) && !selectedSelectPlaceholder;
       const rawRole = control.getAttribute('role') ?? '';
       const locationAutocomplete = [control.getAttribute('name'), control.id, control.getAttribute('data-automation-id'),
         control.getAttribute('data-testid'), control.getAttribute('aria-label'), control.getAttribute('placeholder')]
@@ -657,7 +664,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           container?.getAttribute('aria-required') === 'true' ||
           Boolean(container?.querySelector('[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], [data-qa*="required"], .required-indicator, .field-required')),
         answered: isChoice ? control instanceof HTMLInputElement && control.checked
-          : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0,
+          : control instanceof HTMLSelectElement ? selectedSelectAnswered
+            : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0,
         invalid
       }];
     });
