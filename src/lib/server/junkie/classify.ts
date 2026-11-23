@@ -41,7 +41,7 @@ export function classifyJunkieWidget(input: Pick<JunkieControlDescriptor,
   if (type === 'file') return 'file-upload';
   if (type === 'radio' || role === 'radio' || role === 'menuitemradio') return 'radio';
   if (type === 'checkbox' || role === 'checkbox' || role === 'menuitemcheckbox') return 'checkbox';
-  if (role === 'switch') return 'switch';
+  if (role === 'switch' || type === 'switch') return 'switch';
   if (role === 'combobox') return 'combobox';
   if (role === 'listbox') return 'listbox';
   if (role === 'spinbutton' || type === 'number') return 'spinbutton';
