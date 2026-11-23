@@ -2414,6 +2414,9 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain('employer_script_error');
     expect(source).toContain(String.raw`reading ['"]uploadFile['"]`);
     expect(source).toContain('The employer upload widget encountered a JavaScript error');
+    expect(source).toContain("uploadNetworkEvents.find((event) => event.failureCode === 'HOST_NOT_ALLOWLISTED')");
+    expect(source).toContain('The employer upload workflow requested a host that Maxer’s restricted browser policy blocked');
+    expect(source).toContain('The employer upload request failed on ');
     expect(source).toContain('hasProgressIndicator');
     expect(source).toContain('employer upload control requirements');
     expect(source).toContain('employer document compatibility checked');
