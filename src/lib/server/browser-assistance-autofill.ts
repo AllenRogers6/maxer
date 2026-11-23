@@ -1123,7 +1123,8 @@ export async function autofillConfirmedProfileForSession(
           control.getAttribute('aria-selected') === 'true' || control.getAttribute('data-checked') === 'true',
         contentEditable,
         multiline: contentEditable || control.getAttribute('aria-multiline') === 'true',
-        multiple: control.getAttribute('aria-multiselectable') === 'true',
+        multiple: control.getAttribute('aria-multiselectable') === 'true' ||
+          roots.some((root) => root.getAttribute('aria-multiselectable') === 'true'),
         required: control.getAttribute('aria-required') === 'true' ||
           group?.getAttribute('aria-required') === 'true' || container?.getAttribute('aria-required') === 'true',
         invalid: control.getAttribute('aria-invalid') === 'true' ||
