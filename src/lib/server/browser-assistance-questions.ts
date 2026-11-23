@@ -351,6 +351,23 @@ export function normalizeApplicationCountryOption(value: string): string {
   return normalized;
 }
 
+function applicationCountryOptionVariants(value: string): string[] {
+  return [...new Set([
+    value,
+    ...value.split(/\s*(?:[|•·/])\s*|\s+(?:[-–—:])\s+/).filter(Boolean)
+  ].map(normalizeApplicationCountryOption).filter(Boolean))];
+}
+
+export function applicationCountryOptionMatches(answer: string, optionLabel: string, optionValue: string): boolean {
+  const target = applicationCountryOptionVariants(answer);
+  const options = [...applicationCountryOptionVariants(optionLabel), ...applicationCountryOptionVariants(optionValue)];
+  if (target.some((candidate) => options.includes(candidate))) return true;
+  const dialCode = /^\+\s*(\d{1,4})$/.exec(answer.trim())?.[1];
+  return Boolean(dialCode && [optionLabel, optionValue].some((value) =>
+    [...value.matchAll(/\+\s*(\d{1,4})\b/g)].some((match) => match[1] === dialCode)
+  ));
+}
+
 export function confirmedProfileValueForMaxLength(
   field: ConfirmedProfileField,
   value: string,
