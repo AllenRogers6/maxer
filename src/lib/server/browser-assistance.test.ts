@@ -752,6 +752,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(widgets).toContain('data-maxer-option-selection-verified');
     expect(widgets).not.toContain('settledInputValue');
     expect(widgets).toContain('matchesAnswer(state.inputValue, state.inputValue) && !state.expanded');
+    expect(widgets).toContain("profileField === 'city' || profileField === 'location'");
+    expect(widgets).toContain("element.setAttribute('data-maxer-option-selection-verified', 'true')");
     expect(autofill).toContain("const hasCurrentValue = control.role === 'combobox'");
     expect(workflow).toContain('control.answered = Boolean(control.selectedValue?.trim())');
     expect(datalist).toContain('element.list.options');
