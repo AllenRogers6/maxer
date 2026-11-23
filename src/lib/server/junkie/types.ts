@@ -53,6 +53,7 @@ export type JunkieEvidenceKind =
 
 export interface JunkieControlDescriptor {
   index?: number;
+  reviewedUid?: string;
   tagName: string;
   type?: string;
   role?: string;
@@ -63,6 +64,7 @@ export interface JunkieControlDescriptor {
   ariaLabel?: string;
   ariaLabelledBy?: string;
   ariaHasPopup?: string;
+  ariaPressed?: string;
   placeholder?: string;
   title?: string;
   description?: string;
