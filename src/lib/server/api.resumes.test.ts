@@ -7,6 +7,8 @@ import { DELETE as deleteResume, GET as downloadResume } from '../../routes/api/
 import { POST as extractResume, PUT as confirmProfile } from '../../routes/api/resumes/[id]/extract/+server.js';
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
+import { PUT as updateManualProfile } from '../../routes/api/profile/+server.js';
+import { getConfirmedResumeProfile } from './resumes.js';
 import { MAX_RESUME_BYTES } from './resumes.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
@@ -118,6 +120,40 @@ afterAll(() => {
 });
 
 describe('private resume document API', () => {
+  it('saves manual profile edits including the phone dialing country', async () => {
+    const response = await updateManualProfile(event('PUT', '/api/profile', {
+      body: JSON.stringify({
+        fullName: 'Jane Doe',
+        firstName: 'Jane',
+        lastName: 'Doe',
+        email: 'jane@example.com',
+        phone: '+1 612 555 0108',
+        phoneCountry: 'US',
+        location: 'Bloomington, MN',
+        summary: '',
+        skills: '',
+        experience: '',
+        education: '',
+        certifications: '',
+        city: 'Bloomington',
+        state: 'MN',
+        postalCode: '55420',
+        country: 'United States',
+        reviewed: true
+      })
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      confirmed: true,
+      profile: { phoneCountry: 'US', country: 'United States' }
+    });
+    expect(getConfirmedResumeProfile()).toMatchObject({
+      phone: '+1 612 555 0108',
+      phoneCountry: 'US',
+      country: 'United States'
+    });
+  });
+
   it('requires authentication for listing and upload', async () => {
     expect((await listResumes(event('GET', '/api/resumes', { ownerId: null }))).status).toBe(401);
     expect((await uploadResume(event('POST', '/api/resumes', {
