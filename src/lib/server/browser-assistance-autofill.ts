@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
 import { parsePhoneExtension, phoneNumberWithoutExtension } from '../international-profile.js';
-import { readBrowserControlValidity, selectBrowserComboboxOption, ensureInternationalPhoneCountry, phoneWidgetNationalValue, confirmedProfileReadbackMatches } from './browser-assistance-widgets.js';
+import { readBrowserControlValidity, selectBrowserComboboxOption, ensureInternationalPhoneCountry, resolveConfirmedPhoneCountryPreference, phoneWidgetNationalValue, confirmedProfileReadbackMatches } from './browser-assistance-widgets.js';
 import { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, isExplicitManualEmploymentQuestion, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, isConfirmedLocationAutocompleteControl, formatProfileDateForControl, profileCollectionValues, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
 import type { ConfirmedProfileField, BrowserFormField } from './browser-assistance-profile.js';
 import { normalizeApplicationAnswerOption, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, applicationAnswerMatchesOption, resolveApplicationFormFieldSelector } from './browser-assistance-questions.js';
@@ -607,7 +607,9 @@ export async function autofillConfirmedProfileForSession(
       if (control.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
       continue;
     }
-    const rawValue = confirmedProfileFieldValueForControl(field, control, profile, controls);
+    const rawValue = field === 'phoneCountry'
+      ? resolveConfirmedPhoneCountryPreference(profile.phoneCountry ?? '', profile.phone ?? '', profile.country ?? '')
+      : confirmedProfileFieldValueForControl(field, control, profile, controls);
     let value = formatProfileDateForControl(field, rawValue, control.type, control.label ?? '', control.placeholder ?? '');
     const phoneExtension = field === 'phone' ? parsePhoneExtension(rawValue) : '';
     const hasVisiblePhoneExtensionField = controls.some((candidate) =>
@@ -730,7 +732,9 @@ export async function autofillConfirmedProfileForSession(
       let phoneCountry: { code: string; dialCode: string } | null = null;
       if (field === 'phone' && control.dataIntlTelInputId) {
         operationStage = 'initialize_phone_country';
-        phoneCountry = await ensureInternationalPhoneCountry(session.page, locator, profile.phoneCountry ?? '', repairFields.includes('phoneCountry'));
+        phoneCountry = await ensureInternationalPhoneCountry(session.page, locator,
+          resolveConfirmedPhoneCountryPreference(profile.phoneCountry ?? '', profile.phone ?? '', profile.country ?? ''),
+          repairFields.includes('phoneCountry'));
         recordBrowserDebug(debugEnabled, 'browser', 'international phone country initialized', {
           selected: Boolean(phoneCountry),
           controlType: control.type
