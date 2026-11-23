@@ -320,6 +320,9 @@ export async function autofillConfirmedProfileForSession(
         ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
         dataIntlTelInputId: control.getAttribute('data-intl-tel-input-id') ?? '',
         value: control.value,
+        isInternationalPhoneCountrySearch: control instanceof HTMLInputElement &&
+          control.type === 'text' &&
+          Boolean(control.closest('.iti__country-list, .iti__dropdown-content, .iti__search-input')),
         checked: control instanceof HTMLInputElement ? control.checked : false,
         multiple: control instanceof HTMLSelectElement ? control.multiple :
           role === 'combobox' && control.getAttribute('aria-multiselectable') === 'true',
@@ -337,7 +340,7 @@ export async function autofillConfirmedProfileForSession(
     })
   );
 
-  const controls = await Promise.all(rawControls.map(async (control) => {
+  const controls = await Promise.all(rawControls.filter((control) => !control.isInternationalPhoneCountrySearch).map(async (control) => {
     let valid = control.valid;
     try {
       const locator = session.page.locator('[data-maxer-uid="' + control.uid + '"]');
