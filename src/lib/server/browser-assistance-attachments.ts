@@ -1067,14 +1067,12 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           }, 'warn');
           const employerScriptUploadError = lastObservedInput?.uploadErrorCategory === 'employer_script_error' || pageLevelErrorCategory === 'employer_script_error';
           const blockedUploadRequest = uploadNetworkEvents.find((event) => event.failureCode === 'HOST_NOT_ALLOWLISTED');
-          const failedStorageRequest = uploadNetworkEvents.find((event) =>
-            event.phase === 'failed' && event.routeClass === 'object_storage'
-          );
+          const failedUploadRequest = uploadNetworkEvents.find((event) => event.phase === 'failed');
           throw new BrowserAssistanceError(
             blockedUploadRequest
-              ? 'The employer upload workflow requested a storage host that Maxer’s restricted browser policy blocked (' + blockedUploadRequest.host + '). Maxer did not mark the document as uploaded. The host must be verified as an employer-owned upload endpoint before it can be allowlisted.'
-              : failedStorageRequest
-                ? 'The employer storage transfer failed on ' + failedStorageRequest.host + ' (' + (failedStorageRequest.failureCode || 'network failure') + '). Check network or VPN access to the employer upload service, then retry. Maxer did not mark the document as uploaded.'
+              ? 'The employer upload workflow requested a host that Maxer’s restricted browser policy blocked (' + blockedUploadRequest.host + '). Maxer did not mark the document as uploaded. The host must be verified as an employer-owned upload endpoint before it can be allowlisted.'
+              : failedUploadRequest
+                ? 'The employer upload request failed on ' + failedUploadRequest.host + ' (' + (failedUploadRequest.failureCode || 'network failure') + '). Check network or VPN access to the employer upload service, then retry. Maxer did not mark the document as uploaded.'
                 : employerScriptUploadError
                   ? 'The employer upload widget encountered a JavaScript error while processing the selected file. Maxer did not mark the document as uploaded. Refresh the employer form and retry, or attach it manually if the error persists.'
                   : uploadFailure
