@@ -194,7 +194,9 @@ describe('Junkie semantic question analysis', () => {
       'Do you have a criminal record?',
       'Do you consent to a background check?',
       'Do you have any medical conditions?',
-      'Do you require sponsorship?'
+      'Do you require sponsorship?',
+      'Do you need visa sponsorship?',
+      'Will this employer need to sponsor your work permit?'
     ];
     for (const prompt of cases) {
       const assessment = classifyJunkieControl({ tagName: 'input', type: 'text', label: prompt, name: 'answer' });
