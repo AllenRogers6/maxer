@@ -2326,7 +2326,7 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain("input.accept ?? ''");
     expect(source).toContain('uploadErrorCategory');
     expect(source).toContain('employer_script_error');
-    expect(source).toContain("reading ['\\"]uploadFile['\\"]");
+    expect(source).toContain(String.raw`reading ['"]uploadFile['"]`);
     expect(source).toContain('The employer upload widget encountered a JavaScript error');
     expect(source).toContain('hasProgressIndicator');
     expect(source).toContain('employer upload control requirements');
