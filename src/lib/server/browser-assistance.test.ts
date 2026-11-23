@@ -2012,6 +2012,37 @@ describe('DOM-first ATS control handling', () => {
     });
   });
 
+  it('classifies voluntary self-identification comboboxes and preserves their accessible choices', () => {
+    const question = buildBrowserApplicationQuestions([{
+      tagName: 'input',
+      type: 'text',
+      role: 'combobox',
+      id: 'gender-identity',
+      name: 'gender',
+      label: 'Gender identity',
+      ariaLabel: 'Gender identity',
+      labels: [],
+      choices: ['Woman', 'Man', 'Non-binary', 'Prefer not to say'],
+      choiceValues: ['woman', 'man', 'non_binary', 'decline'],
+      required: false,
+      answered: false
+    }])[0];
+
+    expect(question).toMatchObject({
+      prompt: 'Gender',
+      kind: 'single-choice',
+      voluntaryDisclosure: true,
+      required: false,
+      options: ['Woman', 'Man', 'Non-binary', 'Prefer not to say'],
+      optionValues: ['woman', 'man', 'non_binary', 'decline']
+    });
+
+    const scanner = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    expect(scanner).toContain("control.getAttribute('aria-haspopup') === 'listbox'");
+    expect(scanner).toContain("control.hasAttribute('aria-expanded')");
+    expect(scanner).toContain("root.querySelectorAll('[role=\"option\"], option')");
+  });
+
   it('classifies custom combobox fields as single-choice questions with DOM options', () => {
     const questions = buildBrowserApplicationQuestions([{
       tagName: 'input',
