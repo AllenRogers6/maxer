@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
 import { parsePhoneExtension, phoneNumberWithoutExtension } from '../international-profile.js';
 import { readBrowserControlValidity, selectBrowserComboboxOption, ensureInternationalPhoneCountry, phoneWidgetNationalValue, confirmedProfileReadbackMatches } from './browser-assistance-widgets.js';
-import { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, formatProfileDateForControl, profileCollectionValues, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
+import { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, isExplicitManualEmploymentQuestion, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, formatProfileDateForControl, profileCollectionValues, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
 import type { ConfirmedProfileField, BrowserFormField } from './browser-assistance-profile.js';
 import { normalizeApplicationAnswerOption, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, applicationAnswerMatchesOption, resolveApplicationFormFieldSelector } from './browser-assistance-questions.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
@@ -348,6 +348,7 @@ export async function autofillConfirmedProfileForSession(
     };
   }));
   const profileFieldForControl = (control: BrowserFormField): ApplicationProfileField | null => {
+    if (isExplicitManualEmploymentQuestion(control)) return null;
     const configured = resolveConfiguredProfileField(
       control as unknown as Readonly<Record<string, unknown>>,
       mappingConfig,
