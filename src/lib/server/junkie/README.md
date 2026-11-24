@@ -19,7 +19,7 @@ Junkie separates form handling into five stages:
 - Button-based listbox triggers using aria-haspopup="listbox".
 - Single- and multi-select matching with disabled-option filtering, unique-match requirements, changed-list checks, and post-selection verification.
 - Controls whose labels and option lists are exposed through an open Shadow DOM.
-- Multi-step forms and explicitly annotated repeaters, with group keys scoped by frame, form, step, section, and repeated-item identity. When an employer does not expose stable repeated-item metadata, duplicate controls remain ambiguous and are not auto-filled.
+- Multi-step forms and explicitly annotated repeaters, with group keys scoped by frame, form, step ID/label, section, and repeated-item identity. Unkeyed repeated items remain distinguishable in the live scan but are marked ambiguous and cannot receive automated fills.
 
 ## Answer and risk model
 
