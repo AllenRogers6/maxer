@@ -31,7 +31,7 @@ import { reciprocalRankFusion } from './local-ai-intelligence.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { acknowledgePublicPageCrawl } from './public-pages.js';
-import { parseRemoteRegion, isLikelyStale, employerSourcePriority, type HideFeedbackReason } from './discovery-intelligence.js';
+import { parseRemoteRegion, isRemoteRegionAllowed, isLikelyStale, employerSourcePriority, type HideFeedbackReason } from './discovery-intelligence.js';
 import { parseCompensationRange } from './pay.js';
 
 export interface SearchPreferences {
@@ -666,7 +666,7 @@ export function scoreJob(
     ? declaredArrangement === 'remote'
     : parsed.logistics.workArrangement === 'remote' || remoteLocation;
   const remoteRegion = parseRemoteRegion([job.locationText, job.title, job.descriptionText].filter(Boolean).join(' '));
-  if (remote && preferences.remoteRegionPreference === 'us-only' && remoteRegion && remoteRegion !== 'US') {
+  if (remote && !isRemoteRegionAllowed(remoteRegion, preferences.remoteRegionPreference ?? 'any')) {
     return {
       score: 0,
       breakdown: {},
@@ -847,7 +847,12 @@ export function getNewStrongMatchesSinceLastVisit(limit = 8): {
     WHERE j.first_seen_at > ? AND j.status = 'active' AND j.likely_stale = 0
       AND (j.valid_through IS NULL OR j.valid_through > ?)
       AND m.excluded = 0 AND m.score >= 75
-      AND (d.state IS NULL OR d.state NOT IN ('hidden','applied'))
+      AND (d.state IS NULL OR d.state NOT IN ('hidden','applied','saved'))
+      AND NOT EXISTS (
+        SELECT 1 FROM job_identity_cluster_members cluster_member
+        JOIN job_identity_clusters cluster ON cluster.cluster_key = cluster_member.cluster_key
+        WHERE cluster_member.job_posting_id = j.id AND cluster.canonical_job_posting_id != j.id
+      )
     ORDER BY m.score DESC, j.first_seen_at DESC
     LIMIT ?
   `).all(since, checkedAt, Math.max(1, Math.min(20, Math.floor(limit)))) as NewStrongMatchDigestItem[];
