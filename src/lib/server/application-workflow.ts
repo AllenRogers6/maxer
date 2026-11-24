@@ -329,8 +329,22 @@ export function getApplicationOutcomeAnalytics() {
         ELSE COALESCE(rd.original_filename, 'No resume recorded') END AS resumeVariant,
       CASE WHEN a.selected_tailoring_id IS NULL THEN 0 ELSE 1 END AS tailoringEnabled,
       COUNT(*) AS applications,
-      SUM(CASE WHEN a.status IN ('assessment','interview_requested','interview_scheduled','offer','rejected') THEN 1 ELSE 0 END) AS responded,
-      SUM(CASE WHEN a.status IN ('assessment','interview_requested','interview_scheduled','offer') THEN 1 ELSE 0 END) AS positiveResponses
+      SUM(CASE
+        WHEN a.status IN ('assessment','interview_requested','interview_scheduled','offer','rejected')
+          OR EXISTS (
+            SELECT 1 FROM application_status_events e
+            WHERE e.application_id = a.id
+              AND e.to_status IN ('assessment','interview_requested','interview_scheduled','offer','rejected')
+          )
+        THEN 1 ELSE 0 END) AS responded,
+      SUM(CASE
+        WHEN a.status IN ('assessment','interview_requested','interview_scheduled','offer')
+          OR EXISTS (
+            SELECT 1 FROM application_status_events e
+            WHERE e.application_id = a.id
+              AND e.to_status IN ('assessment','interview_requested','interview_scheduled','offer')
+          )
+        THEN 1 ELSE 0 END) AS positiveResponses
      FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
      LEFT JOIN resume_tailorings rt ON rt.id = a.selected_tailoring_id
      LEFT JOIN resume_documents rd ON rd.id = a.selected_resume_id

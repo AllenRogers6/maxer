@@ -8,6 +8,7 @@ import { addManualJob, createApplication, updateApplication } from './jobs.js';
 import {
   classifyApplicationReply,
   dispatchApplicationFollowUpReminders,
+  getApplicationOutcomeAnalytics,
   getApplicationWorkflowDesktopStatus,
   getNeedsYouInbox,
   recordApplicationReplyFromEmail,
@@ -34,7 +35,7 @@ afterAll(() => {
 
 function createWorkflowApplication() {
   const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
-  const employerName = 'Northstar ' + suffix;
+  const employerName = 'Northstar' + suffix;
   const title = 'Store Associate';
   const job = addManualJob({
     title,
@@ -57,12 +58,14 @@ function emailReply(input: {
   html?: string;
 }) {
   const suffix = randomUUID();
+  const senderDomain = input.employerName.toLowerCase().replace(/[^a-z0-9]/g, '') + '.example.com';
   return {
+    senderDomain,
     mailboxKey: input.mailboxKey ?? 'test-mailbox-' + suffix,
     uid: input.uid ?? 'test-message-' + suffix,
     contentHash: randomUUID().replaceAll('-', '').padEnd(64, '0'),
     parsed: {
-      sender: 'Recruiting <talent@northstar.example.com>',
+      sender: 'Recruiting <talent@' + senderDomain + '>',
       subject: input.subject ?? 'Interview invitation for ' + input.title,
       text: input.text ?? input.employerName + ' would like to schedule an interview for ' + input.title + '.',
       html: input.html ?? '',
@@ -144,7 +147,7 @@ describe('application workflow database integration', () => {
       .run(appliedAt, appliedAt, application.applicationId);
     const input = emailReply({
       ...application,
-      html: '<a href="https://northstar.example.com/candidate/application/42?token=secret#details">Open application</a>'
+      html: '<a href="https://' + application.employerName.toLowerCase() + '.example.com/candidate/application/42?token=secret#details">Open application</a>'
     });
 
     expect(recordApplicationReplyFromEmail(input)).toBe(true);
@@ -153,7 +156,7 @@ describe('application workflow database integration', () => {
       'SELECT id, message_url AS messageUrl, status FROM application_reply_proposals WHERE mailbox_key = ? AND message_uid = ?'
     ).get(input.mailboxKey, input.uid) as { id: string; messageUrl: string | null; status: string };
     expect(proposal).toMatchObject({
-      messageUrl: 'https://northstar.example.com/candidate/application/42',
+      messageUrl: 'https://' + input.senderDomain + '/candidate/application/42',
       status: 'pending'
     });
     resolveApplicationReplyProposal(proposal.id, 'accept');
@@ -190,6 +193,31 @@ describe('application workflow database integration', () => {
     expect(() => resolveApplicationReplyProposal(proposal.id, 'accept')).toThrow(/changed after this email arrived/i);
     expect((client.prepare('SELECT status FROM application_reply_proposals WHERE id = ?').get(proposal.id) as { status: string }).status)
       .toBe('pending');
+  });
+
+  it('counts positive responses recorded in application history after a later rejection', () => {
+    const client = getDatabase().sqlite;
+    const before = getApplicationOutcomeAnalytics().find((row) =>
+      row.source === 'unknown' && row.resumeVariant === 'No resume recorded' && !row.tailoringEnabled
+    );
+    const application = createWorkflowApplication();
+    const appliedAt = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+    const rejectedAt = new Date().toISOString();
+    client.prepare("UPDATE applications SET status = 'rejected', applied_at = ?, updated_at = ? WHERE id = ?")
+      .run(appliedAt, rejectedAt, application.applicationId);
+    client.prepare(
+      'INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(randomUUID(), application.applicationId, 'applied', 'interview_requested', new Date(Date.now() - 30 * 60_000).toISOString());
+    client.prepare(
+      'INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(randomUUID(), application.applicationId, 'interview_requested', 'rejected', rejectedAt);
+
+    const after = getApplicationOutcomeAnalytics().find((row) =>
+      row.source === 'unknown' && row.resumeVariant === 'No resume recorded' && !row.tailoringEnabled
+    );
+    expect(after?.applications).toBe((before?.applications ?? 0) + 1);
+    expect(after?.responded).toBe((before?.responded ?? 0) + 1);
+    expect(after?.positiveResponses).toBe((before?.positiveResponses ?? 0) + 1);
   });
 
   it('dispatches each due follow-up reminder once', () => {
