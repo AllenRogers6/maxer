@@ -1142,6 +1142,10 @@ export async function autofillConfirmedProfileForSession(
           group?.getAttribute('aria-invalid') === 'true' || container?.getAttribute('aria-invalid') === 'true',
         disabled: control.getAttribute('aria-disabled') === 'true',
         readOnly: control.getAttribute('aria-readonly') === 'true',
+        min: control.getAttribute('aria-valuemin') ?? '',
+        max: control.getAttribute('aria-valuemax') ?? '',
+        step: control.getAttribute('aria-valuestep') ?? '',
+        minLength: -1,
         maxLength: Number(control.getAttribute('maxlength') ?? -1)
       }];
     })
@@ -1222,7 +1226,15 @@ export async function autofillConfirmedProfileForSession(
         value: resolvedValue,
         source: 'confirmed_profile',
         mapping: 'confirmed_profile_field',
-        replaceInvalid: repairAllowed
+        replaceInvalid: repairAllowed,
+        constraints: {
+          type: control.type,
+          min: control.min,
+          max: control.max,
+          step: control.step,
+          minLength: control.minLength,
+          maxLength: control.maxLength
+        }
       });
       if (!decision.allowed) {
         if (control.required) skipped.push({ field: fieldLabel, reason: decision.reason });
