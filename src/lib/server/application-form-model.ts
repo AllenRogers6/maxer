@@ -12,7 +12,7 @@ export function classifyApplicationFormWidget(input: {
   if (input.type === 'checkbox') return 'checkbox';
   if (input.type === 'radio') return 'radio';
   if (input.dataIntlTelInputId) return 'international-phone';
-  if (input.type === 'date' || input.type === 'month') return 'date-picker';
+  if (['date', 'month', 'week', 'time', 'datetime-local'].includes(input.type)) return 'date-picker';
   if (input.role === 'combobox') return input.tagName === 'input' ? 'aria-combobox' : 'custom-select';
   return 'native';
 }

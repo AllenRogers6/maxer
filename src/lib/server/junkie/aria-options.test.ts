@@ -67,6 +67,24 @@ describe('Junkie ARIA option snapshots', () => {
     ], base.options)).toBe(false);
   });
 
+  it('ignores placeholder rows when matching a reviewed option set', () => {
+    expect(junkieExpectedOptionsMatch([
+      { label: 'Select an option', value: '' },
+      { label: 'Remote', value: 'remote' },
+      { label: 'Hybrid', value: 'hybrid' }
+    ], [
+      { label: 'Select an option', value: '', selected: false, disabled: false },
+      ...base.options
+    ])).toBe(true);
+    expect(junkieExpectedOptionsMatch([
+      { label: 'Select an option', value: '' },
+      { label: 'Remote', value: 'remote' }
+    ], [
+      { label: 'Select an option', value: '', selected: false, disabled: false },
+      base.options[0]!
+    ])).toBe(true);
+  });
+
   it('rejects unsafe snapshot limits', () => {
     expect(() => createJunkieAriaOptionSnapshot(base, 0)).toThrow(RangeError);
     expect(() => createJunkieAriaOptionSnapshot(base, 5001)).toThrow(RangeError);

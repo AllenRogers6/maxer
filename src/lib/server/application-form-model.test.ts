@@ -8,7 +8,9 @@ describe('validated application FormModel', () => {
     expect(classifyApplicationFormWidget({ tagName: 'input', type: 'tel', dataIntlTelInputId: 'tel-1' })).toBe('international-phone');
     expect(classifyApplicationFormWidget({ tagName: 'input', type: 'text', role: 'combobox' })).toBe('aria-combobox');
     expect(classifyApplicationFormWidget({ tagName: 'input', type: 'checkbox' })).toBe('checkbox');
-    expect(classifyApplicationFormWidget({ tagName: 'input', type: 'date' })).toBe('date-picker');
+    for (const type of ['date', 'month', 'week', 'time', 'datetime-local']) {
+      expect(classifyApplicationFormWidget({ tagName: 'input', type })).toBe('date-picker');
+    }
   });
 
   it('rejects duplicate IDs and invalid confidence values', () => {

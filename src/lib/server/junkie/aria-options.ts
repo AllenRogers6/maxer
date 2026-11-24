@@ -44,8 +44,21 @@ export interface JunkieExpectedOption {
 
 type JunkieOptionMatcher = (answer: string, label: string, value: string) => boolean;
 
+function normalizedPlaceholder(value: string): string {
+  return value.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+const JUNKIE_PLACEHOLDER_OPTIONS = new Set([
+  'selectplaceholder', 'selectanoption', 'chooseanoption', 'pleaseselect', 'selectone'
+]);
+
+function isPlaceholderOption(option: { label: string; value: string }): boolean {
+  return !option.label.trim() || JUNKIE_PLACEHOLDER_OPTIONS.has(normalizedPlaceholder(option.label)) ||
+    JUNKIE_PLACEHOLDER_OPTIONS.has(normalizedPlaceholder(option.value));
+}
+
 function canonicalOptionPairs(options: readonly JunkieExpectedOption[]): string[] {
-  return [...new Set(options.map((option) => JSON.stringify([
+  return [...new Set(options.filter((option) => !isPlaceholderOption(option)).map((option) => JSON.stringify([
     option.label.replace(/\s+/g, ' ').trim(),
     option.value.replace(/\s+/g, ' ').trim()
   ])))].sort();
@@ -55,7 +68,6 @@ export function junkieExpectedOptionsMatch(
   expected: readonly JunkieExpectedOption[],
   actual: readonly JunkieAriaOption[]
 ): boolean {
-  if (!expected.length || expected.length !== actual.length) return false;
   const left = canonicalOptionPairs(expected);
   const right = canonicalOptionPairs(actual);
   return left.length === expected.length && right.length === actual.length &&

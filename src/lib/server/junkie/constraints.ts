@@ -19,7 +19,82 @@ function finiteConstraint(value: string | number | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function validateTemporalBounds(type: string, value: string, min: string | number | undefined, max: string | number | undefined): JunkieConstraintValidation {
+function isoWeekMonday(year: number, week: number): number | null {
+  if (!Number.isInteger(year) || year < 1 || !Number.isInteger(week) || week < 1 || week > 53) return null;
+  const januaryFourth = Date.UTC(year, 0, 4);
+  const mondayOffset = (new Date(januaryFourth).getUTCDay() + 6) % 7;
+  const monday = januaryFourth - mondayOffset * 86_400_000 + (week - 1) * 7 * 86_400_000;
+  const candidate = new Date(monday);
+  const thursday = new Date(monday + 3 * 86_400_000);
+  const isoYear = thursday.getUTCFullYear();
+  return isoYear === year && Number.isFinite(candidate.getTime()) ? monday : null;
+}
+
+function temporalStepValue(type: string, value: string): number | null {
+  if (type === 'date') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const timestamp = Date.parse(value + 'T00:00:00.000Z');
+    return Number.isFinite(timestamp) ? timestamp / 86_400_000 : null;
+  }
+  if (type === 'month') {
+    const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
+    return match ? Number(match[1]) * 12 + Number(match[2]) - 1 : null;
+  }
+  if (type === 'week') {
+    const match = /^(\d{4})-W(\d{2})$/.exec(value);
+    if (!match) return null;
+    const monday = isoWeekMonday(Number(match[1]), Number(match[2]));
+    return monday === null ? null : (monday - Date.UTC(1970, 0, 5)) / 604_800_000;
+  }
+  if (type === 'time') {
+    const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(value);
+    if (!match) return null;
+    return Number(match[1]) * 3600 + Number(match[2]) * 60 +
+      Number(match[3] ?? 0) + Number('0.' + (match[4] ?? '0'));
+  }
+  if (type === 'datetime-local') {
+    const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?)$/.exec(value);
+    if (!match) return null;
+    const timestamp = Date.parse(match[1] + 'T' + match[2] + 'Z');
+    return Number.isFinite(timestamp) ? timestamp / 1000 : null;
+  }
+  return null;
+}
+
+function validateTemporalStep(
+  type: string,
+  value: string,
+  min: string | number | undefined,
+  step: string | number | undefined,
+  stepBase: string | number | undefined
+): JunkieConstraintValidation {
+  if (step === 'any') return { valid: true };
+  const valueNumber = temporalStepValue(type, value);
+  if (valueNumber === null) return { valid: false, reason: 'The answer does not match the employer field date or time format.' };
+  const minValue = typeof min === 'string' ? temporalStepValue(type, min) : null;
+  const explicitBase = typeof stepBase === 'string' ? temporalStepValue(type, stepBase) : finiteConstraint(stepBase);
+  const base = minValue ?? explicitBase ?? (type === 'week' ? 0 : type === 'month' ? 1970 * 12 : 0);
+  const defaultStep = type === 'time' || type === 'datetime-local' ? 60 : 1;
+  const parsedStep = finiteConstraint(step);
+  const stepValue = step === undefined || step === '' || parsedStep === null || parsedStep <= 0
+    ? defaultStep
+    : parsedStep;
+  const quotient = (valueNumber - base) / stepValue;
+  const nearest = Math.round(quotient);
+  const tolerance = 1e-9 * Math.max(1, Math.abs(quotient));
+  return Math.abs(quotient - nearest) <= tolerance
+    ? { valid: true }
+    : { valid: false, reason: 'The answer does not match the employer field date or time increment.' };
+}
+
+function validateTemporalBounds(
+  type: string,
+  value: string,
+  min: string | number | undefined,
+  max: string | number | undefined,
+  step: string | number | undefined,
+  stepBase: string | number | undefined
+): JunkieConstraintValidation {
   const lower = typeof min === 'string' ? min : String(min ?? '');
   const upper = typeof max === 'string' ? max : String(max ?? '');
   if (!lower && !upper) return { valid: true };
@@ -32,7 +107,7 @@ function validateTemporalBounds(type: string, value: string, min: string | numbe
   if (!format.test(value)) return { valid: false, reason: 'The answer does not match the employer field date or time format.' };
   if (lower && format.test(lower) && value < lower) return { valid: false, reason: 'The answer is earlier than the employer field minimum.' };
   if (upper && format.test(upper) && value > upper) return { valid: false, reason: 'The answer is later than the employer field maximum.' };
-  return { valid: true };
+  return validateTemporalStep(type, value, min, step, stepBase);
 }
 
 export function validateJunkieFieldConstraints(input: {
@@ -53,7 +128,14 @@ export function validateJunkieFieldConstraints(input: {
   }
 
   if (['date', 'month', 'week', 'time', 'datetime-local'].includes(type)) {
-    return validateTemporalBounds(type, value, constraints.min, constraints.max);
+    return validateTemporalBounds(
+      type,
+      value,
+      constraints.min,
+      constraints.max,
+      constraints.step,
+      constraints.stepBase
+    );
   }
 
   if (!['number', 'range', 'spinbutton'].includes(type)) return { valid: true };

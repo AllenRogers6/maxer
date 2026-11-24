@@ -80,6 +80,36 @@ describe('Junkie employer field constraints', () => {
     }).valid).toBe(false);
   });
 
+  it('enforces native temporal step increments for date, month, week, time, and datetime-local', () => {
+    expect(validateJunkieFieldConstraints({
+      value: '2026-06-15', constraints: { type: 'date', min: '2026-06-01', step: 7 }
+    })).toMatchObject({ valid: false, reason: expect.stringContaining('increment') });
+    expect(validateJunkieFieldConstraints({
+      value: '2026-06-08', constraints: { type: 'date', min: '2026-06-01', step: 7 }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '2026-03', constraints: { type: 'month', min: '2026-01', step: 2 }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '2026-W03', constraints: { type: 'week', min: '2026-W01', step: 2 }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '09:15', constraints: { type: 'time', min: '09:00', step: 900 }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '09:20', constraints: { type: 'time', min: '09:00', step: 900 }
+    })).toMatchObject({ valid: false, reason: expect.stringContaining('increment') });
+    expect(validateJunkieFieldConstraints({
+      value: '2026-06-15T09:30', constraints: { type: 'datetime-local', min: '2026-06-15T09:00', step: 1800 }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '2026-06-15T09:40', constraints: { type: 'datetime-local', min: '2026-06-15T09:00', step: 1800 }
+    })).toMatchObject({ valid: false, reason: expect.stringContaining('increment') });
+    expect(validateJunkieFieldConstraints({
+      value: '09:20', constraints: { type: 'time', step: 'any' }
+    }).valid).toBe(true);
+  });
+
   it('does not evaluate employer-provided regex patterns in the server process', () => {
     expect(validateJunkieFieldConstraints({
       value: 'hello', constraints: { type: 'text', maxLength: 10 }
