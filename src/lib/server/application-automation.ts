@@ -4,7 +4,7 @@ import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { resolveEmployerApplicationLandingUrl, APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, isApplicationAdapterCapabilitySupported, getApplicationAdapterMaturity, type ApplicationAdapterDefinition, type ApplicationAdapterId } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
-import { createApplicationSubmissionConfirmationSnapshot } from './application-submission-snapshots.js';
+import { createApplicationSubmissionConfirmationSnapshot, createResolvedApplicationSubmissionConfirmationSnapshot } from './application-submission-snapshots.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
 import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
 import { captureAppliedResumeVariant } from './application-outcome-snapshot.js';
@@ -789,15 +789,16 @@ export function recordManualApplicationSubmission(itemId: string, confirmed: boo
       "UPDATE application_session_items SET status = 'submitted', submission_result = ?, submitted_at = ?, last_error = NULL, updated_at = ? WHERE id = ? AND status IN ('awaiting_approval','needs_user')"
     ).run(row.itemStatus === 'needs_user' ? 'User verified the employer submission after an uncertain automated result.' : 'User confirmed manual submission on employer site.', timestamp, timestamp, itemId).changes;
     if (!changed) throw new Error('This application was already recorded or is no longer awaiting confirmation.');
-    const prior = client.prepare('SELECT id, status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1').get(row.applicationId) as { id: string; status: string } | undefined;
+    const prior = client.prepare('SELECT id, status, confirmation_snapshot_json AS confirmationSnapshotJson FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(row.applicationId) as { id: string; status: string; confirmationSnapshotJson: string | null } | undefined;
     if (prior?.status === 'submitted') throw new Error('A submission is already recorded for this application.');
     if (prior?.status === 'uncertain') {
       client.prepare("UPDATE application_submission_runs SET status = 'submitted', error = NULL, result_json = ?, confirmation_snapshot_json = ?, completed_at = ?, updated_at = ? WHERE id = ?")
         .run(
           JSON.stringify({ method: 'manual_verification', result: 'User verified the employer submission.' }),
-          createApplicationSubmissionConfirmationSnapshot({
+          createResolvedApplicationSubmissionConfirmationSnapshot({
             state: 'manual_submission_verified',
             result: 'User verified the employer submission in the employer account.',
+            previousSnapshotJson: prior.confirmationSnapshotJson,
             recordedAt: timestamp
           }),
           timestamp,
@@ -842,14 +843,15 @@ export function recordManualNonSubmission(itemId: string, confirmed: boolean): v
   if (!row) throw new Error('Only an uncertain application with a completed final review can be resolved this way.');
   const timestamp = now();
   client.transaction(() => {
-    const prior = client.prepare("SELECT id, status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1")
-      .get(row.applicationId) as { id: string; status: string } | undefined;
+    const prior = client.prepare("SELECT id, status, confirmation_snapshot_json AS confirmationSnapshotJson FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC, id DESC LIMIT 1")
+      .get(row.applicationId) as { id: string; status: string; confirmationSnapshotJson: string | null } | undefined;
     if (!prior || prior.status !== 'uncertain') throw new Error('There is no uncertain submission to resolve.');
     const changed = client.prepare("UPDATE application_submission_runs SET status = 'failed', error = 'User verified that the employer did not receive this application.', confirmation_snapshot_json = ?, completed_at = ?, updated_at = ? WHERE id = ? AND status = 'uncertain'")
       .run(
-        createApplicationSubmissionConfirmationSnapshot({
+        createResolvedApplicationSubmissionConfirmationSnapshot({
           state: 'manual_not_submitted_verified',
           result: 'User verified that the employer did not receive the application.',
+          previousSnapshotJson: prior.confirmationSnapshotJson,
           recordedAt: timestamp
         }),
         timestamp,

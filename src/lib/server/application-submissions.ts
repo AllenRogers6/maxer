@@ -550,7 +550,7 @@ export async function approveAndSubmitApplication(input: {
     recordSubmissionResult(id, input.itemId, input.sessionId, preview.applicationId, result, true);
     return { status: 'submitted', confirmed: true, result: 'The employer page displayed a submission confirmation.' };
   }
-  return markUncertainSubmission(id, input.itemId, input.sessionId, result.result === 'possible_success_requires_manual_verification' ? 'The employer page showed possible confirmation signals, but the adapter contract is not live-verified. Open the employer account or receipt email and confirm the application before resolving this item or retrying.' : 'The submit control was activated, but no reliable employer confirmation was detected. Verify directly with the employer before retrying.');
+  return markUncertainSubmission(id, input.itemId, input.sessionId, result.result === 'possible_success_requires_manual_verification' ? 'The employer page showed possible confirmation signals, but the adapter contract is not live-verified. Open the employer account or receipt email and confirm the application before resolving this item or retrying.' : 'The submit control was activated, but no reliable employer confirmation was detected. Verify directly with the employer before retrying.', result);
 }
 
 function markSubmissionPayloadRejected(id: string, itemId: string, sessionId: string, message: string): ApplicationSubmissionResult {
@@ -616,13 +616,27 @@ function recordSubmissionResult(
   }).immediate();
 }
 
-function markUncertainSubmission(id: string, itemId: string, sessionId: string, message: string): ApplicationSubmissionResult {
+function markUncertainSubmission(
+  id: string,
+  itemId: string,
+  sessionId: string,
+  message: string,
+  evidence?: { result: string; pageUrl: string; pageTitle?: string; evidenceExcerpt?: string; httpStatus?: number | null }
+): ApplicationSubmissionResult {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   const error = message.replace(/\s+/g, ' ').slice(0, 500);
   client.transaction(() => {
     client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = ?, completed_at = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?")
-      .run(error, timestamp, JSON.stringify({ version: 1, state: 'outcome_uncertain', recordedAt: timestamp }), timestamp, id);
+      .run(error, timestamp, createApplicationSubmissionConfirmationSnapshot({
+        state: 'outcome_uncertain',
+        result: evidence?.result ?? error,
+        pageUrl: evidence?.pageUrl ?? null,
+        ...(evidence?.pageTitle === undefined ? {} : { pageTitle: evidence.pageTitle }),
+        ...(evidence?.evidenceExcerpt === undefined ? {} : { evidenceExcerpt: evidence.evidenceExcerpt }),
+        ...(evidence?.httpStatus === undefined ? {} : { httpStatus: evidence.httpStatus }),
+        recordedAt: timestamp
+      }), timestamp, id);
     client.prepare("UPDATE application_session_items SET status = 'needs_user', last_error = ?, updated_at = ? WHERE id = ?").run(error, timestamp, itemId);
     client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Submission outcome needs manual verification', pause_reason_code = 'uncertain_submission', updated_at = ? WHERE id = ?").run(timestamp, sessionId);
   }).immediate();

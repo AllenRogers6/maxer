@@ -36,3 +36,31 @@ export function createApplicationSubmissionConfirmationSnapshot(input: {
     recordedAt: input.recordedAt
   });
 }
+
+
+export function createResolvedApplicationSubmissionConfirmationSnapshot(input: {
+  state: 'manual_submission_verified' | 'manual_not_submitted_verified';
+  result: string;
+  previousSnapshotJson?: string | null;
+  recordedAt: string;
+}): string {
+  let previous: Record<string, unknown> = {};
+  if (input.previousSnapshotJson && input.previousSnapshotJson.length <= 16_384) {
+    try {
+      const value: unknown = JSON.parse(input.previousSnapshotJson);
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const candidate = value as Record<string, unknown>;
+        if (candidate.version === 2 && candidate.state === 'outcome_uncertain') previous = candidate;
+      }
+    } catch { /* Ignore invalid or older snapshots. */ }
+  }
+  return createApplicationSubmissionConfirmationSnapshot({
+    state: input.state,
+    result: input.result,
+    pageUrl: typeof previous.pageUrl === 'string' ? previous.pageUrl : null,
+    pageTitle: typeof previous.pageTitle === 'string' ? previous.pageTitle : null,
+    evidenceExcerpt: typeof previous.evidenceExcerpt === 'string' ? previous.evidenceExcerpt : null,
+    httpStatus: typeof previous.httpStatus === 'number' ? previous.httpStatus : null,
+    recordedAt: input.recordedAt
+  });
+}
