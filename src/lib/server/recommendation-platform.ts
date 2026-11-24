@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { estimateLearnedSemanticWeight, type SemanticFeedbackSample } from './local-ai-intelligence.js';
 
 export type RecommendationTaskType = 'onet_sync' | 'quality_batch' | 'job_embedding_batch' | 'profile_embedding' | 'recommendation_precompute' | 'model_training';
 export interface RecommendationTask { id: string; taskType: RecommendationTaskType; payload: Record<string, unknown>; attempts: number; maxAttempts: number; }
@@ -465,6 +466,40 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     positiveSamples, negativeSamples, metrics,
     reason: 'L2-regularized logistic regression trained on earlier outcomes and evaluated on later sessions using per-session ranking metrics and probability calibration.'
   };
+}
+
+export function getSemanticWeightEstimate() {
+  const rows = getDatabase().sqlite.prepare(`
+    WITH outcomes AS (
+      SELECT e.feature_vector_json AS features,o.label,o.outcome_type AS outcomeType,
+        ROW_NUMBER() OVER (PARTITION BY e.id ORDER BY o.occurred_at DESC,o.id DESC) AS outcome_rank
+      FROM recommendation_events e
+      JOIN recommendation_outcomes o ON o.recommendation_event_id=e.id
+      WHERE e.event_type='impression'
+        AND o.label IN (-1,1)
+        AND o.outcome_type IN ('saved','applied','not_interested','low_quality')
+        AND e.feature_vector_json <> '{}'
+    )
+    SELECT features,label,outcomeType FROM outcomes WHERE outcome_rank=1
+    ORDER BY outcomeType DESC LIMIT 2000
+  `).all() as Array<{ features: string; label: number; outcomeType: string }>;
+  const samples: SemanticFeedbackSample[] = [];
+  for (const row of rows) {
+    try {
+      const parsed: unknown = JSON.parse(row.features);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      const similarity = (parsed as Record<string, unknown>).semantic;
+      if (typeof similarity !== 'number' || !Number.isFinite(similarity)) continue;
+      if (row.label !== -1 && row.label !== 1) continue;
+      if (!['saved','applied','not_interested','low_quality'].includes(row.outcomeType)) continue;
+      samples.push({
+        similarity: Math.max(0,Math.min(1,similarity)),
+        label: row.label,
+        outcome: row.outcomeType as SemanticFeedbackSample['outcome']
+      });
+    } catch { /* Ignore malformed historical feature snapshots. */ }
+  }
+  return estimateLearnedSemanticWeight(samples,15);
 }
 
 export function getRecommendationModel() {
