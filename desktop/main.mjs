@@ -219,8 +219,9 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
       mainWindow.focus();
     }
   });
@@ -246,11 +247,15 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 app.on('activate', () => {
-  if (!mainWindow && !quitting) {
-    if (appOrigin) { createTray(); createWindow(appOrigin); }
-    else void startServer().then((origin) => { createTray(); createWindow(origin); }).catch((error) => {
-      console.error(error);
-      app.quit();
-    });
+  if (quitting) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show();
+    mainWindow.focus();
+    return;
   }
+  if (appOrigin) { createTray(); createWindow(appOrigin); }
+  else void startServer().then((origin) => { createTray(); createWindow(origin); }).catch((error) => {
+    console.error(error);
+    app.quit();
+  });
 });
