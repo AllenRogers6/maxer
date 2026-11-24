@@ -146,7 +146,7 @@ function scoreExperienceLine(value: string, signals: RequirementSignal[]): { sco
   return scoreRequirementEvidence(value, signals);
 }
 
-function tailorExperienceOrder(experience: string, requirements: ParsedJobRequirements, sourceIds = new Map<string, string>()): {
+function tailorExperienceOrder(experience: string, requirements: ParsedJobRequirements, sourceIds = new Map<string, string>(), moveBudget = 0): {
   text: string;
   evidence: TailoringExperienceEvidence[];
   reorderedCount: number;
@@ -164,6 +164,7 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
   const output: string[] = [];
   const evidence: TailoringExperienceEvidence[] = [];
   let reorderedCount = 0;
+  let remainingMoves = Math.max(0, Math.trunc(moveBudget));
   let totalBulletCount = 0;
   let bulletRun: Array<{ originalIndex: number; prefix: string; text: string; score: number; matched: string[] }> = [];
   const flush = () => {
@@ -171,8 +172,8 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
     const ranked = bulletRun.map((item) => ({ ...item })).sort((left, right) =>
       right.score - left.score || left.originalIndex - right.originalIndex
     );
-    const moveLimit = Math.floor(bulletRun.length * 0.2);
-    const moved = ranked.filter((item, index) => item.originalIndex !== bulletRun[index]?.originalIndex && item.score > 0).slice(0, moveLimit);
+    const moved = ranked.filter((item, index) => item.originalIndex !== bulletRun[index]?.originalIndex && item.score > 0).slice(0, remainingMoves);
+    remainingMoves -= moved.length;
     const movedIds = new Set(moved.map((item) => item.originalIndex));
     const boundedOrder = [...moved, ...bulletRun.filter((item) => !movedIds.has(item.originalIndex))];
     reorderedCount += moved.length;
@@ -437,13 +438,15 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       Number(preferredMatch(right)) - Number(preferredMatch(left)) ||
       skillScore(right) - skillScore(left)
     );
-  const skillMoveLimit = Math.floor(skills.length * 0.2);
+  const totalExperienceBullets = (profile.experience.match(/^\s*[•●▪◦*-]\s+.+$/gm) ?? []).length;
+  const totalChangeBudget = Math.floor((skills.length + totalExperienceBullets) * 0.2);
+  const skillMoveLimit = Math.min(Math.floor(skills.length * 0.2), totalChangeBudget);
   const promotedSkills = rankedSkills.filter((skill, index) => skills.indexOf(skill) !== index).slice(0, skillMoveLimit);
   const promotedSet = new Set(promotedSkills);
   const orderedSkills = [...promotedSkills, ...skills.filter((skill) => !promotedSet.has(skill))];
   const matchedSkills = orderedSkills.filter((skill) => skillScore(skill) >= matchThreshold);
   const otherProfileSkills = orderedSkills.filter((skill) => !matchedSkills.includes(skill));
-  const tailoredExperience = tailorExperienceOrder(profile.experience, requirements, sourceIds);
+  const tailoredExperience = tailorExperienceOrder(profile.experience, requirements, sourceIds, totalChangeBudget - promotedSkills.length);
   const profileText = [
     profile.summary, profile.skills, profile.experience, profile.education,
     profile.certifications, profile.projects ?? '', profile.volunteerExperience ?? '',
