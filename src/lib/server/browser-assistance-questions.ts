@@ -81,6 +81,8 @@ export interface BrowserQuestionControl extends BrowserFormField {
   stepLabel?: string;
   frameUrl?: string;
   shadowHostPath?: readonly string[];
+  repeaterId?: string;
+  repeaterItemId?: string;
   accept?: string;
   min?: string | number;
   max?: string | number;
@@ -226,7 +228,14 @@ export function buildBrowserApplicationQuestions(
                 control.role?.toLowerCase() === 'slider' || junkieAssessment.questionKind === 'number'
                 ? 'number'
                 : 'short-text';
-    const formScope = control.formId ?? '';
+    const formScope = [
+      control.formId,
+      control.frameUrl,
+      control.stepLabel,
+      control.sectionLabel,
+      control.repeaterId,
+      control.repeaterItemId
+    ].map((value) => cleanQuestionText(value ?? '').toLowerCase()).filter(Boolean).join(':');
     const groupingKey = isRadio && control.groupName
       ? `radio:${formScope}:${control.groupName}`
       : isCheckbox && control.groupName && control.groupLabel
@@ -318,7 +327,15 @@ export function buildBrowserApplicationQuestions(
         controlOptionLabels: [optionLabel],
         answered: control.answered === true,
         invalid: control.invalid === true,
-        identity: cleanQuestionText(control.groupName || control.name || control.id || ''),
+        identity: cleanQuestionText([
+          control.groupName || control.name || control.id || '',
+          control.formId || '',
+          control.frameUrl || '',
+          control.stepLabel || '',
+          control.sectionLabel || '',
+          control.repeaterId || '',
+          control.repeaterItemId || ''
+        ].filter(Boolean).join('|')),
         ...(missingRequiredProfileField && profileField ? { profileField } : {}),
         ...(voluntaryDisclosure ? { voluntaryDisclosure } : {})
       });
