@@ -236,6 +236,7 @@ export async function fillReviewedApplicationAnswersForSession(
           min: element instanceof HTMLInputElement ? element.min : control.getAttribute('aria-valuemin') ?? '',
           max: element instanceof HTMLInputElement ? element.max : control.getAttribute('aria-valuemax') ?? '',
           step: element instanceof HTMLInputElement ? element.step : control.getAttribute('aria-valuestep') ?? '',
+          stepBase: element instanceof HTMLInputElement ? element.getAttribute('value') ?? '' : control.getAttribute('aria-valuemin') ?? '',
           minLength: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.minLength : -1,
           maxLength: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.maxLength : -1,
           disabled: ('disabled' in element && Boolean((element as HTMLInputElement).disabled)) ||
@@ -376,6 +377,7 @@ export async function fillReviewedApplicationAnswersForSession(
             min: customControl.min,
             max: customControl.max,
             step: customControl.step,
+            stepBase: customControl.stepBase,
             minLength: customControl.minLength,
             maxLength: customControl.maxLength
           }
