@@ -507,7 +507,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   return {
     ready: true, modelVersion: version, trainingSamples: train.length, validationSamples: validation.length,
     positiveSamples, negativeSamples, metrics,
-    reason: 'L2-regularized logistic regression trained on earlier outcomes and evaluated on later sessions using per-session ranking metrics and probability calibration.'
+    reason: 'Pairwise ranking trained on same-session save, apply, and hide comparisons; hard exclusions remain in deterministic matching. Evaluation uses a later-session holdout.'
   };
 }
 
