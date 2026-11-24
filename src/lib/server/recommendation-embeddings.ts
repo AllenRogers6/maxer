@@ -11,8 +11,8 @@ import { enqueueRecommendationTask } from './recommendation-platform.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 
 const MODEL_ID = 'nomic-embed-text-v1.5';
-const INDEX_MODEL_ID = MODEL_ID + ':layernorm-matryoshka-v1';
-const EMBEDDING_PIPELINE_VERSION = 'nomic-embed-text-v1.5:layernorm-matryoshka-v1';
+const INDEX_MODEL_ID = MODEL_ID + ':layernorm-matryoshka-v2';
+const EMBEDDING_PIPELINE_VERSION = 'nomic-embed-text-v1.5:layernorm-matryoshka-v2';
 const DIMENSIONS = 768;
 
 function selectedDimensions(): 256 | 768 {
