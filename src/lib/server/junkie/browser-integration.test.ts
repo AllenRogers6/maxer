@@ -210,7 +210,7 @@ describe('Junkie live browser integration contracts', () => {
 
 
   it('retains native temporal formats through complete form capture', () => {
-    expect(profileAutofillSource).toContain("inputType: type");
+    expect(profileAutofillSource).toContain("type: control instanceof HTMLInputElement ? control.type.toLowerCase()");
     expect(questionWorkflowSource).toContain("min: element instanceof HTMLInputElement ? element.min");
   });
 
