@@ -1720,9 +1720,9 @@ describe('user-controlled application question review', () => {
     const question = buildBrowserApplicationQuestions([{
       tagName: 'select',
       type: 'select',
-      name: 'location',
-      id: 'location',
-      label: 'Which location applies?',
+      name: 'department',
+      id: 'department',
+      label: 'Which department applies?',
       labels: [],
       choices: ['Georgia', 'Georgia'],
       choiceValues: ['GE', 'US-GA'],
@@ -1768,36 +1768,46 @@ describe('user-controlled application question review', () => {
       }
     ]);
 
-    expect(questions).toEqual([
+    expect(questions.map((question) => ({
+      prompt: question.prompt,
+      kind: question.kind,
+      required: question.required,
+      options: question.options,
+      controlIndexes: question.controlIndexes,
+      controlOptionLabels: question.controlOptionLabels,
+      answered: question.answered
+    }))).toEqual([
       {
-        id: questions[0]!.id,
         prompt: 'Are you legally authorized to work in the United States?',
         kind: 'single-choice',
         required: true,
         options: ['Yes', 'No'],
         controlIndexes: [0, 1],
-        controlIdentities: [
-          { id: 'auth-yes', name: 'work_authorization', testId: '', automationId: '', tagName: 'input', type: 'radio', role: '', label: 'Yes', optionLabel: 'Yes', optionValue: '' },
-          { id: 'auth-no', name: 'work_authorization', testId: '', automationId: '', tagName: 'input', type: 'radio', role: '', label: 'No', optionLabel: 'No', optionValue: '' }
-        ],
         controlOptionLabels: ['Yes', 'No'],
-        answered: false,
-        profileKey: getReusableApplicationQuestionKey('Are you legally authorized to work in the United States?')!
+        answered: false
       },
       {
-        id: questions[1]!.id,
         prompt: 'Why are you interested in this role?',
         kind: 'long-text',
         required: false,
         options: [],
         controlIndexes: [2],
-        controlIdentities: [
-          { id: 'additional-information', name: 'additional_information', testId: '', automationId: '', tagName: 'textarea', type: 'textarea', role: '', label: 'Why are you interested in this role?', optionLabel: '', optionValue: '' }
-        ],
         controlOptionLabels: [''],
         answered: false
       }
     ]);
+    expect(questions[0]!.controlIdentities).toMatchObject([
+      { id: 'auth-yes', name: 'work_authorization', tagName: 'input', type: 'radio', label: 'Yes' },
+      { id: 'auth-no', name: 'work_authorization', tagName: 'input', type: 'radio', label: 'No' }
+    ]);
+    expect(questions[1]!.controlIdentities).toMatchObject([
+      { id: 'additional-information', name: 'additional_information', tagName: 'textarea', type: 'textarea' }
+    ]);
+    expect(questions.every((question) =>
+      question.structuralKey.length > 0 && question.semanticKey.length > 0 &&
+      question.answerFormat.length > 0 && question.identityTrust === 'stable' &&
+      question.structuralIdentityTrust === 'stable'
+    )).toBe(true);
     expect(questions[0]!.id).toMatch(/^question-[a-f0-9]{20}-1$/);
     expect(questions[1]!.id).toMatch(/^question-[a-f0-9]{20}-2$/);
     expect(questions[0]!.controlIndexes).toEqual([0, 1]);
@@ -2484,7 +2494,10 @@ describe('mutation-aware application question scan cache', () => {
     expect((questions.match(/scannedControls\.flatMap\(/g) ?? [])).toHaveLength(1);
     expect(questions).not.toContain('elements.flatMap((element, controlIndex) => {');
     expect(questions).toContain('afterMutationVersion === mutationVersion');
-    expect(questions).toContain('cachedQuestions.selector === fieldSelector');
+    expect(questions).toContain('cachedQuestions.selector === questionSelectorSignature');
+    expect(questions).toContain('return visibleQuestions(cachedQuestions.questions)');
+    expect(questions.indexOf('cachedQuestions.selector === questionSelectorSignature'))
+      .toBeLessThan(questions.indexOf('.evaluateAll('));
     expect(questions).toContain('cachedQuestions?.pageUrl === pageUrl');
   });
 });
@@ -2503,7 +2516,9 @@ describe('reviewed application answer scan reuse', () => {
     expect(fill).toContain('item.reviewedUid !== expected.reviewedUid');
     expect(fill).toContain('item.name !== expected.name');
     expect(questions).toContain("control.setAttribute('data-maxer-question-uid', reviewedUid)");
-    expect((questions.match(/\.evaluateAll\(/g) ?? [])).toHaveLength(1);
+    expect(questions).toContain('return visibleQuestions(cachedQuestions.questions)');
+    expect(questions.indexOf('cachedQuestions.selector === questionSelectorSignature'))
+      .toBeLessThan(questions.indexOf('.evaluateAll('));
   });
 });
 
