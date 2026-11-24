@@ -133,9 +133,10 @@ export function estimateLearnedSemanticWeight(
     };
   }
   const support = Math.min(1, valid.length / 100);
-  const adjustment = (positiveMean - negativeMean) * 50 * support;
+  const separation = positiveMean - negativeMean;
+  const adjustment = separation * 50 * support;
   return {
-    weightPercent: Math.max(0, Math.min(30, defaultWeight + adjustment)),
+    weightPercent: separation <= 0 ? 0 : Math.max(0, Math.min(30, defaultWeight + adjustment)),
     sampleCount: valid.length,
     positiveSamples: positive.length,
     negativeSamples: negative.length,
@@ -350,12 +351,13 @@ export function aggregateCrossJobRequirementGaps(
   const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en-US')
     .replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
   const profileText = ' ' + normalize(confirmedProfileEntries.join(' ').slice(0, 200000)) + ' ';
+  const shortSkillNames = new Set(['go', 'r', 'c', 'c#', 'f#', 'qa', 'ui', 'ux']);
   const groups = new Map<string, CrossJobGap>();
   for (const item of savedJobRequirements) {
     if (['visaSponsorship', 'clearance', 'application'].includes(item.category)) continue;
     const requirement = item.requirement.trim();
     const normalized = normalize(requirement);
-    if (normalized.length < 3 || profileText.includes(' ' + normalized + ' ')) continue;
+    if (!normalized || (normalized.length < 3 && !shortSkillNames.has(normalized)) || profileText.includes(' ' + normalized + ' ')) continue;
     const key = normalized + '|' + item.category;
     const group = groups.get(key) ?? { requirement, category: item.category, savedJobCount: 0, jobs: [] };
     if (!group.jobs.some((job) => job.id === item.jobId)) {
