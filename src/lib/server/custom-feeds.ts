@@ -260,28 +260,6 @@ export function parseCustomFeedContent(body: string, format: 'rss' | 'atom' | 'j
   return format === 'json' ? parseJsonFeed(body, feedName) : parseXmlFeed(body, feedName);
 }
 
-async function readBody(response: Response): Promise<string> {
-  const limit = 5 * 1024 * 1024;
-  const declared = Number(response.headers.get('content-length') ?? 0);
-  if (declared > limit) throw new Error('Feed response exceeded the 5 MB size limit.');
-  if (!response.body) throw new Error('Feed returned an empty response.');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let body = '';
-  let bytes = 0;
-  while (true) {
-    const part = await reader.read();
-    if (part.done) break;
-    bytes += part.value.byteLength;
-    if (bytes > limit) {
-      await reader.cancel();
-      throw new Error('Feed response exceeded the 5 MB size limit.');
-    }
-    body += decoder.decode(part.value, { stream: true });
-  }
-  return body + decoder.decode();
-}
-
 export async function previewCustomFeed(input: {
   feedUrl: string;
   feedFormat: CustomFeedFormat;
