@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
+import { saveResumeDocument } from './resumes.js';
+import { captureAppliedResumeVariant } from './application-outcome-snapshot.js';
 import { addManualJob, createApplication, updateApplication } from './jobs.js';
 import {
   classifyApplicationReply,
@@ -200,6 +202,26 @@ describe('application workflow database integration', () => {
     expect(() => resolveApplicationReplyProposal(proposal.id, 'accept')).toThrow(/changed after this email arrived/i);
     expect((client.prepare('SELECT status FROM application_reply_proposals WHERE id = ?').get(proposal.id) as { status: string }).status)
       .toBe('pending');
+  });
+
+  it('keeps the submitted resume variant stable after document selections change', () => {
+    const client = getDatabase().sqlite;
+    const application = createWorkflowApplication();
+    const resume = saveResumeDocument('submitted-resume.pdf', 'application/pdf', Buffer.from('%PDF-1.7\\n%%EOF\\n'));
+    client.prepare('UPDATE applications SET selected_resume_id = ? WHERE id = ?').run(resume.id, application.applicationId);
+    const appliedAt = new Date().toISOString();
+    updateApplication(application.applicationId, { status: 'applied', followUpAt: appliedAt });
+    const captured = client.prepare(
+      'SELECT applied_resume_variant AS variant, applied_tailoring_enabled AS tailored FROM applications WHERE id = ?'
+    ).get(application.applicationId) as { variant: string; tailored: number };
+    expect(captured).toEqual({ variant: 'submitted-resume.pdf', tailored: 0 });
+
+    client.prepare('UPDATE applications SET selected_resume_id = NULL WHERE id = ?').run(application.applicationId);
+    captureAppliedResumeVariant(application.applicationId);
+    const unchanged = client.prepare(
+      'SELECT applied_resume_variant AS variant, applied_tailoring_enabled AS tailored FROM applications WHERE id = ?'
+    ).get(application.applicationId) as { variant: string; tailored: number };
+    expect(unchanged).toEqual(captured);
   });
 
   it('counts positive responses recorded in application history after a later rejection', () => {

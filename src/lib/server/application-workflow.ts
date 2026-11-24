@@ -351,10 +351,8 @@ export function getApplicationWorkflowDesktopStatus() {
 export function getApplicationOutcomeAnalytics() {
   const rows = getDatabase().sqlite.prepare(
     `SELECT COALESCE(src.kind, 'unknown') AS source,
-      CASE WHEN a.selected_tailoring_id IS NOT NULL
-        THEN COALESCE(json_extract(rt.content_json, '$.targetTitle'), 'Tailored resume')
-        ELSE COALESCE(rd.original_filename, 'No resume recorded') END AS resumeVariant,
-      CASE WHEN a.selected_tailoring_id IS NULL THEN 0 ELSE 1 END AS tailoringEnabled,
+      COALESCE(a.applied_resume_variant, 'No resume recorded') AS resumeVariant,
+      COALESCE(a.applied_tailoring_enabled, 0) AS tailoringEnabled,
       COUNT(*) AS applications,
       SUM(CASE
         WHEN a.status IN ('assessment','interview_requested','interview_scheduled','offer','rejected')
@@ -373,8 +371,6 @@ export function getApplicationOutcomeAnalytics() {
           )
         THEN 1 ELSE 0 END) AS positiveResponses
      FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
-     LEFT JOIN resume_tailorings rt ON rt.id = a.selected_tailoring_id
-     LEFT JOIN resume_documents rd ON rd.id = a.selected_resume_id
      LEFT JOIN (
        SELECT r.job_posting_id, c.kind FROM job_source_records r
        JOIN source_configurations c ON c.id = r.source_configuration_id
