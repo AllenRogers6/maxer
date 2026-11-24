@@ -6,6 +6,7 @@ import { getApplicationPermissionDefaults, listApplicationAdapters, listApplicat
 import { detectApplicationPlatform } from '#lib/application-platforms.js';
 import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
 import { getApplicationSubmissionStatistics, recoverInterruptedApplicationSubmissions } from '#lib/server/application-submissions.js';
+import { getApplicationWorkflowPreferences } from '#lib/server/application-workflow-preferences.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -27,6 +28,7 @@ export const load: PageServerLoad = ({ locals }) => {
     adapters: listApplicationAdapters(),
     applicationPermissionDefaults: getApplicationPermissionDefaults(),
     sessions: listApplicationSessions(),
-    submissionStatistics: getApplicationSubmissionStatistics()
+    submissionStatistics: getApplicationSubmissionStatistics(),
+    workflowPreferences: getApplicationWorkflowPreferences()
   };
 };

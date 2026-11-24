@@ -15,6 +15,7 @@
   const commands: Command[] = [
     { label: 'Search jobs', description: 'Find and compare opportunities', href: '/', icon: 'search', keywords: 'jobs discovery search' },
     { label: 'Applications', description: 'Track stages, follow-ups, and documents', href: '/applications', icon: 'assignment', keywords: 'pipeline apply tracker' },
+    { label: 'Needs you', description: 'Review paused work, uncertain submissions, and replies', href: '/needs-you', icon: 'inbox', keywords: 'paused prepared uncertain submitted inbox replies' },
     { label: 'Application sessions', description: 'Review queues, progress, and permissions', href: '/application-sessions', icon: 'queue', keywords: 'automation queue pause submit' },
     { label: 'Sources and access policies', description: 'Manage employer boards, feeds, and allowed access', href: '/sources', icon: 'travel_explore', keywords: 'sources feeds permissions policy' },
     { label: 'Connected accounts', description: 'Manage destination account metadata', href: '/accounts', icon: 'manage_accounts', keywords: 'accounts login employer' },
