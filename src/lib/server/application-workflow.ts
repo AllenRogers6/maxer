@@ -142,6 +142,13 @@ export function resolveApplicationReplyProposal(id: string, action: 'accept' | '
     if (action === 'accept') {
       const current = client.prepare('SELECT status FROM applications WHERE id = ?').get(proposal.applicationId) as { status: string } | undefined;
       if (!current) throw new Error('The linked application no longer exists.');
+      const progressRank: Record<string, number> = {
+        applied: 1, assessment: 2, interview_requested: 3, interview_scheduled: 4, offer: 5
+      };
+      if (proposal.proposedStatus !== 'rejected' &&
+          (progressRank[current.status] ?? 0) > (progressRank[proposal.proposedStatus] ?? 0)) {
+        throw new Error('The application has progressed since this email was classified. Refresh the application before applying the proposed status.');
+      }
       client.prepare('UPDATE applications SET status = ?, updated_at = ? WHERE id = ?')
         .run(proposal.proposedStatus, timestamp, proposal.applicationId);
       if (current.status !== proposal.proposedStatus) {
