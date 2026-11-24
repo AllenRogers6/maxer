@@ -29,6 +29,7 @@ const EXPORT_TABLES = [
   'search_presets',
   'search_activity',
   'application_submission_runs',
+  'application_reply_proposals',
   'application_session_items',
   'application_answer_drafts',
   'custom_feeds',
