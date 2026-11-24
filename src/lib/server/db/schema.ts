@@ -77,6 +77,8 @@ export const preferences = sqliteTable('preferences', {
   recommendationMaxPerSource: integer('recommendation_max_per_source').notNull().default(3),
   recommendationExplorationStrategy: text('recommendation_exploration_strategy').notNull().default('balanced'),
   recommendationSemanticEnabled: integer('recommendation_semantic_enabled', { mode: 'boolean' }).notNull().default(true),
+  recommendationEmbeddingDimensions: integer('recommendation_embedding_dimensions').notNull().default(768),
+  recommendationRerankerEnabled: integer('recommendation_reranker_enabled', { mode: 'boolean' }).notNull().default(false),
   recommendationQualityTolerance: text('recommendation_quality_tolerance').notNull().default('balanced'),
   autoTailorApplications: integer('auto_tailor_applications', { mode: 'boolean' }).notNull().default(false),
   browserHeadless: integer('browser_headless', { mode: 'boolean' }).notNull().default(false),
@@ -1079,6 +1081,52 @@ export const recommendationProfileEmbeddings = sqliteTable('recommendation_profi
   check('recommendation_profile_embedding_singleton', sql.raw('id = 1')),
   check('recommendation_profile_embedding_dimensions_check', sql.raw('dimensions between 1 and 4096'))
 ]);
+
+export const recommendationProfileEntryEmbeddings = sqliteTable('recommendation_profile_entry_embeddings', {
+  entryId: text('entry_id').primaryKey().references(() => resumeProfileEntries.id, { onDelete: 'cascade' }),
+  modelId: text('model_id').notNull(),
+  dimensions: integer('dimensions').notNull(),
+  embedding: blob('embedding', { mode: 'buffer' }).notNull(),
+  contentHash: text('content_hash').notNull(),
+  embeddedAt: text('embedded_at').notNull()
+}, (table) => [
+  check('recommendation_profile_entry_embedding_dimensions_check', sql`${table.dimensions} in (256,768)`),
+  check('recommendation_profile_entry_embedding_hash_check', sql`length(${table.contentHash}) = 64`),
+  index('recommendation_profile_entry_embeddings_model_idx').on(table.modelId, table.embeddedAt)
+]);
+export const recommendationRequirementEmbeddings = sqliteTable('recommendation_requirement_embeddings', {
+  requirementKey: text('requirement_key').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  parserVersion: text('parser_version').notNull(),
+  canonicalKey: text('canonical_key').notNull(),
+  category: text('category').notNull(),
+  requirementText: text('requirement_text').notNull(),
+  sourceText: text('source_text').notNull(),
+  startOffset: integer('start_offset').notNull(),
+  endOffset: integer('end_offset').notNull(),
+  modelId: text('model_id').notNull(),
+  dimensions: integer('dimensions').notNull(),
+  embedding: blob('embedding', { mode: 'buffer' }).notNull(),
+  contentHash: text('content_hash').notNull(),
+  embeddedAt: text('embedded_at').notNull()
+}, (table) => [
+  check('recommendation_requirement_embedding_dimensions_check', sql`${table.dimensions} in (256,768)`),
+  check('recommendation_requirement_embedding_hash_check', sql`length(${table.contentHash}) = 64`),
+  check('recommendation_requirement_embedding_offsets_check', sql`${table.startOffset} >= 0 and ${table.endOffset} > ${table.startOffset}`),
+  index('recommendation_requirement_embeddings_job_idx').on(table.jobPostingId, table.modelId)
+]);
+export const recommendationVectorBenchmarks = sqliteTable('recommendation_vector_benchmarks', {
+  id: integer('id').primaryKey(),
+  modelId: text('model_id').notNull(),
+  sampleSize: integer('sample_size').notNull(),
+  float32ElapsedMs: real('float32_elapsed_ms').notNull(),
+  int8ElapsedMs: real('int8_elapsed_ms').notNull(),
+  int8Top50Overlap: real('int8_top50_overlap').notNull(),
+  dimensions768ElapsedMs: real('dimensions_768_elapsed_ms').notNull(),
+  dimensions256ElapsedMs: real('dimensions_256_elapsed_ms').notNull(),
+  matryoshkaTop50Overlap: real('matryoshka_top50_overlap').notNull(),
+  measuredAt: text('measured_at').notNull()
+}, (table) => [check('recommendation_vector_benchmark_singleton', sql`${table.id} = 1`)]);
 
 export const recommendationModelState = sqliteTable('recommendation_model_state', {
   id: integer('id').primaryKey(), modelVersion: integer('model_version').notNull().default(1),
