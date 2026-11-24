@@ -2,7 +2,9 @@ import type { RequestHandler } from './$types.js';
 import { getResumeTailoring, ResumeTailoringError } from '#lib/server/resume-tailorings.js';
 
 function csv(value: string): string {
-  return '"' + value.replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"';
+  const flattened = value.replace(/[\r\n]+/g, ' ');
+  const safe = /^[\t ]*[=+\-@]/.test(flattened) ? "'" + flattened : flattened;
+  return '"' + safe.replace(/"/g, '""') + '"';
 }
 
 export const GET: RequestHandler = ({ locals, params, url }) => {
