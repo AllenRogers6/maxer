@@ -140,6 +140,10 @@ function createApprovedSource(name: string) {
   return { source, host, rootUrl, sitemapUrl, jobUrl };
 }
 
+function resetSourceRequestWindow(sourceId: string): void {
+  getDatabase().sqlite.prepare('DELETE FROM source_request_events WHERE source_configuration_id = ?').run(sourceId);
+}
+
 beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-public-page-checkpoints-'));
   process.env.MAXER_DATA_DIR = testDirectory;
@@ -171,6 +175,7 @@ describe('public-page interruption recovery', () => {
     expect(cursor.phase).toBe('crawling');
     expect(cursor.pendingSitemaps).toContain(sitemapUrl);
 
+    resetSourceRequestWindow(source.id);
     const resumed = await collectPublicPageJobs(source);
     expect(resumed.jobs.map((job) => job.sourceJobId)).toContain('checkpoint-job-1');
     const ready = client.prepare('SELECT cursor_json AS cursorJson FROM source_crawl_state WHERE source_configuration_id = ?')
@@ -194,6 +199,7 @@ describe('public-page interruption recovery', () => {
     expect(client.prepare('SELECT COUNT(*) AS count FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?')
       .get(source.id)).toEqual({ count: 0 });
 
+    resetSourceRequestWindow(source.id);
     const resumed = await collectPublicPageJobs(source);
     expect(resumed.jobs.map((job) => job.sourceJobId)).toContain('checkpoint-job-1');
   });
@@ -229,6 +235,7 @@ describe('public-page interruption recovery', () => {
       afterPageResponse: () => { throw new Error('prepare persisted page cursor'); }
     })).rejects.toThrow('prepare persisted page cursor');
 
+    resetSourceRequestWindow(source.id);
     let release!: () => void;
     let arrivals = 0;
     const barrier = new Promise<void>((resolve) => { release = resolve; });
