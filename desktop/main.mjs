@@ -127,6 +127,12 @@ function createWindow(origin) {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault();
+      mainWindow?.hide();
+    }
+  });
   mainWindow.on('closed', () => { mainWindow = undefined; });
   void mainWindow.loadURL(origin);
 }
