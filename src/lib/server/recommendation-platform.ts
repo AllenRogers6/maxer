@@ -236,6 +236,18 @@ export function assessJobQuality(job: JobQualityInput): JobQualityAssessment {
     if (sourceAssurance === 'domain_mismatch') add('source_apply_domain_mismatch','warning','The posting and application links use different registrable domains.');
   }
   if (!applyHost) add('missing_apply_url','warning','A direct application destination is not available.');
+  const contactEmails = [...description.matchAll(/[\\w.+-]+@([a-z0-9.-]+\\.[a-z]{2,})/gi)].map((match) => (match[1] ?? '').toLocaleLowerCase('en-US'));
+  const freeMailDomains = new Set(['gmail.com','googlemail.com','yahoo.com','yahoo.co.uk','outlook.com','hotmail.com','live.com','icloud.com','me.com','proton.me','protonmail.com','aol.com']);
+  if (contactEmails.some((domain) => freeMailDomains.has(domain))) {
+    add('consumer_email_contact','warning','A recruiting contact uses a consumer email provider. Verify the sender through the employer’s official website before sharing personal information.');
+  }
+  if (!platform && applyHost) {
+    const employerTokens = employerKey(job.employerName).split(' ').filter((token) => token.length >= 3);
+    const hostTokens = applyHost.split('.').flatMap((part) => part.split(/[^a-z0-9]+/)).filter((token) => token.length >= 3);
+    if (employerTokens.length && !employerTokens.some((token) => hostTokens.includes(token))) {
+      add('employer_apply_host_unmatched','warning','The application host does not visibly match the employer name. Confirm that the destination is linked from the employer’s official careers site.');
+    }
+  }
   const critical = signals.some((item) => item.severity === 'critical'), high = signals.some((item) => item.severity === 'high');
   const warnings = signals.filter((item) => item.severity === 'warning').length, info = signals.filter((item) => item.severity === 'info').length;
   const score = clamp(100 - signals.reduce((sum, item) => sum + (item.severity === 'critical' ? 38 : item.severity === 'high' ? 24 : item.severity === 'warning' ? 11 : 3), 0) + (platform ? 4 : sourceAssurance === 'domain_consistent' ? 3 : 0), 0, 100);
