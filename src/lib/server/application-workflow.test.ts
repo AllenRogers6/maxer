@@ -235,6 +235,33 @@ describe('application workflow database integration', () => {
     expect(afterStatus.pausedCount).toBe(beforeStatus.pausedCount);
   });
 
+  it('keeps older outstanding queue work ahead of recent submission receipts', () => {
+    const client = getDatabase().sqlite;
+    const application = createWorkflowApplication();
+    const activeSessionId = randomUUID();
+    const historySessionId = randomUUID();
+    const itemId = randomUUID();
+    const now = new Date().toISOString();
+    const oldAt = '2000-01-01T00:00:00.000Z';
+    client.prepare(
+      "INSERT INTO application_sessions (id, mode, status, max_concurrency, daily_quota, created_at, updated_at) VALUES (?, 'prepare', 'running', 1, 3, ?, ?)"
+    ).run(activeSessionId, oldAt, oldAt);
+    client.prepare(
+      "INSERT INTO application_session_items (id, session_id, application_id, status, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?)"
+    ).run(itemId, activeSessionId, application.applicationId, oldAt, oldAt);
+    client.prepare(
+      "INSERT INTO application_sessions (id, mode, status, max_concurrency, daily_quota, created_at, updated_at) VALUES (?, 'prepare', 'completed', 1, 3, ?, ?)"
+    ).run(historySessionId, now, now);
+    const insertReceipt = client.prepare(
+      "INSERT INTO application_session_items (id, session_id, application_id, status, created_at, updated_at) VALUES (?, ?, ?, 'submitted', ?, ?)"
+    );
+    for (let index = 0; index < 251; index += 1) {
+      insertReceipt.run(randomUUID(), historySessionId, application.applicationId, now, now);
+    }
+
+    expect(getNeedsYouInbox().prepared.some((item) => item.itemId === itemId)).toBe(true);
+  });
+
   it('stores an HTML email link, creates a review proposal, and updates status only after acceptance', () => {
     const client = getDatabase().sqlite;
     const application = createWorkflowApplication();

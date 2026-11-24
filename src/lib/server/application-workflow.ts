@@ -249,7 +249,7 @@ export function getNeedsYouInbox(): {
      JOIN application_sessions s ON s.id = i.session_id
      JOIN applications a ON a.id = i.application_id
      JOIN job_postings j ON j.id = a.job_posting_id
-     ORDER BY i.updated_at DESC LIMIT 250`
+     ORDER BY CASE WHEN i.status = 'submitted' OR submissionStatus = 'submitted' THEN 1 ELSE 0 END, i.updated_at DESC LIMIT 250`
   ).all() as Array<{
     itemId: string; applicationId: string; sessionId: string; itemStatus: string; lastError: string | null;
     submissionResult: string | null; submittedAt: string | null; sessionStatus: string; pauseReason: string | null;
