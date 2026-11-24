@@ -3,50 +3,8 @@ import { buildStructuredResumeEntries } from './structured-resume.js';
 import { normalizeApplicationAnswerOption } from './application-value-normalization.js';
 import { parsePhoneExtension } from '../international-profile.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
-
-export type ConfirmedProfileField =
-  | 'fullName'
-  | 'firstName'
-  | 'middleName'
-  | 'middleInitial'
-  | 'lastName'
-  | 'nameSuffix'
-  | 'email'
-  | 'phone'
-  | 'phoneCountry'
-  | 'phoneExtension'
-  | 'location'
-  | 'city'
-  | 'cityState'
-  | 'state'
-  | 'postalCode'
-  | 'country'
-  | 'employer'
-  | 'jobTitle'
-  | 'linkedinUrl'
-  | 'githubUrl'
-  | 'portfolioUrl'
-  | 'applicationSource'
-  | 'profileSummary'
-  | 'skillsSummary'
-  | 'experienceSummary'
-  | 'educationSummary'
-  | 'certificationsSummary'
-  | 'projectsSummary'
-  | 'volunteerSummary'
-  | 'awardsSummary'
-  | 'languagesSummary'
-  | 'experienceStartDate'
-  | 'experienceEndDate'
-  | 'experienceCurrent'
-  | 'experienceDescription'
-  | 'educationInstitution'
-  | 'educationDegree'
-  | 'educationField'
-  | 'educationStartDate'
-  | 'educationEndDate'
-  | 'educationGraduationDate'
-  | 'educationGpa';
+import type { ConfirmedProfileField } from './application-profile-fields.js';
+export type { ConfirmedProfileField } from './application-profile-fields.js';
 
 export interface BrowserFormField {
   tagName: string;

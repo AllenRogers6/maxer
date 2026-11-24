@@ -28,20 +28,8 @@ export type JunkieQuestionKind =
   | 'telephone'
   | 'unknown';
 
-export type JunkieProfileField =
-  | 'fullName'
-  | 'firstName'
-  | 'middleName'
-  | 'lastName'
-  | 'email'
-  | 'phone'
-  | 'city'
-  | 'state'
-  | 'postalCode'
-  | 'country'
-  | 'linkedinUrl'
-  | 'githubUrl'
-  | 'portfolioUrl';
+import type { JunkieProfileField } from '../application-profile-fields.js';
+export type { JunkieProfileField } from '../application-profile-fields.js';
 
 export type JunkieEvidenceKind =
   | 'schema'

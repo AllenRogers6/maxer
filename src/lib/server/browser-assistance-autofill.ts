@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
+import type { ConfirmedProfileField } from './application-profile-fields.js';
 import { parsePhoneExtension, phoneNumberWithoutExtension } from '../international-profile.js';
 import { readBrowserControlValidity, selectBrowserComboboxOption, ensureInternationalPhoneCountry, resolveConfirmedPhoneCountryPreference, phoneWidgetNationalValue, confirmedProfileReadbackMatches } from './browser-assistance-widgets.js';
 import { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, isExplicitManualEmploymentQuestion, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, isConfirmedLocationAutocompleteControl, formatProfileDateForControl, profileCollectionValues, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
@@ -1151,14 +1152,10 @@ export async function autofillConfirmedProfileForSession(
       }];
     })
   );
-  const junkieProfileFields = new Set<ConfirmedProfileField>([
-    'fullName', 'firstName', 'middleName', 'lastName', 'email', 'phone', 'city', 'state',
-    'postalCode', 'country', 'linkedinUrl', 'githubUrl', 'portfolioUrl'
-  ]);
   for (const control of junkieControls) {
     const field = inferJunkieProfileField(fieldSignal(control), control.autocomplete);
-    if (!field || control.multiple || !junkieProfileFields.has(field as ConfirmedProfileField)) continue;
-    const confirmedField = field as ConfirmedProfileField;
+    if (!field || control.multiple) continue;
+    const confirmedField: ConfirmedProfileField = field;
     const fieldLabel = cleanBrowserLabel(control.label || control.ariaLabel || field).slice(0, 120);
     if (confirmedField === 'country' && !isConfirmedCurrentResidenceCountry(control)) continue;
     const value = confirmedProfileFieldValueForControl(confirmedField, control, profile);
