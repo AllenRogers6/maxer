@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { saveResumeDocument } from './resumes.js';
 import { captureAppliedResumeVariant } from './application-outcome-snapshot.js';
+import { getApplicationWorkflowPreferences, getDefaultApplicationFollowUpAt, saveApplicationWorkflowPreferences } from './application-workflow-preferences.js';
 import { addManualJob, createApplication, updateApplication } from './jobs.js';
 import {
   classifyApplicationReply,
@@ -75,6 +76,41 @@ function emailReply(input: {
     }
   };
 }
+
+describe('application workflow preferences', () => {
+  it('persists remembered resume, template, queue limits, and follow-up defaults', () => {
+    const before = getApplicationWorkflowPreferences();
+    const resumeId = randomUUID();
+    const saved = saveApplicationWorkflowPreferences({
+      lastResumeChoice: resumeId,
+      lastTemplate: 'compact',
+      queueMaxConcurrency: 2,
+      queueDailyQuota: 8,
+      followUpDays: 5
+    });
+    expect(saved).toMatchObject({
+      lastResumeChoice: resumeId,
+      lastTemplate: 'compact',
+      queueMaxConcurrency: 2,
+      queueDailyQuota: 8,
+      followUpDays: 5
+    });
+    expect(getApplicationWorkflowPreferences()).toEqual(saved);
+    saveApplicationWorkflowPreferences(before);
+  });
+
+  it('schedules the configured follow-up on the configured local hour', () => {
+    const before = getApplicationWorkflowPreferences();
+    saveApplicationWorkflowPreferences({ followUpDays: 4 });
+    const from = new Date('2026-11-24T15:30:00.000Z');
+    const actual = new Date(getDefaultApplicationFollowUpAt(from));
+    const expected = new Date(from);
+    expected.setDate(expected.getDate() + 4);
+    expected.setHours(9, 0, 0, 0);
+    expect(actual.getTime()).toBe(expected.getTime());
+    saveApplicationWorkflowPreferences(before);
+  });
+});
 
 describe('local application reply classification', () => {
   it('classifies interview, rejection, and request replies without changing application state', () => {
