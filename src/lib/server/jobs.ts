@@ -1374,6 +1374,43 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
   const semanticJoin = 'LEFT JOIN semantic_match ON semantic_match.id = j.id';
   const searchRankJoin = 'LEFT JOIN search_rank ON search_rank.id = j.id';
   const relevanceExpression = 'COALESCE(search_rank.score, 0) * 100';
+  const values: Array<string | number> = [];
+  const conditions = [
+    "COALESCE(m.excluded, 0) = 0",
+    "COALESCE(d.state, '') != 'hidden'",
+    "(NOT EXISTS (SELECT 1 FROM federated_job_records federation WHERE federation.job_posting_id = j.id) OR EXISTS (SELECT 1 FROM federated_job_records federation WHERE federation.job_posting_id = j.id AND federation.last_synced_at >= ?) OR EXISTS (SELECT 1 FROM job_source_records local_source WHERE local_source.job_posting_id = j.id) OR EXISTS (SELECT 1 FROM custom_feed_job_records local_feed WHERE local_feed.job_posting_id = j.id))"
+  ];
+  values.push(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+  if (preferences.includeGovernmentJobs === false) conditions.push('j.is_government = 0');
+  const categoryIds = [...new Set((filters.categoryIds ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 12);
+  if (categoryIds.length) {
+    conditions.push("EXISTS (SELECT 1 FROM job_category_assignments category_filter WHERE category_filter.job_posting_id = j.id AND category_filter.category_id IN (" + categoryIds.map(() => "?").join(",") + "))");
+    values.push(...categoryIds);
+  }
+  if (ftsQuery) conditions.push('search_rank.id IS NOT NULL');
+  if (location) {
+    conditions.push("instr(lower(COALESCE(j.location_text, '')), lower(?)) > 0");
+    values.push(location);
+  }
+  if (employmentType) {
+    conditions.push('j.employment_type = ?');
+    values.push(employmentType);
+  }
+  if (workArrangement) {
+    conditions.push('j.work_arrangement = ?');
+    values.push(workArrangement);
+  }
+  if (sourceId) {
+    const sourceRow = client.prepare(
+      'SELECT display_name AS displayName FROM source_configurations WHERE id = ? UNION ALL SELECT display_name AS displayName FROM custom_feeds WHERE id = ? LIMIT 1'
+    ).get(sourceId, sourceId) as { displayName: string } | undefined;
+    conditions.push("(EXISTS (SELECT 1 FROM job_source_records filter_r WHERE filter_r.job_posting_id = j.id AND filter_r.source_configuration_id = ?) OR EXISTS (SELECT 1 FROM custom_feed_job_records filter_f WHERE filter_f.job_posting_id = j.id AND filter_f.feed_id = ?) OR (? != '' AND EXISTS (SELECT 1 FROM federated_job_records remote_filter WHERE remote_filter.job_posting_id = j.id AND instr(',' || lower(remote_filter.source_names) || ',', ',' || lower(?) || ',') > 0)))");
+    values.push(sourceId, sourceId, sourceRow?.displayName ?? '', sourceRow?.displayName ?? '');
+  }
+  if (postedWithinDays !== null) {
+    conditions.push('j.posted_at >= ?');
+    values.push(new Date(Date.now() - postedWithinDays * 86400000).toISOString());
+  }
   const minScore = [0, 40, 60, 75, 90].includes(filters.minScore ?? 0) ? (filters.minScore ?? 0) : 0;
   if (minScore > 0) {
     conditions.push('COALESCE(' + semanticScoreExpression + ', 0) >= ?');
@@ -1435,6 +1472,7 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
     ${semanticJoin}
+    ${searchRankJoin}
     WHERE ${where}
     ORDER BY ${ordering[sort]}
     LIMIT ? OFFSET ?
