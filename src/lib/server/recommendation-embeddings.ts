@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
 import { getDatabase } from './db/index.js';
 import { JOB_CONTENT_PARSER_VERSION, parseJobContent } from '#lib/job-content.js';
-import { buildPossibleEvidenceSuggestions, cosineSimilarityInt8, prefixNomicEmbeddingText, quantizeEmbeddingInt8, truncateMatryoshkaEmbedding } from './local-ai-intelligence.js';
+import { buildPossibleEvidenceSuggestions, cosineSimilarityInt8, isEligibilityOrScreeningRequirement, prefixNomicEmbeddingText, quantizeEmbeddingInt8, truncateMatryoshkaEmbedding } from './local-ai-intelligence.js';
 import { getLocalAiRuntimePath, getRecommendationEmbeddingModelPath, installRecommendationEmbeddingModel } from './local-ai.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
@@ -376,7 +376,7 @@ export async function getPossibleRequirementEvidence(jobId: string, unknownRequi
     return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [], reason: 'Refresh resume tailoring analysis against the current job and confirmed profile before retrieving possible evidence.' };
   }
   const allowedUnknown = new Set((latestTailoring.analysis.requirementCoverage ?? [])
-    .filter((item)=>item.status==='unknown' && item.category!=='eligibility')
+    .filter((item)=>item.status==='unknown' && !isEligibilityOrScreeningRequirement(item.requirement,item.category))
     .map((item)=>item.requirement.normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('en-US')));
   for (const requirement of requested) if (!allowedUnknown.has(requirement)) requested.delete(requirement);
   if (!requested.size) {
@@ -388,7 +388,7 @@ export async function getPossibleRequirementEvidence(jobId: string, unknownRequi
   const dimensions = selectedDimensions();
   const parsed = parseJobContent(job.descriptionText,{title:job.title});
   const requirements = parsed.items
-    .filter((item) => !['visaSponsorship','clearance','application','general'].includes(item.category))
+    .filter((item) => item.category !== 'general' && !isEligibilityOrScreeningRequirement(item.text,item.category))
     .filter((item) => item.confidence >= 0.35 && item.text.trim().length >= 4 && item.sourceText.trim().length >= 4 && requested.has(item.text.normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('en-US')))
     .slice(0,40)
     .map((item) => ({
