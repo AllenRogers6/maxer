@@ -12,6 +12,7 @@ import { recordBrowserDebug } from './browser-debug.js';
 import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, readBrowserComboboxOptionsForReview } from './browser-assistance-widgets.js';
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
 import { validateJunkieAnswerFormat } from './junkie/intent.js';
+import type { JunkieAnswerFormat } from './junkie/types.js';
 import { validateJunkieFieldConstraints } from './junkie/constraints.js';
 import {
   JUNKIE_CUSTOM_CONTROL_SELECTOR,
