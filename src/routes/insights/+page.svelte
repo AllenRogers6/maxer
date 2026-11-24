@@ -243,7 +243,8 @@
     <p class="fine-print">Semantic index: {recommendationSemantic.indexedJobs.toLocaleString()} / {recommendationSemantic.totalJobs.toLocaleString()} jobs · runtime {recommendationSemantic.runtimeInstalled ? 'installed' : 'not installed'} · model {recommendationSemantic.modelInstalled ? 'installed' : 'not installed'}.</p>
     <div class="stack-sm">
       <div class="row-wrap"><strong>Vector storage benchmark</strong><span class="fine-print">{vectorBenchmark ? "Measured " + new Date(vectorBenchmark.measuredAt).toLocaleString() : "Not measured yet"}</span></div>
-      <button class="secondary" type="button" onclick={runVectorBenchmark} disabled={benchmarkBusy || !recommendationSemantic.modelInstalled || recommendationSemantic.indexedJobs < 20}>{benchmarkBusy ? "Benchmarking…" : "Benchmark float32, int8, and 256 dimensions"}</button>
+      <button class="secondary" type="button" onclick={runVectorBenchmark} disabled={benchmarkBusy || !recommendationSemantic.modelInstalled || recommendationSemantic.dimensions !== 768 || recommendationSemantic.indexedJobs < 20}>{benchmarkBusy ? "Benchmarking…" : "Benchmark float32, int8, and 256 dimensions"}</button>
+      {#if recommendationSemantic.dimensions !== 768}<p class="fine-print">Switch to 768 dimensions and allow its index to finish before comparing the 256-dimensional Matryoshka variant against the full baseline.</p>{/if}
       {#if benchmarkError}<p class="error" role="alert">{benchmarkError}</p>{/if}
       {#if vectorBenchmark}
         <div class="insight-metric-grid">
