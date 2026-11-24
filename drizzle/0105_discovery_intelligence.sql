@@ -53,3 +53,5 @@ SET model_version = model_version + 1,
   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 WHERE id = 1;
 DELETE FROM recommendation_cache;
+
+ALTER TABLE source_http_cache ADD COLUMN content_type TEXT;
