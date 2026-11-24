@@ -898,6 +898,13 @@ export async function searchLocalSearxng(query: string): Promise<Array<{ title: 
   });
 }
 
+function localModelFitsHardware(model: LocalAiModel, hardware: LocalAiHardware): boolean {
+  const requiredAvailable = model.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024;
+  return hardware.totalMemoryBytes >= model.minimumMemoryBytes &&
+    hardware.availableMemoryBytes >= requiredAvailable &&
+    hardware.cpuThreads >= (model.minimumCpuThreads ?? 2);
+}
+
 function hardwareFingerprint(hardware: LocalAiHardware): string {
   return createHash('sha256').update([
     hardware.platform,hardware.architecture,hardware.cpuModel,hardware.cpuThreads,String(hardware.totalMemoryBytes),
@@ -909,15 +916,18 @@ export async function getLocalAiOverview() {
   const settings = getLocalAiSettings();
   const hardware = await detectLocalAiHardware();
   const recommendation = recommendLocalAiModel(hardware);
-  const minimumAvailableMemory = recommendation.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024;
-  const generativeModelFits = hardware.totalMemoryBytes >= recommendation.minimumMemoryBytes && hardware.availableMemoryBytes >= minimumAvailableMemory && hardware.cpuThreads >= (recommendation.minimumCpuThreads ?? 2);
+  const selectedModel = MODELS.find((item) => item.id === settings.modelId);
+  const generationModel = selectedModel ?? recommendation;
+  const generativeModelFits = localModelFitsHardware(generationModel,hardware);
   const executionRecommendation = {
     mode: generativeModelFits ? 'generation-and-embeddings' as const : 'embeddings-only' as const,
-    reason: generativeModelFits ? 'The recommended local model fits the detected RAM and CPU constraints.' : 'The recommended language model does not have enough available memory or CPU capacity. Use local embeddings and deterministic document tools until resources are available.',
-    modelName: recommendation.name,
-    quantization: recommendation.quantization ?? 'model-specific',
-    requiredMemoryBytes: recommendation.estimatedRuntimeMemoryBytes,
-    minimumSystemMemoryBytes: recommendation.minimumMemoryBytes
+    reason: generativeModelFits
+      ? 'The selected local model fits the detected RAM and CPU constraints.'
+      : 'The selected language model does not have enough available memory or CPU capacity. Maxer will use local embeddings and deterministic document tools only.',
+    modelName: generationModel.name,
+    quantization: generationModel.quantization ?? 'model-specific',
+    requiredMemoryBytes: generationModel.estimatedRuntimeMemoryBytes,
+    minimumSystemMemoryBytes: generationModel.minimumMemoryBytes
   };
   const runtime = runtimeFilePath(settings);
   const selectedModelPath = modelFilePath(settings.modelId, settings.customModelPath);
@@ -950,7 +960,7 @@ export async function getLocalAiOverview() {
     modelPath: selectedModelPath,
     adapterInstalled: !selectedModel?.adapterFilename || Boolean(selectedModelAdapterPath),
     ready: isLocalAiReady(),
-    providerInfo: localAiProviderInfo(),
+    providerInfo: { ...localAiProviderInfo(), available: localAiProviderInfo().available && (settings.provider !== 'local' || generativeModelFits) },
     running: Boolean(localChild && localChild.exitCode === null),
     install: installState
   };
@@ -1416,6 +1426,11 @@ export async function completeLocalAi(
   jsonSchema: Record<string, unknown>,
   options: { writingTask?: boolean } = {}
 ): Promise<string> {
+  const settings = getLocalAiSettings();
+  const selectedModel = MODELS.find((item) => item.id === settings.modelId);
+  if (selectedModel && !localModelFitsHardware(selectedModel,await detectLocalAiHardware())) {
+    throw new Error('Local generation is disabled by the hardware safety check. Maxer can continue using local embeddings and deterministic tools on this device.');
+  }
   const baseUrl = await ensureLocalAiServer();
   const key = localApiKey;
   if (!key) throw new Error('The local inference session is no longer available.');
@@ -1423,7 +1438,6 @@ export async function completeLocalAi(
   if (localIdleTimer) clearTimeout(localIdleTimer);
   localIdleTimer = null;
   try {
-    const settings = getLocalAiSettings();
     const context = settings.performanceMode === 'low-memory' ? Math.min(settings.contextTokens, 4096)
       : settings.performanceMode === 'balanced' ? Math.min(settings.contextTokens, 8192) : settings.contextTokens;
     const effortLimit = settings.reasoningEffort === 'quick' ? 2048 : settings.reasoningEffort === 'balanced' ? 4096 : 12000;
@@ -1451,7 +1465,7 @@ export async function completeLocalAi(
     if (typeof content !== 'string' || !content.trim()) throw new Error('The local model returned no document. Your draft has not been changed.');
     return content;
   } catch (error) {
-    if (error instanceof Error && /local model returned HTTP|returned no document/.test(error.message)) throw error;
+    if (error instanceof Error && /local model returned HTTP|returned no document|hardware safety check/.test(error.message)) throw error;
     throw new Error('The local model could not be reached. Your draft has not been changed.');
   } finally {
     activeLocalAiRequests = Math.max(0, activeLocalAiRequests - 1);
