@@ -2414,6 +2414,7 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
   const lastExposure = client.prepare(
     "SELECT MAX(created_at) AS createdAt FROM recommendation_events WHERE event_type = 'impression'"
   ).get() as { createdAt: string | null };
+  const recommendationModel = getRecommendationModel();
   return {
     targetTitles: preferences.targetTitles,
     searchTerms: uniqueTerms([preferences.searchQuery, ...searches.map((item) => item.query)]),
@@ -2453,7 +2454,8 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
     maxPerSource: preferences.recommendationMaxPerSource ?? 3,
     explorationStrategy: preferences.recommendationExplorationStrategy ?? 'balanced',
     qualityTolerance: preferences.recommendationQualityTolerance ?? 'balanced',
-    ...(() => { const model = getRecommendationModel(); return model.ready ? { modelCoefficients: model.coefficients } : {}; })()
+    semanticWeightPercent: recommendationModel.semanticCalibration.weightPercent,
+    ...(recommendationModel.ready ? { modelCoefficients: recommendationModel.coefficients } : {})
   };
 }
 
