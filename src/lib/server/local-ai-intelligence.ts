@@ -1,3 +1,10 @@
+export type NomicEmbeddingTask = 'search_document' | 'search_query';
+
+export function prefixNomicEmbeddingText(task: NomicEmbeddingTask, text: string): string {
+  if (!text.trim()) throw new Error('Nomic embedding text must not be empty.');
+  return task + ': ' + text;
+}
+
 export interface SemanticFeedbackSample {
   similarity: number;
   label: 1 | -1;
