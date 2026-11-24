@@ -119,6 +119,7 @@
   let radiusMiles = data.preferences.radiusMiles;
   let employmentTypes = [...data.preferences.employmentTypes];
   let includeRemote = data.preferences.includeRemote;
+  let remoteRegionPreference: 'any' | 'us-only' = data.preferences.remoteRegionPreference ?? 'any';
   let preferredWorkArrangement = data.preferences.preferredWorkArrangement ?? 'any';
   let includeContract = data.preferences.includeContract;
   let includeGovernmentJobs = data.preferences.includeGovernmentJobs ?? true;
@@ -458,6 +459,7 @@
           radiusMiles,
           employmentTypes,
           includeRemote,
+          remoteRegionPreference,
           preferredWorkArrangement,
           includeContract,
           includeGovernmentJobs,
@@ -1836,6 +1838,13 @@
       <label class="check-option"><input type="checkbox" bind:checked={includeContract} /> Include identified contract, temporary, and seasonal roles</label>
       <label class="check-option"><input type="checkbox" bind:checked={includeGovernmentJobs} /> Include federal, state, and local government jobs</label>
       <label class="check-option"><input type="checkbox" bind:checked={includeRemote} /> Include remote positions</label>
+      <label>Remote location restriction
+        <select bind:value={remoteRegionPreference}>
+          <option value="any">Any disclosed region</option>
+          <option value="us-only">Remote roles explicitly limited to the United States</option>
+        </select>
+      </label>
+      <p class="fine-print">Listings with undisclosed remote regions remain eligible. This filter only excludes remote jobs that explicitly state they are outside the United States.</p>
       <label>Preferred work arrangement
         <select bind:value={preferredWorkArrangement}>
           <option value="any">No preference</option>
