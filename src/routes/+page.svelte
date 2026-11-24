@@ -42,6 +42,12 @@
   let presetNotice = '';
   let suggestionsEnabled = true;
   let hiddenRecommendationIds: string[] = [];
+  let recommendationPreferenceSuggestion: {
+    kind: 'blocked-company' | 'excluded-keyword' | 'minimum-pay' | 'location-review';
+    title: string;
+    explanation: string;
+    value?: string | number;
+  } | null = null;
   let recommendationSessionId = '';
   const exposedRecommendationImpressions = new Set<string>();
   const recommendationImpressionIds = new Map<string, string>();
@@ -160,12 +166,13 @@
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jobId, reason, ...(recommendationSessionId ? { sessionId: recommendationSessionId } : {}), ...(recommendationImpressionForJob(jobId) ? { impressionId: recommendationImpressionForJob(jobId) } : {}) })
     });
-    const result = await response.json() as { error?: string };
+    const result = await response.json() as { error?: string; suggestion?: typeof recommendationPreferenceSuggestion };
     if (!response.ok) {
       notice = result.error ?? 'Recommendation feedback could not be saved.';
       return;
     }
     hiddenRecommendationIds = [...hiddenRecommendationIds, jobId];
+    recommendationPreferenceSuggestion = result.suggestion ?? null;
     notice = 'Recommendation updated using your feedback.';
   }
 
@@ -1078,6 +1085,17 @@
                   <span class="suggestions-count">{data.suggestions.searches.length + data.suggestions.sections.reduce((total, section) => total + section.jobs.length, 0)} ideas</span>
                 </summary>
                 <div class="suggestions-content">
+                  {#if recommendationPreferenceSuggestion}
+                    <section class="requirement-review" role="status" aria-live="polite">
+                      <div class="job-actions">
+                        <h3>{recommendationPreferenceSuggestion.title}</h3>
+                        <button type="button" class="quiet-button" onclick={() => recommendationPreferenceSuggestion = null}>Dismiss</button>
+                      </div>
+                      <p>{recommendationPreferenceSuggestion.explanation}</p>
+                      <a class="secondary" href="/preferences">Review preferences</a>
+                      <p class="fine-print">No search preference was changed. Apply any suggested adjustment yourself in Preferences.</p>
+                    </section>
+                  {/if}
                   {#if data.suggestions.searches.length}
                     <section class="suggestions-group" aria-labelledby="suggested-searches-heading">
                       <div class="suggestions-group-heading">
@@ -1191,6 +1209,7 @@
                       <div class="job-select-meta">
                         <span class="job-select-location">{job.locationText ?? 'Location not disclosed'}</span>
                         {#if job.employmentType}<span class="job-select-meta-chip">{job.employmentType}</span>{/if}
+                        {#if job.likelyStale}<span class="job-risk-chip" title="Older or repeatedly reposted listing; availability may have changed">Likely stale</span>{/if}
                         {#if formatHourlyPay(job)}<span class="job-select-pay">{formatHourlyPay(job)}</span>{/if}
                         {#if job.qualitySignals?.length}
                           <span class="job-risk-chip">Listing signals · {job.qualitySignals.length}</span>
