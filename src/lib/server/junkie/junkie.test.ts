@@ -410,7 +410,8 @@ describe('Junkie answer format validation', () => {
     expect(validateJunkieAnswerFormat('date', '2026-02-30').valid).toBe(false);
     expect(validateJunkieAnswerFormat('date-month', '2026-11').valid).toBe(true);
     expect(validateJunkieAnswerFormat('date-month', '2026-13').valid).toBe(false);
-    expect(validateJunkieAnswerFormat('date-week', '2026-W53').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('date-week', '2025-W53').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('date-week', '2026-W53').valid).toBe(true);
     expect(validateJunkieAnswerFormat('date-week', '2026-W47').valid).toBe(true);
     expect(validateJunkieAnswerFormat('time', '17:45').valid).toBe(true);
     expect(validateJunkieAnswerFormat('time', '25:45').valid).toBe(false);
