@@ -366,6 +366,11 @@ export function aggregateCrossJobRequirementGaps(
     .map((item) => ({ ...item, jobs: item.jobs.slice(0, 5) }));
 }
 
+export function isEligibilityOrScreeningRequirement(requirement: string, category: string): boolean {
+  if (['eligibility','visaSponsorship','clearance','application'].includes(category)) return true;
+  return /\b(?:work authorization|authorized to work|right to work|visa sponsorship|sponsorship|security clearance|citizenship|background check|drug test|eligible to work|legal eligibility)\b/i.test(requirement);
+}
+
 export interface PossibleEvidenceSuggestion {
   requirement: string;
   category: string;
@@ -395,7 +400,7 @@ export function buildPossibleEvidenceSuggestions(
   };
   const result: PossibleEvidenceSuggestion[] = [];
   for (const requirement of requirements.slice(0, 40)) {
-    if (['visaSponsorship', 'clearance', 'application'].includes(requirement.category)) continue;
+    if (isEligibilityOrScreeningRequirement(requirement.requirement, requirement.category)) continue;
     const matches = entries.map((entry) => ({ entry, similarity: cosine(requirement.embedding, entry.embedding) }))
       .filter((item) => item.similarity >= minimumSimilarity)
       .sort((left, right) => right.similarity - left.similarity)
