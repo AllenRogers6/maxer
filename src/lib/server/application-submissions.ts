@@ -630,7 +630,11 @@ function markUncertainSubmission(
     client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = ?, completed_at = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?")
       .run(error, timestamp, createApplicationSubmissionConfirmationSnapshot({
         state: 'outcome_uncertain',
-        result: evidence?.result ?? error,
+        result: evidence?.result === 'possible_success_requires_manual_verification'
+          ? 'Possible employer confirmation detected; verify directly with the employer.'
+          : evidence
+            ? 'The employer submission was attempted, but confirmation was not detected.'
+            : error,
         pageUrl: evidence?.pageUrl ?? null,
         ...(evidence?.pageTitle === undefined ? {} : { pageTitle: evidence.pageTitle }),
         ...(evidence?.evidenceExcerpt === undefined ? {} : { evidenceExcerpt: evidence.evidenceExcerpt }),

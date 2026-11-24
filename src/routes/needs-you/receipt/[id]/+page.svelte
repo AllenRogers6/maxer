@@ -25,6 +25,7 @@
             <p class="fine-print">{new Date(run.createdAt).toLocaleString()}{#if run.completedAt} · Completed {new Date(run.completedAt).toLocaleString()}{/if}</p>
             {#if snapshot}
               <p>{String(snapshot.result ?? 'No confirmation detail saved.')}</p>
+              {#if run.error}<p class="fine-print">Verification note: {run.error}</p>{/if}
               {#if snapshot.pageTitle}<p><strong>Page:</strong> {String(snapshot.pageTitle)}</p>{/if}
               {#if snapshot.evidenceExcerpt}<blockquote>{String(snapshot.evidenceExcerpt)}</blockquote>{/if}
               {#if snapshot.httpStatus}<p class="fine-print">HTTP status: {String(snapshot.httpStatus)}</p>{/if}
