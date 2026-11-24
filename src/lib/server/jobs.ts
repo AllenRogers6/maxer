@@ -2169,7 +2169,7 @@ export async function runSearch(input: {
       const repostCount = Math.max(0, priorDetails?.repostCount ?? 0) + (reposted ? 1 : 0);
       const likelyStale = isLikelyStale({
         firstSeenAt: priorDetails?.firstSeenAt ?? retrievedAt,
-        postedAt: job.postedAt ?? priorDetails?.postedAt,
+        postedAt: job.postedAt ?? priorDetails?.postedAt ?? null,
         repostCount,
         status: 'active'
       });
@@ -2240,8 +2240,8 @@ export async function runSearch(input: {
         titleDedupTokens(job.title).join(' '),
         locationDedupKey(job.locationText)
       ].join('|')).digest('hex');
-      const sourcePriority = result.customFeed ? 40 : employerSourcePriority(result.source.kind);
-      const employerAtsSourceId = !result.customFeed && sourcePriority === 0 ? result.source.id : null;
+      const sourcePriority = 'kind' in result.source ? employerSourcePriority(result.source.kind) : 40;
+      const employerAtsSourceId = 'kind' in result.source && sourcePriority === 0 ? result.source.id : null;
       const previousCluster = client.prepare('SELECT cluster_key AS clusterKey FROM job_identity_cluster_members WHERE job_posting_id = ?')
         .get(jobId) as { clusterKey: string } | undefined;
       client.prepare(`INSERT INTO job_identity_clusters
