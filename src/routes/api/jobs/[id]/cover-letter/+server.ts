@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
-import { createCoverLetter, CoverLetterError } from '#lib/server/cover-letters.js';
+import { createCoverLetter, getCoverLetterEvidenceCards, CoverLetterError } from '#lib/server/cover-letters.js';
 
 const optionsSchema = z.object({
   tone: z.enum(['formal', 'conversational']).default('formal'),
@@ -18,8 +18,12 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
   }
   const parsed = optionsSchema.safeParse(body);
-  if (!parsed.success) return json({ error: 'Choose a supported cover-letter tone and length.' }, { status: 400 });
+  if (!parsed.success) return json({ error: 'Choose a supported cover-letter tone, length, and two or three evidence cards.' }, { status: 400 });
   try {
+    if (parsed.data.evidenceIds === undefined) {
+      getCoverLetterEvidenceCards(params.id);
+      return json({ error: 'Choose two or three supported evidence cards before generating the letter.' }, { status: 400 });
+    }
     return json({ coverLetter: createCoverLetter(params.id, parsed.data) }, { status: 201 });
   } catch (error) {
     if (error instanceof CoverLetterError) return json({ error: error.message }, { status: error.status });
