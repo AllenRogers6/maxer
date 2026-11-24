@@ -306,7 +306,7 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
       analysis: analyzeJunkieQuestion(
         [prompt, ...controls.map((control) => control.description)].filter(Boolean).join(' '),
         questionKind,
-        { multiple: groupedCheckboxes || controls.some((control) => control.options.length > 1), profileField: first.assessment.profileField }
+        { multiple: groupedCheckboxes || controls.some((control) => control.options.length > 1), profileField: first.assessment.profileField, inputType: first.type }
       ),
       required,
       answered,
