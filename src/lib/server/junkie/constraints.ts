@@ -72,8 +72,11 @@ export function validateJunkieFieldConstraints(input: {
     ? ['number', 'range'].includes(type) ? 1 : 'any'
     : constraints.step;
   if (rawStep !== 'any') {
-    const step = finiteConstraint(rawStep);
-    if (step !== null && step > 0) {
+    const parsedStep = finiteConstraint(rawStep);
+    const step = parsedStep !== null && parsedStep > 0
+      ? parsedStep
+      : ['number', 'range'].includes(type) ? 1 : null;
+    if (step !== null) {
       const base = min ?? finiteConstraint(constraints.stepBase) ?? 0;
       const quotient = (numericValue - base) / step;
       const nearest = Math.round(quotient);
