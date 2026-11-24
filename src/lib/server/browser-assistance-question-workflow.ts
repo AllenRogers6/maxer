@@ -1267,7 +1267,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const comboboxRoots = isCombobox
         ? [...new Set([
             ...[control.getAttribute('aria-controls'), control.getAttribute('aria-owns')]
-              .filter(Boolean).flatMap((value) => (value ?? '').split(/\\s+/))
+              .filter(Boolean).flatMap((value) => (value ?? '').split(/\s+/))
               .map((id) => findById(id))
               .filter((item): item is HTMLElement => item instanceof HTMLElement),
             ...(comboboxContainer ? [comboboxContainer] : [])
@@ -1289,9 +1289,9 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           }))
         : isCombobox
           ? comboboxOptions.map((option) => ({
-              label: (option.getAttribute('aria-label') || option.textContent || '').replace(/\\s+/g, ' ').trim(),
+              label: (option.getAttribute('aria-label') || option.textContent || '').replace(/\s+/g, ' ').trim(),
               value: option.getAttribute('data-value') || option.getAttribute('value') ||
-                option.getAttribute('aria-valuetext') || (option.textContent || '').replace(/\\s+/g, ' ').trim(),
+                option.getAttribute('aria-valuetext') || (option.textContent || '').replace(/\s+/g, ' ').trim(),
               selected: option.getAttribute('aria-selected') === 'true',
               disabled: option.getAttribute('aria-disabled') === 'true' || option.hasAttribute('disabled')
             })).filter((option) => option.label)

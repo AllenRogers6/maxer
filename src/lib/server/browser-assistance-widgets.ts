@@ -257,7 +257,7 @@ export async function readBrowserComboboxOptionsForReview(
 ): Promise<Array<{ label: string; value: string }>> {
   try {
     const result = await readBrowserComboboxOptions(locator, waitForOptionsMs);
-    return result.options.slice(0, 30).map((option) => ({
+    return result.options.slice(0, 1000).map((option) => ({
       label: option.label,
       value: option.value || option.label
     }));
