@@ -963,9 +963,9 @@ export async function getLocalAiOverview() {
       installed: Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id)))
     })),
     recommendation,
-    retrievalPreferences: { embeddingDimensions: retrievalPreferences?.embeddingDimensions === 256 ? 256 : 768, rerankerEnabled: Boolean(retrievalPreferences?.rerankerEnabled) },
+    retrievalPreferences: { embeddingDimensions: (retrievalPreferences?.embeddingDimensions === 256 ? 256 : 768) as 256 | 768, rerankerEnabled: Boolean(retrievalPreferences?.rerankerEnabled) },
     executionRecommendation,
-    runtimeBenchmark: getDatabase().sqlite.prepare('SELECT model_id AS modelId,hardware_fingerprint AS hardwareFingerprint,elapsed_ms AS elapsedMs,response_chars AS responseChars,benchmarked_at AS benchmarkedAt FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?').get(settings.modelId,hardwareFingerprint(hardware)) ?? null,
+    runtimeBenchmark: (getDatabase().sqlite.prepare('SELECT model_id AS modelId,hardware_fingerprint AS hardwareFingerprint,elapsed_ms AS elapsedMs,response_chars AS responseChars,benchmarked_at AS benchmarkedAt FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?').get(settings.modelId,hardwareFingerprint(hardware)) as { modelId: string; hardwareFingerprint: string; elapsedMs: number; responseChars: number; benchmarkedAt: string } | undefined) ?? null,
     recommendedSettings: recommendLocalAiSettings(hardware),
     recommendationDiskRequiredBytes: recommendedSetupDiskRequiredBytes,
     selectedModelDownloadBytes,
@@ -1371,7 +1371,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
             } catch (error) {
               recordDiagnostic({
                 scope: 'local-ai',
-                level: 'warning',
+                level: 'warn',
                 event: 'local-ai.first_run_benchmark.skipped',
                 message: 'The first-run local inference benchmark could not be completed. Local embeddings remain available.',
                 details: { modelId: chosen, reason: error instanceof Error ? error.message.slice(0, 180) : 'unknown' }
