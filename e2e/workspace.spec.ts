@@ -53,6 +53,15 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
   await page.getByLabel('Create a password').fill(password);
   await page.getByRole('button', { name: 'Create local account' }).click();
+  await page.waitForURL('**/onboarding');
+  await page.getByLabel('Full name').fill('Morgan Lee');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('Search location').fill('Bloomington, MN');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('I reviewed these details and confirm they accurately represent my profile and job-search preferences.').check();
+  await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
+  await page.waitForURL((url) => url.pathname === '/');
   const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
   await expect(localAiSetup).toBeVisible();
   await localAiSetup.getByRole('button', { name: 'Not now' }).click();
