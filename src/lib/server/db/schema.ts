@@ -386,6 +386,7 @@ export const jobPostings = sqliteTable('job_postings', {
   remoteRegion: text('remote_region'),
   locationLatitude: real('location_latitude'),
   locationLongitude: real('location_longitude'),
+  locationGeocodedAt: text('location_geocoded_at'),
   likelyStale: integer('likely_stale', { mode: 'boolean' }).notNull().default(false)
 }, (table) => [index('job_postings_last_seen_idx').on(table.lastSeenAt), index('job_postings_valid_through_idx').on(table.validThrough), index('job_postings_likely_stale_idx').on(table.likelyStale, table.status), check('job_status_check', sql`${table.status} in ('active','stale','closed','unknown')`), check('job_repost_count_check', sql`${table.repostCount} >= 0`)]);
 
@@ -442,6 +443,7 @@ export const jobIdentityClusters = sqliteTable('job_identity_clusters', {
   canonicalJobPostingId: text('canonical_job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
   memberCount: integer('member_count').notNull().default(1),
   employerAtsSourceId: text('employer_ats_source_id').references(() => sourceConfigurations.id, { onDelete: 'set null' }),
+  canonicalSourcePriority: integer('canonical_source_priority').notNull().default(100),
   updatedAt: text('updated_at').notNull()
 }, (table) => [index('job_identity_clusters_canonical_idx').on(table.canonicalJobPostingId), check('job_identity_clusters_member_count_check', sql`${table.memberCount} >= 1`)]);
 
