@@ -5,7 +5,7 @@ import { listStructuredResumeEntries } from './structured-resume.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
-import { distanceFromSearchOrigin, isRemoteLocation, nearbyUsPostalCodes, resolveSearchOrigin } from './geo.js';
+import { distanceFromSearchOrigin, isRemoteLocation, nearbyUsPostalCodes, resolveLocationCoordinates, resolveSearchOrigin } from './geo.js';
 import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 import { fetchSourceJobs } from './source-adapters.js';
 import { assertSourceCapabilities, ensureSourceAccessPolicy, getSourceAccessDefaults, requiresSourceAccessPolicy, SourcePermissionError } from './source-access.js';
@@ -31,6 +31,8 @@ import { reciprocalRankFusion } from './local-ai-intelligence.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { acknowledgePublicPageCrawl } from './public-pages.js';
+import { parseRemoteRegion, isLikelyStale, hidePreferenceSuggestion, employerSourcePriority, type HideFeedbackReason } from './discovery-intelligence.js';
+import { parseCompensationRange } from './pay.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -38,6 +40,7 @@ export interface SearchPreferences {
   radiusMiles: number;
   employmentTypes: string[];
   includeRemote: boolean;
+  remoteRegionPreference?: 'any' | 'us-only';
   preferredWorkArrangement?: 'any' | 'remote' | 'hybrid' | 'onsite';
   includeContract: boolean;
   includeGovernmentJobs?: boolean;
@@ -699,10 +702,10 @@ function parseStringArray(value: string | null | undefined): string[] {
 
 export function getSearchPreferences(): StoredPreferences {
   const row = getDatabase().sqlite.prepare(
-    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, include_government_jobs, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, match_signals_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1'
+    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, remote_region_preference, preferred_work_arrangement, include_contract, include_government_jobs, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, match_signals_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1'
   ).get() as {
     location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string;
-    include_remote: number; preferred_work_arrangement: string; include_contract: number; include_government_jobs: number; minimum_pay_cents: number | null;
+    include_remote: number; remote_region_preference: string; preferred_work_arrangement: string; include_contract: number; include_government_jobs: number; minimum_pay_cents: number | null;
     search_query: string; target_titles_json: string; required_keywords_json: string; preferred_keywords_json: string;
     excluded_keywords_json: string; max_posting_age_days: number | null;
     soft_required_keywords_json: string; soft_excluded_keywords_json: string; allowed_companies_json: string;
@@ -726,6 +729,7 @@ export function getSearchPreferences(): StoredPreferences {
     radiusMiles: row?.radius_miles ?? 25,
     employmentTypes,
     includeRemote: Boolean(row?.include_remote),
+    remoteRegionPreference: row?.remote_region_preference === 'us-only' ? 'us-only' : 'any',
     preferredWorkArrangement: ['remote', 'hybrid', 'onsite'].includes(row?.preferred_work_arrangement ?? '') ? row!.preferred_work_arrangement as 'remote' | 'hybrid' | 'onsite' : 'any',
     includeContract: Boolean(row?.include_contract),
     includeGovernmentJobs: Number(row?.include_government_jobs ?? 1) !== 0,
@@ -870,6 +874,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
     ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', autoTailorApplications, marketDataRefreshHours, marketDataProvider, marketDataScope, marketDataCountryCode, sessionIdleTimeoutMinutes, vaultIdleTimeoutMinutes, browserHeadless, autoUseReviewedApplicationAnswers, browserDebugEnabled,
     JSON.stringify(sanitizeMatchScoringSignals(input.matchScoringSignals ?? safeJsonParse(storedPreferences?.match_signals_json, null))), now
   );
+  client.prepare('UPDATE preferences SET remote_region_preference = ? WHERE id = 1').run(input.remoteRegionPreference === 'us-only' ? 'us-only' : 'any');
   client.prepare('UPDATE preferences SET include_government_jobs = ? WHERE id = 1').run(input.includeGovernmentJobs === false ? 0 : 1);
   if (marketDataSelectionChanged) {
     client.prepare('UPDATE labor_market_cache SET next_refresh_at = ?, last_error = NULL WHERE id = 1').run(now);
