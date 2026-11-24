@@ -6,6 +6,7 @@ import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
 import { createApplicationSubmissionConfirmationSnapshot } from './application-submission-snapshots.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
+import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
 
 export const APPLICATION_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
 export type ApplicationCapability = typeof APPLICATION_CAPABILITIES[number];
@@ -818,8 +819,8 @@ export function recordManualApplicationSubmission(itemId: string, confirmed: boo
           timestamp
         );
     }
-    client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), updated_at = ? WHERE id = ?")
-      .run(timestamp, timestamp, row.applicationId);
+    client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), follow_up_at = COALESCE(follow_up_at, ?), updated_at = ? WHERE id = ?")
+      .run(timestamp, getDefaultApplicationFollowUpAt(new Date(timestamp)), timestamp, row.applicationId);
     if (row.applicationStatus !== 'applied') client.prepare(
       "INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, ?, 'applied', ?, 'User confirmed submission on employer site')"
     ).run(randomUUID(), row.applicationId, row.applicationStatus, timestamp);

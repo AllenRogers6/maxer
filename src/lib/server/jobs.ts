@@ -33,6 +33,7 @@ import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { acknowledgePublicPageCrawl } from './public-pages.js';
 import { parseRemoteRegion, isRemoteRegionAllowed, isLikelyStale, employerSourcePriority, type HideFeedbackReason } from './discovery-intelligence.js';
 import { parseCompensationRange } from './pay.js';
+import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -2892,7 +2893,9 @@ export function updateApplication(id: string, input: {
     throw new Error('Confirm the final application review before marking this application ready.');
   }
 
-  const followUpAt = input.followUpAt === undefined ? current.follow_up_at : input.followUpAt;
+  const followUpAt = input.followUpAt === undefined
+    ? current.follow_up_at ?? (status === 'applied' && current.status !== 'applied' ? getDefaultApplicationFollowUpAt() : null)
+    : input.followUpAt;
   const notes = input.notes === undefined ? current.notes : input.notes;
   const time = nowIso();
   client.transaction(() => {
