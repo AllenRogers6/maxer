@@ -41,3 +41,15 @@ CREATE TABLE job_identity_cluster_members (
 );
 CREATE INDEX job_identity_cluster_members_cluster_idx
 ON job_identity_cluster_members(cluster_key, source_priority);
+
+UPDATE recommendation_model_state
+SET model_version = model_version + 1,
+  coefficients_json = '{}',
+  training_samples = 0,
+  positive_samples = 0,
+  negative_samples = 0,
+  evaluation_json = '{}',
+  trained_at = NULL,
+  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE id = 1;
+DELETE FROM recommendation_cache;
