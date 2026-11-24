@@ -323,6 +323,7 @@ export function aggregateCrossJobRequirementGaps(
 export interface PossibleEvidenceSuggestion {
   requirement: string;
   category: string;
+  sourceQuote: string;
   entryId: string;
   entryLabel: string;
   similarity: number;
@@ -330,7 +331,7 @@ export interface PossibleEvidenceSuggestion {
 }
 
 export function buildPossibleEvidenceSuggestions(
-  requirements: readonly { requirement: string; category: string; embedding: ArrayLike<number> }[],
+  requirements: readonly { requirement: string; category: string; sourceQuote?: string; embedding: ArrayLike<number> }[],
   entries: readonly { id: string; label: string; embedding: ArrayLike<number> }[],
   minimumSimilarity = 0.48
 ): PossibleEvidenceSuggestion[] {
@@ -356,6 +357,7 @@ export function buildPossibleEvidenceSuggestions(
     for (const match of matches) result.push({
       requirement: requirement.requirement,
       category: requirement.category,
+      sourceQuote: requirement.sourceQuote ?? requirement.requirement,
       entryId: match.entry.id,
       entryLabel: match.entry.label,
       similarity: match.similarity,
