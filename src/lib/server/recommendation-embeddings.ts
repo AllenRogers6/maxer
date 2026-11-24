@@ -369,6 +369,7 @@ export async function benchmarkRecommendationVectorStrategies(sampleLimit = 1200
 export async function getPossibleRequirementEvidence(jobId: string, unknownRequirements: readonly string[]) {
   const client = getDatabase().sqlite;
   const job = client.prepare('SELECT title,description_text AS descriptionText FROM job_postings WHERE id=?').get(jobId) as { title: string; descriptionText: string | null } | undefined;
+  if (!job || !job.descriptionText?.trim()) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
   const requested = new Set(unknownRequirements.slice(0,40).filter((value): value is string => typeof value === 'string').map((value)=>value.normalize('NFKC').replace(/\\s+/g,' ').trim().toLocaleLowerCase('en-US')).filter(Boolean));
   const latestTailoring = listResumeTailorings(jobId)[0];
   if (!latestTailoring || latestTailoring.stale.isStale) {
