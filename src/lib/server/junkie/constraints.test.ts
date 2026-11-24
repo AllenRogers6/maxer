@@ -78,6 +78,15 @@ describe('Junkie employer field constraints', () => {
     expect(validateJunkieFieldConstraints({
       value: '19:00', constraints: { type: 'time', max: '17:00' }
     }).valid).toBe(false);
+    expect(validateJunkieFieldConstraints({
+      value: '23:00', constraints: { type: 'time', min: '22:00', max: '02:00' }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '01:00', constraints: { type: 'time', min: '22:00', max: '02:00' }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '12:00', constraints: { type: 'time', min: '22:00', max: '02:00' }
+    })).toMatchObject({ valid: false });
   });
 
   it('enforces native temporal step increments for date, month, week, time, and datetime-local', () => {

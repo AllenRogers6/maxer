@@ -120,8 +120,17 @@ function validateTemporalBounds(
   if (!format.test(value) || temporalStepValue(type, value) === null) {
     return { valid: false, reason: 'The answer does not match the employer field date or time format.' };
   }
-  if (lower && format.test(lower) && value < lower) return { valid: false, reason: 'The answer is earlier than the employer field minimum.' };
-  if (upper && format.test(upper) && value > upper) return { valid: false, reason: 'The answer is later than the employer field maximum.' };
+  const validLower = lower && format.test(lower);
+  const validUpper = upper && format.test(upper);
+  const wrapsMidnight = type === 'time' && Boolean(validLower && validUpper && lower > upper);
+  if (wrapsMidnight) {
+    if (value > upper && value < lower) {
+      return { valid: false, reason: 'The answer is outside the employer field time range.' };
+    }
+  } else {
+    if (validLower && value < lower) return { valid: false, reason: 'The answer is earlier than the employer field minimum.' };
+    if (validUpper && value > upper) return { valid: false, reason: 'The answer is later than the employer field maximum.' };
+  }
   return validateTemporalStep(type, value, min, step, stepBase);
 }
 
