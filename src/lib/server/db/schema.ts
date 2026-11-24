@@ -36,6 +36,8 @@ export const preferences = sqliteTable('preferences', {
   radiusMiles: integer('radius_miles').notNull().default(25),
   employmentTypesJson: text('employment_types_json').notNull().default('["fulltime","parttime"]'),
   includeRemote: integer('include_remote', { mode: 'boolean' }).notNull().default(false),
+  remoteRegionPreference: text('remote_region_preference').notNull().default('any'),
+  lastDiscoveryVisitAt: text('last_discovery_visit_at'),
   preferredWorkArrangement: text('preferred_work_arrangement').notNull().default('any'),
   includeContract: integer('include_contract', { mode: 'boolean' }).notNull().default(false),
   includeGovernmentJobs: integer('include_government_jobs', { mode: 'boolean' }).notNull().default(true),
@@ -378,8 +380,14 @@ export const jobPostings = sqliteTable('job_postings', {
   status: text('status').notNull().default('unknown'),
   firstSeenAt: text('first_seen_at').notNull(),
   lastSeenAt: text('last_seen_at').notNull(),
-  lastVerifiedAt: text('last_verified_at')
-}, (table) => [index('job_postings_last_seen_idx').on(table.lastSeenAt), check('job_status_check', sql`${table.status} in ('active','stale','closed','unknown')`)]);
+  lastVerifiedAt: text('last_verified_at'),
+  validThrough: text('valid_through'),
+  repostCount: integer('repost_count').notNull().default(0),
+  remoteRegion: text('remote_region'),
+  locationLatitude: real('location_latitude'),
+  locationLongitude: real('location_longitude'),
+  likelyStale: integer('likely_stale', { mode: 'boolean' }).notNull().default(false)
+}, (table) => [index('job_postings_last_seen_idx').on(table.lastSeenAt), index('job_postings_valid_through_idx').on(table.validThrough), index('job_postings_likely_stale_idx').on(table.likelyStale, table.status), check('job_status_check', sql`${table.status} in ('active','stale','closed','unknown')`), check('job_repost_count_check', sql`${table.repostCount} >= 0`)]);
 
 export const jobPostingDedupSignatures = sqliteTable('job_posting_dedup_signatures', {
   jobPostingId: text('job_posting_id').primaryKey().references(() => jobPostings.id, { onDelete: 'cascade' }),
@@ -418,6 +426,25 @@ export const jobSourceRecords = sqliteTable('job_source_records', {
   retrievedAt: text('retrieved_at').notNull()
 }, (table) => [uniqueIndex('job_source_external_unique').on(table.sourceConfigurationId, table.sourceJobId), index('job_source_job_idx').on(table.jobPostingId)]);
 
+export const jobRepostEvents = sqliteTable('job_repost_events', {
+  id: text('id').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  sourceConfigurationId: text('source_configuration_id').references(() => sourceConfigurations.id, { onDelete: 'set null' }),
+  sourceJobId: text('source_job_id').notNull(),
+  previousPostedAt: text('previous_posted_at'),
+  postedAt: text('posted_at'),
+  contentHash: text('content_hash'),
+  detectedAt: text('detected_at').notNull()
+}, (table) => [uniqueIndex('job_repost_events_identity_unique').on(table.jobPostingId, table.sourceConfigurationId, table.sourceJobId, table.postedAt), index('job_repost_events_job_idx').on(table.jobPostingId, table.detectedAt)]);
+
+export const jobIdentityClusters = sqliteTable('job_identity_clusters', {
+  clusterKey: text('cluster_key').primaryKey(),
+  canonicalJobPostingId: text('canonical_job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  memberCount: integer('member_count').notNull().default(1),
+  employerAtsSourceId: text('employer_ats_source_id').references(() => sourceConfigurations.id, { onDelete: 'set null' }),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [index('job_identity_clusters_canonical_idx').on(table.canonicalJobPostingId), check('job_identity_clusters_member_count_check', sql`${table.memberCount} >= 1`)]);
+
 export const customFeedJobRecords = sqliteTable('custom_feed_job_records', {
   id: text('id').primaryKey(),
   feedId: text('feed_id').notNull().references(() => customFeeds.id, { onDelete: 'cascade' }),
@@ -448,7 +475,8 @@ export const jobDispositions = sqliteTable('job_dispositions', {
   id: text('id').primaryKey(),
   jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
   state: text('state').notNull(),
-  updatedAt: text('updated_at').notNull()
+  updatedAt: text('updated_at').notNull(),
+  reason: text('reason')
 }, (table) => [uniqueIndex('job_disposition_unique').on(table.jobPostingId), check('job_disposition_state_check', sql`${table.state} in ('saved','hidden','seen','applied')`)]);
 
 export const applications = sqliteTable('applications', {
