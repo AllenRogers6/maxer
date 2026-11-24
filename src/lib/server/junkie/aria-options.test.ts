@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createJunkieAriaOptionSnapshot } from './aria-options.js';
+import { createJunkieAriaOptionSnapshot, junkieExpectedOptionsMatch } from './aria-options.js';
 
 const base = {
   role: 'combobox',
@@ -46,6 +46,27 @@ describe('Junkie ARIA option snapshots', () => {
     expect(createJunkieAriaOptionSnapshot({ ...base, options: [] }).optionsComplete).toBe(false);
     expect(createJunkieAriaOptionSnapshot({ ...base, truncated: true }).optionsComplete).toBe(false);
   });
+  it('requires the reviewed option labels and values to match the live option set', () => {
+    const expected = [
+      { label: 'Remote', value: 'remote' },
+      { label: 'Hybrid', value: 'hybrid' }
+    ];
+    expect(junkieExpectedOptionsMatch(expected, base.options)).toBe(true);
+    expect(junkieExpectedOptionsMatch(
+      [{ label: ' Remote ', value: 'remote' }, { label: 'Hybrid', value: 'hybrid' }],
+      base.options
+    )).toBe(true);
+    expect(junkieExpectedOptionsMatch(expected, [
+      ...base.options,
+      { label: 'On-site', value: 'onsite', selected: false, disabled: false }
+    ])).toBe(false);
+    expect(junkieExpectedOptionsMatch(expected, [base.options[0]!])).toBe(false);
+    expect(junkieExpectedOptionsMatch([
+      { label: 'Remote', value: 'remote' },
+      { label: 'Remote', value: 'remote' }
+    ], base.options)).toBe(false);
+  });
+
   it('rejects unsafe snapshot limits', () => {
     expect(() => createJunkieAriaOptionSnapshot(base, 0)).toThrow(RangeError);
     expect(() => createJunkieAriaOptionSnapshot(base, 5001)).toThrow(RangeError);

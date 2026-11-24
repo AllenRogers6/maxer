@@ -523,7 +523,12 @@ export async function fillReviewedApplicationAnswersForSession(
             false,
             repairInvalid,
             (answer, label, value) => applicationAnswerMatchesOption(question.prompt, answer, label, value),
-            question.id
+            question.id,
+            undefined,
+            question.options.map((label, index) => ({
+              label,
+              value: question.optionValues?.[index] ?? label
+            }))
           );
           if (selected.stage !== 'ok') {
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The custom employer choice could not be verified.' });
@@ -653,7 +658,12 @@ export async function fillReviewedApplicationAnswersForSession(
             true,
             repairInvalid,
             (answer, label, value) => applicationAnswerMatchesOption(question.prompt, answer, label, value),
-            question.id
+            question.id,
+            undefined,
+            question.options.map((label, index) => ({
+              label,
+              value: question.optionValues?.[index] ?? label
+            }))
           );
           if (selected.stage !== 'ok') {
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The custom employer multi-select could not be verified.' });

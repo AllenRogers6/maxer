@@ -37,7 +37,30 @@ export interface JunkieAriaOptionSnapshot {
   reason?: string;
 }
 
+export interface JunkieExpectedOption {
+  label: string;
+  value: string;
+}
+
 type JunkieOptionMatcher = (answer: string, label: string, value: string) => boolean;
+
+function canonicalOptionPairs(options: readonly JunkieExpectedOption[]): string[] {
+  return [...new Set(options.map((option) => JSON.stringify([
+    option.label.replace(/\s+/g, ' ').trim(),
+    option.value.replace(/\s+/g, ' ').trim()
+  ])))].sort();
+}
+
+export function junkieExpectedOptionsMatch(
+  expected: readonly JunkieExpectedOption[],
+  actual: readonly JunkieAriaOption[]
+): boolean {
+  if (!expected.length || expected.length !== actual.length) return false;
+  const left = canonicalOptionPairs(expected);
+  const right = canonicalOptionPairs(actual);
+  return left.length === expected.length && right.length === actual.length &&
+    left.length === right.length && left.every((value, index) => value === right[index]);
+}
 
 function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32);
@@ -185,7 +208,8 @@ export async function selectJunkieAriaOptions(
   repairExisting: boolean,
   matcher: JunkieOptionMatcher,
   questionId: string,
-  expectedSnapshotId?: string
+  expectedSnapshotId?: string,
+  expectedOptions?: readonly JunkieExpectedOption[]
 ): Promise<JunkieAriaSelectionResult> {
   const requested = [...new Set(answers.map((answer) => answer.trim()).filter(Boolean))];
   if (!requested.length) {
@@ -219,12 +243,13 @@ export async function selectJunkieAriaOptions(
       reason: optionSnapshot.reason ?? 'The employer option list is incomplete.'
     };
   }
-  if (expectedSnapshotId && optionSnapshot.snapshotId !== expectedSnapshotId) {
+  if ((expectedSnapshotId && optionSnapshot.snapshotId !== expectedSnapshotId) ||
+      (expectedOptions && !junkieExpectedOptionsMatch(expectedOptions, state.options))) {
     await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
     return {
       stage: 'stale_snapshot', selected: state.selected,
       optionCount: optionSnapshot.optionCount, matchCount: 0,
-      reason: 'The employer option list changed after review.'
+      reason: 'The employer option list changed after review. Rescan the form and review the current choices.'
     };
   }
   const expectedOptionSnapshotId = optionSnapshot.snapshotId;
@@ -250,7 +275,8 @@ export async function selectJunkieAriaOptions(
       state = await readState(control);
     }
     const currentSnapshot = createJunkieAriaOptionSnapshot(state);
-    if (!currentSnapshot.optionsComplete || currentSnapshot.snapshotId !== expectedOptionSnapshotId) {
+    if (!currentSnapshot.optionsComplete || currentSnapshot.snapshotId !== expectedOptionSnapshotId ||
+        (expectedOptions && !junkieExpectedOptionsMatch(expectedOptions, state.options))) {
       await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
       return {
         stage: currentSnapshot.optionsComplete ? 'stale_snapshot' : 'incomplete',
