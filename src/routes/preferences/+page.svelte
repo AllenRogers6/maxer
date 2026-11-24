@@ -1143,7 +1143,7 @@
       {#if localAiOverview.runtimeBenchmark}
         <p class="fine-print">Local inference benchmark: {localAiOverview.runtimeBenchmark.elapsedMs.toFixed(0)} ms · {localAiOverview.runtimeBenchmark.modelId} · {new Date(localAiOverview.runtimeBenchmark.benchmarkedAt).toLocaleString()}.</p>
       {:else}
-        <p class="fine-print">No local language-model benchmark is recorded for this hardware and model yet. Run the model test after installation to measure a real local inference request.</p>
+        <p class="fine-print">The recommended first-run installation benchmarks its local language model once for this hardware/model pair when possible. You can rerun the test after changing models or runtime settings.</p>
       {/if}
       {#if localAiOverview.recommendationDiskEnough === false}
         <p class="error" role="alert">Not enough disk space for the recommended model. Maxer needs about {formatLocalAiBytes(localAiOverview.recommendationDiskRequiredBytes)} free (including a temporary-download safety margin), but only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. Free space or change MAXER_DATA_DIR before installing.</p>
