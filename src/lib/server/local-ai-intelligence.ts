@@ -299,7 +299,7 @@ export function aggregateCrossJobRequirementGaps(
 ): CrossJobGap[] {
   const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en-US')
     .replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
-  const profileText = ' ' + normalize(confirmedProfileEntries.join(' ')) + ' ';
+  const profileText = ' ' + normalize(confirmedProfileEntries.join(' ').slice(0, 200000)) + ' ';
   const groups = new Map<string, CrossJobGap>();
   for (const item of savedJobRequirements) {
     if (['visaSponsorship', 'clearance', 'application'].includes(item.category)) continue;
