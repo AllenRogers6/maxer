@@ -89,7 +89,7 @@ describe('Junkie live browser integration contracts', () => {
   it('scans native and custom controls independently without replacing the native scan', () => {
     expect(questionWorkflowSource).toContain('const nativeControls =');
     expect(questionWorkflowSource).toContain('const customControls =');
-    expect(questionWorkflowSource).toContain('const controls = [...nativeControls, ...customControls]');
+    expect(questionWorkflowSource).toContain('const controls: BrowserQuestionControl[] = [...nativeControls, ...customControls]');
     expect(questionWorkflowSource).toContain('questionSelectorSignature');
     expect(questionWorkflowSource).toContain('JUNKIE_CUSTOM_CONTROL_SELECTOR');
   });
@@ -135,7 +135,7 @@ describe('Junkie live browser integration contracts', () => {
     expect(browserDriverSource).toContain("if (control.isContentEditable) return");
     expect(browserDriverSource).toContain("['textbox', 'searchbox', 'spinbutton'].includes(role)");
     expect(browserDriverSource).toContain("state.kind === 'editable'");
-    expect(browserDriverSource).toContain("state.kind === 'aria'");
+    expect(browserDriverSource).toContain("if (state.kind !== 'aria') throw");
     expect(browserDriverSource).toContain("await this.locator.press('ControlOrMeta+A'");
     expect(browserDriverSource).toContain("await this.locator.pressSequentially(value");
     expect(browserDriverSource).toContain('Refusing to overwrite a populated browser field.');
@@ -146,7 +146,7 @@ describe('Junkie live browser integration contracts', () => {
     const nodriver = browserDriverSource.slice(browserDriverSource.indexOf('class NodriverLocator implements BrowserLocator'));
     expect(nodriver).toContain("if (control.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role))");
     expect(nodriver).toContain("if (state.kind !== 'keyboard') throw");
-    expect(nodriver).toContain("supervisor.request('type_text'");
+    expect(nodriver).toContain("supervisor.request<{ typed: boolean }>('type_text'");
     expect(nodriver).toContain('Refusing to overwrite a populated browser field.');
   });
 
@@ -174,7 +174,7 @@ describe('Junkie live browser integration contracts', () => {
 
   it('resolves reviewed answers by exact question identity and confirmed profile provenance', () => {
     expect(questionWorkflowSource).toContain("source: 'reviewed_answer'");
-    expect(questionWorkflowSource).toContain('questionId: question.id');
+    expect(questionWorkflowSource).toContain('questionId: persistedQuestionIdentity');
     expect(profileAutofillSource).toContain("source: 'confirmed_profile'");
     expect(profileAutofillSource).toContain('profileField: confirmedField');
   });
