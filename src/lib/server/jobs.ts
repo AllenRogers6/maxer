@@ -176,6 +176,8 @@ export interface JobListItem {
   manualUrl: string | null;
   postedAt: string | null;
   status: 'active' | 'stale' | 'closed' | 'unknown';
+  likelyStale?: boolean;
+  repostCount?: number;
   firstSeenAt: string;
   lastSeenAt: string;
   lastVerifiedAt: string | null;
@@ -1378,6 +1380,7 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', inc
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
       j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
       j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status, j.is_government AS isGovernment, j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt, j.is_government AS isGovernment,
+      j.likely_stale = 1 AS likelyStale, j.repost_count AS repostCount,
       m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition, j.is_government AS isGovernment,
       COALESCE(
         j.manual_url,
