@@ -26,6 +26,44 @@ describe('validated application FormModel', () => {
     expect(() => buildApplicationFormModel({ ...base, fields: [{ ...field, confidence: 120 }] })).toThrow('live application form model');
   });
 
+  it('attaches shared identity metadata to modeled fields', () => {
+    const evidence = buildBrowserFieldIdentitySignals({
+      tagName: 'input', type: 'email', name: 'email', label: 'Email address'
+    });
+    const model = buildApplicationFormModel({
+      version: 1,
+      provider: 'greenhouse',
+      pageUrl: 'https://boards.greenhouse.io/acme/jobs/1',
+      scannedAt: new Date().toISOString(),
+      mutationVersion: 'mutation-1',
+      fields: [{
+        id: 'maxer-control-email', label: 'Email address', tagName: 'input', type: 'email', role: '',
+        widget: 'native', classification: 'email', required: true, state: 'blank',
+        confidence: 75, evidence, optionCount: 0, maxLength: 254
+      }]
+    });
+    expect(model.fields[0]?.identityTrust).toBe('stable');
+    expect(model.fields[0]?.structuralKey).toMatch(/^question-structural-/);
+    expect(model.fields[0]?.semanticKey).toMatch(/^question-semantic-/);
+  });
+
+  it('marks generated-only field identifiers as weak', () => {
+    const model = buildApplicationFormModel({
+      version: 1,
+      provider: 'greenhouse',
+      pageUrl: 'https://boards.greenhouse.io/acme/jobs/1',
+      scannedAt: new Date().toISOString(),
+      mutationVersion: null,
+      fields: [{
+        id: 'maxer-control-0', label: 'Email address', tagName: 'input', type: 'email', role: '',
+        widget: 'native', classification: 'email', required: true, state: 'blank',
+        confidence: 75, evidence: [{ kind: 'control_identifier', value: 'id:field-12' }],
+        optionCount: 0, maxLength: 254
+      }]
+    });
+    expect(model.fields[0]?.identityTrust).toBe('weak');
+  });
+
   it('keeps invalid populated fields blocked unless the caller authorizes a targeted repair', () => {
     const evidence = buildBrowserFieldIdentitySignals({ tagName: 'input', type: 'text', name: 'city', label: 'Location (City)' });
     const base = {

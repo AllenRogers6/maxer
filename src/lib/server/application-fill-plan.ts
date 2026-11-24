@@ -22,7 +22,7 @@ export interface ApplicationFillProposal {
 }
 export interface ApplicationFillPlan {
   version: 1; modelVersion: 1;
-  actions: Array<{fieldId: string;profileField: ApplicationProfileField;valueSource: ApplicationFillProposal['valueSource'];mappingRule: ApplicationFillProposal['mappingRule'];confidence: number}>;
+  actions: Array<{fieldId: string;profileField: ApplicationProfileField;valueSource: ApplicationFillProposal['valueSource'];mappingRule: ApplicationFillProposal['mappingRule'];confidence: number;structuralKey: string;semanticKey: string}>;
   blockers: ApplicationBlocker[];
 }
 const forbidden = new Set([
@@ -47,12 +47,29 @@ export function buildApplicationFillPlan(model: ApplicationFormModel, proposals:
       continue;
     }
     if (['disabled','readonly','populated','invalid'].includes(field.state)) continue;
+    if (field.identityTrust !== 'stable') {
+      blockers.push({
+        code: 'field_ambiguous',
+        severity: field.required ? 'blocking' : 'warning',
+        fieldId: field.id,
+        message: 'The field has no trusted structural identity. Rescan or review the field before autofill.'
+      });
+      continue;
+    }
     const confidence = scoreBrowserFieldIdentitySignals(proposal.evidence);
     if (confidence < minimumConfidence) {
       blockers.push({code:'field_ambiguous',severity:field.required?'blocking':'warning',fieldId:field.id,message:'Field identity confidence is below the safe fill threshold.'});
       continue;
     }
-    actions.push({fieldId:field.id,profileField:proposal.profileField,valueSource:proposal.valueSource,mappingRule:proposal.mappingRule,confidence});
+    actions.push({
+      fieldId: field.id,
+      profileField: proposal.profileField,
+      valueSource: proposal.valueSource,
+      mappingRule: proposal.mappingRule,
+      confidence,
+      structuralKey: field.structuralKey!,
+      semanticKey: field.semanticKey!
+    });
   }
   return {version:1,modelVersion:model.version,actions,blockers};
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { BrowserFieldEvidenceSignal } from './application-field-evidence.js';
+import { buildApplicationQuestionIdentity } from './application-question-identity.js';
 
 export const APPLICATION_FORM_MODEL_VERSION = 1 as const;
 export const ApplicationFormWidgetSchema = z.enum([
@@ -24,6 +25,9 @@ export const ApplicationFormModelSchema = z.object({
   fields: z.array(z.object({
     id: z.string().min(1).max(100),
     label: z.string().max(160),
+    structuralKey: z.string().regex(/^question-structural-[a-f0-9]{40}$/).optional(),
+    semanticKey: z.string().regex(/^question-semantic-[a-f0-9]{40}$/).optional(),
+    identityTrust: z.enum(['stable', 'weak', 'ambiguous']).optional(),
     tagName: z.enum(['input','textarea','select']),
     type: z.string().max(32),
     role: z.string().max(32),
@@ -48,5 +52,35 @@ export type ApplicationFormFieldEvidence = BrowserFieldEvidenceSignal;
 export function buildApplicationFormModel(value: unknown): ApplicationFormModel {
   const result = ApplicationFormModelSchema.safeParse(value);
   if (!result.success) throw new Error('The live application form model failed validation.');
-  return result.data;
+  return {
+    ...result.data,
+    fields: result.data.fields.map((field) => {
+      const structuralSignals = field.evidence.flatMap((signal) => {
+        if (signal.kind === 'ats_schema') return ['schema:' + signal.value];
+        if (signal.kind !== 'control_identifier') return [];
+        const [kind, ...parts] = signal.value.split(':');
+        const identifier = parts.join(':').trim();
+        if (!identifier) return [];
+        if (kind === 'name' || kind === 'id') return [kind + ':' + identifier];
+        if (kind === 'data-automation-id') return ['automation:' + identifier];
+        if (kind === 'data-testid') return ['testid:' + identifier];
+        if (kind === 'data-test') return ['test:' + identifier];
+        if (kind === 'data-qa') return ['qa:' + identifier];
+        if (kind === 'data-field-id') return ['field:' + identifier];
+        return [];
+      });
+      const identity = buildApplicationQuestionIdentity({
+        prompt: field.label,
+        answerKind: field.type,
+        scope: [result.data.provider, result.data.pageUrl],
+        structuralSignals
+      });
+      return {
+        ...field,
+        structuralKey: identity.structuralKey,
+        semanticKey: identity.semanticKey,
+        identityTrust: identity.identityTrust
+      };
+    })
+  };
 }
