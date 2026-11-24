@@ -455,6 +455,7 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
     .slice(0, 20);
   const tailoredSummary = profile.summary.trim();
 
+  const requirementCoverage = buildRequirementCoverage(parsedJob, profile, matchedSkills, tailoredExperience.evidence, structuredEntries);
   return {
     content: {
       fullName: profile.fullName,
@@ -477,8 +478,8 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       otherProfileSkills,
       jobTermsNotFoundInProfile,
       experienceEvidence: tailoredExperience.evidence,
-      requirementCoverage: buildRequirementCoverage(parsedJob, profile, matchedSkills, tailoredExperience.evidence, structuredEntries),
-      evidenceGraph: buildRequirementCoverage(parsedJob, profile, matchedSkills, tailoredExperience.evidence, structuredEntries).map((item) => ({
+      requirementCoverage,
+      evidenceGraph: requirementCoverage.map((item) => ({
         requirement: item.requirement,
         status: item.status ?? (item.supported ? 'supported' : 'not_supported'),
         evidence: item.evidenceLinks ?? []
