@@ -23,6 +23,20 @@ describe('Junkie full-form capture', () => {
     expect(JSON.stringify(snapshot)).not.toContain('secret');
   });
 
+  it('separates unkeyed repeated items but blocks them from reviewed autofill', () => {
+    const snapshot = captureJunkieForm([
+      { tagName: 'input', type: 'radio', id: 'item-1-yes', name: 'current_role', groupName: 'current_role', groupLabel: 'Is this your current role?', optionLabel: 'Yes', repeaterId: 'employment-history', repeaterItemId: 'unkeyed-item-0', repeaterItemStable: false, reviewedUid: 'item-1-yes' },
+      { tagName: 'input', type: 'radio', id: 'item-1-no', name: 'current_role', groupName: 'current_role', groupLabel: 'Is this your current role?', optionLabel: 'No', repeaterId: 'employment-history', repeaterItemId: 'unkeyed-item-0', repeaterItemStable: false, reviewedUid: 'item-1-no' },
+      { tagName: 'input', type: 'radio', id: 'item-2-yes', name: 'current_role', groupName: 'current_role', groupLabel: 'Is this your current role?', optionLabel: 'Yes', repeaterId: 'employment-history', repeaterItemId: 'unkeyed-item-1', repeaterItemStable: false, reviewedUid: 'item-2-yes' },
+      { tagName: 'input', type: 'radio', id: 'item-2-no', name: 'current_role', groupName: 'current_role', groupLabel: 'Is this your current role?', optionLabel: 'No', repeaterId: 'employment-history', repeaterItemId: 'unkeyed-item-1', repeaterItemStable: false, reviewedUid: 'item-2-no' }
+    ], { formIdentity: 'unkeyed-repeaters' });
+
+    expect(snapshot.questions).toHaveLength(2);
+    expect(snapshot.fields.every((field) => !field.identityStable && field.ambiguousIdentity)).toBe(true);
+    expect(snapshot.questions.every((question) => !question.eligibleForReviewedAnswer)).toBe(true);
+    expect(validateJunkieFillTargets(snapshot, ['item-1-yes']).valid).toBe(false);
+  });
+
   it('groups radio controls into one question while preserving every option and selected state', () => {
     const snapshot = captureJunkieForm([
       { tagName: 'input', type: 'radio', id: 'r1', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Preferred work arrangement', optionLabel: 'Remote', label: 'Remote', value: 'remote' },
