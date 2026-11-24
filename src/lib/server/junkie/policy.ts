@@ -34,7 +34,10 @@ export function evaluateJunkieFillPolicy(input: {
   if (!formatValidation.valid) {
     return { allowed: false, reason: formatValidation.reason ?? 'The answer does not match the employer field format.' };
   }
-  const constraintValidation = validateJunkieFieldConstraints({ value: input.value, constraints: input.constraints });
+  const constraintValidation = validateJunkieFieldConstraints({
+    value: input.value,
+    ...(input.constraints ? { constraints: input.constraints } : {})
+  });
   if (!constraintValidation.valid) {
     return { allowed: false, reason: constraintValidation.reason ?? 'The answer does not satisfy the employer field constraints.' };
   }

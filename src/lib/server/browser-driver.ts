@@ -1919,8 +1919,8 @@ class NodriverLocator implements BrowserLocator {
       return;
     }
     if (state.kind !== 'keyboard') throw new Error('The custom employer control does not support verified text entry.');
-    await this.click({ timeout: options?.timeout });
-    await this.press('Control+A', { timeout: options?.timeout });
+    await this.click(options?.timeout === undefined ? {} : { timeout: options.timeout });
+    await this.press('Control+A', options?.timeout === undefined ? {} : { timeout: options.timeout });
     const result = await supervisor.request<{ typed: boolean }>('type_text', {
       sessionId: this.sessionId,
       selector: this.selector,

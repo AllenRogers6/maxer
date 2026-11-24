@@ -81,6 +81,11 @@ export interface JunkieCapturedField {
   autocomplete: string;
   name: string;
   controlId: string;
+  dataFieldId: string;
+  dataAutomationId: string;
+  dataTestId: string;
+  dataTest: string;
+  dataQa: string;
   groupName: string;
   groupLabel: string;
   optionLabel: string;
@@ -679,6 +684,11 @@ export function captureJunkieForm(
       autocomplete: text(control.autocomplete),
       name: text(control.name),
       controlId: text(control.id),
+      dataFieldId: text(control.dataFieldId),
+      dataAutomationId: text(control.dataAutomationId),
+      dataTestId: text(control.dataTestId),
+      dataTest: text(control.dataTest),
+      dataQa: text(control.dataQa),
       groupName: text(control.groupName),
       groupLabel: text(control.groupLabel),
       optionLabel: optionLabelFor(control),

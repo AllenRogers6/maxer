@@ -276,7 +276,7 @@ export async function selectJunkieAriaOptions(
       selected: state.selected,
       optionCount: state.options.length,
       matchCount: resolution.matchCount,
-      reason: resolution.reason
+      ...(resolution.reason ? { reason: resolution.reason } : {})
     };
   }
   const targets = resolution.matches.map((options) => options[0]!);

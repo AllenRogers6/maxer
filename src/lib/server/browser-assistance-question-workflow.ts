@@ -6,7 +6,7 @@ import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
 import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox } from './browser-assistance-questions.js';
 import { isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import { isConfirmedLocationAutocompleteControl, isConfirmedPhoneCountryControl } from './browser-assistance-profile.js';
-import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
+import type { BrowserApplicationQuestion, BrowserQuestionControl } from './browser-assistance-questions.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, readBrowserComboboxOptionsForReview } from './browser-assistance-widgets.js';
@@ -349,16 +349,21 @@ export async function fillReviewedApplicationAnswersForSession(
           ariaLabelledBy: customControl.ariaLabelledBy,
           placeholder: customControl.placeholder,
           title: customControl.title,
-          dataTestId: customControl.dataTestId ||
-            question.controlIdentities[meta.indexOf(customControl)]?.testId,
-          dataAutomationId: customControl.dataAutomationId ||
-            question.controlIdentities[meta.indexOf(customControl)]?.automationId,
-          dataTest: customControl.dataTest ||
-            question.controlIdentities[meta.indexOf(customControl)]?.dataTest,
-          dataQa: customControl.dataQa ||
-            question.controlIdentities[meta.indexOf(customControl)]?.dataQa,
-          dataFieldId: customControl.dataFieldId ||
-            question.controlIdentities[meta.indexOf(customControl)]?.fieldId,
+          ...((customControl.dataTestId || question.controlIdentities[meta.indexOf(customControl)]?.testId)
+            ? { dataTestId: customControl.dataTestId || question.controlIdentities[meta.indexOf(customControl)]?.testId }
+            : {}),
+          ...((customControl.dataAutomationId || question.controlIdentities[meta.indexOf(customControl)]?.automationId)
+            ? { dataAutomationId: customControl.dataAutomationId || question.controlIdentities[meta.indexOf(customControl)]?.automationId }
+            : {}),
+          ...((customControl.dataTest || question.controlIdentities[meta.indexOf(customControl)]?.dataTest)
+            ? { dataTest: customControl.dataTest || question.controlIdentities[meta.indexOf(customControl)]?.dataTest }
+            : {}),
+          ...((customControl.dataQa || question.controlIdentities[meta.indexOf(customControl)]?.dataQa)
+            ? { dataQa: customControl.dataQa || question.controlIdentities[meta.indexOf(customControl)]?.dataQa }
+            : {}),
+          ...((customControl.dataFieldId || question.controlIdentities[meta.indexOf(customControl)]?.fieldId)
+            ? { dataFieldId: customControl.dataFieldId || question.controlIdentities[meta.indexOf(customControl)]?.fieldId }
+            : {}),
           required: question.required,
           value: customControl.contentEditable ? customControl.value : '',
           selectedValue: customControl.selectedValue,
@@ -477,12 +482,12 @@ export async function fillReviewedApplicationAnswersForSession(
           value: expectedValue,
           constraints: {
             type: meta[0]!.type,
-            min: meta[0]!.min,
-            max: meta[0]!.max,
-            step: meta[0]!.step,
-            stepBase: meta[0]!.stepBase,
-            minLength: meta[0]!.minLength >= 0 ? meta[0]!.minLength : undefined,
-            maxLength: meta[0]!.maxLength >= 0 ? meta[0]!.maxLength : undefined
+            ...(meta[0]!.min !== undefined ? { min: meta[0]!.min } : {}),
+            ...(meta[0]!.max !== undefined ? { max: meta[0]!.max } : {}),
+            ...(meta[0]!.step !== undefined ? { step: meta[0]!.step } : {}),
+            ...(meta[0]!.stepBase !== undefined ? { stepBase: meta[0]!.stepBase } : {}),
+            ...(meta[0]!.minLength >= 0 ? { minLength: meta[0]!.minLength } : {}),
+            ...(meta[0]!.maxLength >= 0 ? { maxLength: meta[0]!.maxLength } : {})
           }
         });
         if (!constraints.valid) {
@@ -1361,7 +1366,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       }];
     })
   );
-  const controls = [...nativeControls, ...customControls];
+  const controls: BrowserQuestionControl[] = [...nativeControls, ...customControls];
 
   for (const control of controls) {
     if (control.tagName.toLowerCase() === 'input' && control.type.toLowerCase() === 'text' &&
@@ -1410,7 +1415,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   }
 
   const questions = buildBrowserApplicationQuestions(controls, session.details.employerName);
-  const captureNativeControls = await session.page.locator('input, textarea, select').evaluateAll((elements) => {
+  const captureNativeControls: JunkieCaptureDescriptor[] = await session.page.locator('input, textarea, select').evaluateAll((elements) => {
     const helper = window.__maxerBrowserPageHelpers;
     const scanned = helper?.scanControls('input, textarea, select') ?? [];
     const controls = [...new Set([...elements, ...scanned])];
@@ -1653,12 +1658,14 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         options,
         optionsComplete,
         accept: control instanceof HTMLInputElement && control.type === 'file' ? control.accept : '',
-        min: control instanceof HTMLInputElement ? control.min : undefined,
-        max: control instanceof HTMLInputElement ? control.max : undefined,
-        step: control instanceof HTMLInputElement ? control.step : undefined,
+        ...(control instanceof HTMLInputElement && control.min ? { min: control.min } : {}),
+        ...(control instanceof HTMLInputElement && control.max ? { max: control.max } : {}),
+        ...(control instanceof HTMLInputElement && control.step ? { step: control.step } : {}),
         pattern: control instanceof HTMLInputElement ? control.pattern : '',
-        minLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.minLength : undefined,
-        maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : undefined,
+        ...((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.minLength >= 0
+          ? { minLength: control.minLength } : {}),
+        ...((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.maxLength >= 0
+          ? { maxLength: control.maxLength } : {}),
         source: 'dom' as const
       }];
     });

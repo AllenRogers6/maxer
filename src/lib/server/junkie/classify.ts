@@ -76,7 +76,7 @@ export function classifyJunkieQuestionKind(input: Pick<JunkieControlDescriptor,
   if (type === 'email') return 'email';
   if (type === 'url') return 'url';
   if (type === 'tel') return 'telephone';
-  if (widget === 'contenteditable' || input.multiline === true || role === 'textbox' && input.multiline === true ||
+  if (widget === 'contenteditable' || input.multiline === true ||
       input.tagName.toLowerCase() === 'textarea') return 'long-text';
   if (widget === 'native-text' || role === 'textbox' || role === 'searchbox') return 'short-text';
   return 'unknown';

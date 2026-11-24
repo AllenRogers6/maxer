@@ -806,7 +806,7 @@ describe('Junkie fill-policy constraint preflight', () => {
     })).toMatchObject({ allowed: false, reason: expect.stringContaining('increment') });
   });
 
-  it('blocks text that exceeds the employer's live maximum without shortening it', () => {
+  it("blocks text that exceeds the employer's live maximum without shortening it", () => {
     const assessment = classifyJunkieControl({
       tagName: 'input', type: 'text', name: 'first_name',
       id: 'first-name', label: 'First name', schemaName: 'first_name'

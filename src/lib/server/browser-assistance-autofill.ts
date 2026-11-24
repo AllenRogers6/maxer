@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
 import type { ConfirmedProfileField } from './application-profile-fields.js';
 import { parsePhoneExtension, phoneNumberWithoutExtension } from '../international-profile.js';
-import { readBrowserControlValidity, selectBrowserComboboxOption, ensureInternationalPhoneCountry, resolveConfirmedPhoneCountryPreference, phoneWidgetNationalValue, confirmedProfileReadbackMatches } from './browser-assistance-widgets.js';
+import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, ensureInternationalPhoneCountry, resolveConfirmedPhoneCountryPreference, phoneWidgetNationalValue, confirmedProfileReadbackMatches } from './browser-assistance-widgets.js';
 import { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, isExplicitManualEmploymentQuestion, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, isConfirmedLocationAutocompleteControl, formatProfileDateForControl, profileCollectionValues, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
 import type { BrowserFormField } from './browser-assistance-profile.js';
 import { normalizeApplicationAnswerOption, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, applicationAnswerMatchesOption, resolveApplicationFormFieldSelector } from './browser-assistance-questions.js';

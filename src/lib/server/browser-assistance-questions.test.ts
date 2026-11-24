@@ -29,9 +29,7 @@ describe('browser application question identity and answer formats', () => {
         label: 'Availability ' + item.type,
         labels: ['Availability ' + item.type],
         required: true,
-        min: item.type === 'time' ? '09:00' : undefined,
-        max: item.type === 'time' ? '17:00' : undefined,
-        step: item.type === 'time' ? 900 : undefined,
+        ...(item.type === 'time' ? { min: '09:00', max: '17:00', step: 900 } : {}),
         controlIndex: index
       }])[0];
       expect(question?.kind).toBe('date');

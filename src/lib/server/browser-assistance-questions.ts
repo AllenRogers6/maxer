@@ -191,8 +191,8 @@ export function buildBrowserApplicationQuestions(
     const nativeControl = ['input', 'textarea', 'select'].includes(tagName);
     if (!nativeControl && !isJunkieControlCandidate({
       tagName,
-      role: control.role,
-      contentEditable: control.contentEditable
+      ...(control.role !== undefined ? { role: control.role } : {}),
+      ...(control.contentEditable !== undefined ? { contentEditable: control.contentEditable } : {})
     })) continue;
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
     if (!control.required && control.answered === true && control.invalid !== true) continue;
@@ -247,7 +247,7 @@ export function buildBrowserApplicationQuestions(
         : isSelect
           ? 'multi-select'
           : tagName === 'textarea' || control.contentEditable === true ||
-            control.multiline === true || control.role?.toLowerCase() === 'textbox' && control.multiline === true
+            control.multiline === true
             ? 'long-text'
             : type === 'date' || type === 'month' || junkieAssessment.questionKind === 'date'
               ? 'date'
@@ -416,7 +416,7 @@ export function buildBrowserApplicationQuestions(
   }
 
   const questionGroups = [...grouped.values()];
-  const employerScopedFlags = questionGroups.map((question) => isEmployerScopedApplicationQuestion(question.prompt));
+  const employerScopedFlags = questionGroups.map((question) => Boolean(isEmployerScopedApplicationQuestion(question.prompt)));
   const identities = questionGroups.map((question, index) => buildApplicationQuestionIdentity({
     prompt: question.prompt,
     answerKind: question.kind === 'date' ? question.answerFormat : question.kind,
@@ -426,7 +426,7 @@ export function buildBrowserApplicationQuestions(
     scope: question.identityScope,
     structuralSignals: question.identitySignals,
     repeaterItemStable: !question.identityAmbiguous,
-    employerScoped: employerScopedFlags[index],
+    employerScoped: employerScopedFlags[index] ?? false
     employerName
   }));
   const semanticCounts = new Map<string, number>();
@@ -464,13 +464,13 @@ export function buildBrowserApplicationQuestions(
       structuralSignals: question.identitySignals,
       repeaterItemStable: !question.identityAmbiguous,
       duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1,
-      employerScoped: employerScopedFlags[index],
+      employerScoped: employerScopedFlags[index] ?? false
       employerName
     });
     const profileKey = identity.identityTrust === 'stable'
       ? getReusableApplicationQuestionKey(question.prompt, employerName)
       : null;
-    const employerScoped = employerScopedFlags[index];
+    const employerScoped = employerScopedFlags[index] ?? false;
     return {
       id: 'question-' + hash + '-' + (index + 1),
       structuralKey: identity.structuralKey,
