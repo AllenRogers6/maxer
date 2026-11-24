@@ -119,7 +119,7 @@ function getJob(jobId: string): CoverLetterJob {
 export function buildCoverLetterEvidenceParagraphs(
   evidence: ReadonlyArray<{ requirement: string; evidence: string; source: string }>
 ): string[] {
-  return evidence.slice(0, 3).map((item, index) => {
+  return evidence.slice(0, 2).map((item, index) => {
     const source = item.source === 'education' ? 'education'
       : item.source === 'certifications' ? 'certifications'
       : item.source === 'skills' ? 'skills'
