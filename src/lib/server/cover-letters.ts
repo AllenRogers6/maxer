@@ -39,6 +39,14 @@ export interface CoverLetterAnalysis {
 export interface CoverLetterOptions {
   tone: 'formal' | 'conversational';
   targetWords: 250 | 300 | 350;
+  evidenceIds?: string[];
+}
+
+export interface CoverLetterEvidenceCard {
+  id: string;
+  requirement: string;
+  text: string;
+  source: string;
 }
 
 export interface CoverLetterRecord {
@@ -116,7 +124,7 @@ function getJob(jobId: string): CoverLetterJob {
 export function buildCoverLetterEvidenceParagraphs(
   evidence: ReadonlyArray<{ requirement: string; evidence: string; source: string }>
 ): string[] {
-  return evidence.slice(0, 2).map((item, index) => {
+  return evidence.slice(0, 3).map((item, index) => {
     const source = item.source === 'education' ? 'education'
       : item.source === 'certifications' ? 'certifications'
       : item.source === 'skills' ? 'skills'
@@ -136,7 +144,7 @@ function expandEnumeratedRequirement(value: string): string[] {
   return parts.map((part) => part.replace(/[.!?;]+$/, '').trim()).filter(Boolean);
 }
 
-function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, options: CoverLetterOptions): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
+function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, options: CoverLetterOptions): { content: CoverLetterContent; analysis: CoverLetterAnalysis; evidenceCards: CoverLetterEvidenceCard[] } {
   profile = normalizeStructuredResumeProfile(profile);
   const structuredEntries = buildStructuredResumeEntries(profile);
   const posting = [job.title, job.descriptionText ?? ''].join('\n');
@@ -178,7 +186,21 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
     })
   ];
   const mappedEvidence = rankRequirementEvidence(weightedRequirements, evidenceSources);
-  const selectedEvidence = mappedEvidence.slice(0, 2);
+  const evidenceCards: CoverLetterEvidenceCard[] = mappedEvidence.slice(0, 30).flatMap((item) =>
+    typeof item.id === 'string' && item.id
+      ? [{ id: item.id, requirement: item.requirement, text: item.text, source: item.source }]
+      : []
+  );
+  let selectedEvidence = evidenceCards.slice(0, 2);
+  if (options.evidenceIds !== undefined) {
+    if (options.evidenceIds.length < 2 || options.evidenceIds.length > 3 || new Set(options.evidenceIds).size !== options.evidenceIds.length) {
+      throw new CoverLetterError('Choose two or three distinct supported evidence cards.', 400);
+    }
+    const byId = new Map(evidenceCards.map((item) => [item.id, item]));
+    const chosen = options.evidenceIds.map((id) => byId.get(id));
+    if (chosen.some((item) => !item)) throw new CoverLetterError('One or more evidence cards are no longer available from the confirmed profile. Refresh and choose again.', 409);
+    selectedEvidence = chosen as CoverLetterEvidenceCard[];
+  }
   const priorityRequirements = selectedEvidence.map((item) => item.requirement);
   const evidenceParagraphs = buildCoverLetterEvidenceParagraphs(selectedEvidence.map((item) => ({
     requirement: item.requirement,
@@ -224,6 +246,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
       closing,
       signOff: 'Sincerely,\n' + profile.fullName
     },
+    evidenceCards,
     analysis: {
       matchedSkills,
       jobTermsNotFoundInProfile: missingTerms,
@@ -264,6 +287,13 @@ function parseRow(row: CoverLetterRow): CoverLetterRecord {
 
 export function getCoverLetterJob(jobId: string): CoverLetterJob {
   return getJob(jobId);
+}
+
+export function getCoverLetterEvidenceCards(jobId: string): CoverLetterEvidenceCard[] {
+  const job = getJob(jobId);
+  const profile = getConfirmedResumeProfile();
+  if (!profile) throw new CoverLetterError('Confirm a resume profile before generating a cover letter.', 409);
+  return generateContent(job, profile, { tone: 'formal', targetWords: 300 }).evidenceCards;
 }
 
 export function createCoverLetter(jobId: string, options: CoverLetterOptions = { tone: 'formal', targetWords: 300 }): CoverLetterRecord {
