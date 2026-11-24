@@ -1304,6 +1304,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
           modelId:chosen,
           setupCompletedAt:timestamp
         });
+        getDatabase().sqlite.prepare('UPDATE preferences SET recommendation_semantic_enabled=0,recommendation_reranker_enabled=0 WHERE id=1').run();
         if (firstRun) {
           recordDiagnostic({
             scope:'local-ai',
@@ -1332,6 +1333,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
           modelId: chosen,
           setupCompletedAt: timestamp
         });
+        getDatabase().sqlite.prepare('UPDATE preferences SET recommendation_reranker_enabled=0 WHERE id=1').run();
         const semantic = getDatabase().sqlite.prepare('SELECT recommendation_semantic_enabled AS enabled FROM preferences WHERE id=1').get() as { enabled:number }|undefined;
         if (semantic?.enabled) {
           enqueueRecommendationTask('job_embedding_batch','job-embedding-first-run:' + timestamp,{},5);
