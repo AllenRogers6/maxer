@@ -932,7 +932,6 @@ export async function getLocalAiOverview() {
   const runtime = runtimeFilePath(settings);
   const selectedModelPath = modelFilePath(settings.modelId, settings.customModelPath);
   const retrievalPreferences = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS embeddingDimensions,recommendation_reranker_enabled AS rerankerEnabled FROM preferences WHERE id=1').get() as { embeddingDimensions: number; rerankerEnabled: number } | undefined;
-  const selectedModel = MODELS.find((item) => item.id === settings.modelId);
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
   const selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null ? null : getModelDiskRequirement(selectedModelDownloadBytes);
