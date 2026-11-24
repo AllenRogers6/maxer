@@ -2899,10 +2899,12 @@ export function updateApplication(id: string, input: {
   const notes = input.notes === undefined ? current.notes : input.notes;
   const time = nowIso();
   client.transaction(() => {
-    client.prepare(`UPDATE applications SET status = ?, follow_up_at = ?, notes = ?, preparation_checklist_json = ?,
-      final_reviewed_at = ?, applied_at = CASE WHEN ? = 'applied' THEN COALESCE(applied_at, ?) ELSE applied_at END,
+    client.prepare(`UPDATE applications SET status = ?, follow_up_at = ?,
+      follow_up_notified_at = CASE WHEN follow_up_at IS NOT ? THEN NULL ELSE follow_up_notified_at END,
+      notes = ?, preparation_checklist_json = ?, final_reviewed_at = ?,
+      applied_at = CASE WHEN ? = 'applied' THEN COALESCE(applied_at, ?) ELSE applied_at END,
       updated_at = ? WHERE id = ?`)
-      .run(status, followUpAt, notes, JSON.stringify(preparationChecklist), finalReviewedAt, status, time, time, id);
+      .run(status, followUpAt, followUpAt, notes, JSON.stringify(preparationChecklist), finalReviewedAt, status, time, time, id);
     if (status !== current.status) {
       client.prepare('INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, ?, ?, ?)')
         .run(randomUUID(), id, current.status, status, time);
