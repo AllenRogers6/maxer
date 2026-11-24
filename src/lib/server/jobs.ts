@@ -663,6 +663,17 @@ export function scoreJob(
   const remote = declaredArrangement
     ? declaredArrangement === 'remote'
     : parsed.logistics.workArrangement === 'remote' || remoteLocation;
+  const remoteRegion = parseRemoteRegion([job.locationText, job.title, job.descriptionText].filter(Boolean).join(' '));
+  if (remote && preferences.remoteRegionPreference === 'us-only' && remoteRegion && remoteRegion !== 'US') {
+    return {
+      score: 0,
+      breakdown: {},
+      reasons: ['Remote region conflicts with your US-only remote preference.'],
+      excluded: true,
+      exclusionReason: 'Remote role is explicitly outside the United States',
+      requirementMatches: []
+    };
+  }
   const origin = resolveSearchOrigin(preferences.postalCode, preferences.locationLabel);
   const distance = remote ? null : distanceFromSearchOrigin(
     job.locationText,
