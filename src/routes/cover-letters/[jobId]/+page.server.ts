@@ -7,11 +7,12 @@ import { CoverLetterError, getCoverLetterEvidenceCards, getCoverLetterJob, listC
 export const load: PageServerLoad = ({ locals, params }) => {
   if (!locals.ownerId) throw redirect(303, '/');
   try {
+    const hasConfirmedProfile = Boolean(getConfirmedResumeProfile());
     return {
       job: getCoverLetterJob(params.jobId),
       ...(() => { const ai = getAiProviderInfo(); return { aiProviderAvailable: ai.available, aiProviderLabel: ai.label, aiRequiresConsent: ai.requiresConsent, aiSearchEnabled: ai.searchEnabled }; })(),
-      hasConfirmedProfile: Boolean(getConfirmedResumeProfile()),
-      evidenceCards: getCoverLetterEvidenceCards(params.jobId),
+      hasConfirmedProfile,
+      evidenceCards: hasConfirmedProfile ? getCoverLetterEvidenceCards(params.jobId) : [],
       coverLetters: listCoverLetters(params.jobId),
       revisions: listCoverLetterRevisions(params.jobId)
     };
