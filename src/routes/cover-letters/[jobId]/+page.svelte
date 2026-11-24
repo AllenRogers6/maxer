@@ -5,7 +5,7 @@ import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
 type Content = { fullName:string; email:string; phone:string; location:string; recipient:string; subject:string; greeting:string; opening:string; body:string; closing:string; signOff:string };
-type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean; tone?:'formal'|'conversational'; targetWords?:250|300|350; wordCount?:number; belowTarget?:boolean; priorityRequirements?:string[]; evidenceParagraphs?:string[] };
+type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean; tone?:'formal'|'conversational'; targetWords?:250|300|350; wordCount?:number; belowTarget?:boolean; priorityRequirements?:string[]; evidenceParagraphs?:string[]; evidenceMap?:Array<{requirement:string;evidence:string;source:string;sourceEntryId?:string}> };
 type Letter = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;sourceSnapshotPurged:boolean;isStale:boolean} };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: Letter | null = data.coverLetters[0] ?? null;
@@ -24,12 +24,18 @@ let aiSectionAccepted = { opening: false, body: false, closing: false };
 let tone: 'formal'|'conversational' = 'formal';
 let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
 let targetWords: 250|300|350 = 300;
+let selectedEvidenceIds: string[] = [];
 $: revisions = data.revisions;
+
+function toggleEvidence(id:string) {
+  if (selectedEvidenceIds.includes(id)) selectedEvidenceIds = selectedEvidenceIds.filter((item) => item !== id);
+  else if (selectedEvidenceIds.length < 3) selectedEvidenceIds = [...selectedEvidenceIds, id];
+}
 
 async function generate() {
   busy = true; errorMessage = ''; notice = '';
   try {
-    const response = await fetch('/api/jobs/' + data.job.id + '/cover-letter', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({tone,targetWords})});
+    const response = await fetch('/api/jobs/' + data.job.id + '/cover-letter', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({tone,targetWords,evidenceIds:selectedEvidenceIds})});
     const result = await response.json() as {coverLetter?:Letter; error?:string};
     if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Cover letter could not be generated.');
     current = result.coverLetter; draft = {...result.coverLetter.content}; analysis = result.coverLetter.analysis;
@@ -146,6 +152,23 @@ function openVersion(letter:Letter) {
     </section>
 </DisclosureSection>
     <section class="panel section">
+      <h2>Choose evidence cards</h2>
+      <p class="fine-print">Select two or three supported facts from your confirmed profile. The letter is composed from these exact entries; missing requirements are never treated as candidate experience.</p>
+      {#if data.evidenceCards.length}
+        <div class="job-list">
+          {#each data.evidenceCards as card (card.id)}
+            <label class="check-option evidence-choice">
+              <input type="checkbox" checked={selectedEvidenceIds.includes(card.id)} onchange={() => toggleEvidence(card.id)} disabled={busy || (!selectedEvidenceIds.includes(card.id) && selectedEvidenceIds.length >= 3)} />
+              <span><strong>{card.requirement}</strong><span class="fine-print">{card.source} · {card.text}</span></span>
+            </label>
+          {/each}
+        </div>
+      {:else}
+        <p class="empty-hint">No job-matched evidence cards are available. Review your confirmed profile or the job description before continuing.</p>
+      {/if}
+      <p class="fine-print">{selectedEvidenceIds.length} of 2–3 selected</p>
+    </section>
+    <section class="panel section">
       <h2>Writing preferences</h2>
       <div class="compact-form">
         <label for="cover-letter-tone">Tone</label>
@@ -172,7 +195,7 @@ function openVersion(letter:Letter) {
       <p class="fine-print">Choose a region when a name or Han-only text is ambiguous. This changes PDF glyph forms only.</p>
     </section>
     <div class="job-actions">
-      <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate cover letter'}</button>
+      <button class="primary" type="button" onclick={generate} disabled={busy || selectedEvidenceIds.length < 2 || selectedEvidenceIds.length > 3}>{busy ? 'Generating…' : 'Generate cover letter'}</button>
     </div>
     {#if analysis}
       <DisclosureSection id="cover-letter-evidence" title="More options" summary="See which profile facts support this letter" tier="more">
@@ -189,6 +212,7 @@ function openVersion(letter:Letter) {
         {#if analysis.evidenceParagraphs?.length}
           <h3>Evidence used in the letter</h3>
           {#each analysis.evidenceParagraphs as paragraph}<p>{paragraph}</p>{/each}
+          {#if analysis.evidenceMap?.length}<p class="fine-print">Evidence IDs: {analysis.evidenceMap.map(item => item.sourceEntryId ?? 'unlinked').join(' · ')}</p>{/if}
         {/if}
         <h3>Profile skills also found in the posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact skill phrases matched.'}</p>
         <h3>Posting terms not found in your profile</h3><p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked terms were missing.'}</p>
@@ -324,4 +348,6 @@ function openVersion(letter:Letter) {
   {/if}
 </main>
 <style>
+  .evidence-choice { align-items: flex-start; }
+  .evidence-choice span { display: grid; gap: .25rem; }
 </style>
