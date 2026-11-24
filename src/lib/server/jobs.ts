@@ -1483,7 +1483,10 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     'THEN CAST(ROUND(m.score * ' + (1 - semanticWeight).toFixed(4) + ' + semantic_match.similarity * 100 * ' + semanticWeight.toFixed(4) + ') AS INTEGER) ELSE m.score END';
   const semanticJoin = 'LEFT JOIN semantic_match ON semantic_match.id = j.id';
   const searchRankJoin = 'LEFT JOIN search_rank ON search_rank.id = j.id';
-  const relevanceExpression = 'COALESCE(search_rank.score, 0) * 100';
+  const relevanceExpression = query
+    ? 'COALESCE(search_rank.score, 0) * 100 + CASE WHEN instr(lower(j.title), lower(?)) > 0 THEN 100 ELSE 0 END'
+    : 'COALESCE(search_rank.score, 0) * 100';
+  const relevanceParameters: string[] = query ? [query] : [];
   const values: Array<string | number> = [];
   const conditions = [
     "COALESCE(m.excluded, 0) = 0",
@@ -1595,7 +1598,8 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     WHERE ${where}
     ORDER BY ${ordering[sort]}
     LIMIT ? OFFSET ?
-  `).all(...searchRankParameters, ...semanticParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
+  `).all(...searchRankParameters, ...semanticParameters, ...relevanceParameters, ...values,
+    ...(sort === 'relevance' ? relevanceParameters : []), pageSize, (page - 1) * pageSize) as JobRow[];
   const jobs = enrichJobRows(rows, preferences).map((job) => {
     const assessment = assessStoredJobQuality(job.id);
     const assessedJob = assessment ? {
