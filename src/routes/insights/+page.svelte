@@ -210,11 +210,11 @@
 
   <Card padding="lg">
     <div class="insight-card-heading">
-      <div><h2>Learned ranking model</h2><p class="fine-print">L2-regularized logistic regression trained only on recommendation impressions with explicit positive or negative feedback, then evaluated on a later-time holdout.</p></div>
+      <div><h2>Learned ranking model</h2><p class="fine-print">Pairwise learning-to-rank compares positive save/apply signals with negative hide feedback from the same recommendation session. A later-session holdout validates ranking; deterministic hard exclusions remain outside the learned model.</p></div>
       <Badge tone={recommendationModel.ready ? 'success' : 'warning'}>{recommendationModel.ready ? 'Model active' : 'Collecting labels'}</Badge>
     </div>
     <div class="insight-metric-grid">
-      <div class="insight-metric"><span class="metric-label">Attributed training samples</span><strong class="metric-number">{recommendationModel.samples.toLocaleString()}</strong><span class="fine-print">Minimum 50 labels with at least 10 positive and 10 negative</span></div>
+      <div class="insight-metric"><span class="metric-label">Attributed training samples</span><strong class="metric-number">{recommendationModel.samples.toLocaleString()}</strong><span class="fine-print">Requires 50 within-session positive/negative pairs and five distinct sessions</span></div>
       <div class="insight-metric"><span class="metric-label">Holdout Precision@10</span><strong class="metric-number">{recommendationModel.evaluation.precisionAtK == null ? '—' : (recommendationModel.evaluation.precisionAtK * 100).toFixed(1) + '%'}</strong><span class="fine-print">Temporal holdout</span></div>
       <div class="insight-metric"><span class="metric-label">Holdout NDCG@10</span><strong class="metric-number">{recommendationModel.evaluation.ndcgAtK == null ? '—' : (recommendationModel.evaluation.ndcgAtK * 100).toFixed(1) + '%'}</strong><span class="fine-print">Ranking quality</span></div>
       <div class="insight-metric"><span class="metric-label">Brier score</span><strong class="metric-number">{recommendationModel.evaluation.brierScore == null ? '—' : recommendationModel.evaluation.brierScore.toFixed(3)}</strong><span class="fine-print">Lower is better</span></div>
