@@ -1339,7 +1339,7 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
   const requestedPage = Number.isSafeInteger(filters.page) ? Math.max(1, Math.min(filters.page, 10000)) : 1;
 
   const searchTerms = [...new Set(query.normalize('NFKC').toLocaleLowerCase('en-US')
-    .match(/[\\p{L}\\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 8);
+    .match(/[\p{L}\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 8);
   const ftsQuery = searchTerms.map((term) => '"' + term.replaceAll('"', '""') + '"*').join(' OR ');
   const ftsIds = ftsQuery
     ? (client.prepare(`
@@ -2202,7 +2202,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     ...adjacentSkillTerms(candidateSkills)
   ].join(' ');
   const profileTerms = [...new Set(retrievalText
-    .normalize('NFKC').toLocaleLowerCase('en-US').match(/[\\p{L}\\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 24);
+    .normalize('NFKC').toLocaleLowerCase('en-US').match(/[\p{L}\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 24);
   const profileFtsQuery = profileTerms.map((term) => '"' + term.replaceAll('"', '""') + '"*').join(' OR ');
   const rows = client.prepare(`
     WITH top_match AS (
