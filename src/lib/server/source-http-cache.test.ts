@@ -90,3 +90,31 @@ describe('conditional source HTTP ingestion', () => {
     }
   });
 });
+
+describe('conditional text feed ingestion', () => {
+  it('reuses cached XML body and content type when a feed returns HTTP 304', async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response('<jobs/>', {
+          status: 200,
+          headers: { 'content-type': 'application/xml', etag: '"feed-v1"' }
+        });
+      }
+      return new Response(null, { status: 304 });
+    }) as typeof fetch;
+    const url = 'https://feed-' + crypto.randomUUID() + '.example/jobs.xml';
+    try {
+      const { fetchTextWithCache } = await import('./source-http-cache.js');
+      const first = await fetchTextWithCache(url);
+      const second = await fetchTextWithCache(url);
+      expect(first).toEqual({ body: '<jobs/>', contentType: 'application/xml' });
+      expect(second).toEqual(first);
+      expect(calls).toBe(2);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
