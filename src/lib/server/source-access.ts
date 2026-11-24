@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { getSourceAdapter } from './source-adapters.js';
+import { sourceRequestBudgetLimit } from './discovery-intelligence.js';
 import { SOURCE_JOB_CAPABILITIES, type SourceAccessStatus, type SourceCapability, type SourceJobCapability, type SourcePermissionBasis } from './source-adapter.js';
 import type { SourceKind } from './sources.js';
 
@@ -413,7 +414,10 @@ export function consumeSourceRequestBudget(sourceConfigurationId: string, reques
   const client = getDatabase().sqlite;
   const cutoff = new Date(now - 60_000).toISOString();
   const requestedAt = new Date(now).toISOString();
-  const limit = Math.max(1, Math.min(120, Math.floor(requestsPerMinute)));
+  const source = client.prepare('SELECT kind FROM source_configurations WHERE id = ?').get(sourceConfigurationId) as { kind: SourceKind } | undefined;
+  if (!source) return false;
+  const adapterLimit = getSourceAdapter(source.kind).defaultRequestsPerMinute;
+  const limit = sourceRequestBudgetLimit(sourceConfigurationId, requestsPerMinute, adapterLimit);
   return client.transaction(() => {
     client.prepare('DELETE FROM source_request_events WHERE requested_at <= ?').run(cutoff);
     const row = client.prepare('SELECT COUNT(*) AS count FROM source_request_events WHERE source_configuration_id = ? AND requested_at > ?')

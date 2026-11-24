@@ -3,6 +3,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
+import { fetchTextWithCache } from './source-http-cache.js';
 import { getSourceAccessDefaults, type SourceAccessDefaults } from './source-access.js';
 import { SOURCE_JOB_CAPABILITIES, type SourceJobCapability } from './source-adapter.js';
 import type { RemoteJob } from './sources.js';
@@ -259,48 +260,29 @@ export function parseCustomFeedContent(body: string, format: 'rss' | 'atom' | 'j
   return format === 'json' ? parseJsonFeed(body, feedName) : parseXmlFeed(body, feedName);
 }
 
-async function readBody(response: Response): Promise<string> {
-  const limit = 5 * 1024 * 1024;
-  const declared = Number(response.headers.get('content-length') ?? 0);
-  if (declared > limit) throw new Error('Feed response exceeded the 5 MB size limit.');
-  if (!response.body) throw new Error('Feed returned an empty response.');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let body = '';
-  let bytes = 0;
-  while (true) {
-    const part = await reader.read();
-    if (part.done) break;
-    bytes += part.value.byteLength;
-    if (bytes > limit) {
-      await reader.cancel();
-      throw new Error('Feed response exceeded the 5 MB size limit.');
-    }
-    body += decoder.decode(part.value, { stream: true });
-  }
-  return body + decoder.decode();
-}
-
 export async function previewCustomFeed(input: {
   feedUrl: string;
   feedFormat: CustomFeedFormat;
   displayName?: string | undefined;
 }): Promise<{ detectedFormat: 'rss' | 'atom' | 'json'; jobs: RemoteJob[] }> {
   const feedUrl = await validateFeedUrl(input.feedUrl);
-  const response = await fetch(feedUrl, {
+  const response = await fetchTextWithCache(feedUrl, {
     headers: {
       accept: 'application/feed+json, application/json, application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9',
       'user-agent': 'Maxer/0.1 (user-configured job feed)'
     },
-    signal: AbortSignal.timeout(12000),
-    redirect: 'error'
+    errorLabel: 'source',
+    maxResponseBytes: 5 * 1024 * 1024
   });
-  if (!response.ok) throw new Error('Feed returned HTTP ' + response.status + '.');
-  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
-  if (!/json|xml|rss|atom|text\/plain/.test(contentType)) throw new Error('Feed response has an unsupported content type.');
-  const body = await readBody(response);
+  const contentType = (response.contentType ?? '').toLowerCase();
+  if (contentType && !['json', 'xml', 'rss', 'atom', 'text/plain'].some((type) => contentType.includes(type))) {
+    throw new Error('Feed response has an unsupported content type.');
+  }
+  const body = response.body;
+  const normalizedBody = body.trimStart();
+  const lowerBody = normalizedBody.slice(0, 200).toLowerCase();
   const format = input.feedFormat === 'auto'
-    ? (/json/.test(contentType) || /^\s*\{/.test(body) ? 'json' : /<feed\b/i.test(body) ? 'atom' : 'rss')
+    ? (contentType.includes('json') || normalizedBody.startsWith('{') ? 'json' : lowerBody.includes('<feed') ? 'atom' : 'rss')
     : input.feedFormat;
   const jobs = parseCustomFeedContent(body, format, input.displayName ?? 'Custom feed');
   return { detectedFormat: format, jobs: jobs.slice(0, 500) };

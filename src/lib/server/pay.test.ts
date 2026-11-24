@@ -23,6 +23,29 @@ describe('parseHourlyPayRange', () => {
     });
   });
 
+  it('normalizes pay-transparency ranges across currencies and pay periods', async () => {
+    const { parseCompensationRange } = await import('./pay.js');
+    expect(parseCompensationRange('USD 48,000–55,000 per year')).toEqual({
+      minCents: 4_800_000, maxCents: 5_500_000, currency: 'USD', period: 'year'
+    });
+    expect(parseCompensationRange('€ 20–24 per hour')).toEqual({
+      minCents: 2000, maxCents: 2400, currency: 'EUR', period: 'hour'
+    });
+    expect(parseCompensationRange('JPY 6,000,000 to 8,000,000 annually')).toEqual({
+      minCents: 600_000_000, maxCents: 800_000_000, currency: 'JPY', period: 'year'
+    });
+    expect(parseCompensationRange('$18–$22 per hour', 'USD')).toEqual({
+      minCents: 1800, maxCents: 2200, currency: 'USD', period: 'hour'
+    });
+  });
+
+  it('does not invent currency or pay periods for ambiguous compensation text', async () => {
+    const { parseCompensationRange } = await import('./pay.js');
+    expect(parseCompensationRange('48,000–55,000')).toBeNull();
+    expect(parseCompensationRange('$48,000–55,000')).toBeNull();
+    expect(parseCompensationRange('USD 50,000–70,000')).toBeNull();
+  });
+
   it('does not interpret annual salaries as hourly pay', () => {
     expect(parseHourlyPayRange('Salary range: $45,000-$55,000 per year')).toBeNull();
   });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ownerExists } from './auth.js';
-import { getSearchSuggestions, rescoreStaleJobMatches, runSearch } from './jobs.js';
+import { getSearchSuggestions, rescoreStaleJobMatches, runSearch, geocodeStoredJobLocationsBatch } from './jobs.js';
 import { getDatabase } from './db/index.js';
 import { runJobAvailabilityChecks } from './job-availability.js';
 import { refreshEmployerBoardDirectory } from './employer-board-refresh.js';
@@ -32,6 +32,8 @@ let recommendationBusy = false;
 let lastNotificationEmailCheck = 0;
 let lastAvailabilityCheck = 0;
 let availabilityCheckBusy = false;
+let geocodeBusy = false;
+let lastGeocodeCheck = 0;
 let lastEmployerDirectoryRefresh = Date.now();
 let employerDirectoryRefreshBusy = false;
 let lastMailboxSync = 0;
@@ -143,6 +145,17 @@ async function poll(): Promise<void> {
       logWorkerFailure('worker.email_notifications.failed', error);
       return { sent: 0, configured: false };
     });
+  }
+  if (!geocodeBusy && Date.now() - lastGeocodeCheck >= 60000) {
+    lastGeocodeCheck = Date.now();
+    geocodeBusy = true;
+    try {
+      geocodeStoredJobLocationsBatch(250);
+    } catch (error) {
+      logWorkerFailure('worker.geocode_batch.failed', error);
+    } finally {
+      geocodeBusy = false;
+    }
   }
   if (!availabilityCheckBusy && Date.now() - lastAvailabilityCheck >= 15 * 60 * 1000) {
     lastAvailabilityCheck = Date.now();

@@ -333,6 +333,7 @@ function microdataJobPosting(
     workArrangement,
     descriptionText: plainText(description),
     postedAt: datePosted && Number.isFinite(Date.parse(datePosted)) ? new Date(datePosted).toISOString() : null,
+    validThrough: validThrough && Number.isFinite(Date.parse(validThrough)) ? new Date(validThrough).toISOString() : null,
     sourceUrl,
     applyUrl: sourceUrl,
     hourlyPayRange: salaryRange(firstMicrodataValue(properties, 'baseSalary')) ?? null
@@ -435,6 +436,8 @@ export function extractJobPostingStructuredData(html: string, pageUrl: string, e
         descriptionText: plainText(node.description),
         postedAt: typeof node.datePosted === 'string' && Number.isFinite(Date.parse(node.datePosted))
           ? new Date(node.datePosted).toISOString() : null,
+        validThrough: typeof node.validThrough === 'string' && Number.isFinite(Date.parse(node.validThrough))
+          ? new Date(node.validThrough).toISOString() : null,
         sourceUrl,
         applyUrl: sourceUrl,
         hourlyPayRange: salaryRange(node.baseSalary) ?? null

@@ -254,14 +254,26 @@ export const INDUSTRY_OPTIONS = Object.keys(INDUSTRY_TERMS);
 export const SHIFT_OPTIONS = ['day', 'evening', 'overnight', 'weekend', 'flexible'] as const;
 
 const TITLE_SYNONYMS = [
-  ['customer service representative', 'customer support representative', 'customer support agent', 'customer service agent'],
-  ['software engineer', 'software developer', 'application developer'],
-  ['administrative assistant', 'admin assistant', 'office assistant'],
-  ['help desk technician', 'it support specialist', 'technical support specialist', 'service desk analyst'],
-  ['sales representative', 'sales associate', 'account representative'],
-  ['warehouse associate', 'material handler', 'warehouse worker'],
-  ['call center representative', 'contact center representative', 'customer care representative'],
-  ['front desk receptionist', 'receptionist', 'front desk associate']
+  ['customer service representative', 'customer service rep', 'customer support representative', 'customer support rep', 'customer support agent', 'customer service agent'],
+  ['software engineer', 'software developer', 'application developer', 'backend developer', 'frontend developer', 'full stack developer'],
+  ['administrative assistant', 'admin assistant', 'office assistant', 'office administrator', 'administrative coordinator', 'executive assistant'],
+  ['help desk technician', 'help desk analyst', 'helpdesk technician', 'it support specialist', 'technical support specialist', 'service desk analyst', 'desktop support technician'],
+  ['sales representative', 'sales rep', 'sales associate', 'account representative', 'account executive'],
+  ['warehouse associate', 'warehouse worker', 'material handler', 'package handler', 'freight handler'],
+  ['call center representative', 'call centre representative', 'contact center representative', 'customer care representative', 'contact centre agent'],
+  ['front desk receptionist', 'receptionist', 'front desk associate', 'guest services representative'],
+  ['data entry clerk', 'data entry specialist', 'data entry operator', 'data processing clerk'],
+  ['inventory clerk', 'inventory specialist', 'stock clerk', 'stock associate', 'order picker'],
+  ['shipping clerk', 'receiving clerk', 'shipping and receiving clerk', 'logistics clerk'],
+  ['bookkeeper', 'accounting clerk', 'accounts payable clerk', 'accounts receivable clerk', 'billing clerk'],
+  ['human resources specialist', 'hr specialist', 'hr coordinator', 'recruiting coordinator', 'talent acquisition specialist'],
+  ['project manager', 'project coordinator', 'project management specialist', 'implementation coordinator'],
+  ['operations analyst', 'business analyst', 'management analyst', 'process analyst'],
+  ['systems administrator', 'system administrator', 'network administrator', 'it administrator'],
+  ['commercial cleaner', 'janitor', 'custodian', 'custodial worker', 'building cleaner'],
+  ['maintenance technician', 'maintenance worker', 'facilities maintenance technician', 'general repair technician'],
+  ['delivery driver', 'route delivery driver', 'delivery associate'],
+  ['caregiver', 'home health aide', 'personal care aide', 'home care aide']
 ];
 
 const SKILL_ALIASES = new Map<string, string>([

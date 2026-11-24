@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics } from './sources.js';
 import type { SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
-import { fetchJsonWithCache } from './source-http-cache.js';
+import { fetchJsonWithCache, fetchTextWithCache } from './source-http-cache.js';
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -895,42 +895,27 @@ function xmlElements(value: string, name: string): string[] {
 }
 
 async function fetchPersonioXml(account: string): Promise<string> {
-  const response = await fetch('https://' + account + '.jobs.personio.de/xml?language=en', {
-    headers: { accept: 'application/xml, text/xml;q=0.9', 'user-agent': 'Maxer/0.1 (local job search)' },
-    signal: AbortSignal.timeout(15000),
-    redirect: 'error'
-  });
-  if ([401, 403, 429].includes(response.status)) {
-    throw new Error('Personio stopped the request with HTTP ' + response.status + '. Access denials and rate limits are never bypassed.');
+  let response: { body: string; contentType: string | null };
+  try {
+    response = await fetchTextWithCache('https://' + account + '.jobs.personio.de/xml?language=en', {
+      headers: { accept: 'application/xml, text/xml;q=0.9', 'user-agent': 'Maxer/0.1 (local job search)' },
+      errorLabel: 'source',
+      maxResponseBytes: 5 * 1024 * 1024
+    });
+  } catch (error) {
+    if (error instanceof Error && ['HTTP 401.', 'HTTP 403.', 'HTTP 429.'].some((status) => error.message.includes(status))) {
+      throw new Error('Personio denied or throttled the request. Access denials and rate limits are never bypassed.');
+    }
+    throw error;
   }
-  if (!response.ok) throw new Error('Personio returned HTTP ' + response.status + '.');
-  const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
-  if (contentType && !/xml|text\/plain/.test(contentType)) {
+  const contentType = response.contentType?.toLowerCase() ?? '';
+  if (contentType && !(contentType.includes('xml') || contentType.includes('text/plain'))) {
     throw new Error('Personio returned an unsupported content type.');
   }
-  if (Number(response.headers.get('content-length') ?? 0) > 5 * 1024 * 1024) {
-    throw new Error('Personio response exceeded the size limit.');
-  }
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error('Personio returned an empty response.');
-  const decoder = new TextDecoder();
-  let body = '';
-  let bytes = 0;
-  while (true) {
-    const part = await reader.read();
-    if (part.done) break;
-    bytes += part.value.byteLength;
-    if (bytes > 5 * 1024 * 1024) {
-      await reader.cancel();
-      throw new Error('Personio response exceeded the size limit.');
-    }
-    body += decoder.decode(part.value, { stream: true });
-  }
-  body += decoder.decode();
-  if (/<!DOCTYPE|<!ENTITY/i.test(body)) {
+  if (/<!DOCTYPE|<!ENTITY/i.test(response.body)) {
     throw new Error('Personio XML with document type or entity declarations is not supported.');
   }
-  return body;
+  return response.body;
 }
 
 function personioDescription(position: string): string | null {

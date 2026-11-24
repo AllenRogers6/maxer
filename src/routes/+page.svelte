@@ -42,6 +42,12 @@
   let presetNotice = '';
   let suggestionsEnabled = true;
   let hiddenRecommendationIds: string[] = [];
+  let recommendationPreferenceSuggestion: {
+    kind: 'blocked-company' | 'excluded-keyword' | 'minimum-pay' | 'location-review';
+    title: string;
+    explanation: string;
+    value?: string | number;
+  } | null = null;
   let recommendationSessionId = '';
   const exposedRecommendationImpressions = new Set<string>();
   const recommendationImpressionIds = new Map<string, string>();
@@ -160,12 +166,13 @@
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jobId, reason, ...(recommendationSessionId ? { sessionId: recommendationSessionId } : {}), ...(recommendationImpressionForJob(jobId) ? { impressionId: recommendationImpressionForJob(jobId) } : {}) })
     });
-    const result = await response.json() as { error?: string };
+    const result = await response.json() as { error?: string; suggestion?: typeof recommendationPreferenceSuggestion };
     if (!response.ok) {
       notice = result.error ?? 'Recommendation feedback could not be saved.';
       return;
     }
     hiddenRecommendationIds = [...hiddenRecommendationIds, jobId];
+    recommendationPreferenceSuggestion = result.suggestion ?? null;
     notice = 'Recommendation updated using your feedback.';
   }
 
@@ -1041,6 +1048,33 @@
             <a class="text-link" href="/">Clear filters</a>
           </div>
         {/if}
+        {#if data.newStrongMatches.jobs.length}
+          <section class="section new-discovery-digest" aria-labelledby="new-strong-matches-heading">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">SINCE YOUR LAST VISIT</p>
+                <h2 id="new-strong-matches-heading">New strong matches</h2>
+                <p class="muted">{data.newStrongMatches.jobs.length} new active roles scored 75 or higher. Your saved search filters have not changed.</p>
+              </div>
+            </div>
+            <div class="suggested-job-list">
+              {#each data.newStrongMatches.jobs as item}
+                <article class="suggested-job">
+                  <div class="suggested-job-copy">
+                    <strong>{item.title}</strong>
+                    <span>{item.employerName} · {item.locationText ?? 'Location not disclosed'}</span>
+                    <small>Match score: {item.score}/100</small>
+                  </div>
+                  <div class="suggested-job-actions">
+                    {#if item.applyUrl || item.sourceUrl}
+                      <a class="secondary suggested-job-search" href={item.applyUrl ?? item.sourceUrl ?? undefined} target="_blank" rel="noopener noreferrer">Open posting</a>
+                    {/if}
+                  </div>
+                </article>
+              {/each}
+            </div>
+          </section>
+        {/if}
             {#if suggestionsEnabled && data.suggestions.searches.length + data.suggestions.sections.reduce((total, section) => total + section.jobs.length, 0) > 0}
               <details class="suggestions-dropdown" ontoggle={trackSuggestionExposure}>
                 <summary>
@@ -1051,6 +1085,17 @@
                   <span class="suggestions-count">{data.suggestions.searches.length + data.suggestions.sections.reduce((total, section) => total + section.jobs.length, 0)} ideas</span>
                 </summary>
                 <div class="suggestions-content">
+                  {#if recommendationPreferenceSuggestion}
+                    <section class="requirement-review" role="status" aria-live="polite">
+                      <div class="job-actions">
+                        <h3>{recommendationPreferenceSuggestion.title}</h3>
+                        <button type="button" class="quiet-button" onclick={() => recommendationPreferenceSuggestion = null}>Dismiss</button>
+                      </div>
+                      <p>{recommendationPreferenceSuggestion.explanation}</p>
+                      <a class="secondary" href="/preferences">Review preferences</a>
+                      <p class="fine-print">No search preference was changed. Apply any suggested adjustment yourself in Preferences.</p>
+                    </section>
+                  {/if}
                   {#if data.suggestions.searches.length}
                     <section class="suggestions-group" aria-labelledby="suggested-searches-heading">
                       <div class="suggestions-group-heading">
@@ -1095,18 +1140,18 @@
                                   {/if}
                                   <a class="secondary suggested-job-search" href={suggestionHref(suggestion.job.title)} onclick={() => trackRecommendationClick(suggestion.job.id, section.id, suggestion.recommendationScore, index + 1)}>Search role</a>
                                   <button type="button" class="quiet-button" onclick={() => { void setDisposition(suggestion.job.id, 'saved'); }}>Save job</button>
-                                  <details class="suggestion-feedback">
-                                    <summary>Feedback</summary>
+                                  <div class="suggestion-feedback">
+                                    <span class="fine-print">Why hide this role?</span>
                                     <div class="suggestion-feedback-options">
                                       <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'not_interested')}>Less like this</button>
-                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'pay_too_low')}>Pay is too low</button>
-                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'too_far')}>Too far away</button>
+                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'pay_too_low')}>Pay too low</button>
+                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'too_far')}>Too far</button>
                                       <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'too_senior')}>Too senior</button>
                                       <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'wrong_industry')}>Wrong industry</button>
-                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'wrong_company')}>Not interested in this company</button>
-                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'low_quality')}>Low-quality listing</button>
+                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'wrong_company')}>Wrong company</button>
+                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'low_quality')}>Low quality</button>
                                     </div>
-                                  </details>
+                                  </div>
                                 </div>
                               </article>
                             {/if}
@@ -1164,6 +1209,7 @@
                       <div class="job-select-meta">
                         <span class="job-select-location">{job.locationText ?? 'Location not disclosed'}</span>
                         {#if job.employmentType}<span class="job-select-meta-chip">{job.employmentType}</span>{/if}
+                        {#if job.likelyStale}<span class="job-risk-chip" title="Older or repeatedly reposted listing; availability may have changed">Likely stale</span>{/if}
                         {#if formatHourlyPay(job)}<span class="job-select-pay">{formatHourlyPay(job)}</span>{/if}
                         {#if job.qualitySignals?.length}
                           <span class="job-risk-chip">Listing signals · {job.qualitySignals.length}</span>

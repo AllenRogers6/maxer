@@ -5,7 +5,7 @@ import { listStructuredResumeEntries } from './structured-resume.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
-import { distanceFromSearchOrigin, isRemoteLocation, nearbyUsPostalCodes, resolveSearchOrigin } from './geo.js';
+import { distanceFromSearchOrigin, isRemoteLocation, nearbyUsPostalCodes, resolveLocationCoordinates, resolveSearchOrigin } from './geo.js';
 import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 import { fetchSourceJobs } from './source-adapters.js';
 import { assertSourceCapabilities, ensureSourceAccessPolicy, getSourceAccessDefaults, requiresSourceAccessPolicy, SourcePermissionError } from './source-access.js';
@@ -31,6 +31,8 @@ import { reciprocalRankFusion } from './local-ai-intelligence.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { acknowledgePublicPageCrawl } from './public-pages.js';
+import { parseRemoteRegion, isRemoteRegionAllowed, isLikelyStale, employerSourcePriority, type HideFeedbackReason } from './discovery-intelligence.js';
+import { parseCompensationRange } from './pay.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -38,6 +40,7 @@ export interface SearchPreferences {
   radiusMiles: number;
   employmentTypes: string[];
   includeRemote: boolean;
+  remoteRegionPreference?: 'any' | 'us-only';
   preferredWorkArrangement?: 'any' | 'remote' | 'hybrid' | 'onsite';
   includeContract: boolean;
   includeGovernmentJobs?: boolean;
@@ -173,6 +176,8 @@ export interface JobListItem {
   manualUrl: string | null;
   postedAt: string | null;
   status: 'active' | 'stale' | 'closed' | 'unknown';
+  likelyStale?: boolean;
+  repostCount?: number;
   firstSeenAt: string;
   lastSeenAt: string;
   lastVerifiedAt: string | null;
@@ -279,7 +284,7 @@ function isGovernmentPosting(job: RemoteJob): boolean {
   return job.isGovernment === true || isGovernmentEmployer(job.employerName) || isGovernmentUrl(job.sourceUrl) || isGovernmentUrl(job.applyUrl);
 }
 
-const SCORING_VERSION = 15;
+const SCORING_VERSION = 16;
 let recommendationCache: { expiresAt: number; value: { searches: SearchSuggestion[]; jobs: SuggestedJob[]; sections: RecommendationSection[] } } | null = null;
 
 function invalidateRecommendationCache(): void {
@@ -660,6 +665,17 @@ export function scoreJob(
   const remote = declaredArrangement
     ? declaredArrangement === 'remote'
     : parsed.logistics.workArrangement === 'remote' || remoteLocation;
+  const remoteRegion = parseRemoteRegion([job.locationText, job.title, job.descriptionText].filter(Boolean).join(' '));
+  if (remote && !isRemoteRegionAllowed(remoteRegion, preferences.remoteRegionPreference ?? 'any')) {
+    return {
+      score: 0,
+      breakdown: {},
+      reasons: ['Remote region conflicts with your US-only remote preference.'],
+      excluded: true,
+      exclusionReason: 'Remote role is explicitly outside the United States',
+      requirementMatches: []
+    };
+  }
   const origin = resolveSearchOrigin(preferences.postalCode, preferences.locationLabel);
   const distance = remote ? null : distanceFromSearchOrigin(
     job.locationText,
@@ -699,10 +715,10 @@ function parseStringArray(value: string | null | undefined): string[] {
 
 export function getSearchPreferences(): StoredPreferences {
   const row = getDatabase().sqlite.prepare(
-    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, include_government_jobs, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, match_signals_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1'
+    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, remote_region_preference, preferred_work_arrangement, include_contract, include_government_jobs, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, match_signals_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1'
   ).get() as {
     location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string;
-    include_remote: number; preferred_work_arrangement: string; include_contract: number; include_government_jobs: number; minimum_pay_cents: number | null;
+    include_remote: number; remote_region_preference: string; preferred_work_arrangement: string; include_contract: number; include_government_jobs: number; minimum_pay_cents: number | null;
     search_query: string; target_titles_json: string; required_keywords_json: string; preferred_keywords_json: string;
     excluded_keywords_json: string; max_posting_age_days: number | null;
     soft_required_keywords_json: string; soft_excluded_keywords_json: string; allowed_companies_json: string;
@@ -726,6 +742,7 @@ export function getSearchPreferences(): StoredPreferences {
     radiusMiles: row?.radius_miles ?? 25,
     employmentTypes,
     includeRemote: Boolean(row?.include_remote),
+    remoteRegionPreference: row?.remote_region_preference === 'us-only' ? 'us-only' : 'any',
     preferredWorkArrangement: ['remote', 'hybrid', 'onsite'].includes(row?.preferred_work_arrangement ?? '') ? row!.preferred_work_arrangement as 'remote' | 'hybrid' | 'onsite' : 'any',
     includeContract: Boolean(row?.include_contract),
     includeGovernmentJobs: Number(row?.include_government_jobs ?? 1) !== 0,
@@ -780,6 +797,97 @@ export function getSearchPreferences(): StoredPreferences {
     sessionIdleTimeoutMinutes: [0,5,10,15,30,60,120].includes(row?.session_idle_timeout_minutes ?? 30) ? row?.session_idle_timeout_minutes ?? 30 : 30,
     vaultIdleTimeoutMinutes: [0,5,10,15,30,60,120].includes(row?.vault_idle_timeout_minutes ?? 5) ? row?.vault_idle_timeout_minutes ?? 5 : 5
   };
+}
+
+export interface NewStrongMatchDigestItem {
+  id: string;
+  title: string;
+  employerName: string;
+  locationText: string | null;
+  score: number;
+  firstSeenAt: string;
+  sourceUrl: string | null;
+  applyUrl: string | null;
+}
+
+export function getNewStrongMatchesSinceLastVisit(limit = 8): {
+  since: string | null;
+  checkedAt: string;
+  jobs: NewStrongMatchDigestItem[];
+} {
+  const client = getDatabase().sqlite;
+  const checkedAt = nowIso();
+  const preference = client.prepare('SELECT last_discovery_visit_at AS lastVisit FROM preferences WHERE id = 1')
+    .get() as { lastVisit: string | null } | undefined;
+  const since = preference?.lastVisit ?? null;
+  if (!since) {
+    client.prepare('UPDATE preferences SET last_discovery_visit_at = ?, updated_at = ? WHERE id = 1')
+      .run(checkedAt, checkedAt);
+    return { since: null, checkedAt, jobs: [] };
+  }
+  const jobs = client.prepare(`
+    SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
+      j.first_seen_at AS firstSeenAt, m.score,
+      COALESCE(
+        j.manual_url,
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id
+          WHERE r.job_posting_id = j.id
+          ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+      ) AS sourceUrl,
+      COALESCE(
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id
+          WHERE r.job_posting_id = j.id
+          ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+      ) AS applyUrl
+    FROM job_postings j
+    JOIN job_matches m ON m.job_posting_id = j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE j.first_seen_at > ? AND j.status = 'active' AND j.likely_stale = 0
+      AND (j.valid_through IS NULL OR j.valid_through > ?)
+      AND m.excluded = 0 AND m.score >= 75
+      AND (d.state IS NULL OR d.state NOT IN ('hidden','applied','saved'))
+      AND NOT EXISTS (
+        SELECT 1 FROM job_identity_cluster_members cluster_member
+        JOIN job_identity_clusters cluster ON cluster.cluster_key = cluster_member.cluster_key
+        WHERE cluster_member.job_posting_id = j.id AND cluster.canonical_job_posting_id != j.id
+      )
+    ORDER BY m.score DESC, j.first_seen_at DESC
+    LIMIT ?
+  `).all(since, checkedAt, Math.max(1, Math.min(20, Math.floor(limit)))) as NewStrongMatchDigestItem[];
+  client.prepare('UPDATE preferences SET last_discovery_visit_at = ?, updated_at = ? WHERE id = 1')
+    .run(checkedAt, checkedAt);
+  return { since, checkedAt, jobs };
+}
+
+export function geocodeStoredJobLocationsBatch(limit = 250): { checked: number; located: number; remoteTagged: number } {
+  const client = getDatabase().sqlite;
+  const rows = client.prepare(`
+    SELECT id, location_text AS locationText
+    FROM job_postings
+    WHERE location_geocoded_at IS NULL AND location_text IS NOT NULL AND trim(location_text) != ''
+    ORDER BY first_seen_at DESC LIMIT ?
+  `).all(Math.max(1, Math.min(1000, Math.floor(limit)))) as Array<{ id: string; locationText: string }>;
+  if (!rows.length) return { checked: 0, located: 0, remoteTagged: 0 };
+  const timestamp = nowIso();
+  const update = client.prepare(`
+    UPDATE job_postings SET location_latitude = ?, location_longitude = ?,
+      location_geocoded_at = ?, remote_region = COALESCE(?, remote_region)
+    WHERE id = ? AND location_geocoded_at IS NULL
+  `);
+  let located = 0;
+  let remoteTagged = 0;
+  client.transaction(() => {
+    for (const row of rows) {
+      const point = resolveLocationCoordinates(row.locationText);
+      const region = parseRemoteRegion(row.locationText);
+      if (point) located++;
+      if (region) remoteTagged++;
+      update.run(point?.latitude ?? null, point?.longitude ?? null, timestamp, region, row.id);
+    }
+  })();
+  return { checked: rows.length, located, remoteTagged };
 }
 
 export interface ApplicationPreparationPreferences {
@@ -870,6 +978,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
     ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', autoTailorApplications, marketDataRefreshHours, marketDataProvider, marketDataScope, marketDataCountryCode, sessionIdleTimeoutMinutes, vaultIdleTimeoutMinutes, browserHeadless, autoUseReviewedApplicationAnswers, browserDebugEnabled,
     JSON.stringify(sanitizeMatchScoringSignals(input.matchScoringSignals ?? safeJsonParse(storedPreferences?.match_signals_json, null))), now
   );
+  client.prepare('UPDATE preferences SET remote_region_preference = ? WHERE id = 1').run(input.remoteRegionPreference === 'us-only' ? 'us-only' : 'any');
   client.prepare('UPDATE preferences SET include_government_jobs = ? WHERE id = 1').run(input.includeGovernmentJobs === false ? 0 : 1);
   if (marketDataSelectionChanged) {
     client.prepare('UPDATE labor_market_cache SET next_refresh_at = ?, last_error = NULL WHERE id = 1').run(now);
@@ -1276,15 +1385,16 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', inc
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
       j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
       j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status, j.is_government AS isGovernment, j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt, j.is_government AS isGovernment,
+      j.likely_stale = 1 AS likelyStale, j.repost_count AS repostCount,
       m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition, j.is_government AS isGovernment,
       COALESCE(
         j.manual_url,
-        (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
@@ -1346,9 +1456,10 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
         FROM job_postings_fts
         JOIN job_postings j ON j.rowid = job_postings_fts.rowid
         WHERE job_postings_fts MATCH ?
-        ORDER BY bm25(job_postings_fts, 8.0, 3.0, 1.0)
+        ORDER BY CASE WHEN instr(lower(j.title), lower(?)) > 0 THEN 0 ELSE 1 END,
+          bm25(job_postings_fts, 8.0, 3.0, 1.0)
         LIMIT 800
-      `).all(ftsQuery) as Array<{ id: string }>).map((row) => row.id)
+      `).all(ftsQuery, query) as Array<{ id: string }>).map((row) => row.id)
     : [];
   const semanticCandidates = preferences.recommendationSemanticEnabled === false
     ? []
@@ -1372,7 +1483,10 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     'THEN CAST(ROUND(m.score * ' + (1 - semanticWeight).toFixed(4) + ' + semantic_match.similarity * 100 * ' + semanticWeight.toFixed(4) + ') AS INTEGER) ELSE m.score END';
   const semanticJoin = 'LEFT JOIN semantic_match ON semantic_match.id = j.id';
   const searchRankJoin = 'LEFT JOIN search_rank ON search_rank.id = j.id';
-  const relevanceExpression = 'COALESCE(search_rank.score, 0) * 100';
+  const relevanceExpression = query
+    ? 'COALESCE(search_rank.score, 0) * 100 + CASE WHEN instr(lower(j.title), lower(?)) > 0 THEN 100 ELSE 0 END'
+    : 'COALESCE(search_rank.score, 0) * 100';
+  const relevanceParameters: string[] = query ? [query] : [];
   const values: Array<string | number> = [];
   const conditions = [
     "COALESCE(m.excluded, 0) = 0",
@@ -1381,6 +1495,15 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
   ];
   values.push(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
   if (preferences.includeGovernmentJobs === false) conditions.push('j.is_government = 0');
+  conditions.push(`(
+    NOT EXISTS (
+      SELECT 1 FROM job_identity_cluster_members cluster_member
+      JOIN job_identity_clusters cluster ON cluster.cluster_key = cluster_member.cluster_key
+      WHERE cluster_member.job_posting_id = j.id AND cluster.canonical_job_posting_id != j.id
+    )
+    OR EXISTS (SELECT 1 FROM job_dispositions retained WHERE retained.job_posting_id = j.id AND retained.state IN ('saved','applied'))
+    OR EXISTS (SELECT 1 FROM applications retained_app WHERE retained_app.job_posting_id = j.id)
+  )`);
   const categoryIds = [...new Set((filters.categoryIds ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 12);
   if (categoryIds.length) {
     conditions.push("EXISTS (SELECT 1 FROM job_category_assignments category_filter WHERE category_filter.job_posting_id = j.id AND category_filter.category_id IN (" + categoryIds.map(() => "?").join(",") + "))");
@@ -1451,12 +1574,12 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
       semantic_match.similarity AS semanticSimilarity, ${relevanceExpression} AS searchRelevance, d.state AS disposition,
       COALESCE(
         j.manual_url,
-        (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
@@ -1475,7 +1598,8 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     WHERE ${where}
     ORDER BY ${ordering[sort]}
     LIMIT ? OFFSET ?
-  `).all(...searchRankParameters, ...semanticParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
+  `).all(...searchRankParameters, ...semanticParameters, ...relevanceParameters, ...values,
+    ...(sort === 'relevance' ? relevanceParameters : []), pageSize, (page - 1) * pageSize) as JobRow[];
   const jobs = enrichJobRows(rows, preferences).map((job) => {
     const assessment = assessStoredJobQuality(job.id);
     const assessedJob = assessment ? {
@@ -1516,21 +1640,21 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
   };
 }
 
-export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'seen' | 'applied') {
+export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'seen' | 'applied', reason?: HideFeedbackReason) {
   const client = getDatabase().sqlite;
   if (!client.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(jobId)) return false;
   const previous = client.prepare('SELECT state FROM job_dispositions WHERE job_posting_id=?').get(jobId) as { state: string } | undefined;
   const application = client.prepare('SELECT id,status FROM applications WHERE job_posting_id=?').get(jobId) as { id: string; status: string } | undefined;
   const time = nowIso();
   client.prepare(
-    'INSERT INTO job_dispositions (id, job_posting_id, state, updated_at) VALUES (?, ?, ?, ?) ' +
-    'ON CONFLICT(job_posting_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at'
-  ).run(randomUUID(), jobId, state, time);
+    'INSERT INTO job_dispositions (id, job_posting_id, state, updated_at, reason) VALUES (?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(job_posting_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at, reason = COALESCE(excluded.reason, job_dispositions.reason)'
+  ).run(randomUUID(), jobId, state, time, reason ?? null);
   if (state === 'saved' && previous?.state !== 'saved') {
     recordRecommendationOutcome(jobId, 'saved', 1, 0.8, application?.id ?? null);
     recordProgressEvent('job_saved', 'job-saved:' + jobId);
   } else if (state === 'hidden' && previous?.state !== 'hidden') {
-    recordRecommendationOutcome(jobId, 'hidden', -1, 0.8, application?.id ?? null);
+    recordRecommendationOutcome(jobId, 'not_interested', -1, 0.8, application?.id ?? null);
   } else if (state === 'applied' && previous?.state !== 'applied' && application?.status !== 'applied') {
     recordRecommendationOutcome(jobId, 'applied', 1, 2.2, application?.id ?? null);
   }
@@ -2015,11 +2139,18 @@ export async function runSearch(input: {
       if (!prior) prior = findNearDuplicatePosting(client, job, descriptionHash, result.source.id, result.customFeed?.id ?? null);
       uniqueJobKeys.add(key);
       const priorDetails = prior ? client.prepare(`SELECT pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents,
-        pay_period AS payPeriod, currency FROM job_postings WHERE id = ?`).get(prior.id) as {
+        pay_period AS payPeriod, currency, posted_at AS postedAt, first_seen_at AS firstSeenAt,
+        repost_count AS repostCount, description_hash AS descriptionHash, location_text AS locationText
+        FROM job_postings WHERE id = ?`).get(prior.id) as {
           payMinCents: number | null;
           payMaxCents: number | null;
           payPeriod: string | null;
           currency: string | null;
+          postedAt: string | null;
+          firstSeenAt: string;
+          repostCount: number;
+          descriptionHash: string | null;
+          locationText: string | null;
         } | undefined : undefined;
       const storedHourlyPayRange = priorDetails?.payPeriod === 'hour' && priorDetails.currency === 'USD'
         && typeof priorDetails.payMinCents === 'number' && Number.isSafeInteger(priorDetails.payMinCents)
@@ -2027,7 +2158,30 @@ export async function runSearch(input: {
         && priorDetails.payMinCents >= 0 && priorDetails.payMaxCents >= priorDetails.payMinCents
         ? { minCents: priorDetails.payMinCents, maxCents: priorDetails.payMaxCents }
         : null;
-      const match = scoreJob({ ...job, status: 'active', hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref, scoringContext.candidate, scoringContext);
+      const parsedCompensation = job.hourlyPayRange
+        ? { ...job.hourlyPayRange, currency: 'USD', period: 'hour' as const }
+        : parseCompensationRange(descriptionText ?? '', pref.marketDataCountryCode === 'USA' ? 'USD' : undefined);
+      const payMinCents = parsedCompensation?.minCents ?? null;
+      const payMaxCents = parsedCompensation?.maxCents ?? null;
+      const payPeriod = parsedCompensation?.period ?? null;
+      const currency = parsedCompensation?.currency ?? null;
+      const remoteRegion = parseRemoteRegion([job.locationText, job.title, descriptionText].filter(Boolean).join(' '));
+      const validThrough = job.validThrough && Number.isFinite(Date.parse(job.validThrough))
+        ? new Date(job.validThrough).toISOString() : null;
+      const reposted = Boolean(priorDetails?.postedAt && job.postedAt &&
+        Date.parse(job.postedAt) - Date.parse(priorDetails.postedAt) >= 30 * 86400000);
+      const repostCount = Math.max(0, priorDetails?.repostCount ?? 0) + (reposted ? 1 : 0);
+      const likelyStale = isLikelyStale({
+        firstSeenAt: priorDetails?.firstSeenAt ?? retrievedAt,
+        postedAt: job.postedAt ?? priorDetails?.postedAt ?? null,
+        repostCount,
+        status: 'active'
+      });
+      const match = scoreJob({
+        ...job,
+        status: 'active',
+        hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange
+      }, pref, scoringContext.candidate, scoringContext);
       const jobId = prior?.id ?? randomUUID();
       if (prior) funnel.jobsDeduplicated++;
       else funnel.jobsStored++;
@@ -2040,24 +2194,36 @@ export async function runSearch(input: {
       if (prior) {
         client.prepare(`UPDATE job_postings SET title = ?, employer_name = ?, location_text = ?,
           employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),
-          work_arrangement = COALESCE(?, work_arrangement), is_government = CASE WHEN ? = 1 THEN 1 ELSE is_government END, pay_min_cents = COALESCE(?, pay_min_cents),
-          pay_max_cents = COALESCE(?, pay_max_cents), pay_period = COALESCE(?, pay_period), currency = COALESCE(?, currency),
+          work_arrangement = COALESCE(?, work_arrangement), is_government = CASE WHEN ? = 1 THEN 1 ELSE is_government END,
+          pay_min_cents = COALESCE(?, pay_min_cents), pay_max_cents = COALESCE(?, pay_max_cents),
+          pay_period = COALESCE(?, pay_period), currency = COALESCE(?, currency),
           description_text = CASE WHEN ? IS NOT NULL AND (description_hash IS NULL OR description_hash != ?) THEN ? ELSE description_text END,
           description_hash = COALESCE(?, description_hash), posted_at = COALESCE(?, posted_at),
+          valid_through = COALESCE(?, valid_through), repost_count = ?, likely_stale = ?,
+          remote_region = CASE WHEN COALESCE(location_text,'') != COALESCE(?, '') THEN ? ELSE COALESCE(?, remote_region) END,
+          location_geocoded_at = CASE WHEN COALESCE(location_text,'') != COALESCE(?, '') THEN NULL ELSE location_geocoded_at END,
           status = 'active', last_seen_at = ?, last_verified_at = ? WHERE id = ?`)
           .run(job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship, job.workArrangement,
-            isGovernment ? 1 : 0, job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
-            job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
-            descriptionHash, descriptionHash, descriptionText, descriptionHash, job.postedAt, retrievedAt, retrievedAt, jobId);
+            isGovernment ? 1 : 0, payMinCents, payMaxCents, payPeriod, currency,
+            descriptionHash, descriptionHash, descriptionText, descriptionHash, job.postedAt,
+            validThrough, repostCount, likelyStale ? 1 : 0, job.locationText, remoteRegion, remoteRegion,
+            job.locationText, retrievedAt, retrievedAt, jobId);
       } else {
         client.prepare(`INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, employment_type, employment_relationship,
           work_arrangement, pay_min_cents, pay_max_cents, pay_period, currency, description_text, description_hash, is_government, posted_at,
-          status, first_seen_at, last_seen_at, last_verified_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
+          valid_through, repost_count, remote_region, likely_stale, status, first_seen_at, last_seen_at, last_verified_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'active', ?, ?, ?)`)
           .run(jobId, key, job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship,
-            job.workArrangement, job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
-            job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
-            descriptionText, descriptionHash, isGovernment ? 1 : 0, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
+            job.workArrangement, payMinCents, payMaxCents, payPeriod, currency,
+            descriptionText, descriptionHash, isGovernment ? 1 : 0, job.postedAt, validThrough,
+            remoteRegion, likelyStale ? 1 : 0, retrievedAt, retrievedAt, retrievedAt);
+      }
+      if (reposted && job.postedAt) {
+        client.prepare(`INSERT OR IGNORE INTO job_repost_events
+          (id, job_posting_id, source_configuration_id, source_job_id, previous_posted_at, posted_at, content_hash, detected_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(randomUUID(), jobId, result.customFeed ? null : result.source.id, job.sourceJobId,
+            priorDetails?.postedAt ?? null, job.postedAt, descriptionHash, retrievedAt);
       }
       persistJobDedupSignature(client, jobId, retrievedAt);
       if (result.customFeed) {
@@ -2073,6 +2239,44 @@ export async function runSearch(input: {
           source_url = excluded.source_url, apply_url = excluded.apply_url, retrieved_at = excluded.retrieved_at`)
           .run(randomUUID(), jobId, result.source.id, job.sourceJobId, job.sourceUrl, job.applyUrl, retrievedAt);
       }
+      const identityClusterKey = createHash('sha256').update([
+        employerDedupKey(job.employerName),
+        titleDedupTokens(job.title).join(' '),
+        locationDedupKey(job.locationText)
+      ].join('|')).digest('hex');
+      const sourcePriority = 'kind' in result.source ? employerSourcePriority(result.source.kind) : 40;
+      const employerAtsSourceId = 'kind' in result.source && sourcePriority === 0 ? result.source.id : null;
+      const previousCluster = client.prepare('SELECT cluster_key AS clusterKey FROM job_identity_cluster_members WHERE job_posting_id = ?')
+        .get(jobId) as { clusterKey: string } | undefined;
+      client.prepare(`INSERT INTO job_identity_clusters
+        (cluster_key, canonical_job_posting_id, member_count, employer_ats_source_id, canonical_source_priority, updated_at)
+        VALUES (?, ?, 1, ?, ?, ?)
+        ON CONFLICT(cluster_key) DO UPDATE SET
+          canonical_job_posting_id = CASE WHEN excluded.canonical_source_priority < job_identity_clusters.canonical_source_priority
+            THEN excluded.canonical_job_posting_id ELSE job_identity_clusters.canonical_job_posting_id END,
+          employer_ats_source_id = CASE WHEN excluded.canonical_source_priority < job_identity_clusters.canonical_source_priority
+            THEN excluded.employer_ats_source_id ELSE job_identity_clusters.employer_ats_source_id END,
+          canonical_source_priority = MIN(job_identity_clusters.canonical_source_priority, excluded.canonical_source_priority),
+          updated_at = excluded.updated_at`)
+        .run(identityClusterKey, jobId, employerAtsSourceId, sourcePriority, retrievedAt);
+      client.prepare(`INSERT INTO job_identity_cluster_members
+        (job_posting_id, cluster_key, source_configuration_id, source_priority, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(job_posting_id) DO UPDATE SET
+          cluster_key = excluded.cluster_key,
+          source_configuration_id = excluded.source_configuration_id,
+          source_priority = MIN(job_identity_cluster_members.source_priority, excluded.source_priority),
+          updated_at = excluded.updated_at`)
+        .run(jobId, identityClusterKey, result.customFeed ? null : result.source.id, sourcePriority, retrievedAt);
+      if (previousCluster && previousCluster.clusterKey !== identityClusterKey) {
+        client.prepare(`UPDATE job_identity_clusters SET member_count =
+          (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?), updated_at = ?
+          WHERE cluster_key = ?`).run(previousCluster.clusterKey, retrievedAt, previousCluster.clusterKey);
+      }
+      client.prepare(`UPDATE job_identity_clusters SET
+        member_count = (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?),
+        updated_at = ? WHERE cluster_key = ?`)
+        .run(identityClusterKey, retrievedAt, identityClusterKey);
       client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
         ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json,
@@ -2311,11 +2515,11 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       (SELECT group_concat(DISTINCT cs.source) FROM candidate_sources cs WHERE cs.id=j.id) AS candidateSources,
       COALESCE(
         j.manual_url,
-        (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         j.manual_url
       ) AS applyUrl,
@@ -2332,7 +2536,13 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
     LEFT JOIN recommendation_job_quality q ON q.job_posting_id = j.id
     WHERE m.scoring_version = ? AND m.excluded = 0
+      AND j.likely_stale = 0 AND (j.valid_through IS NULL OR j.valid_through > ?)
       AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+      AND NOT EXISTS (
+        SELECT 1 FROM job_identity_cluster_members cluster_member
+        JOIN job_identity_clusters cluster ON cluster.cluster_key = cluster_member.cluster_key
+        WHERE cluster_member.job_posting_id = j.id AND cluster.canonical_job_posting_id != j.id
+      )
       AND (? = 1 OR j.is_government = 0)
     ORDER BY m.score DESC, j.first_seen_at DESC, j.last_seen_at DESC
     LIMIT 700
@@ -2340,7 +2550,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, ...preferredCompanies,
     SCORING_VERSION, profileFtsQuery || '"zzqmaxeremptyretrievaltoken"',
     SCORING_VERSION, SCORING_VERSION, ...semanticCandidateIds, SCORING_VERSION,
-    preferences.includeGovernmentJobs === false ? 0 : 1
+    new Date().toISOString(), preferences.includeGovernmentJobs === false ? 0 : 1
   ) as JobRow[];
   return enrichJobRows(rows, preferences).map((job) => ({ ...job, semanticSimilarity: semanticSimilarityById.get(job.id) ?? 0 }));
 }
@@ -2590,7 +2800,7 @@ export function recordRecommendationEvents(events: RecommendationEventInput[]): 
 }
 
 export function recordRecommendationFeedback(jobId: string, reason: RecommendationFeedbackReason, sessionId?: string, recommendationImpressionId?: string): boolean {
-  if (!updateDisposition(jobId, 'hidden')) return false;
+  if (!updateDisposition(jobId, 'hidden', reason)) return false;
   const client = getDatabase().sqlite;
   const impressionId = findRecentRecommendationImpression(jobId, sessionId, recommendationImpressionId);
   const time = nowIso();
@@ -2612,7 +2822,7 @@ export function listApplications(): ApplicationListItem[] {
     a.final_reviewed_at AS finalReviewedAt, a.browser_application_url AS browserApplicationUrl,
     j.title, j.employer_name AS employerName, j.location_text AS locationText,
     COALESCE(
-      (SELECT NULLIF(r.source_url, '') FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC, r.id DESC LIMIT 1),
+      (SELECT NULLIF(r.source_url, '') FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC, r.id DESC LIMIT 1),
       (SELECT NULLIF(r.source_url, '') FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC, r.id DESC LIMIT 1),
       NULLIF(j.manual_url, '')
     ) AS postingUrl,

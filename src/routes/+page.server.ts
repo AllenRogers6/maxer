@@ -5,6 +5,7 @@ import { listCustomFeeds } from '#lib/server/custom-feeds.js';
 import { listSearchPresets } from '#lib/server/search-presets.js';
 import {
   getJobMatchSummary,
+  getNewStrongMatchesSinceLastVisit,
   getSearchPreferences,
   getSearchSuggestions,
   listApplications,
@@ -41,6 +42,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     categoryIds: requestedCategoryIds
   };
   if (authenticated) void syncFederatedJobs(searchFilters).catch(() => undefined);
+  const preferences = authenticated ? getSearchPreferences() : null;
+  const newStrongMatches = authenticated ? getNewStrongMatchesSinceLastVisit(8) : { since: null, checkedAt: new Date().toISOString(), jobs: [] };
   const sources = authenticated ? listSources() : [];
   const customFeeds = authenticated ? listCustomFeeds() : [];
   const searchSources = [
@@ -69,7 +72,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     authenticated,
     sources,
     searchSources,
-    preferences: authenticated ? getSearchPreferences() : null,
+    preferences,
+    newStrongMatches,
     categories,
     presets: authenticated ? listSearchPresets() : [],
     suggestions: authenticated ? getSearchSuggestions({ allowCompute: false }) : { searches: [], jobs: [], sections: [] },

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { estimateLearnedSemanticWeight, type SemanticFeedbackSample } from './local-ai-intelligence.js';
+import { getOnetOccupation as getStaticOnetOccupation } from './onet-title-taxonomy.js';
 
 export type RecommendationTaskType = 'onet_sync' | 'quality_batch' | 'job_embedding_batch' | 'profile_embedding' | 'recommendation_precompute' | 'model_training';
 export interface RecommendationTask { id: string; taskType: RecommendationTaskType; payload: Record<string, unknown>; attempts: number; maxAttempts: number; }
@@ -18,6 +19,44 @@ export interface JobQualityAssessment {
   contentHash: string;
 }
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+export interface PairwiseRankingSample {
+  sessionId: string;
+  features: readonly number[];
+  relevant: boolean;
+  weight: number;
+}
+
+export interface PairwiseRankingPair {
+  preferred: PairwiseRankingSample;
+  rejected: PairwiseRankingSample;
+  weight: number;
+}
+
+export function buildPairwiseRankingPairs(samples: readonly PairwiseRankingSample[]): PairwiseRankingPair[] {
+  const sessions = new Map<string, PairwiseRankingSample[]>();
+  for (const sample of samples) {
+    const group = sessions.get(sample.sessionId) ?? [];
+    group.push(sample);
+    sessions.set(sample.sessionId, group);
+  }
+  return [...sessions.values()].flatMap((group) => {
+    const positive = group.filter((sample) => sample.relevant);
+    const negative = group.filter((sample) => !sample.relevant);
+    return positive.flatMap((preferred) => negative.map((rejected) => {
+      const preferredWeight = clamp(Number.isFinite(preferred.weight) ? preferred.weight : 0.1, 0.1, 10);
+      const rejectedWeight = clamp(Number.isFinite(rejected.weight) ? rejected.weight : 0.1, 0.1, 10);
+      const balancedWeight = Math.sqrt(preferredWeight * rejectedWeight);
+      const hasExtremeWeight = preferred.weight < 0.1 || preferred.weight > 10 ||
+        rejected.weight < 0.1 || rejected.weight > 10;
+      return {
+        preferred,
+        rejected,
+        weight: hasExtremeWeight ? Math.min(balancedWeight, preferredWeight, rejectedWeight) : balancedWeight
+      };
+    }));
+  });
+}
+
 const isoNow = () => new Date().toISOString();
 const normalizeTitle = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -182,6 +221,8 @@ export function getOnetOccupation(title: string): { code: string; title: string 
   const client = getDatabase().sqlite;
   const exact = client.prepare('SELECT o.code,o.title FROM onet_job_titles t JOIN onet_occupations o ON o.code=t.occupation_code WHERE t.normalized_title=? LIMIT 1').get(normalized) as { code: string; title: string } | undefined;
   if (exact) return exact;
+  const staticMatch = getStaticOnetOccupation(title);
+  if (staticMatch) return { code: staticMatch.code, title: staticMatch.title };
   const parts = normalized.split(' ').filter((part) => part.length > 2); if (parts.length < 2) return null;
   const candidates = client.prepare('SELECT o.code,o.title,t.normalized_title FROM onet_job_titles t JOIN onet_occupations o ON o.code=t.occupation_code WHERE t.normalized_title LIKE ? LIMIT 40').all(parts.slice(0, 2).join(' ') + '%') as Array<{ code: string; title: string; normalized_title: string }>;
   let best: { code: string; title: string; score: number } | null = null; const set = new Set(parts);
@@ -317,10 +358,10 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
       JOIN recommendation_outcomes o ON o.recommendation_event_id=e.id
       WHERE e.event_type='impression' AND e.feature_vector_json<>'{}' AND o.label IN (-1,1)
         AND (
-          (o.outcome_type IN ('clicked','saved','applied','assessment','interview_requested','interview_scheduled','offer')
+          (o.outcome_type IN ('saved','applied','assessment','interview_requested','interview_scheduled','offer')
             AND o.occurred_at>=? AND e.created_at>=?)
           OR
-          (o.outcome_type IN ('not_interested','low_quality')
+          (o.outcome_type IN ('hidden','not_interested','low_quality')
             AND o.occurred_at>=? AND e.created_at>=?)
         )
     )
@@ -383,23 +424,41 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   };
   const samples = train.map(parse);
   const held = validation.map(parse);
+  const trainingPairs = buildPairwiseRankingPairs(samples.map((sample) => ({
+    sessionId: sample.sessionId,
+    features: sample.x,
+    relevant: sample.y === 1,
+    weight: sample.weight
+  })));
+  if (trainingPairs.length < 50) return {
+    ready: false, modelVersion: state.model_version, trainingSamples: rows.length, validationSamples: validation.length,
+    positiveSamples, negativeSamples, metrics: empty,
+    reason: 'Pairwise training needs at least 50 positive-versus-negative comparisons from the same recommendation sessions.'
+  };
   let coefficients = Array(FEATURE_KEYS.length + 1).fill(0) as number[];
   for (let epoch = 0; epoch < 1200; epoch += 1) {
     const gradient = Array(coefficients.length).fill(0) as number[];
     let weightSum = 0;
-    for (const sample of samples) {
-      const probability = sigmoid(coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0));
-      const error = (probability - sample.y) * sample.weight;
-      gradient[0] = (gradient[0] ?? 0) + error;
-      for (let index = 0; index < sample.x.length; index += 1) gradient[index + 1] = (gradient[index + 1] ?? 0) + error * sample.x[index]!;
-      weightSum += sample.weight;
+    for (const pair of trainingPairs) {
+      const difference = pair.preferred.features.map((value, index) => value - pair.rejected.features[index]!);
+      const margin = difference.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0);
+      const error = (sigmoid(margin) - 1) * pair.weight;
+      for (let index = 0; index < difference.length; index += 1) {
+        gradient[index + 1] = (gradient[index + 1] ?? 0) + error * difference[index]!;
+      }
+      weightSum += pair.weight;
     }
-    for (let index = 1; index < coefficients.length; index += 1) gradient[index] = (gradient[index] ?? 0) + 0.06 * coefficients[index]!;
-    coefficients = coefficients.map((value, index) => clamp(value - 0.08 * gradient[index]! / Math.max(1, weightSum), -6, 6));
+    for (let index = 1; index < coefficients.length; index += 1) {
+      gradient[index] = (gradient[index] ?? 0) + 0.06 * coefficients[index]!;
+    }
+    coefficients[0] = 0;
+    for (let index = 1; index < coefficients.length; index += 1) {
+      coefficients[index] = clamp(coefficients[index]! - 0.08 * gradient[index]! / Math.max(1, weightSum), -6, 6);
+    }
   }
   const predictions = held.map((sample) => ({
     sessionId: sample.sessionId,
-    probability: sigmoid(coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0)),
+    score: coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0),
     actual: sample.y
   }));
   const sessionGroups = new Map<string, typeof predictions>();
@@ -409,7 +468,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     sessionGroups.set(prediction.sessionId, group);
   }
   const sessionMetrics = [...sessionGroups.values()].map((group) => {
-    const ranked = [...group].sort((a, b) => b.probability - a.probability);
+    const ranked = [...group].sort((a, b) => b.score - a.score);
     const k = Math.min(10, ranked.length);
     const positives = ranked.filter((item) => item.actual === 1).length;
     const relevant = ranked.slice(0, k).filter((item) => item.actual === 1).length;
@@ -427,23 +486,8 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     const valid = values.filter((value): value is number => value !== null && Number.isFinite(value));
     return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
   };
-  const brierScore = predictions.length
-    ? predictions.reduce((sum, item) => sum + (item.probability - item.actual) ** 2, 0) / predictions.length
-    : null;
-  const calibrationBins = Array.from({ length: 10 }, () => ({ count: 0, predicted: 0, observed: 0 }));
-  for (const item of predictions) {
-    const index = Math.min(9, Math.floor(item.probability * 10));
-    const bin = calibrationBins[index]!;
-    bin.count += 1;
-    bin.predicted += item.probability;
-    bin.observed += item.actual;
-  }
-  const expectedCalibrationError = predictions.length
-    ? calibrationBins.reduce((sum, bin) => {
-      if (!bin.count) return sum;
-      return sum + (bin.count / predictions.length) * Math.abs(bin.predicted / bin.count - bin.observed / bin.count);
-    }, 0)
-    : null;
+  const brierScore = null;
+  const expectedCalibrationError = null;
   const metrics = {
     precisionAtK: average(sessionMetrics.map((item) => item.precisionAtK)),
     recallAtK: average(sessionMetrics.map((item) => item.recallAtK)),
@@ -458,13 +502,6 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   const evaluation = JSON.stringify({
     ...metrics,
     sessions: sessionGroups.size,
-    calibrationBins: calibrationBins.map((bin, index) => ({
-      lower: index / 10,
-      upper: (index + 1) / 10,
-      count: bin.count,
-      predicted: bin.count ? bin.predicted / bin.count : null,
-      observed: bin.count ? bin.observed / bin.count : null
-    })),
     temporalSplitAt: validation[0]?.occurredAt ?? null
   });
   client.transaction(() => {
@@ -477,7 +514,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   return {
     ready: true, modelVersion: version, trainingSamples: train.length, validationSamples: validation.length,
     positiveSamples, negativeSamples, metrics,
-    reason: 'L2-regularized logistic regression trained on earlier outcomes and evaluated on later sessions using per-session ranking metrics and probability calibration.'
+    reason: 'Pairwise ranking trained on same-session save, apply, and hide comparisons; hard exclusions remain in deterministic matching. Evaluation uses a later-session holdout.'
   };
 }
 
