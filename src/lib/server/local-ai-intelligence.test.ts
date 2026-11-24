@@ -5,6 +5,7 @@ import {
   cosineSimilarityInt8,
   estimateLearnedSemanticWeight,
   findNearDuplicateJobGroups,
+  findVerbatimSourceSpan,
   isEligibilityOrScreeningRequirement,
   prefixNomicEmbeddingText,
   quantizeEmbeddingInt8,
@@ -18,6 +19,14 @@ describe('local AI retrieval intelligence', () => {
     expect(prefixNomicEmbeddingText('search_document','TypeScript and SQL')).toBe('search_document: TypeScript and SQL');
     expect(prefixNomicEmbeddingText('search_query','Backend engineering')).toBe('search_query: Backend engineering');
     expect(() => prefixNomicEmbeddingText('search_query','   ')).toThrow();
+  });
+
+  it('recovers literal source spans when deterministic parsing normalizes whitespace', () => {
+    const source = 'Required Qualifications\\r\\n• 3+ years   of experience in TypeScript.';
+    const quote = findVerbatimSourceSpan(source, '3+ years of experience in TypeScript.');
+    expect(quote).toBe('3+ years   of experience in TypeScript.');
+    expect(source.includes(quote ?? '')).toBe(true);
+    expect(findVerbatimSourceSpan(source, 'Kubernetes')).toBeNull();
   });
 
   it('fuses keyword and semantic rankings without double-counting repeated IDs', () => {
