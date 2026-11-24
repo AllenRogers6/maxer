@@ -48,7 +48,7 @@ function periodFor(value: string): CompensationPeriod | null {
 }
 
 export function parseCompensationRange(value: string, defaultCurrency?: string): CompensationRange | null {
-  const match = rangePattern.exec(value.replace(/\\s+/g, ' ').trim());
+  const match = rangePattern.exec(value.replace(/\s+/g, ' ').trim());
   if (!match?.[3] || !match[6] || !match[7]) return null;
   const currency = currencyFor(match[1] || match[4], match[2] || match[5], defaultCurrency);
   const secondCurrency = currencyFor(match[4], match[5], defaultCurrency);
