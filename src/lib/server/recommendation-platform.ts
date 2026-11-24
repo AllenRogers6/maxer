@@ -480,7 +480,10 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   };
 }
 
+let semanticWeightEstimateCache: { expiresAt: number; value: ReturnType<typeof estimateLearnedSemanticWeight> } | null = null;
+
 export function getSemanticWeightEstimate() {
+  if (semanticWeightEstimateCache && semanticWeightEstimateCache.expiresAt > Date.now()) return semanticWeightEstimateCache.value;
   const rows = getDatabase().sqlite.prepare(`
     WITH outcomes AS (
       SELECT e.feature_vector_json AS features,o.label,o.outcome_type AS outcomeType,
@@ -511,7 +514,9 @@ export function getSemanticWeightEstimate() {
       });
     } catch { /* Ignore malformed historical feature snapshots. */ }
   }
-  return estimateLearnedSemanticWeight(samples,15);
+  const value = estimateLearnedSemanticWeight(samples,15);
+  semanticWeightEstimateCache = { expiresAt: Date.now() + 60_000, value };
+  return value;
 }
 
 export function getRecommendationModel() {
