@@ -1,9 +1,13 @@
 import { classifyJunkieControl, scoreJunkieEvidence } from './classify.js';
 import { normalizeJunkieText } from './normalize.js';
+import { buildApplicationQuestionIdentity, type ApplicationQuestionIdentityTrust } from '../application-question-identity.js';
 import type { JunkieControlAssessment, JunkieControlDescriptor, JunkieQuestionKind } from './types.js';
 
 export interface JunkieDetectedQuestion extends Omit<JunkieControlAssessment, 'answered' | 'invalid'> {
   id: string;
+  structuralKey: string;
+  semanticKey: string;
+  identityTrust: ApplicationQuestionIdentityTrust;
   answered: boolean;
   invalid: boolean;
   controlIndexes: number[];
@@ -43,6 +47,7 @@ export function detectJunkieQuestions(
     ids: string[];
     options: Array<{ label: string; value: string }>;
     signatures: Set<string>;
+    structuralSignals: string[];
     ambiguous: boolean;
   }>();
 
@@ -69,6 +74,17 @@ export function detectJunkieQuestions(
       group.assessment.answered ||= assessment.answered;
       group.assessment.invalid ||= assessment.invalid;
       group.assessment.required ||= assessment.required;
+      group.structuralSignals.push(...[
+        control.name ? 'name:' + control.name : '',
+        control.id ? 'id:' + control.id : '',
+        control.groupName ? 'name:' + control.groupName : '',
+        control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
+        control.dataTestId ? 'testid:' + control.dataTestId : '',
+        control.dataTest ? 'test:' + control.dataTest : '',
+        control.dataQa ? 'qa:' + control.dataQa : '',
+        control.dataFieldId ? 'field:' + control.dataFieldId : ''
+      ].filter(Boolean));
+      group.ambiguous ||= control.repeaterItemStable === false;
     } else {
       groups.set(key, {
         first: control,
@@ -77,18 +93,59 @@ export function detectJunkieQuestions(
         ids: [control.id || control.name || 'control-' + index],
         options: optionLabel ? [{ label: optionLabel, value: optionValue || optionLabel }] : [],
         signatures: new Set(optionLabel ? [signature] : []),
-        ambiguous: false
+        structuralSignals: [
+          control.name ? 'name:' + control.name : '',
+          control.id ? 'id:' + control.id : '',
+          control.groupName ? 'name:' + control.groupName : '',
+          control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
+          control.dataTestId ? 'testid:' + control.dataTestId : '',
+          control.dataTest ? 'test:' + control.dataTest : '',
+          control.dataQa ? 'qa:' + control.dataQa : '',
+          control.dataFieldId ? 'field:' + control.dataFieldId : ''
+        ].filter(Boolean),
+        ambiguous: control.repeaterItemStable === false
       });
     }
   });
 
-  return [...groups.values()].slice(0, maximumQuestions).map((group, index) => {
+  const selectedGroups = [...groups.values()].slice(0, maximumQuestions);
+  const identities = selectedGroups.map((group) => buildApplicationQuestionIdentity({
+    prompt: group.assessment.prompt,
+    answerKind: group.assessment.questionKind,
+    options: group.options,
+    scope: [
+      group.first.formId ?? '', group.first.frameUrl ?? '',
+      group.first.stepId || group.first.stepLabel || '', group.first.sectionLabel ?? '',
+      group.first.repeaterId ?? '', group.first.repeaterItemId ?? ''
+    ],
+    structuralSignals: group.structuralSignals,
+    repeaterItemStable: !group.ambiguous && group.first.repeaterItemStable !== false
+  }));
+  const semanticCounts = new Map<string, number>();
+  for (const identity of identities) semanticCounts.set(identity.semanticKey, (semanticCounts.get(identity.semanticKey) ?? 0) + 1);
+  return selectedGroups.map((group, index) => {
     const prompt = group.assessment.prompt;
-    const ambiguous = group.ambiguous;
+    const ambiguous = group.ambiguous || (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1;
     const confidence = scoreJunkieEvidence(group.assessment.evidence);
+    const identity = buildApplicationQuestionIdentity({
+      prompt,
+      answerKind: group.assessment.questionKind,
+      options: group.options,
+      scope: [
+        group.first.formId ?? '', group.first.frameUrl ?? '',
+        group.first.stepId || group.first.stepLabel || '', group.first.sectionLabel ?? '',
+        group.first.repeaterId ?? '', group.first.repeaterItemId ?? ''
+      ],
+      structuralSignals: group.structuralSignals,
+      repeaterItemStable: !group.ambiguous && group.first.repeaterItemStable !== false,
+      duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1
+    });
     return {
       ...group.assessment,
       id: 'junkie-' + index + '-' + group.indexes.join('-').slice(0, 80),
+      structuralKey: identity.structuralKey,
+      semanticKey: identity.semanticKey,
+      identityTrust: identity.identityTrust,
       prompt,
       confidence,
       answered: group.assessment.answered,

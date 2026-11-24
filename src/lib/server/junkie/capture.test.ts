@@ -371,6 +371,33 @@ describe('Junkie full-form capture', () => {
     })).toMatchObject({ valid: false });
   });
 
+  it('assigns stable semantic identity independent of option ordering', () => {
+    const first = captureJunkieForm([{
+      tagName: 'select', id: 'work-mode', name: 'work_mode', label: 'Preferred work mode',
+      options: [{ label: 'Remote', value: 'remote' }, { label: 'Hybrid', value: 'hybrid' }]
+    }], { formIdentity: 'identity-order' });
+    const reordered = captureJunkieForm([{
+      tagName: 'select', id: 'work-mode', name: 'work_mode', label: 'Preferred work mode',
+      options: [{ label: 'Hybrid', value: 'hybrid' }, { label: 'Remote', value: 'remote' }]
+    }], { formIdentity: 'identity-order' });
+    expect(first.questions[0]?.semanticKey).toBe(reordered.questions[0]?.semanticKey);
+    expect(first.questions[0]?.structuralKey).toBe(reordered.questions[0]?.structuralKey);
+    expect(first.questions[0]?.identityTrust).toBe('stable');
+  });
+  it('marks duplicate semantic questions and ordinal repeater items ambiguous', () => {
+    const duplicate = captureJunkieForm([
+      { tagName: 'input', type: 'text', id: 'answer-one', name: 'answer_one', label: 'Describe your experience' },
+      { tagName: 'input', type: 'text', id: 'answer-two', name: 'answer_two', label: 'Describe your experience' }
+    ], { formIdentity: 'duplicate-prompts' });
+    const repeated = captureJunkieForm([{
+      tagName: 'input', type: 'text', id: 'current-role', name: 'current_role',
+      label: 'Current role', repeaterId: 'employment', repeaterItemId: 'unkeyed-item-0',
+      repeaterItemStable: false
+    }], { formIdentity: 'untrusted-repeater' });
+    expect(duplicate.questions[0]?.semanticKey).toBe(duplicate.questions[1]?.semanticKey);
+    expect(duplicate.questions.every((question) => question.identityTrust === 'ambiguous')).toBe(true);
+    expect(repeated.questions[0]?.identityTrust).toBe('ambiguous');
+  });
   it('rejects unsafe capture limits', () => {
     expect(() => captureJunkieForm([], { maxControls: 0 })).toThrow(RangeError);
     expect(() => captureJunkieForm([], { maxOptionsPerControl: 5001 })).toThrow(RangeError);
