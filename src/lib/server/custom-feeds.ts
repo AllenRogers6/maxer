@@ -275,12 +275,12 @@ export async function previewCustomFeed(input: {
     maxResponseBytes: 5 * 1024 * 1024
   });
   const contentType = (response.contentType ?? '').toLowerCase();
-  if (contentType && !['json', 'xml', 'rss', 'atom', 'text/plain'].some((type) => contentType.includes(type)).test(contentType)) {
+  if (contentType && !['json', 'xml', 'rss', 'atom', 'text/plain'].some((type) => contentType.includes(type))) {
     throw new Error('Feed response has an unsupported content type.');
   }
   const body = response.body;
   const format = input.feedFormat === 'auto'
-    ? (/json/.test(contentType) || /^\s*\{/.test(body) ? 'json' : /<feed\b/i.test(body) ? 'atom' : 'rss')
+    ? (/json/.test(contentType) || /^\\s*\\{/.test(body) ? 'json' : /<feed\\b/i.test(body) ? 'atom' : 'rss')
     : input.feedFormat;
   const jobs = parseCustomFeedContent(body, format, input.displayName ?? 'Custom feed');
   return { detectedFormat: format, jobs: jobs.slice(0, 500) };
