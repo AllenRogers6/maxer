@@ -8,3 +8,4 @@ export * from './aria-options.js';
 export * from './intent.js';
 export * from './answer-resolution.js';
 export * from './capture.js';
+export * from './constraints.js';
