@@ -33,7 +33,7 @@ describe('local AI retrieval intelligence', () => {
     const source = Float32Array.from({ length: 768 }, (_, index) => index < 256 ? 1 : 3);
     const result = truncateMatryoshkaEmbedding(source, 256);
     expect(result).toHaveLength(256);
-    expect(result[0]).toBeLessThan(0);
+    expect(result[0]).toBeGreaterThan(0);
     expect(Math.sqrt(result.reduce((sum, value) => sum + value * value, 0))).toBeCloseTo(1, 5);
     expect(() => truncateMatryoshkaEmbedding(source.slice(0, 128), 256)).toThrow();
   });
