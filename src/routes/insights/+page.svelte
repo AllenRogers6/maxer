@@ -12,6 +12,20 @@
   $: recommendationTasks=data.recommendationTasks;
   $: recommendationSemantic=data.recommendationSemantic;
   $: localAiInsights=data.localAiInsights;
+  let rerankerBusy=false;
+  let rerankerError='';
+  let rerankedJobs:Array<{id:string;title:string;employerName:string}>=[];
+  async function rerankLocalJobs(){
+    rerankerBusy=true; rerankerError=''; rerankedJobs=[];
+    try{
+      const candidates=localAiInsights.rerankerCandidates.slice(0,50);
+      const response=await fetch('/api/recommendations/rerank',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jobIds:candidates.map(item=>item.id)})});
+      const result=await response.json() as {result?:{orderedIds:string[]};error?:string};
+      if(!response.ok||!result.result) throw new Error(result.error ?? 'Local reranking could not be completed.');
+      rerankedJobs=result.result.orderedIds.map(id=>candidates.find(item=>item.id===id)).filter((item):item is typeof candidates[number]=>Boolean(item));
+    }catch(error){rerankerError=error instanceof Error?error.message:'Local reranking could not be completed.';}
+    finally{rerankerBusy=false;}
+  }
   let vectorBenchmark=data.recommendationVectorBenchmark;
   let benchmarkBusy=false;
   let benchmarkError='';
@@ -79,6 +93,23 @@
       </div>
     {:else}<p class="empty-hint">No repeated profile-document gaps were found across saved jobs yet.</p>{/if}
     <p class="fine-print">Review and confirm relevant experience in <a href="/resumes">your resume profile</a>, or explore <a href="/career-finder">career guides</a>. Maxer will not add a qualification from a missing keyword.</p>
+  </Card>
+
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Optional local reranker</h2><p class="fine-print">Reorders up to 50 existing recent postings using your confirmed profile and local model. It does not add postings or alter qualification evidence.</p></div>
+      <Badge>{localAiInsights.rerankerEnabled ? "Enabled" : "Off"}</Badge>
+    </div>
+    <button class="secondary" type="button" onclick={rerankLocalJobs} disabled={!localAiInsights.rerankerEnabled || !localAiInsights.rerankerCandidates.length || rerankerBusy}>{rerankerBusy ? "Reranking locally…" : "Rerank up to 50 recent jobs"}</button>
+    {#if !localAiInsights.rerankerEnabled}<p class="fine-print">Enable the optional reranker in Preferences → Local AI → Local semantic matching. It is off by default.</p>{/if}
+    {#if rerankerError}<p class="error" role="alert">{rerankerError}</p>{/if}
+    {#if rerankedJobs.length}
+      <ol class="trend-role-list">
+        {#each rerankedJobs as job}
+          <li class="trend-role-row"><div><strong>{job.title}</strong><p class="fine-print">{job.employerName}</p></div><a class="secondary" href={"/tailor/" + job.id}>Review job</a></li>
+        {/each}
+      </ol>
+    {/if}
   </Card>
 
   <Card padding="lg">
