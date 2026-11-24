@@ -70,6 +70,7 @@ const DELETE_TABLES = [
   'notifications',
   'search_presets',
   'search_activity',
+  'application_submission_email_evidence',
   'application_submission_runs',
   'application_session_items',
   'application_sessions',

@@ -84,7 +84,8 @@ export function recordApplicationReplyFromEmail(input: {
     const employerWords = words(application.employerName);
     const titleWords = words(application.title);
     const employerHit = employerWords.some((word) => text.includes(word) || domainParts.includes(word));
-    const titleHit = titleWords.some((word) => text.includes(word));
+    const titleMatches = titleWords.filter((word) => text.includes(word)).length;
+    const titleHit = titleWords.length > 0 && titleMatches >= Math.min(2, titleWords.length);
     if (!employerHit || (!titleHit && candidatesCountForEmployer(applications, application.employerName) > 1)) return [];
     return [{ application, appliedAt, titleHit }];
   });
@@ -142,6 +143,9 @@ export function resolveApplicationReplyProposal(id: string, action: 'accept' | '
     if (action === 'accept') {
       const current = client.prepare('SELECT status FROM applications WHERE id = ?').get(proposal.applicationId) as { status: string } | undefined;
       if (!current) throw new Error('The linked application no longer exists.');
+      if (['rejected', 'withdrawn', 'closed'].includes(current.status)) {
+        throw new Error('This application is no longer active. Review its current status before accepting the email proposal.');
+      }
       const progressRank: Record<string, number> = {
         applied: 1, assessment: 2, interview_requested: 3, interview_scheduled: 4, offer: 5
       };
@@ -246,13 +250,14 @@ export function getNeedsYouInbox(): {
       else if (row.lastError && !missingFields.includes(row.lastError)) missingFields.push(row.lastError);
       if (row.pauseReason && !missingFields.includes(row.pauseReason)) missingFields.push(row.pauseReason);
     }
+    const queueItemHref = '/application-sessions#item-' + encodeURIComponent(row.itemId);
     const primaryAction = group === 'uncertain'
-      ? { label: 'Verify outcome', href: '/application-sessions#item-' + encodeURIComponent(row.itemId) }
+      ? { label: 'Verify outcome', href: queueItemHref }
       : group === 'submitted'
         ? { label: 'View submission receipt', href: '/needs-you/receipt/' + encodeURIComponent(row.applicationId) }
         : group === 'prepared'
-          ? { label: row.itemStatus === 'awaiting_approval' ? 'Review and approve' : 'Continue preparation', href: '/applications?autoApply=' + encodeURIComponent(row.applicationId) + '#application-' + encodeURIComponent(row.applicationId) }
-          : { label: 'Resolve pause', href: '/applications?autoApply=' + encodeURIComponent(row.applicationId) + '#application-' + encodeURIComponent(row.applicationId) };
+          ? { label: row.itemStatus === 'awaiting_approval' ? 'Review and approve' : 'Continue preparation', href: queueItemHref }
+          : { label: 'Resolve pause', href: queueItemHref };
     groups[group].push({
       ...row, group, missingFields, primaryAction,
       stateLabel: group === 'uncertain' ? 'Outcome uncertain' : group === 'submitted' ? 'Submitted' : group === 'prepared' ? (row.itemStatus === 'awaiting_approval' ? 'Ready for review' : 'In preparation') : 'Paused'
@@ -263,11 +268,11 @@ export function getNeedsYouInbox(): {
 
 export function getApplicationWorkflowDesktopStatus() {
   const client = getDatabase().sqlite;
-  const pausedSessions = Number((client.prepare("SELECT COUNT(*) AS count FROM application_sessions WHERE status = 'paused'").get() as { count: number }).count);
+  const pausedItems = Number((client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE status = 'paused'").get() as { count: number }).count);
   const uncertainItems = Number((client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE status = 'needs_user'").get() as { count: number }).count);
   const preparedItems = Number((client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE status IN ('ready','awaiting_approval','queued','preparing')").get() as { count: number }).count);
   const submittedItems = Number((client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE status = 'submitted'").get() as { count: number }).count);
-  return { pausedCount: pausedSessions, uncertainCount: uncertainItems, preparedCount: preparedItems, submittedCount: submittedItems, attentionCount: pausedSessions + uncertainItems };
+  return { pausedCount: pausedItems, uncertainCount: uncertainItems, preparedCount: preparedItems, submittedCount: submittedItems, attentionCount: pausedItems + uncertainItems };
 }
 
 export function getApplicationOutcomeAnalytics() {
@@ -284,8 +289,13 @@ export function getApplicationOutcomeAnalytics() {
      LEFT JOIN resume_tailorings rt ON rt.id = a.selected_tailoring_id
      LEFT JOIN resume_documents rd ON rd.id = a.selected_resume_id
      LEFT JOIN (
-       SELECT r.job_posting_id, MIN(c.kind) AS kind FROM job_source_records r
-       JOIN source_configurations c ON c.id = r.source_configuration_id GROUP BY r.job_posting_id
+       SELECT r.job_posting_id, c.kind FROM job_source_records r
+       JOIN source_configurations c ON c.id = r.source_configuration_id
+       WHERE r.id = (
+         SELECT r2.id FROM job_source_records r2
+         WHERE r2.job_posting_id = r.job_posting_id
+         ORDER BY r2.retrieved_at DESC, r2.id DESC LIMIT 1
+       )
      ) src ON src.job_posting_id = j.id
      WHERE a.applied_at IS NOT NULL
      GROUP BY source, resumeVariant, tailoringEnabled ORDER BY applications DESC LIMIT 100`
