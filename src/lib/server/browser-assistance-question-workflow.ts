@@ -755,7 +755,13 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const form = control.form;
       const formOrder = form ? Array.from(controlRoot.querySelectorAll('form')).indexOf(form) : -1;
       const formId = form
-        ? form.id || form.name || form.getAttribute('data-testid') || form.getAttribute('action') || 'form-' + formOrder
+        ? [
+            form.id,
+            form.name,
+            form.getAttribute('data-testid'),
+            form.getAttribute('action'),
+            'form-' + formOrder
+          ].filter(Boolean).join('|')
         : '';
       const textForFormIds = (value: string | null) => (value ?? '').split(/\s+/)
         .filter(Boolean).map((id) => findControlById(id)?.textContent ?? '').join(' ');
@@ -1006,8 +1012,13 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const form = control.closest('form');
       const formOrder = form ? Array.from(treeRoot.querySelectorAll('form')).indexOf(form) : -1;
       const formId = form
-        ? form.id || form.getAttribute('name') || form.getAttribute('data-testid') ||
-          form.getAttribute('action') || 'form-' + formOrder
+        ? [
+            form.id,
+            form.getAttribute('name'),
+            form.getAttribute('data-testid'),
+            form.getAttribute('action'),
+            'form-' + formOrder
+          ].filter(Boolean).join('|')
         : '';
       const formName = form?.getAttribute('name') ?? '';
       const formLabel = form?.getAttribute('aria-label') || textForIds(form?.getAttribute('aria-labelledby') ?? null);
@@ -1329,6 +1340,18 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           '[data-qa*="required"], .required-indicator, .field-required'
         ));
       const form = control.form;
+      const formOrder = form ? Array.from(root.querySelectorAll('form')).indexOf(form) : -1;
+      const formId = form
+        ? [
+            form.id,
+            form.name,
+            form.getAttribute('data-testid'),
+            form.getAttribute('action'),
+            'form-' + formOrder
+          ].filter(Boolean).join('|')
+        : '';
+      const formLabel = form?.getAttribute('aria-label') ||
+        textForIds(form?.getAttribute('aria-labelledby') ?? null);
       const section = control.closest(
         'fieldset, section, [role="group"], [data-testid*="section"], [data-automation-id*="section"]'
       );
