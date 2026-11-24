@@ -307,6 +307,10 @@ export function validateVerbatimRequirementExtraction(
   const result: VerbatimRequirement[] = [];
   const seen = new Set<string>();
   for (const candidate of candidates.slice(0, 100)) {
+    if (!candidate || typeof candidate !== 'object'
+      || typeof candidate.requirement !== 'string'
+      || typeof candidate.sourceQuote !== 'string'
+      || typeof candidate.category !== 'string') continue;
     const requirement = candidate.requirement.trim();
     const sourceQuote = candidate.sourceQuote.trim();
     const category = candidate.category.trim();
