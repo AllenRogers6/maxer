@@ -200,7 +200,7 @@ export async function installRecommendationSemanticAssets(): Promise<{ modelPath
 
 export function getRecommendationEmbeddingStatus() {
   const client = getDatabase().sqlite;
-  const counts = client.prepare('SELECT COUNT(*) AS total,(SELECT COUNT(*) FROM recommendation_job_embeddings WHERE model_id=?) AS indexed FROM job_postings').get(INDEX_MODEL_ID) as { total: number; indexed: number };
+  const counts = client.prepare('SELECT COUNT(*) AS total,(SELECT COUNT(*) FROM recommendation_job_embeddings WHERE model_id=? AND dimensions=?) AS indexed FROM job_postings').get(INDEX_MODEL_ID,selectedDimensions()) as { total: number; indexed: number };
   const preference = client.prepare('SELECT recommendation_semantic_enabled AS enabled FROM preferences WHERE id=1').get() as { enabled: number } | undefined;
   const queue = client.prepare("SELECT COUNT(*) AS pending FROM recommendation_tasks WHERE task_type IN ('job_embedding_batch','profile_embedding') AND completed_at IS NULL").get() as { pending: number };
   return {
