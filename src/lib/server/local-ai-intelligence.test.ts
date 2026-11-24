@@ -5,6 +5,7 @@ import {
   cosineSimilarityInt8,
   estimateLearnedSemanticWeight,
   findNearDuplicateJobGroups,
+  prefixNomicEmbeddingText,
   quantizeEmbeddingInt8,
   reciprocalRankFusion,
   truncateMatryoshkaEmbedding,
@@ -12,6 +13,12 @@ import {
 } from './local-ai-intelligence.js';
 
 describe('local AI retrieval intelligence', () => {
+  it('applies the Nomic v1.5 document and query task prefixes', () => {
+    expect(prefixNomicEmbeddingText('search_document','TypeScript and SQL')).toBe('search_document: TypeScript and SQL');
+    expect(prefixNomicEmbeddingText('search_query','Backend engineering')).toBe('search_query: Backend engineering');
+    expect(() => prefixNomicEmbeddingText('search_query','   ')).toThrow();
+  });
+
   it('fuses keyword and semantic rankings without double-counting repeated IDs', () => {
     const fused = reciprocalRankFusion([
       ['exact-title', 'shared', 'skills'],
