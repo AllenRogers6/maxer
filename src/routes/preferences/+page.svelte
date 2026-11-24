@@ -627,6 +627,11 @@
   let notificationSaving = false;
 
   let localAiOverview = data.localAi;
+  let recommendationEmbeddingDimensions: 256 | 768 = data.localAi.retrievalPreferences.embeddingDimensions;
+  let recommendationRerankerEnabled = data.localAi.retrievalPreferences.rerankerEnabled;
+  let localRetrievalSaving = false;
+  let localRetrievalError = '';
+  let localRetrievalNotice = '';
   let localAiSettings = { ...data.localAi.settings };
   $: selectedLocalAiModel = localAiOverview.models.find((model) => model.id === localAiSettings.modelId);
   $: selectedLocalAiModelInstalled = Boolean(selectedLocalAiModel?.installed);
@@ -754,10 +759,44 @@
       const result = await response.json() as { overview?: PageData['localAi']; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI status could not be loaded.');
       localAiOverview = result.overview;
+      recommendationEmbeddingDimensions = result.overview.retrievalPreferences.embeddingDimensions;
+      recommendationRerankerEnabled = result.overview.retrievalPreferences.rerankerEnabled;
       if (localAiOverview.install?.status !== 'running') stopLocalAiPolling();
     } catch (error) {
       localAiError = error instanceof Error ? error.message : 'Local AI status could not be loaded.';
       stopLocalAiPolling();
+    }
+  }
+
+  async function saveLocalAiRetrievalPreferences() {
+    localRetrievalSaving = true;
+    localRetrievalError = '';
+    localRetrievalNotice = '';
+    try {
+      const response = await fetch('/api/preferences/local-ai-retrieval', {
+        method:'PUT',
+        headers:{'content-type':'application/json'},
+        body:JSON.stringify({
+          embeddingDimensions:recommendationEmbeddingDimensions,
+          rerankerEnabled:recommendationRerankerEnabled
+        })
+      });
+      const result = await response.json() as {
+        retrievalPreferences?: { embeddingDimensions:256|768; rerankerEnabled:boolean };
+        reindexQueued?:boolean;
+        error?:string;
+      };
+      if(!response.ok||!result.retrievalPreferences) throw new Error(result.error ?? 'Local retrieval preferences could not be saved.');
+      recommendationEmbeddingDimensions=result.retrievalPreferences.embeddingDimensions;
+      recommendationRerankerEnabled=result.retrievalPreferences.rerankerEnabled;
+      localAiOverview={...localAiOverview,retrievalPreferences:result.retrievalPreferences};
+      localRetrievalNotice=result.reindexQueued
+        ? 'Retrieval settings saved. Existing vectors will be refreshed in bounded background batches.'
+        : 'Retrieval settings saved.';
+    } catch(error) {
+      localRetrievalError=error instanceof Error?error.message:'Local retrieval preferences could not be saved.';
+    } finally {
+      localRetrievalSaving=false;
     }
   }
 
@@ -1722,6 +1761,18 @@
       <h3>Local semantic matching</h3>
       <p class="muted">The Nomic embedding model compares job descriptions with your confirmed resume/profile on this device. In job search, indexed similarity contributes 15% of the match score when a matching vector exists; recommendation ranking uses its existing semantic weighting. It does not change qualification evidence or override hard filters. Vectors remain in Maxer’s SQLite database.</p>
       <label class="check-option"><input type="checkbox" bind:checked={recommendationSemanticEnabled} /> Use local semantic matching in job search and recommendations</label>
+      <div class="form-grid">
+        <label>Embedding dimensions
+          <select bind:value={recommendationEmbeddingDimensions}>
+            <option value={768}>768 · full v1.5 vector</option>
+            <option value={256}>256 · Matryoshka reduced storage</option>
+          </select>
+        </label>
+        <div><strong>Local reranker</strong><label class="check-option"><input type="checkbox" bind:checked={recommendationRerankerEnabled} /> Enable optional top-50 local reranking</label><p class="fine-print">Off by default. Uses your confirmed profile and the local language model to reorder at most 50 existing results. It cannot change qualification evidence or add results.</p></div>
+      </div>
+      <div class="job-actions"><button class="secondary" type="button" onclick={saveLocalAiRetrievalPreferences} disabled={localRetrievalSaving}>{localRetrievalSaving ? "Saving…" : "Save retrieval settings"}</button></div>
+      {#if localRetrievalNotice}<p class="notice" role="status">{localRetrievalNotice}</p>{/if}
+      {#if localRetrievalError}<p class="error" role="alert">{localRetrievalError}</p>{/if}
       {#if recommendationSemanticStatus}
         <p class="fine-print">
           Runtime {recommendationSemanticStatus.runtimeInstalled ? 'installed' : 'not installed'} ·
