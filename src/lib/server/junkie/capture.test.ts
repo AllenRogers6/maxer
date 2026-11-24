@@ -111,6 +111,7 @@ describe('Junkie full-form capture', () => {
     expect(snapshot.fields[0]?.optionsTruncated).toBe(true);
     expect(snapshot.summary.omittedControls).toBe(1);
     expect(snapshot.summary.truncated).toBe(true);
+    expect(snapshot.summary.controlsTruncated).toBe(true);
   });
 
   it('uses stable identifiers rather than changing DOM order when fingerprinting fields', () => {
@@ -127,6 +128,30 @@ describe('Junkie full-form capture', () => {
     const secondIds = new Map(second.fields.map((field) => [field.controlId, field.fingerprint]));
     expect(secondIds.get('email')).toBe(firstIds.get('email'));
     expect(secondIds.get('phone')).toBe(firstIds.get('phone'));
+  });
+
+  it('blocks fills when an inventory truncates controls outside the requested field', () => {
+    const snapshot = captureJunkieForm([
+      { tagName: 'input', type: 'text', id: 'email', name: 'email', reviewedUid: 'email', label: 'Email address' },
+      { tagName: 'input', type: 'text', id: 'omitted', name: 'omitted', reviewedUid: 'omitted', label: 'Omitted field' }
+    ], { formIdentity: 'truncated-target', maxControls: 1 });
+
+    expect(validateJunkieFillTargets(snapshot, ['email'])).toMatchObject({ valid: false });
+  });
+
+  it('blocks a target control whose custom option list is incomplete', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'input',
+      type: 'text',
+      role: 'combobox',
+      id: 'region',
+      name: 'region',
+      reviewedUid: 'region',
+      label: 'Region',
+      optionsComplete: false
+    }], { formIdentity: 'incomplete-target' });
+
+    expect(validateJunkieFillTargets(snapshot, ['region'])).toMatchObject({ valid: false });
   });
 
   it('never silently treats incomplete ARIA option lists as fillable', () => {

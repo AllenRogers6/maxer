@@ -1251,6 +1251,34 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const datalist = control instanceof HTMLInputElement && control.list
         ? Array.from(control.list.options)
         : [];
+      const comboboxContainer = control.closest(
+        '[role="combobox"], [aria-haspopup="listbox"], [class*="select__container"], [class*="select__control"], ' +
+        '[class*="select__input"], [data-testid*="select"], [data-testid*="combobox"], ' +
+        '[data-automation-id*="select"], [data-automation-id*="combobox"]'
+      );
+      const isCombobox = control instanceof HTMLInputElement && control.type === 'text' && (
+        control.getAttribute('role') === 'combobox' ||
+        control.getAttribute('aria-haspopup') === 'listbox' ||
+        Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+        control.hasAttribute('aria-expanded') ||
+        ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+        Boolean(comboboxContainer)
+      );
+      const comboboxRoots = isCombobox
+        ? [...new Set([
+            ...[control.getAttribute('aria-controls'), control.getAttribute('aria-owns')]
+              .filter(Boolean).flatMap((value) => (value ?? '').split(/\\s+/))
+              .map((id) => findById(id))
+              .filter((item): item is HTMLElement => item instanceof HTMLElement),
+            ...(comboboxContainer ? [comboboxContainer] : [])
+          ])]
+        : [];
+      const comboboxOptions = comboboxRoots.flatMap((root) => [
+        ...(root.matches('[role="option"], option') ? [root] : []),
+        ...Array.from(root.querySelectorAll('[role="option"], option'))
+      ]).filter((option) =>
+        option.getAttribute('aria-disabled') !== 'true' && !option.hasAttribute('disabled')
+      );
       const options = control instanceof HTMLSelectElement
         ? Array.from(control.options).map((option) => ({
             label: option.label || option.textContent || '',
@@ -1259,12 +1287,27 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             disabled: option.disabled || option.parentElement instanceof HTMLOptGroupElement &&
               (option.parentElement as HTMLOptGroupElement).disabled
           }))
-        : datalist.map((option) => ({
-            label: option.label || option.value,
-            value: option.value,
-            selected: false,
-            disabled: false
-          }));
+        : isCombobox
+          ? comboboxOptions.map((option) => ({
+              label: (option.getAttribute('aria-label') || option.textContent || '').replace(/\\s+/g, ' ').trim(),
+              value: option.getAttribute('data-value') || option.getAttribute('value') ||
+                option.getAttribute('aria-valuetext') || (option.textContent || '').replace(/\\s+/g, ' ').trim(),
+              selected: option.getAttribute('aria-selected') === 'true',
+              disabled: option.getAttribute('aria-disabled') === 'true' || option.hasAttribute('disabled')
+            })).filter((option) => option.label)
+          : datalist.map((option) => ({
+              label: option.label || option.value,
+              value: option.value,
+              selected: false,
+              disabled: false
+            }));
+      const reportedOptionCounts = [
+        ...comboboxRoots.map((root) => Number(root.getAttribute('aria-setsize') || root.getAttribute('data-total-count'))),
+        ...comboboxOptions.map((option) => Number(option.getAttribute('aria-setsize')))
+      ].filter((count) => Number.isInteger(count) && count > 0);
+      const optionsComplete = control instanceof HTMLSelectElement || !isCombobox ||
+        options.length > 0 && reportedOptionCounts.length > 0 &&
+          Math.max(...reportedOptionCounts) === options.length;
       const valuePresent = control instanceof HTMLSelectElement
         ? selectedOptions.some((option) => {
             const label = (option.label || option.textContent || '').trim();
@@ -1341,7 +1384,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         visible,
         inViewport: rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth,
         options,
-        optionsComplete: true,
+        optionsComplete,
         accept: control instanceof HTMLInputElement && control.type === 'file' ? control.accept : '',
         min: 'min' in control ? control.min : undefined,
         max: 'max' in control ? control.max : undefined,

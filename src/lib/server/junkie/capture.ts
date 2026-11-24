@@ -159,6 +159,7 @@ export interface JunkieCaptureSummary {
   ambiguousIdentities: number;
   ambiguousOptions: number;
   omittedControls: number;
+  controlsTruncated: boolean;
   truncated: boolean;
 }
 
@@ -524,6 +525,7 @@ export function captureJunkieForm(
     ambiguousIdentities: fields.filter((field) => field.ambiguousIdentity).length,
     ambiguousOptions: questions.filter((question) => question.ambiguousOptions).length,
     omittedControls,
+    controlsTruncated: omittedControls > 0,
     truncated: omittedControls > 0 || fields.some((field) => field.optionsTruncated) ||
       questions.some((question) => !question.optionsComplete)
   };
@@ -572,8 +574,11 @@ export function validateJunkieFillTargets(
   if (fields.some((field) => field.widget === 'unsupported')) {
     return { valid: false, reason: 'At least one requested control uses an unsupported widget.' };
   }
-  if (fields.some((field) => field.optionsTruncated)) {
-    return { valid: false, reason: 'At least one requested control has a truncated option list.' };
+  if (snapshot.summary.controlsTruncated) {
+    return { valid: false, reason: 'The full-form control inventory was truncated. Maxer left the answer unchanged.' };
+  }
+  if (fields.some((field) => field.optionsTruncated || !field.optionsComplete)) {
+    return { valid: false, reason: 'At least one requested control has an incomplete option list.' };
   }
 
   return { valid: true };
