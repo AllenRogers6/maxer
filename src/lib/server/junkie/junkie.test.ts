@@ -39,6 +39,19 @@ describe('Junkie universal control detection', () => {
     }
   });
 
+  it('preserves the native date, month, week, time, and datetime-local answer formats', () => {
+    const cases = [
+      ['date', 'date'],
+      ['month', 'date-month'],
+      ['week', 'date-week'],
+      ['time', 'time'],
+      ['datetime-local', 'datetime-local']
+    ] as const;
+    for (const [type, format] of cases) {
+      expect(classifyJunkieControl({ tagName: 'input', type, id: type, name: type, label: 'Date of event', schemaName: type }).analysis.answerFormat).toBe(format);
+    }
+  });
+
   it('recognizes week inputs and never treats credential or submission controls as answer fields', () => {
     expect(classifyJunkieWidget({ tagName: 'input', type: 'week' })).toBe('date-picker');
     expect(classifyJunkieQuestionKind({ tagName: 'input', type: 'week' })).toBe('date');
