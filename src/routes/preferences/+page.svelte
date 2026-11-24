@@ -826,9 +826,10 @@
     localAiError = '';
     try {
       const response = await fetch('/api/local-ai/test', { method: 'POST' });
-      const result = await response.json() as { error?: string; response?: string };
+      const result = await response.json() as { error?: string; response?: string; elapsedMs?:number };
       if (!response.ok) throw new Error(result.error ?? 'Local AI test failed.');
-      localAiNotice = 'Local model test passed: ' + (result.response ?? 'No response text.');
+      await refreshLocalAi();
+      localAiNotice = 'Local model test passed in ' + (result.elapsedMs ?? 0).toFixed(0) + ' ms: ' + (result.response ?? 'No response text.');
     } catch (error) {
       localAiError = error instanceof Error ? error.message : 'Local AI test failed.';
     } finally {
@@ -1092,6 +1093,17 @@
       <p><strong>GPU:</strong> {localAiOverview.hardware.gpu.length ? localAiOverview.hardware.gpu.map((item) => item.name + ' · ' + item.backend + ' · ' + formatLocalAiBytes(item.memoryBytes) + (item.memoryKind === 'shared' ? ' shared' : item.memoryKind === 'unified' ? ' unified' : item.memoryKind === 'dedicated' ? ' dedicated' : '') + (item.memoryFreeBytes !== undefined && item.memoryFreeBytes !== null ? ' · ' + formatLocalAiBytes(item.memoryFreeBytes) + ' free' : '') + (item.driverVersion ? ' · driver ' + item.driverVersion : '')).join('; ') : 'No supported accelerator detected; CPU inference will be used.'}</p>
       <p><strong>Model storage:</strong> {formatLocalAiBytes(localAiOverview.storage.availableBytes)} free of {formatLocalAiBytes(localAiOverview.storage.totalBytes)} · {localAiOverview.storage.path}</p>
       <p><strong>Recommended:</strong> {localAiOverview.recommendation.name} · {formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} download · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime memory · {localAiOverview.recommendation.license}</p>
+      {#if localAiOverview.executionRecommendation.mode === "embeddings-only"}
+        <p class="notice" role="status"><strong>Recommended mode: embeddings only.</strong> {localAiOverview.executionRecommendation.reason}</p>
+      {:else}
+        <p class="fine-print"><strong>Recommended mode:</strong> local generation and embeddings. {localAiOverview.executionRecommendation.reason}</p>
+      {/if}
+      <p class="fine-print">Recommended quantization: {localAiOverview.executionRecommendation.quantization} · estimated memory {formatLocalAiBytes(localAiOverview.executionRecommendation.requiredMemoryBytes)}. Model recommendations are based on detected CPU, RAM, GPU/VRAM, and available storage.</p>
+      {#if localAiOverview.runtimeBenchmark}
+        <p class="fine-print">Local inference benchmark: {localAiOverview.runtimeBenchmark.elapsedMs.toFixed(0)} ms · {localAiOverview.runtimeBenchmark.modelId} · {new Date(localAiOverview.runtimeBenchmark.benchmarkedAt).toLocaleString()}.</p>
+      {:else}
+        <p class="fine-print">No local language-model benchmark is recorded for this hardware and model yet. Run the model test after installation to measure a real local inference request.</p>
+      {/if}
       {#if localAiOverview.recommendationDiskEnough === false}
         <p class="error" role="alert">Not enough disk space for the recommended model. Maxer needs about {formatLocalAiBytes(localAiOverview.recommendationDiskRequiredBytes)} free (including a temporary-download safety margin), but only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. Free space or change MAXER_DATA_DIR before installing.</p>
       {:else if localAiOverview.recommendationDiskEnough === true}
