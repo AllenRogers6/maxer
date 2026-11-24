@@ -48,6 +48,8 @@ const EXPORT_TABLES = [
   'resume_documents',
   'resume_profiles',
   'resume_profile_entries',
+  'resume_evidence_snippets',
+  'resume_tailoring_cache',
   'resume_tailorings',
   'cover_letters',
   'resume_tailoring_revisions',
@@ -97,6 +99,8 @@ const DELETE_TABLES = [
   'cover_letter_revisions',
   'resume_tailoring_revisions',
   'cover_letters',
+  'resume_evidence_snippets',
+  'resume_tailoring_cache',
   'resume_tailorings',
   'job_postings',
   'search_runs',
@@ -112,7 +116,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 21;
+  version: 22;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -129,7 +133,7 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 21,
+    version: 22,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'schema_migrations'],
     data,
