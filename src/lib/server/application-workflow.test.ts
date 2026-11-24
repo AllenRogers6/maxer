@@ -207,7 +207,7 @@ describe('application workflow database integration', () => {
   it('keeps the submitted resume variant stable after document selections change', () => {
     const client = getDatabase().sqlite;
     const application = createWorkflowApplication();
-    const resume = saveResumeDocument('submitted-resume.pdf', 'application/pdf', Buffer.from('%PDF-1.7\\n%%EOF\\n'));
+    const resume = saveResumeDocument('submitted-resume.pdf', 'application/pdf', Buffer.from('%PDF-1.7\\n1 0 obj\\n<<>>\\nendobj\\n%%EOF\\n'));
     client.prepare('UPDATE applications SET selected_resume_id = ? WHERE id = ?').run(resume.id, application.applicationId);
     const appliedAt = new Date().toISOString();
     updateApplication(application.applicationId, { status: 'applied', followUpAt: appliedAt });
