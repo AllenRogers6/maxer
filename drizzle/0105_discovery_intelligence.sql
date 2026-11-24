@@ -29,3 +29,5 @@ CREATE TABLE job_identity_clusters (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX job_identity_clusters_canonical_idx ON job_identity_clusters(canonical_job_posting_id);
+ALTER TABLE job_postings ADD COLUMN location_geocoded_at TEXT;
+ALTER TABLE job_identity_clusters ADD COLUMN canonical_source_priority INTEGER NOT NULL DEFAULT 100 CHECK(canonical_source_priority >= 0);
