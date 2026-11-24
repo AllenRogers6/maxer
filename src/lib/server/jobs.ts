@@ -25,8 +25,9 @@ import {
   type RecommendationSection,
   type RecommendationFeedbackReason
 } from './recommendations.js';
-import { assessStoredJobQuality, enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, setRecommendationCache, getOnetRelatedOccupations, type JobQualityAssessment } from './recommendation-platform.js';
+import { assessStoredJobQuality, enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, getSemanticWeightEstimate, setRecommendationCache, getOnetRelatedOccupations, type JobQualityAssessment } from './recommendation-platform.js';
 import { getSemanticRecommendationCandidates } from './recommendation-embeddings.js';
+import { reciprocalRankFusion } from './local-ai-intelligence.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { acknowledgePublicPageCrawl } from './public-pages.js';
@@ -279,7 +280,7 @@ function isGovernmentPosting(job: RemoteJob): boolean {
   return job.isGovernment === true || isGovernmentEmployer(job.employerName) || isGovernmentUrl(job.sourceUrl) || isGovernmentUrl(job.applyUrl);
 }
 
-const SCORING_VERSION = 14;
+const SCORING_VERSION = 15;
 let recommendationCache: { expiresAt: number; value: { searches: SearchSuggestion[]; jobs: SuggestedJob[]; sections: RecommendationSection[] } } | null = null;
 
 function invalidateRecommendationCache(): void {
@@ -1338,62 +1339,41 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
   const requestedPage = Number.isSafeInteger(filters.page) ? Math.max(1, Math.min(filters.page, 10000)) : 1;
 
   const searchTerms = [...new Set(query.normalize('NFKC').toLocaleLowerCase('en-US')
-    .match(/[\p{L}\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 8);
-  const ftsQuery = searchTerms.map((term) => '"' + term.replaceAll('"', '""') + '"*').join(' AND ');
-  const ftsJoin = ftsQuery
-    ? 'JOIN (SELECT rowid, bm25(job_postings_fts, 8.0, 3.0, 1.0) AS rank FROM job_postings_fts WHERE job_postings_fts MATCH ?) fts ON fts.rowid = j.rowid'
-    : '';
-  const ftsParameters: string[] = ftsQuery ? [ftsQuery] : [];
-  const relevanceExpression = ftsQuery
-    ? '(10.0 + 10.0 * ABS(fts.rank) / (1.0 + ABS(fts.rank)))'
-    : '0';
-  const values: Array<string | number> = [];
-  const conditions = [
-    "COALESCE(m.excluded, 0) = 0",
-    "COALESCE(d.state, '') != 'hidden'",
-    "(NOT EXISTS (SELECT 1 FROM federated_job_records federation WHERE federation.job_posting_id = j.id) OR EXISTS (SELECT 1 FROM federated_job_records federation WHERE federation.job_posting_id = j.id AND federation.last_synced_at >= ?) OR EXISTS (SELECT 1 FROM job_source_records local_source WHERE local_source.job_posting_id = j.id) OR EXISTS (SELECT 1 FROM custom_feed_job_records local_feed WHERE local_feed.job_posting_id = j.id))"
-  ];
-  values.push(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
-  if (preferences.includeGovernmentJobs === false) conditions.push('j.is_government = 0');
-  const categoryIds = [...new Set((filters.categoryIds ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 12);
-  if (categoryIds.length) {
-    conditions.push("EXISTS (SELECT 1 FROM job_category_assignments category_filter WHERE category_filter.job_posting_id = j.id AND category_filter.category_id IN (" + categoryIds.map(() => "?").join(",") + "))");
-    values.push(...categoryIds);
-  }
-  if (ftsQuery) conditions.push('fts.rowid IS NOT NULL');
-  if (location) {
-    conditions.push("instr(lower(COALESCE(j.location_text, '')), lower(?)) > 0");
-    values.push(location);
-  }
-  if (employmentType) {
-    conditions.push('j.employment_type = ?');
-    values.push(employmentType);
-  }
-  if (workArrangement) {
-    conditions.push('j.work_arrangement = ?');
-    values.push(workArrangement);
-  }
-  if (sourceId) {
-    const sourceRow = client.prepare(
-      'SELECT display_name AS displayName FROM source_configurations WHERE id = ? UNION ALL SELECT display_name AS displayName FROM custom_feeds WHERE id = ? LIMIT 1'
-    ).get(sourceId, sourceId) as { displayName: string } | undefined;
-    conditions.push("(EXISTS (SELECT 1 FROM job_source_records filter_r WHERE filter_r.job_posting_id = j.id AND filter_r.source_configuration_id = ?) OR EXISTS (SELECT 1 FROM custom_feed_job_records filter_f WHERE filter_f.job_posting_id = j.id AND filter_f.feed_id = ?) OR (? != '' AND EXISTS (SELECT 1 FROM federated_job_records remote_filter WHERE remote_filter.job_posting_id = j.id AND instr(',' || lower(remote_filter.source_names) || ',', ',' || lower(?) || ',') > 0)))");
-    values.push(sourceId, sourceId, sourceRow?.displayName ?? '', sourceRow?.displayName ?? '');
-  }
-  if (postedWithinDays !== null) {
-    conditions.push('j.posted_at >= ?');
-    values.push(new Date(Date.now() - postedWithinDays * 86400000).toISOString());
-  }
+    .match(/[\\p{L}\\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 8);
+  const ftsQuery = searchTerms.map((term) => '"' + term.replaceAll('"', '""') + '"*').join(' OR ');
+  const ftsIds = ftsQuery
+    ? (client.prepare(`
+        SELECT j.id
+        FROM job_postings_fts
+        JOIN job_postings j ON j.rowid = job_postings_fts.rowid
+        WHERE job_postings_fts MATCH ?
+        ORDER BY bm25(job_postings_fts, 8.0, 3.0, 1.0)
+        LIMIT 800
+      `).all(ftsQuery) as Array<{ id: string }>).map((row) => row.id)
+    : [];
   const semanticCandidates = preferences.recommendationSemanticEnabled === false
     ? []
-    : getSemanticRecommendationCandidates(400);
+    : getSemanticRecommendationCandidates(800);
+  const fused = reciprocalRankFusion([ftsIds, semanticCandidates.map((item) => item.id)]);
+  const searchRankRows = [...fused.entries()]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, 1200);
+  const searchRankCte = searchRankRows.length
+    ? 'search_rank(id, score) AS (VALUES ' + searchRankRows.map(() => '(?, ?)').join(',') + ')'
+    : 'search_rank AS (SELECT NULL AS id, NULL AS score WHERE 0)';
+  const searchRankParameters: Array<string | number> = searchRankRows.flatMap(([id, score]) => [id, score]);
   const semanticParameters: Array<string | number> = semanticCandidates.flatMap((item) => [item.id, item.similarity]);
   const semanticCte = semanticCandidates.length
-    ? 'WITH semantic_match(id, similarity) AS (VALUES ' + semanticCandidates.map(() => '(?, ?)').join(',') + ')'
-    : 'WITH semantic_match(id, similarity) AS (SELECT NULL AS id, NULL AS similarity WHERE 0)';
+    ? 'semantic_match(id, similarity) AS (VALUES ' + semanticCandidates.map(() => '(?, ?)').join(',') + ')'
+    : 'semantic_match AS (SELECT NULL AS id, NULL AS similarity WHERE 0)';
+  const semanticWeight = preferences.recommendationSemanticEnabled === false
+    ? 0
+    : getSemanticWeightEstimate().weightPercent / 100;
   const semanticScoreExpression = 'CASE WHEN semantic_match.similarity IS NOT NULL AND m.score IS NOT NULL ' +
-    'THEN CAST(ROUND(m.score * 0.85 + semantic_match.similarity * 15) AS INTEGER) ELSE m.score END';
+    'THEN CAST(ROUND(m.score * ' + (1 - semanticWeight).toFixed(4) + ' + semantic_match.similarity * 100 * ' + semanticWeight.toFixed(4) + ') AS INTEGER) ELSE m.score END';
   const semanticJoin = 'LEFT JOIN semantic_match ON semantic_match.id = j.id';
+  const searchRankJoin = 'LEFT JOIN search_rank ON search_rank.id = j.id';
+  const relevanceExpression = 'COALESCE(search_rank.score, 0) * 100';
   const minScore = [0, 40, 60, 75, 90].includes(filters.minScore ?? 0) ? (filters.minScore ?? 0) : 0;
   if (minScore > 0) {
     conditions.push('COALESCE(' + semanticScoreExpression + ', 0) >= ?');
@@ -1404,26 +1384,26 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
 
   const where = conditions.join(' AND ');
   const totalRow = client.prepare(`
-    ${semanticCte}
+    WITH ${searchRankCte}, ${semanticCte}
     SELECT COUNT(*) AS total
     FROM job_postings j
-    ${ftsJoin}
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
     ${semanticJoin}
+    ${searchRankJoin}
     WHERE ${where}
-  `).get(...semanticParameters, ...ftsParameters, ...values) as { total: number };
+  `).get(...searchRankParameters, ...semanticParameters, ...values) as { total: number };
   const pageCount = Math.max(1, Math.ceil(totalRow.total / pageSize));
   const page = Math.min(requestedPage, pageCount);
   const ordering: Record<JobSearchFilters['sort'], string> = {
-    relevance: `(${relevanceExpression} * 0.6 + COALESCE(${semanticScoreExpression}, 0) * 0.4) DESC, searchRelevance DESC, j.last_seen_at DESC`,
+    relevance: `(${relevanceExpression} * 0.6 + COALESCE(${semanticScoreExpression}, 0) * 0.4) DESC, j.last_seen_at DESC`,
     newest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at DESC, j.last_seen_at DESC",
     oldest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at ASC, j.last_seen_at DESC",
     company: 'j.employer_name COLLATE NOCASE ASC, j.title COLLATE NOCASE ASC',
     recently_seen: 'j.last_seen_at DESC'
   };
   const rows = client.prepare(`
-    ${semanticCte}
+    WITH ${searchRankCte}, ${semanticCte}
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
@@ -1452,14 +1432,13 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
         SELECT NULLIF(r.source_names, '') AS source_name FROM federated_job_records r WHERE r.job_posting_id = j.id
       )), '') AS sourceNames
     FROM job_postings j
-    ${ftsJoin}
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
     ${semanticJoin}
     WHERE ${where}
     ORDER BY ${ordering[sort]}
     LIMIT ? OFFSET ?
-  `).all(...semanticParameters, ...ftsParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
+  `).all(...searchRankParameters, ...semanticParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
   const jobs = enrichJobRows(rows, preferences).map((job) => {
     const assessment = assessStoredJobQuality(job.id);
     const assessedJob = assessment ? {
