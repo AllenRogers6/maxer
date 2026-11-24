@@ -37,6 +37,8 @@ export interface JunkieCaptureDescriptor extends JunkieControlDescriptor {
   stepLabel?: string;
   frameUrl?: string;
   shadowHostPath?: readonly string[];
+  repeaterId?: string;
+  repeaterItemId?: string;
   accept?: string;
   min?: string | number;
   max?: string | number;
@@ -84,6 +86,8 @@ export interface JunkieCapturedField {
   stepLabel: string;
   frameUrl: string;
   shadowHostPath: string[];
+  repeaterId: string;
+  repeaterItemId: string;
   source: JunkieCaptureSource;
   visible: boolean;
   inViewport: boolean;
@@ -201,6 +205,7 @@ function stableIdentity(input: JunkieCaptureDescriptor): string {
     input.dataTest,
     input.dataQa,
     input.schemaName,
+    input.repeaterItemId,
     input.groupName && !/^junkie-group-\d+$/i.test(input.groupName) ? input.groupName : ''
   ].map(text).filter(Boolean);
   return values.join('|');
@@ -258,8 +263,16 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
   const groups = new Map<string, JunkieCapturedField[]>();
   for (const field of fields) {
     const choiceGroup = (field.widget === 'radio' || field.widget === 'checkbox') && field.groupName;
+    const scope = [
+      field.formId,
+      field.frameUrl,
+      field.stepLabel,
+      field.sectionLabel,
+      field.repeaterId,
+      field.repeaterItemId
+    ].map(text).filter(Boolean).join(':');
     const key = choiceGroup
-      ? [field.formId, field.widget, field.groupName].join(':')
+      ? [scope, field.widget, field.groupName].join(':')
       : 'field:' + field.id;
     const group = groups.get(key) ?? [];
     group.push(field);
@@ -317,6 +330,11 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
     const identity = stableIdentityFromFields(controls);
     const fingerprint = hash([
       first.formId,
+      first.frameUrl,
+      first.stepLabel,
+      first.sectionLabel,
+      first.repeaterId,
+      first.repeaterItemId,
       identity || key,
       normalizedPrompt,
       questionKind,
@@ -375,6 +393,11 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
 function stableIdentityFromFields(fields: readonly JunkieCapturedField[]): string {
   return fields.map((field) => [
     field.formId,
+    field.frameUrl,
+    field.stepLabel,
+    field.sectionLabel,
+    field.repeaterId,
+    field.repeaterItemId,
     field.name,
     field.controlId,
     field.groupName,
@@ -412,6 +435,11 @@ export function captureJunkieForm(
     const baseFingerprint = hash([
       formIdentity,
       control.formId || '',
+      control.frameUrl || '',
+      control.stepLabel || '',
+      control.sectionLabel || '',
+      control.repeaterId || '',
+      control.repeaterItemId || '',
       identity || [control.frameUrl, control.sectionLabel, prompt, control.tagName, control.type, index].join('|'),
       control.tagName,
       control.type,
@@ -476,6 +504,8 @@ export function captureJunkieForm(
       stepLabel: text(control.stepLabel),
       frameUrl: text(control.frameUrl),
       shadowHostPath: (control.shadowHostPath ?? []).map(text).filter(Boolean).slice(0, 12),
+      repeaterId: text(control.repeaterId),
+      repeaterItemId: text(control.repeaterItemId),
       source,
       visible,
       inViewport: control.inViewport !== false,
