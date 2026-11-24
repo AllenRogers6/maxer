@@ -322,16 +322,16 @@ export async function benchmarkRecommendationVectorStrategies(sampleLimit = 1200
     return { ready: false as const, reason: 'Build the standard 768-dimensional semantic index before running this comparison.', sampleSize: 0 };
   }
   const rows = client.prepare('SELECT e.job_posting_id AS id,e.embedding FROM recommendation_job_embeddings e JOIN job_postings j ON j.id=e.job_posting_id WHERE e.model_id=? AND e.dimensions=768 AND j.status IN (\'active\',\'unknown\',\'stale\') ORDER BY CASE WHEN EXISTS (SELECT 1 FROM job_dispositions d WHERE d.job_posting_id=j.id AND d.state IN (\'saved\',\'seen\')) THEN 0 ELSE 1 END,j.last_seen_at DESC LIMIT ?')
-    .all(INDEX_MODEL_ID, Math.max(50,Math.min(5000,Math.floor(sampleLimit)))) as Array<{ id: string; embedding: Buffer }>;
-  if (rows.length < 20) {
-    return { ready: false as const, reason: 'At least 20 indexed jobs are required for a useful vector benchmark.', sampleSize: rows.length };
+    .all(INDEX_MODEL_ID, Math.max(100,Math.min(5000,Math.floor(sampleLimit)))) as Array<{ id: string; embedding: Buffer }>;
+  if (rows.length < 100) {
+    return { ready: false as const, reason: 'At least 100 indexed jobs are required for a meaningful top-50 overlap benchmark.', sampleSize: rows.length };
   }
   const query = fromBuffer(profile.embedding,768);
   const int8Query = quantizeEmbeddingInt8(query);
   const indexed = rows.map((row) => ({ id: row.id, vector: fromBuffer(row.embedding,768) }))
     .filter((row) => row.vector.length === 768);
-  if (indexed.length < 20) {
-    return { ready: false as const, reason: 'Too few valid 768-dimensional job vectors are available.', sampleSize: indexed.length };
+  if (indexed.length < 100) {
+    return { ready: false as const, reason: 'At least 100 valid 768-dimensional job vectors are required for a meaningful top-50 overlap benchmark.', sampleSize: indexed.length };
   }
   const elapsed = (work: () => Array<{ id: string; score: number }>) => {
     const started = performance.now();
