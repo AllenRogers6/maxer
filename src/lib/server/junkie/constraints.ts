@@ -21,7 +21,10 @@ function finiteConstraint(value: string | number | undefined): number | null {
 
 function isoWeekMonday(year: number, week: number): number | null {
   if (!Number.isInteger(year) || year < 1 || !Number.isInteger(week) || week < 1 || week > 53) return null;
-  const januaryFourth = Date.UTC(year, 0, 4);
+  const januaryFourthDate = new Date(0);
+  januaryFourthDate.setUTCFullYear(year, 0, 4);
+  januaryFourthDate.setUTCHours(0, 0, 0, 0);
+  const januaryFourth = januaryFourthDate.getTime();
   const mondayOffset = (new Date(januaryFourth).getUTCDay() + 6) % 7;
   const monday = januaryFourth - mondayOffset * 86_400_000 + (week - 1) * 7 * 86_400_000;
   const candidate = new Date(monday);
@@ -44,7 +47,7 @@ function temporalStepValue(type: string, value: string): number | null {
     const match = /^(\d{4})-W(\d{2})$/.exec(value);
     if (!match) return null;
     const monday = isoWeekMonday(Number(match[1]), Number(match[2]));
-    return monday === null ? null : (monday - Date.UTC(1970, 0, 5)) / 604_800_000;
+    return monday === null ? null : (monday - Date.UTC(1969, 11, 29)) / 604_800_000;
   }
   if (type === 'time') {
     const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(value);
@@ -73,7 +76,7 @@ function validateTemporalStep(
   if (valueNumber === null) return { valid: false, reason: 'The answer does not match the employer field date or time format.' };
   const minValue = typeof min === 'string' ? temporalStepValue(type, min) : null;
   const explicitBase = typeof stepBase === 'string' ? temporalStepValue(type, stepBase) : finiteConstraint(stepBase);
-  const base = minValue ?? explicitBase ?? (type === 'week' ? 0 : type === 'month' ? 1970 * 12 : 0);
+  const base = minValue ?? explicitBase ?? 0;
   const defaultStep = type === 'time' || type === 'datetime-local' ? 60 : 1;
   const parsedStep = finiteConstraint(step);
   const stepValue = step === undefined || step === '' || parsedStep === null || parsedStep <= 0

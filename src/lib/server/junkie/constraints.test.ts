@@ -82,7 +82,7 @@ describe('Junkie employer field constraints', () => {
 
   it('enforces native temporal step increments for date, month, week, time, and datetime-local', () => {
     expect(validateJunkieFieldConstraints({
-      value: '2026-06-15', constraints: { type: 'date', min: '2026-06-01', step: 7 }
+      value: '2026-06-16', constraints: { type: 'date', min: '2026-06-01', step: 7 }
     })).toMatchObject({ valid: false, reason: expect.stringContaining('increment') });
     expect(validateJunkieFieldConstraints({
       value: '2026-06-08', constraints: { type: 'date', min: '2026-06-01', step: 7 }
@@ -93,6 +93,12 @@ describe('Junkie employer field constraints', () => {
     expect(validateJunkieFieldConstraints({
       value: '2026-W03', constraints: { type: 'week', min: '2026-W01', step: 2 }
     }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '1970-W03', constraints: { type: 'week', step: 2 }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '1970-W02', constraints: { type: 'week', step: 2 }
+    })).toMatchObject({ valid: false, reason: expect.stringContaining('increment') });
     expect(validateJunkieFieldConstraints({
       value: '09:15', constraints: { type: 'time', min: '09:00', step: 900 }
     }).valid).toBe(true);
