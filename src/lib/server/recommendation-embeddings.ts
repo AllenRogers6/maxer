@@ -369,17 +369,21 @@ export async function benchmarkRecommendationVectorStrategies(sampleLimit = 1200
 export async function getPossibleRequirementEvidence(jobId: string, unknownRequirements: readonly string[]) {
   const client = getDatabase().sqlite;
   const job = client.prepare('SELECT title,description_text AS descriptionText FROM job_postings WHERE id=?').get(jobId) as { title: string; descriptionText: string | null } | undefined;
-  if (!job || !job.descriptionText?.trim()) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
+  const requested = new Set(unknownRequirements.slice(0,40).filter((value): value is string => typeof value === 'string').map((value)=>value.normalize('NFKC').replace(/\\s+/g,' ').trim().toLocaleLowerCase('en-US')).filter(Boolean));
+  const latestTailoring = listResumeTailorings(jobId)[0];
+  if (!latestTailoring || latestTailoring.stale.isStale) {
+    return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [], reason: 'Refresh resume tailoring analysis against the current job and confirmed profile before retrieving possible evidence.' };
+  }
+  const allowedUnknown = new Set((latestTailoring.analysis.requirementCoverage ?? [])
+    .filter((item)=>item.status==='unknown' && item.category!=='eligibility')
+    .map((item)=>item.requirement.normalize('NFKC').replace(/\\s+/g,' ').trim().toLocaleLowerCase('en-US')));
+  for (const requirement of requested) if (!allowedUnknown.has(requirement)) requested.delete(requirement);
+  if (!requested.size) {
+    return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [], reason: 'No current requirements are classified as unknown in the saved tailoring analysis.' };
+  }
   if (!getRecommendationEmbeddingModelPath() || !getLocalAiRuntimePath()) {
     throw new Error('Install the local embedding model and runtime to retrieve possible resume evidence.');
   }
-  const requested = new Set(unknownRequirements.slice(0,40).filter((value): value is string => typeof value === 'string').map((value)=>value.normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('en-US')).filter(Boolean));
-  const latestAnalysis = listResumeTailorings(jobId)[0]?.analysis;
-  const allowedUnknown = new Set((latestAnalysis?.requirementCoverage ?? [])
-    .filter((item)=>item.status==='unknown' && item.category!=='eligibility')
-    .map((item)=>item.requirement.normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('en-US')));
-  for (const requirement of requested) if (!allowedUnknown.has(requirement)) requested.delete(requirement);
-  if (!requested.size) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
   const dimensions = selectedDimensions();
   const parsed = parseJobContent(job.descriptionText,{title:job.title});
   const requirements = parsed.items
