@@ -698,3 +698,47 @@ describe('Junkie question grouping and fill policy', () => {
     }).allowed).toBe(true);
   });
 });
+
+
+describe('Junkie fill-policy constraint preflight', () => {
+  it('blocks out-of-range and off-step reviewed answers before browser writes', () => {
+    const assessment = classifyJunkieControl({
+      tagName: 'input', type: 'number', name: 'experience_years',
+      id: 'experience-years', label: 'Years of experience', schemaName: 'experience_years'
+    });
+    const base = {
+      assessment,
+      source: 'reviewed_answer' as const,
+      mapping: 'reviewed_question' as const
+    };
+    expect(evaluateJunkieFillPolicy({
+      ...base,
+      value: '2.5',
+      constraints: { type: 'number', min: 0, max: 10, step: 0.5 }
+    }).allowed).toBe(true);
+    expect(evaluateJunkieFillPolicy({
+      ...base,
+      value: '12',
+      constraints: { type: 'number', min: 0, max: 10, step: 0.5 }
+    })).toMatchObject({ allowed: false, reason: expect.stringContaining('above') });
+    expect(evaluateJunkieFillPolicy({
+      ...base,
+      value: '2.3',
+      constraints: { type: 'number', min: 0, max: 10, step: 0.5 }
+    })).toMatchObject({ allowed: false, reason: expect.stringContaining('increment') });
+  });
+
+  it('blocks text that exceeds the employer's live maximum without shortening it', () => {
+    const assessment = classifyJunkieControl({
+      tagName: 'input', type: 'text', name: 'first_name',
+      id: 'first-name', label: 'First name', schemaName: 'first_name'
+    });
+    expect(evaluateJunkieFillPolicy({
+      assessment,
+      value: 'Alexandria',
+      source: 'reviewed_answer',
+      mapping: 'reviewed_question',
+      constraints: { type: 'text', maxLength: 8 }
+    })).toMatchObject({ allowed: false, reason: expect.stringContaining('did not truncate') });
+  });
+});
