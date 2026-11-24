@@ -372,7 +372,7 @@ export async function getPossibleRequirementEvidence(jobId: string, unknownRequi
   if (!getRecommendationEmbeddingModelPath() || !getLocalAiRuntimePath()) {
     throw new Error('Install the local embedding model and runtime to retrieve possible resume evidence.');
   }
-  const requested = new Set(unknownRequirements.slice(0,40).filter((value): value is string => typeof value === 'string').map((value)=>value.normalize('NFKC').replace(/\\s+/g,' ').trim().toLocaleLowerCase('en-US')).filter(Boolean));
+  const requested = new Set(unknownRequirements.slice(0,40).filter((value): value is string => typeof value === 'string').map((value)=>value.normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('en-US')).filter(Boolean));
   if (!requested.size) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
   const dimensions = selectedDimensions();
   const parsed = parseJobContent(job.descriptionText,{title:job.title});
