@@ -34,11 +34,11 @@ export function classifyApplicationReply(subject: string, body: string): {
 }
 
 export function safeApplicationEmailUrl(body: string, senderDomain: string): string | null {
-  const allowedSenderDomain = senderDomain.toLowerCase().replace(/\\.$/, '');
-  const candidates = body.match(/https:\/\/[^\\s<>"')]+/gi) ?? [];
+  const allowedSenderDomain = senderDomain.toLowerCase().replace(/\.$/, '');
+  const candidates = body.match(/https:\/\/[^\s<>"')]+/gi) ?? [];
   for (const candidate of candidates.slice(0, 40)) {
     try {
-      const url = new URL(candidate.replace(/&amp;/gi, '&').replace(/[.,;!?\\]}]+$/g, ''));
+      const url = new URL(candidate.replace(/&amp;/gi, '&').replace(/[.,;!?)}\]]+$/g, ''));
       const host = url.hostname.toLowerCase();
       if (url.username || url.password || url.port || !(host === allowedSenderDomain || host.endsWith('.' + allowedSenderDomain))) continue;
       if (!/application|candidate|career|portal|status|interview/i.test(url.pathname)) continue;
@@ -54,10 +54,10 @@ export function safeApplicationEmailUrlFromMessage(
   message: { text: string; html: string },
   senderDomain: string
 ): string | null {
-  const links = [...message.html.matchAll(/<a\\b[^>]*\\bhref\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/gi)]
+  const links = [...message.html.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
     .slice(0, 40)
     .map((match) => match[1] ?? match[2] ?? match[3] ?? '');
-  return safeApplicationEmailUrl([message.text, ...links].join('\\n'), senderDomain);
+  return safeApplicationEmailUrl([message.text, ...links].join('\n'), senderDomain);
 }
 
 function words(value: string): string[] {
