@@ -44,10 +44,12 @@
           <article class="account-card" id={'item-' + item.itemId}>
             <h3>{item.employerName} · {item.title}</h3>
             <p>{item.stateLabel}</p>
-            {#if item.missingFields.length}
+            {#if item.itemStatus === 'submitting'}
+              <p class="fine-print">The employer submission is in progress. Do not retry unless the outcome is marked uncertain.</p>
+            {:else if item.missingFields.length}
               <ul class="preparation-list">{#each item.missingFields as field}<li>{field}</li>{/each}</ul>
             {:else}
-              <p class="fine-print">No missing profile or document fields are currently recorded.</p>
+              <p class="fine-print">No missing preparation items are currently recorded.</p>
             {/if}
             <a class="primary" href={item.primaryAction.href}>{item.primaryAction.label}</a>
           </article>

@@ -168,6 +168,7 @@ describe('application workflow database integration', () => {
       primaryAction: { label: 'View submission progress', href: '/application-sessions#item-' + itemId }
     });
     expect(inbox.paused.some((item) => item.itemId === itemId)).toBe(false);
+    expect(getApplicationWorkflowDesktopStatus().preparedCount).toBeGreaterThan(0);
   });
 
   it('stores an HTML email link, creates a review proposal, and updates status only after acceptance', () => {
@@ -195,6 +196,28 @@ describe('application workflow database integration', () => {
       .toBe('interview_requested');
     expect((client.prepare('SELECT status FROM application_reply_proposals WHERE id = ?').get(proposal.id) as { status: string }).status)
       .toBe('accepted');
+  });
+
+  it('allows dismissing a reply proposal without changing application status', () => {
+    const client = getDatabase().sqlite;
+    const application = createWorkflowApplication();
+    const appliedAt = new Date(Date.now() - 60 * 60_000).toISOString();
+    client.prepare("UPDATE applications SET status = 'applied', applied_at = ?, updated_at = ? WHERE id = ?")
+      .run(appliedAt, appliedAt, application.applicationId);
+    const input = emailReply({
+      ...application,
+      subject: 'Application update for ' + application.title,
+      text: application.employerName + ' decided to pursue other candidates for ' + application.title + '.'
+    });
+    expect(recordApplicationReplyFromEmail(input)).toBe(true);
+    const proposal = client.prepare(
+      'SELECT id FROM application_reply_proposals WHERE mailbox_key = ? AND message_uid = ?'
+    ).get(input.mailboxKey, input.uid) as { id: string };
+    resolveApplicationReplyProposal(proposal.id, 'dismiss');
+    expect((client.prepare('SELECT status FROM applications WHERE id = ?').get(application.applicationId) as { status: string }).status)
+      .toBe('applied');
+    expect((client.prepare('SELECT status FROM application_reply_proposals WHERE id = ?').get(proposal.id) as { status: string }).status)
+      .toBe('dismissed');
   });
 
   it('does not classify or store replies without a trustworthy message date', () => {

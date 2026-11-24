@@ -264,7 +264,7 @@ export function getNeedsYouInbox(): {
     const prepared = ['ready','awaiting_approval','queued','preparing','submitting'].includes(row.itemStatus);
     const group = uncertain ? 'uncertain' : submitted ? 'submitted' : paused ? 'paused' : prepared ? 'prepared' : 'paused';
     let missingFields: string[] = [];
-    if (!submitted) {
+    if (!submitted && row.itemStatus !== 'submitting') {
       try {
         const review = getApplicationPreparationReview(row.applicationId);
         missingFields = [...review.missing];
