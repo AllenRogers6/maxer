@@ -2526,7 +2526,13 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
     LEFT JOIN recommendation_job_quality q ON q.job_posting_id = j.id
     WHERE m.scoring_version = ? AND m.excluded = 0
+      AND j.likely_stale = 0 AND (j.valid_through IS NULL OR j.valid_through > ?)
       AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+      AND NOT EXISTS (
+        SELECT 1 FROM job_identity_cluster_members cluster_member
+        JOIN job_identity_clusters cluster ON cluster.cluster_key = cluster_member.cluster_key
+        WHERE cluster_member.job_posting_id = j.id AND cluster.canonical_job_posting_id != j.id
+      )
       AND (? = 1 OR j.is_government = 0)
     ORDER BY m.score DESC, j.first_seen_at DESC, j.last_seen_at DESC
     LIMIT 700
@@ -2534,7 +2540,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, ...preferredCompanies,
     SCORING_VERSION, profileFtsQuery || '"zzqmaxeremptyretrievaltoken"',
     SCORING_VERSION, SCORING_VERSION, ...semanticCandidateIds, SCORING_VERSION,
-    preferences.includeGovernmentJobs === false ? 0 : 1
+    new Date().toISOString(), preferences.includeGovernmentJobs === false ? 0 : 1
   ) as JobRow[];
   return enrichJobRows(rows, preferences).map((job) => ({ ...job, semanticSimilarity: semanticSimilarityById.get(job.id) ?? 0 }));
 }
