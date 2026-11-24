@@ -11,6 +11,8 @@ import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse
 import { recordBrowserDebug } from './browser-debug.js';
 import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, readBrowserComboboxOptionsForReview } from './browser-assistance-widgets.js';
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
+import { validateJunkieAnswerFormat } from './junkie/intent.js';
+import { validateJunkieFieldConstraints } from './junkie/constraints.js';
 import {
   JUNKIE_CUSTOM_CONTROL_SELECTOR,
   captureJunkieForm,
@@ -437,6 +439,49 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         const expectedValue = saved.answer.trim();
+        if (question.formatAmbiguous || question.constraintsAmbiguous) {
+          skipped.push({
+            prompt: question.prompt,
+            reason: 'The matching employer controls disagree about their response format or constraints. Complete this field manually.'
+          });
+          continue;
+        }
+        const actualTemporalFormat: Record<string, JunkieAnswerFormat> = {
+          date: 'date',
+          month: 'date-month',
+          week: 'date-week',
+          time: 'time',
+          'datetime-local': 'datetime-local'
+        };
+        if (question.kind === 'date' &&
+            actualTemporalFormat[meta[0]!.type] !== question.answerFormat) {
+          skipped.push({
+            prompt: question.prompt,
+            reason: 'The live employer date/time control no longer matches the scanned response format. Rescan the form before filling it.'
+          });
+          continue;
+        }
+        const answerFormat = validateJunkieAnswerFormat(question.answerFormat, expectedValue);
+        if (!answerFormat.valid) {
+          skipped.push({ prompt: question.prompt, reason: answerFormat.reason ?? 'The answer does not match the employer field format.' });
+          continue;
+        }
+        const constraints = validateJunkieFieldConstraints({
+          value: expectedValue,
+          constraints: {
+            type: meta[0]!.type,
+            min: meta[0]!.min,
+            max: meta[0]!.max,
+            step: meta[0]!.step,
+            stepBase: meta[0]!.stepBase,
+            minLength: meta[0]!.minLength >= 0 ? meta[0]!.minLength : undefined,
+            maxLength: meta[0]!.maxLength >= 0 ? meta[0]!.maxLength : undefined
+          }
+        });
+        if (!constraints.valid) {
+          skipped.push({ prompt: question.prompt, reason: constraints.reason ?? 'The answer does not meet employer field constraints.' });
+          continue;
+        }
         if (!browserTextValueFitsMaxLength(expectedValue, meta[0]!.maxLength)) {
           skipped.push({ prompt: question.prompt, reason: 'The reviewed answer exceeds the employer field character limit. Maxer did not truncate it.' });
           continue;

@@ -680,6 +680,12 @@
     id: string;
     prompt: string;
     kind: string;
+    answerFormat?: string;
+    formatAmbiguous?: boolean;
+    min?: string | number;
+    max?: string | number;
+    step?: string | number;
+    constraintsAmbiguous?: boolean;
     required: boolean;
     options: string[];
     optionValues?: string[];
@@ -692,6 +698,21 @@
   }
 
   type QuestionDraft = { answer: string; reviewed: boolean };
+  function browserQuestionInputType(question: BrowserQuestion): string {
+    if (question.formatAmbiguous) return 'text';
+    switch (question.answerFormat) {
+      case 'date': return 'date';
+      case 'date-month': return 'month';
+      case 'date-week': return 'week';
+      case 'time': return 'time';
+      case 'datetime-local': return 'datetime-local';
+      case 'number': return 'number';
+      case 'email': return 'email';
+      case 'url': return 'url';
+      case 'telephone': return 'tel';
+      default: return question.kind === 'number' ? 'number' : question.kind === 'date' ? 'date' : 'text';
+    }
+  }
   function stableQuestionKey(value: string): string {
     return value.replace(/-\d{1,3}$/, '');
   }
@@ -1626,7 +1647,10 @@
                   <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Your answer</label>
                   <input
                     id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
-                    type={question.kind === 'number' ? 'number' : question.kind === 'date' ? 'date' : 'text'}
+                    type={browserQuestionInputType(question)}
+                    min={question.min}
+                    max={question.max}
+                    step={question.step}
                     value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
                     oninput={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
                     maxlength="5000"

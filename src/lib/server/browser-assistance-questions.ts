@@ -8,6 +8,7 @@ export { normalizeApplicationAnswerOption };
 import type { BrowserFormField, ConfirmedProfileField } from './browser-assistance-profile.js';
 import { classifyJunkieControl, isJunkieControlCandidate } from './junkie/index.js';
 import { buildApplicationQuestionIdentity, type ApplicationQuestionIdentityTrust } from './application-question-identity.js';
+import type { JunkieAnswerFormat } from './junkie/types.js';
 
 export type BrowserApplicationQuestionKind =
   | 'short-text'
@@ -43,6 +44,12 @@ export interface BrowserApplicationQuestion {
   identityTrust: ApplicationQuestionIdentityTrust;
   prompt: string;
   kind: BrowserApplicationQuestionKind;
+  answerFormat: JunkieAnswerFormat;
+  formatAmbiguous?: boolean;
+  min?: string | number;
+  max?: string | number;
+  step?: string | number;
+  constraintsAmbiguous?: boolean;
   required: boolean;
   options: string[];
   optionValues?: string[];
@@ -147,6 +154,12 @@ export function buildBrowserApplicationQuestions(
   const grouped = new Map<string, {
     prompt: string;
     kind: BrowserApplicationQuestionKind;
+    answerFormat: JunkieAnswerFormat;
+    formatAmbiguous: boolean;
+    min?: string | number;
+    max?: string | number;
+    step?: string | number;
+    constraintsAmbiguous: boolean;
     required: boolean;
     options: string[];
     optionValues: string[];
@@ -302,6 +315,13 @@ export function buildBrowserApplicationQuestions(
 
     if (existing) {
       existing.required ||= control.required;
+      if (existing.answerFormat !== junkieAssessment.analysis.answerFormat) {
+        existing.answerFormat = 'unknown';
+        existing.formatAmbiguous = true;
+      }
+      if (existing.min !== control.min || existing.max !== control.max || existing.step !== control.step) {
+        existing.constraintsAmbiguous = true;
+      }
       existing.answered ||= control.answered === true;
       existing.invalid ||= control.invalid === true;
       existing.optionsComplete &&= choicesComplete;
@@ -338,6 +358,12 @@ export function buildBrowserApplicationQuestions(
       grouped.set(groupingKey, {
         prompt,
         kind,
+        answerFormat: junkieAssessment.analysis.answerFormat,
+        formatAmbiguous: false,
+        ...(control.min !== undefined ? { min: control.min } : {}),
+        ...(control.max !== undefined ? { max: control.max } : {}),
+        ...(control.step !== undefined ? { step: control.step } : {}),
+        constraintsAmbiguous: false,
         required: control.required,
         options: validChoices.map((choice) => choice.label),
         optionValues: validChoices.map((choice) => choice.value),
@@ -388,7 +414,7 @@ export function buildBrowserApplicationQuestions(
   const employerScopedFlags = questionGroups.map((question) => isEmployerScopedApplicationQuestion(question.prompt));
   const identities = questionGroups.map((question, index) => buildApplicationQuestionIdentity({
     prompt: question.prompt,
-    answerKind: question.kind,
+    answerKind: question.kind === 'date' ? question.answerFormat : question.kind,
     options: question.options.map((label, optionIndex) => ({
       label, value: question.optionValues[optionIndex] ?? label
     })),
@@ -425,7 +451,7 @@ export function buildBrowserApplicationQuestions(
     const hash = createHash('sha256').update(JSON.stringify(legacyHashInput)).digest('hex').slice(0, 20);
     const identity = buildApplicationQuestionIdentity({
       prompt: question.prompt,
-      answerKind: question.kind,
+      answerKind: question.kind === 'date' ? question.answerFormat : question.kind,
       options: question.options.map((label, optionIndex) => ({
         label, value: question.optionValues[optionIndex] ?? label
       })),
@@ -447,6 +473,12 @@ export function buildBrowserApplicationQuestions(
       identityTrust: identity.identityTrust,
       prompt: question.prompt,
       kind: question.kind,
+      answerFormat: question.answerFormat,
+      ...(question.formatAmbiguous ? { formatAmbiguous: true } : {}),
+      ...(question.min !== undefined ? { min: question.min } : {}),
+      ...(question.max !== undefined ? { max: question.max } : {}),
+      ...(question.step !== undefined ? { step: question.step } : {}),
+      ...(question.constraintsAmbiguous ? { constraintsAmbiguous: true } : {}),
       required: question.voluntaryDisclosure ? false : question.required,
       options: question.options,
       ...(question.optionValues.some((value, optionIndex) => value !== question.options[optionIndex])
