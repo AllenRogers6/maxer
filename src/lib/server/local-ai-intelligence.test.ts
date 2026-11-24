@@ -5,6 +5,7 @@ import {
   cosineSimilarityInt8,
   estimateLearnedSemanticWeight,
   findNearDuplicateJobGroups,
+  isEligibilityOrScreeningRequirement,
   prefixNomicEmbeddingText,
   quantizeEmbeddingInt8,
   reciprocalRankFusion,
@@ -91,6 +92,12 @@ describe('local AI retrieval intelligence', () => {
     expect(accepted.every((item) => source.includes(item.sourceQuote))).toBe(true);
   });
 
+  it('excludes legal eligibility and screening requirements even when categorized as ordinary requirements', () => {
+    expect(isEligibilityOrScreeningRequirement('Work authorization required','required')).toBe(true);
+    expect(isEligibilityOrScreeningRequirement('Must pass a background check','required')).toBe(true);
+    expect(isEligibilityOrScreeningRequirement('TypeScript experience','skills')).toBe(false);
+  });
+
   it('aggregates profile gaps across saved jobs without interpreting missing evidence as lack of ability', () => {
     const gaps = aggregateCrossJobRequirementGaps([
       { jobId: 'a', jobTitle: 'Engineer', employerName: 'A', requirement: 'Kubernetes', category: 'skills' },
@@ -105,7 +112,7 @@ describe('local AI retrieval intelligence', () => {
   it('returns possible evidence suggestions without marking them supported', () => {
     const suggestions = buildPossibleEvidenceSuggestions([
       { requirement: 'distributed systems', category: 'skills', sourceQuote: 'Experience with distributed systems', embedding: [1, 0] },
-      { requirement: 'work authorization', category: 'visaSponsorship', sourceQuote: 'Must be authorized to work', embedding: [1, 0] }
+      { requirement: 'work authorization', category: 'required', sourceQuote: 'Must be authorized to work', embedding: [1, 0] }
     ], [
       { id: 'entry-1', label: 'Built distributed services', embedding: [1, 0] },
       { id: 'entry-2', label: 'Designed SQL schemas', embedding: [0, 1] }
