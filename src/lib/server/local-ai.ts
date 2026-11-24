@@ -898,10 +898,27 @@ export async function searchLocalSearxng(query: string): Promise<Array<{ title: 
   });
 }
 
+function hardwareFingerprint(hardware: LocalAiHardware): string {
+  return createHash('sha256').update([
+    hardware.platform,hardware.architecture,hardware.cpuModel,hardware.cpuThreads,String(hardware.totalMemoryBytes),
+    ...hardware.gpu.map((gpu)=>[gpu.name,gpu.vendor,gpu.memoryBytes ?? 0,gpu.backend].join(':'))
+  ].join('|')).digest('hex');
+}
+
 export async function getLocalAiOverview() {
   const settings = getLocalAiSettings();
   const hardware = await detectLocalAiHardware();
   const recommendation = recommendLocalAiModel(hardware);
+  const minimumAvailableMemory = recommendation.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024;
+  const generativeModelFits = hardware.totalMemoryBytes >= recommendation.minimumMemoryBytes && hardware.availableMemoryBytes >= minimumAvailableMemory && hardware.cpuThreads >= (recommendation.minimumCpuThreads ?? 2);
+  const executionRecommendation = {
+    mode: generativeModelFits ? 'generation-and-embeddings' as const : 'embeddings-only' as const,
+    reason: generativeModelFits ? 'The recommended local model fits the detected RAM and CPU constraints.' : 'The recommended language model does not have enough available memory or CPU capacity. Use local embeddings and deterministic document tools until resources are available.',
+    modelName: recommendation.name,
+    quantization: recommendation.quantization ?? 'model-specific',
+    requiredMemoryBytes: recommendation.estimatedRuntimeMemoryBytes,
+    minimumSystemMemoryBytes: recommendation.minimumMemoryBytes
+  };
   const runtime = runtimeFilePath(settings);
   const selectedModelPath = modelFilePath(settings.modelId, settings.customModelPath);
   const selectedModel = MODELS.find((item) => item.id === settings.modelId);
@@ -916,6 +933,8 @@ export async function getLocalAiOverview() {
       installed: Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id)))
     })),
     recommendation,
+    executionRecommendation,
+    runtimeBenchmark: getDatabase().sqlite.prepare('SELECT model_id AS modelId,hardware_fingerprint AS hardwareFingerprint,elapsed_ms AS elapsedMs,response_chars AS responseChars,benchmarked_at AS benchmarkedAt FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?').get(settings.modelId,hardwareFingerprint(hardware)) ?? null,
     recommendedSettings: recommendLocalAiSettings(hardware),
     recommendationDiskRequiredBytes: getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation)),
     selectedModelDownloadBytes,
@@ -1437,12 +1456,19 @@ export async function completeLocalAi(
     if (activeLocalAiRequests === 0) refreshLocalAiIdleTimer();
   }
 }
-export async function testLocalAi(): Promise<{ ok: true; model: string; response: string }> {
+export async function testLocalAi(): Promise<{ ok: true; model: string; response: string; elapsedMs: number; benchmarkedAt: string }> {
+  const started = performance.now();
   const content = await completeLocalAi([
     { role: 'system', content: 'Reply with one short sentence.' },
     { role: 'user', content: 'Say that Maxer local AI is ready.' }
   ], { type: 'object', properties: { response: { type: 'string' } }, required: ['response'], additionalProperties: false });
-  return { ok: true, model: getLocalAiSettings().modelId, response: content.slice(0, 300) };
+  const elapsedMs = Number(Math.max(0,performance.now()-started).toFixed(2));
+  const settings = getLocalAiSettings();
+  const hardware = await detectLocalAiHardware();
+  const benchmarkedAt = new Date().toISOString();
+  getDatabase().sqlite.prepare('INSERT INTO local_ai_runtime_benchmarks(model_id,hardware_fingerprint,elapsed_ms,response_chars,benchmarked_at) VALUES(?,?,?,?,?) ON CONFLICT(model_id) DO UPDATE SET hardware_fingerprint=excluded.hardware_fingerprint,elapsed_ms=excluded.elapsed_ms,response_chars=excluded.response_chars,benchmarked_at=excluded.benchmarked_at')
+    .run(settings.modelId,hardwareFingerprint(hardware),elapsedMs,content.length,benchmarkedAt);
+  return { ok: true, model: settings.modelId, response: content.slice(0, 300), elapsedMs, benchmarkedAt };
 }
 
 export function localAiProviderInfo(): { provider: LocalAiProvider; label: string; available: boolean; searchEnabled: boolean } {
