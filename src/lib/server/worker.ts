@@ -198,9 +198,13 @@ async function poll(): Promise<void> {
     lastProgressReminderCheck = Date.now();
     try {
       dispatchProgressReminder();
-      dispatchApplicationFollowUpReminders();
     } catch (error) {
       logWorkerFailure('worker.progress_reminder.failed', error);
+    }
+    try {
+      dispatchApplicationFollowUpReminders();
+    } catch (error) {
+      logWorkerFailure('worker.application_follow_up_reminder.failed', error);
     }
   }
   if (!resumePrewarmBusy && Date.now() - lastResumePrewarmCheck >= 15000) {

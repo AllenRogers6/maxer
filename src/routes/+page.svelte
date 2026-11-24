@@ -196,10 +196,12 @@
     const candidates = selectableJobIds.length ? selectableJobIds : data.jobs.map((job) => job.id);
     if (!candidates.length) return;
     event.preventDefault();
-    const currentIndex = Math.max(0, candidates.indexOf(selectedJobId));
-    const nextIndex = key === 'j'
-      ? (currentIndex + 1) % candidates.length
-      : (currentIndex - 1 + candidates.length) % candidates.length;
+    const currentIndex = candidates.indexOf(selectedJobId);
+    const nextIndex = currentIndex < 0
+      ? (key === 'j' ? 0 : candidates.length - 1)
+      : key === 'j'
+        ? (currentIndex + 1) % candidates.length
+        : (currentIndex - 1 + candidates.length) % candidates.length;
     selectJob(candidates[nextIndex]!);
   }
 

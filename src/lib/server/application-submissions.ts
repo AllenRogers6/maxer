@@ -584,7 +584,12 @@ function recordSubmissionResult(
 ): void {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
-  const summary = JSON.stringify({ method: 'approved_browser_submit', confirmed, result: result.result, pageUrl: result.pageUrl });
+  let receiptPageUrl = '';
+  try {
+    const url = new URL(result.pageUrl);
+    if (url.protocol === 'https:' && !url.username && !url.password) receiptPageUrl = url.origin + url.pathname;
+  } catch { /* Keep an empty URL when the employer destination is invalid. */ }
+  const summary = JSON.stringify({ method: 'approved_browser_submit', confirmed, result: result.result, pageUrl: receiptPageUrl });
   client.transaction(() => {
     client.prepare('UPDATE application_submission_runs SET status = ?, completed_at = ?, result_json = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?')
       .run(confirmed ? 'submitted' : 'uncertain', timestamp, summary,

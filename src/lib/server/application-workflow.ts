@@ -41,6 +41,7 @@ export function safeApplicationEmailUrl(body: string, senderDomain: string): str
       const host = url.hostname.toLowerCase();
       if (url.username || url.password || url.port || !(host === senderDomain || host.endsWith('.' + senderDomain))) continue;
       if (!/application|candidate|career|portal|status|interview/i.test(url.pathname)) continue;
+      url.search = '';
       url.hash = '';
       return url.toString().slice(0, 2048);
     } catch { /* Skip invalid or unrelated links. */ }

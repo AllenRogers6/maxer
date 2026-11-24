@@ -56,7 +56,7 @@ export function rememberApplicationResumeChoice(resumeId: string | null): void {
 export function getDefaultApplicationFollowUpAt(from = new Date()): string {
   const days = getApplicationWorkflowPreferences().followUpDays;
   const target = new Date(from);
-  target.setUTCDate(target.getUTCDate() + days);
-  target.setUTCHours(15, 0, 0, 0);
+  target.setDate(target.getDate() + days);
+  target.setHours(9, 0, 0, 0);
   return target.toISOString();
 }

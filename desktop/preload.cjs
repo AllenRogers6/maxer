@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+const { contextBridge, ipcRenderer } = require('electron');
 
 const countKeys = ['pausedCount', 'uncertainCount', 'preparedCount', 'submittedCount'];
 

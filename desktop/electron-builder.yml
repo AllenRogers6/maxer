@@ -12,7 +12,7 @@ files:
   - scripts/desktop.mjs
   - worker.mjs
   - desktop/main.mjs
-  - desktop/preload.mjs
+  - desktop/preload.cjs
   - desktop/url-policy.mjs
   - package.json
 extraResources:

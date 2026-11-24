@@ -105,7 +105,7 @@ function createWindow(origin) {
     autoHideMenuBar: true,
     backgroundColor: '#f8fafc',
     webPreferences: {
-      preload: join(APP_ROOT, 'desktop', 'preload.mjs'),
+      preload: join(APP_ROOT, 'desktop', 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
