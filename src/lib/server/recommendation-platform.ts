@@ -489,7 +489,7 @@ export function getSemanticWeightEstimate() {
       JOIN recommendation_outcomes o ON o.recommendation_event_id=e.id
       WHERE e.event_type='impression'
         AND o.label IN (-1,1)
-        AND o.outcome_type IN ('saved','applied','not_interested','low_quality')
+        AND o.outcome_type IN ('saved','applied','hidden','not_interested','low_quality')
         AND e.feature_vector_json <> '{}'
     )
     SELECT features,label,outcomeType FROM outcomes WHERE outcome_rank=1
