@@ -1803,6 +1803,7 @@ describe('user-controlled application question review', () => {
     expect(questions[1]!.controlIdentities).toMatchObject([
       { id: 'additional-information', name: 'additional_information', tagName: 'textarea', type: 'textarea' }
     ]);
+    expect(questions[0]!.profileKey).toBe(getReusableApplicationQuestionKey('Are you legally authorized to work in the United States?')!);
     expect(questions.every((question) =>
       question.structuralKey.length > 0 && question.semanticKey.length > 0 &&
       question.answerFormat.length > 0 && question.identityTrust === 'stable' &&
