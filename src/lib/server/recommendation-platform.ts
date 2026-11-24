@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { estimateLearnedSemanticWeight, type SemanticFeedbackSample } from './local-ai-intelligence.js';
+import { getOnetOccupation as getStaticOnetOccupation } from './onet-title-taxonomy.js';
 
 export type RecommendationTaskType = 'onet_sync' | 'quality_batch' | 'job_embedding_batch' | 'profile_embedding' | 'recommendation_precompute' | 'model_training';
 export interface RecommendationTask { id: string; taskType: RecommendationTaskType; payload: Record<string, unknown>; attempts: number; maxAttempts: number; }
@@ -182,6 +183,8 @@ export function getOnetOccupation(title: string): { code: string; title: string 
   const client = getDatabase().sqlite;
   const exact = client.prepare('SELECT o.code,o.title FROM onet_job_titles t JOIN onet_occupations o ON o.code=t.occupation_code WHERE t.normalized_title=? LIMIT 1').get(normalized) as { code: string; title: string } | undefined;
   if (exact) return exact;
+  const staticMatch = getStaticOnetOccupation(title);
+  if (staticMatch) return { code: staticMatch.code, title: staticMatch.title };
   const parts = normalized.split(' ').filter((part) => part.length > 2); if (parts.length < 2) return null;
   const candidates = client.prepare('SELECT o.code,o.title,t.normalized_title FROM onet_job_titles t JOIN onet_occupations o ON o.code=t.occupation_code WHERE t.normalized_title LIKE ? LIMIT 40').all(parts.slice(0, 2).join(' ') + '%') as Array<{ code: string; title: string; normalized_title: string }>;
   let best: { code: string; title: string; score: number } | null = null; const set = new Set(parts);
