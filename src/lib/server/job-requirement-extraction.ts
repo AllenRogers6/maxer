@@ -67,8 +67,8 @@ export async function extractJobRequirementsWithLocalAi(jobId: string): Promise<
     const candidates=(parsed as {requirements?:unknown}).requirements;
     if(!Array.isArray(candidates)) return fallback('deterministic-fallback');
     const valid=validateVerbatimRequirementExtraction(sourceText,candidates.filter((item):item is VerbatimRequirement=>Boolean(item&&typeof item==='object'&&!Array.isArray(item))));
-    const deterministicKeys=new Set(deterministic.items.map((item)=>item.text.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\\s+/g,' ').trim()));
-    const supplements=valid.filter((item)=>!deterministicKeys.has(item.requirement.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\\s+/g,' ').trim()));
+    const deterministicKeys=new Set(deterministic.items.map((item)=>item.text.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\s+/g,' ').trim()));
+    const supplements=valid.filter((item)=>!deterministicKeys.has(item.requirement.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\s+/g,' ').trim()));
     return {
       source:'local-ai',
       parserVersion:deterministic.parserVersion,
