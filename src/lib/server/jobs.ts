@@ -284,7 +284,7 @@ function isGovernmentPosting(job: RemoteJob): boolean {
   return job.isGovernment === true || isGovernmentEmployer(job.employerName) || isGovernmentUrl(job.sourceUrl) || isGovernmentUrl(job.applyUrl);
 }
 
-const SCORING_VERSION = 15;
+const SCORING_VERSION = 16;
 let recommendationCache: { expiresAt: number; value: { searches: SearchSuggestion[]; jobs: SuggestedJob[]; sections: RecommendationSection[] } } | null = null;
 
 function invalidateRecommendationCache(): void {
