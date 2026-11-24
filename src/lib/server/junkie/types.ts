@@ -111,3 +111,28 @@ export interface JunkieControlAssessment {
   confidence: number;
   evidence: JunkieEvidenceSignal[];
 }
+
+export type JunkieAnswerFormat =
+  | 'text' | 'long-text' | 'email' | 'url' | 'telephone'
+  | 'date' | 'date-month' | 'date-week' | 'time' | 'datetime-local'
+  | 'number' | 'single-choice' | 'multi-select' | 'boolean' | 'file' | 'unknown';
+
+export type JunkieCardinality = 'one' | 'many' | 'boolean' | 'unknown';
+export type JunkieRiskLevel = 'low' | 'medium' | 'high' | 'sensitive';
+
+export type JunkieQuestionIntent =
+  | 'work-eligibility' | 'self-identification' | 'compensation' | 'health-accommodation'
+  | 'consent-attestation' | 'background-screening' | 'relocation' | 'travel'
+  | 'work-location' | 'work-mode' | 'availability' | 'start-date' | 'references'
+  | 'certifications' | 'skills' | 'education' | 'employment-history'
+  | 'experience-duration' | 'personal-contact' | 'application-screening' | 'unknown';
+
+export interface JunkieQuestionAnalysis {
+  intent: JunkieQuestionIntent;
+  risk: JunkieRiskLevel;
+  answerFormat: JunkieAnswerFormat;
+  cardinality: JunkieCardinality;
+  confidence: number;
+  signals: string[];
+  requiresReview: boolean;
+}
