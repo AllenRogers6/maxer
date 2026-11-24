@@ -813,6 +813,8 @@
       const result = await response.json() as { overview?: PageData['localAi']; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI settings could not be saved.');
       localAiOverview = result.overview;
+      recommendationEmbeddingDimensions = result.overview.retrievalPreferences.embeddingDimensions;
+      recommendationRerankerEnabled = result.overview.retrievalPreferences.rerankerEnabled;
       localAiSettings = { ...result.overview.settings };
       localAiNotice = 'Local AI settings saved.';
       return true;
@@ -1759,7 +1761,7 @@
       {#if recommendationSignalResetNotice}<p class="notice" role="status">{recommendationSignalResetNotice}</p>{/if}
       {#if recommendationSignalResetError}<p class="error" role="alert">{recommendationSignalResetError}</p>{/if}
       <h3>Local semantic matching</h3>
-      <p class="muted">The Nomic embedding model compares job descriptions with your confirmed resume/profile on this device. In job search, indexed similarity contributes 15% of the match score when a matching vector exists; recommendation ranking uses its existing semantic weighting. It does not change qualification evidence or override hard filters. Vectors remain in Maxer’s SQLite database.</p>
+      <p class="muted">Nomic v1.5 compares job descriptions with your confirmed resume/profile on this device using its document/query task prefixes. Hybrid retrieval fuses FTS5 and semantic ranks. The semantic score weight starts at 15% and is calibrated locally from explicit saves, applications, hides, and negative feedback only after a balanced sample; it is bounded to 0–30%. It does not establish qualifications or override hard filters. Vectors remain in Maxer’s SQLite database.</p>
       <label class="check-option"><input type="checkbox" bind:checked={recommendationSemanticEnabled} /> Use local semantic matching in job search and recommendations</label>
       <div class="form-grid">
         <label>Embedding dimensions
