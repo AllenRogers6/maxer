@@ -275,7 +275,7 @@ export async function previewCustomFeed(input: {
     maxResponseBytes: 5 * 1024 * 1024
   });
   const contentType = (response.contentType ?? '').toLowerCase();
-  if (contentType && !/json|xml|rss|atom|text\\/plain/.test(contentType)) {
+  if (contentType && !['json', 'xml', 'rss', 'atom', 'text/plain'].some((type) => contentType.includes(type)).test(contentType)) {
     throw new Error('Feed response has an unsupported content type.');
   }
   const body = response.body;
