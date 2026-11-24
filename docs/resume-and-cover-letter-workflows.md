@@ -12,11 +12,29 @@ Experience duration is estimated conservatively from date ranges in the profile.
 
 Coverage is recalculated whenever a tailored resume is saved or restored. Each tailoring is compared with the current confirmed profile and current posting. The editor warns when either source changed, and identifies when its duplicated profile snapshot was purged.
 
-"Standard" and "Aggressive keyword emphasis" reorder confirmed skills; neither adds skills. Experience bullets retain their original position and role association. Tailoring and cover-letter evidence maps include stable structured-entry identifiers so each selected requirement can be traced to its source role, bullet, or skill. The summary is preserved rather than appending a fixed keyword sentence.
+"Standard" and "Aggressive keyword emphasis" prioritize only confirmed skills and experience bullets. Reordering is capped at 20% of the combined skill and experience-bullet entries per generation; original wording, role association, dates, and facts are preserved. The editor shows a before/after diff and the applied change budget. Tailoring includes a requirement-to-evidence graph with stable entry IDs, source sections, exact bullet text, and SHA-256 source hashes.
 
 ## Cover letters
 
-The generator normalizes the posting before parsing it, derives missing terms from parsed requirements, and uses confirmed skills and relevant existing experience bullets. It ranks posting requirements against structured profile evidence and builds up to two distinct body paragraphs from the highest-priority requirements with direct evidence; each evidence-map entry retains the stable source-entry ID and source section. The opening names the employer and role and, when evidence exists, the requirements that drew the candidate to the role. The closing also refers to the employer and role. It uses a named recipient only when the posting explicitly identifies one; otherwise it addresses the Hiring Team. Tone can be formal or conversational. The 250/300/350-word choice is a target: when the profile contains insufficient relevant evidence, the letter remains shorter and the UI explains why rather than inventing material.
+The generator normalizes the posting before parsing it, derives missing terms from parsed requirements, and uses confirmed skills and relevant existing experience bullets. It ranks posting requirements against structured profile evidence, presents supported evidence cards, and requires the user to select two or three distinct cards before generation. The letter is composed deterministically from those verbatim selected entries; each evidence-map entry retains the stable source-entry ID and source section. Optional local-model polish uses the same factual/structural validator as other AI document assistance. The opening names the employer and role and, when evidence exists, the requirements that drew the candidate to the role. The closing also refers to the employer and role. It uses a named recipient only when the posting explicitly identifies one; otherwise it addresses the Hiring Team. Tone can be formal or conversational. The 250/300/350-word choice is a target: when the profile contains insufficient relevant evidence, the letter remains shorter and the UI explains why rather than inventing material.
+
+## ATS compatibility and evidence traceability
+
+The ATS compatibility check renders the confirmed tailored resume with the ATS Classic template, extracts text from that exact generated PDF, and compares it to the source document. Its 0–100 score weights text recall, reading order, expected section headings, date preservation, embedded fonts, and ToUnicode mappings. It reports missing headings/dates and structural warnings, and shows a source-versus-extracted text diff. A high score indicates extraction fidelity only; it is not a guarantee of compatibility or ranking in a particular employer's ATS.
+
+The evidence traceability CSV maps each parsed requirement to its support status and any linked structured evidence ID, section, exact source bullet, and SHA-256 hash. Requirements without a source edge remain visible with an empty evidence mapping. Evidence IDs are provenance references, not claims that an unsupported requirement is satisfied.
+
+## Confirmed skills and reusable snippets
+
+Insights may surface a skill requirement repeated across at least two saved job postings but absent from the confirmed profile. The user must click **Confirm skill** to append that exact requirement to the profile. The endpoint rechecks the current repeated-skill gap and accepts only skill/technology categories; it never adds experience, eligibility, clearance, or certification claims.
+
+Reusable snippets are exact copies of reviewed structured profile entries. Each stores the source entry ID, section, source text, SHA-256 hash, and review timestamp. When the source entry changes or disappears, the snippet is marked stale and cannot be copied. For a changed source, the user sees the old-versus-current diff and must explicitly confirm the updated source before reuse. A removed source cannot be silently refreshed.
+
+## Tailoring cache and change budget
+
+Tailoring results are cached by SHA-256 hashes of the confirmed profile and saved posting, plus template, tailoring intensity, and pipeline version. A change to either source or the selected template produces a different key and cannot reuse the previous result. Cache rows are bounded to the most recently used 100 entries; stored document drafts and revisions remain separate from the cache.
+
+The deterministic tailoring pass may reorder at most 20% of combined skills and experience bullets. Its diff reports the base and tailored order and the number of entries moved. No new wording or candidate facts are introduced by this ranking pass; subsequent manual edits and optional AI suggestions remain subject to the existing review and factual-validation workflows.
 
 ## AI assistance
 
