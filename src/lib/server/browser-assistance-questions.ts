@@ -426,7 +426,7 @@ export function buildBrowserApplicationQuestions(
     scope: question.identityScope,
     structuralSignals: question.identitySignals,
     repeaterItemStable: !question.identityAmbiguous,
-    employerScoped: employerScopedFlags[index] ?? false
+    employerScoped: employerScopedFlags[index] ?? false,
     employerName
   }));
   const semanticCounts = new Map<string, number>();
@@ -464,7 +464,7 @@ export function buildBrowserApplicationQuestions(
       structuralSignals: question.identitySignals,
       repeaterItemStable: !question.identityAmbiguous,
       duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1,
-      employerScoped: employerScopedFlags[index] ?? false
+      employerScoped: employerScopedFlags[index] ?? false,
       employerName
     });
     const profileKey = identity.identityTrust === 'stable'

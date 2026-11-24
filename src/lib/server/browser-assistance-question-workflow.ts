@@ -335,6 +335,12 @@ export async function fillReviewedApplicationAnswersForSession(
         !['input', 'textarea', 'select'].includes(item.tagName)
       );
       if (customControl) {
+        const reviewedControlIdentity = question.controlIdentities[meta.indexOf(customControl)];
+        const dataTestId = customControl.dataTestId || reviewedControlIdentity?.testId;
+        const dataAutomationId = customControl.dataAutomationId || reviewedControlIdentity?.automationId;
+        const dataTest = customControl.dataTest || reviewedControlIdentity?.dataTest;
+        const dataQa = customControl.dataQa || reviewedControlIdentity?.dataQa;
+        const dataFieldId = customControl.dataFieldId || reviewedControlIdentity?.fieldId;
         const assessment = classifyJunkieControl({
           tagName: customControl.tagName,
           type: customControl.type,
@@ -349,21 +355,11 @@ export async function fillReviewedApplicationAnswersForSession(
           ariaLabelledBy: customControl.ariaLabelledBy,
           placeholder: customControl.placeholder,
           title: customControl.title,
-          ...((customControl.dataTestId || question.controlIdentities[meta.indexOf(customControl)]?.testId)
-            ? { dataTestId: customControl.dataTestId || question.controlIdentities[meta.indexOf(customControl)]?.testId }
-            : {}),
-          ...((customControl.dataAutomationId || question.controlIdentities[meta.indexOf(customControl)]?.automationId)
-            ? { dataAutomationId: customControl.dataAutomationId || question.controlIdentities[meta.indexOf(customControl)]?.automationId }
-            : {}),
-          ...((customControl.dataTest || question.controlIdentities[meta.indexOf(customControl)]?.dataTest)
-            ? { dataTest: customControl.dataTest || question.controlIdentities[meta.indexOf(customControl)]?.dataTest }
-            : {}),
-          ...((customControl.dataQa || question.controlIdentities[meta.indexOf(customControl)]?.dataQa)
-            ? { dataQa: customControl.dataQa || question.controlIdentities[meta.indexOf(customControl)]?.dataQa }
-            : {}),
-          ...((customControl.dataFieldId || question.controlIdentities[meta.indexOf(customControl)]?.fieldId)
-            ? { dataFieldId: customControl.dataFieldId || question.controlIdentities[meta.indexOf(customControl)]?.fieldId }
-            : {}),
+          ...(dataTestId ? { dataTestId } : {}),
+          ...(dataAutomationId ? { dataAutomationId } : {}),
+          ...(dataTest ? { dataTest } : {}),
+          ...(dataQa ? { dataQa } : {}),
+          ...(dataFieldId ? { dataFieldId } : {}),
           required: question.required,
           value: customControl.contentEditable ? customControl.value : '',
           selectedValue: customControl.selectedValue,
@@ -1707,7 +1703,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           disabled: control.disabled,
           readOnly: control.readOnly,
           value: control.value,
-          valuePresent: control.answered,
+          ...(control.answered !== undefined ? { valuePresent: control.answered } : {}),
           selectedValue: control.selectedValue,
           checked: control.checked,
           invalid: control.invalid,
@@ -1732,7 +1728,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           repeaterId: control.repeaterId,
           repeaterItemId: control.repeaterItemId,
           repeaterItemStable: control.repeaterItemStable,
-          shadowHostPath: control.shadowHostPath
+          ...(control.shadowHostPath ? { shadowHostPath: control.shadowHostPath } : {})
         };
       }),
     ...captureNativeControls
