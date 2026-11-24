@@ -18,7 +18,7 @@ type Analysis = {
 type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;sourceSnapshotPurged:boolean;isStale:boolean} };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 type ExtractedRequirement = { requirement:string; category:string; sourceQuote:string };
-type EvidenceSuggestion = { requirement:string; category:string; entryId:string; entryLabel:string; similarity:number; status:'possible_match_requires_confirmation' };
+type EvidenceSuggestion = { requirement:string; category:string; sourceQuote:string; entryId:string; entryLabel:string; similarity:number; status:'possible_match_requires_confirmation' };
 type PagePlan = { targetPages: 1 | 2; currentPages: number; projectedPages: number; reachedTarget: boolean; suggestions: Array<{id:string;lineIndex:number;text:string;relevanceScore:number;reason:string}> };
 let pageTarget: '1' | '2' = '2';
 let pagePlan: PagePlan | null = null;
@@ -83,11 +83,23 @@ async function runRequirementExtraction() {
   }
 }
 async function findPossibleResumeEvidence() {
+  const unknownRequirements = (analysis?.requirementCoverage ?? [])
+    .filter((item) => item.status === 'unknown' && item.category !== 'eligibility')
+    .map((item) => item.requirement)
+    .slice(0, 40);
   evidenceSuggestionsBusy = true;
   evidenceSuggestionsError = '';
   evidenceSuggestions = [];
   try {
-    const response = await fetch('/api/jobs/' + data.job.id + '/evidence-suggestions', { method:'POST' });
+    if (!unknownRequirements.length) {
+      evidenceSuggestionsError = 'No unresolved requirements are currently marked as needing confirmation.';
+      return;
+    }
+    const response = await fetch('/api/jobs/' + data.job.id + '/evidence-suggestions', {
+      method:'POST',
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify({ unknownRequirements })
+    });
     const result = await response.json() as { suggestions?: EvidenceSuggestion[]; error?:string };
     if (!response.ok || !result.suggestions) throw new Error(result.error ?? 'Possible evidence could not be retrieved.');
     evidenceSuggestions = result.suggestions;
@@ -327,19 +339,19 @@ async function confirmVersion() {
       <section class="requirement-review">
         <h3>Possible evidence from your confirmed profile</h3>
         <p class="fine-print">Semantic retrieval can find related resume entries, but similarity does not establish that you meet a requirement. Every suggestion needs your confirmation and never changes the supported/unsupported assessment.</p>
-        <button class="secondary" type="button" onclick={findPossibleResumeEvidence} disabled={evidenceSuggestionsBusy || !data.job.descriptionText}>{evidenceSuggestionsBusy ? "Searching profile evidence…" : "Find possible resume evidence"}</button>
+        <button class="secondary" type="button" onclick={findPossibleResumeEvidence} disabled={evidenceSuggestionsBusy || !data.job.descriptionText || !(analysis?.requirementCoverage ?? []).some(item => item.status === "unknown" && item.category !== "eligibility")}>{evidenceSuggestionsBusy ? "Searching profile evidence…" : "Find possible resume evidence"}</button>
         {#if evidenceSuggestionsError}<p class="error" role="alert">{evidenceSuggestionsError}</p>{/if}
         {#if evidenceSuggestions.length}
           <ul>
             {#each evidenceSuggestions as suggestion}
               <li><strong>Possibly supported by:</strong> {suggestion.entryLabel} <span class="fine-print">({Math.round(suggestion.similarity * 100)}% semantic similarity)</span>
-                <p class="fine-print">Possible evidence for “{suggestion.requirement}”. Confirm the underlying experience before using it.</p>
+                <p class="fine-print">Possible evidence for “{suggestion.requirement}”. Source: “{suggestion.sourceQuote}”. Confirm the underlying experience in your profile before using it.</p>
                 <a class="secondary" href="/resumes">Review and confirm profile evidence</a>
               </li>
             {/each}
           </ul>
         {:else if !evidenceSuggestionsBusy && !evidenceSuggestionsError}
-          <p class="fine-print">No possible matches have been requested yet.</p>
+          <p class="fine-print">No possible matches have been requested yet. Only unresolved requirements marked “Needs confirmation” are sent for local similarity matching.</p>
         {/if}
       </section>
 
