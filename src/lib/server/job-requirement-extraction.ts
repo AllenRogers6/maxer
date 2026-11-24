@@ -73,7 +73,7 @@ export async function extractJobRequirementsWithLocalAi(jobId: string): Promise<
     const deterministicKeys=new Set(deterministic.items.map((item)=>item.text.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\s+/g,' ').trim()));
     const supplements=valid.filter((item)=>!deterministicKeys.has(item.requirement.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\s+/g,' ').trim()));
     return {
-      source:'local-ai',
+      source:supplements.length ? 'local-ai' : 'deterministic-fallback',
       parserVersion:deterministic.parserVersion,
       requirements:[...fallback('deterministic-fallback').requirements,...supplements].slice(0,120)
     };
