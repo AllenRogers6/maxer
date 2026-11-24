@@ -346,8 +346,7 @@ describe('application workflow database integration', () => {
     const application = createWorkflowApplication();
     const resume = saveResumeDocument('submitted-resume.pdf', 'application/pdf', Buffer.from('%PDF-1.7\\n1 0 obj\\n<<>>\\nendobj\\n%%EOF\\n'));
     client.prepare('UPDATE applications SET selected_resume_id = ? WHERE id = ?').run(resume.id, application.applicationId);
-    const appliedAt = new Date().toISOString();
-    updateApplication(application.applicationId, { status: 'applied', followUpAt: appliedAt });
+    updateApplication(application.applicationId, { status: 'applied' });
     const captured = client.prepare(
       'SELECT applied_resume_variant AS variant, applied_tailoring_enabled AS tailored FROM applications WHERE id = ?'
     ).get(application.applicationId) as { variant: string; tailored: number };
