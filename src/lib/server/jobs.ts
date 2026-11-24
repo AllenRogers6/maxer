@@ -1456,9 +1456,10 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
         FROM job_postings_fts
         JOIN job_postings j ON j.rowid = job_postings_fts.rowid
         WHERE job_postings_fts MATCH ?
-        ORDER BY bm25(job_postings_fts, 8.0, 3.0, 1.0)
+        ORDER BY CASE WHEN instr(lower(j.title), lower(?)) > 0 THEN 0 ELSE 1 END,
+          bm25(job_postings_fts, 8.0, 3.0, 1.0)
         LIMIT 800
-      `).all(ftsQuery) as Array<{ id: string }>).map((row) => row.id)
+      `).all(ftsQuery, query) as Array<{ id: string }>).map((row) => row.id)
     : [];
   const semanticCandidates = preferences.recommendationSemanticEnabled === false
     ? []
@@ -1649,7 +1650,7 @@ export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'se
     recordRecommendationOutcome(jobId, 'saved', 1, 0.8, application?.id ?? null);
     recordProgressEvent('job_saved', 'job-saved:' + jobId);
   } else if (state === 'hidden' && previous?.state !== 'hidden') {
-    recordRecommendationOutcome(jobId, 'hidden', -1, 0.8, application?.id ?? null);
+    recordRecommendationOutcome(jobId, 'not_interested', -1, 0.8, application?.id ?? null);
   } else if (state === 'applied' && previous?.state !== 'applied' && application?.status !== 'applied') {
     recordRecommendationOutcome(jobId, 'applied', 1, 2.2, application?.id ?? null);
   }
