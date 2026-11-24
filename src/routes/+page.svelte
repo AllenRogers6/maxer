@@ -1165,10 +1165,8 @@
                         <span class="job-select-location">{job.locationText ?? 'Location not disclosed'}</span>
                         {#if job.employmentType}<span class="job-select-meta-chip">{job.employmentType}</span>{/if}
                         {#if formatHourlyPay(job)}<span class="job-select-pay">{formatHourlyPay(job)}</span>{/if}
-                        {#if job.riskLevel === 'critical' || job.riskLevel === 'high'}
-                          <span class={'job-risk-chip job-risk-chip--' + job.riskLevel}>Suspicious indicators</span>
-                        {:else if job.riskLevel === 'elevated'}
-                          <span class="job-risk-chip job-risk-chip--elevated">Review details</span>
+                        {#if job.qualitySignals?.length}
+                          <span class="job-risk-chip">Listing signals · {job.qualitySignals.length}</span>
                         {/if}
                       </div>
                       {#if job.categoryIds.length}
@@ -1232,20 +1230,22 @@
                   {#if formatHourlyPay(selectedJob)}<span>{formatHourlyPay(selectedJob)}</span>{/if}
                   <span class={'job-status status-' + selectedJob.status}>{selectedJob.status}</span>
                 </div>
-                <section class={'job-safety-check job-safety-check--' + (selectedJob.riskLevel ?? 'unknown')} aria-labelledby="job-safety-heading">
+                <section class="job-safety-check" aria-labelledby="job-safety-heading">
                   <div class="job-safety-heading">
-                    <h3 id="job-safety-heading">Listing safety check</h3>
-                    <strong>{selectedJob.riskLevel === 'critical' ? 'High risk' : selectedJob.riskLevel === 'high' ? 'Suspicious indicators' : selectedJob.riskLevel === 'elevated' ? 'Review details' : selectedJob.riskLevel === 'low' ? 'No major red flags' : 'Check unavailable'}</strong>
+                    <h3 id="job-safety-heading">Listing signals</h3>
+                    <strong>{selectedJob.qualitySignals?.length ? selectedJob.qualitySignals.length + ' indicators to review' : 'No specific indicators detected'}</strong>
                   </div>
-                  <p>Automated screening of the listing text and links can miss scams or flag legitimate jobs. It does not verify the employer. Confirm the opening on the company’s official careers page. Never pay to apply, deposit a recruiter’s check, or share bank login details.</p>
+                  <p>Local pattern checks review listing phrases, contact addresses, and link domains. These are signals with reasons, not a scam verdict or employer verification; legitimate employers may use third-party platforms and personal recruiting addresses. Confirm the opening through the employer’s official careers site before sharing sensitive information.</p>
                   {#if selectedJob.qualitySignals?.length}
                     <ul>
                       {#each selectedJob.qualitySignals as signal}
-                        <li><span class={'job-safety-severity job-safety-severity--' + signal.severity}>{signal.severity}</span>{signal.message}</li>
+                        <li><span class={'job-safety-severity job-safety-severity--' + signal.severity}>{signal.severity === 'critical' ? 'strong signal' : signal.severity === 'high' ? 'important signal' : signal.severity}</span>{signal.message}</li>
                       {/each}
                     </ul>
+                  {:else}
+                    <p class="fine-print">No phrase, contact, or link-pattern indicators were detected in the available listing data. This does not establish that the job or employer is legitimate.</p>
                   {/if}
-                  <small>{selectedJob.sourceAssurance === 'platform_host' ? 'The link uses a recognized hiring platform; this does not verify the employer.' : selectedJob.sourceAssurance === 'domain_consistent' ? 'The posting and application links use a consistent domain; employer identity is not verified.' : selectedJob.sourceAssurance === 'domain_mismatch' ? 'The posting and application links use different domains. Verify the destination independently.' : 'The employer domain could not be independently confirmed from the supplied links.'}</small>
+                  <small>{selectedJob.sourceAssurance === 'platform_host' ? 'The application or source link uses a recognized hiring platform; this does not verify the employer.' : selectedJob.sourceAssurance === 'domain_consistent' ? 'The posting and application links use a consistent domain; employer identity is not independently verified.' : selectedJob.sourceAssurance === 'domain_mismatch' ? 'The posting and application links use different domains. Verify that the destination is linked from the employer’s official careers site.' : 'The employer domain could not be independently confirmed from the supplied links.'}</small>
                 </section>
                 <div class="job-detail-actions">
                   <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(selectedJob!.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
