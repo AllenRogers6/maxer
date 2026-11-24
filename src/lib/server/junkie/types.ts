@@ -70,6 +70,14 @@ export interface JunkieControlDescriptor {
   description?: string;
   groupName?: string;
   groupLabel?: string;
+  formId?: string;
+  formName?: string;
+  formLabel?: string;
+  sectionLabel?: string;
+  stepLabel?: string;
+  frameUrl?: string;
+  repeaterId?: string;
+  repeaterItemId?: string;
   dataAutomationId?: string;
   dataTestId?: string;
   dataTest?: string;
