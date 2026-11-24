@@ -383,19 +383,46 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   };
   const samples = train.map(parse);
   const held = validation.map(parse);
+  const trainingGroups = new Map<string, typeof samples>();
+  for (const sample of samples) {
+    const group = trainingGroups.get(sample.sessionId) ?? [];
+    group.push(sample);
+    trainingGroups.set(sample.sessionId, group);
+  }
+  const trainingPairs = [...trainingGroups.values()].flatMap((group) => {
+    const positive = group.filter((sample) => sample.y === 1);
+    const negative = group.filter((sample) => sample.y === 0);
+    return positive.flatMap((preferred) => negative.map((rejected) => ({
+      preferred,
+      rejected,
+      weight: clamp(Math.sqrt(preferred.weight * rejected.weight), 0.1, 10)
+    })));
+  });
+  if (trainingPairs.length < 50) return {
+    ready: false, modelVersion: state.model_version, trainingSamples: rows.length, validationSamples: validation.length,
+    positiveSamples, negativeSamples, metrics: empty,
+    reason: 'Pairwise training needs at least 50 positive-versus-negative comparisons from the same recommendation sessions.'
+  };
   let coefficients = Array(FEATURE_KEYS.length + 1).fill(0) as number[];
   for (let epoch = 0; epoch < 1200; epoch += 1) {
     const gradient = Array(coefficients.length).fill(0) as number[];
     let weightSum = 0;
-    for (const sample of samples) {
-      const probability = sigmoid(coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0));
-      const error = (probability - sample.y) * sample.weight;
-      gradient[0] = (gradient[0] ?? 0) + error;
-      for (let index = 0; index < sample.x.length; index += 1) gradient[index + 1] = (gradient[index + 1] ?? 0) + error * sample.x[index]!;
-      weightSum += sample.weight;
+    for (const pair of trainingPairs) {
+      const difference = pair.preferred.x.map((value, index) => value - pair.rejected.x[index]!);
+      const margin = difference.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0);
+      const error = (sigmoid(margin) - 1) * pair.weight;
+      for (let index = 0; index < difference.length; index += 1) {
+        gradient[index + 1] = (gradient[index + 1] ?? 0) + error * difference[index]!;
+      }
+      weightSum += pair.weight;
     }
-    for (let index = 1; index < coefficients.length; index += 1) gradient[index] = (gradient[index] ?? 0) + 0.06 * coefficients[index]!;
-    coefficients = coefficients.map((value, index) => clamp(value - 0.08 * gradient[index]! / Math.max(1, weightSum), -6, 6));
+    for (let index = 1; index < coefficients.length; index += 1) {
+      gradient[index] = (gradient[index] ?? 0) + 0.06 * coefficients[index]!;
+    }
+    coefficients[0] = 0;
+    for (let index = 1; index < coefficients.length; index += 1) {
+      coefficients[index] = clamp(coefficients[index]! - 0.08 * gradient[index]! / Math.max(1, weightSum), -6, 6);
+    }
   }
   const predictions = held.map((sample) => ({
     sessionId: sample.sessionId,
