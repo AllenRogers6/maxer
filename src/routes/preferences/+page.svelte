@@ -1133,24 +1133,30 @@
       <p><strong>Memory:</strong> {formatLocalAiBytes(localAiOverview.hardware.totalMemoryBytes)} total · {formatLocalAiBytes(localAiOverview.hardware.availableMemoryBytes)} available to Maxer</p>
       <p><strong>GPU:</strong> {localAiOverview.hardware.gpu.length ? localAiOverview.hardware.gpu.map((item) => item.name + ' · ' + item.backend + ' · ' + formatLocalAiBytes(item.memoryBytes) + (item.memoryKind === 'shared' ? ' shared' : item.memoryKind === 'unified' ? ' unified' : item.memoryKind === 'dedicated' ? ' dedicated' : '') + (item.memoryFreeBytes !== undefined && item.memoryFreeBytes !== null ? ' · ' + formatLocalAiBytes(item.memoryFreeBytes) + ' free' : '') + (item.driverVersion ? ' · driver ' + item.driverVersion : '')).join('; ') : 'No supported accelerator detected; CPU inference will be used.'}</p>
       <p><strong>Model storage:</strong> {formatLocalAiBytes(localAiOverview.storage.availableBytes)} free of {formatLocalAiBytes(localAiOverview.storage.totalBytes)} · {localAiOverview.storage.path}</p>
-      <p><strong>Recommended:</strong> {localAiOverview.recommendation.name} · {formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} download · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime memory · {localAiOverview.recommendation.license}</p>
-      {#if localAiOverview.executionRecommendation.mode === "embeddings-only"}
+      <p><strong>Suggested generation model:</strong> {localAiOverview.recommendation.name} · {formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} download · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime memory · {localAiOverview.recommendation.license}</p>
+      {#if localAiOverview.executionRecommendation.mode === "generation-and-embeddings"}
+        <p class="fine-print"><strong>Recommended mode: generation and embeddings.</strong> {localAiOverview.executionRecommendation.reason}</p>
+      {:else if localAiOverview.executionRecommendation.mode === "embeddings-only"}
         <p class="notice" role="status"><strong>Recommended mode: embeddings only.</strong> {localAiOverview.executionRecommendation.reason}</p>
       {:else}
-        <p class="fine-print"><strong>Recommended mode:</strong> local generation and embeddings. {localAiOverview.executionRecommendation.reason}</p>
+        <p class="notice" role="status"><strong>Recommended mode: deterministic tools only.</strong> {localAiOverview.executionRecommendation.reason}</p>
       {/if}
-      <p class="fine-print">Recommended quantization: {localAiOverview.executionRecommendation.quantization} · estimated memory {formatLocalAiBytes(localAiOverview.executionRecommendation.requiredMemoryBytes)}. Model recommendations are based on detected CPU, RAM, GPU/VRAM, and available storage.</p>
-      {#if localAiOverview.runtimeBenchmark}
+      <p class="fine-print">Selected mode quantization: {localAiOverview.executionRecommendation.quantization} · estimated runtime memory {formatLocalAiBytes(localAiOverview.executionRecommendation.requiredMemoryBytes)}. Hardware recommendations use detected CPU, RAM, GPU/VRAM, and available storage.</p>
+      {#if localAiOverview.executionRecommendation.mode === "generation-and-embeddings" && localAiOverview.runtimeBenchmark}
         <p class="fine-print">Local inference benchmark: {localAiOverview.runtimeBenchmark.elapsedMs.toFixed(0)} ms · {localAiOverview.runtimeBenchmark.modelId} · {new Date(localAiOverview.runtimeBenchmark.benchmarkedAt).toLocaleString()}.</p>
-      {:else}
+      {:else if localAiOverview.executionRecommendation.mode === "generation-and-embeddings"}
         <p class="fine-print">The recommended first-run installation benchmarks its local language model once for this hardware/model pair when possible. You can rerun the test after changing models or runtime settings.</p>
+      {:else if localAiOverview.executionRecommendation.mode === "embeddings-only"}
+        <p class="fine-print">Generation is skipped on this device. The Nomic embedding runtime can support semantic retrieval without installing a language model.</p>
+      {:else}
+        <p class="fine-print">No local inference benchmark is run because neither the generation model nor the embedding model fits the detected resource budget.</p>
       {/if}
       {#if localAiOverview.recommendationDiskEnough === false}
-        <p class="error" role="alert">Not enough disk space for the recommended model. Maxer needs about {formatLocalAiBytes(localAiOverview.recommendationDiskRequiredBytes)} free (including a temporary-download safety margin), but only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. Free space or change MAXER_DATA_DIR before installing.</p>
+        <p class="error" role="alert">Not enough disk space for the recommended setup assets. Maxer needs about {formatLocalAiBytes(localAiOverview.recommendationDiskRequiredBytes)} free, including a temporary-download safety margin, but only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. Free space or change MAXER_DATA_DIR before installing.</p>
       {:else if localAiOverview.recommendationDiskEnough === true}
-        <p class="fine-print">The recommended model currently fits the detected storage capacity. Maxer rechecks disk space immediately before downloading.</p>
+        <p class="fine-print">The recommended setup assets fit the detected storage capacity. Maxer rechecks disk space immediately before downloading.</p>
       {:else}
-        <p class="fine-print">Free disk space could not be measured. Maxer will refuse managed model installation until the storage capacity can be verified.</p>
+        <p class="fine-print">Free disk space could not be measured. Maxer will refuse managed downloads until storage capacity can be verified.</p>
       {/if}
     </div>
     <div class="form-grid">
