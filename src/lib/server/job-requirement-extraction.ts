@@ -33,7 +33,7 @@ export async function extractJobRequirementsWithLocalAi(jobId: string): Promise<
 
   const settings = getLocalAiSettings();
   if (!settings.enabled || settings.provider !== 'local' || !isLocalAiReady()) return fallback('deterministic-fallback');
-  const sourceText = deterministic.normalizedText.slice(0,24000);
+  const sourceText = job.descriptionText.slice(0,24000);
   if (sourceText.length < 20) return fallback('deterministic-fallback');
 
   const schema = {
