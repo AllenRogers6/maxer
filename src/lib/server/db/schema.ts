@@ -447,6 +447,14 @@ export const jobIdentityClusters = sqliteTable('job_identity_clusters', {
   updatedAt: text('updated_at').notNull()
 }, (table) => [index('job_identity_clusters_canonical_idx').on(table.canonicalJobPostingId), check('job_identity_clusters_member_count_check', sql`${table.memberCount} >= 1`)]);
 
+export const jobIdentityClusterMembers = sqliteTable('job_identity_cluster_members', {
+  jobPostingId: text('job_posting_id').primaryKey().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  clusterKey: text('cluster_key').notNull().references(() => jobIdentityClusters.clusterKey, { onDelete: 'cascade' }),
+  sourceConfigurationId: text('source_configuration_id').references(() => sourceConfigurations.id, { onDelete: 'set null' }),
+  sourcePriority: integer('source_priority').notNull().default(100),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [index('job_identity_cluster_members_cluster_idx').on(table.clusterKey, table.sourcePriority), check('job_identity_cluster_members_priority_check', sql`${table.sourcePriority} >= 0`)]);
+
 export const customFeedJobRecords = sqliteTable('custom_feed_job_records', {
   id: text('id').primaryKey(),
   feedId: text('feed_id').notNull().references(() => customFeeds.id, { onDelete: 'cascade' }),
