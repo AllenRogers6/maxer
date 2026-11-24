@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { recordException } from './diagnostics.js';
 import { resolve } from 'node:path';
 
@@ -9,6 +9,7 @@ export interface Coordinates {
 
 let zipCentroids: Map<string, Coordinates> | undefined;
 let mnCityCentroids: Map<string, Coordinates> | undefined;
+let geoNamesCentroids: Map<string, Coordinates> | undefined;
 
 function parseCoordinates(latitude: string, longitude: string): Coordinates | null {
   const lat = Number(latitude);
@@ -75,6 +76,76 @@ function getMinnesotaCityCentroids(): Map<string, Coordinates> {
   return mnCityCentroids;
 }
 
+function getCountryCode(value: string): string | null {
+  const normalized = normalizeCityName(value);
+  const countries: Record<string, string> = {
+    us: 'US', usa: 'US', 'united states': 'US', canada: 'CA', ca: 'CA',
+    uk: 'GB', 'united kingdom': 'GB', 'great britain': 'GB',
+    australia: 'AU', au: 'AU', 'new zealand': 'NZ', nz: 'NZ',
+    ireland: 'IE', ie: 'IE', germany: 'DE', de: 'DE', france: 'FR', fr: 'FR',
+    india: 'IN', in: 'IN', mexico: 'MX', mx: 'MX', singapore: 'SG', sg: 'SG',
+    japan: 'JP', jp: 'JP', netherlands: 'NL', nl: 'NL', spain: 'ES', es: 'ES'
+  };
+  return countries[normalized] ?? null;
+}
+
+function loadGeoNamesCentroids(): Map<string, Coordinates> {
+  const points = new Map<string, Coordinates>();
+  const path = process.env.MAXER_GEONAMES_CITIES_FILE || resolve(process.cwd(), 'data/geonames-cities15000.txt');
+  try {
+    if (!existsSync(path)) return points;
+    const size = statSync(path).size;
+    if (!Number.isSafeInteger(size) || size < 1024 || size > 100 * 1024 * 1024) {
+      throw new Error('GeoNames city dataset exceeded its size bounds.');
+    }
+    const rows = readFileSync(path, 'utf8').split(/\r?\n/);
+    for (const row of rows) {
+      if (!row) continue;
+      const fields = row.split('\t');
+      const name = fields[2] || fields[1];
+      const latitude = fields[4];
+      const longitude = fields[5];
+      const country = fields[8];
+      const admin1 = fields[10] || '';
+      if (!name || !latitude || !longitude || !country || fields[6] !== 'P') continue;
+      const point = parseCoordinates(latitude, longitude);
+      if (!point) continue;
+      const city = normalizeCityName(name);
+      if (!city) continue;
+      points.set(city + '|' + country.toUpperCase() + '|' + admin1.toUpperCase(), point);
+      if (!points.has(city + '|' + country.toUpperCase())) points.set(city + '|' + country.toUpperCase(), point);
+    }
+    if (points.size < 100) throw new Error('GeoNames city dataset contained too few populated-place records.');
+  } catch (error) {
+    recordException(error, {
+      scope: 'system',
+      level: 'warn',
+      event: 'geodata.geonames.unavailable',
+      details: { dataset: 'geonames-cities15000' }
+    });
+    points.clear();
+  }
+  return points;
+}
+
+function getGeoNamesCentroids(): Map<string, Coordinates> {
+  geoNamesCentroids ??= loadGeoNamesCentroids();
+  return geoNamesCentroids;
+}
+
+function resolveGeoNamesCity(value: string): Coordinates | null {
+  const parts = value.trim().replace(/\([^)]*\)/g, '').split(',').map((part) => part.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const country = getCountryCode(parts[parts.length - 1]!);
+  if (!country) return null;
+  const admin = parts.length >= 3 ? parts[parts.length - 2]!.toUpperCase() : '';
+  const city = normalizeCityName(parts[0]!);
+  const points = getGeoNamesCentroids();
+  return (admin ? points.get(city + '|' + country + '|' + admin) : undefined)
+    ?? points.get(city + '|' + country)
+    ?? null;
+}
+
 function normalizeCityName(value: string): string {
   return value.toLowerCase()
     .replace(/[.'’]/g, '')
@@ -131,7 +202,7 @@ export function resolveLocationCoordinates(value: string | null | undefined): Co
     const point = getZipCentroids().get(zip);
     if (point) return point;
   }
-  return resolveMinnesotaCity(value);
+  return resolveMinnesotaCity(value) ?? resolveGeoNamesCity(value);
 }
 
 export function resolveSearchOrigin(postalCode: string | null, locationLabel: string): Coordinates | null {
@@ -186,9 +257,10 @@ export function distanceFromSearchOrigin(
   return origin && destination ? distanceMiles(origin, destination) : null;
 }
 
-export function geographicReferenceCounts(): { zipCentroids: number; mnCityCentroids: number } {
+export function geographicReferenceCounts(): { zipCentroids: number; mnCityCentroids: number; geoNamesCities: number } {
   return {
     zipCentroids: getZipCentroids().size,
     mnCityCentroids: getMinnesotaCityCentroids().size,
+    geoNamesCities: getGeoNamesCentroids().size
   };
 }
