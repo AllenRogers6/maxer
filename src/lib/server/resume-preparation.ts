@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ResumeTailoring } from './resume-tailorings.js';
+import { renderTailoredResumeText, type ResumeTailoring } from './resume-tailorings.js';
 import { resumeExportBlocks } from './document-export.js';
 import { renderDocumentPdf } from './document-rendering.js';
 import { extractPdfText } from './resume-parsing.js';
@@ -137,21 +137,7 @@ export function buildAtsCompatibilityReport(sourceText: string, extractedText: s
 
 export async function lintResumeTailoringPdf(tailoring: ResumeTailoring): Promise<AtsCompatibilityReport> {
   if (tailoring.status !== 'confirmed') throw new Error('Confirm this tailored resume before running the ATS compatibility check.');
-  const sourceText = [
-    tailoring.content.fullName,
-    [tailoring.content.email, tailoring.content.phone, tailoring.content.location].filter(Boolean).join(' | '),
-    [tailoring.content.targetTitle, tailoring.content.targetEmployer].filter(Boolean).join(' | '),
-    tailoring.content.summary,
-    tailoring.content.skills,
-    tailoring.content.experience,
-    tailoring.content.education,
-    tailoring.content.certifications,
-    tailoring.content.projects ?? '',
-    tailoring.content.volunteerExperience ?? '',
-    tailoring.content.awards ?? '',
-    tailoring.content.languages ?? '',
-    [tailoring.content.linkedinUrl, tailoring.content.portfolioUrl, tailoring.content.githubUrl, tailoring.content.otherLinks].filter(Boolean).join('\n')
-  ].filter(Boolean).join('\n');
+  const sourceText = renderTailoredResumeText(tailoring);
   const pdf = renderDocumentPdf(resumeExportBlocks(tailoring.content), tailoring.content.targetTitle || tailoring.jobTitle, 'ats');
   const extracted = await extractPdfText(pdf);
   return buildAtsCompatibilityReport(sourceText, extracted.text, extracted.pageCount, pdf);
