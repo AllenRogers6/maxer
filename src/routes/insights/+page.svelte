@@ -36,7 +36,7 @@
       const result=await response.json() as {benchmark?:(NonNullable<typeof vectorBenchmark>&{ready?:boolean;reason?:string});error?:string};
       if(!result.benchmark) throw new Error(result.error ?? 'Vector benchmark could not run.');
       if(result.benchmark.ready) vectorBenchmark=result.benchmark;
-      else benchmarkError=result.benchmark.reason ?? 'At least 20 vectors are required.';
+      else benchmarkError=result.benchmark.reason ?? 'At least 100 indexed jobs are required for a meaningful top-50 comparison.';
     }catch(error){benchmarkError=error instanceof Error?error.message:'Vector benchmark could not run.';}
     finally{benchmarkBusy=false;}
   }
@@ -243,7 +243,7 @@
     <p class="fine-print">Semantic index: {recommendationSemantic.indexedJobs.toLocaleString()} / {recommendationSemantic.totalJobs.toLocaleString()} jobs · runtime {recommendationSemantic.runtimeInstalled ? 'installed' : 'not installed'} · model {recommendationSemantic.modelInstalled ? 'installed' : 'not installed'}.</p>
     <div class="stack-sm">
       <div class="row-wrap"><strong>Vector storage benchmark</strong><span class="fine-print">{vectorBenchmark ? "Measured " + new Date(vectorBenchmark.measuredAt).toLocaleString() : "Not measured yet"}</span></div>
-      <button class="secondary" type="button" onclick={runVectorBenchmark} disabled={benchmarkBusy || !recommendationSemantic.modelInstalled || recommendationSemantic.dimensions !== 768 || recommendationSemantic.indexedJobs < 20}>{benchmarkBusy ? "Benchmarking…" : "Benchmark float32, int8, and 256 dimensions"}</button>
+      <button class="secondary" type="button" onclick={runVectorBenchmark} disabled={benchmarkBusy || !recommendationSemantic.modelInstalled || recommendationSemantic.dimensions !== 768 || recommendationSemantic.indexedJobs < 100}>{benchmarkBusy ? "Benchmarking…" : "Benchmark float32, int8, and 256 dimensions"}</button>
       {#if recommendationSemantic.dimensions !== 768}<p class="fine-print">Switch to 768 dimensions and allow its index to finish before comparing the 256-dimensional Matryoshka variant against the full baseline.</p>{/if}
       {#if benchmarkError}<p class="error" role="alert">{benchmarkError}</p>{/if}
       {#if vectorBenchmark}
