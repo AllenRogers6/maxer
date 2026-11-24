@@ -354,7 +354,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
           (o.outcome_type IN ('saved','applied','assessment','interview_requested','interview_scheduled','offer')
             AND o.occurred_at>=? AND e.created_at>=?)
           OR
-          (o.outcome_type IN ('not_interested','low_quality')
+          (o.outcome_type IN ('hidden','not_interested','low_quality')
             AND o.occurred_at>=? AND e.created_at>=?)
         )
     )
