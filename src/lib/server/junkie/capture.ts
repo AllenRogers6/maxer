@@ -27,6 +27,7 @@ export interface JunkieCaptureDescriptor extends JunkieControlDescriptor {
   inViewport?: boolean;
   valuePresent?: boolean;
   optionLabel?: string;
+  optionValue?: string;
   optionsComplete?: boolean;
   formId?: string;
   formName?: string;
@@ -73,6 +74,7 @@ export interface JunkieCapturedField {
   groupName: string;
   groupLabel: string;
   optionLabel: string;
+  optionValue: string;
   formId: string;
   formName: string;
   formLabel: string;
@@ -406,7 +408,8 @@ export function captureJunkieForm(
       control.type,
       control.role,
       normalizeJunkieText(prompt),
-      control.optionLabel || ''
+      control.optionLabel || '',
+      control.optionValue || ''
     ]);
     const duplicateCount = (seenIds.get(baseFingerprint) ?? 0) + 1;
     seenIds.set(baseFingerprint, duplicateCount);
@@ -454,6 +457,7 @@ export function captureJunkieForm(
       groupName: text(control.groupName),
       groupLabel: text(control.groupLabel),
       optionLabel: optionLabelFor(control),
+      optionValue: text(control.optionValue),
       formId: text(control.formId),
       formName: text(control.formName),
       formLabel: text(control.formLabel),

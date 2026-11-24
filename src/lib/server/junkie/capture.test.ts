@@ -48,6 +48,15 @@ describe('Junkie full-form capture', () => {
     expect(snapshot.questions[0]?.options.map((option) => option.selected)).toEqual([true, false, false]);
   });
 
+  it('preserves the employer value for each native radio option', () => {
+    const snapshot = captureJunkieForm([
+      { tagName: 'input', type: 'radio', id: 'work-remote', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Work mode', label: 'Remote', optionLabel: 'Remote', optionValue: 'REMOTE' },
+      { tagName: 'input', type: 'radio', id: 'work-onsite', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Work mode', label: 'On-site', optionLabel: 'On-site', optionValue: 'ON_SITE' }
+    ], { formIdentity: 'radio-values' });
+
+    expect(snapshot.questions[0]?.options.map((option) => option.value)).toEqual(['REMOTE', 'ON_SITE']);
+  });
+
   it('preserves custom option values and marks duplicate labels as ambiguous', () => {
     const snapshot = captureJunkieForm([{
       tagName: 'div',

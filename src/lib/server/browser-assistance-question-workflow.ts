@@ -13,7 +13,6 @@ import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowse
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
 import {
   JUNKIE_CUSTOM_CONTROL_SELECTOR,
-  JUNKIE_FILE_CONTROL_SELECTOR,
   captureJunkieForm,
   type JunkieCaptureDescriptor,
   type JunkieFormSnapshot,
@@ -1251,6 +1250,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         optionLabel: type === 'radio' || type === 'checkbox'
           ? labels.join(' ').trim() || control.getAttribute('aria-label') || textForIds(ariaLabelledBy)
           : '',
+        optionValue: type === 'radio' || type === 'checkbox' ? control.value : '',
         dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
         dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
         dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
@@ -1313,6 +1313,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           groupName: control.groupName,
           groupLabel: control.groupLabel,
           optionLabel: control.optionLabel,
+          optionValue: control.optionValue,
           dataAutomationId: control.dataAutomationId,
           dataTestId: control.dataTestId,
           dataTest: control.dataTest,
