@@ -14,6 +14,7 @@ import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider
 import {
   JUNKIE_CUSTOM_CONTROL_SELECTOR,
   captureJunkieForm,
+  validateJunkieFillTargets,
   type JunkieCaptureDescriptor,
   type JunkieFormSnapshot,
   classifyJunkieControl,
@@ -52,10 +53,10 @@ export async function fillReviewedApplicationAnswersForSession(
   questionKeys: string[],
   runtime: BrowserQuestionWorkflowRuntime
 ): Promise<{ filledCount: number; filledQuestions: string[]; skipped: Array<{ prompt: string; reason: string }> }> {
-  if (!Array.isArray(questionKeys) || questionKeys.length < 1 || questionKeys.length > 200 ||
+  if (!Array.isArray(questionKeys) || questionKeys.length < 1 || questionKeys.length > 999 ||
     questionKeys.some((key) => typeof key !== 'string' || !/^question-[a-f0-9]{20}-\d{1,3}$/.test(key)) ||
     new Set(questionKeys).size !== questionKeys.length) {
-    throw new BrowserAssistanceError('Select between 1 and 200 distinct reviewed questions.', 400);
+    throw new BrowserAssistanceError('Select between 1 and 999 distinct reviewed questions.', 400);
   }
   const session = runtime.getSession(applicationId);
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
@@ -94,6 +95,15 @@ export async function fillReviewedApplicationAnswersForSession(
     if (!question) {
       skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
       continue;
+    }
+    const capture = session.questionCache?.capture;
+    if (capture) {
+      const targetIds = question.controlIdentities.map((identity) => identity.reviewedUid ?? '');
+      const targetValidation = validateJunkieFillTargets(capture, targetIds);
+      if (!targetValidation.valid) {
+        skipped.push({ prompt: question.prompt, reason: targetValidation.reason ?? 'Junkie could not verify the current form controls.' });
+        continue;
+      }
     }
     if ((question.optionsComplete === false || question.optionsAmbiguous === true) &&
         ['single-choice', 'multi-select', 'checkbox'].includes(question.kind)) {

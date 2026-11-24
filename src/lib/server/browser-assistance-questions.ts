@@ -322,7 +322,7 @@ export function buildBrowserApplicationQuestions(
         ...(voluntaryDisclosure ? { voluntaryDisclosure } : {})
       });
     }
-    if (grouped.size >= 200) break;
+    if (grouped.size >= 999) break;
   }
 
   const questionGroups = [...grouped.values()];
@@ -629,7 +629,7 @@ export function resolveBrowserQuestionControlIndices(
   expected: readonly BrowserQuestionControlIdentity[],
   live: readonly (BrowserQuestionControlIdentity & { index: number })[]
 ): number[] | null {
-  if (!expected.length || expected.length > 500 || live.length > 500) return null;
+  if (!expected.length || expected.length > 2000 || live.length > 2000) return null;
   const normalize = (value: string) => normalizeApplicationAnswerOption(value);
   const compatible = (candidate: BrowserQuestionControlIdentity, target: BrowserQuestionControlIdentity) => {
     if (candidate.tagName !== target.tagName || candidate.type !== target.type) return false;

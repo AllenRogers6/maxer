@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captureJunkieForm } from './capture.js';
+import { captureJunkieForm, validateJunkieFillTargets } from './capture.js';
 
 describe('Junkie full-form capture', () => {
   it('captures required, optional, answered, disabled, hidden, unsupported and file controls without dropping them', () => {
@@ -188,6 +188,36 @@ describe('Junkie full-form capture', () => {
     expect(snapshot.fields[0]?.identityStable).toBe(false);
     expect(snapshot.fields[0]?.ambiguousIdentity).toBe(true);
     expect(snapshot.questions[0]?.eligibleForReviewedAnswer).toBe(false);
+  });
+
+  it('validates exact scan identities before allowing reviewed autofill', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'input',
+      type: 'text',
+      id: 'phone',
+      name: 'phone',
+      reviewedUid: 'maxer-question-1',
+      label: 'Phone number'
+    }], { formIdentity: 'fill-gate' });
+
+    expect(validateJunkieFillTargets(snapshot, ['maxer-question-1'])).toEqual({ valid: true });
+    expect(validateJunkieFillTargets(snapshot, ['missing-control']).valid).toBe(false);
+    expect(validateJunkieFillTargets(snapshot, ['maxer-question-1', 'maxer-question-1']).valid).toBe(false);
+  });
+
+  it('blocks hidden, disabled, read-only, sensitive, unsupported and ambiguous fill targets', () => {
+    const unsafe = [
+      { tagName: 'input', type: 'text', id: 'hidden', name: 'hidden', reviewedUid: 'hidden', label: 'Hidden', visible: false },
+      { tagName: 'input', type: 'text', id: 'disabled', name: 'disabled', reviewedUid: 'disabled', label: 'Disabled', disabled: true },
+      { tagName: 'input', type: 'text', id: 'readonly', name: 'readonly', reviewedUid: 'readonly', label: 'Read only', readOnly: true },
+      { tagName: 'input', type: 'password', id: 'password', name: 'password', reviewedUid: 'password', label: 'Password' },
+      { tagName: 'div', type: 'custom', role: 'tree', id: 'unsupported', name: 'unsupported', reviewedUid: 'unsupported', label: 'Unsupported' },
+      { tagName: 'input', type: 'text', formId: 'form', reviewedUid: 'ambiguous', label: 'Ambiguous' }
+    ];
+    const snapshot = captureJunkieForm(unsafe, { formIdentity: 'unsafe-fill-gate' });
+    for (const uid of ['hidden', 'disabled', 'readonly', 'password', 'unsupported', 'ambiguous']) {
+      expect(validateJunkieFillTargets(snapshot, [uid]).valid).toBe(false);
+    }
   });
 
   it('rejects unsafe capture limits', () => {

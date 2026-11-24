@@ -54,6 +54,7 @@ export interface JunkieCapturedOption {
 
 export interface JunkieCapturedField {
   id: string;
+  reviewedUid: string;
   fingerprint: string;
   identityStable: boolean;
   ambiguousIdentity: boolean;
@@ -443,6 +444,7 @@ export function captureJunkieForm(
     });
     return {
       id: 'junkie-field-' + fingerprint,
+      reviewedUid: text(control.reviewedUid),
       fingerprint,
       identityStable,
       ambiguousIdentity,
@@ -531,4 +533,48 @@ export function captureJunkieForm(
     summary.omittedControls
   ]);
   return { version: 1, fingerprint, formIdentity, fields, questions, summary };
+}
+
+
+export interface JunkieFillTargetValidation {
+  valid: boolean;
+  reason?: string;
+}
+
+export function validateJunkieFillTargets(
+  snapshot: JunkieFormSnapshot,
+  reviewedUids: readonly string[]
+): JunkieFillTargetValidation {
+  if (!reviewedUids.length || reviewedUids.length > 2000 ||
+      reviewedUids.some((uid) => !uid.trim()) ||
+      new Set(reviewedUids).size !== reviewedUids.length) {
+    return { valid: false, reason: 'The requested controls do not have unique scan identities.' };
+  }
+
+  const fields: JunkieCapturedField[] = [];
+  for (const uid of reviewedUids) {
+    const matches = snapshot.fields.filter((field) => field.reviewedUid === uid);
+    if (matches.length !== 1) {
+      return { valid: false, reason: 'The current scan could not uniquely identify every requested control.' };
+    }
+    fields.push(matches[0]!);
+  }
+
+  if (fields.some((field) => !field.identityStable || field.ambiguousIdentity)) {
+    return { valid: false, reason: 'At least one requested control has an unstable or ambiguous identity.' };
+  }
+  if (fields.some((field) => !field.visible || field.disabled || field.readOnly)) {
+    return { valid: false, reason: 'At least one requested control is hidden, disabled, or read-only.' };
+  }
+  if (fields.some((field) => field.sensitive)) {
+    return { valid: false, reason: 'Sensitive controls cannot receive reviewed autofill answers.' };
+  }
+  if (fields.some((field) => field.widget === 'unsupported')) {
+    return { valid: false, reason: 'At least one requested control uses an unsupported widget.' };
+  }
+  if (fields.some((field) => field.optionsTruncated)) {
+    return { valid: false, reason: 'At least one requested control has a truncated option list.' };
+  }
+
+  return { valid: true };
 }
