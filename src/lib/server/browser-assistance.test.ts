@@ -1613,6 +1613,38 @@ describe('user-controlled application question review', () => {
     expect(questions.map((question) => question.options)).toEqual([['Remote', 'On-site'], ['Hybrid']]);
   });
 
+  it('keeps identically named groups separate across steps, sections, frames and repeater items', () => {
+    const base = {
+      tagName: 'input',
+      type: 'radio',
+      formId: 'application',
+      frameUrl: 'https://jobs.example/apply',
+      stepLabel: 'Experience',
+      sectionLabel: 'Employment history',
+      repeaterId: 'employment-history',
+      groupName: 'current_role',
+      groupLabel: 'Is this your current role?',
+      required: true
+    };
+    const controls = [
+      { ...base, id: 'employment-1-yes', name: 'current_role', repeaterItemId: 'employment-1', optionLabel: 'Yes', labels: ['Yes'] },
+      { ...base, id: 'employment-1-no', name: 'current_role', repeaterItemId: 'employment-1', optionLabel: 'No', labels: ['No'] },
+      { ...base, id: 'employment-2-yes', name: 'current_role', repeaterItemId: 'employment-2', optionLabel: 'Yes', labels: ['Yes'] },
+      { ...base, id: 'employment-2-no', name: 'current_role', repeaterItemId: 'employment-2', optionLabel: 'No', labels: ['No'] },
+      { ...base, id: 'education-yes', name: 'current_role', stepLabel: 'Education', sectionLabel: 'Education history', repeaterId: 'education-history', repeaterItemId: 'education-1', optionLabel: 'Yes', labels: ['Yes'] },
+      { ...base, id: 'education-no', name: 'current_role', stepLabel: 'Education', sectionLabel: 'Education history', repeaterId: 'education-history', repeaterItemId: 'education-1', optionLabel: 'No', labels: ['No'] },
+      { ...base, id: 'frame-yes', name: 'current_role', frameUrl: 'https://jobs.example/embedded-form', repeaterItemId: 'frame-1', optionLabel: 'Yes', labels: ['Yes'] },
+      { ...base, id: 'frame-no', name: 'current_role', frameUrl: 'https://jobs.example/embedded-form', repeaterItemId: 'frame-1', optionLabel: 'No', labels: ['No'] },
+      { ...base, id: 'section-yes', name: 'current_role', sectionLabel: 'Volunteer history', repeaterItemId: 'section-1', optionLabel: 'Yes', labels: ['Yes'] },
+      { ...base, id: 'section-no', name: 'current_role', sectionLabel: 'Volunteer history', repeaterItemId: 'section-1', optionLabel: 'No', labels: ['No'] }
+    ];
+    const questions = buildBrowserApplicationQuestions(controls);
+
+    expect(questions).toHaveLength(5);
+    expect(questions.every((question) => question.options.length === 2)).toBe(true);
+    expect(new Set(questions.map((question) => question.id)).size).toBe(5);
+  });
+
   it('scans more than forty required questions without truncating the question list', () => {
     const controls = Array.from({ length: 45 }, (_, index) => ({
       tagName: 'input',
