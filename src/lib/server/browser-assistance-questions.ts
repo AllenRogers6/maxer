@@ -67,6 +67,7 @@ export interface BrowserQuestionControl extends BrowserFormField {
   multiple?: boolean;
   answered?: boolean;
   invalid?: boolean;
+  optionsComplete?: boolean;
 }
 
 function isApplicationQuestionPlaceholder(value: string): boolean {

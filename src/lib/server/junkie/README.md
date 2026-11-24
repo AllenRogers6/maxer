@@ -6,7 +6,7 @@ Junkie is Maxer's provider-neutral application-form analysis and safe-fill layer
 
 Junkie separates form handling into five stages:
 
-1. **Discovery** — scan native controls and visible semantic widgets, including ARIA controls, pressed-state buttons, and controls inside open Shadow DOM.
+1. **Discovery and inventory** — scan native controls, semantic widgets, and file inputs. `captureJunkieForm` creates a complete inventory independently of the smaller review-dialog list, groups radio and checkbox questions, records form/section/frame context and constraints, and reports hidden, disabled, unsupported, sensitive, and incomplete controls.
 2. **Control analysis** — collect accessible names, labels, descriptions, autocomplete, IDs, data attributes, roles, option lists, value state, required state, and validation state.
 3. **Question analysis** — infer intent, response format, cardinality, risk, and evidence confidence. Intent categories include contact details, employment, experience, education, skills, certifications, work location, work mode, relocation, travel, availability, compensation, legal eligibility, self-identification, consent, references, and open-ended screening.
 4. **Answer resolution** — accept a matching confirmed profile field or an explicitly reviewed answer tied to the exact question identity and review timestamp. Conflicting sources are marked ambiguous. Profile-inference exclusions are separate from hard-blocked sensitive-question categories.
@@ -22,7 +22,7 @@ Junkie separates form handling into five stages:
 
 ## Answer and risk model
 
-Each detected question is assigned an intent, risk level, expected answer format, cardinality, confidence, and review requirement. Format checks cover email, HTTP(S) URLs, telephone numbers, numeric values, ISO dates, boolean answers, and the dedicated file workflow.
+Each detected question is assigned an intent, risk level, expected answer format, cardinality, confidence, and review requirement. The capture snapshot never stores raw current field values; it records whether a value exists, preserves option labels/values, and marks truncation or incomplete custom option lists explicitly. Format checks cover email, HTTP(S) URLs, telephone numbers, numeric values, ISO dates, boolean answers, and the dedicated file workflow.
 
 Confirmed-profile values are only accepted when the inferred profile field matches the supplied field and the question is low-risk. Other application questions require an answer reviewed for the exact question ID. Sensitive legal, immigration, demographic, health, credential, identity, compensation, consent, and security-screening questions are not automatically answered.
 
@@ -39,6 +39,6 @@ High-risk but non-prohibited employer-specific questions, such as target work lo
 
 ## Boundaries
 
-Junkie does not guarantee universal compatibility or 100% accuracy. Closed Shadow DOM, canvas-rendered controls, inaccessible custom widgets, unsupported cross-origin frames, proprietary event contracts, and controls that expose no usable semantics may still require a specialized adapter or manual input.
+Junkie does not guarantee universal compatibility or 100% accuracy. The full-form inventory uses explicit safety caps (2,000 controls and 1,000 options per control by default) and reports every cap hit through its truncation summary rather than implying total coverage. Closed Shadow DOM, canvas-rendered controls, inaccessible custom widgets, unsupported cross-origin frames, proprietary event contracts, and controls that expose no usable semantics may still require a specialized adapter or manual input.
 
 Junkie does not invent profile values, bypass employer validation, bypass CAPTCHAs or one-time codes, submit legal attestations, or widen the browser host allowlist. Unknown, ambiguous, low-confidence, or unverifiable fields are left for review rather than guessed.

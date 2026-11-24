@@ -13,6 +13,10 @@ import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowse
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
 import {
   JUNKIE_CUSTOM_CONTROL_SELECTOR,
+  JUNKIE_FILE_CONTROL_SELECTOR,
+  captureJunkieForm,
+  type JunkieCaptureDescriptor,
+  type JunkieFormSnapshot,
   classifyJunkieControl,
   evaluateJunkieFillPolicy,
   matchesJunkieReviewedQuestionIdentity,
@@ -25,6 +29,7 @@ export interface BrowserQuestionCache {
   selector: string;
   mutationVersion: string;
   questions: BrowserApplicationQuestion[];
+  capture: JunkieFormSnapshot;
 }
 
 export interface BrowserQuestionWorkflowSession {
@@ -223,7 +228,7 @@ export async function fillReviewedApplicationAnswersForSession(
                   value: option.getAttribute('data-value') || option.getAttribute('aria-valuetext') || option.textContent?.trim() || '',
                   label: option.getAttribute('aria-label') || option.textContent?.trim() || '',
                   selected: option.getAttribute('aria-selected') === 'true'
-                }))).filter((option) => option.label).slice(0, 50);
+                }))).filter((option) => option.label).slice(0, 1000);
               })()
         };
       })));
@@ -1063,6 +1068,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         selectedValue,
         choices: choiceOptions.map((option) => option.label),
         choiceValues: choiceOptions.map((option) => option.value),
+        optionsComplete: !['combobox', 'listbox'].includes(role) ||
+          choiceOptions.length > 0 && options.length <= 1000,
         multiple: control.getAttribute('aria-multiselectable') === 'true' ||
           roots.some((root) => root.getAttribute('aria-multiselectable') === 'true') ||
           control.getAttribute('data-multi-select') === 'true' ||
@@ -1127,9 +1134,122 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   }
 
   const questions = buildBrowserApplicationQuestions(controls, session.details.employerName);
+  const fileControls = await session.page.locator(JUNKIE_FILE_CONTROL_SELECTOR).evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      if (!(element instanceof HTMLInputElement) || element.type !== 'file') return [];
+      const control = element;
+      const root = control.getRootNode() as Document | ShadowRoot;
+      const findById = (id: string) => root.getElementById(id) ?? document.getElementById(id);
+      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+        .filter(Boolean).map((id) => findById(id)?.textContent ?? '').join(' ').trim();
+      const container = control.closest(
+        '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="upload"], ' +
+        '[data-field], [data-field-id], .field, .form-field, .form-group, label'
+      );
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' ');
+      const label = [
+        control.getAttribute('aria-label'), labelledBy, labels,
+        container?.querySelector('label, legend, [data-automation-id="label"], [data-testid*="label"]')?.textContent,
+        container?.textContent
+      ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+      const style = getComputedStyle(control);
+      const rect = control.getBoundingClientRect();
+      return [{
+        index: 50000 + index,
+        tagName: 'input',
+        type: 'file',
+        name: control.name,
+        id: control.id,
+        autocomplete: control.autocomplete,
+        label,
+        ariaLabel: control.getAttribute('aria-label') ?? labelledBy,
+        ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
+        description: control.getAttribute('aria-description') ?? '',
+        groupName: control.name || control.id,
+        formId: control.form?.id ?? '',
+        formName: control.form?.name ?? '',
+        sectionLabel: container?.querySelector('legend')?.textContent?.trim() ?? '',
+        frameUrl: location.href,
+        accept: control.accept,
+        multiple: control.multiple,
+        required: control.required,
+        disabled: control.disabled,
+        valuePresent: Boolean(control.files?.length),
+        visible: control.getClientRects().length > 0 && style.display !== 'none' && style.visibility !== 'hidden',
+        inViewport: rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth,
+        source: 'dom' as const
+      }];
+    })
+  );
+  const captureDescriptors: JunkieCaptureDescriptor[] = [
+    ...controls.map((control, index): JunkieCaptureDescriptor => {
+      const role = (control.role ?? '').toLowerCase();
+      const choices = control.choices ?? [];
+      const choiceValues = control.choiceValues ?? [];
+      return {
+        index: control.controlIndex ?? index,
+        reviewedUid: control.reviewedUid,
+        tagName: control.tagName,
+        type: control.type,
+        role,
+        name: control.name,
+        id: control.id,
+        autocomplete: control.autocomplete,
+        label: control.label,
+        ariaLabel: control.ariaLabel,
+        ariaLabelledBy: control.ariaLabelledBy,
+        placeholder: control.placeholder,
+        title: control.title,
+        description: control.description,
+        groupName: control.groupName,
+        groupLabel: control.groupLabel,
+        optionLabel: control.optionLabel,
+        dataAutomationId: control.dataAutomationId,
+        dataTestId: control.dataTestId,
+        dataTest: control.dataTest,
+        dataQa: control.dataQa,
+        dataFieldId: control.dataFieldId,
+        contentEditable: control.contentEditable,
+        multiline: control.multiline,
+        multiple: control.multiple,
+        required: control.required,
+        value: control.value,
+        valuePresent: control.answered,
+        selectedValue: control.selectedValue,
+        checked: control.checked,
+        invalid: control.invalid,
+        options: choices.map((label, optionIndex) => ({
+          label,
+          value: choiceValues[optionIndex] ?? label,
+          selected: normalizeApplicationAnswerOption(control.selectedValue ?? '') === normalizeApplicationAnswerOption(label),
+          disabled: false
+        })),
+        optionsComplete: control.optionsComplete ??
+          (!['combobox', 'listbox'].includes(role) || choices.length > 0),
+        visible: true,
+        inViewport: true,
+        source: 'dom',
+        frameUrl: pageUrl
+      };
+    }),
+    ...fileControls
+  ];
+  const capture = captureJunkieForm(captureDescriptors, {
+    formIdentity: session.details.provider + ':' + pageUrl
+  });
+  recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'Junkie full-form capture completed', {
+    capturedControls: capture.summary.controls,
+    capturedQuestions: capture.summary.questions,
+    unansweredRequired: capture.summary.unansweredRequired,
+    unsupported: capture.summary.unsupported,
+    reviewRequired: capture.summary.reviewRequired,
+    fileUploads: capture.summary.fileUploads,
+    incompleteOptionLists: capture.summary.incompleteOptionLists,
+    truncated: capture.summary.truncated
+  });
   const afterMutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
   if (mutationVersion && afterMutationVersion === mutationVersion) {
-    session.questionCache = { pageUrl, selector: questionSelectorSignature, mutationVersion, questions };
+    session.questionCache = { pageUrl, selector: questionSelectorSignature, mutationVersion, questions, capture };
   } else {
     session.questionCache = null;
   }
