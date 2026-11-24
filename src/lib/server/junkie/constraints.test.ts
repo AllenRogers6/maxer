@@ -103,6 +103,15 @@ describe('Junkie employer field constraints', () => {
       value: '1970-W02', constraints: { type: 'week', step: 2 }
     })).toMatchObject({ valid: false, reason: expect.stringContaining('increment') });
     expect(validateJunkieFieldConstraints({
+      value: '2026-02-30', constraints: { type: 'date', step: 1 }
+    })).toMatchObject({ valid: false });
+    expect(validateJunkieFieldConstraints({
+      value: '2026-06-15T09:30', constraints: { type: 'datetime-local', step: 60 }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '2026-06-15T09:30:30', constraints: { type: 'datetime-local', step: 60 }
+    })).toMatchObject({ valid: false, reason: expect.stringContaining('increment') });
+    expect(validateJunkieFieldConstraints({
       value: '09:15', constraints: { type: 'time', min: '09:00', step: 900 }
     }).valid).toBe(true);
     expect(validateJunkieFieldConstraints({

@@ -33,11 +33,22 @@ function isoWeekMonday(year: number, week: number): number | null {
   return isoYear === year && Number.isFinite(candidate.getTime()) ? monday : null;
 }
 
+function temporalDateValue(value: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(0, 0, 0, 0);
+  return date.toISOString().slice(0, 10) === value ? date.getTime() / 86_400_000 : null;
+}
+
 function temporalStepValue(type: string, value: string): number | null {
   if (type === 'date') {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-    const timestamp = Date.parse(value + 'T00:00:00.000Z');
-    return Number.isFinite(timestamp) ? timestamp / 86_400_000 : null;
+    return temporalDateValue(value);
   }
   if (type === 'month') {
     const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
@@ -58,8 +69,9 @@ function temporalStepValue(type: string, value: string): number | null {
   if (type === 'datetime-local') {
     const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?)$/.exec(value);
     if (!match) return null;
-    const timestamp = Date.parse(match[1] + 'T' + match[2] + 'Z');
-    return Number.isFinite(timestamp) ? timestamp / 1000 : null;
+    const date = temporalDateValue(match[1]!);
+    const time = temporalStepValue('time', match[2]!);
+    return date === null || time === null ? null : date * 86_400 + time;
   }
   return null;
 }
@@ -100,14 +112,14 @@ function validateTemporalBounds(
 ): JunkieConstraintValidation {
   const lower = typeof min === 'string' ? min : String(min ?? '');
   const upper = typeof max === 'string' ? max : String(max ?? '');
-  if (!lower && !upper) return { valid: true };
-
   const format = type === 'month' ? /^\d{4}-\d{2}$/ :
     type === 'week' ? /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/ :
       type === 'time' ? /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?$/ :
         type === 'datetime-local' ? /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?$/ :
           /^\d{4}-\d{2}-\d{2}$/;
-  if (!format.test(value)) return { valid: false, reason: 'The answer does not match the employer field date or time format.' };
+  if (!format.test(value) || temporalStepValue(type, value) === null) {
+    return { valid: false, reason: 'The answer does not match the employer field date or time format.' };
+  }
   if (lower && format.test(lower) && value < lower) return { valid: false, reason: 'The answer is earlier than the employer field minimum.' };
   if (upper && format.test(upper) && value > upper) return { valid: false, reason: 'The answer is later than the employer field maximum.' };
   return validateTemporalStep(type, value, min, step, stepBase);
