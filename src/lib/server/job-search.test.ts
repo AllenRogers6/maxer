@@ -131,9 +131,9 @@ describe('unified job search', () => {
     vector.writeFloatLE(1, 0);
     const timestamp = new Date().toISOString();
     client.prepare('INSERT INTO recommendation_profile_embeddings (id, model_id, dimensions, embedding, profile_hash, embedded_at) VALUES (1, ?, 768, ?, ?, ?)')
-      .run('nomic-embed-text-v1.5', vector, 'test-profile', timestamp);
+      .run('nomic-embed-text-v1.5:layernorm-matryoshka-v2', vector, 'test-profile', timestamp);
     client.prepare('INSERT INTO recommendation_job_embeddings (job_posting_id, model_id, dimensions, embedding, content_hash, embedded_at) VALUES (?, ?, 768, ?, ?, ?)')
-      .run(firstJobId, 'nomic-embed-text-v1.5', vector, 'test-job', timestamp);
+      .run(firstJobId, 'nomic-embed-text-v1.5:layernorm-matryoshka-v2', vector, 'test-job', timestamp);
 
     try {
       const matched = searchJobs(filters({ query: 'customer support' }), false).jobs.find((job) => job.id === firstJobId);
