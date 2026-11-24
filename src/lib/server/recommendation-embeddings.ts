@@ -291,8 +291,8 @@ export function getSemanticRecommendationCandidates(limit = 160): Array<{ id: st
   const preference = client.prepare('SELECT recommendation_semantic_enabled AS enabled FROM preferences WHERE id=1').get() as { enabled: number } | undefined;
   if (!preference?.enabled) return [];
   const queryVector = fromBuffer(profile.embedding, profile.dimensions);
-  const rows = client.prepare('SELECT e.job_posting_id AS id,e.dimensions,e.embedding FROM recommendation_job_embeddings e JOIN job_postings j ON j.id=e.job_posting_id WHERE e.model_id=? AND j.status IN (\'active\',\'unknown\',\'stale\') ORDER BY e.embedded_at DESC LIMIT 12000')
-    .all(MODEL_ID) as Array<{ id: string; dimensions: number; embedding: Buffer }>;
+  const rows = client.prepare('SELECT e.job_posting_id AS id,e.dimensions,e.embedding FROM recommendation_job_embeddings e JOIN job_postings j ON j.id=e.job_posting_id WHERE e.model_id=? AND e.dimensions=? AND j.status IN (\'active\',\'unknown\',\'stale\') ORDER BY e.embedded_at DESC LIMIT 12000')
+    .all(MODEL_ID,selectedDimensions()) as Array<{ id: string; dimensions: number; embedding: Buffer }>;
   return rows.map((row) => ({ id: row.id, similarity: cosine(queryVector, fromBuffer(row.embedding, row.dimensions)) }))
     .filter((row) => row.similarity >= 0.35)
     .sort((a,b) => b.similarity-a.similarity)
@@ -400,12 +400,13 @@ export async function getPossibleRequirementEvidence(jobId: string) {
     return !cached || cached.dimensions!==dimensions || cached.contentHash!==hash(item.sourceText);
   });
   const timestamp = new Date().toISOString();
-  if(changedRequirements.length){
-    const vectors = await embedTexts(changedRequirements.map((item)=>item.sourceText),'search_query');
-    const save=client.prepare('INSERT INTO recommendation_requirement_embeddings(requirement_key,job_posting_id,parser_version,canonical_key,category,requirement_text,source_text,start_offset,end_offset,model_id,dimensions,embedding,content_hash,embedded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(requirement_key) DO UPDATE SET parser_version=excluded.parser_version,canonical_key=excluded.canonical_key,category=excluded.category,requirement_text=excluded.requirement_text,source_text=excluded.source_text,start_offset=excluded.start_offset,end_offset=excluded.end_offset,model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,content_hash=excluded.content_hash,embedded_at=excluded.embedded_at');
-    client.transaction(()=>changedRequirements.forEach((item,index)=>{
+  const saveRequirement=client.prepare('INSERT INTO recommendation_requirement_embeddings(requirement_key,job_posting_id,parser_version,canonical_key,category,requirement_text,source_text,start_offset,end_offset,model_id,dimensions,embedding,content_hash,embedded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(requirement_key) DO UPDATE SET parser_version=excluded.parser_version,canonical_key=excluded.canonical_key,category=excluded.category,requirement_text=excluded.requirement_text,source_text=excluded.source_text,start_offset=excluded.start_offset,end_offset=excluded.end_offset,model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,content_hash=excluded.content_hash,embedded_at=excluded.embedded_at');
+  for(let offset=0;offset<changedRequirements.length;offset+=32){
+    const batch=changedRequirements.slice(offset,offset+32);
+    const vectors=await embedTexts(batch.map((item)=>item.sourceText),'search_query');
+    client.transaction(()=>batch.forEach((item,index)=>{
       const vector=truncateMatryoshkaEmbedding(vectors[index]!,dimensions);
-      save.run(item.key,jobId,JOB_CONTENT_PARSER_VERSION,item.canonicalKey,item.category,item.requirement,item.sourceText,item.startOffset,item.endOffset,MODEL_ID,dimensions,vectorBuffer(vector),hash(item.sourceText),timestamp);
+      saveRequirement.run(item.key,jobId,JOB_CONTENT_PARSER_VERSION,item.canonicalKey,item.category,item.requirement,item.sourceText,item.startOffset,item.endOffset,MODEL_ID,dimensions,vectorBuffer(vector),hash(item.sourceText),timestamp);
     }))();
   }
   const entryRows=client.prepare('SELECT entry_id AS id,content_hash AS contentHash,dimensions,embedding FROM recommendation_profile_entry_embeddings WHERE model_id=? AND entry_id IN ('+entries.map(()=>'?').join(',')+')')
@@ -414,19 +415,19 @@ export async function getPossibleRequirementEvidence(jobId: string) {
   const entryTexts=entries.map((entry)=>[entry.title,entry.organization,entry.value,entry.sourceText].filter(Boolean).join('\n').slice(0,MAX_TEXT_LENGTH));
   const changedEntries=entries.filter((entry,index)=>{
     const cached=entryCache.get(entry.id);
-    const contentHash=hash(entry.evidenceHash+'\n'+entryTexts[index]);
+    const contentHash=hash(entry.evidenceHash+'\\n'+entryTexts[index]);
     return !cached || cached.dimensions!==dimensions || cached.contentHash!==contentHash;
   });
-  if(changedEntries.length){
-    const selected=changedEntries.slice(0,32);
-    const selectedTexts=selected.map((entry)=>entryTexts[entries.findIndex((candidate)=>candidate.id===entry.id)]!);
+  const saveEntry=client.prepare('INSERT INTO recommendation_profile_entry_embeddings(entry_id,model_id,dimensions,embedding,content_hash,embedded_at) VALUES(?,?,?,?,?,?) ON CONFLICT(entry_id) DO UPDATE SET model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,content_hash=excluded.content_hash,embedded_at=excluded.embedded_at');
+  const entryIndexes=new Map(entries.map((entry,index)=>[entry.id,index]));
+  for(let offset=0;offset<changedEntries.length;offset+=32){
+    const batch=changedEntries.slice(offset,offset+32);
+    const selectedTexts=batch.map((entry)=>entryTexts[entryIndexes.get(entry.id)!]!);
     const vectors=await embedTexts(selectedTexts,'search_document');
-    const save=client.prepare('INSERT INTO recommendation_profile_entry_embeddings(entry_id,model_id,dimensions,embedding,content_hash,embedded_at) VALUES(?,?,?,?,?,?) ON CONFLICT(entry_id) DO UPDATE SET model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,content_hash=excluded.content_hash,embedded_at=excluded.embedded_at');
-    client.transaction(()=>selected.forEach((entry,index)=>{
-      const entryIndex=entries.findIndex((candidate)=>candidate.id===entry.id);
-      const contentHash=hash(entry.evidenceHash+'\n'+entryTexts[entryIndex]);
+    client.transaction(()=>batch.forEach((entry,index)=>{
+      const contentHash=hash(entry.evidenceHash+'\\n'+entryTexts[entryIndexes.get(entry.id)!]);
       const vector=truncateMatryoshkaEmbedding(vectors[index]!,dimensions);
-      save.run(entry.id,MODEL_ID,dimensions,vectorBuffer(vector),contentHash,timestamp);
+      saveEntry.run(entry.id,MODEL_ID,dimensions,vectorBuffer(vector),contentHash,timestamp);
     }))();
   }
   const finalRequirementRows=client.prepare('SELECT requirement_key AS requirementKey,embedding,dimensions FROM recommendation_requirement_embeddings WHERE model_id=? AND requirement_key IN ('+requirementHashes.map(()=>'?').join(',')+')')
