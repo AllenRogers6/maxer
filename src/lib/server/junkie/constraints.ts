@@ -29,8 +29,8 @@ function validateTemporalBounds(type: string, value: string, min: string | numbe
         type === 'datetime-local' ? /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?$/ :
           /^\d{4}-\d{2}-\d{2}$/;
   if (!format.test(value)) return { valid: false, reason: 'The answer does not match the employer field date or time format.' };
-  if (lower && value < lower) return { valid: false, reason: 'The answer is earlier than the employer field minimum.' };
-  if (upper && value > upper) return { valid: false, reason: 'The answer is later than the employer field maximum.' };
+  if (lower && format.test(lower) && value < lower) return { valid: false, reason: 'The answer is earlier than the employer field minimum.' };
+  if (upper && format.test(upper) && value > upper) return { valid: false, reason: 'The answer is later than the employer field maximum.' };
   return { valid: true };
 }
 
@@ -67,7 +67,9 @@ export function validateJunkieFieldConstraints(input: {
   if (min !== null && numericValue < min) return { valid: false, reason: 'The answer is below the employer field minimum.' };
   if (max !== null && numericValue > max) return { valid: false, reason: 'The answer is above the employer field maximum.' };
 
-  const rawStep = constraints.step === undefined || constraints.step === '' ? 1 : constraints.step;
+  const rawStep = constraints.step === undefined || constraints.step === ''
+    ? ['number', 'range'].includes(type) ? 1 : 'any'
+    : constraints.step;
   if (rawStep !== 'any') {
     const step = finiteConstraint(rawStep);
     if (step !== null && step > 0) {
