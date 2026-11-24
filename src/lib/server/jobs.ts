@@ -1486,6 +1486,15 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
   ];
   values.push(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
   if (preferences.includeGovernmentJobs === false) conditions.push('j.is_government = 0');
+  conditions.push(`(
+    NOT EXISTS (
+      SELECT 1 FROM job_identity_cluster_members cluster_member
+      JOIN job_identity_clusters cluster ON cluster.cluster_key = cluster_member.cluster_key
+      WHERE cluster_member.job_posting_id = j.id AND cluster.canonical_job_posting_id != j.id
+    )
+    OR EXISTS (SELECT 1 FROM job_dispositions retained WHERE retained.job_posting_id = j.id AND retained.state IN ('saved','applied'))
+    OR EXISTS (SELECT 1 FROM applications retained_app WHERE retained_app.job_posting_id = j.id)
+  )`);
   const categoryIds = [...new Set((filters.categoryIds ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 12);
   if (categoryIds.length) {
     conditions.push("EXISTS (SELECT 1 FROM job_category_assignments category_filter WHERE category_filter.job_posting_id = j.id AND category_filter.category_id IN (" + categoryIds.map(() => "?").join(",") + "))");
@@ -2227,19 +2236,37 @@ export async function runSearch(input: {
       ].join('|')).digest('hex');
       const sourcePriority = result.customFeed ? 40 : employerSourcePriority(result.source.kind);
       const employerAtsSourceId = !result.customFeed && sourcePriority === 0 ? result.source.id : null;
+      const previousCluster = client.prepare('SELECT cluster_key AS clusterKey FROM job_identity_cluster_members WHERE job_posting_id = ?')
+        .get(jobId) as { clusterKey: string } | undefined;
       client.prepare(`INSERT INTO job_identity_clusters
         (cluster_key, canonical_job_posting_id, member_count, employer_ats_source_id, canonical_source_priority, updated_at)
         VALUES (?, ?, 1, ?, ?, ?)
         ON CONFLICT(cluster_key) DO UPDATE SET
           canonical_job_posting_id = CASE WHEN excluded.canonical_source_priority < job_identity_clusters.canonical_source_priority
             THEN excluded.canonical_job_posting_id ELSE job_identity_clusters.canonical_job_posting_id END,
-          member_count = job_identity_clusters.member_count +
-            CASE WHEN excluded.canonical_job_posting_id = job_identity_clusters.canonical_job_posting_id THEN 0 ELSE 1 END,
           employer_ats_source_id = CASE WHEN excluded.canonical_source_priority < job_identity_clusters.canonical_source_priority
             THEN excluded.employer_ats_source_id ELSE job_identity_clusters.employer_ats_source_id END,
           canonical_source_priority = MIN(job_identity_clusters.canonical_source_priority, excluded.canonical_source_priority),
           updated_at = excluded.updated_at`)
         .run(identityClusterKey, jobId, employerAtsSourceId, sourcePriority, retrievedAt);
+      client.prepare(`INSERT INTO job_identity_cluster_members
+        (job_posting_id, cluster_key, source_configuration_id, source_priority, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(job_posting_id) DO UPDATE SET
+          cluster_key = excluded.cluster_key,
+          source_configuration_id = excluded.source_configuration_id,
+          source_priority = MIN(job_identity_cluster_members.source_priority, excluded.source_priority),
+          updated_at = excluded.updated_at`)
+        .run(jobId, identityClusterKey, result.customFeed ? null : result.source.id, sourcePriority, retrievedAt);
+      if (previousCluster && previousCluster.clusterKey !== identityClusterKey) {
+        client.prepare(`UPDATE job_identity_clusters SET member_count =
+          (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?), updated_at = ?
+          WHERE cluster_key = ?`).run(previousCluster.clusterKey, retrievedAt, previousCluster.clusterKey);
+      }
+      client.prepare(`UPDATE job_identity_clusters SET
+        member_count = (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?),
+        updated_at = ? WHERE cluster_key = ?`)
+        .run(identityClusterKey, retrievedAt, identityClusterKey);
       client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
         ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json,
