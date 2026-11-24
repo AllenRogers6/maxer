@@ -1645,6 +1645,32 @@ describe('user-controlled application question review', () => {
     expect(new Set(questions.map((question) => question.id)).size).toBe(5);
   });
 
+  it('keeps unkeyed repeated groups separate within a stable step scope', () => {
+    const base = {
+      tagName: 'input',
+      type: 'radio',
+      formId: 'application',
+      frameUrl: 'https://jobs.example/apply',
+      stepLabel: 'Experience',
+      stepId: 'experience-step',
+      sectionLabel: 'Employment history',
+      repeaterId: 'employment-history',
+      repeaterItemStable: false,
+      groupName: 'current_role',
+      groupLabel: 'Is this your current role?',
+      required: true
+    };
+    const questions = buildBrowserApplicationQuestions([
+      { ...base, id: 'item-0-yes', name: 'current_role', repeaterItemId: 'unkeyed-item-0', optionLabel: 'Yes', labels: ['Yes'] },
+      { ...base, id: 'item-0-no', name: 'current_role', repeaterItemId: 'unkeyed-item-0', optionLabel: 'No', labels: ['No'] },
+      { ...base, id: 'item-1-yes', name: 'current_role', repeaterItemId: 'unkeyed-item-1', optionLabel: 'Yes', labels: ['Yes'] },
+      { ...base, id: 'item-1-no', name: 'current_role', repeaterItemId: 'unkeyed-item-1', optionLabel: 'No', labels: ['No'] }
+    ]);
+
+    expect(questions).toHaveLength(2);
+    expect(new Set(questions.map((question) => question.id)).size).toBe(2);
+  });
+
   it('scans more than forty required questions without truncating the question list', () => {
     const controls = Array.from({ length: 45 }, (_, index) => ({
       tagName: 'input',
