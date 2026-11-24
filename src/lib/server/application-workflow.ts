@@ -33,7 +33,7 @@ export function classifyApplicationReply(subject: string, body: string): {
   return { classification: match.classification, proposedStatus: REPLY_STATUS[match.classification], evidence: match.evidence.slice(0, 120) };
 }
 
-function emailMessageUrl(body: string, senderDomain: string): string | null {
+export function safeApplicationEmailUrl(body: string, senderDomain: string): string | null {
   const candidates = body.match(/https:\/\/[^\s<>"')]+/gi) ?? [];
   for (const candidate of candidates.slice(0, 40)) {
     try {
@@ -89,7 +89,7 @@ export function recordApplicationReplyFromEmail(input: {
   });
   if (candidates.length !== 1) return false;
   const matched = candidates[0]!;
-  const messageUrl = emailMessageUrl(input.parsed.text + '\n' + input.parsed.html.replace(/<[^>]*>/g, ' '), senderDomain);
+  const messageUrl = safeApplicationEmailUrl(input.parsed.text + '\n' + input.parsed.html.replace(/<[^>]*>/g, ' '), senderDomain);
   const timestamp = new Date().toISOString();
   const result = client.prepare(
     `INSERT OR IGNORE INTO application_reply_proposals

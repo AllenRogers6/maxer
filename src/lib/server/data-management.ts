@@ -59,6 +59,7 @@ const EXPORT_TABLES = [
 ] as const;
 
 const DELETE_TABLES = [
+  'application_reply_proposals',
   'progress_goal_completions',
   'progress_goals',
   'user_plugin_storage',
