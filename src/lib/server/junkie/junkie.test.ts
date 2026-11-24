@@ -206,6 +206,61 @@ describe('Junkie semantic question analysis', () => {
     expect(alternatePhone.analysis.answerFormat).toBe('telephone');
   });
 
+  it('tightens risk using section, group, description, and option evidence', () => {
+    const sectionSensitive = classifyJunkieControl({
+      tagName: 'select',
+      type: 'select-one',
+      label: 'Select eligibility status',
+      sectionLabel: 'Work authorization',
+      options: [
+        { label: 'Authorized without sponsorship', value: 'authorized' },
+        { label: 'Require visa sponsorship', value: 'sponsorship' }
+      ]
+    });
+    const optionSensitive = classifyJunkieControl({
+      tagName: 'select',
+      type: 'select-one',
+      label: 'Select your current status',
+      options: [
+        { label: 'Other', value: 'other' },
+        { label: 'I require visa sponsorship', value: 'sponsor' }
+      ]
+    });
+    const descriptionSensitive = classifyJunkieControl({
+      tagName: 'input',
+      type: 'text',
+      label: 'Eligibility status',
+      description: 'This question asks whether you are legally authorized to work.'
+    });
+
+    expect(sectionSensitive.sensitive).toBe(true);
+    expect(optionSensitive.sensitive).toBe(true);
+    expect(descriptionSensitive.sensitive).toBe(true);
+    expect(sectionSensitive.analysis.risk).toBe('sensitive');
+    expect(optionSensitive.requiresReview).toBe(true);
+  });
+
+  it('does not autofill third-party contact names from the applicant profile', () => {
+    for (const context of [
+      { groupLabel: 'Reference contact' },
+      { sectionLabel: 'Emergency contact' },
+      { formLabel: 'Manager information' },
+      { groupLabel: 'Spouse or partner information' },
+      { sectionLabel: 'Recruiter contact' }
+    ]) {
+      const assessment = classifyJunkieControl({
+        tagName: 'input',
+        type: 'text',
+        label: 'First name',
+        autocomplete: 'given-name',
+        ...context
+      });
+      expect(assessment.profileField, JSON.stringify(context)).toBeNull();
+      expect(assessment.requiresReview, JSON.stringify(context)).toBe(true);
+      expect(assessment.analysis.signals).toContain('third-party-profile-context');
+    }
+  });
+
   it('does not map hypothetical, future-employment, or sensitive prompts into profile values', () => {
     for (const label of [
       'Will you now or in the future require visa sponsorship?',

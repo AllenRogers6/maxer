@@ -17,6 +17,8 @@ const SUPPORTED_ROLES = new Set([
 
 const PROFILE_MAPPING_BLOCKLIST = /\b(?:work authorization|authorized to work|authorised to work|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|disabled|religion|sexual orientation|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency contact|reference|password|attestation|consent|privacy|accommodation|medical|health condition|drug test|credit check|security clearance|relocation|relocate|work location|commute|street address|work email|business email|office email|alternate email|secondary email|work phone|office phone|alternate phone|secondary phone)\b/i;
 
+const THIRD_PARTY_PROFILE_CONTEXT = /\b(?:references?|referees?|referrers?|emergency contacts?|spouse|partner|husband|wife|manager|recruiter|supervisor|team lead|former employer|previous employer|company contact|school contact|teacher|professor)\b/i;
+
 export function isJunkieControlCandidate(input: Pick<JunkieControlDescriptor,
   'tagName' | 'role' | 'contentEditable' | 'ariaHasPopup' | 'ariaPressed'
 >): boolean {
@@ -159,7 +161,23 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
   const evidence = evidenceFor(input, prompt);
   const autocomplete = (input.autocomplete ?? '').toLowerCase().trim();
   const type = (input.type ?? '').toLowerCase();
-  const profileField = inferJunkieProfileField(prompt, input.autocomplete);
+  const initialProfileField = inferJunkieProfileField(prompt, input.autocomplete);
+  const contextValues = [
+    prompt,
+    input.description,
+    input.groupLabel,
+    input.sectionLabel,
+    input.formLabel,
+    input.formName,
+    ...((input.options ?? []).slice(0, 1000).flatMap((option) => [option.label, option.value ?? '']))
+  ];
+  const contextText = contextValues
+    .map((value) => normalizeJunkieText(value ?? '').slice(0, 240))
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 12000);
+  const thirdPartyContext = THIRD_PARTY_PROFILE_CONTEXT.test(contextText);
+  const profileField = thirdPartyContext ? null : initialProfileField;
   const questionKind: JunkieQuestionKind = profileField === 'email' ||
     baseQuestionKind === 'short-text' && /\b(?:email|e mail)\b/.test(normalizedPrompt)
     ? 'email'
@@ -175,8 +193,31 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
     questionKind,
     { multiple: input.multiple === true, profileField, inputType: type }
   );
-  const sensitive = analysis.risk === 'sensitive' || type === 'password' ||
+  const contextualAnalysis = analyzeJunkieQuestion(
+    contextText,
+    questionKind,
+    { multiple: input.multiple === true, profileField: null, inputType: type }
+  );
+  const contextualSensitive = contextualAnalysis.risk === 'sensitive';
+  const sensitive = analysis.risk === 'sensitive' || contextualSensitive || type === 'password' ||
     ['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year'].includes(autocomplete);
+  const finalAnalysis = {
+    ...analysis,
+    ...(sensitive && analysis.risk !== 'sensitive' ? {
+      risk: 'sensitive' as const,
+      confidence: Math.max(analysis.confidence, contextualAnalysis.confidence),
+      signals: [...new Set([
+        ...analysis.signals,
+        ...(contextualSensitive ? contextualAnalysis.signals : []),
+        'sensitive-context-evidence'
+      ])],
+      requiresReview: true
+    } : {}),
+    ...(thirdPartyContext ? {
+      signals: [...new Set([...analysis.signals, 'third-party-profile-context'])],
+      requiresReview: true
+    } : {})
+  };
   const selected = Boolean(input.selectedValue?.trim() || input.checked || input.selected);
   const value = Boolean(input.value?.trim());
   return {
@@ -185,9 +226,9 @@ export function classifyJunkieControl(input: JunkieControlDescriptor): JunkieCon
     prompt,
     normalizedPrompt,
     profileField,
-    analysis,
+    analysis: finalAnalysis,
     sensitive,
-    requiresReview: sensitive || analysis.requiresReview || questionKind === 'unknown' || profileField === null,
+    requiresReview: sensitive || finalAnalysis.requiresReview || questionKind === 'unknown' || profileField === null,
     required: input.required === true,
     answered: selected || value,
     invalid: input.invalid === true,
