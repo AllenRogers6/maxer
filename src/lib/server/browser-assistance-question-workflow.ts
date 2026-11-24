@@ -725,13 +725,15 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           getComputedStyle(control).display === 'none' || control.getAttribute('aria-hidden') === 'true' || control.closest('[aria-hidden="true"]')) return [];
       if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) return [];
 
+      const controlRoot = control.getRootNode() as Document | ShadowRoot;
+      const findControlById = (id: string) => controlRoot.getElementById(id) ?? document.getElementById(id);
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
       const group = control.closest('fieldset, [role="group"]');
       const groupLabel = group?.querySelector('legend')?.textContent ??
         group?.getAttribute('aria-label') ??
-        (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => findControlById(id)?.textContent ?? '').join(' ');
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
-        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+        .map((id) => findControlById(id)?.textContent ?? '').join(' ');
       const ariaDescribedBy = (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const name = control.getAttribute('name') ?? '';
@@ -832,7 +834,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             ...[control.getAttribute('aria-controls'), control.getAttribute('aria-owns')]
               .filter(Boolean)
               .flatMap((value) => (value ?? '').split(/\s+/))
-              .map((id) => document.getElementById(id))
+              .map((id) => findControlById(id))
               .filter((element): element is HTMLElement => element instanceof HTMLElement),
             ...(comboboxContainer ? [comboboxContainer] : [])
           ]
@@ -992,7 +994,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const roots = [...new Set([
         ...[control.getAttribute('aria-controls'), control.getAttribute('aria-owns')]
           .filter(Boolean).flatMap((value) => (value ?? '').split(/\s+/))
-          .map((id) => document.getElementById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
+          .map((id) => findById(id)).filter((item): item is HTMLElement => item instanceof HTMLElement),
         ...(role === 'listbox' ? [control] : [])
       ])];
       const options = [...new Set(roots)].flatMap((root) => [
@@ -1211,7 +1213,12 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             disabled: false
           }));
       const valuePresent = control instanceof HTMLSelectElement
-        ? selectedOptions.some((option) => Boolean(option.value || option.label))
+        ? selectedOptions.some((option) => {
+            const label = (option.label || option.textContent || '').trim();
+            const value = option.value.trim();
+            const placeholder = /^(?:select[._\s-]*placeholder|select an option|choose an option|please select|select one)$/i;
+            return !placeholder.test(label) && !placeholder.test(value) && Boolean(value || label);
+          })
         : Boolean(control.value.trim());
       const invalid = control.getAttribute('aria-invalid') === 'true' ||
         (control.willValidate && !control.validity.valid);

@@ -226,6 +226,11 @@ function optionLabelFor(input: JunkieCaptureDescriptor): string {
   return text(input.optionLabel || input.label || input.ariaLabel || '');
 }
 
+function isPlaceholderValue(value: string | undefined): boolean {
+  return ['selectplaceholder', 'selectanoption', 'chooseanoption', 'pleaseselect', 'selectone']
+    .includes(normalizeJunkieOption(value ?? ''));
+}
+
 function captureOptions(
   input: JunkieCaptureDescriptor,
   maximum: number
@@ -396,7 +401,8 @@ export function captureJunkieForm(
     const visible = control.visible !== false;
     const disabled = control.disabled === true;
     const currentValuePresent = control.valuePresent ?? Boolean(control.value?.trim());
-    const answered = Boolean(control.checked || control.selected || control.selectedValue?.trim() || currentValuePresent);
+    const answered = Boolean(control.checked || control.selected ||
+      control.selectedValue?.trim() && !isPlaceholderValue(control.selectedValue) || currentValuePresent);
     const source = control.source ?? 'dom';
     const identity = stableIdentity(control);
     const identityStable = Boolean(identity);

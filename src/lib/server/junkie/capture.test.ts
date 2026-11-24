@@ -129,6 +129,25 @@ describe('Junkie full-form capture', () => {
     expect(snapshot.summary.incompleteOptionLists).toBe(1);
   });
 
+  it('does not count an unselected placeholder as an answered select question', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'select',
+      id: 'country',
+      name: 'country',
+      label: 'Country',
+      required: true,
+      selectedValue: 'Please select',
+      valuePresent: false,
+      options: [
+        { label: 'Please select', value: '', selected: true },
+        { label: 'United States', value: 'US' }
+      ]
+    }], { formIdentity: 'placeholder' });
+
+    expect(snapshot.questions[0]?.answered).toBe(false);
+    expect(snapshot.summary.unansweredRequired).toBe(1);
+  });
+
   it('does not expose raw current answers in the capture snapshot', () => {
     const snapshot = captureJunkieForm([{
       tagName: 'input',
