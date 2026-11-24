@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, ipcMain } from 'electron';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -11,6 +11,9 @@ let serverProcess;
 let mainWindow;
 let appOrigin;
 let quitting = false;
+let tray;
+let queueStatus = { pausedCount: 0, uncertainCount: 0, preparedCount: 0, submittedCount: 0 };
+let lastAttentionCount = 0;
 
 function getDataDirectory() {
   if (process.env.MAXER_DATA_DIR?.trim()) return resolve(process.env.MAXER_DATA_DIR);
@@ -102,6 +105,7 @@ function createWindow(origin) {
     autoHideMenuBar: true,
     backgroundColor: '#f8fafc',
     webPreferences: {
+      preload: join(APP_ROOT, 'desktop', 'preload.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -126,6 +130,72 @@ function createWindow(origin) {
   mainWindow.on('closed', () => { mainWindow = undefined; });
   void mainWindow.loadURL(origin);
 }
+
+
+function openNeedsYou() {
+  if (!appOrigin) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow(appOrigin);
+  }
+  if (mainWindow?.isMinimized()) mainWindow.restore();
+  mainWindow?.show();
+  mainWindow?.focus();
+  void mainWindow?.loadURL(new URL('/needs-you', appOrigin).toString());
+}
+
+function refreshTray() {
+  if (!tray) return;
+  const attention = queueStatus.pausedCount + queueStatus.uncertainCount;
+  tray.setToolTip(`Maxer · ${attention} need attention`);
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: `${queueStatus.pausedCount} paused · ${queueStatus.uncertainCount} uncertain`, enabled: false },
+    { label: `${queueStatus.preparedCount} prepared · ${queueStatus.submittedCount} submitted`, enabled: false },
+    { type: 'separator' },
+    { label: 'Open Needs you', click: openNeedsYou },
+    { label: 'Show Maxer', click: () => { if (mainWindow?.isMinimized()) mainWindow.restore(); mainWindow?.show(); mainWindow?.focus(); } },
+    { type: 'separator' },
+    { label: 'Quit Maxer', click: () => app.quit() }
+  ]));
+}
+
+function createTray() {
+  if (tray) return;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="#0d9488"/><path d="M8 23V9h3l5 7 5-7h3v14h-3V14l-5 7-5-7v9z" fill="#fff"/></svg>';
+  const icon = nativeImage.createFromDataURL('data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'));
+  tray = new Tray(icon.resize({ width: 16, height: 16 }));
+  tray.on('click', openNeedsYou);
+  refreshTray();
+}
+
+function isTrustedDesktopFrame(event) {
+  try {
+    return Boolean(appOrigin && event.senderFrame && new URL(event.senderFrame.url).origin === new URL(appOrigin).origin);
+  } catch {
+    return false;
+  }
+}
+
+ipcMain.on('maxer:queue-status', (event, status) => {
+  if (!isTrustedDesktopFrame(event) || !status || typeof status !== 'object') return;
+  const keys = ['pausedCount', 'uncertainCount', 'preparedCount', 'submittedCount'];
+  if (keys.some((key) => !Number.isInteger(status[key]) || status[key] < 0 || status[key] > 10000)) return;
+  queueStatus = Object.fromEntries(keys.map((key) => [key, status[key]]));
+  refreshTray();
+  const attention = queueStatus.pausedCount + queueStatus.uncertainCount;
+  if (attention > lastAttentionCount && Notification.isSupported()) {
+    const notification = new Notification({
+      title: 'Maxer needs your attention',
+      body: `${queueStatus.pausedCount} paused · ${queueStatus.uncertainCount} uncertain application(s)`
+    });
+    notification.on('click', openNeedsYou);
+    notification.show();
+  }
+  lastAttentionCount = attention;
+});
+
+ipcMain.on('maxer:open-needs-you', (event) => {
+  if (isTrustedDesktopFrame(event)) openNeedsYou();
+});
 
 function stopServer() {
   if (serverProcess && serverProcess.exitCode === null) {
@@ -153,6 +223,7 @@ if (!gotLock) {
     app.setAppUserModelId('com.maxer.desktop');
     try {
       const origin = await startServer();
+      createTray();
       createWindow(origin);
     } catch (error) {
       console.error(error);
@@ -170,8 +241,8 @@ app.on('window-all-closed', () => {
 });
 app.on('activate', () => {
   if (!mainWindow && !quitting) {
-    if (appOrigin) createWindow(appOrigin);
-    else void startServer().then(createWindow).catch((error) => {
+    if (appOrigin) { createTray(); createWindow(appOrigin); }
+    else void startServer().then((origin) => { createTray(); createWindow(origin); }).catch((error) => {
       console.error(error);
       app.quit();
     });
