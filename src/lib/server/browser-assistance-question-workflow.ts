@@ -1689,7 +1689,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           description: control.description,
           groupName: control.groupName,
           groupLabel: control.groupLabel,
-          optionLabel: control.optionLabel,
+          ...(control.optionLabel !== undefined ? { optionLabel: control.optionLabel } : {}),
           optionValue: control.optionValue,
           dataAutomationId: control.dataAutomationId,
           dataTestId: control.dataTestId,
