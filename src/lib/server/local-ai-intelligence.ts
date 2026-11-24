@@ -127,8 +127,8 @@ export function cosineSimilarityInt8(left: QuantizedVector, right: QuantizedVect
 
 function normalizeWords(value: string): string[] {
   return [...new Set(value.normalize('NFKC').toLocaleLowerCase('en-US')
-    .replace(/[^\\p{L}\\p{N}+#]+/gu, ' ')
-    .split(/\\s+/)
+    .replace(/[^\p{L}\p{N}+#]+/gu, ' ')
+    .split(/\s+/)
     .filter((word) => word.length > 1))];
 }
 
@@ -248,7 +248,7 @@ export function validateVerbatimRequirementExtraction(
   sourceText: string,
   candidates: readonly VerbatimRequirement[]
 ): VerbatimRequirement[] {
-  const normalize = (value: string) => value.normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('en-US');
+  const normalize = (value: string) => value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('en-US');
   const result: VerbatimRequirement[] = [];
   const seen = new Set<string>();
   for (const candidate of candidates.slice(0, 100)) {
@@ -289,7 +289,7 @@ export function aggregateCrossJobRequirementGaps(
   limit = 20
 ): CrossJobGap[] {
   const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en-US')
-    .replace(/[^\\p{L}\\p{N}+#]+/gu, ' ').replace(/\\s+/g, ' ').trim();
+    .replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
   const profileText = normalize(confirmedProfileEntries.join(' '));
   const groups = new Map<string, CrossJobGap>();
   for (const item of savedJobRequirements) {
