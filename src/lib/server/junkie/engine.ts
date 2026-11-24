@@ -20,8 +20,16 @@ function groupingKey(input: JunkieControlDescriptor, index: number, kind: Junkie
     kind === 'checkbox' &&
     (['checkbox', 'menuitemcheckbox', 'switch'].includes(type) ||
       ['checkbox', 'menuitemcheckbox', 'switch'].includes(role));
-  if (groupedChoice && input.groupName) return kind + ':' + input.groupName;
-  return 'control:' + (input.id || input.name || input.index?.toString() || index);
+  const scope = [
+    input.formId,
+    input.frameUrl,
+    input.stepLabel,
+    input.sectionLabel,
+    input.repeaterId,
+    input.repeaterItemId
+  ].map((value) => (value ?? '').trim()).filter(Boolean).join(':');
+  if (groupedChoice && input.groupName) return [kind, scope, input.groupName].join(':');
+  return 'control:' + scope + ':' + (input.id || input.name || input.index?.toString() || index);
 }
 
 export function detectJunkieQuestions(
