@@ -5,7 +5,7 @@ import { getDatabase } from '#lib/server/db/index.js';
 import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
-  questionKeys: z.array(z.string().regex(/^question-[a-f0-9]{20}-\d{1,3}$/)).min(1).max(40),
+  questionKeys: z.array(z.string().regex(/^question-[a-f0-9]{20}-\d{1,3}$/)).min(1).max(200),
   approveThisApplication: z.literal(true)
 }).strict();
 

@@ -52,10 +52,10 @@ export async function fillReviewedApplicationAnswersForSession(
   questionKeys: string[],
   runtime: BrowserQuestionWorkflowRuntime
 ): Promise<{ filledCount: number; filledQuestions: string[]; skipped: Array<{ prompt: string; reason: string }> }> {
-  if (!Array.isArray(questionKeys) || questionKeys.length < 1 || questionKeys.length > 40 ||
+  if (!Array.isArray(questionKeys) || questionKeys.length < 1 || questionKeys.length > 200 ||
     questionKeys.some((key) => typeof key !== 'string' || !/^question-[a-f0-9]{20}-\d{1,3}$/.test(key)) ||
     new Set(questionKeys).size !== questionKeys.length) {
-    throw new BrowserAssistanceError('Select between 1 and 40 distinct reviewed questions.', 400);
+    throw new BrowserAssistanceError('Select between 1 and 200 distinct reviewed questions.', 400);
   }
   const session = runtime.getSession(applicationId);
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
@@ -93,6 +93,16 @@ export async function fillReviewedApplicationAnswersForSession(
       (question?.profileKey ? draftsByKey.get(question.profileKey) : undefined);
     if (!question) {
       skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
+      continue;
+    }
+    if ((question.optionsComplete === false || question.optionsAmbiguous === true) &&
+        ['single-choice', 'multi-select', 'checkbox'].includes(question.kind)) {
+      skipped.push({
+        prompt: question.prompt,
+        reason: question.optionsAmbiguous
+          ? 'The employer reuses a choice label for different underlying values. Maxer left this question unchanged.'
+          : 'The employer option list was incomplete. Maxer left this question unchanged rather than selecting from a partial list.'
+      });
       continue;
     }
     if (question.voluntaryDisclosure && saved?.scope === 'shared') {

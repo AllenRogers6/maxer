@@ -42,6 +42,8 @@ export interface BrowserApplicationQuestion {
   required: boolean;
   options: string[];
   optionValues?: string[];
+  optionsComplete?: boolean;
+  optionsAmbiguous?: boolean;
   controlIndexes: number[];
   controlIdentities: BrowserQuestionControlIdentity[];
   controlOptionLabels: string[];
@@ -140,6 +142,8 @@ export function buildBrowserApplicationQuestions(
     required: boolean;
     options: string[];
     optionValues: string[];
+    optionsComplete: boolean;
+    optionsAmbiguous: boolean;
     controlIndexes: number[];
     controlIdentities: BrowserQuestionControlIdentity[];
     controlOptionLabels: string[];
@@ -247,7 +251,7 @@ export function buildBrowserApplicationQuestions(
       optionValue: control.optionValue ?? ''
     };
     const choices = isChoice
-      ? [{ label: optionLabel, value: optionLabel }]
+      ? [{ label: optionLabel, value: control.optionValue || optionLabel }]
       : (control.choices ?? []).map((label, choiceIndex) => {
         const cleanLabel = cleanQuestionText(label);
         const employerValue = control.choiceValues?.[choiceIndex]?.trim() ?? '';
@@ -261,10 +265,18 @@ export function buildBrowserApplicationQuestions(
             : cleanLabel;
         return { label: cleanLabel, value: countryValue };
       });
-    const validChoices = choices.filter((choice) => choice.label && !isApplicationQuestionPlaceholder(choice.label) && !isApplicationQuestionPlaceholder(choice.value)).slice(0, 30).reduce<Array<{ label: string; value: string }>>((result, choice) => {
+    const choicesComplete = control.optionsComplete !== false && choices.length <= 1000;
+    let optionsAmbiguous = false;
+    const validChoices = choices.filter((choice) =>
+      choice.label && !isApplicationQuestionPlaceholder(choice.label) &&
+      !isApplicationQuestionPlaceholder(choice.value)
+    ).slice(0, 1000).reduce<Array<{ label: string; value: string }>>((result, choice) => {
       const existingChoice = result.find((item) => item.label === choice.label);
       if (!existingChoice) result.push(choice);
-      else if (existingChoice.value !== choice.value) existingChoice.value = choice.label;
+      else if (existingChoice.value !== choice.value) {
+        existingChoice.value = choice.label;
+        optionsAmbiguous = true;
+      }
       return result;
     }, []);
 
@@ -272,6 +284,8 @@ export function buildBrowserApplicationQuestions(
       existing.required ||= control.required;
       existing.answered ||= control.answered === true;
       existing.invalid ||= control.invalid === true;
+      existing.optionsComplete &&= choicesComplete;
+      existing.optionsAmbiguous ||= optionsAmbiguous;
       if (voluntaryDisclosure) existing.voluntaryDisclosure = true;
       if (missingRequiredProfileField && profileField) existing.profileField = profileField;
       existing.controlIndexes.push(controlIndex);
@@ -279,11 +293,14 @@ export function buildBrowserApplicationQuestions(
       existing.controlOptionLabels.push(optionLabel);
       for (const choice of validChoices) {
         const existingIndex = existing.options.indexOf(choice.label);
-        if (existingIndex === -1 && existing.options.length < 30) {
+        if (existingIndex === -1 && existing.options.length < 1000) {
           existing.options.push(choice.label);
           existing.optionValues.push(choice.value);
-        } else if (existingIndex !== -1 && existing.optionValues[existingIndex] !== choice.value) {
+        } else if (existingIndex === -1) {
+          existing.optionsComplete = false;
+        } else if (existing.optionValues[existingIndex] !== choice.value) {
           existing.optionValues[existingIndex] = choice.label;
+          existing.optionsAmbiguous = true;
         }
       }
     } else {
@@ -293,6 +310,8 @@ export function buildBrowserApplicationQuestions(
         required: control.required,
         options: validChoices.map((choice) => choice.label),
         optionValues: validChoices.map((choice) => choice.value),
+        optionsComplete: choicesComplete,
+        optionsAmbiguous,
         controlIndexes: [controlIndex],
         controlIdentities: [controlIdentity],
         controlOptionLabels: [optionLabel],
@@ -303,7 +322,7 @@ export function buildBrowserApplicationQuestions(
         ...(voluntaryDisclosure ? { voluntaryDisclosure } : {})
       });
     }
-    if (grouped.size >= 40) break;
+    if (grouped.size >= 200) break;
   }
 
   const questionGroups = [...grouped.values()];
@@ -338,6 +357,8 @@ export function buildBrowserApplicationQuestions(
       options: question.options,
       ...(question.optionValues.some((value, optionIndex) => value !== question.options[optionIndex])
         ? { optionValues: question.optionValues } : {}),
+      ...(question.optionsComplete ? {} : { optionsComplete: false }),
+      ...(question.optionsAmbiguous ? { optionsAmbiguous: true } : {}),
       controlIndexes: question.controlIndexes,
       controlIdentities: question.controlIdentities,
       controlOptionLabels: question.controlOptionLabels,
@@ -608,7 +629,7 @@ export function resolveBrowserQuestionControlIndices(
   expected: readonly BrowserQuestionControlIdentity[],
   live: readonly (BrowserQuestionControlIdentity & { index: number })[]
 ): number[] | null {
-  if (!expected.length || expected.length > 40 || live.length > 500) return null;
+  if (!expected.length || expected.length > 500 || live.length > 500) return null;
   const normalize = (value: string) => normalizeApplicationAnswerOption(value);
   const compatible = (candidate: BrowserQuestionControlIdentity, target: BrowserQuestionControlIdentity) => {
     if (candidate.tagName !== target.tagName || candidate.type !== target.type) return false;

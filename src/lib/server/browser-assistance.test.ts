@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { shouldPersistConfirmedCountryOptionValue, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox } from './browser-assistance-questions.js';
+import { shouldPersistConfirmedCountryOptionValue, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox, resolveBrowserQuestionControlIndices } from './browser-assistance-questions.js';
 import { applicationComboboxSearchValue, resolveSelectedInternationalPhoneCountry } from './browser-assistance-widgets.js';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { isPermittedApplicationFrameUrl, isPermittedDriverHost } from './browser-driver.js';
@@ -1602,6 +1602,84 @@ describe('Greenhouse application schema shadow source', () => {
 });
 
 describe('user-controlled application question review', () => {
+  it('scans more than forty required questions without truncating the question list', () => {
+    const controls = Array.from({ length: 45 }, (_, index) => ({
+      tagName: 'input',
+      type: 'text',
+      name: 'screening_question_' + index,
+      id: 'screening-question-' + index,
+      label: 'Describe your response to application question ' + index,
+      labels: ['Describe your response to application question ' + index],
+      required: true,
+      answered: false
+    }));
+    expect(buildBrowserApplicationQuestions(controls)).toHaveLength(45);
+  });
+
+  it('preserves choice lists beyond thirty entries and marks option-cap truncation', () => {
+    const choices = Array.from({ length: 45 }, (_, index) => 'Choice ' + index);
+    const question = buildBrowserApplicationQuestions([{
+      tagName: 'select',
+      type: 'select',
+      name: 'choice',
+      id: 'choice',
+      label: 'Which choice applies?',
+      labels: [],
+      choices,
+      required: true,
+      answered: false
+    }])[0];
+    expect(question?.options).toHaveLength(45);
+    expect(question?.optionsComplete).toBeUndefined();
+
+    const oversized = buildBrowserApplicationQuestions([{
+      tagName: 'select',
+      type: 'select',
+      name: 'oversized_choice',
+      id: 'oversized-choice',
+      label: 'Which oversized choice applies?',
+      labels: [],
+      choices: Array.from({ length: 1001 }, (_, index) => 'Choice ' + index),
+      required: true,
+      answered: false
+    }])[0];
+    expect(oversized?.options).toHaveLength(1000);
+    expect(oversized?.optionsComplete).toBe(false);
+  });
+
+  it('marks duplicate labels with conflicting values as ambiguous', () => {
+    const question = buildBrowserApplicationQuestions([{
+      tagName: 'select',
+      type: 'select',
+      name: 'location',
+      id: 'location',
+      label: 'Which location applies?',
+      labels: [],
+      choices: ['Georgia', 'Georgia'],
+      choiceValues: ['GE', 'US-GA'],
+      required: true,
+      answered: false
+    }])[0];
+    expect(question?.optionsAmbiguous).toBe(true);
+  });
+
+  it('re-identifies choice groups containing more than forty controls', () => {
+    const expected = Array.from({ length: 45 }, (_, index) => ({
+      id: 'choice-' + index,
+      name: 'skills',
+      testId: '',
+      automationId: '',
+      tagName: 'input',
+      type: 'checkbox',
+      role: '',
+      label: 'Skill ' + index,
+      optionLabel: 'Skill ' + index,
+      optionValue: 'skill-' + index
+    }));
+    const live = expected.map((control, index) => ({ ...control, index }));
+    expect(resolveBrowserQuestionControlIndices(expected, live)).toHaveLength(45);
+  });
+
   it('captures prompt labels and choices without capturing existing answers', () => {
     const questions = buildBrowserApplicationQuestions([
       {
