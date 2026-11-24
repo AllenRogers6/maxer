@@ -284,6 +284,7 @@ export function resetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all
   client.prepare("UPDATE recommendation_model_state SET coefficients_json='{}',training_samples=0,positive_samples=0,negative_samples=0,evaluation_json='{}',trained_at=NULL,updated_at=? WHERE id=1").run(now);
   client.prepare('UPDATE job_matches SET scoring_version=0').run();
   client.prepare('DELETE FROM recommendation_cache').run();
+  semanticWeightEstimateCache = null;
   enqueueRecommendationTask('recommendation_precompute','recommendation-precompute:reset:' + now,{},10);
 }
 
