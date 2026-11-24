@@ -1262,6 +1262,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       if (!typeSupported) return [];
       return [{
         index: 60000 + index,
+        reviewedUid: control.getAttribute('data-maxer-question-uid') ?? '',
         tagName,
         type,
         role: control.getAttribute('role') ||
