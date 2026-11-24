@@ -75,9 +75,11 @@ export interface JunkieControlDescriptor {
   formLabel?: string;
   sectionLabel?: string;
   stepLabel?: string;
+  stepId?: string;
   frameUrl?: string;
   repeaterId?: string;
   repeaterItemId?: string;
+  repeaterItemStable?: boolean;
   dataAutomationId?: string;
   dataTestId?: string;
   dataTest?: string;
