@@ -11,6 +11,21 @@
   $: recommendationModel=data.recommendationModel;
   $: recommendationTasks=data.recommendationTasks;
   $: recommendationSemantic=data.recommendationSemantic;
+  $: localAiInsights=data.localAiInsights;
+  let vectorBenchmark=data.recommendationVectorBenchmark;
+  let benchmarkBusy=false;
+  let benchmarkError='';
+  async function runVectorBenchmark(){
+    benchmarkBusy=true; benchmarkError='';
+    try{
+      const response=await fetch('/api/recommendations/semantic/benchmark',{method:'POST'});
+      const result=await response.json() as {benchmark?:typeof vectorBenchmark;error?:string};
+      if(!result.benchmark) throw new Error(result.error ?? 'Vector benchmark could not run.');
+      if(result.benchmark.ready) vectorBenchmark=result.benchmark;
+      else benchmarkError=result.benchmark.reason ?? 'At least 20 vectors are required.';
+    }catch(error){benchmarkError=error instanceof Error?error.message:'Vector benchmark could not run.';}
+    finally{benchmarkBusy=false;}
+  }
   $: maxDaily=Math.max(1,...analytics.daily.map(day=>day.jobsAdded));
   $: maxApplied=Math.max(1,...analytics.daily.map(day=>day.applicationsApplied));
   $: maxSearch=Math.max(1,...analytics.topSearches.map(item=>item.count));
@@ -48,6 +63,41 @@
     <Card padding="md"><span class="metric-label">Jobs saved · all time</span><strong class="metric-number">{analytics.metrics.savedJobs.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.saved30.toLocaleString()} save events in 30 days</span></Card>
   </div>
 
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Requirements appearing across saved jobs</h2><p class="fine-print">Repeated requirements that are not found in your confirmed profile text. This is a profile-document gap indicator, not proof that you lack the skill or experience.</p></div>
+      <Badge tone="info">{localAiInsights.savedJobCount} saved jobs checked</Badge>
+    </div>
+    {#if localAiInsights.gaps.length}
+      <div class="trend-role-list">
+        {#each localAiInsights.gaps as gap}
+          <div class="trend-role-row">
+            <div><strong>{gap.requirement}</strong><p class="fine-print">{gap.category.replaceAll("-", " ")} · appears in {gap.savedJobCount} saved jobs</p><p class="fine-print">{gap.jobs.map(job => job.employerName + " · " + job.title).join(" / ")}</p></div>
+            <div class="trend-row-metrics">{#each gap.jobs.slice(0, 3) as job}<a class="secondary" href={"/tailor/" + job.id}>Review job evidence</a>{/each}</div>
+          </div>
+        {/each}
+      </div>
+    {:else}<p class="empty-hint">No repeated profile-document gaps were found across saved jobs yet.</p>{/if}
+    <p class="fine-print">Review and confirm relevant experience in <a href="/resumes">your resume profile</a>, or explore <a href="/career-finder">career guides</a>. Maxer will not add a qualification from a missing keyword.</p>
+  </Card>
+
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Possible duplicate postings</h2><p class="fine-print">MinHash/description similarity is grouped only when employer and title agree closely. Nothing is merged, deleted, or automatically hidden.</p></div>
+      <Badge>{localAiInsights.nearDuplicates.length} candidate groups</Badge>
+    </div>
+    {#if localAiInsights.nearDuplicates.length}
+      <div class="trend-role-list">
+        {#each localAiInsights.nearDuplicates as group}
+          <div class="trend-role-row">
+            <div><strong>{group.employerName} · {group.title}</strong><p class="fine-print">{Math.round(group.similarity * 100)}% estimated description similarity · {group.jobIds.length} listings</p></div>
+            <div class="trend-row-metrics">{#each group.jobIds as id}<a class="secondary" href={"/tailor/" + id}>Compare listing</a>{/each}</div>
+          </div>
+        {/each}
+      </div>
+    {:else}<p class="empty-hint">No likely duplicates found in the recent job sample.</p>{/if}
+    <p class="fine-print">Compared {localAiInsights.duplicateCandidateCount} recent and saved listings. Similarity is a review hint, not proof that postings are identical.</p>
+  </Card>
   <Card padding="lg">
     <div class="insight-card-heading">
       <div><h2>Match-score calibration</h2><p class="fine-print">Observed precision among your highest-scored jobs with explicit saved, applied, or hidden feedback.</p></div>
