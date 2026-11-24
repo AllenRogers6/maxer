@@ -194,4 +194,17 @@ describe('Junkie live browser integration contracts', () => {
       '[aria-pressed="true"]', '[aria-pressed="false"]', '[role="menuitemradio"]', '[role="menuitemcheckbox"]'
     ]) expect(JUNKIE_CUSTOM_CONTROL_SELECTOR).toContain(selector);
   });
+
+  it('passes live min, max, step, and length constraints into Junkie fill policy', () => {
+    expect(profileAutofillSource).toContain("constraints: {");
+    expect(profileAutofillSource).toContain("min: control.min");
+    expect(profileAutofillSource).toContain("max: control.max");
+    expect(profileAutofillSource).toContain("step: control.step");
+    expect(questionWorkflowSource).toContain("min: customControl.min");
+    expect(questionWorkflowSource).toContain("max: customControl.max");
+    expect(questionWorkflowSource).toContain("step: customControl.step");
+    expect(questionWorkflowSource).toContain("minLength: customControl.minLength");
+    expect(questionWorkflowSource).toContain("maxLength: customControl.maxLength");
+  });
+
 });
