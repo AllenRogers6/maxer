@@ -936,7 +936,6 @@ export async function getLocalAiOverview() {
     minimumSystemMemoryBytes: generationModel.minimumMemoryBytes
   };
   const runtime = runtimeFilePath(settings);
-  const selectedModelPath = modelFilePath(settings.modelId, settings.customModelPath);
   const retrievalPreferences = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS embeddingDimensions,recommendation_reranker_enabled AS rerankerEnabled FROM preferences WHERE id=1').get() as { embeddingDimensions: number; rerankerEnabled: number } | undefined;
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
