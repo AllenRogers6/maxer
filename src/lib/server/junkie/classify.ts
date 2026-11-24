@@ -147,8 +147,8 @@ export function inferJunkieProfileField(promptValue: string, autocompleteValue =
   if (autocomplete.includes('postal-code') ||
       /\b(?:current|home|residential|residence)\s+(?:zip|postal code|postcode|post code)\b/.test(prompt)) return 'postalCode';
   if (autocomplete.includes('country-name') || /\b(?:current country|country of residence|residence country)\b/.test(prompt)) return 'country';
-  if (/\blinkedin\b/.test(prompt)) return 'linkedinUrl';
-  if (/\bgithub\b/.test(prompt)) return 'githubUrl';
+  if (/\blink(?:ed)?\s*in\b/.test(prompt)) return 'linkedinUrl';
+  if (/\bgit\s*hub\b/.test(prompt)) return 'githubUrl';
   if (/\b(?:portfolio|personal website|personal site)\b/.test(prompt)) return 'portfolioUrl';
   return null;
 }
