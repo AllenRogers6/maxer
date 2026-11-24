@@ -781,6 +781,28 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         .filter(Boolean).map((id) => findControlById(id)?.textContent ?? '').join(' ');
       const formLabel = form?.getAttribute('aria-label') ||
         textForFormIds(form?.getAttribute('aria-labelledby') ?? null);
+      const section = control.closest('fieldset, section, [role="group"], [data-testid*="section"], [data-automation-id*="section"]');
+      const sectionLabel = section?.querySelector('legend, h1, h2, h3, h4, [role="heading"]')?.textContent?.trim() ||
+        section?.getAttribute('aria-label') || '';
+      const step = control.closest('[aria-current="step"], [role="tabpanel"], [data-step], [data-step-id], [data-testid*="step"], [data-automation-id*="step"]');
+      const stepLabel = step?.getAttribute('aria-label') ||
+        textForFormIds(step?.getAttribute('aria-labelledby') ?? null) ||
+        step?.querySelector('h1, h2, h3, h4, [role="heading"]')?.textContent?.trim() ||
+        step?.getAttribute('data-step-label') || '';
+      const repeaterItem = control.closest('[data-repeat-item], [data-repeater-item], [data-repeatable-item], [data-testid*="repeater-item"], [data-automation-id*="repeaterItem"]');
+      const repeaterGroup = repeaterItem?.closest('[data-repeat-group], [data-repeater], [data-testid*="repeater"], [data-automation-id*="repeater"]');
+      const repeaterId = repeaterGroup
+        ? [repeaterGroup.getAttribute('data-repeat-group'), repeaterGroup.getAttribute('data-repeater'), repeaterGroup.id,
+            repeaterGroup.getAttribute('data-testid'), repeaterGroup.getAttribute('data-automation-id')]
+            .find((value) => Boolean(value?.trim())) ?? ''
+        : '';
+      const repeaterItemId = repeaterItem
+        ? [repeaterItem.getAttribute('data-key'), repeaterItem.getAttribute('data-id'), repeaterItem.id,
+            repeaterItem.getAttribute('data-index'), repeaterItem.getAttribute('data-repeat-item'),
+            repeaterItem.getAttribute('data-repeater-item'), repeaterItem.getAttribute('data-testid'),
+            repeaterItem.getAttribute('data-automation-id')]
+            .find((value) => Boolean(value?.trim())) ?? ''
+        : '';
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
       const group = control.closest('fieldset, [role="group"]');
       const groupLabel = group?.querySelector('legend')?.textContent ??
@@ -993,7 +1015,15 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           : control instanceof HTMLSelectElement ? selectedSelectAnswered
             : role === 'combobox' ? Boolean(selectedValue) && !isSelectPlaceholder(selectedValue)
               : isSelectPlaceholder(control.value) ? false : control.value.trim().length > 0,
-        invalid
+        invalid,
+        formId,
+        formName: form?.name ?? '',
+        formLabel,
+        sectionLabel,
+        stepLabel,
+        frameUrl: location.href,
+        repeaterId,
+        repeaterItemId
       }];
     });
   }, fieldSelector);
@@ -1039,6 +1069,25 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const section = control.closest('fieldset, section, [role="group"], [data-testid*="section"]');
       const sectionLabel = section?.querySelector('legend, h1, h2, h3, [role="heading"]')?.textContent?.trim() ||
         section?.getAttribute('aria-label') || '';
+      const step = control.closest('[aria-current="step"], [role="tabpanel"], [data-step], [data-step-id], [data-testid*="step"], [data-automation-id*="step"]');
+      const stepLabel = step?.getAttribute('aria-label') ||
+        textForIds(step?.getAttribute('aria-labelledby') ?? null) ||
+        step?.querySelector('h1, h2, h3, h4, [role="heading"]')?.textContent?.trim() ||
+        step?.getAttribute('data-step-label') || '';
+      const repeaterItem = control.closest('[data-repeat-item], [data-repeater-item], [data-repeatable-item], [data-testid*="repeater-item"], [data-automation-id*="repeaterItem"]');
+      const repeaterGroup = repeaterItem?.closest('[data-repeat-group], [data-repeater], [data-testid*="repeater"], [data-automation-id*="repeater"]');
+      const repeaterId = repeaterGroup
+        ? [repeaterGroup.getAttribute('data-repeat-group'), repeaterGroup.getAttribute('data-repeater'), repeaterGroup.id,
+            repeaterGroup.getAttribute('data-testid'), repeaterGroup.getAttribute('data-automation-id')]
+            .find((value) => Boolean(value?.trim())) ?? ''
+        : '';
+      const repeaterItemId = repeaterItem
+        ? [repeaterItem.getAttribute('data-key'), repeaterItem.getAttribute('data-id'), repeaterItem.id,
+            repeaterItem.getAttribute('data-index'), repeaterItem.getAttribute('data-repeat-item'),
+            repeaterItem.getAttribute('data-repeater-item'), repeaterItem.getAttribute('data-testid'),
+            repeaterItem.getAttribute('data-automation-id')]
+            .find((value) => Boolean(value?.trim())) ?? ''
+        : '';
       const ariaLabelledBy = control.getAttribute('aria-labelledby') ?? '';
       const ariaDescribedBy = control.getAttribute('aria-describedby') ?? '';
       const group = control.closest('fieldset, [role="group"], [role="radiogroup"], [role="menu"], [role="menubar"]');
@@ -1169,7 +1218,10 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         formId,
         formName,
         formLabel,
-        sectionLabel
+        sectionLabel,
+        stepLabel,
+        repeaterId,
+        repeaterItemId
       }];
     })
   );
@@ -1371,6 +1423,25 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       );
       const sectionLabel = section?.querySelector('legend, h1, h2, h3, h4, [role="heading"]')?.textContent?.trim() ||
         section?.getAttribute('aria-label') || '';
+      const step = control.closest('[aria-current="step"], [role="tabpanel"], [data-step], [data-step-id], [data-testid*="step"], [data-automation-id*="step"]');
+      const stepLabel = step?.getAttribute('aria-label') ||
+        textForIds(step?.getAttribute('aria-labelledby') ?? null) ||
+        step?.querySelector('h1, h2, h3, h4, [role="heading"]')?.textContent?.trim() ||
+        step?.getAttribute('data-step-label') || '';
+      const repeaterItem = control.closest('[data-repeat-item], [data-repeater-item], [data-repeatable-item], [data-testid*="repeater-item"], [data-automation-id*="repeaterItem"]');
+      const repeaterGroup = repeaterItem?.closest('[data-repeat-group], [data-repeater], [data-testid*="repeater"], [data-automation-id*="repeater"]');
+      const repeaterId = repeaterGroup
+        ? [repeaterGroup.getAttribute('data-repeat-group'), repeaterGroup.getAttribute('data-repeater'), repeaterGroup.id,
+            repeaterGroup.getAttribute('data-testid'), repeaterGroup.getAttribute('data-automation-id')]
+            .find((value) => Boolean(value?.trim())) ?? ''
+        : '';
+      const repeaterItemId = repeaterItem
+        ? [repeaterItem.getAttribute('data-key'), repeaterItem.getAttribute('data-id'), repeaterItem.id,
+            repeaterItem.getAttribute('data-index'), repeaterItem.getAttribute('data-repeat-item'),
+            repeaterItem.getAttribute('data-repeater-item'), repeaterItem.getAttribute('data-testid'),
+            repeaterItem.getAttribute('data-automation-id')]
+            .find((value) => Boolean(value?.trim())) ?? ''
+        : '';
       const typeSupported = !['submit', 'button', 'reset', 'image'].includes(type);
       if (!typeSupported) return [];
       return [{
@@ -1405,7 +1476,10 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         formName: form?.name ?? '',
         formLabel,
         sectionLabel,
+        stepLabel,
         frameUrl: location.href,
+        repeaterId,
+        repeaterItemId,
         shadowHostPath,
         valuePresent,
         selectedValue: selectedOptions.map((option) => option.label || option.textContent || option.value)
@@ -1491,6 +1565,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           formLabel: control.formLabel,
           sectionLabel: control.sectionLabel,
           stepLabel: control.stepLabel,
+          repeaterId: control.repeaterId,
+          repeaterItemId: control.repeaterItemId,
           shadowHostPath: control.shadowHostPath
         };
       }),
