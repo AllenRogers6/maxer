@@ -9,6 +9,49 @@ export interface LocalRequirementExtraction {
   parserVersion: string;
 }
 
+function findVerbatimSpan(source: string, candidate: string): string | null {
+  if (!candidate.trim()) return null;
+  const exact = source.indexOf(candidate);
+  if (exact >= 0) return source.slice(exact, exact + candidate.length);
+  const normalizedCandidate = candidate.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\\s+/g, ' ').trim();
+  if (!normalizedCandidate) return null;
+  let normalized = '';
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (let index = 0; index < source.length;) {
+    const codePoint = source.codePointAt(index);
+    if (codePoint === undefined) break;
+    const character = String.fromCodePoint(codePoint);
+    const next = index + character.length;
+    if (/\\s/u.test(character)) {
+      if (normalized && !normalized.endsWith(' ')) {
+        normalized += ' ';
+        starts.push(index);
+        ends.push(next);
+      } else if (normalized.endsWith(' ')) {
+        ends[ends.length - 1] = next;
+      }
+    } else {
+      const value = character.normalize('NFKC').toLocaleLowerCase('en-US');
+      normalized += value;
+      for (let offset = 0; offset < value.length; offset += 1) {
+        starts.push(index);
+        ends.push(next);
+      }
+    }
+    index = next;
+  }
+  const match = normalized.indexOf(normalizedCandidate);
+  if (match < 0) return null;
+  const start = starts[match];
+  const end = ends[match + normalizedCandidate.length - 1];
+  return start === undefined || end === undefined || end <= start ? null : source.slice(start, end);
+}
+
+function findRequirementQuote(source: string, item: { sourceText: string; text: string }): string | null {
+  return findVerbatimSpan(source, item.sourceText) ?? findVerbatimSpan(source, item.text);
+}
+
 const categoryValues = [
   'required','preferred','experience','education','certifications','skills','responsibilities',
   'location','workArrangement','travel','schedule','clearance','visaSponsorship','languages',
@@ -24,11 +67,10 @@ export async function extractJobRequirementsWithLocalAi(jobId: string): Promise<
   const fallback = (source: LocalRequirementExtraction['source']): LocalRequirementExtraction => ({
     source,
     parserVersion: deterministic.parserVersion,
-    requirements: deterministic.items.slice(0,100).map((item)=>({
-      requirement:item.text,
-      category:item.category,
-      sourceQuote:item.sourceText
-    })).filter((item)=>Boolean(item.requirement.trim() && item.sourceQuote.trim()))
+    requirements: deterministic.items.slice(0,100).flatMap((item) => {
+      const sourceQuote = findRequirementQuote(job.descriptionText!, item);
+      return sourceQuote ? [{ requirement:item.text, category:item.category, sourceQuote }] : [];
+    })
   });
 
   const settings = getLocalAiSettings();
