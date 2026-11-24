@@ -20,7 +20,11 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   const parsed = optionsSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Choose a supported cover-letter tone and length.' }, { status: 400 });
   try {
-    return json({ coverLetter: createCoverLetter(params.id, parsed.data) }, { status: 201, headers: { 'cache-control': 'private, no-store' } });
+    return json({ coverLetter: createCoverLetter(params.id, {
+      tone: parsed.data.tone,
+      targetWords: parsed.data.targetWords,
+      ...(parsed.data.evidenceEntryIds === undefined ? {} : { evidenceEntryIds: parsed.data.evidenceEntryIds })
+    }) }, { status: 201, headers: { 'cache-control': 'private, no-store' } });
   } catch (error) {
     if (error instanceof CoverLetterError) return json({ error: error.message }, { status: error.status });
     return json({ error: 'Cover letter could not be generated.' }, { status: 500 });
