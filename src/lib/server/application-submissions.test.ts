@@ -104,6 +104,19 @@ describe('application submission snapshots', () => {
     }));
     expect(snapshot).toMatchObject({ version: 2, state: 'employer_confirmation_detected', pageUrl: 'https://jobs.example.test/confirmation' });
     expect(JSON.stringify(snapshot)).not.toContain('candidate=private');
+
+    const uncertainSnapshot = JSON.parse(createApplicationSubmissionConfirmationSnapshot({
+      confirmed: false,
+      result: 'submission_attempted_without_confirmation',
+      pageUrl: 'https://jobs.example.test/confirmation?candidate=private',
+      recordedAt: '2026-11-21T12:00:00.000Z'
+    }));
+    expect(uncertainSnapshot).toMatchObject({
+      version: 2,
+      state: 'outcome_uncertain',
+      pageUrl: 'https://jobs.example.test/confirmation'
+    });
+    expect(JSON.stringify(uncertainSnapshot)).not.toContain('candidate=private');
   });
 });
 
