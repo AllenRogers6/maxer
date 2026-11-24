@@ -378,7 +378,7 @@ export async function getPossibleRequirementEvidence(jobId: string, unknownRequi
   const parsed = parseJobContent(job.descriptionText,{title:job.title});
   const requirements = parsed.items
     .filter((item) => !['visaSponsorship','clearance','application','general'].includes(item.category))
-    .filter((item) => item.confidence >= 0.35 && item.text.trim().length >= 4 && item.sourceText.trim().length >= 4 && requested.has(item.text.normalize('NFKC').replace(/\\s+/g,' ').trim().toLocaleLowerCase('en-US')))
+    .filter((item) => item.confidence >= 0.35 && item.text.trim().length >= 4 && item.sourceText.trim().length >= 4 && requested.has(item.text.normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('en-US')))
     .slice(0,40)
     .map((item) => ({
       key: hash([jobId,JOB_CONTENT_PARSER_VERSION,item.canonicalKey,String(item.startOffset),item.text].join('\u0000')),
