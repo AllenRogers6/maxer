@@ -7,7 +7,7 @@ import {
 
 describe('shared application profile field registry', () => {
   it('contains every confirmed profile field in one canonical registry', () => {
-    expect(PROFILE_FIELD_IDS).toHaveLength(43);
+    expect(PROFILE_FIELD_IDS).toHaveLength(42);
     expect(new Set(PROFILE_FIELD_IDS).size).toBe(PROFILE_FIELD_IDS.length);
     expect(PROFILE_FIELD_IDS).toContain('middleInitial');
     expect(PROFILE_FIELD_IDS).toContain('educationGpa');

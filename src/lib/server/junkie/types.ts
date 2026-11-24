@@ -1,3 +1,6 @@
+import type { JunkieProfileField } from '../application-profile-fields.js';
+export type { JunkieProfileField } from '../application-profile-fields.js';
+
 export type JunkieWidget =
   | 'native-text'
   | 'native-select'
@@ -27,9 +30,6 @@ export type JunkieQuestionKind =
   | 'url'
   | 'telephone'
   | 'unknown';
-
-import type { JunkieProfileField } from '../application-profile-fields.js';
-export type { JunkieProfileField } from '../application-profile-fields.js';
 
 export type JunkieEvidenceKind =
   | 'schema'
