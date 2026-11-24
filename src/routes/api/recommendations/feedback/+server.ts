@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { recordRecommendationFeedback } from '#lib/server/jobs.js';
+import { hidePreferenceSuggestion } from '#lib/server/discovery-intelligence.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
@@ -20,7 +21,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     if (!recordRecommendationFeedback(parsed.data.jobId, parsed.data.reason, parsed.data.sessionId, parsed.data.impressionId)) {
       return json({ error: 'Job was not found.' }, { status: 404 });
     }
-    return json({ ok: true }, { status: 202 });
+    return json({ ok: true, suggestion: hidePreferenceSuggestion(parsed.data.jobId, parsed.data.reason) }, { status: 202 });
   } catch {
     return json({ error: 'Recommendation feedback could not be saved.' }, { status: 400 });
   }
