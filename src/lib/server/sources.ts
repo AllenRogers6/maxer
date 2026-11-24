@@ -32,6 +32,7 @@ export interface RemoteJob {
   sourceUrl: string | null;
   applyUrl: string | null;
   hourlyPayRange?: HourlyPayRange | null;
+  validThrough?: string | null;
   isGovernment?: boolean;
 }
 
