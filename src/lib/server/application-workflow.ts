@@ -34,12 +34,13 @@ export function classifyApplicationReply(subject: string, body: string): {
 }
 
 export function safeApplicationEmailUrl(body: string, senderDomain: string): string | null {
-  const candidates = body.match(/https:\/\/[^\s<>"')]+/gi) ?? [];
+  const allowedSenderDomain = senderDomain.toLowerCase().replace(/\\.$/, '');
+  const candidates = body.match(/https:\/\/[^\\s<>"')]+/gi) ?? [];
   for (const candidate of candidates.slice(0, 40)) {
     try {
-      const url = new URL(candidate.replace(/&amp;/gi, '&').replace(/[.,;!?\]}]+$/g, ''));
+      const url = new URL(candidate.replace(/&amp;/gi, '&').replace(/[.,;!?\\]}]+$/g, ''));
       const host = url.hostname.toLowerCase();
-      if (url.username || url.password || url.port || !(host === senderDomain || host.endsWith('.' + senderDomain))) continue;
+      if (url.username || url.password || url.port || !(host === allowedSenderDomain || host.endsWith('.' + allowedSenderDomain))) continue;
       if (!/application|candidate|career|portal|status|interview/i.test(url.pathname)) continue;
       url.search = '';
       url.hash = '';
@@ -47,6 +48,16 @@ export function safeApplicationEmailUrl(body: string, senderDomain: string): str
     } catch { /* Skip invalid or unrelated links. */ }
   }
   return null;
+}
+
+export function safeApplicationEmailUrlFromMessage(
+  message: { text: string; html: string },
+  senderDomain: string
+): string | null {
+  const links = [...message.html.matchAll(/<a\\b[^>]*\\bhref\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/gi)]
+    .slice(0, 40)
+    .map((match) => match[1] ?? match[2] ?? match[3] ?? '');
+  return safeApplicationEmailUrl([message.text, ...links].join('\\n'), senderDomain);
 }
 
 function words(value: string): string[] {
@@ -66,8 +77,10 @@ export function recordApplicationReplyFromEmail(input: {
   const sender = input.parsed.sender?.match(/[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@([A-Z0-9.-]+\.[A-Z]{2,})/i);
   const senderDomain = sender?.[1]?.toLowerCase().replace(/\.$/, '');
   if (!senderDomain || senderDomain.length > 253) return false;
-  const date = input.parsed.date ? new Date(input.parsed.date) : new Date();
-  const messageDate = Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+  if (!input.parsed.date) return false;
+  const date = new Date(input.parsed.date);
+  if (Number.isNaN(date.getTime())) return false;
+  const messageDate = date.toISOString();
   const text = (input.parsed.subject + '\n' + input.parsed.text).toLowerCase().slice(0, 500000);
   const domainParts = words(senderDomain.replace(/\.[a-z]{2,}$/i, '').replace(/\.[a-z]{2}$/i, '').replaceAll('.', ' '));
   const client = getDatabase().sqlite;
@@ -91,7 +104,7 @@ export function recordApplicationReplyFromEmail(input: {
   });
   if (candidates.length !== 1) return false;
   const matched = candidates[0]!;
-  const messageUrl = safeApplicationEmailUrl(input.parsed.text + '\n' + input.parsed.html.replace(/<[^>]*>/g, ' '), senderDomain);
+  const messageUrl = safeApplicationEmailUrlFromMessage({ text: input.parsed.text, html: input.parsed.html }, senderDomain);
   const timestamp = new Date().toISOString();
   const result = client.prepare(
     `INSERT OR IGNORE INTO application_reply_proposals
@@ -131,8 +144,8 @@ export function listApplicationReplyProposals(): Array<{
 export function resolveApplicationReplyProposal(id: string, action: 'accept' | 'dismiss') {
   const client = getDatabase().sqlite;
   const proposal = client.prepare(
-    'SELECT application_id AS applicationId, proposed_status AS proposedStatus, status FROM application_reply_proposals WHERE id = ?'
-  ).get(id) as { applicationId: string; proposedStatus: string; status: string } | undefined;
+    'SELECT application_id AS applicationId, proposed_status AS proposedStatus, message_date AS messageDate, status FROM application_reply_proposals WHERE id = ?'
+  ).get(id) as { applicationId: string; proposedStatus: string; messageDate: string; status: string } | undefined;
   if (!proposal || proposal.status !== 'pending') throw new Error('This reply proposal is no longer pending.');
   const timestamp = new Date().toISOString();
   client.transaction(() => {
@@ -145,6 +158,13 @@ export function resolveApplicationReplyProposal(id: string, action: 'accept' | '
       if (!current) throw new Error('The linked application no longer exists.');
       if (['rejected', 'withdrawn', 'closed'].includes(current.status)) {
         throw new Error('This application is no longer active. Review its current status before accepting the email proposal.');
+      }
+      const latestStatusChange = client.prepare(
+        'SELECT MAX(occurred_at) AS occurredAt FROM application_status_events WHERE application_id = ?'
+      ).get(proposal.applicationId) as { occurredAt: string | null };
+      if (latestStatusChange.occurredAt &&
+          Date.parse(latestStatusChange.occurredAt) > Date.parse(proposal.messageDate)) {
+        throw new Error('The application changed after this email arrived. Review the current application status instead of applying this older proposal.');
       }
       const progressRank: Record<string, number> = {
         applied: 1, assessment: 2, interview_requested: 3, interview_scheduled: 4, offer: 5
@@ -240,8 +260,9 @@ export function getNeedsYouInbox(): {
   for (const row of rows) {
     const uncertain = row.itemStatus === 'needs_user' || row.submissionStatus === 'uncertain';
     const submitted = row.itemStatus === 'submitted' || row.submissionStatus === 'submitted';
+    const paused = row.sessionStatus === 'paused' || row.itemStatus === 'paused';
     const prepared = ['ready','awaiting_approval','queued','preparing'].includes(row.itemStatus);
-    const group = uncertain ? 'uncertain' : submitted ? 'submitted' : prepared ? 'prepared' : 'paused';
+    const group = uncertain ? 'uncertain' : submitted ? 'submitted' : paused ? 'paused' : prepared ? 'prepared' : 'paused';
     let missingFields: string[] = [];
     if (!submitted) {
       try { missingFields = getApplicationPreparationReview(row.applicationId).missing; }
@@ -260,7 +281,7 @@ export function getNeedsYouInbox(): {
           : { label: 'Resolve pause', href: queueItemHref };
     groups[group].push({
       ...row, group, missingFields, primaryAction,
-      stateLabel: group === 'uncertain' ? 'Outcome uncertain' : group === 'submitted' ? 'Submitted' : group === 'prepared' ? (row.itemStatus === 'awaiting_approval' ? 'Ready for review' : 'In preparation') : 'Paused'
+      stateLabel: group === 'uncertain' ? 'Outcome uncertain' : group === 'submitted' ? 'Submitted' : group === 'prepared' ? (row.itemStatus === 'awaiting_approval' ? 'Ready for review' : 'In preparation') : (row.sessionStatus === 'paused' ? 'Queue paused' : 'Paused')
     });
   }
   return groups;
@@ -268,11 +289,36 @@ export function getNeedsYouInbox(): {
 
 export function getApplicationWorkflowDesktopStatus() {
   const client = getDatabase().sqlite;
-  const pausedItems = Number((client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE status = 'paused'").get() as { count: number }).count);
-  const uncertainItems = Number((client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE status = 'needs_user'").get() as { count: number }).count);
-  const preparedItems = Number((client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE status IN ('ready','awaiting_approval','queued','preparing')").get() as { count: number }).count);
-  const submittedItems = Number((client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE status = 'submitted'").get() as { count: number }).count);
-  return { pausedCount: pausedItems, uncertainCount: uncertainItems, preparedCount: preparedItems, submittedCount: submittedItems, attentionCount: pausedItems + uncertainItems };
+  const counts = client.prepare(
+    `SELECT
+      COUNT(DISTINCT CASE
+        WHEN (i.status = 'paused' OR s.status = 'paused') AND i.status NOT IN ('needs_user','submitted')
+        THEN i.id END) AS pausedCount,
+      COUNT(DISTINCT CASE
+        WHEN i.status = 'needs_user' OR latest.status = 'uncertain' THEN i.id END) AS uncertainCount,
+      COUNT(DISTINCT CASE
+        WHEN s.status <> 'paused' AND i.status IN ('ready','awaiting_approval','queued','preparing')
+        THEN i.id END) AS preparedCount,
+      COUNT(DISTINCT CASE
+        WHEN i.status = 'submitted' OR latest.status = 'submitted' THEN i.id END) AS submittedCount
+     FROM application_session_items i
+     JOIN application_sessions s ON s.id = i.session_id
+     LEFT JOIN application_submission_runs latest
+       ON latest.id = (
+         SELECT r.id FROM application_submission_runs r
+         WHERE r.application_id = i.application_id
+         ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+       )`
+  ).get() as { pausedCount: number; uncertainCount: number; preparedCount: number; submittedCount: number };
+  const pausedCount = Number(counts.pausedCount);
+  const uncertainCount = Number(counts.uncertainCount);
+  return {
+    pausedCount,
+    uncertainCount,
+    preparedCount: Number(counts.preparedCount),
+    submittedCount: Number(counts.submittedCount),
+    attentionCount: pausedCount + uncertainCount
+  };
 }
 
 export function getApplicationOutcomeAnalytics() {

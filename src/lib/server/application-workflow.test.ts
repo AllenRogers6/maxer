@@ -1,5 +1,75 @@
-import { describe, expect, it } from 'vitest';
-import { classifyApplicationReply, safeApplicationEmailUrl } from './application-workflow.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
+import { addManualJob, createApplication, updateApplication } from './jobs.js';
+import {
+  classifyApplicationReply,
+  dispatchApplicationFollowUpReminders,
+  getApplicationWorkflowDesktopStatus,
+  getNeedsYouInbox,
+  recordApplicationReplyFromEmail,
+  resolveApplicationReplyProposal,
+  safeApplicationEmailUrl,
+  safeApplicationEmailUrlFromMessage
+} from './application-workflow.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-workflow-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+function createWorkflowApplication() {
+  const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
+  const employerName = 'Northstar ' + suffix;
+  const title = 'Store Associate';
+  const job = addManualJob({
+    title,
+    employerName,
+    locationText: 'Minneapolis, MN',
+    url: 'https://jobs.example.test/' + suffix
+  });
+  const application = createApplication(job.id);
+  return { applicationId: application.id, employerName, title };
+}
+
+function emailReply(input: {
+  employerName: string;
+  title: string;
+  date?: string | null;
+  mailboxKey?: string;
+  uid?: string;
+  subject?: string;
+  text?: string;
+  html?: string;
+}) {
+  const suffix = randomUUID();
+  return {
+    mailboxKey: input.mailboxKey ?? 'test-mailbox-' + suffix,
+    uid: input.uid ?? 'test-message-' + suffix,
+    contentHash: randomUUID().replaceAll('-', '').padEnd(64, '0'),
+    parsed: {
+      sender: 'Recruiting <talent@northstar.example.com>',
+      subject: input.subject ?? 'Interview invitation for ' + input.title,
+      text: input.text ?? input.employerName + ' would like to schedule an interview for ' + input.title + '.',
+      html: input.html ?? '',
+      date: input.date === undefined ? new Date().toISOString() : input.date
+    }
+  };
+}
 
 describe('local application reply classification', () => {
   it('classifies interview, rejection, and request replies without changing application state', () => {
@@ -30,5 +100,109 @@ describe('application email evidence links', () => {
     expect(safeApplicationEmailUrl('https://user:pass@example.com/application', 'example.com')).toBeNull();
     expect(safeApplicationEmailUrl('https://example.com:8443/application', 'example.com')).toBeNull();
     expect(safeApplicationEmailUrl('http://example.com/application', 'example.com')).toBeNull();
+  });
+
+  it('extracts and sanitizes employer links from HTML anchor href attributes', () => {
+    expect(safeApplicationEmailUrlFromMessage({
+      text: 'Your application was received.',
+      html: '<a href="https://boards.example.com/candidate/application/42?token=secret#status">View status</a>'
+    }, 'example.com')).toBe('https://boards.example.com/candidate/application/42');
+  });
+});
+
+describe('application workflow database integration', () => {
+  it('places queued items in paused sessions in the paused inbox and tray group', () => {
+    const client = getDatabase().sqlite;
+    const application = createWorkflowApplication();
+    const sessionId = randomUUID();
+    const itemId = randomUUID();
+    const now = new Date().toISOString();
+    client.prepare(
+      "INSERT INTO application_sessions (id, mode, status, max_concurrency, daily_quota, created_at, updated_at) VALUES (?, 'prepare', 'paused', 1, 3, ?, ?)"
+    ).run(sessionId, now, now);
+    client.prepare(
+      "INSERT INTO application_session_items (id, session_id, application_id, status, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?)"
+    ).run(itemId, sessionId, application.applicationId, now, now);
+
+    const inbox = getNeedsYouInbox();
+    expect(inbox.paused.find((item) => item.itemId === itemId)).toMatchObject({
+      group: 'paused',
+      stateLabel: 'Queue paused',
+      primaryAction: { label: 'Resolve pause', href: '/application-sessions#item-' + itemId }
+    });
+    expect(inbox.prepared.some((item) => item.itemId === itemId)).toBe(false);
+    const status = getApplicationWorkflowDesktopStatus();
+    expect(status.pausedCount).toBeGreaterThan(0);
+    expect(status.preparedCount).toBe(0);
+  });
+
+  it('stores an HTML email link, creates a review proposal, and updates status only after acceptance', () => {
+    const client = getDatabase().sqlite;
+    const application = createWorkflowApplication();
+    const appliedAt = new Date(Date.now() - 60 * 60_000).toISOString();
+    client.prepare("UPDATE applications SET status = 'applied', applied_at = ?, updated_at = ? WHERE id = ?")
+      .run(appliedAt, appliedAt, application.applicationId);
+    const input = emailReply({
+      ...application,
+      html: '<a href="https://northstar.example.com/candidate/application/42?token=secret#details">Open application</a>'
+    });
+
+    expect(recordApplicationReplyFromEmail(input)).toBe(true);
+    expect(recordApplicationReplyFromEmail(input)).toBe(false);
+    const proposal = client.prepare(
+      'SELECT id, message_url AS messageUrl, status FROM application_reply_proposals WHERE mailbox_key = ? AND message_uid = ?'
+    ).get(input.mailboxKey, input.uid) as { id: string; messageUrl: string | null; status: string };
+    expect(proposal).toMatchObject({
+      messageUrl: 'https://northstar.example.com/candidate/application/42',
+      status: 'pending'
+    });
+    resolveApplicationReplyProposal(proposal.id, 'accept');
+    expect((client.prepare('SELECT status FROM applications WHERE id = ?').get(application.applicationId) as { status: string }).status)
+      .toBe('interview_requested');
+    expect((client.prepare('SELECT status FROM application_reply_proposals WHERE id = ?').get(proposal.id) as { status: string }).status)
+      .toBe('accepted');
+  });
+
+  it('does not classify or store replies without a trustworthy message date', () => {
+    const application = createWorkflowApplication();
+    const input = emailReply({ ...application, date: null });
+    expect(recordApplicationReplyFromEmail(input)).toBe(false);
+  });
+
+  it('refuses a reply proposal when the application status changed after the email arrived', () => {
+    const client = getDatabase().sqlite;
+    const application = createWorkflowApplication();
+    const emailDate = new Date(Date.now() - 60_000).toISOString();
+    const appliedAt = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+    client.prepare("UPDATE applications SET status = 'applied', applied_at = ?, updated_at = ? WHERE id = ?")
+      .run(appliedAt, appliedAt, application.applicationId);
+    const input = emailReply({
+      ...application,
+      date: emailDate,
+      subject: 'Assessment requested for ' + application.title,
+      text: application.employerName + ' asks you to complete the assessment for ' + application.title + '.'
+    });
+    expect(recordApplicationReplyFromEmail(input)).toBe(true);
+    const proposal = client.prepare(
+      'SELECT id, status FROM application_reply_proposals WHERE mailbox_key = ? AND message_uid = ?'
+    ).get(input.mailboxKey, input.uid) as { id: string; status: string };
+    updateApplication(application.applicationId, { status: 'interview_scheduled' });
+    expect(() => resolveApplicationReplyProposal(proposal.id, 'accept')).toThrow(/changed after this email arrived/i);
+    expect((client.prepare('SELECT status FROM application_reply_proposals WHERE id = ?').get(proposal.id) as { status: string }).status)
+      .toBe('pending');
+  });
+
+  it('dispatches each due follow-up reminder once', () => {
+    const client = getDatabase().sqlite;
+    const application = createWorkflowApplication();
+    const dueAt = new Date(Date.now() - 60_000).toISOString();
+    updateApplication(application.applicationId, { status: 'applied', followUpAt: dueAt });
+    const key = 'application-follow-up:' + application.applicationId + ':' + dueAt;
+
+    expect(dispatchApplicationFollowUpReminders()).toBe(1);
+    expect(client.prepare('SELECT id FROM notifications WHERE dedupe_key = ?').get(key)).toBeDefined();
+    expect((client.prepare('SELECT follow_up_notified_at AS notifiedAt FROM applications WHERE id = ?').get(application.applicationId) as { notifiedAt: string | null }).notifiedAt)
+      .not.toBeNull();
+    expect(dispatchApplicationFollowUpReminders()).toBe(0);
   });
 });

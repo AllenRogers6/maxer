@@ -5,7 +5,7 @@ import tls, { type TLSSocket } from 'node:tls';
 import { getDatabase } from './db/index.js';
 import { importJobAlertPayload, JobAlertSenderDeniedError } from './job-alert-ingestion.js';
 import { normalizeEmailSender, parseRawEmailMessage } from './job-alert-import.js';
-import { recordApplicationReplyFromEmail, safeApplicationEmailUrl } from './application-workflow.js';
+import { recordApplicationReplyFromEmail, safeApplicationEmailUrlFromMessage } from './application-workflow.js';
 
 const MAX_EMAIL_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGES = 50;
@@ -386,7 +386,7 @@ function captureApplicationConfirmationEmail(input: {
   }
 
   const match = matches[0]!;
-  const messageUrl = safeApplicationEmailUrl(input.parsed.text + '\n' + input.parsed.html.replace(/<[^>]*>/g, ' '), senderDomain);
+  const messageUrl = safeApplicationEmailUrlFromMessage({ text: input.parsed.text, html: input.parsed.html }, senderDomain);
   client.prepare(
     'INSERT OR IGNORE INTO application_submission_email_evidence (id, submission_run_id, application_id, mailbox_key, message_uid, message_id, content_hash, sender_domain, subject, message_date, matched_signals_json, message_url, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(
