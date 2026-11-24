@@ -1295,12 +1295,12 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', inc
       m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition, j.is_government AS isGovernment,
       COALESCE(
         j.manual_url,
-        (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
@@ -1467,12 +1467,12 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
       semantic_match.similarity AS semanticSimilarity, ${relevanceExpression} AS searchRelevance, d.state AS disposition,
       COALESCE(
         j.manual_url,
-        (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
@@ -2131,6 +2131,26 @@ export async function runSearch(input: {
           source_url = excluded.source_url, apply_url = excluded.apply_url, retrieved_at = excluded.retrieved_at`)
           .run(randomUUID(), jobId, result.source.id, job.sourceJobId, job.sourceUrl, job.applyUrl, retrievedAt);
       }
+      const identityClusterKey = createHash('sha256').update([
+        employerDedupKey(job.employerName),
+        titleDedupTokens(job.title).join(' '),
+        locationDedupKey(job.locationText)
+      ].join('|')).digest('hex');
+      const sourcePriority = result.customFeed ? 40 : employerSourcePriority(result.source.kind);
+      const employerAtsSourceId = !result.customFeed && sourcePriority === 0 ? result.source.id : null;
+      client.prepare(`INSERT INTO job_identity_clusters
+        (cluster_key, canonical_job_posting_id, member_count, employer_ats_source_id, canonical_source_priority, updated_at)
+        VALUES (?, ?, 1, ?, ?, ?)
+        ON CONFLICT(cluster_key) DO UPDATE SET
+          canonical_job_posting_id = CASE WHEN excluded.canonical_source_priority < job_identity_clusters.canonical_source_priority
+            THEN excluded.canonical_job_posting_id ELSE job_identity_clusters.canonical_job_posting_id END,
+          member_count = job_identity_clusters.member_count +
+            CASE WHEN excluded.canonical_job_posting_id = job_identity_clusters.canonical_job_posting_id THEN 0 ELSE 1 END,
+          employer_ats_source_id = CASE WHEN excluded.canonical_source_priority < job_identity_clusters.canonical_source_priority
+            THEN excluded.employer_ats_source_id ELSE job_identity_clusters.employer_ats_source_id END,
+          canonical_source_priority = MIN(job_identity_clusters.canonical_source_priority, excluded.canonical_source_priority),
+          updated_at = excluded.updated_at`)
+        .run(identityClusterKey, jobId, employerAtsSourceId, sourcePriority, retrievedAt);
       client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
         ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json,
@@ -2369,11 +2389,11 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       (SELECT group_concat(DISTINCT cs.source) FROM candidate_sources cs WHERE cs.id=j.id) AS candidateSources,
       COALESCE(
         j.manual_url,
-        (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         j.manual_url
       ) AS applyUrl,
