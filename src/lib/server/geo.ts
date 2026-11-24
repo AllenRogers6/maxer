@@ -76,17 +76,22 @@ function getMinnesotaCityCentroids(): Map<string, Coordinates> {
   return mnCityCentroids;
 }
 
+const US_STATE_CODES = new Set([
+  'AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA',
+  'ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK',
+  'OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY','DC'
+]);
+
 function getCountryCode(value: string): string | null {
   const normalized = normalizeCityName(value);
   const countries: Record<string, string> = {
-    us: 'US', usa: 'US', 'united states': 'US', canada: 'CA', ca: 'CA',
+    us: 'US', usa: 'US', 'united states': 'US', canada: 'CA',
     uk: 'GB', 'united kingdom': 'GB', 'great britain': 'GB',
-    australia: 'AU', au: 'AU', 'new zealand': 'NZ', nz: 'NZ',
-    ireland: 'IE', ie: 'IE', germany: 'DE', de: 'DE', france: 'FR', fr: 'FR',
-    india: 'IN', in: 'IN', mexico: 'MX', mx: 'MX', singapore: 'SG', sg: 'SG',
-    japan: 'JP', jp: 'JP', netherlands: 'NL', nl: 'NL', spain: 'ES', es: 'ES'
+    australia: 'AU', 'new zealand': 'NZ',
+    ireland: 'IE', germany: 'DE', france: 'FR', india: 'IN', mexico: 'MX',
+    singapore: 'SG', japan: 'JP', netherlands: 'NL', spain: 'ES'
   };
-  return countries[normalized] ?? null;
+  return countries[normalized] ?? (US_STATE_CODES.has(normalized.toUpperCase()) ? 'US' : null);
 }
 
 function loadGeoNamesCentroids(): Map<string, Coordinates> {
@@ -136,9 +141,12 @@ function getGeoNamesCentroids(): Map<string, Coordinates> {
 function resolveGeoNamesCity(value: string): Coordinates | null {
   const parts = value.trim().replace(/\([^)]*\)/g, '').split(',').map((part) => part.trim()).filter(Boolean);
   if (parts.length < 2) return null;
-  const country = getCountryCode(parts[parts.length - 1]!);
+  const region = parts[parts.length - 1]!;
+  const country = getCountryCode(region);
   if (!country) return null;
-  const admin = parts.length >= 3 ? parts[parts.length - 2]!.toUpperCase() : '';
+  const admin = country === 'US' && US_STATE_CODES.has(normalizeCityName(region).toUpperCase())
+    ? normalizeCityName(region).toUpperCase()
+    : parts.length >= 3 ? parts[parts.length - 2]!.toUpperCase() : '';
   const city = normalizeCityName(parts[0]!);
   const points = getGeoNamesCentroids();
   return (admin ? points.get(city + '|' + country + '|' + admin) : undefined)
