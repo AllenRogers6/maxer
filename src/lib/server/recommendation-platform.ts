@@ -503,7 +503,7 @@ export function getSemanticWeightEstimate() {
       const similarity = (parsed as Record<string, unknown>).semantic;
       if (typeof similarity !== 'number' || !Number.isFinite(similarity)) continue;
       if (row.label !== -1 && row.label !== 1) continue;
-      if (!['saved','applied','not_interested','low_quality'].includes(row.outcomeType)) continue;
+      if (!['saved','applied','hidden','not_interested','low_quality'].includes(row.outcomeType)) continue;
       samples.push({
         similarity: Math.max(0,Math.min(1,similarity)),
         label: row.label,
