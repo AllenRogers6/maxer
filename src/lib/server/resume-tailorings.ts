@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { getVersionedDocumentRevision, listVersionedDocumentRevisions, persistVersionedDocumentRevision, VersionedDocumentError } from './versioned-documents.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
@@ -60,6 +60,9 @@ export interface TailoringAnalysis {
   requirements: ParsedJobRequirements;
   parserVersion?: string;
   intensity?: 'standard' | 'extreme';
+  template?: 'ats' | 'modern' | 'compact' | 'executive';
+  changeBudget?: { totalUnits: number; maximumChangedUnits: number; changedUnits: number; percentageLimit: number };
+  changeDiff?: Array<{ section: 'skills' | 'experience'; before: string; after: string }>;
 }
 
 export interface ResumeTailoring {
@@ -142,10 +145,12 @@ function scoreExperienceLine(value: string, signals: RequirementSignal[]): { sco
   return scoreRequirementEvidence(value, signals);
 }
 
-function tailorExperienceOrder(experience: string, requirements: ParsedJobRequirements, sourceIds = new Map<string, string>()): {
-  text: string;
-  evidence: TailoringExperienceEvidence[];
-} {
+function tailorExperienceOrder(
+  experience: string,
+  requirements: ParsedJobRequirements,
+  sourceIds = new Map<string, string>(),
+  maxChangedUnits = Number.MAX_SAFE_INTEGER
+): { text: string; evidence: TailoringExperienceEvidence[]; changedUnits: number } {
   const signals: RequirementSignal[] = [
     ...requirements.required.map((text) => ({ text, weight: 5 })),
     ...requirements.experience.map((text) => ({ text, weight: 4 })),
@@ -157,14 +162,24 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
   ];
   const output: string[] = [];
   const evidence: TailoringExperienceEvidence[] = [];
+  let changedUnits = 0;
   let bulletRun: Array<{ originalIndex: number; prefix: string; text: string; score: number; matched: string[] }> = [];
   const flush = () => {
     if (!bulletRun.length) return;
-    const ranked = bulletRun.map((item) => ({ ...item })).sort((left, right) =>
+    const ranked = [...bulletRun].sort((left, right) =>
       right.score - left.score || left.originalIndex - right.originalIndex
     );
-    for (const item of ranked) output.push(item.prefix + item.text);
-    for (const item of ranked) evidence.push({
+    const arranged = [...bulletRun];
+    for (let targetIndex = 0; targetIndex < ranked.length && changedUnits < maxChangedUnits; targetIndex += 1) {
+      const desired = ranked[targetIndex]!;
+      const currentIndex = arranged.findIndex((item) => item.originalIndex === desired.originalIndex);
+      if (currentIndex > targetIndex) {
+        arranged.splice(targetIndex, 0, arranged.splice(currentIndex, 1)[0]!);
+        changedUnits += 1;
+      }
+    }
+    for (const item of arranged) output.push(item.prefix + item.text);
+    for (const item of arranged) evidence.push({
       text: item.text,
       relevanceScore: Math.round(item.score * 100) / 100,
       matchedRequirements: item.matched,
@@ -185,7 +200,7 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
     bulletRun.push({ originalIndex, prefix: bullet[1]!, text, score: scored.score, matched: scored.matched });
   });
   flush();
-  return { text: output.join('\n'), evidence: evidence.slice(0, 80) };
+  return { text: output.join('\n'), evidence: evidence.slice(0, 80), changedUnits };
 }
 
 function degreeLevel(value: string): number {
@@ -373,7 +388,7 @@ function buildRequirementCoverage(
   return result.slice(0, 120);
 }
 
-function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intensity: 'standard' | 'extreme'): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
+function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intensity: 'standard' | 'extreme', template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern'): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
   profile = normalizeStructuredResumeProfile(profile);
   const structuredEntries = buildStructuredResumeEntries(profile);
   const sourceIds = new Map(structuredEntries.filter((entry) => entry.entryType === 'experience_bullet')
@@ -410,7 +425,24 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       skillScore(right) - skillScore(left)
     );
   const otherProfileSkills = skills.filter((skill) => !matchedSkills.includes(skill));
-  const tailoredExperience = tailorExperienceOrder(profile.experience, requirements, sourceIds);
+  const desiredSkills = [...matchedSkills, ...otherProfileSkills];
+  const totalBulletUnits = (profile.experience.match(/^\s*[•●▪◦*-]\s+/gm) ?? []).length;
+  const totalUnits = skills.length + totalBulletUnits;
+  const percentageLimit = intensity === 'extreme' ? 0.3 : 0.2;
+  const maximumChangedUnits = Math.floor(totalUnits * percentageLimit);
+  const tailoredSkills = [...skills];
+  let changedSkillUnits = 0;
+  for (let targetIndex = 0; targetIndex < desiredSkills.length && changedSkillUnits < maximumChangedUnits; targetIndex += 1) {
+    const desired = desiredSkills[targetIndex]!;
+    const currentIndex = tailoredSkills.indexOf(desired);
+    if (currentIndex > targetIndex) {
+      tailoredSkills.splice(targetIndex, 0, tailoredSkills.splice(currentIndex, 1)[0]!);
+      changedSkillUnits += 1;
+    }
+  }
+  const tailoredExperience = tailorExperienceOrder(profile.experience, requirements, sourceIds, maximumChangedUnits - changedSkillUnits);
+  const changedUnits = changedSkillUnits + tailoredExperience.changedUnits;
+  const tailoredSkillsText = changedSkillUnits ? tailoredSkills.join('\n') : profile.skills;
   const profileText = [
     profile.summary, profile.skills, profile.experience, profile.education,
     profile.certifications, profile.projects ?? '', profile.volunteerExperience ?? '',
@@ -431,7 +463,7 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       targetTitle: job.title,
       targetEmployer: job.employerName,
       summary: tailoredSummary,
-      skills: [...matchedSkills, ...otherProfileSkills].join('\n'),
+      skills: tailoredSkillsText,
       experience: tailoredExperience.text,
       education: profile.education,
       certifications: profile.certifications,
@@ -448,7 +480,13 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       parserVersion: parsedJob.parserVersion,
       hasJobDescription: Boolean(job.descriptionText?.trim()),
       requirements,
-      intensity
+      intensity,
+      template,
+      changeBudget: { totalUnits, maximumChangedUnits, changedUnits, percentageLimit },
+      changeDiff: [
+        ...(profile.skills !== tailoredSkillsText ? [{ section: 'skills' as const, before: profile.skills, after: tailoredSkillsText }] : []),
+        ...(profile.experience !== tailoredExperience.text ? [{ section: 'experience' as const, before: profile.experience, after: tailoredExperience.text }] : [])
+      ]
     }
   };
 }
@@ -481,11 +519,33 @@ export function getTailoringJob(id: string): TailoringJob {
   return getJob(id);
 }
 
-export function createResumeTailoring(jobId: string, intensity: 'standard' | 'extreme' = 'standard', status: 'draft' | 'confirmed' = 'draft'): ResumeTailoring {
+export function createResumeTailoring(
+  jobId: string,
+  intensity: 'standard' | 'extreme' = 'standard',
+  status: 'draft' | 'confirmed' = 'draft',
+  template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern'
+): ResumeTailoring {
   const job = getJob(jobId);
   const profile = getConfirmedResumeProfile();
   if (!profile) throw new ResumeTailoringError('Confirm a resume profile before tailoring it to a job.', 409);
-  const result = buildContent(job, profile, intensity);
+  const profileHash = createHash('sha256').update(JSON.stringify(profile)).digest('hex');
+  const postingHash = createHash('sha256').update(JSON.stringify([
+    job.title, job.employerName, job.locationText ?? '', job.descriptionText ?? '', job.manualUrl ?? ''
+  ])).digest('hex');
+  const cacheTemplate = template + ':' + intensity;
+  const cached = getDatabase().sqlite.prepare(
+    'SELECT content_json AS contentJson, analysis_json AS analysisJson FROM resume_tailoring_cache WHERE profile_hash = ? AND posting_hash = ? AND template = ?'
+  ).get(profileHash, postingHash, cacheTemplate) as { contentJson: string; analysisJson: string } | undefined;
+  const result = cached
+    ? { content: JSON.parse(cached.contentJson) as TailoredResumeContent, analysis: JSON.parse(cached.analysisJson) as TailoringAnalysis }
+    : buildContent(job, profile, intensity, template);
+  if (!cached) {
+    const client = getDatabase().sqlite;
+    client.prepare(
+      'INSERT INTO resume_tailoring_cache (profile_hash, posting_hash, template, content_json, analysis_json, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(profile_hash, posting_hash, template) DO UPDATE SET content_json = excluded.content_json, analysis_json = excluded.analysis_json, created_at = excluded.created_at'
+    ).run(profileHash, postingHash, cacheTemplate, JSON.stringify(result.content), JSON.stringify(result.analysis), new Date().toISOString());
+    client.prepare('DELETE FROM resume_tailoring_cache WHERE rowid NOT IN (SELECT rowid FROM resume_tailoring_cache ORDER BY created_at DESC LIMIT 100)').run();
+  }
   const id = randomUUID();
   const timestamp = new Date().toISOString();
   const sourceProfile = JSON.stringify(profile);
@@ -592,7 +652,7 @@ export function updateResumeTailoring(
       certifications: content.certifications, projects: content.projects ?? '',
       volunteerExperience: content.volunteerExperience ?? '', awards: content.awards ?? '', languages: content.languages ?? ''
     };
-    const analysis = buildContent({ ...job, descriptionText: normalizeJobDescription(job.descriptionText) }, analysisProfile, priorAnalysis.intensity ?? 'standard').analysis;
+    const analysis = buildContent({ ...job, descriptionText: normalizeJobDescription(job.descriptionText) }, analysisProfile, priorAnalysis.intensity ?? 'standard', priorAnalysis.template ?? 'modern').analysis;
     const analysisJson = JSON.stringify(analysis);
     client.prepare('UPDATE resume_tailorings SET analysis_json = ? WHERE id = ?')
       .run(analysisJson, id);

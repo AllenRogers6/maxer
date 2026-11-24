@@ -3,6 +3,7 @@ import { parseJobRequirements } from '#lib/job-content.js';
 import type { PageServerLoad } from './$types.js';
 import { getAiProviderInfo } from '#lib/server/ai-document-assistance.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
+import { listRepeatedUnknownSkills, listResumeEvidenceSnippets } from '#lib/server/resume-preparation.js';
 import { getTailoringJob, listResumeTailorings, listResumeTailoringRevisions, ResumeTailoringError } from '#lib/server/resume-tailorings.js';
 
 export const load: PageServerLoad = ({ locals, params, url }) => {
@@ -14,6 +15,8 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
       requirements: parseJobRequirements(job.descriptionText),
       ...(() => { const ai = getAiProviderInfo(); return { aiProviderAvailable: ai.available, aiProviderLabel: ai.label, aiRequiresConsent: ai.requiresConsent, aiSearchEnabled: ai.searchEnabled }; })(),
       hasConfirmedProfile: Boolean(getConfirmedResumeProfile()),
+      unknownSkillSuggestions: listRepeatedUnknownSkills(),
+      evidenceSnippets: listResumeEvidenceSnippets(),
       tailorings: listResumeTailorings(params.jobId),
       selectedTailoringId: url.searchParams.get('tailoring'),
       revisions: listResumeTailoringRevisions(params.jobId)

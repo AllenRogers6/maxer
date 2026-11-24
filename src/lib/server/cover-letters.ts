@@ -34,11 +34,14 @@ export interface CoverLetterAnalysis {
   priorityRequirements?: string[];
   evidenceParagraphs?: string[];
   evidenceMap?: Array<{ requirement: string; evidence: string; source: string; sourceEntryId?: string }>;
+  availableEvidence?: Array<{ id: string; requirement: string; evidence: string; source: string }>;
+  selectedEvidenceIds?: string[];
 }
 
 export interface CoverLetterOptions {
   tone: 'formal' | 'conversational';
   targetWords: 250 | 300 | 350;
+  evidenceEntryIds?: string[];
 }
 
 export interface CoverLetterRecord {
@@ -178,7 +181,24 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
     })
   ];
   const mappedEvidence = rankRequirementEvidence(weightedRequirements, evidenceSources);
-  const selectedEvidence = mappedEvidence.slice(0, 2);
+  const availableEvidence = mappedEvidence.filter((item) => item.id && includesPhrase(item.text, item.requirement))
+    .filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
+    .slice(0, 12)
+    .map((item) => ({ id: item.id!, requirement: item.requirement, evidence: item.text, source: item.source }));
+  let selectedEvidence = availableEvidence.slice(0, 2)
+    .map((card) => mappedEvidence.find((item) => item.id === card.id && includesPhrase(item.text, item.requirement))!)
+    .filter(Boolean);
+  if (options.evidenceEntryIds !== undefined) {
+    const ids = options.evidenceEntryIds;
+    if (ids.length < 2 || ids.length > 3 || new Set(ids).size !== ids.length) {
+      throw new CoverLetterError('Choose two or three different evidence cards.', 400);
+    }
+    const selected = ids.map((id) => mappedEvidence.find((item) => item.id === id && includesPhrase(item.text, item.requirement)));
+    if (selected.some((item) => !item)) {
+      throw new CoverLetterError('One or more selected evidence cards are no longer supported by the confirmed profile.', 409);
+    }
+    selectedEvidence = selected.filter((item): item is NonNullable<typeof item> => Boolean(item));
+  }
   const priorityRequirements = selectedEvidence.map((item) => item.requirement);
   const evidenceParagraphs = buildCoverLetterEvidenceParagraphs(selectedEvidence.map((item) => ({
     requirement: item.requirement,
@@ -235,6 +255,8 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
       belowTarget: wordCount < options.targetWords,
       priorityRequirements,
       evidenceParagraphs,
+      availableEvidence,
+      selectedEvidenceIds: selectedEvidence.flatMap((item) => item.id ? [item.id] : []),
       evidenceMap: selectedEvidence.map((item) => ({
         requirement: item.requirement,
         evidence: item.text,
@@ -264,6 +286,12 @@ function parseRow(row: CoverLetterRow): CoverLetterRecord {
 
 export function getCoverLetterJob(jobId: string): CoverLetterJob {
   return getJob(jobId);
+}
+
+export function getCoverLetterEvidence(jobId: string): Array<{ id: string; requirement: string; evidence: string; source: string }> {
+  const profile = getConfirmedResumeProfile();
+  if (!profile) return [];
+  return generateContent(getJob(jobId), profile, { tone: 'formal', targetWords: 300 }).analysis.availableEvidence ?? [];
 }
 
 export function createCoverLetter(jobId: string, options: CoverLetterOptions = { tone: 'formal', targetWords: 300 }): CoverLetterRecord {
