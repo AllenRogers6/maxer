@@ -58,7 +58,7 @@ export function parseCompensationRange(value: string, defaultCurrency?: string):
   if (!currency || (secondCurrency && secondCurrency !== currency) || !period ||
       !Number.isFinite(minimum) || !Number.isFinite(maximum) ||
       minimum < 0 || maximum < minimum || maximum > 100_000_000 ||
-      (period === 'hour' && maximum > 1_000)) return null;
+      (period === 'hour' && currency === 'USD' && maximum > 1_000)) return null;
   return {
     minCents: Math.round(minimum * 100),
     maxCents: Math.round(maximum * 100),
