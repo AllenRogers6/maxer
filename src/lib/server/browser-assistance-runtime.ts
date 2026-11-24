@@ -1,6 +1,7 @@
 import type { BrowserProvider, BrowserPage, BrowserDriverSession } from './browser-driver.js';
 import type { BrowserFinalApplicationReview } from './browser-assistance-review.js';
 import type { SubmissionPayloadSnapshot } from './application-submission-payload.js';
+import type { JunkieFormSnapshot } from './junkie/capture.js';
 
 export interface BrowserSubmissionSession {
   details: { applicationId: string; provider: BrowserProvider; host: string };
@@ -32,7 +33,13 @@ import type { BrowserFieldEvidenceRecord } from './application-field-evidence.js
 
 export interface BrowserAutofillSession extends BrowserSubmissionSession {
   verifiedAttachments?: Array<{ controlIdentity: string; label: string; files: Array<{ name: string; sizeBytes: number; contentType: string }> }>;
-  questionCache?: { pageUrl: string; selector: string; mutationVersion: string; questions: unknown[] } | null;
+  questionCache?: {
+    pageUrl: string;
+    selector: string;
+    mutationVersion: string;
+    questions: unknown[];
+    capture: JunkieFormSnapshot;
+  } | null;
   evidenceLedger: BrowserFieldEvidenceRecord[];
   formModelSnapshot?: ApplicationFormModel | null;
   fillPlanSnapshot?: ApplicationFillPlan | null;

@@ -22,7 +22,7 @@ Junkie separates form handling into five stages:
 
 ## Answer and risk model
 
-Each detected question is assigned an intent, risk level, expected answer format, cardinality, confidence, and review requirement. The capture snapshot never stores raw current field values; it records whether a value exists, preserves option labels/values, and marks truncation or incomplete custom option lists explicitly. Format checks cover email, HTTP(S) URLs, telephone numbers, numeric values, ISO dates, boolean answers, and the dedicated file workflow.
+Each detected question is assigned an intent, risk level, expected answer format, cardinality, confidence, and review requirement. The capture snapshot never stores raw current field values; it records whether a value exists, preserves option labels/values, and marks truncation or incomplete custom option lists explicitly. A reviewed fill requires a non-truncated inventory and an exact, unique scanned control identity; hidden, disabled, read-only, sensitive, unsupported, or incomplete-option targets are rejected. Format checks cover email, HTTP(S) URLs, telephone numbers, numeric values, ISO dates, boolean answers, and the dedicated file workflow.
 
 Confirmed-profile values are only accepted when the inferred profile field matches the supplied field and the question is low-risk. Other application questions require an answer reviewed for the exact question ID. Sensitive legal, immigration, demographic, health, credential, identity, compensation, consent, and security-screening questions are not automatically answered.
 
@@ -39,6 +39,6 @@ High-risk but non-prohibited employer-specific questions, such as target work lo
 
 ## Boundaries
 
-Junkie does not guarantee universal compatibility or 100% accuracy. The full-form inventory uses explicit safety caps (2,000 controls and 1,000 options per control by default) and reports every cap hit through its truncation summary rather than implying total coverage. Closed Shadow DOM, canvas-rendered controls, inaccessible custom widgets, unsupported cross-origin frames, proprietary event contracts, and controls that expose no usable semantics may still require a specialized adapter or manual input.
+Junkie does not guarantee universal compatibility or 100% accuracy. The full-form inventory uses explicit safety caps (2,000 controls and 1,000 options per control by default, with a 999-question review ceiling and a 2,000-control choice-group re-identification ceiling) and reports every cap hit through its truncation summary rather than implying total coverage. Closed Shadow DOM, canvas-rendered controls, inaccessible custom widgets, unsupported cross-origin frames, proprietary event contracts, and controls that expose no usable semantics may still require a specialized adapter or manual input.
 
 Junkie does not invent profile values, bypass employer validation, bypass CAPTCHAs or one-time codes, submit legal attestations, or widen the browser host allowlist. Unknown, ambiguous, low-confidence, or unverifiable fields are left for review rather than guessed.
