@@ -148,6 +148,7 @@ const SENSITIVE_TERMS = /\b(?:password|one time code|verification code|authentic
 interface AnalysisOptions {
   multiple?: boolean;
   profileField?: JunkieProfileField | null;
+  inputType?: string;
 }
 
 function answerFormat(kind: JunkieQuestionKind, options: AnalysisOptions): JunkieAnswerFormat {
@@ -156,7 +157,11 @@ function answerFormat(kind: JunkieQuestionKind, options: AnalysisOptions): Junki
     case 'email': return 'email';
     case 'url': return 'url';
     case 'telephone': return 'telephone';
-    case 'date': return 'date';
+    case 'date':
+      return options.inputType === 'month' ? 'date-month' :
+        options.inputType === 'week' ? 'date-week' :
+          options.inputType === 'time' ? 'time' :
+            options.inputType === 'datetime-local' ? 'datetime-local' : 'date';
     case 'number': return 'number';
     case 'single-choice': return 'single-choice';
     case 'multi-select': return 'multi-select';
@@ -219,6 +224,27 @@ export function analyzeJunkieQuestion(
   };
 }
 
+function isValidIsoDate(value: string): boolean {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00.000Z');
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function isValidIsoTime(value: string): boolean {
+  const match = /^(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d{1,3}))?)?$/.exec(value);
+  return Boolean(match && Number(match[1]) <= 23 && Number(match[2]) <= 59 && Number(match[3] ?? 0) <= 59);
+}
+
+function isValidIsoWeek(value: string): boolean {
+  const match = /^(\\d{4})-W(\\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const week = Number(match[2]);
+  const firstDay = new Date(Date.UTC(year, 0, 1)).getUTCDay();
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return week >= 1 && week <= (firstDay === 4 || (firstDay === 3 && leap) ? 53 : 52);
+}
+
 export function validateJunkieAnswerFormat(format: JunkieAnswerFormat, value: string): {
   valid: boolean;
   reason?: string;
@@ -252,14 +278,27 @@ export function validateJunkieAnswerFormat(format: JunkieAnswerFormat, value: st
       return /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(candidate)
         ? { valid: true }
         : { valid: false, reason: 'The answer must be a numeric value.' };
-    case 'date': {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) {
-        return { valid: false, reason: 'The answer must use the YYYY-MM-DD date format.' };
-      }
-      const date = new Date(candidate + 'T00:00:00.000Z');
-      return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== candidate
-        ? { valid: false, reason: 'The answer is not a valid calendar date.' }
-        : { valid: true };
+    case 'date':
+      return isValidIsoDate(candidate)
+        ? { valid: true }
+        : { valid: false, reason: 'The answer must be a valid YYYY-MM-DD calendar date.' };
+    case 'date-month':
+      return /^\\d{4}-(?:0[1-9]|1[0-2])$/.test(candidate)
+        ? { valid: true }
+        : { valid: false, reason: 'The answer must use the YYYY-MM month format.' };
+    case 'date-week':
+      return isValidIsoWeek(candidate)
+        ? { valid: true }
+        : { valid: false, reason: 'The answer must use a valid ISO week in YYYY-Www format.' };
+    case 'time':
+      return isValidIsoTime(candidate)
+        ? { valid: true }
+        : { valid: false, reason: 'The answer must use a valid 24-hour time.' };
+    case 'datetime-local': {
+      const parts = /^(\\d{4}-\\d{2}-\\d{2})T(.+)$/.exec(candidate);
+      return parts && isValidIsoDate(parts[1]!) && isValidIsoTime(parts[2]!)
+        ? { valid: true }
+        : { valid: false, reason: 'The answer must use a valid local date and time.' };
     }
     case 'boolean':
       return /^(?:yes|no|true|false|checked|unchecked|agree|disagree|accept|decline|acknowledge|i agree|i do not agree)$/i.test(candidate)
