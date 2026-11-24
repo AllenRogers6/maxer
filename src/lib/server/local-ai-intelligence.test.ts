@@ -97,8 +97,8 @@ describe('local AI retrieval intelligence', () => {
 
   it('returns possible evidence suggestions without marking them supported', () => {
     const suggestions = buildPossibleEvidenceSuggestions([
-      { requirement: 'distributed systems', category: 'skills', embedding: [1, 0] },
-      { requirement: 'work authorization', category: 'visaSponsorship', embedding: [1, 0] }
+      { requirement: 'distributed systems', category: 'skills', sourceQuote: 'Experience with distributed systems', embedding: [1, 0] },
+      { requirement: 'work authorization', category: 'visaSponsorship', sourceQuote: 'Must be authorized to work', embedding: [1, 0] }
     ], [
       { id: 'entry-1', label: 'Built distributed services', embedding: [1, 0] },
       { id: 'entry-2', label: 'Designed SQL schemas', embedding: [0, 1] }
@@ -106,6 +106,7 @@ describe('local AI retrieval intelligence', () => {
     expect(suggestions).toEqual([expect.objectContaining({
       requirement: 'distributed systems',
       entryId: 'entry-1',
+      sourceQuote: 'Experience with distributed systems',
       status: 'possible_match_requires_confirmation'
     })]);
     expect(suggestions[0]).not.toHaveProperty('supported', true);
