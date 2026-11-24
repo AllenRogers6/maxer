@@ -182,6 +182,7 @@ export function buildBrowserApplicationQuestions(
     profileField?: ConfirmedProfileField;
     voluntaryDisclosure?: true;
   }>();
+  let optionalQuestionGroups = 0;
 
   for (const [index, control] of controls.entries()) {
     const controlIndex = control.controlIndex ?? index;
@@ -360,6 +361,8 @@ export function buildBrowserApplicationQuestions(
         }
       }
     } else {
+      const optionalQuestion = !control.required && control.invalid !== true && !voluntaryDisclosure;
+      if (optionalQuestion && optionalQuestionGroups >= 40) continue;
       grouped.set(groupingKey, {
         prompt,
         kind,
@@ -411,6 +414,7 @@ export function buildBrowserApplicationQuestions(
         ...(missingRequiredProfileField && profileField ? { profileField } : {}),
         ...(voluntaryDisclosure ? { voluntaryDisclosure } : {})
       });
+      if (optionalQuestion) optionalQuestionGroups += 1;
     }
     if (grouped.size >= 999) break;
   }
