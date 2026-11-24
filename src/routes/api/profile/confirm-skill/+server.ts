@@ -14,7 +14,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Choose a repeated skill requirement to confirm.' }, { status: 400 });
   const gap = getLocalAiSearchInsights().gaps.find((item) =>
-    item.category === 'skill' && item.savedJobCount >= 2 &&
+    ['skill','skills','techStack'].includes(item.category) && item.savedJobCount >= 2 &&
     normalizeMatchingText(item.requirement) === normalizeMatchingText(parsed.data.skill)
   );
   if (!gap) return json({ error: 'This is no longer a repeated skill gap. Refresh insights and review the latest requirements.' }, { status: 409 });
