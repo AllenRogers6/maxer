@@ -148,10 +148,10 @@ export async function submitReviewedBrowserApplicationForSession(
       const inspection = await session.page.inspect();
       const finalUrl = new URL(inspection.url);
       lastPageUrl = finalUrl.origin + finalUrl.pathname;
-      lastPageTitle = inspection.title.replace(/[\\r\\n\\0]/g, ' ').slice(0, 160);
+      lastPageTitle = inspection.title.replace(/[\r\n\0]/g, ' ').slice(0, 160);
       submissionResponseStatus = inspection.submissionResponseStatus ?? inspection.httpStatus;
       lastHttpStatus = submissionResponseStatus;
-      const confirmationPhrase = /\\b(?:thank you for (?:applying|submitting)|application (?:has been )?(?:received|submitted)|successfully submitted|we have received your application|submission complete)\\b/i.exec(inspection.text);
+      const confirmationPhrase = /\b(?:thank you for (?:applying|submitting)|application (?:has been )?(?:received|submitted)|successfully submitted|we have received your application|submission complete)\b/i.exec(inspection.text);
       lastEvidenceExcerpt = confirmationPhrase?.[0]?.slice(0, 240) ?? '';
       const receiptReferencePresent =
         /\b(?:application|submission|receipt)\s+(?:reference|number|id)\s*[:#]\s*[a-z0-9-]{5,}\b/i.test(inspection.text);

@@ -7,12 +7,18 @@ describe('application submission confirmation snapshots', () => {
       state: 'employer_confirmation_detected',
       result: 'Employer confirmation detected.',
       pageUrl: 'https://jobs.example.test/confirmation?candidate=private#token',
+      pageTitle: 'Application confirmation',
+      evidenceExcerpt: 'Your application has been received.',
+      httpStatus: 200,
       recordedAt: '2026-11-21T12:00:00.000Z'
     }));
     expect(snapshot).toMatchObject({
-      version: 1,
+      version: 2,
       state: 'employer_confirmation_detected',
-      pageUrl: 'https://jobs.example.test/confirmation'
+      pageUrl: 'https://jobs.example.test/confirmation',
+      pageTitle: 'Application confirmation',
+      evidenceExcerpt: 'Your application has been received.',
+      httpStatus: 200
     });
     expect(JSON.stringify(snapshot)).not.toContain('candidate=private');
     expect(JSON.stringify(snapshot)).not.toContain('token');

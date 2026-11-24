@@ -102,7 +102,7 @@ describe('application submission snapshots', () => {
       pageUrl: 'https://jobs.example.test/confirmation?candidate=private',
       recordedAt: '2026-11-21T12:00:00.000Z'
     }));
-    expect(snapshot).toMatchObject({ version: 1, state: 'employer_confirmation_detected', pageUrl: 'https://jobs.example.test/confirmation' });
+    expect(snapshot).toMatchObject({ version: 2, state: 'employer_confirmation_detected', pageUrl: 'https://jobs.example.test/confirmation' });
     expect(JSON.stringify(snapshot)).not.toContain('candidate=private');
   });
 });
