@@ -21,7 +21,7 @@ export function getLocalAiSearchInsights() {
       });
     }
   }
-  const profileRows = client.prepare("SELECT e.section,e.title,e.organization,e.value,e.source_text AS sourceText FROM resume_profile_entries e WHERE e.profile_id=1 ORDER BY e.section,e.sort_order LIMIT 300")
+  const profileRows = client.prepare("SELECT e.section,e.title,e.organization,e.value,e.source_text AS sourceText FROM resume_profile_entries e JOIN resume_profiles p ON p.id=e.profile_id WHERE p.id=1 AND p.confirmed_at IS NOT NULL ORDER BY e.section,e.sort_order LIMIT 300")
     .all() as Array<{ section:string; title:string|null; organization:string|null; value:string; sourceText:string }>;
   const confirmedProfileEntries = profileRows.flatMap((entry)=>[
     entry.title ?? '',entry.organization ?? '',entry.value,entry.sourceText
