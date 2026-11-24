@@ -486,7 +486,7 @@ export function getSemanticWeightEstimate() {
   if (semanticWeightEstimateCache && semanticWeightEstimateCache.expiresAt > Date.now()) return semanticWeightEstimateCache.value;
   const rows = getDatabase().sqlite.prepare(`
     WITH outcomes AS (
-      SELECT e.feature_vector_json AS features,o.label,o.outcome_type AS outcomeType,
+      SELECT e.feature_vector_json AS features,o.label,o.outcome_type AS outcomeType,o.occurred_at AS occurredAt,
         ROW_NUMBER() OVER (PARTITION BY e.id ORDER BY o.occurred_at DESC,o.id DESC) AS outcome_rank
       FROM recommendation_events e
       JOIN recommendation_outcomes o ON o.recommendation_event_id=e.id
@@ -496,7 +496,7 @@ export function getSemanticWeightEstimate() {
         AND e.feature_vector_json <> '{}'
     )
     SELECT features,label,outcomeType FROM outcomes WHERE outcome_rank=1
-    ORDER BY outcomeType DESC LIMIT 2000
+    ORDER BY occurredAt DESC LIMIT 2000
   `).all() as Array<{ features: string; label: number; outcomeType: string }>;
   const samples: SemanticFeedbackSample[] = [];
   for (const row of rows) {
