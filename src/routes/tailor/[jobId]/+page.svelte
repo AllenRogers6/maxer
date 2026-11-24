@@ -100,9 +100,10 @@ async function findPossibleResumeEvidence() {
       headers:{'content-type':'application/json'},
       body:JSON.stringify({ unknownRequirements })
     });
-    const result = await response.json() as { suggestions?: EvidenceSuggestion[]; error?:string };
+    const result = await response.json() as { suggestions?: EvidenceSuggestion[]; reason?:string; error?:string };
     if (!response.ok || !result.suggestions) throw new Error(result.error ?? 'Possible evidence could not be retrieved.');
     evidenceSuggestions = result.suggestions;
+    if (!evidenceSuggestions.length && result.reason) evidenceSuggestionsError = result.reason;
   } catch (error) {
     evidenceSuggestionsError = error instanceof Error ? error.message : 'Possible evidence could not be retrieved.';
   } finally {
