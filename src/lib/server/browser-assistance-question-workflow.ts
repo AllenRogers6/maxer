@@ -233,6 +233,10 @@ export async function fillReviewedApplicationAnswersForSession(
           selectedOptionsCount: element instanceof HTMLSelectElement ? element.selectedOptions.length :
             control.querySelectorAll('[aria-selected="true"], [aria-checked="true"]').length,
           multiple,
+          min: element instanceof HTMLInputElement ? element.min : control.getAttribute('aria-valuemin') ?? '',
+          max: element instanceof HTMLInputElement ? element.max : control.getAttribute('aria-valuemax') ?? '',
+          step: element instanceof HTMLInputElement ? element.step : control.getAttribute('aria-valuestep') ?? '',
+          minLength: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.minLength : -1,
           maxLength: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.maxLength : -1,
           disabled: ('disabled' in element && Boolean((element as HTMLInputElement).disabled)) ||
             control.getAttribute('aria-disabled') === 'true',
@@ -366,7 +370,15 @@ export async function fillReviewedApplicationAnswersForSession(
           value: resolution.value,
           source: 'reviewed_answer',
           mapping: 'reviewed_question',
-          replaceInvalid: repairInvalid
+          replaceInvalid: repairInvalid,
+          constraints: {
+            type: customControl.role === 'spinbutton' ? 'spinbutton' : customControl.type,
+            min: customControl.min,
+            max: customControl.max,
+            step: customControl.step,
+            minLength: customControl.minLength,
+            maxLength: customControl.maxLength
+          }
         });
         if (!decision.allowed) {
           skipped.push({ prompt: question.prompt, reason: decision.reason });
