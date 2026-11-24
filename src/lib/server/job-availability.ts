@@ -26,7 +26,7 @@ export async function runJobAvailabilityChecks(limit = 8): Promise<JobAvailabili
   const now = new Date().toISOString();
   const candidates = client.prepare(`
     SELECT j.id AS jobPostingId, j.manual_url AS manualUrl,
-      COALESCE(j.manual_url, a.browser_application_url,
+      COALESCE(j.manual_url, app.browser_application_url,
         (SELECT r.apply_url FROM job_source_records r WHERE r.job_posting_id = j.id AND r.apply_url IS NOT NULL
           ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT r.source_url FROM job_source_records r WHERE r.job_posting_id = j.id AND r.source_url IS NOT NULL
@@ -44,7 +44,6 @@ export async function runJobAvailabilityChecks(limit = 8): Promise<JobAvailabili
     LEFT JOIN job_posting_availability a ON a.job_posting_id = j.id
     LEFT JOIN applications app ON app.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
-    LEFT JOIN applications a2 ON a2.job_posting_id = j.id
     WHERE j.status != 'closed'
       AND (a.next_check_at IS NULL OR a.next_check_at <= ?)
     ORDER BY CASE WHEN app.status IN ('applied','assessment','interview_requested','interview_scheduled','offer')
