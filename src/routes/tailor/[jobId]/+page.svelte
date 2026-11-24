@@ -9,8 +9,10 @@ type Analysis = {
   matchedSkills:string[];
   otherProfileSkills:string[];
   jobTermsNotFoundInProfile:string[];
-  experienceEvidence?: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
-  requirementCoverage?: Array<{requirement:string; category:string; supported:boolean; status?:'supported'|'not_supported'|'unknown'; evidence:string[]}>;
+  experienceEvidence?: Array<{text:string; sourceEntryId?:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
+  requirementCoverage?: Array<{requirement:string; category:string; supported:boolean; status?:'supported'|'not_supported'|'unknown'; evidence:string[]; evidenceLinks?:Array<{evidenceId:string;section:string;bullet:string;sourceHash:string}>}>;
+  evidenceGraph?: Array<{requirement:string;status:'supported'|'not_supported'|'unknown';evidence:Array<{evidenceId:string;section:string;bullet:string;sourceHash:string}>}>;
+  changeBudget?: {limitPercent:number;totalItems:number;changedItems:number;percent:number;withinBudget:boolean;skillsBefore:string;skillsAfter:string;experienceBefore:string;experienceAfter:string};
   hasJobDescription:boolean;
   requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
   intensity?:'standard'|'extreme'
@@ -46,6 +48,11 @@ let aiSuggestion: Content | null = null;
 let aiSummaryAccepted = false;
 let aiBulletAccepted: boolean[] = [];
 let aiBulletChanges: Array<{ lineIndex: number; original: string; proposed: string }> = [];
+let atsReport: {score:number;grade:'strong'|'review'|'weak';pageCount:number;tokenRecall:number;readingOrder:number;headingCoverage:number;dateCoverage:number;embeddedFonts:boolean;unicodeMapping:boolean;missingHeadings:string[];missingDates:string[];issues:Array<{code:string;severity:'error'|'warning';message:string}>;sourceText:string;extractedText:string;pdfSha256:string} | null = null;
+let atsBusy = false;
+let snippetBusy = '';
+let snippetNotice = '';
+let snippetError = '';
 $: aiBulletChanges = draft && aiSuggestion
   ? draft.experience.split(/\r?\n/).map((original, lineIndex) => ({ lineIndex, original, proposed: aiSuggestion!.experience.split(/\r?\n/)[lineIndex] ?? original }))
     .filter((item) => /^\s*[•●▪◦*-]\s+/.test(item.original) && item.original !== item.proposed)
@@ -59,7 +66,7 @@ function startEdit() { if (current) { draft = {...current.content}; analysis = c
 async function generate() {
   busy = true; errorMessage = ''; notice = '';
   try {
-    const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({intensity})});
+    const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({intensity,template})});
     const result = await response.json() as {tailoring?:RecordItem; error?:string};
     if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not generate the draft.');
     current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; aiSuggestion = null; aiBulletAccepted = []; stage = 'edit';
@@ -67,6 +74,36 @@ async function generate() {
     notice = 'Draft generated from your confirmed profile. Review and correct every section.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not generate the draft.'; }
   finally { busy = false; }
+}
+async function runAtsCompatibilityCheck() {
+  if (!current || current.status !== 'confirmed') return;
+  atsBusy = true; atsReport = null; errorMessage = '';
+  try {
+    const response = await fetch('/api/resume-tailorings/' + current.id + '/ats-lint');
+    const result = await response.json() as {report?:NonNullable<typeof atsReport>;error?:string};
+    if (!response.ok || !result.report) throw new Error(result.error ?? 'ATS compatibility check failed.');
+    atsReport = result.report;
+  } catch (error) {
+    errorMessage = error instanceof Error ? error.message : 'ATS compatibility check failed.';
+  } finally {
+    atsBusy = false;
+  }
+}
+async function saveReusableSnippet(sourceEntryId:string, label:string) {
+  snippetBusy = sourceEntryId; snippetError = ''; snippetNotice = '';
+  try {
+    const response = await fetch('/api/resume-snippets', {
+      method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({sourceEntryId,label})
+    });
+    const result = await response.json() as {snippet?:{label:string};error?:string};
+    if (!response.ok || !result.snippet) throw new Error(result.error ?? 'Snippet could not be saved.');
+    snippetNotice = 'Saved "' + result.snippet.label + '" as a reviewed, source-linked snippet.';
+  } catch (error) {
+    snippetError = error instanceof Error ? error.message : 'Snippet could not be saved.';
+  } finally {
+    snippetBusy = '';
+  }
 }
 async function runRequirementExtraction() {
   requirementExtractionBusy = true;
@@ -322,6 +359,7 @@ async function confirmVersion() {
           {#each analysis.experienceEvidence.slice(0, 12) as item}
             <li><strong>{item.text}</strong>
               {#if item.matchedRequirements.length}<p class="fine-print">Relevant to: {item.matchedRequirements.join(' · ')}</p>{:else}<p class="fine-print">Retained from your profile; no direct requirement match was detected.</p>{/if}
+              {#if item.sourceEntryId}<button class="quiet-button" type="button" onclick={() => saveReusableSnippet(item.sourceEntryId!, item.text.slice(0, 100))} disabled={snippetBusy === item.sourceEntryId}>{snippetBusy === item.sourceEntryId ? 'Saving…' : 'Save reusable snippet'}</button>{/if}
             </li>
           {/each}
         </ol>
@@ -333,9 +371,22 @@ async function confirmVersion() {
           {#each analysis.requirementCoverage as item}
             <li><strong>{item.status === 'unknown' ? 'Needs confirmation' : item.supported ? 'Supported' : 'Not supported'}:</strong> {item.requirement}
               {#if item.evidence.length}<p class="fine-print">{item.evidence.join(' · ')}</p>{/if}
+              {#if item.evidenceLinks?.length}
+                <ul>{#each item.evidenceLinks as link}<li><span class="fine-print">{link.section} · evidence {link.evidenceId.slice(0, 12)}…</span><p>{link.bullet}</p><button class="quiet-button" type="button" onclick={() => saveReusableSnippet(link.evidenceId, item.requirement)} disabled={snippetBusy === link.evidenceId}>{snippetBusy === link.evidenceId ? 'Saving…' : 'Save evidence snippet'}</button></li>{/each}</ul>
+              {/if}
             </li>
           {/each}
         </ul>
+      {/if}
+      {#if analysis.changeBudget}
+        <section class="requirement-review">
+          <h3>Tailoring change budget</h3>
+          <p class="fine-print">{analysis.changeBudget.changedItems} of {analysis.changeBudget.totalItems} skills and experience bullets reordered ({analysis.changeBudget.percent}%). The per-pass cap is {analysis.changeBudget.limitPercent}%; existing wording and facts remain unchanged by this ranking step.</p>
+          <DisclosureSection id="tailoring-before-after" title="Advanced" summary="Compare base and tailored ordering" tier="advanced">
+            <h4>Skills · base versus tailored</h4><DocumentDiff before={analysis.changeBudget.skillsBefore} after={analysis.changeBudget.skillsAfter} />
+            <h4>Experience · base versus tailored</h4><DocumentDiff before={analysis.changeBudget.experienceBefore} after={analysis.changeBudget.experienceAfter} />
+          </DisclosureSection>
+        </section>
       {/if}
       <section class="requirement-review">
         <h3>Possible evidence from your confirmed profile</h3>
@@ -390,6 +441,23 @@ async function confirmVersion() {
           <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=docx&template=' + template}>Download DOCX</a>
           <button class="secondary" type="button" onclick={startEdit}>Edit this version</button>
         </div>
+        <div class="job-actions">
+          <button class="secondary" type="button" onclick={runAtsCompatibilityCheck} disabled={atsBusy}>{atsBusy ? 'Checking PDF…' : 'Run ATS compatibility check'}</button>
+          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/evidence-report?format=csv'}>Download evidence traceability CSV</a>
+          <a class="secondary" href="/snippets">Reusable snippets</a>
+        </div>
+        {#if atsReport}
+          <section class="application-preparation">
+            <h3>ATS compatibility · {atsReport.score}/100</h3>
+            <p class="fine-print">{atsReport.grade === 'strong' ? 'Strong extraction fidelity' : atsReport.grade === 'review' ? 'Review the diagnostics below' : 'Potential parsing issues detected'} · {atsReport.pageCount} PDF page(s)</p>
+            <p class="fine-print">Text recall {Math.round(atsReport.tokenRecall*100)}% · reading order {Math.round(atsReport.readingOrder*100)}% · headings {Math.round(atsReport.headingCoverage*100)}% · dates {Math.round(atsReport.dateCoverage*100)}% · embedded fonts {atsReport.embeddedFonts ? 'yes' : 'no'} · Unicode map {atsReport.unicodeMapping ? 'yes' : 'no'}</p>
+            {#if atsReport.issues.length}<ul>{#each atsReport.issues as issue}<li><strong>{issue.severity === 'error' ? 'Error' : 'Warning'}:</strong> {issue.message}</li>{/each}</ul>{:else}<p>No extraction diagnostics were found.</p>{/if}
+            <DocumentDiff before={atsReport.sourceText} after={atsReport.extractedText} />
+            <p class="fine-print">PDF SHA-256: {atsReport.pdfSha256}. This is a structural extraction check, not a guarantee that any employer ATS will rank or accept the document.</p>
+          </section>
+        {/if}
+        {#if snippetNotice}<p class="notice" role="status">{snippetNotice}</p>{/if}
+        {#if snippetError}<p class="error" role="alert">{snippetError}</p>{/if}
       </section>
     {/if}
     {#if draft && current && stage === 'edit'}
