@@ -629,7 +629,7 @@ function markUncertainSubmission(
   client.transaction(() => {
     client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = ?, completed_at = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?")
       .run(error, timestamp, createApplicationSubmissionConfirmationSnapshot({
-        state: 'outcome_uncertain',
+        confirmed: false,
         result: evidence?.result === 'possible_success_requires_manual_verification'
           ? 'Possible employer confirmation detected; verify directly with the employer.'
           : evidence
