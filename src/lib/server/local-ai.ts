@@ -921,7 +921,9 @@ export async function getLocalAiOverview() {
   const hardware = await detectLocalAiHardware();
   const recommendation = recommendLocalAiModel(hardware);
   const selectedModel = MODELS.find((item) => item.id === settings.modelId);
-  const generationModel = selectedModel ?? recommendation;
+  const selectedModelPath = modelFilePath(settings.modelId,settings.customModelPath);
+  const awaitingRecommendedSetup = settings.setupCompletedAt === null && !selectedModelPath && settings.modelId !== 'custom';
+  const generationModel = awaitingRecommendedSetup ? recommendation : selectedModel ?? recommendation;
   const generativeModelFits = localModelFitsHardware(generationModel,hardware);
   const executionRecommendation = {
     mode: generativeModelFits ? 'generation-and-embeddings' as const : 'embeddings-only' as const,
