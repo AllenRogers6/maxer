@@ -1,4 +1,6 @@
 import { validateJunkieAnswerFormat } from './intent.js';
+import { validateJunkieFieldConstraints } from './constraints.js';
+import type { JunkieFieldConstraints } from './constraints.js';
 import type { JunkieControlAssessment, JunkieProfileField } from './types.js';
 
 export type JunkieValueSource = 'confirmed_profile' | 'reviewed_answer';
@@ -21,6 +23,7 @@ export function evaluateJunkieFillPolicy(input: {
   mapping: JunkieMappingRule;
   confidenceThreshold?: number;
   replaceInvalid?: boolean;
+  constraints?: JunkieFieldConstraints;
 }): JunkieFillDecision {
   const threshold = input.confidenceThreshold ?? 75;
   if (!Number.isInteger(threshold) || threshold < 65 || threshold > 100) {
@@ -30,6 +33,10 @@ export function evaluateJunkieFillPolicy(input: {
   const formatValidation = validateJunkieAnswerFormat(input.assessment.analysis.answerFormat, input.value);
   if (!formatValidation.valid) {
     return { allowed: false, reason: formatValidation.reason ?? 'The answer does not match the employer field format.' };
+  }
+  const constraintValidation = validateJunkieFieldConstraints({ value: input.value, constraints: input.constraints });
+  if (!constraintValidation.valid) {
+    return { allowed: false, reason: constraintValidation.reason ?? 'The answer does not satisfy the employer field constraints.' };
   }
   if (input.assessment.sensitive || input.assessment.analysis.risk === 'sensitive') {
     return { allowed: false, reason: 'Sensitive questions cannot be auto-filled by Junkie.' };
