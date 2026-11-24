@@ -5,7 +5,8 @@ import { createCoverLetter, CoverLetterError } from '#lib/server/cover-letters.j
 
 const optionsSchema = z.object({
   tone: z.enum(['formal', 'conversational']).default('formal'),
-  targetWords: z.union([z.literal(250), z.literal(300), z.literal(350)]).default(300)
+  targetWords: z.union([z.literal(250), z.literal(300), z.literal(350)]).default(300),
+  evidenceIds: z.array(z.string().regex(/^[a-f0-9]{64}$/i)).min(2).max(3).optional()
 }).strict();
 
 export const POST: RequestHandler = async ({ locals, params, request }) => {
