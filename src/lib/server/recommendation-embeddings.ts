@@ -9,6 +9,7 @@ import { buildPossibleEvidenceSuggestions, cosineSimilarityInt8, prefixNomicEmbe
 import { getLocalAiRuntimePath, getRecommendationEmbeddingModelPath, installRecommendationEmbeddingModel } from './local-ai.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
+import { listResumeTailorings } from './resume-tailorings.js';
 
 const MODEL_ID = 'nomic-embed-text-v1.5';
 const INDEX_MODEL_ID = MODEL_ID + ':layernorm-matryoshka-v2';
@@ -373,6 +374,11 @@ export async function getPossibleRequirementEvidence(jobId: string, unknownRequi
     throw new Error('Install the local embedding model and runtime to retrieve possible resume evidence.');
   }
   const requested = new Set(unknownRequirements.slice(0,40).filter((value): value is string => typeof value === 'string').map((value)=>value.normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('en-US')).filter(Boolean));
+  const latestAnalysis = listResumeTailorings(jobId)[0]?.analysis;
+  const allowedUnknown = new Set((latestAnalysis?.requirementCoverage ?? [])
+    .filter((item)=>item.status==='unknown' && item.category!=='eligibility')
+    .map((item)=>item.requirement.normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('en-US')));
+  for (const requirement of requested) if (!allowedUnknown.has(requirement)) requested.delete(requirement);
   if (!requested.size) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
   const dimensions = selectedDimensions();
   const parsed = parseJobContent(job.descriptionText,{title:job.title});
