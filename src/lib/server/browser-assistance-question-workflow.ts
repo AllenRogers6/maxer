@@ -958,9 +958,13 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         'menuitemcheckbox', 'switch', 'spinbutton', 'slider'
       ].includes(role)) return [];
       const style = getComputedStyle(control);
-      if (control.getClientRects().length === 0 || style.visibility === 'hidden' ||
-          style.display === 'none' || control.getAttribute('aria-hidden') === 'true' ||
-          control.closest('[aria-hidden="true"]')) return [];
+      const visible = control.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+        style.display !== 'none' && control.getAttribute('aria-hidden') !== 'true' &&
+        !control.closest('[aria-hidden="true"]');
+      const disabled = control.getAttribute('aria-disabled') === 'true' ||
+        ('disabled' in control && Boolean((control as HTMLButtonElement).disabled));
+      const readOnly = control.getAttribute('aria-readonly') === 'true' ||
+        control.getAttribute('contenteditable') === 'false';
       const treeRoot = control.getRootNode() as Document | ShadowRoot;
       const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
       const textForIds = (value: string | null) => (value ?? '').split(/\s+/)
@@ -1088,9 +1092,9 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         checked,
         contentEditable,
         multiline: contentEditable || control.getAttribute('aria-multiline') === 'true',
-        visible: true,
-        disabled: control.getAttribute('aria-disabled') === 'true',
-        readOnly: control.getAttribute('aria-readonly') === 'true',
+        visible,
+        disabled,
+        readOnly,
         frameUrl: location.href
       }];
     })
@@ -1273,7 +1277,6 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         selectedValue: selectedOptions.map((option) => option.label || option.textContent || option.value)
           .filter(Boolean).join(', '),
         checked: control instanceof HTMLInputElement && control.checked,
-        selected: control instanceof HTMLOptionElement && control.selected,
         multiple: control instanceof HTMLSelectElement ? control.multiple :
           control instanceof HTMLInputElement && control.type === 'file' ? control.multiple : false,
         required,

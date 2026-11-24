@@ -48,6 +48,21 @@ describe('Junkie full-form capture', () => {
     expect(snapshot.questions[0]?.options.map((option) => option.selected)).toEqual([true, false, false]);
   });
 
+  it('does not treat the default checkbox value as a selected answer', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'input',
+      type: 'checkbox',
+      id: 'terms',
+      name: 'terms',
+      label: 'Receive updates',
+      value: 'on',
+      valuePresent: false,
+      checked: false
+    }], { formIdentity: 'unchecked-checkbox' });
+
+    expect(snapshot.questions[0]?.answered).toBe(false);
+  });
+
   it('preserves the employer value for each native radio option', () => {
     const snapshot = captureJunkieForm([
       { tagName: 'input', type: 'radio', id: 'work-remote', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Work mode', label: 'Remote', optionLabel: 'Remote', optionValue: 'REMOTE' },
