@@ -79,10 +79,12 @@ export interface BrowserQuestionControl extends BrowserFormField {
   formLabel?: string;
   sectionLabel?: string;
   stepLabel?: string;
+  stepId?: string;
   frameUrl?: string;
   shadowHostPath?: readonly string[];
   repeaterId?: string;
   repeaterItemId?: string;
+  repeaterItemStable?: boolean;
   accept?: string;
   min?: string | number;
   max?: string | number;
@@ -232,6 +234,7 @@ export function buildBrowserApplicationQuestions(
       control.formId,
       control.frameUrl,
       control.stepLabel,
+      control.stepId,
       control.sectionLabel,
       control.repeaterId,
       control.repeaterItemId
@@ -332,6 +335,7 @@ export function buildBrowserApplicationQuestions(
           control.formId || '',
           control.frameUrl || '',
           control.stepLabel || '',
+          control.stepId || '',
           control.sectionLabel || '',
           control.repeaterId || '',
           control.repeaterItemId || ''
