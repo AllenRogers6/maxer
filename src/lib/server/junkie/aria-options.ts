@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { BrowserLocator, BrowserPage } from '../browser-driver.js';
 
 export interface JunkieAriaOption {
@@ -8,14 +9,130 @@ export interface JunkieAriaOption {
 }
 
 export interface JunkieAriaSelectionResult {
-  stage: 'ok' | 'no_options' | 'no_match' | 'ambiguous' | 'not_retained';
+  stage: 'ok' | 'no_options' | 'incomplete' | 'stale_snapshot' | 'no_match' | 'ambiguous' | 'not_retained';
   selected: string[];
   optionCount: number;
   matchCount: number;
   reason?: string;
 }
 
+export interface JunkieAriaOptionSnapshotState {
+  role: string;
+  expanded: boolean;
+  selected: string[];
+  options: JunkieAriaOption[];
+  ambiguous: boolean;
+  scope?: readonly string[];
+  expectedOptionCount?: number | null;
+  truncated?: boolean;
+}
+
+export interface JunkieAriaOptionSnapshot {
+  snapshotId: string;
+  options: Array<JunkieAriaOption & { optionId: string }>;
+  selected: string[];
+  optionCount: number;
+  totalOptionCount: number;
+  optionsComplete: boolean;
+  reason?: string;
+}
+
 type JunkieOptionMatcher = (answer: string, label: string, value: string) => boolean;
+
+function snapshotHash(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32);
+}
+
+export function createJunkieAriaOptionSnapshot(
+  state: JunkieAriaOptionSnapshotState,
+  maximumOptions = 1000
+): JunkieAriaOptionSnapshot {
+  if (!Number.isSafeInteger(maximumOptions) || maximumOptions < 1 || maximumOptions > 5000) {
+    throw new RangeError('Junkie option snapshot limits must be between 1 and 5000.');
+  }
+  const options = state.options.slice(0, maximumOptions);
+  const truncated = state.truncated === true || state.options.length > maximumOptions;
+  const expectedOptionCount = state.expectedOptionCount ?? null;
+  const scope = [...(state.scope ?? [])];
+  const snapshotId = snapshotHash({
+    version: 1, role: state.role, scope,
+    options: options.map((option) => [option.label, option.value, option.disabled]),
+    expectedOptionCount, truncated
+  });
+  const optionsComplete = options.length > 0 && !state.ambiguous && !truncated &&
+    (expectedOptionCount === null || expectedOptionCount <= options.length);
+  const reason = state.ambiguous
+    ? 'Multiple unrelated employer option lists are visible.'
+    : truncated
+      ? 'The employer option list exceeded Maxer’s safe snapshot limit.'
+      : expectedOptionCount !== null && expectedOptionCount > options.length
+        ? 'The employer control exposes only part of its option list.'
+        : !options.length
+          ? 'The employer custom control did not expose a readable option list.'
+          : undefined;
+  return {
+    snapshotId,
+    options: options.map((option, index) => ({
+      ...option, optionId: snapshotHash([snapshotId, index, option.label, option.value]).slice(0, 24)
+    })),
+    selected: [...state.selected],
+    optionCount: options.length,
+    totalOptionCount: expectedOptionCount ?? state.options.length,
+    optionsComplete,
+    ...(reason ? { reason } : {})
+  };
+}
+
+export async function readJunkieAriaOptionsSnapshot(
+  control: BrowserLocator,
+  openControl = true
+): Promise<JunkieAriaOptionSnapshot> {
+  let state = await readState(control);
+  if (openControl && !state.options.length && !state.expanded && state.role !== 'listbox') {
+    await control.click({ timeout: 2000 }).catch(() => undefined);
+    await control.press('ArrowDown', { timeout: 1000 }).catch(() => undefined);
+    state = await readState(control);
+  }
+  return createJunkieAriaOptionSnapshot(state);
+}
+
+export async function selectJunkieAriaOptionById(
+  page: BrowserPage,
+  control: BrowserLocator,
+  optionId: string,
+  snapshotId: string,
+  repairExisting: boolean,
+  questionId: string
+): Promise<JunkieAriaSelectionResult> {
+  const snapshot = await readJunkieAriaOptionsSnapshot(control, true);
+  if (snapshot.snapshotId !== snapshotId) {
+    return {
+      stage: 'stale_snapshot', selected: snapshot.selected, optionCount: snapshot.optionCount,
+      matchCount: 0, reason: 'The employer option list changed after review. Read the current options again.'
+    };
+  }
+  if (!snapshot.optionsComplete) {
+    return {
+      stage: 'incomplete', selected: snapshot.selected, optionCount: snapshot.optionCount,
+      matchCount: 0, reason: snapshot.reason ?? 'The employer option list is incomplete.'
+    };
+  }
+  const matches = snapshot.options.filter((option) => option.optionId === optionId);
+  if (matches.length !== 1 || matches[0]!.disabled) {
+    return {
+      stage: matches.length > 1 ? 'ambiguous' : 'no_match',
+      selected: snapshot.selected, optionCount: snapshot.optionCount, matchCount: matches.length,
+      reason: 'The option ID does not identify exactly one enabled employer option.'
+    };
+  }
+  const target = matches[0]!;
+  const exactValue = JSON.stringify([target.label, target.value]);
+  return selectJunkieAriaOptions(
+    page, control, [exactValue], false, repairExisting,
+    (answer, label, value) => answer === JSON.stringify([label, value]),
+    questionId, snapshotId
+  );
+}
 
 export interface JunkieAriaOptionMatchResolution {
   stage: 'ok' | 'no_options' | 'no_match' | 'ambiguous';
@@ -67,7 +184,8 @@ export async function selectJunkieAriaOptions(
   multiple: boolean,
   repairExisting: boolean,
   matcher: JunkieOptionMatcher,
-  questionId: string
+  questionId: string,
+  expectedSnapshotId?: string
 ): Promise<JunkieAriaSelectionResult> {
   const requested = [...new Set(answers.map((answer) => answer.trim()).filter(Boolean))];
   if (!requested.length) {
@@ -92,13 +210,24 @@ export async function selectJunkieAriaOptions(
       reason: 'Multiple unrelated employer option lists are visible. Maxer left the control unchanged.'
     };
   }
-  if (!state.options.length) {
+  const optionSnapshot = createJunkieAriaOptionSnapshot(state);
+  if (!optionSnapshot.optionsComplete) {
     await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
     return {
-      stage: 'no_options', selected: state.selected, optionCount: 0, matchCount: 0,
-      reason: 'The employer custom control did not expose a readable option list.'
+      stage: state.options.length ? 'incomplete' : 'no_options',
+      selected: state.selected, optionCount: optionSnapshot.optionCount, matchCount: 0,
+      reason: optionSnapshot.reason ?? 'The employer option list is incomplete.'
     };
   }
+  if (expectedSnapshotId && optionSnapshot.snapshotId !== expectedSnapshotId) {
+    await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
+    return {
+      stage: 'stale_snapshot', selected: state.selected,
+      optionCount: optionSnapshot.optionCount, matchCount: 0,
+      reason: 'The employer option list changed after review.'
+    };
+  }
+  const expectedOptionSnapshotId = optionSnapshot.snapshotId;
   const resolution = resolveJunkieOptionMatches(state.options, requested, multiple, matcher);
   if (resolution.stage !== 'ok') {
     await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
@@ -119,6 +248,15 @@ export async function selectJunkieAriaOptions(
       await control.click({ timeout: 1500 }).catch(() => undefined);
       await control.press('ArrowDown', { timeout: 1000 }).catch(() => undefined);
       state = await readState(control);
+    }
+    const currentSnapshot = createJunkieAriaOptionSnapshot(state);
+    if (!currentSnapshot.optionsComplete || currentSnapshot.snapshotId !== expectedOptionSnapshotId) {
+      await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
+      return {
+        stage: currentSnapshot.optionsComplete ? 'stale_snapshot' : 'incomplete',
+        selected: state.selected, optionCount: currentSnapshot.optionCount, matchCount: 0,
+        reason: currentSnapshot.reason ?? 'The employer option list changed before selection.'
+      };
     }
     const currentOption = state.options.filter((option) =>
       option.label === target.label && option.value === target.value
@@ -209,12 +347,10 @@ export async function selectJunkieAriaOptions(
       };
 }
 
-async function readState(control: BrowserLocator): Promise<{
-  role: string;
-  expanded: boolean;
-  selected: string[];
-  options: JunkieAriaOption[];
-  ambiguous: boolean;
+async function readState(control: BrowserLocator): Promise<JunkieAriaOptionSnapshotState & {
+  scope: string[];
+  expectedOptionCount: number | null;
+  truncated: boolean;
 }> {
   return control.evaluate((element) => {
     const trigger = element as HTMLElement;
@@ -237,10 +373,11 @@ async function readState(control: BrowserLocator): Promise<{
     const visibleListboxes = Array.from(treeRoot.querySelectorAll('[role="listbox"]')).filter(isVisible);
     const resolvedRoots = roots.length ? roots : visibleListboxes.length === 1 ? [visibleListboxes[0] as HTMLElement] : [];
     const ambiguous = !roots.length && visibleListboxes.length > 1;
-    const options = [...new Set(resolvedRoots)].flatMap((root) => [
+    const rawOptions = [...new Set(resolvedRoots)].flatMap((root) => [
       ...(root.matches('[role="option"]') ? [root] : []),
       ...Array.from(root.querySelectorAll('[role="option"]'))
-    ]).filter(isVisible).map((option) => {
+    ]).filter(isVisible);
+    const options = rawOptions.slice(0, 1000).map((option) => {
       const label = (option.getAttribute('aria-label') || option.textContent || '').replace(/\\s+/g, ' ').trim();
       const value = option.getAttribute('data-value') || option.getAttribute('aria-valuetext') ||
         option.getAttribute('value') || (option.textContent || '').replace(/\\s+/g, ' ').trim();
@@ -252,6 +389,16 @@ async function readState(control: BrowserLocator): Promise<{
         disabled: option.getAttribute('aria-disabled') === 'true' || option.hasAttribute('disabled')
       };
     }).filter((option) => option.label);
+    const expectedCounts = [...new Set([...resolvedRoots, ...visibleListboxes, ...rawOptions])]
+      .flatMap((item) => ['aria-setsize', 'data-total-count', 'data-option-count']
+        .map((attribute) => Number.parseInt(item.getAttribute(attribute) ?? '', 10))
+        .filter((count) => Number.isSafeInteger(count) && count > 0));
+    const expectedOptionCount = expectedCounts.length ? Math.max(...expectedCounts) : null;
+    const scope = [
+      ...ids.map((id) => 'controlled:' + id),
+      ...resolvedRoots.map((root) => 'root:' + (root.id || root.getAttribute('data-testid') || root.getAttribute('data-automation-id') || root.getAttribute('role') || 'listbox')),
+      'trigger:' + (trigger.id || trigger.getAttribute('name') || trigger.getAttribute('aria-label') || role)
+    ];
     const selected = [
       ...options.filter((option) => option.selected).map((option) => option.label),
       ...Array.from(trigger.querySelectorAll('[aria-selected="true"], [data-selected="true"], [class*="multi-value__label"], [class*="single-value"]'))
@@ -265,7 +412,10 @@ async function readState(control: BrowserLocator): Promise<{
       expanded: trigger.getAttribute('aria-expanded') === 'true',
       selected: [...new Set(selected)],
       options,
-      ambiguous
+      ambiguous,
+      scope,
+      expectedOptionCount,
+      truncated: rawOptions.length > 1000
     };
   });
 }
