@@ -1247,6 +1247,7 @@ async function installModel(modelId: string, preResolved?: Array<{ revision: str
 
 export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'model', modelId?: string): Promise<InstallState> {
   if (installState?.status === 'running') throw new Error('A local AI installation is already running.');
+  const firstRun = getLocalAiSettings().setupCompletedAt === null;
   const chosen = modelId ?? (await recommendLocalAiModelForCurrentHardware()).id;
   if (kind !== 'runtime' && !MODELS.some((model) => model.id === chosen)) throw new Error('Choose a supported recommended model.');
   installState = {
@@ -1266,8 +1267,27 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
       if (kind === 'recommended' || kind === 'runtime') await installRuntime();
       if (kind === 'recommended' || kind === 'model') await installModel(chosen, resolvedModelFiles);
       if (kind === 'recommended') {
-        const recommendedSettings = recommendLocalAiSettings(await detectLocalAiHardware(true));
+        const hardware = await detectLocalAiHardware(true);
+        const recommendedSettings = recommendLocalAiSettings(hardware);
         saveSettings({ ...recommendedSettings, provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
+        if (firstRun) {
+          const benchmark = getDatabase().sqlite.prepare('SELECT 1 FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?')
+            .get(chosen, hardwareFingerprint(hardware));
+          if (!benchmark) {
+            setInstallState({ phase: 'benchmark', message: 'Measuring first-run local inference performance on this hardware…' });
+            try {
+              await testLocalAi();
+            } catch (error) {
+              recordDiagnostic({
+                scope: 'local-ai',
+                level: 'warning',
+                event: 'local-ai.first_run_benchmark.skipped',
+                message: 'The first-run local inference benchmark could not be completed. Local embeddings remain available.',
+                details: { modelId: chosen, reason: error instanceof Error ? error.message.slice(0, 180) : 'unknown' }
+              });
+            }
+          }
+        }
       } else if (kind === 'model') {
         saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString() });
       }
