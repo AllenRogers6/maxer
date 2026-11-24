@@ -11,11 +11,11 @@ export const ONET_DATABASE_SOURCE = 'https://www.onetcenter.org/database.html';
 export const ONET_OCCUPATIONS: readonly OnetOccupation[] = [
   { code: '43-4051.00', title: 'Customer Service Representatives', aliases: [
     'customer service representative', 'customer support representative', 'customer support agent',
-    'customer service agent', 'customer care representative', 'client support representative',
+    'customer service agent', 'customer service rep', 'customer support rep', 'customer care representative', 'client support representative',
     'customer experience associate', 'call center representative', 'contact center representative'
   ] },
   { code: '15-1232.00', title: 'Computer User Support Specialists', aliases: [
-    'help desk technician', 'helpdesk technician', 'it support specialist', 'technical support specialist',
+    'help desk technician', 'help desk analyst', 'helpdesk technician', 'it support specialist', 'technical support specialist',
     'service desk analyst', 'desktop support technician', 'computer support specialist'
   ] },
   { code: '15-1252.00', title: 'Software Developers', aliases: [
@@ -32,7 +32,7 @@ export const ONET_OCCUPATIONS: readonly OnetOccupation[] = [
   ] },
   { code: '43-6014.00', title: 'Secretaries and Administrative Assistants', aliases: [
     'administrative assistant', 'admin assistant', 'executive assistant', 'office administrator',
-    'administrative coordinator', 'administrative specialist'
+    'administrative coordinator', 'administrative specialist', 'admin assistant', 'office assistant', 'executive assistant'
   ] },
   { code: '43-9061.00', title: 'Office Clerks, General', aliases: [
     'general office clerk', 'office clerk', 'office assistant', 'clerical assistant',
@@ -50,7 +50,7 @@ export const ONET_OCCUPATIONS: readonly OnetOccupation[] = [
     'retail customer service associate'
   ] },
   { code: '53-7065.00', title: 'Stockers and Order Fillers', aliases: [
-    'stock associate', 'stock clerk', 'order filler', 'order picker', 'warehouse picker',
+    'stock associate', 'stock clerk', 'order filler', 'order picker', 'warehouse picker', 'inventory specialist',
     'inventory stocker', 'replenishment associate'
   ] },
   { code: '53-7062.00', title: 'Laborers and Freight, Stock, and Material Movers, Hand', aliases: [
@@ -58,7 +58,7 @@ export const ONET_OCCUPATIONS: readonly OnetOccupation[] = [
     'freight handler', 'package handler', 'dock worker'
   ] },
   { code: '43-5071.00', title: 'Shipping, Receiving, and Inventory Clerks', aliases: [
-    'shipping and receiving clerk', 'shipping clerk', 'receiving clerk', 'inventory clerk',
+    'shipping and receiving clerk', 'shipping clerk', 'receiving clerk', 'inventory clerk', 'inventory specialist',
     'logistics clerk', 'warehouse inventory specialist'
   ] },
   { code: '43-3031.00', title: 'Bookkeeping, Accounting, and Auditing Clerks', aliases: [
