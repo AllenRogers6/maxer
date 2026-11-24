@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
 import { getDatabase } from './db/index.js';
 import { JOB_CONTENT_PARSER_VERSION, parseJobContent } from '#lib/job-content.js';
-import { buildPossibleEvidenceSuggestions, cosineSimilarityInt8, quantizeEmbeddingInt8, truncateMatryoshkaEmbedding } from './local-ai-intelligence.js';
+import { buildPossibleEvidenceSuggestions, cosineSimilarityInt8, prefixNomicEmbeddingText, quantizeEmbeddingInt8, truncateMatryoshkaEmbedding } from './local-ai-intelligence.js';
 import { getLocalAiRuntimePath, getRecommendationEmbeddingModelPath, installRecommendationEmbeddingModel } from './local-ai.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
@@ -151,7 +151,7 @@ async function embedTexts(texts: string[], task: 'search_document' | 'search_que
       method: 'POST',
       headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
       signal: AbortSignal.timeout(60000),
-      body: JSON.stringify({ model: MODEL_ID, input: texts.map((value) => task + ': ' + value) })
+      body: JSON.stringify({ model: MODEL_ID, input: texts.map((value) => prefixNomicEmbeddingText(task,value)) })
     });
     if (!response.ok) throw new Error('Local semantic model returned HTTP ' + response.status + '.');
     const payload = await response.json() as { data?: Array<{ index?: number; embedding?: unknown }> };
