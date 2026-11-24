@@ -91,6 +91,9 @@ describe('Junkie employer field constraints', () => {
       value: '2026-03', constraints: { type: 'month', min: '2026-01', step: 2 }
     }).valid).toBe(true);
     expect(validateJunkieFieldConstraints({
+      value: '1970-01', constraints: { type: 'month', step: 7 }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
       value: '2026-W03', constraints: { type: 'week', min: '2026-W01', step: 2 }
     }).valid).toBe(true);
     expect(validateJunkieFieldConstraints({

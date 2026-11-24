@@ -76,6 +76,10 @@ describe('Junkie ARIA option snapshots', () => {
       { label: 'Select an option', value: '', selected: false, disabled: false },
       ...base.options
     ])).toBe(true);
+    expect(junkieExpectedOptionsMatch(
+      [{ label: 'Select an option', value: '' }],
+      [{ label: 'Select an option', value: '', selected: false, disabled: false }]
+    )).toBe(false);
     expect(junkieExpectedOptionsMatch([
       { label: 'Select an option', value: '' },
       { label: 'Remote', value: 'remote' }

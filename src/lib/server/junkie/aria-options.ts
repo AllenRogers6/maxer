@@ -68,9 +68,12 @@ export function junkieExpectedOptionsMatch(
   expected: readonly JunkieExpectedOption[],
   actual: readonly JunkieAriaOption[]
 ): boolean {
-  const left = canonicalOptionPairs(expected);
-  const right = canonicalOptionPairs(actual);
-  return left.length === expected.length && right.length === actual.length &&
+  const expectedOptions = expected.filter((option) => !isPlaceholderOption(option));
+  const actualOptions = actual.filter((option) => !isPlaceholderOption(option));
+  if (!expectedOptions.length || expectedOptions.length !== actualOptions.length) return false;
+  const left = canonicalOptionPairs(expectedOptions);
+  const right = canonicalOptionPairs(actualOptions);
+  return left.length === expectedOptions.length && right.length === actualOptions.length &&
     left.length === right.length && left.every((value, index) => value === right[index]);
 }
 

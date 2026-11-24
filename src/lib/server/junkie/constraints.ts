@@ -76,7 +76,7 @@ function validateTemporalStep(
   if (valueNumber === null) return { valid: false, reason: 'The answer does not match the employer field date or time format.' };
   const minValue = typeof min === 'string' ? temporalStepValue(type, min) : null;
   const explicitBase = typeof stepBase === 'string' ? temporalStepValue(type, stepBase) : finiteConstraint(stepBase);
-  const base = minValue ?? explicitBase ?? 0;
+  const base = minValue ?? explicitBase ?? (type === 'month' ? 1970 * 12 : 0);
   const defaultStep = type === 'time' || type === 'datetime-local' ? 60 : 1;
   const parsedStep = finiteConstraint(step);
   const stepValue = step === undefined || step === '' || parsedStep === null || parsedStep <= 0
