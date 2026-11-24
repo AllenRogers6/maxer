@@ -1010,7 +1010,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         label: (option.getAttribute('aria-label') || option.textContent || '').replace(/\s+/g, ' ').trim(),
         value: option.getAttribute('data-value') || option.getAttribute('aria-valuetext') ||
           option.getAttribute('value') || (option.textContent || '').replace(/\s+/g, ' ').trim()
-      })).filter((option) => option.label).slice(0, 50);
+      })).filter((option) => option.label).slice(0, 1000);
       const selectedValue = [
         ...Array.from(control.querySelectorAll('[aria-selected="true"], [aria-checked="true"], [data-selected="true"]'))
           .map((item) => (item.getAttribute('aria-label') || item.textContent || '').replace(/\s+/g, ' ').trim()),
@@ -1068,8 +1068,14 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         selectedValue,
         choices: choiceOptions.map((option) => option.label),
         choiceValues: choiceOptions.map((option) => option.value),
-        optionsComplete: !['combobox', 'listbox'].includes(role) ||
-          choiceOptions.length > 0 && options.length <= 1000,
+        optionsComplete: !['combobox', 'listbox'].includes(role) || (() => {
+          const reportedSizes = [
+            ...roots.map((root) => Number(root.getAttribute('aria-setsize') || root.getAttribute('data-total-count'))),
+            ...options.map((option) => Number(option.getAttribute('aria-setsize')))
+          ].filter((size) => Number.isInteger(size) && size > 0);
+          return choiceOptions.length > 0 && reportedSizes.length > 0 &&
+            Math.max(...reportedSizes) === choiceOptions.length && options.length <= 1000;
+        })(),
         multiple: control.getAttribute('aria-multiselectable') === 'true' ||
           roots.some((root) => root.getAttribute('aria-multiselectable') === 'true') ||
           control.getAttribute('data-multi-select') === 'true' ||

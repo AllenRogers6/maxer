@@ -213,8 +213,8 @@ function stateFor(input: {
 }): JunkieFieldState {
   if (!input.visible) return 'hidden';
   if (input.disabled) return 'disabled';
-  if (!input.supported) return 'unsupported';
   if (input.sensitive) return 'blocked-sensitive';
+  if (!input.supported) return 'unsupported';
   if (input.invalid) return 'invalid';
   if (input.answered) return 'answered';
   if (input.requiresReview) return 'review-required';
@@ -319,7 +319,7 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
       !control.answered && !control.ambiguousIdentity
     );
     const supported = controls.every((control) => control.widget !== 'unsupported');
-    const formatSupported = questionKind !== 'unknown';
+    const formatSupported = questionKind !== 'unknown' && questionKind !== 'file';
     const choicesSafe = optionsComplete && !ambiguousOptions &&
       (options.length > 0 || !['single-choice', 'multi-select'].includes(questionKind));
     const eligibleForReviewedAnswer = allControlReady && supported && formatSupported &&
@@ -513,7 +513,8 @@ export function captureJunkieForm(
     ambiguousIdentities: fields.filter((field) => field.ambiguousIdentity).length,
     ambiguousOptions: questions.filter((question) => question.ambiguousOptions).length,
     omittedControls,
-    truncated: omittedControls > 0 || fields.some((field) => field.optionsTruncated)
+    truncated: omittedControls > 0 || fields.some((field) => field.optionsTruncated) ||
+      questions.some((question) => !question.optionsComplete)
   };
   const fingerprint = hash([
     formIdentity,
