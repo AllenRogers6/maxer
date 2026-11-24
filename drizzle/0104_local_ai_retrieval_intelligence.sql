@@ -49,3 +49,11 @@ CREATE TABLE recommendation_vector_benchmarks (
   matryoshka_top50_overlap REAL NOT NULL,
   measured_at TEXT NOT NULL
 );
+
+CREATE TABLE local_ai_runtime_benchmarks (
+  model_id TEXT PRIMARY KEY,
+  hardware_fingerprint TEXT NOT NULL,
+  elapsed_ms REAL NOT NULL,
+  response_chars INTEGER NOT NULL,
+  benchmarked_at TEXT NOT NULL
+);
