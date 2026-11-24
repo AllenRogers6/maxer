@@ -34,7 +34,7 @@ describe('parseHourlyPayRange', () => {
     expect(parseCompensationRange('JPY 6,000,000 to 8,000,000 annually')).toEqual({
       minCents: 600_000_000, maxCents: 800_000_000, currency: 'JPY', period: 'year'
     });
-    expect(parseCompensationRange('$18–$22 per hour')).toEqual({
+    expect(parseCompensationRange('$18–$22 per hour', 'USD')).toEqual({
       minCents: 1800, maxCents: 2200, currency: 'USD', period: 'hour'
     });
   });
