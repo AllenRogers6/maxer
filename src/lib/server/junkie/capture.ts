@@ -39,6 +39,7 @@ export interface JunkieCaptureDescriptor extends JunkieControlDescriptor {
   shadowHostPath?: readonly string[];
   repeaterId?: string;
   repeaterItemId?: string;
+  repeaterItemStable?: boolean;
   accept?: string;
   min?: string | number;
   max?: string | number;
@@ -84,10 +85,12 @@ export interface JunkieCapturedField {
   formLabel: string;
   sectionLabel: string;
   stepLabel: string;
+  stepId: string;
   frameUrl: string;
   shadowHostPath: string[];
   repeaterId: string;
   repeaterItemId: string;
+  repeaterItemStable: boolean;
   source: JunkieCaptureSource;
   visible: boolean;
   inViewport: boolean;
@@ -267,6 +270,7 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
       field.formId,
       field.frameUrl,
       field.stepLabel,
+      field.stepId,
       field.sectionLabel,
       field.repeaterId,
       field.repeaterItemId
@@ -332,6 +336,7 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
       first.formId,
       first.frameUrl,
       first.stepLabel,
+      first.stepId,
       first.sectionLabel,
       first.repeaterId,
       first.repeaterItemId,
@@ -395,6 +400,7 @@ function stableIdentityFromFields(fields: readonly JunkieCapturedField[]): strin
     field.formId,
     field.frameUrl,
     field.stepLabel,
+    field.stepId,
     field.sectionLabel,
     field.repeaterId,
     field.repeaterItemId,
@@ -431,12 +437,13 @@ export function captureJunkieForm(
       control.selectedValue?.trim() && !isPlaceholderValue(control.selectedValue) || currentValuePresent);
     const source = control.source ?? 'dom';
     const identity = stableIdentity(control);
-    const identityStable = Boolean(identity);
+    const identityStable = Boolean(identity) && control.repeaterItemStable !== false;
     const baseFingerprint = hash([
       formIdentity,
       control.formId || '',
       control.frameUrl || '',
       control.stepLabel || '',
+      control.stepId || '',
       control.sectionLabel || '',
       control.repeaterId || '',
       control.repeaterItemId || '',
@@ -502,10 +509,12 @@ export function captureJunkieForm(
       formLabel: text(control.formLabel),
       sectionLabel: text(control.sectionLabel),
       stepLabel: text(control.stepLabel),
+      stepId: text(control.stepId),
       frameUrl: text(control.frameUrl),
       shadowHostPath: (control.shadowHostPath ?? []).map(text).filter(Boolean).slice(0, 12),
       repeaterId: text(control.repeaterId),
       repeaterItemId: text(control.repeaterItemId),
+      repeaterItemStable: control.repeaterItemStable !== false,
       source,
       visible,
       inViewport: control.inViewport !== false,
