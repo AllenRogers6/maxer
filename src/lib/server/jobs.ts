@@ -2812,7 +2812,7 @@ export function listApplications(): ApplicationListItem[] {
     a.final_reviewed_at AS finalReviewedAt, a.browser_application_url AS browserApplicationUrl,
     j.title, j.employer_name AS employerName, j.location_text AS locationText,
     COALESCE(
-      (SELECT NULLIF(r.source_url, '') FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC, r.id DESC LIMIT 1),
+      (SELECT NULLIF(r.source_url, '') FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC, r.id DESC LIMIT 1),
       (SELECT NULLIF(r.source_url, '') FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC, r.id DESC LIMIT 1),
       NULLIF(j.manual_url, '')
     ) AS postingUrl,
