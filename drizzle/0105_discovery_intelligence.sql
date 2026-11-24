@@ -31,3 +31,13 @@ CREATE TABLE job_identity_clusters (
 CREATE INDEX job_identity_clusters_canonical_idx ON job_identity_clusters(canonical_job_posting_id);
 ALTER TABLE job_postings ADD COLUMN location_geocoded_at TEXT;
 ALTER TABLE job_identity_clusters ADD COLUMN canonical_source_priority INTEGER NOT NULL DEFAULT 100 CHECK(canonical_source_priority >= 0);
+
+CREATE TABLE job_identity_cluster_members (
+  job_posting_id TEXT PRIMARY KEY REFERENCES job_postings(id) ON DELETE CASCADE,
+  cluster_key TEXT NOT NULL REFERENCES job_identity_clusters(cluster_key) ON DELETE CASCADE,
+  source_configuration_id TEXT REFERENCES source_configurations(id) ON DELETE SET NULL,
+  source_priority INTEGER NOT NULL DEFAULT 100 CHECK(source_priority >= 0),
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX job_identity_cluster_members_cluster_idx
+ON job_identity_cluster_members(cluster_key, source_priority);
