@@ -184,6 +184,28 @@ describe('application workflow database integration', () => {
     expect(status.preparedCount).toBe(0);
   });
 
+  it('counts needs-user items without submission runs as uncertain', () => {
+    const client = getDatabase().sqlite;
+    const beforeStatus = getApplicationWorkflowDesktopStatus();
+    const application = createWorkflowApplication();
+    const sessionId = randomUUID();
+    const itemId = randomUUID();
+    const now = new Date().toISOString();
+    client.prepare(
+      "INSERT INTO application_sessions (id, mode, status, max_concurrency, daily_quota, created_at, updated_at) VALUES (?, 'prepare', 'paused', 1, 3, ?, ?)"
+    ).run(sessionId, now, now);
+    client.prepare(
+      "INSERT INTO application_session_items (id, session_id, application_id, status, created_at, updated_at) VALUES (?, ?, ?, 'needs_user', ?, ?)"
+    ).run(itemId, sessionId, application.applicationId, now, now);
+
+    const afterStatus = getApplicationWorkflowDesktopStatus();
+    expect(afterStatus.uncertainCount).toBe(beforeStatus.uncertainCount + 1);
+    expect(afterStatus.pausedCount).toBe(beforeStatus.pausedCount);
+    const inbox = getNeedsYouInbox();
+    expect(inbox.uncertain.some((item) => item.itemId === itemId)).toBe(true);
+    expect(inbox.paused.some((item) => item.itemId === itemId)).toBe(false);
+  });
+
   it('keeps active submissions out of the paused inbox group', () => {
     const client = getDatabase().sqlite;
     const beforeStatus = getApplicationWorkflowDesktopStatus();

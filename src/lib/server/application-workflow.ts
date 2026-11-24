@@ -323,7 +323,7 @@ export function getApplicationWorkflowDesktopStatus() {
         WHEN (i.status = 'paused' OR s.status = 'paused') AND i.status NOT IN ('needs_user','submitted','submitting')
         THEN i.id END) AS pausedCount,
       COUNT(DISTINCT CASE
-        WHEN i.status <> 'submitted' AND latest.status <> 'submitted' AND (i.status = 'needs_user' OR latest.status = 'uncertain') THEN i.id END) AS uncertainCount,
+        WHEN i.status <> 'submitted' AND COALESCE(latest.status, '') <> 'submitted' AND (i.status = 'needs_user' OR latest.status = 'uncertain') THEN i.id END) AS uncertainCount,
       COUNT(DISTINCT CASE
         WHEN (s.status <> 'paused' OR i.status = 'submitting') AND i.status IN ('ready','awaiting_approval','queued','preparing','submitting')
         THEN i.id END) AS preparedCount,
