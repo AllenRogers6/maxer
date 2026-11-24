@@ -1,0 +1,357 @@
+export interface SemanticFeedbackSample {
+  similarity: number;
+  label: 1 | -1;
+  outcome: 'saved' | 'applied' | 'hidden' | 'not_interested' | 'low_quality';
+}
+
+export interface SemanticWeightEstimate {
+  weightPercent: number;
+  sampleCount: number;
+  positiveSamples: number;
+  negativeSamples: number;
+  ready: boolean;
+  positiveMean: number | null;
+  negativeMean: number | null;
+}
+
+export function reciprocalRankFusion(
+  rankings: readonly (readonly string[])[],
+  rankConstant = 60
+): Map<string, number> {
+  const validRankings = rankings.filter((ranking) => ranking.length > 0);
+  const scores = new Map<string, number>();
+  if (!validRankings.length) return scores;
+  for (const ranking of validRankings) {
+    const seen = new Set<string>();
+    ranking.forEach((id, index) => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      scores.set(id, (scores.get(id) ?? 0) + 1 / (rankConstant + index + 1));
+    });
+  }
+  const maximum = validRankings.length / (rankConstant + 1);
+  for (const [id, value] of scores) scores.set(id, value / maximum);
+  return scores;
+}
+
+export function truncateMatryoshkaEmbedding(
+  embedding: ArrayLike<number>,
+  dimensions: 256 | 768
+): Float32Array {
+  if (embedding.length < dimensions) throw new Error('The source embedding is shorter than the requested dimensions.');
+  const vector = Float32Array.from(Array.from({ length: dimensions }, (_, index) => Number(embedding[index])));
+  let norm = 0;
+  for (const value of vector) {
+    if (!Number.isFinite(value)) throw new Error('The source embedding contains a non-finite value.');
+    norm += value * value;
+  }
+  norm = Math.sqrt(norm);
+  if (!norm) throw new Error('The source embedding has zero magnitude.');
+  for (let index = 0; index < vector.length; index += 1) vector[index] = vector[index]! / norm;
+  return vector;
+}
+
+export function estimateLearnedSemanticWeight(
+  samples: readonly SemanticFeedbackSample[],
+  defaultWeight = 15
+): SemanticWeightEstimate {
+  const valid = samples.filter((sample) =>
+    Number.isFinite(sample.similarity) &&
+    sample.similarity >= 0 &&
+    sample.similarity <= 1 &&
+    (sample.label === 1 || sample.label === -1)
+  );
+  const positive = valid.filter((sample) => sample.label === 1);
+  const negative = valid.filter((sample) => sample.label === -1);
+  const ready = valid.length >= 20 && positive.length >= 5 && negative.length >= 5;
+  const positiveMean = positive.length ? positive.reduce((sum, sample) => sum + sample.similarity, 0) / positive.length : null;
+  const negativeMean = negative.length ? negative.reduce((sum, sample) => sum + sample.similarity, 0) / negative.length : null;
+  if (!ready || positiveMean === null || negativeMean === null) {
+    return {
+      weightPercent: Math.max(0, Math.min(30, defaultWeight)),
+      sampleCount: valid.length,
+      positiveSamples: positive.length,
+      negativeSamples: negative.length,
+      ready: false,
+      positiveMean,
+      negativeMean
+    };
+  }
+  const support = Math.min(1, valid.length / 100);
+  const adjustment = (positiveMean - negativeMean) * 50 * support;
+  return {
+    weightPercent: Math.max(0, Math.min(30, defaultWeight + adjustment)),
+    sampleCount: valid.length,
+    positiveSamples: positive.length,
+    negativeSamples: negative.length,
+    ready: true,
+    positiveMean,
+    negativeMean
+  };
+}
+
+export interface QuantizedVector {
+  values: Int8Array;
+  scale: number;
+}
+
+export function quantizeEmbeddingInt8(embedding: ArrayLike<number>): QuantizedVector {
+  let maxAbs = 0;
+  for (let index = 0; index < embedding.length; index += 1) {
+    const value = Number(embedding[index]);
+    if (!Number.isFinite(value)) throw new Error('Cannot quantize a non-finite embedding.');
+    maxAbs = Math.max(maxAbs, Math.abs(value));
+  }
+  const scale = maxAbs > 0 ? maxAbs / 127 : 1;
+  const values = new Int8Array(embedding.length);
+  for (let index = 0; index < embedding.length; index += 1) {
+    values[index] = Math.max(-127, Math.min(127, Math.round(Number(embedding[index]) / scale)));
+  }
+  return { values, scale };
+}
+
+export function cosineSimilarityInt8(left: QuantizedVector, right: QuantizedVector): number {
+  if (left.values.length !== right.values.length || !left.values.length) return 0;
+  let dot = 0;
+  let leftNorm = 0;
+  let rightNorm = 0;
+  for (let index = 0; index < left.values.length; index += 1) {
+    const a = left.values[index]!;
+    const b = right.values[index]!;
+    dot += a * b;
+    leftNorm += a * a;
+    rightNorm += b * b;
+  }
+  return leftNorm && rightNorm ? dot / Math.sqrt(leftNorm * rightNorm) : 0;
+}
+
+function normalizeWords(value: string): string[] {
+  return [...new Set(value.normalize('NFKC').toLocaleLowerCase('en-US')
+    .replace(/[^\\p{L}\\p{N}+#]+/gu, ' ')
+    .split(/\\s+/)
+    .filter((word) => word.length > 1))];
+}
+
+function employerKey(value: string): string {
+  return normalizeWords(value)
+    .filter((word) => !['inc', 'llc', 'ltd', 'limited', 'corp', 'corporation', 'company', 'co', 'plc', 'gmbh'].includes(word))
+    .join(' ');
+}
+
+function jaccard(left: readonly string[], right: readonly string[]): number {
+  const a = new Set(left);
+  const b = new Set(right);
+  if (!a.size || !b.size) return 0;
+  let overlap = 0;
+  for (const value of a) if (b.has(value)) overlap += 1;
+  return overlap / (a.size + b.size - overlap);
+}
+
+function minHashSignature(value: string, size = 64): number[] {
+  const tokens = normalizeWords(value);
+  const shingles = tokens.length < 3 ? tokens : tokens.slice(0, -2).map((token, index) => [token, tokens[index + 1], tokens[index + 2]].join(' '));
+  if (!shingles.length) return [];
+  return Array.from({ length: size }, (_, seed) => {
+    let minimum = 0xffffffff;
+    for (const shingle of shingles) {
+      let hash = (2166136261 ^ seed) >>> 0;
+      for (let index = 0; index < shingle.length; index += 1) {
+        hash ^= shingle.charCodeAt(index);
+        hash = Math.imul(hash, 16777619) >>> 0;
+      }
+      if (hash < minimum) minimum = hash;
+    }
+    return minimum;
+  });
+}
+
+function signatureSimilarity(left: readonly number[], right: readonly number[]): number {
+  if (!left.length || left.length !== right.length) return 0;
+  let equal = 0;
+  for (let index = 0; index < left.length; index += 1) if (left[index] === right[index]) equal += 1;
+  return equal / left.length;
+}
+
+export interface NearDuplicateJob {
+  id: string;
+  employerName: string;
+  title: string;
+  descriptionText: string;
+}
+
+export interface NearDuplicateGroup {
+  employerName: string;
+  title: string;
+  similarity: number;
+  jobIds: string[];
+}
+
+export function findNearDuplicateJobGroups(
+  jobs: readonly NearDuplicateJob[],
+  options: { maxJobs?: number; titleThreshold?: number; descriptionThreshold?: number } = {}
+): NearDuplicateGroup[] {
+  const bounded = jobs.slice(0, Math.max(1, Math.min(500, options.maxJobs ?? 300)));
+  const titleThreshold = options.titleThreshold ?? 0.82;
+  const descriptionThreshold = options.descriptionThreshold ?? 0.82;
+  const signatures = bounded.map((job) => minHashSignature(job.descriptionText));
+  const adjacency = new Map<number, Array<{ index: number; score: number }>>();
+  for (let left = 0; left < bounded.length; left += 1) {
+    for (let right = left + 1; right < bounded.length; right += 1) {
+      const a = bounded[left]!;
+      const b = bounded[right]!;
+      if (!employerKey(a.employerName) || employerKey(a.employerName) !== employerKey(b.employerName)) continue;
+      const titleScore = jaccard(normalizeWords(a.title), normalizeWords(b.title));
+      if (titleScore < titleThreshold) continue;
+      const bodyScore = signatureSimilarity(signatures[left]!, signatures[right]!);
+      if (bodyScore < descriptionThreshold) continue;
+      const score = titleScore * 0.35 + bodyScore * 0.65;
+      adjacency.set(left, [...(adjacency.get(left) ?? []), { index: right, score }]);
+      adjacency.set(right, [...(adjacency.get(right) ?? []), { index: left, score }]);
+    }
+  }
+  const visited = new Set<number>();
+  const groups: NearDuplicateGroup[] = [];
+  for (const start of adjacency.keys()) {
+    if (visited.has(start)) continue;
+    const stack = [start];
+    const indexes: number[] = [];
+    const scores: number[] = [];
+    while (stack.length) {
+      const current = stack.pop()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      indexes.push(current);
+      for (const item of adjacency.get(current) ?? []) {
+        scores.push(item.score);
+        if (!visited.has(item.index)) stack.push(item.index);
+      }
+    }
+    if (indexes.length < 2) continue;
+    const first = bounded[indexes[0]!]!;
+    groups.push({
+      employerName: first.employerName,
+      title: first.title,
+      similarity: scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length : 0,
+      jobIds: indexes.map((index) => bounded[index]!.id)
+    });
+  }
+  return groups.sort((left, right) => right.similarity - left.similarity).slice(0, 50);
+}
+
+export interface VerbatimRequirement {
+  requirement: string;
+  category: string;
+  sourceQuote: string;
+}
+
+export function validateVerbatimRequirementExtraction(
+  sourceText: string,
+  candidates: readonly VerbatimRequirement[]
+): VerbatimRequirement[] {
+  const normalize = (value: string) => value.normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('en-US');
+  const result: VerbatimRequirement[] = [];
+  const seen = new Set<string>();
+  for (const candidate of candidates.slice(0, 100)) {
+    const requirement = candidate.requirement.trim();
+    const sourceQuote = candidate.sourceQuote.trim();
+    const category = candidate.category.trim();
+    if (!requirement || !sourceQuote || sourceQuote.length > 1200 || requirement.length > 500) continue;
+    if (!['required', 'preferred', 'experience', 'education', 'certifications', 'skills', 'responsibilities', 'location', 'workArrangement', 'travel', 'schedule', 'clearance', 'visaSponsorship', 'languages', 'techStack', 'application', 'physicalRequirements', 'general'].includes(category)) continue;
+    if (!sourceText.includes(sourceQuote)) continue;
+    const normalizedRequirement = normalize(requirement);
+    if (normalizedRequirement.length < 4 || !normalize(sourceQuote).includes(normalizedRequirement)) continue;
+    const key = normalizedRequirement + '|' + category;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ requirement, category, sourceQuote });
+  }
+  return result;
+}
+
+export interface SavedJobRequirement {
+  jobId: string;
+  jobTitle: string;
+  employerName: string;
+  requirement: string;
+  category: string;
+}
+
+export interface CrossJobGap {
+  requirement: string;
+  category: string;
+  savedJobCount: number;
+  jobs: Array<{ id: string; title: string; employerName: string }>;
+}
+
+export function aggregateCrossJobRequirementGaps(
+  savedJobRequirements: readonly SavedJobRequirement[],
+  confirmedProfileEntries: readonly string[],
+  limit = 20
+): CrossJobGap[] {
+  const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en-US')
+    .replace(/[^\\p{L}\\p{N}+#]+/gu, ' ').replace(/\\s+/g, ' ').trim();
+  const profileText = normalize(confirmedProfileEntries.join(' '));
+  const groups = new Map<string, CrossJobGap>();
+  for (const item of savedJobRequirements) {
+    if (['visaSponsorship', 'clearance', 'application'].includes(item.category)) continue;
+    const requirement = item.requirement.trim();
+    const normalized = normalize(requirement);
+    if (normalized.length < 3 || profileText.includes(normalized)) continue;
+    const key = normalized + '|' + item.category;
+    const group = groups.get(key) ?? { requirement, category: item.category, savedJobCount: 0, jobs: [] };
+    if (!group.jobs.some((job) => job.id === item.jobId)) {
+      group.jobs.push({ id: item.jobId, title: item.jobTitle, employerName: item.employerName });
+      group.savedJobCount += 1;
+    }
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .sort((left, right) => right.savedJobCount - left.savedJobCount || left.requirement.localeCompare(right.requirement))
+    .slice(0, Math.max(1, Math.min(50, limit)))
+    .map((item) => ({ ...item, jobs: item.jobs.slice(0, 5) }));
+}
+
+export interface PossibleEvidenceSuggestion {
+  requirement: string;
+  category: string;
+  entryId: string;
+  entryLabel: string;
+  similarity: number;
+  status: 'possible_match_requires_confirmation';
+}
+
+export function buildPossibleEvidenceSuggestions(
+  requirements: readonly { requirement: string; category: string; embedding: ArrayLike<number> }[],
+  entries: readonly { id: string; label: string; embedding: ArrayLike<number> }[],
+  minimumSimilarity = 0.48
+): PossibleEvidenceSuggestion[] {
+  const cosine = (left: ArrayLike<number>, right: ArrayLike<number>) => {
+    if (!left.length || left.length !== right.length) return 0;
+    let dot = 0, leftNorm = 0, rightNorm = 0;
+    for (let index = 0; index < left.length; index += 1) {
+      const a = Number(left[index]), b = Number(right[index]);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+      dot += a * b;
+      leftNorm += a * a;
+      rightNorm += b * b;
+    }
+    return leftNorm && rightNorm ? dot / Math.sqrt(leftNorm * rightNorm) : 0;
+  };
+  const result: PossibleEvidenceSuggestion[] = [];
+  for (const requirement of requirements.slice(0, 40)) {
+    if (['visaSponsorship', 'clearance', 'application'].includes(requirement.category)) continue;
+    const matches = entries.map((entry) => ({ entry, similarity: cosine(requirement.embedding, entry.embedding) }))
+      .filter((item) => item.similarity >= minimumSimilarity)
+      .sort((left, right) => right.similarity - left.similarity)
+      .slice(0, 3);
+    for (const match of matches) result.push({
+      requirement: requirement.requirement,
+      category: requirement.category,
+      entryId: match.entry.id,
+      entryLabel: match.entry.label,
+      similarity: match.similarity,
+      status: 'possible_match_requires_confirmation'
+    });
+  }
+  return result;
+}
