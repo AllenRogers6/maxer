@@ -351,7 +351,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
       JOIN recommendation_outcomes o ON o.recommendation_event_id=e.id
       WHERE e.event_type='impression' AND e.feature_vector_json<>'{}' AND o.label IN (-1,1)
         AND (
-          (o.outcome_type IN ('clicked','saved','applied','assessment','interview_requested','interview_scheduled','offer')
+          (o.outcome_type IN ('saved','applied','assessment','interview_requested','interview_scheduled','offer')
             AND o.occurred_at>=? AND e.created_at>=?)
           OR
           (o.outcome_type IN ('not_interested','low_quality')
@@ -451,7 +451,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   }
   const predictions = held.map((sample) => ({
     sessionId: sample.sessionId,
-    probability: sigmoid(coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0)),
+    score: coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0),
     actual: sample.y
   }));
   const sessionGroups = new Map<string, typeof predictions>();
@@ -461,7 +461,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     sessionGroups.set(prediction.sessionId, group);
   }
   const sessionMetrics = [...sessionGroups.values()].map((group) => {
-    const ranked = [...group].sort((a, b) => b.probability - a.probability);
+    const ranked = [...group].sort((a, b) => b.score - a.score);
     const k = Math.min(10, ranked.length);
     const positives = ranked.filter((item) => item.actual === 1).length;
     const relevant = ranked.slice(0, k).filter((item) => item.actual === 1).length;
@@ -479,23 +479,8 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     const valid = values.filter((value): value is number => value !== null && Number.isFinite(value));
     return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
   };
-  const brierScore = predictions.length
-    ? predictions.reduce((sum, item) => sum + (item.probability - item.actual) ** 2, 0) / predictions.length
-    : null;
-  const calibrationBins = Array.from({ length: 10 }, () => ({ count: 0, predicted: 0, observed: 0 }));
-  for (const item of predictions) {
-    const index = Math.min(9, Math.floor(item.probability * 10));
-    const bin = calibrationBins[index]!;
-    bin.count += 1;
-    bin.predicted += item.probability;
-    bin.observed += item.actual;
-  }
-  const expectedCalibrationError = predictions.length
-    ? calibrationBins.reduce((sum, bin) => {
-      if (!bin.count) return sum;
-      return sum + (bin.count / predictions.length) * Math.abs(bin.predicted / bin.count - bin.observed / bin.count);
-    }, 0)
-    : null;
+  const brierScore = null;
+  const expectedCalibrationError = null;
   const metrics = {
     precisionAtK: average(sessionMetrics.map((item) => item.precisionAtK)),
     recallAtK: average(sessionMetrics.map((item) => item.recallAtK)),
@@ -510,13 +495,6 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   const evaluation = JSON.stringify({
     ...metrics,
     sessions: sessionGroups.size,
-    calibrationBins: calibrationBins.map((bin, index) => ({
-      lower: index / 10,
-      upper: (index + 1) / 10,
-      count: bin.count,
-      predicted: bin.count ? bin.predicted / bin.count : null,
-      observed: bin.count ? bin.observed / bin.count : null
-    })),
     temporalSplitAt: validation[0]?.occurredAt ?? null
   });
   client.transaction(() => {
