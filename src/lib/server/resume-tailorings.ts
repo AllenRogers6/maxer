@@ -468,7 +468,7 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       targetTitle: job.title,
       targetEmployer: job.employerName,
       summary: tailoredSummary,
-      skills: [...matchedSkills, ...otherProfileSkills].join('\n'),
+      skills: orderedSkills.join('\n'),
       experience: tailoredExperience.text,
       education: profile.education,
       certifications: profile.certifications,
