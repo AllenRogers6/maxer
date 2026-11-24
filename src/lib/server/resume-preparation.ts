@@ -105,7 +105,7 @@ export function buildAtsCompatibilityReport(sourceText: string, extractedText: s
   const missingDates = sourceDates.filter((date) => !extractedText.toLocaleLowerCase('en-US').includes(date.toLocaleLowerCase('en-US')));
   const dateCoverage = sourceDates.length ? (sourceDates.length - missingDates.length) / sourceDates.length : 1;
   const pdfLatin = pdf.toString('latin1');
-  const embeddedFonts = /\/FontFile[23]?\b/.test(pdfLatin);
+  const embeddedFonts = /\/FontFile[23]\b/.test(pdfLatin);
   const unicodeMapping = /\/ToUnicode\b/.test(pdfLatin);
   const issues: AtsCompatibilityIssue[] = [];
   if (recall < 0.97) issues.push({ code: 'text-loss', severity: recall < 0.9 ? 'error' : 'warning', message: 'Some source text is missing or changed in the generated PDF extraction.' });
