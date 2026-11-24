@@ -1,5 +1,6 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+  import { invalidateAll } from '$app/navigation';
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
@@ -15,6 +16,20 @@
   let rerankerBusy=false;
   let rerankerError='';
   let rerankedJobs:Array<{id:string;title:string;employerName:string}>=[];
+  let confirmingSkill = '';
+  let skillConfirmError = '';
+  let skillConfirmNotice = '';
+  async function confirmRepeatedSkill(skill:string){
+    confirmingSkill=skill; skillConfirmError=''; skillConfirmNotice='';
+    try{
+      const response=await fetch('/api/profile/confirm-skill',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({skill})});
+      const result=await response.json() as {ok?:boolean;error?:string;alreadyConfirmed?:boolean};
+      if(!response.ok||!result.ok) throw new Error(result.error ?? 'Skill could not be confirmed.');
+      skillConfirmNotice='Confirmed “'+skill+'” in your profile. Matching is being refreshed.';
+      await invalidateAll();
+    }catch(error){skillConfirmError=error instanceof Error?error.message:'Skill could not be confirmed.';}
+    finally{confirmingSkill='';}
+  }
   async function rerankLocalJobs(){
     rerankerBusy=true; rerankerError=''; rerankedJobs=[];
     try{
@@ -87,12 +102,19 @@
         {#each localAiInsights.gaps as gap}
           <div class="trend-role-row">
             <div><strong>{gap.requirement}</strong><p class="fine-print">{gap.category.replaceAll("-", " ")} · appears in {gap.savedJobCount} saved jobs</p><p class="fine-print">{gap.jobs.map(job => job.employerName + " · " + job.title).join(" / ")}</p></div>
-            <div class="trend-row-metrics">{#each gap.jobs.slice(0, 3) as job}<a class="secondary" href={"/tailor/" + job.id}>Review job evidence</a>{/each}</div>
+            <div class="trend-row-metrics">
+              {#each gap.jobs.slice(0, 3) as job}<a class="secondary" href={"/tailor/" + job.id}>Review job evidence</a>{/each}
+              {#if ['skill','skills','techStack'].includes(gap.category) && gap.savedJobCount >= 2}
+                <button class="secondary" type="button" onclick={() => confirmRepeatedSkill(gap.requirement)} disabled={Boolean(confirmingSkill) || !data.hasConfirmedProfile}>{confirmingSkill === gap.requirement ? 'Confirming…' : 'Confirm skill'}</button>
+              {/if}
+            </div>
           </div>
         {/each}
       </div>
     {:else}<p class="empty-hint">No repeated profile-document gaps were found across saved jobs yet.</p>{/if}
     <p class="fine-print">Review and confirm relevant experience in <a href="/resumes">your resume profile</a>, or explore <a href="/career-finder">career guides</a>. Maxer will not add a qualification from a missing keyword.</p>
+    {#if skillConfirmNotice}<p class="notice" role="status">{skillConfirmNotice}</p>{/if}
+    {#if skillConfirmError}<p class="error" role="alert">{skillConfirmError}</p>{/if}
   </Card>
 
   <Card padding="lg">
