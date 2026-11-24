@@ -94,10 +94,12 @@
   }
 
   onMount(() => {
+    window.addEventListener('keydown', handleJobTriageKeydown);
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     suggestionsEnabled = loadInterfacePreferences(window.localStorage, reducedMotion).suggestedSearches;
     if (!data.jobs.some((job) => job.id === selectedJobId)) selectedJobId = data.jobs[0]?.id ?? '';
     recommendationSessionId = window.crypto.randomUUID();
+    return () => window.removeEventListener('keydown', handleJobTriageKeydown);
   });
 
   function recommendationExposureKey(section: string, jobId: string): string {
@@ -174,6 +176,31 @@
     hiddenRecommendationIds = [...hiddenRecommendationIds, jobId];
     recommendationPreferenceSuggestion = result.suggestion ?? null;
     notice = 'Recommendation updated using your feedback.';
+  }
+
+  async function handleJobTriageKeydown(event: KeyboardEvent) {
+    const target = event.target;
+    const typing = target instanceof HTMLElement &&
+      (target.isContentEditable || Boolean(target.closest('input, textarea, select, button, a, [contenteditable="true"], [role="dialog"]')));
+    if (typing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const key = event.key.toLowerCase();
+    if (!['j','k','s','h','a'].includes(key)) return;
+    if (key === 's' || key === 'h' || key === 'a') {
+      if (!selectedJob || trackedJobIds.has(selectedJob.id)) return;
+      event.preventDefault();
+      if (key === 's') await setDisposition(selectedJob.id, 'saved');
+      else if (key === 'h') await setDisposition(selectedJob.id, 'hidden');
+      else await trackApplication(selectedJob.id);
+      return;
+    }
+    const candidates = selectableJobIds.length ? selectableJobIds : data.jobs.map((job) => job.id);
+    if (!candidates.length) return;
+    event.preventDefault();
+    const currentIndex = Math.max(0, candidates.indexOf(selectedJobId));
+    const nextIndex = key === 'j'
+      ? (currentIndex + 1) % candidates.length
+      : (currentIndex - 1 + candidates.length) % candidates.length;
+    selectJob(candidates[nextIndex]!);
   }
 
   function selectJob(id: string) {

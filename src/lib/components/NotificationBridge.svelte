@@ -21,6 +21,12 @@
 
     const poll = async () => {
       try {
+        const desktop = window as Window & { maxerDesktop?: { updateQueueStatus(status: { pausedCount: number; uncertainCount: number; preparedCount: number; submittedCount: number }): void } };
+        const statusResponse = await fetch('/api/application-workflow/desktop-status', { cache: 'no-store' });
+        if (statusResponse.ok) {
+          const status = await statusResponse.json() as { pausedCount: number; uncertainCount: number; preparedCount: number; submittedCount: number };
+          desktop.maxerDesktop?.updateQueueStatus(status);
+        }
         const browserEnabled = data.browserNotificationsEnabled &&
           'Notification' in window && Notification.permission === 'granted';
         const unreadResponse = await fetch('/api/notifications?unread=1&kind=system', { cache: 'no-store' });
