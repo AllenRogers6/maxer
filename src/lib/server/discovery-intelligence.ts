@@ -44,9 +44,16 @@ export function isLikelyStale(input: {
   return reposts >= 2 || ageDays >= 90;
 }
 
+const sourceQualityCache = new Map<string, { expiresAt: number; value: SourceQualityMetrics }>();
+
 export function sourceQualityMetrics(sourceId: string, periodDays = 30): SourceQualityMetrics {
+  const normalizedPeriod = Math.max(7, Math.min(180, periodDays));
+  const cacheKey = sourceId + ':' + normalizedPeriod;
+  const cached = sourceQualityCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
   const client = getDatabase().sqlite;
-  const since = new Date(Date.now() - Math.max(7, Math.min(180, periodDays)) * 86400000).toISOString();
+  const since = new Date(Date.now() - normalizedPeriod * 86400000).toISOString();
   const funnel = client.prepare(`
     SELECT COALESCE(SUM(jobs_stored),0) AS stored,
       COALESCE(SUM(jobs_deduplicated),0) AS duplicates,
@@ -69,7 +76,7 @@ export function sourceQualityMetrics(sourceId: string, periodDays = 30): SourceQ
   const confidence = Math.min(1, sampleSize / 40);
   const rawScore = (1 - duplicateRate) * 0.3 + (1 - staleRate) * 0.25 + descriptionRate * 0.45;
   const score = Math.max(0, Math.min(1, rawScore * confidence + 0.5 * (1 - confidence)));
-  return {
+  const value = {
     duplicateRate,
     staleRate,
     descriptionRate,
@@ -77,6 +84,12 @@ export function sourceQualityMetrics(sourceId: string, periodDays = 30): SourceQ
     score,
     budgetMultiplier: Math.max(0.5, Math.min(1.5, 0.5 + score))
   };
+  if (sourceQualityCache.size >= 500 && !sourceQualityCache.has(cacheKey)) {
+    const oldest = sourceQualityCache.keys().next().value;
+    if (oldest) sourceQualityCache.delete(oldest);
+  }
+  sourceQualityCache.set(cacheKey, { expiresAt: Date.now() + 60_000, value });
+  return value;
 }
 
 export function sourceRequestBudgetLimit(sourceId: string, policyLimit: number, adapterLimit: number): number {
