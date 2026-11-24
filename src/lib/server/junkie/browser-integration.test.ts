@@ -207,4 +207,10 @@ describe('Junkie live browser integration contracts', () => {
     expect(questionWorkflowSource).toContain("maxLength: customControl.maxLength");
   });
 
+
+  it('retains native temporal formats through complete form capture', () => {
+    expect(profileAutofillSource).toContain("inputType: type");
+    expect(questionWorkflowSource).toContain("min: element instanceof HTMLInputElement ? element.min");
+  });
+
 });
