@@ -190,6 +190,10 @@
       <div class="insight-metric"><span class="metric-label">Expected calibration error</span><strong class="metric-number">{recommendationModel.evaluation.expectedCalibrationError == null ? '—' : (recommendationModel.evaluation.expectedCalibrationError * 100).toFixed(1) + '%'}</strong><span class="fine-print">Lower probability calibration error is better</span></div>
       <div class="insight-metric"><span class="metric-label">MRR</span><strong class="metric-number">{recommendationModel.evaluation.mrr == null ? '—' : recommendationModel.evaluation.mrr.toFixed(3)}</strong><span class="fine-print">Mean reciprocal rank</span></div>
     </div>
+    <div class="insight-metric-grid">
+      <div class="insight-metric"><span class="metric-label">Semantic weight</span><strong class="metric-number">{recommendationModel.semanticCalibration.weightPercent.toFixed(1)}%</strong><span class="fine-print">{recommendationModel.semanticCalibration.ready ? "Feedback-calibrated" : "Default weight retained"}</span></div>
+      <div class="insight-metric"><span class="metric-label">Semantic feedback</span><strong class="metric-number">{recommendationModel.semanticCalibration.sampleCount}</strong><span class="fine-print">{recommendationModel.semanticCalibration.positiveSamples} positive · {recommendationModel.semanticCalibration.negativeSamples} negative</span></div>
+    </div>
     <p class="fine-print">{recommendationModel.trainedAt ? 'Last trained ' + new Date(recommendationModel.trainedAt).toLocaleString() : 'The deterministic content ranker remains active until enough attributed labels exist.'}</p>
   </Card>
 
@@ -206,6 +210,19 @@
     </div>
     {#if recommendationTasks.lastError}<p class="error" role="status">Latest task error: {recommendationTasks.lastError}</p>{/if}
     <p class="fine-print">Semantic index: {recommendationSemantic.indexedJobs.toLocaleString()} / {recommendationSemantic.totalJobs.toLocaleString()} jobs · runtime {recommendationSemantic.runtimeInstalled ? 'installed' : 'not installed'} · model {recommendationSemantic.modelInstalled ? 'installed' : 'not installed'}.</p>
+    <div class="stack-sm">
+      <div class="row-wrap"><strong>Vector storage benchmark</strong><span class="fine-print">{vectorBenchmark ? "Measured " + new Date(vectorBenchmark.measuredAt).toLocaleString() : "Not measured yet"}</span></div>
+      <button class="secondary" type="button" onclick={runVectorBenchmark} disabled={benchmarkBusy || !recommendationSemantic.modelInstalled || recommendationSemantic.indexedJobs < 20}>{benchmarkBusy ? "Benchmarking…" : "Benchmark float32, int8, and 256 dimensions"}</button>
+      {#if benchmarkError}<p class="error" role="alert">{benchmarkError}</p>{/if}
+      {#if vectorBenchmark}
+        <div class="insight-metric-grid">
+          <div class="insight-metric"><span class="metric-label">float32 scan</span><strong class="metric-number">{vectorBenchmark.float32ElapsedMs.toFixed(2)} ms</strong></div>
+          <div class="insight-metric"><span class="metric-label">int8 scan</span><strong class="metric-number">{vectorBenchmark.int8ElapsedMs.toFixed(2)} ms</strong><span class="fine-print">{(vectorBenchmark.int8Top50Overlap * 100).toFixed(1)}% top-50 overlap</span></div>
+          <div class="insight-metric"><span class="metric-label">256 dimensions</span><strong class="metric-number">{vectorBenchmark.dimensions256ElapsedMs.toFixed(2)} ms</strong><span class="fine-print">{(vectorBenchmark.matryoshkaTop50Overlap * 100).toFixed(1)}% top-50 overlap</span></div>
+        </div>
+        <p class="fine-print">Local scan time and top-50 overlap on {vectorBenchmark.sampleSize.toLocaleString()} indexed jobs. The benchmark does not switch vector storage or dimensions automatically.</p>
+      {/if}
+    </div>
   </Card>
 
   <section class="insight-chart-grid">
