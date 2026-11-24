@@ -3,6 +3,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
+import { fetchTextWithCache } from './source-http-cache.js';
 import { getSourceAccessDefaults, type SourceAccessDefaults } from './source-access.js';
 import { SOURCE_JOB_CAPABILITIES, type SourceJobCapability } from './source-adapter.js';
 import type { RemoteJob } from './sources.js';
@@ -287,18 +288,19 @@ export async function previewCustomFeed(input: {
   displayName?: string | undefined;
 }): Promise<{ detectedFormat: 'rss' | 'atom' | 'json'; jobs: RemoteJob[] }> {
   const feedUrl = await validateFeedUrl(input.feedUrl);
-  const response = await fetch(feedUrl, {
+  const response = await fetchTextWithCache(feedUrl, {
     headers: {
       accept: 'application/feed+json, application/json, application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9',
       'user-agent': 'Maxer/0.1 (user-configured job feed)'
     },
-    signal: AbortSignal.timeout(12000),
-    redirect: 'error'
+    errorLabel: 'source',
+    maxResponseBytes: 5 * 1024 * 1024
   });
-  if (!response.ok) throw new Error('Feed returned HTTP ' + response.status + '.');
-  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
-  if (!/json|xml|rss|atom|text\/plain/.test(contentType)) throw new Error('Feed response has an unsupported content type.');
-  const body = await readBody(response);
+  const contentType = (response.contentType ?? '').toLowerCase();
+  if (contentType && !/json|xml|rss|atom|text\\/plain/.test(contentType)) {
+    throw new Error('Feed response has an unsupported content type.');
+  }
+  const body = response.body;
   const format = input.feedFormat === 'auto'
     ? (/json/.test(contentType) || /^\s*\{/.test(body) ? 'json' : /<feed\b/i.test(body) ? 'atom' : 'rss')
     : input.feedFormat;
