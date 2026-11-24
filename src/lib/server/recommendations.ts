@@ -71,6 +71,7 @@ export interface RecommendationProfile {
   maxPerSource?: number;
   explorationStrategy?: 'balanced' | 'adjacent-careers' | 'new-employers' | 'skill-expansion';
   modelCoefficients?: Record<string, number>;
+  semanticWeightPercent?: number;
   qualityTolerance?: 'strict' | 'balanced' | 'inclusive';
 }
 
@@ -379,7 +380,7 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     { name: 'commute', score: commute, weight: base.commute * focusScale.commute },
     { name: 'company', score: companyAffinity, weight: base.company * focusScale.company },
     { name: 'quality', score: quality, weight: base.quality * focusScale.quality },
-    { name: 'semantic', score: semanticSimilarity || null, weight: 0.14 },
+    { name: 'semantic', score: semanticSimilarity || null, weight: clamp((profile.semanticWeightPercent ?? 15) / 100, 0, 0.30) },
     { name: 'occupation', score: occupationSimilarity || null, weight: 0.12 }
   ].filter((feature): feature is { name: string; score: number; weight: number } => feature.score !== null);
   const weightTotal = features.reduce((sum, feature) => sum + feature.weight, 0);
