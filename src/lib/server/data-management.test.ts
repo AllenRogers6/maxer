@@ -95,6 +95,10 @@ function seedWorkspace(): void {
     .run('export-cover-letter', job.id, '{}', JSON.stringify({ title: 'Export Test Associate', employerName: 'Export Test Employer' }), '{}', '{}', 'confirmed', now, now);
   client.prepare('INSERT INTO cover_letter_revisions (id, cover_letter_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)')
     .run('export-cover-letter-v1', 'export-cover-letter', 'confirmed', '{}', 'Initial export version', now);
+  client.prepare('INSERT INTO resume_tailoring_cache (profile_hash, posting_hash, template, content_json, analysis_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run('a'.repeat(64), 'b'.repeat(64), 'ats:standard', '{}', '{}', now);
+  client.prepare('INSERT INTO resume_evidence_snippets (id, source_entry_id, source_entry_locator, source_entry_hash, source_text_snapshot, snippet_text, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('export-evidence-snippet', 'c'.repeat(64), 'experience|experience_bullet|group|1', 'c'.repeat(64), '• Assisted customers.', 'Assisted customers', now, now, now);
   client.prepare('INSERT INTO application_document_exports (id, application_id, document_type, document_id, document_version, format, file_sha256, byte_length, exported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run('export-application-document', application.id, 'resume_tailoring', 'export-resume-tailoring', 1, 'pdf', 'b'.repeat(64), 2048, now);
   client.prepare('INSERT INTO sessions (token_hash, owner_id, created_at, expires_at, last_seen_at) VALUES (?, 1, ?, ?, ?)')
@@ -119,7 +123,7 @@ describe('workspace data management', () => {
     saveVaultCredential(account.id, 'Do-not-export-this-password');
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 21 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 22 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
@@ -164,6 +168,8 @@ describe('workspace data management', () => {
     expect(result.data.resume_tailorings).toHaveLength(1);
     expect(result.data.resume_tailoring_revisions).toHaveLength(1);
     expect(result.data.cover_letter_revisions).toHaveLength(1);
+    expect(result.data.resume_tailoring_cache).toHaveLength(1);
+    expect(result.data.resume_evidence_snippets).toHaveLength(1);
     expect(result.resumeFiles).toHaveLength(1);
     expect(Buffer.from(result.resumeFiles[0]!.contentBase64, 'base64').toString()).toContain('%PDF-1.7');
     expect(JSON.stringify(result.data.resume_documents)).not.toContain('storage_key');
@@ -199,6 +205,8 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.cover_letters).toBe(1);
     expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
     expect(result.deletedCounts.cover_letter_revisions).toBe(1);
+    expect(result.deletedCounts.resume_tailoring_cache).toBe(1);
+    expect(result.deletedCounts.resume_evidence_snippets).toBe(1);
     expect(result.deletedCounts.application_submission_runs).toBe(1);
     expect(result.deletedCounts.notifications).toBe(expectedNotificationCount);
     expect(expectedNotificationCount).toBe(2);
@@ -220,7 +228,7 @@ describe('workspace data management', () => {
       'owners', 'sessions', 'preferences', 'career_assessments', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_runs', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
-      'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
+      'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
     ]) {
       const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };
       expect(row.count, table).toBe(0);

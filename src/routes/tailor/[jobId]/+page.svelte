@@ -7,9 +7,11 @@ export let data: PageData;
 type Content = { fullName:string; email:string; phone:string; location:string; targetTitle:string; targetEmployer:string; summary:string; skills:string; experience:string; education:string; certifications:string; city?:string; state?:string; postalCode?:string; country?:string; linkedinUrl?:string; portfolioUrl?:string; githubUrl?:string; otherLinks?:string; projects?:string; volunteerExperience?:string; awards?:string; languages?:string };
 type Analysis = {
   matchedSkills:string[];
+  changeBudget?: { totalUnits:number; maximumChangedUnits:number; changedUnits:number; percentageLimit:number };
+  changeDiff?: Array<{ section:'skills'|'experience'; before:string; after:string }>;
   otherProfileSkills:string[];
   jobTermsNotFoundInProfile:string[];
-  experienceEvidence?: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
+  experienceEvidence?: Array<{text:string; sourceEntryId?:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
   requirementCoverage?: Array<{requirement:string; category:string; supported:boolean; status?:'supported'|'not_supported'|'unknown'; evidence:string[]}>;
   hasJobDescription:boolean;
   requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
@@ -19,6 +21,9 @@ type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; conte
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 type ExtractedRequirement = { requirement:string; category:string; sourceQuote:string };
 type EvidenceSuggestion = { requirement:string; category:string; sourceQuote:string; entryId:string; entryLabel:string; similarity:number; status:'possible_match_requires_confirmation' };
+type AtsReport = { template:'ats'|'modern'|'compact'|'executive'; score:number; pageCount:number; sourceWords:number; extractedWords:number; textCoverage:number; readingOrder:number; headings:{expected:string[];missing:string[]}; dates:{expected:string[];missing:string[]}; fonts:{families:string[];embedded:boolean;recognized:boolean}; missingTokens:string[]; extraTokens:string[]; warnings:string[] };
+type Snippet = { id:string; sourceEntryId:string; sourceLocator:string; sourceEntryHash:string; snippetText:string; reviewedAt:string; createdAt:string; updatedAt:string; stale:boolean; previousSourceText:string; currentSourceText:string; sourceMissing:boolean; removedLines:string[]; addedLines:string[] };
+type SkillSuggestion = { skill:string; jobCount:number; jobTitles:string[] };
 type PagePlan = { targetPages: 1 | 2; currentPages: number; projectedPages: number; reachedTarget: boolean; suggestions: Array<{id:string;lineIndex:number;text:string;relevanceScore:number;reason:string}> };
 let pageTarget: '1' | '2' = '2';
 let pagePlan: PagePlan | null = null;
@@ -52,17 +57,92 @@ $: aiBulletChanges = draft && aiSuggestion
   : [];
 let intensity: 'standard' | 'extreme' = 'standard';
 let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
+let atsReport: AtsReport | null = null;
+let atsLintBusy = false;
+let skillSuggestions: SkillSuggestion[] = [...data.unknownSkillSuggestions];
+let snippets: Snippet[] = [...data.evidenceSnippets];
+let snippetReviewed: Record<string, boolean> = {};
 let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
+$: if (atsReport && atsReport.template !== template) atsReport = null;
 $: revisions = data.revisions;
 
 function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; aiSuggestion = null; stage = 'edit'; } }
+async function runAtsLint() {
+  if (!current) return;
+  atsLintBusy = true; errorMessage = ''; atsReport = null;
+  try {
+    const response = await fetch('/api/resume-tailorings/' + current.id + '/ats-lint?template=' + template);
+    const result = await response.json() as {template?:AtsReport['template']; report?:AtsReport; error?:string};
+    if (!response.ok || !result.report || !result.template) throw new Error(result.error ?? 'ATS compatibility check failed.');
+    atsReport = {...result.report, template:result.template};
+  } catch (error) {
+    errorMessage = error instanceof Error ? error.message : 'ATS compatibility check failed.';
+  } finally { atsLintBusy = false; }
+}
+async function confirmUnknownSkill(skill: string) {
+  busy = true; errorMessage = '';
+  try {
+    const response = await fetch('/api/profile/skill-confirmations', {
+      method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({skill})
+    });
+    const result = await response.json() as {suggestions?:SkillSuggestion[]; error?:string};
+    if (!response.ok) throw new Error(result.error ?? 'Skill could not be confirmed.');
+    skillSuggestions = result.suggestions ?? skillSuggestions.filter((item) => item.skill !== skill);
+    notice = 'Added "' + skill + '" to your confirmed profile skills. Matching and embeddings will refresh.';
+    await invalidateAll();
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Skill could not be confirmed.'; }
+  finally { busy = false; }
+}
+async function saveSnippet(sourceEntryId: string, snippetText: string) {
+  if (!snippetReviewed[sourceEntryId]) return;
+  busy = true; errorMessage = '';
+  try {
+    const response = await fetch('/api/resume-snippets', {
+      method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({sourceEntryId,snippetText,reviewed:true})
+    });
+    const result = await response.json() as {snippet?:Snippet; error?:string};
+    if (!response.ok || !result.snippet) throw new Error(result.error ?? 'Snippet could not be saved.');
+    snippets = [result.snippet, ...snippets.filter((item) => item.id !== result.snippet!.id)];
+    snippetReviewed[sourceEntryId] = false;
+    notice = 'Reviewed source excerpt saved for reuse.';
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Snippet could not be saved.'; }
+  finally { busy = false; }
+}
+async function refreshSnippet(id: string) {
+  busy = true; errorMessage = '';
+  try {
+    const response = await fetch('/api/resume-snippets/' + id, {
+      method:'PATCH', headers:{'content-type':'application/json'}, body:JSON.stringify({reviewed:true})
+    });
+    const result = await response.json() as {snippet?:Snippet; error?:string};
+    if (!response.ok || !result.snippet) throw new Error(result.error ?? 'Snippet could not be refreshed.');
+    snippets = snippets.map((item) => item.id === id ? result.snippet! : item);
+    notice = 'Source diff reviewed and snippet hash refreshed.';
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Snippet could not be refreshed.'; }
+  finally { busy = false; }
+}
+async function reuseSnippet(id: string) {
+  if (!current) return;
+  busy = true; errorMessage = '';
+  try {
+    const response = await fetch('/api/resume-snippets/' + id + '/reuse', {method:'POST'});
+    const result = await response.json() as {reuse?:{snippetText:string;sourceEntryId:string}; error?:string};
+    if (!response.ok || !result.reuse) throw new Error(result.error ?? 'Snippet is not safe to reuse.');
+    const base = draft ?? {...current.content};
+    draft = {...base, experience:[base.experience.trim(), '• ' + result.reuse.snippetText].filter(Boolean).join('\n')};
+    stage = 'edit';
+    notice = 'Snippet inserted into this draft. Review its placement before saving.';
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Snippet could not be reused.'; }
+  finally { busy = false; }
+}
 async function generate() {
   busy = true; errorMessage = ''; notice = '';
   try {
-    const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({intensity})});
+    const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({intensity,template})});
     const result = await response.json() as {tailoring?:RecordItem; error?:string};
     if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not generate the draft.');
-    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; aiSuggestion = null; aiBulletAccepted = []; stage = 'edit';
+    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; atsReport = null; aiSuggestion = null; aiBulletAccepted = []; stage = 'edit';
     await invalidateAll();
     notice = 'Draft generated from your confirmed profile. Review and correct every section.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not generate the draft.'; }
@@ -191,7 +271,7 @@ async function persist(status:'draft'|'confirmed', reviewed = false): Promise<bo
     });
     const result = await response.json() as {tailoring?:RecordItem; error?:string};
     if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not save the tailored resume.');
-    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis;
+    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; atsReport = null;
     await invalidateAll();
     return true;
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not save the tailored resume.'; return false; }
@@ -217,6 +297,7 @@ async function restoreRevision(revision:Revision) {
     current = result.tailoring;
     draft = {...result.tailoring.content};
     analysis = result.tailoring.analysis;
+    atsReport = null;
     stage = 'edit';
     acknowledged = false;
     viewingRevision = null;
@@ -371,6 +452,81 @@ async function confirmVersion() {
         {/if}
       </section>
       <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience. Related terms may rank verified skills higher, but they never create qualifications or claims.</p>
+      {#if analysis.changeBudget}
+        <section class="requirement-review">
+          <h3>Tailoring change budget</h3>
+          <p class="fine-print">Moved {analysis.changeBudget.changedUnits} of {analysis.changeBudget.totalUnits} reorderable items · cap {Math.round(analysis.changeBudget.percentageLimit * 100)}% ({analysis.changeBudget.maximumChangedUnits} items).</p>
+          {#each analysis.changeDiff ?? [] as change}
+            <h4>{change.section === 'skills' ? 'Skills' : 'Experience'} · base versus tailored</h4>
+            <DocumentDiff before={change.before} after={change.after} />
+          {/each}
+        </section>
+      {/if}
+      <section class="requirement-review">
+        <h3>ATS compatibility lint</h3>
+        <p class="fine-print">Maxer exports the selected PDF template, extracts the PDF text again, and checks text retention, reading order, headings, dates, and embedded font information.</p>
+        <button class="secondary" type="button" onclick={runAtsLint} disabled={atsLintBusy || !current}>{atsLintBusy ? 'Checking PDF…' : 'Run ATS compatibility check'}</button>
+        {#if atsReport}
+          <p><strong>ATS compatibility score: {atsReport.score}/100</strong> · {atsReport.pageCount} page(s)</p>
+          <p class="fine-print">Text retained {atsReport.textCoverage}% · Reading order {atsReport.readingOrder}% · Embedded fonts {atsReport.fonts.embedded ? 'detected' : 'not detected'} · {atsReport.fonts.families.join(', ') || 'No font families recognized'}</p>
+          {#if atsReport.headings.missing.length}<p class="fine-print">Missing headings: {atsReport.headings.missing.join(', ')}</p>{/if}
+          {#if atsReport.dates.missing.length}<p class="fine-print">Missing dates: {atsReport.dates.missing.join(', ')}</p>{/if}
+          {#if atsReport.missingTokens.length}<p class="fine-print">Text diff — missing: {atsReport.missingTokens.join(', ')}</p>{/if}
+          {#if atsReport.extraTokens.length}<p class="fine-print">Text diff — extra: {atsReport.extraTokens.join(', ')}</p>{/if}
+          {#each atsReport.warnings as warning}<p class="fine-print">{warning}</p>{/each}
+        {/if}
+        {#if current}
+          <a class="text-link" href={'/api/resume-tailorings/' + current.id + '/evidence-graph?format=csv'}>Download requirement-to-evidence traceability sheet (CSV)</a>
+        {/if}
+      </section>
+      <section class="requirement-review">
+        <h3>Repeated unknown skills</h3>
+        <p class="fine-print">Skills missing from three or more separate postings are listed for one-tap review. Confirm only the skills you genuinely have; no profile changes happen until you click Confirm.</p>
+        {#if skillSuggestions.length}
+          {#each skillSuggestions as suggestion}
+            <div class="source-row">
+              <div><strong>{suggestion.skill}</strong><small>Appeared as missing in {suggestion.jobCount} postings · {suggestion.jobTitles.join(' · ')}</small></div>
+              <button class="secondary" type="button" onclick={() => confirmUnknownSkill(suggestion.skill)} disabled={busy}>Confirm skill</button>
+            </div>
+          {/each}
+        {:else}
+          <p class="fine-print">No repeated unknown skills currently meet the three-posting threshold.</p>
+        {/if}
+      </section>
+      <section class="requirement-review">
+        <h3>Reusable reviewed snippets</h3>
+        <p class="fine-print">Save an exact excerpt from a confirmed resume entry. Source hashes are checked each time, and a changed source must be reviewed before reuse.</p>
+        {#each analysis.experienceEvidence ?? [] as item}
+          {#if item.sourceEntryId}
+            <div class="source-row">
+              <div>
+                <strong>{item.text}</strong>
+                <label class="check-option"><input type="checkbox" bind:checked={snippetReviewed[item.sourceEntryId!]} /> I reviewed this exact source excerpt.</label>
+              </div>
+              <button class="secondary" type="button" onclick={() => saveSnippet(item.sourceEntryId!, item.text)} disabled={busy || !snippetReviewed[item.sourceEntryId!]}>Save snippet</button>
+            </div>
+          {/if}
+        {/each}
+        {#each snippets as snippet (snippet.id)}
+          <div class="source-row">
+            <div>
+              <strong>{snippet.snippetText}</strong>
+              <small>{snippet.stale ? 'Stale source · review the source diff before reuse' : 'Source verified · reviewed ' + new Date(snippet.reviewedAt).toLocaleDateString()}</small>
+              {#if snippet.stale}
+                <DocumentDiff before={snippet.previousSourceText} after={snippet.currentSourceText} />
+                {#if snippet.sourceMissing}
+                  <p class="fine-print">The original source entry could not be located. This snippet cannot be refreshed safely.</p>
+                {:else}
+                  <button class="secondary" type="button" onclick={() => refreshSnippet(snippet.id)} disabled={busy}>I reviewed the diff — refresh source hash</button>
+                {/if}
+              {:else}
+                <button class="secondary" type="button" onclick={() => reuseSnippet(snippet.id)} disabled={busy}>Use in this draft</button>
+              {/if}
+            </div>
+          </div>
+        {/each}
+        {#if snippets.length === 0}<p class="fine-print">No reusable snippets saved yet.</p>{/if}
+      </section>
       </section>
       </DisclosureSection>
     {/if}
@@ -395,7 +551,7 @@ async function confirmVersion() {
     {#if draft && current && stage === 'edit'}
       <section class="panel section">
         <p class="eyebrow">STEP 1 OF 2 · EDIT DRAFT</p><h2>Review tailored content</h2>
-        <p class="muted">Matched skills are moved to the top. Work history, education, and certifications begin with the confirmed profile. Edit only what is accurate.</p>
+        <p class="muted">Matched skills and experience bullets are prioritized within the displayed change budget. Work history, education, and certifications remain grounded in the confirmed profile. Edit only what is accurate.</p>
         <form class="compact-form" onsubmit={preview}>
           <label for="tailor-name">Full name</label><input id="tailor-name" bind:value={draft.fullName} maxlength="90" required />
           <label for="tailor-email">Email</label><input id="tailor-email" type="email" bind:value={draft.email} maxlength="254" />

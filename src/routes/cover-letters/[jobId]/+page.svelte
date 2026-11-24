@@ -5,7 +5,8 @@ import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
 type Content = { fullName:string; email:string; phone:string; location:string; recipient:string; subject:string; greeting:string; opening:string; body:string; closing:string; signOff:string };
-type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean; tone?:'formal'|'conversational'; targetWords?:250|300|350; wordCount?:number; belowTarget?:boolean; priorityRequirements?:string[]; evidenceParagraphs?:string[] };
+type EvidenceCard = { id:string; requirement:string; evidence:string; source:string };
+type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean; tone?:'formal'|'conversational'; targetWords?:250|300|350; wordCount?:number; belowTarget?:boolean; priorityRequirements?:string[]; evidenceParagraphs?:string[]; selectedEvidenceIds?:string[]; evidenceMap?:Array<{requirement:string;evidence:string;source:string;sourceEntryId?:string}> };
 type Letter = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;sourceSnapshotPurged:boolean;isStale:boolean} };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: Letter | null = data.coverLetters[0] ?? null;
@@ -24,12 +25,25 @@ let aiSectionAccepted = { opening: false, body: false, closing: false };
 let tone: 'formal'|'conversational' = 'formal';
 let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
 let targetWords: 250|300|350 = 300;
+let selectedEvidenceIds: string[] = data.evidenceCards.slice(0, 2).map((item: EvidenceCard) => item.id);
 $: revisions = data.revisions;
+$: {
+  const valid = selectedEvidenceIds.filter((id) => data.evidenceCards.some((card: EvidenceCard) => card.id === id));
+  if (valid.length !== selectedEvidenceIds.length) {
+    selectedEvidenceIds = [...valid, ...data.evidenceCards
+      .filter((card: EvidenceCard) => !valid.includes(card.id))
+      .slice(0, Math.max(0, 2 - valid.length))
+      .map((card: EvidenceCard) => card.id)].slice(0, 3);
+  }
+}
 
 async function generate() {
+  if (data.evidenceCards.length < 2 || selectedEvidenceIds.length < 2 || selectedEvidenceIds.length > 3) {
+    errorMessage = 'Select two or three supported evidence cards before generating the letter.'; return;
+  }
   busy = true; errorMessage = ''; notice = '';
   try {
-    const response = await fetch('/api/jobs/' + data.job.id + '/cover-letter', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({tone,targetWords})});
+    const response = await fetch('/api/jobs/' + data.job.id + '/cover-letter', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({tone,targetWords,evidenceEntryIds:selectedEvidenceIds})});
     const result = await response.json() as {coverLetter?:Letter; error?:string};
     if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Cover letter could not be generated.');
     current = result.coverLetter; draft = {...result.coverLetter.content}; analysis = result.coverLetter.analysis;
@@ -170,9 +184,23 @@ function openVersion(letter:Letter) {
         <option value="ko">Korean</option>
       </select>
       <p class="fine-print">Choose a region when a name or Han-only text is ambiguous. This changes PDF glyph forms only.</p>
+      <h3>Choose evidence cards</h3>
+      <p class="fine-print">Select two or three supported facts from your confirmed resume. The letter is composed deterministically from these exact source entries; unselected evidence is not added.</p>
+      {#if data.evidenceCards.length >= 2}
+        {#each data.evidenceCards as card (card.id)}
+          <label class="check-option">
+            <input type="checkbox" bind:group={selectedEvidenceIds} value={card.id} disabled={busy || (!selectedEvidenceIds.includes(card.id) && selectedEvidenceIds.length >= 3)} />
+            <strong>{card.requirement}</strong>
+            <span class="fine-print">{card.source} · {card.evidence}</span>
+          </label>
+        {/each}
+        <p class="fine-print">{selectedEvidenceIds.length} of 2–3 selected</p>
+      {:else}
+        <p class="fine-print">This posting does not currently have two distinct evidence cards supported by your confirmed profile. Add or review source evidence on the resume profile before generating an evidence-card letter.</p>
+      {/if}
     </section>
     <div class="job-actions">
-      <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate cover letter'}</button>
+      <button class="primary" type="button" onclick={generate} disabled={busy || data.evidenceCards.length < 2 || selectedEvidenceIds.length < 2 || selectedEvidenceIds.length > 3}>{busy ? 'Generating…' : 'Generate evidence-card cover letter'}</button>
     </div>
     {#if analysis}
       <DisclosureSection id="cover-letter-evidence" title="More options" summary="See which profile facts support this letter" tier="more">

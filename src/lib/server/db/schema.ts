@@ -769,6 +769,37 @@ export const coverLetterRevisions = sqliteTable('cover_letter_revisions', {
   index('cover_letter_revision_history_idx').on(table.coverLetterId, table.createdAt)
 ]);
 
+export const resumeTailoringCache = sqliteTable('resume_tailoring_cache', {
+  profileHash: text('profile_hash').notNull(),
+  postingHash: text('posting_hash').notNull(),
+  template: text('template').notNull(),
+  contentJson: text('content_json').notNull(),
+  analysisJson: text('analysis_json').notNull(),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.profileHash, table.postingHash, table.template] }),
+  check('resume_tailoring_cache_profile_hash_check', sql`length(${table.profileHash}) = 64`),
+  check('resume_tailoring_cache_posting_hash_check', sql`length(${table.postingHash}) = 64`),
+  check('resume_tailoring_cache_template_check', sql`${table.template} in ('ats:standard','modern:standard','compact:standard','executive:standard','ats:extreme','modern:extreme','compact:extreme','executive:extreme')`),
+  index('resume_tailoring_cache_created_idx').on(table.createdAt)
+]);
+
+export const resumeEvidenceSnippets = sqliteTable('resume_evidence_snippets', {
+  id: text('id').primaryKey(),
+  sourceEntryId: text('source_entry_id').notNull(),
+  sourceEntryLocator: text('source_entry_locator').notNull(),
+  sourceEntryHash: text('source_entry_hash').notNull(),
+  sourceTextSnapshot: text('source_text_snapshot').notNull(),
+  snippetText: text('snippet_text').notNull(),
+  reviewedAt: text('reviewed_at').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('resume_evidence_snippet_hash_check', sql`length(${table.sourceEntryHash}) = 64`),
+  check('resume_evidence_snippet_text_check', sql`length(${table.snippetText}) between 3 and 1200`),
+  index('resume_evidence_snippet_source_idx').on(table.sourceEntryId, table.sourceEntryLocator, table.updatedAt)
+]);
+
 export const aiConsentEvents = sqliteTable('ai_consent_events', {
   id: text('id').primaryKey(),
   documentType: text('document_type').notNull(),
@@ -1382,4 +1413,4 @@ export const diagnosticEvents = sqliteTable('diagnostic_events', {
   index('diagnostic_events_scope_idx').on(table.scope, table.occurredAt, table.id),
   index('diagnostic_events_trace_idx').on(table.traceId)
 ]);
-export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationProfileEntryEmbeddings, recommendationRequirementEmbeddings, recommendationVectorBenchmarks, localAiRuntimeBenchmarks, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationProfileEntryEmbeddings, recommendationRequirementEmbeddings, recommendationVectorBenchmarks, localAiRuntimeBenchmarks, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, resumeTailoringCache, resumeEvidenceSnippets, aiConsentEvents };
