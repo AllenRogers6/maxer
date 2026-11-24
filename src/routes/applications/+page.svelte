@@ -85,6 +85,13 @@
   let savingPreparationId = '';
   let browserAssistanceNotice = '';
   let applicationErrors: Record<string, string> = {};
+  interface BrowserAutofillSummary {
+    filledCount: number;
+    fields: string[];
+    skipped: Array<{ field: string; reason: string }>;
+    verifiedAt: string;
+  }
+  let browserAutofillResults: Record<string, BrowserAutofillSummary> = {};
   let browserAssistanceBusyId = '';
   let browserUrlBusyId = '';
   let browserUrlNotice = '';
@@ -104,14 +111,18 @@
   }
   let browserAssistanceSessions: Record<string, BrowserSessionState> = {};
   let browserAssistanceStatusBusyId = '';
-  let browserAccountInputs: Record<string, string> = Object.fromEntries(data.applications.map((application) => [
-    application.id,
-    data.accounts.find((account) => account.platformId === application.browserProvider)?.id ?? ''
-  ]));
+  let browserAccountInputs: Record<string, string> = Object.fromEntries(data.applications.map((application) => {
+    const matching = data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled');
+    return [application.id, matching.length === 1 ? matching[0]!.id : ''];
+  }));
+  type AutoApplyState = NonNullable<PageData['applications'][number]['autoApplyState']>;
+  let autoApplyStateOverrides: Record<string, AutoApplyState> = {};
+  let duplicateOverridePending: Record<string, boolean> = {};
+  let autoApplyBusyId = '';
 
   const preparationItems = [
     { key: 'jobDetailsVerified', label: 'Employer, job title, and location match the intended role', help: 'Compare the employer, exact role title, and work location with the original job posting. Stop if the posting and application page refer to different roles.' },
-    { key: 'applicationUrlVerified', label: 'The employer application page and destination are verified', help: 'Open the saved application URL and confirm that it belongs to the employer and is the page for this exact job. A general careers homepage is not enough.' },
+    { key: 'applicationUrlVerified', label: 'The employer application page and destination are verified', help: 'Confirm that the saved employer page is for this exact job. Auto Apply can follow one unambiguous Apply control on the same host; job-board listing links remain manual-only.' },
     { key: 'contactDetailsVerified', label: 'Name, email, phone, and other contact details are current', help: 'Open your local profile and check your name, email, phone, and location. Update and reconfirm the profile before autofill if anything is wrong.' },
     { key: 'resumeAccuracyVerified', label: 'The selected resume has accurate dates, experience, and claims', help: 'Open the selected resume and check employment dates, job titles, responsibilities, education, and achievements. Do not keep claims that are inaccurate.' },
     { key: 'qualificationsVerified', label: 'Skills and qualifications are truthful and not overstated', help: 'Compare the job requirements with your actual experience. Only keep skills, licenses, qualifications, and years of experience that you can support.' },
@@ -214,63 +225,123 @@
     if (updated) browserAssistanceNotice = 'Review reopened. Update the selected documents and preparation checklist below.';
   }
 
-  async function createApplicationReviewQueue(id: string) {
-    const accountId = browserAccountInputs[id];
-    try {
-      const response = await fetch('/api/application-sessions', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          applicationIds: [id],
-          mode: 'prepare',
-          maxConcurrency: 1,
-          dailyQuota: 1,
-          accountByApplication: accountId ? { [id]: accountId } : {}
-        })
-      });
-      const result = await response.json() as { session?: { id: string }; error?: string };
-      if (!response.ok || !result.session) {
-        if (result.error?.includes('already present in an active or paused queue')) {
-          browserAssistanceNotice = 'This application is already in an active queue. Opening Application Sessions so you can continue the final review.';
-          location.assign('/application-sessions');
-          return;
-        }
-        const reason = result.error ?? 'A final-review queue could not be created.';
-        applicationErrors = { ...applicationErrors, [id]: 'The browser may be ready, but Maxer could not create the application review queue: ' + reason + ' Next step: open Application Sessions, check for an existing queue, and retry after correcting the reported issue.' };
+  async function runAutoApply(id: string, action: 'start' | 'continue' | 'visible' = 'start', duplicateOverrideConfirmed = false) {
+    const application = data.applications.find((item) => item.id === id);
+    if (!application) return;
+    if (action === 'start') {
+      const blockers = getAutoApplyBlockers(application);
+      if (blockers.length) {
+        applicationErrors = { ...applicationErrors, [id]: 'Auto Apply needs: ' + blockers.join(' ') };
+        browserAssistanceNotice = 'Auto Apply needs: ' + blockers.join(' ');
         return;
       }
+    }
+    autoApplyBusyId = id;
+    browserAssistanceNotice = '';
+    try {
+      const response = await fetch('/api/applications/' + id + '/auto-apply', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          ...(browserAccountInputs[id] ? { accountId: browserAccountInputs[id] } : {}),
+          ...(duplicateOverrideConfirmed ? { duplicateOverrideConfirmed: true } : {})
+        })
+      });
+      const result = await response.json() as {
+        error?: string;
+        code?: string;
+        status?: 'paused' | 'awaiting_approval' | 'needs_user' | 'submitted';
+        sessionId?: string;
+        itemId?: string;
+        message?: string;
+        profileAutofill?: {
+          filledCount: number;
+          fields: string[];
+          skipped: Array<{ field: string; reason: string }>;
+        };
+      };
+      if (!response.ok && result.code === 'DUPLICATE_APPLICATION_OVERRIDE_REQUIRED') {
+        duplicateOverridePending = { ...duplicateOverridePending, [id]: true };
+        applicationErrors = { ...applicationErrors, [id]: result.error ?? 'An exact duplicate posting is already tracked.' };
+        return;
+      }
+      if (!response.ok || !result.status || !result.sessionId || !result.itemId) {
+        throw new Error(result.error ?? 'Auto Apply could not continue.');
+      }
+      duplicateOverridePending = { ...duplicateOverridePending, [id]: false };
       applicationErrors = { ...applicationErrors, [id]: '' };
-      browserAssistanceNotice = 'Application prepared and added to the review queue. Maxer is waiting for your separate approval before any permitted submission.';
-      location.assign('/application-sessions');
+      if (result.profileAutofill) {
+        browserAutofillResults = {
+          ...browserAutofillResults,
+          [id]: { ...result.profileAutofill, verifiedAt: new Date().toISOString() }
+        };
+      }
+      if (result.status === 'submitted') {
+        browserAssistanceNotice = result.message ?? 'The employer confirmed receipt of the application.';
+        showToast(browserAssistanceNotice, { tone: 'success' });
+        await invalidateAll();
+        return;
+      }
+      if (result.status === 'needs_user') {
+        browserAssistanceNotice = result.message ?? 'Verify the previous submission outcome in Application Sessions before retrying.';
+        showToast(browserAssistanceNotice, { tone: 'error' });
+        location.assign('/application-sessions');
+        return;
+      }
+      if (result.status === 'awaiting_approval') {
+        browserAssistanceNotice = result.message ?? 'The application is prepared. Resolve the remaining review item or enable automatic submission for this employer.';
+        showToast(browserAssistanceNotice, { tone: 'warning' });
+        await invalidateAll();
+        return;
+      }
+      autoApplyStateOverrides = {
+        ...autoApplyStateOverrides,
+        [id]: {
+          sessionId: result.sessionId,
+          itemId: result.itemId,
+          status: 'paused',
+          accountId: browserAccountInputs[id] || null,
+          sessionStatus: 'paused',
+          lastError: result.message ?? 'Auto Apply is waiting for required information.'
+        }
+      };
+      browserAssistanceNotice = result.message ?? 'Auto Apply paused and is waiting for your input.';
+      showToast(browserAssistanceNotice, { tone: 'warning' });
+      activeBrowserAssistanceId = id;
+      await invalidateAll();
+      await refreshBrowserAssistance(id);
+      await reviewBrowserQuestions(id);
+      await loadFinalApplicationReview(id);
     } catch (error) {
-      const reason = error instanceof Error ? error.message : 'The application session request failed.';
-      applicationErrors = { ...applicationErrors, [id]: 'The application review queue could not be created: ' + reason + ' Next step: confirm Maxer is running and try again.' };
+      const message = error instanceof Error ? error.message : 'Auto Apply could not continue.';
+      applicationErrors = { ...applicationErrors, [id]: message };
+      showToast(message, { tone: 'error' });
+    } finally {
+      autoApplyBusyId = '';
+    }
+  }
+
+  async function cancelAutoApply(id: string) {
+    applicationErrors = { ...applicationErrors, [id]: '' };
+    try {
+      const response = await fetch('/api/applications/' + id + '/auto-apply', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel' })
+      });
+      const result = await response.json() as { cancelled?: boolean; message?: string; error?: string };
+      if (!response.ok || !result.cancelled) throw new Error(result.message ?? result.error ?? 'This Auto Apply run cannot be cancelled safely.');
+      browserAssistanceNotice = result.message ?? 'Auto Apply cancellation requested.';
+      await invalidateAll();
+    } catch (error) {
+      applicationErrors = { ...applicationErrors, [id]: error instanceof Error ? error.message : 'Auto Apply cancellation failed.' };
     }
   }
 
   async function approveAndPrepareApplication(id: string) {
-    const application = data.applications.find((item) => item.id === id);
-    if (!application) return;
-    const blockers = getAutoApplyBlockers(application);
-    if (blockers.length) {
-      applicationErrors = { ...applicationErrors, [id]: 'Auto Apply could not start because: ' + blockers.join(' ') + ' Follow the links and instructions in the readiness section, then try again.' };
-      return;
-    }
-    if (!(await saveApplicationMaterials(id))) return;
-    if (!(await savePreparation(id))) return;
-    const updated = await performReviewAction(id, 'approve');
-    if (!updated) return;
-    if (!application.browserAssistanceSupported) {
-      browserAssistanceNotice = 'This employer page is not eligible for Maxer browser assistance. The application was approved for manual preparation; open the employer application page and complete it yourself. Maxer will not inspect or submit this page.';
-      await createApplicationReviewQueue(id);
-      return;
-    }
-    const started = await startBrowserAssistance(id);
-    if (!started) return;
-    const filled = await autofillBrowserAssistance(id);
-    if (!filled) return;
-    await createApplicationReviewQueue(id);
+    await runAutoApply(id, 'start');
   }
-
   function runReviewAction(id: string, action: 'edit' | 'approve' | 'cancel') {
     if (action === 'cancel') {
       pendingCancelApplication = data.applications.find((application) => application.id === id) ?? null;
@@ -293,15 +364,14 @@
   }
 
   function getAutoApplyBlockers(application: PageData['applications'][number]): string[] {
-    const blockers = [...application.preparation.missing];
+    const blockers: string[] = [];
+    if (!['saved', 'preparing', 'ready'].includes(application.status)) {
+      blockers.push('This application is already submitted or has moved beyond the application stage.');
+    }
     if (application.browserAssistanceSupported) {
-      if (!data.hasConfirmedResumeProfile) blockers.push('Your local resume profile is not confirmed. Open Resumes → Local profile, complete the required fields, and confirm it.');
-      if (!data.vaultUnlocked) blockers.push('The credential vault is locked. Open Vault and unlock it before starting the isolated browser.');
-      const matchingAccounts = data.accounts.filter((account) => account.platformId === application.browserProvider);
-      if (!matchingAccounts.length) blockers.push('No connected ' + application.applicationPlatform + ' account is saved. Add the destination account in Accounts first.');
-      else if (!browserAccountInputs[application.id]) blockers.push('Choose the saved ' + application.applicationPlatform + ' account for this application.');
+      if (data.autoTailorApplications && !data.hasConfirmedResumeProfile) blockers.push('Automatic resume tailoring needs a confirmed resume profile. Open Resumes → Local profile and confirm it.');
       if (!application.browserPermissions.open.allowed && application.browserPermissions.open.reason) blockers.push(application.browserPermissions.open.reason);
-      if (!application.browserPermissions.autofill.allowed && application.browserPermissions.autofill.reason) blockers.push(application.browserPermissions.autofill.reason);
+
     }
     return [...new Set(blockers)];
   }
@@ -472,18 +542,17 @@
     browserAssistanceBusyId = id;
     try {
       const accountId = browserAccountInputs[id];
-      if (!accountId) throw new Error('Add a destination account before opening its persistent browser profile.');
       const response = await fetch('/api/applications/' + id + '/browser-assistance', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ accountId })
+        body: JSON.stringify(accountId ? { accountId } : {})
       });
       const result = await response.json() as { error?: string; session?: { provider: string; employerName: string; title: string; status: BrowserSessionState['status']; attention: BrowserAttention | null; recovered?: boolean } };
       if (!response.ok || !result.session) throw new Error(result.error ?? 'Unable to open the assisted browser.');
       activeBrowserAssistanceId = id;
       browserAssistanceSessions = { ...browserAssistanceSessions, [id]: result.session };
       browserAssistanceNotice = result.session.recovered
-        ? 'Restored the encrypted browser profile for ' + result.session.employerName + ' — ' + result.session.title + '. Review the live employer page; unsaved changes were not replayed.'
-        : 'Opened a visible ' + result.session.provider + ' browser for ' + result.session.employerName + ' — ' + result.session.title + '. Sign in on the employer page if needed, then review the form. Maxer will not submit it without a separate, permitted approval.';
+        ? 'Restored the employer browser for ' + result.session.employerName + ' — ' + result.session.title + '. Review the live employer page; unsaved changes were not replayed.'
+        : 'Opened a separate manual browser for ' + result.session.employerName + ' — ' + result.session.title + '. Use Auto Apply to run saved-profile preparation and same-run submission when the workspace and employer permit it.';
       return true;
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Unable to open the assisted browser.';
@@ -496,22 +565,43 @@
   }
 
 
-  async function autofillBrowserAssistance(id: string): Promise<boolean> {
+  async function autofillBrowserAssistance(id: string, repairFields: readonly NonNullable<BrowserQuestion['profileField']>[] = []): Promise<boolean> {
     browserAssistanceNotice = '';
     browserAssistanceBusyId = id;
     try {
-      const response = await fetch('/api/applications/' + id + '/browser-assistance/autofill', { method: 'POST' });
-      const result = await response.json() as { error?: string; filledCount?: number; fields?: string[] };
+      const response = await fetch('/api/applications/' + id + '/browser-assistance/autofill', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(repairFields.length ? { repairFields } : {})
+      });
+      const result = await response.json() as {
+        error?: string;
+        filledCount?: number;
+        fields?: string[];
+        verifiedFields?: string[];
+        skipped?: Array<{ field: string; reason: string }>;
+      };
       if (!response.ok) throw new Error(result.error ?? 'Unable to autofill confirmed profile details.');
-      const fields = result.fields?.join(', ') || 'no matching fields';
-      browserAssistanceNotice = result.filledCount
-        ? 'Filled ' + result.filledCount + ' blank contact field(s) from your confirmed profile: ' + fields + '. Review every value. Screening questions, legal or eligibility answers, demographic responses, salary choices, and attachments were not changed.'
-        : 'No blank supported contact fields were found. Existing values were left unchanged.';
+      const fields = result.verifiedFields ?? result.fields ?? [];
+      const skipped = result.skipped ?? [];
+      const filledCount = result.filledCount ?? fields.length;
+      browserAutofillResults = {
+        ...browserAutofillResults,
+        [id]: { filledCount, fields, skipped, verifiedAt: new Date().toISOString() }
+      };
+      browserAssistanceNotice = filledCount
+        ? 'Browser-verified ' + filledCount + ' profile field(s): ' + fields.join(', ') +
+          '. See the field-by-field results on this application. Employer-side validation is checked separately.'
+        : skipped.length
+          ? 'No profile fields passed browser verification. See the field-by-field results on this application.'
+          : 'No blank supported profile fields were found. Existing values were left unchanged.';
+      showToast(browserAssistanceNotice, { tone: skipped.length || !filledCount ? 'warning' : 'success' });
       return true;
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Unable to autofill confirmed profile details.';
       applicationErrors = { ...applicationErrors, [id]: 'The assisted browser opened, but profile autofill failed: ' + reason + ' Next step: confirm your resume profile, check that the employer page is still on the supported application form, and try Autofill confirmed details again. You can complete the fields manually.' };
       browserAssistanceNotice = '';
+      showToast(reason, { tone: 'error' });
       return false;
     } finally {
       browserAssistanceBusyId = '';
@@ -529,10 +619,12 @@
       const attached = result.attachedFiles?.join(', ') || 'no files';
       const skipped = result.notAttached?.length ? ' Not attached (use the visible employer form): ' + result.notAttached.join(', ') + '.' : '';
       browserAssistanceNotice = 'Attached ' + (result.attachedCount ?? 0) + ' selected document(s): ' + attached + '. Check the employer form to confirm each file appears before continuing.' + skipped;
+      showToast(browserAssistanceNotice, { tone: result.notAttached?.length ? 'warning' : 'success' });
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Selected documents could not be attached.';
       applicationErrors = { ...applicationErrors, [id]: 'Document attachment did not complete: ' + reason + ' Next step: verify the employer file field and upload the selected documents manually in the visible browser.' };
       browserAssistanceNotice = '';
+      showToast(reason, { tone: 'error' });
     } finally {
       browserAssistanceBusyId = '';
     }
@@ -566,6 +658,17 @@
 
 
   onMount(() => {
+    const query = new URLSearchParams(window.location.search);
+    const autoApplyId = query.get('autoApply');
+    if (autoApplyId && data.applications.some((application) => application.id === autoApplyId)) {
+      query.delete('autoApply');
+      const url = new URL(window.location.href);
+      url.searchParams.delete('autoApply');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      const application = data.applications.find((item) => item.id === autoApplyId);
+      if (application?.browserAssistanceSupported) void runAutoApply(autoApplyId, 'start');
+      else browserAssistanceNotice = 'This job link is not a direct employer application page. Open the employer Apply link and save its public HTTPS destination to use assisted Auto Apply.';
+    }
     const timer = window.setInterval(() => {
       if (activeBrowserAssistanceId) void refreshBrowserAssistance(activeBrowserAssistanceId);
     }, 3000);
@@ -577,11 +680,44 @@
     id: string;
     prompt: string;
     kind: string;
+    answerFormat?: string;
+    formatAmbiguous?: boolean;
+    min?: string | number;
+    max?: string | number;
+    step?: string | number;
+    constraintsAmbiguous?: boolean;
     required: boolean;
     options: string[];
+    optionValues?: string[];
+    answered?: boolean;
+    invalid?: boolean;
+    profileKey?: string;
+    profileField?: 'fullName' | 'firstName' | 'middleName' | 'middleInitial' | 'lastName' | 'nameSuffix' | 'email' | 'phone' | 'phoneCountry' | 'location' | 'city' | 'cityState' | 'state' | 'postalCode' | 'country' | 'applicationSource';
+    employerScoped?: boolean;
+    voluntaryDisclosure?: true;
   }
 
   type QuestionDraft = { answer: string; reviewed: boolean };
+  function browserQuestionInputType(question: BrowserQuestion): string {
+    if (question.formatAmbiguous) return 'text';
+    switch (question.answerFormat) {
+      case 'date': return 'date';
+      case 'date-month': return 'month';
+      case 'date-week': return 'week';
+      case 'time': return 'time';
+      case 'datetime-local': return 'datetime-local';
+      case 'number': return 'number';
+      case 'email': return 'email';
+      case 'url': return 'url';
+      case 'telephone': return 'tel';
+      default: return question.kind === 'number' ? 'number' : question.kind === 'date' ? 'date' : 'text';
+    }
+  }
+  function stableQuestionKey(value: string): string {
+    return value.replace(/-\d{1,3}$/, '');
+  }
+  let questionDialogOpen = false;
+  let questionDialogApplicationId = '';
   let browserQuestions: Record<string, BrowserQuestion[]> = {};
   let questionDrafts: Record<string, Record<string, QuestionDraft>> = {};
   let savedAnswerFlags: Record<string, Record<string, boolean>> = {};
@@ -589,16 +725,30 @@
   let autofillAnswersBusyId = '';
   let questionNotice = '';
   let questionScanBusyId = '';
+  let browserQuestionErrors: Record<string, string> = {};
+
+  function openBrowserQuestionReview(id: string) {
+    if (browserQuestions[id]) {
+      questionDialogApplicationId = id;
+      questionDialogOpen = true;
+      return;
+    }
+    void reviewBrowserQuestions(id);
+  }
 
   async function reviewBrowserQuestions(id: string) {
     questionNotice = '';
     questionScanBusyId = id;
+    const currentDrafts = questionDrafts[id] ?? {};
+    const currentSavedFlags = savedAnswerFlags[id] ?? {};
+    const currentUseSavedAnswers = useSavedAnswers[id] ?? {};
     try {
       const response = await fetch('/api/applications/' + id + '/browser-assistance/questions');
       const result = await response.json() as { error?: string; questions?: BrowserQuestion[] };
       if (!response.ok || !result.questions) throw new Error(result.error ?? 'Unable to read application questions.');
+      browserQuestionErrors = { ...browserQuestionErrors, [id]: '' };
       browserQuestions = { ...browserQuestions, [id]: result.questions };
-      let savedDrafts: Array<{ questionKey: string; answer: string; reviewedAt: string | null }> = [];
+      let savedDrafts: Array<{ questionKey: string; answer: string; reviewedAt: string | null; reusable?: boolean }> = [];
       if (data.vaultUnlocked) {
         const savedResponse = await fetch('/api/applications/' + id + '/answers');
         if (savedResponse.ok) {
@@ -606,27 +756,46 @@
           savedDrafts = savedResult.drafts ?? [];
         }
       }
-      const savedByKey = new Map(savedDrafts.map((draft) => [draft.questionKey, draft]));
+      const savedByKey = new Map(savedDrafts.map((draft) => [stableQuestionKey(draft.questionKey), draft]));
+      const savedForQuestion = (question: BrowserQuestion) =>
+        (question.profileKey ? savedByKey.get(question.profileKey) : undefined) ??
+        savedByKey.get(stableQuestionKey(question.id));
       questionDrafts = {
         ...questionDrafts,
         [id]: Object.fromEntries(result.questions.map((question) => {
-          const saved = savedByKey.get(question.id);
-          return [question.id, { answer: saved?.answer ?? '', reviewed: Boolean(saved?.reviewedAt) }];
+          const saved = savedForQuestion(question);
+          const current = currentDrafts[question.id];
+          return [question.id, current
+            ? { ...current }
+            : { answer: saved?.answer ?? '', reviewed: false }];
         }))
       };
       savedAnswerFlags = {
         ...savedAnswerFlags,
-        [id]: Object.fromEntries(result.questions.map((question) => [question.id, Boolean(savedByKey.get(question.id)?.reviewedAt)]))
+        [id]: Object.fromEntries(result.questions.map((question) => [
+          question.id,
+          currentSavedFlags[question.id] ?? Boolean(savedForQuestion(question)?.reviewedAt)
+        ]))
       };
       useSavedAnswers = {
         ...useSavedAnswers,
-        [id]: Object.fromEntries(result.questions.map((question) => [question.id, false]))
+        [id]: Object.fromEntries(result.questions.map((question) => [
+          question.id,
+          currentUseSavedAnswers[question.id] ?? false
+        ]))
       };
+      questionDialogApplicationId = id;
+      questionDialogOpen = true;
       questionNotice = result.questions.length
-        ? 'Loaded ' + result.questions.length + ' question(s). Maxer did not read existing answers or selections. Saved drafts stay encrypted; you must separately approve each answer before it can fill a matching blank field.'
-        : 'No visible screening or custom question fields were found on the current page.';
+        ? 'Loaded ' + result.questions.length + ' outstanding employer field(s). Voluntary self-identification answers are never inferred or reused across applications; review and approve each response yourself.'
+        : 'No unanswered required fields or incomplete voluntary self-identification fields were found on the current employer form.';
     } catch (error) {
-      questionNotice = error instanceof Error ? error.message : 'Unable to read application questions.';
+      const message = error instanceof Error ? error.message : 'Unable to read application questions.';
+      browserQuestionErrors = { ...browserQuestionErrors, [id]: message };
+      questionNotice = message;
+      questionDialogApplicationId = id;
+      questionDialogOpen = true;
+      showToast(message, { tone: 'error' });
     } finally {
       questionScanBusyId = '';
     }
@@ -647,39 +816,129 @@
     useSavedAnswers = { ...useSavedAnswers, [applicationId]: { ...useSavedAnswers[applicationId], [questionId]: false } };
   }
 
-  async function saveScreeningAnswer(applicationId: string, questionId: string): Promise<boolean> {
+  function setQuestionAnswer(applicationId: string, questionId: string, answer: string) {
     const draft = questionDrafts[applicationId]?.[questionId];
-    if (!draft?.reviewed || !draft.answer.trim()) return false;
+    if (!draft) return;
+    questionDrafts = {
+      ...questionDrafts,
+      [applicationId]: {
+        ...questionDrafts[applicationId],
+        [questionId]: { ...draft, answer, reviewed: false }
+      }
+    };
+    savedAnswerFlags = { ...savedAnswerFlags, [applicationId]: { ...savedAnswerFlags[applicationId], [questionId]: false } };
+    useSavedAnswers = { ...useSavedAnswers, [applicationId]: { ...useSavedAnswers[applicationId], [questionId]: false } };
+  }
+
+  function questionAnswerOptions(value: string): string[] {
+    return value.split(/[\r\n;]+/).map((item) => item.trim()).filter(Boolean);
+  }
+
+  function setQuestionChoice(applicationId: string, questionId: string, option: string, checked: boolean) {
+    const selected = questionAnswerOptions(questionDrafts[applicationId]?.[questionId]?.answer ?? '');
+    const next = checked
+      ? [...new Set([...selected, option])]
+      : selected.filter((item) => item !== option);
+    setQuestionAnswer(applicationId, questionId, next.join('\n'));
+  }
+
+  async function saveScreeningAnswer(applicationId: string, questionId: string, fillAfterSave = true): Promise<boolean> {
+    const draft = questionDrafts[applicationId]?.[questionId];
+    const question = browserQuestions[applicationId]?.find((item) => item.id === questionId);
+    if (!draft?.reviewed || !draft.answer.trim() || !question) return false;
     questionNotice = '';
     try {
       const response = await fetch('/api/applications/' + applicationId + '/answers', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ questionKey: questionId, answer: draft.answer, reviewed: true })
+        body: JSON.stringify({
+          questionKey: questionId,
+          answer: draft.answer,
+          reviewed: true,
+          prompt: question.prompt,
+          ...(question.profileField ? { profileField: question.profileField } : {})
+        })
       });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Encrypted answer draft could not be saved.');
+      const result = await response.json() as {
+        error?: string;
+        profileFieldSaved?: boolean;
+        profileFieldChanged?: boolean;
+      };
+      if (!response.ok) throw new Error(result.error ?? (question.profileField
+        ? 'The confirmed profile field could not be saved.'
+        : 'Encrypted answer draft could not be saved.'));
       savedAnswerFlags = { ...savedAnswerFlags, [applicationId]: { ...savedAnswerFlags[applicationId], [questionId]: true } };
-      questionNotice = 'Reviewed answer saved in the encrypted local vault. It has not been filled or submitted.';
+
+      if (question.profileField) {
+        questionNotice = result.profileFieldChanged
+          ? 'Saved the reviewed value to your confirmed resume profile. Retrying employer autofill…'
+          : 'The same value is already in your confirmed resume profile. Retrying employer autofill…';
+        const autofilled = await autofillBrowserAssistance(applicationId, [question.profileField]);
+        const autofillResult = browserAutofillResults[applicationId];
+        const filledCount = autofillResult?.filledCount ?? 0;
+        const skipped = autofillResult?.skipped ?? [];
+        questionNotice = (result.profileFieldChanged ? 'Saved to your confirmed profile. ' : 'Confirmed against your existing profile. ') +
+          (filledCount
+            ? 'Filled ' + filledCount + ' employer field(s).'
+            : 'No employer fields were verified as filled.') +
+          (skipped.length ? ' Still needs attention: ' + skipped.map((item) => item.field + ' — ' + item.reason).join(' · ') : '') +
+          (autofilled ? ' Review the employer form; nothing was submitted.' : ' Maxer could not complete the autofill retry. Use the visible employer form.');
+        const profileOutcomeNotice = questionNotice;
+        const profileNeedsAttention = skipped.length > 0 || !autofilled || filledCount === 0;
+        showToast(
+          profileNeedsAttention
+            ? 'Profile value saved; employer autofill still needs attention.'
+            : 'Profile value saved and employer autofill verified.',
+          { tone: profileNeedsAttention ? 'warning' : 'success' }
+        );
+        await loadFinalApplicationReview(applicationId);
+        const finalReviewError = questionNotice && questionNotice !== profileOutcomeNotice ? questionNotice : '';
+        await reviewBrowserQuestions(applicationId);
+        questionNotice = profileOutcomeNotice +
+          (finalReviewError ? ' Final employer review: ' + finalReviewError : '') +
+          (browserQuestionErrors[applicationId]
+            ? ' The profile value was saved, but Maxer could not refresh the employer question list. Retry the question scan before continuing.'
+            : (browserQuestions[applicationId]?.length ?? 0)
+              ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' outstanding employer field(s) remain.'
+              : ' The refreshed form scan found no outstanding employer fields.');
+        return true;
+      }
+
+      if (fillAfterSave && useSavedAnswers[applicationId]?.[questionId]) {
+        questionNotice = 'Reviewed answer saved. Filling the employer field you explicitly approved…';
+        showToast('Reviewed answer saved; filling the approved employer field.', { tone: 'success' });
+        await fillReviewedApplicationAnswers(applicationId, [questionId]);
+        return true;
+      }
+      questionNotice = 'Reviewed answer saved to your encrypted vault. Check “Allow Maxer to fill this answer for this application” to authorize filling it here.';
+      showToast('Reviewed screening answer saved to the encrypted vault.', { tone: 'success' });
       return true;
     } catch (error) {
-      questionNotice = error instanceof Error ? error.message : 'Encrypted answer draft could not be saved.';
+      questionNotice = error instanceof Error ? error.message : 'The reviewed answer could not be saved.';
+      showToast(questionNotice, { tone: 'error' });
       return false;
     }
   }
 
-  async function fillReviewedApplicationAnswers(applicationId: string) {
+  async function fillReviewedApplicationAnswers(applicationId: string, questionIds?: readonly string[]) {
+    const requestedQuestionIds = questionIds ? new Set(questionIds) : null;
     const selected = browserQuestions[applicationId]?.filter((question) =>
+      !question.profileField &&
+      (!requestedQuestionIds || requestedQuestionIds.has(question.id)) &&
       useSavedAnswers[applicationId]?.[question.id] &&
       questionDrafts[applicationId]?.[question.id]?.reviewed &&
       Boolean(questionDrafts[applicationId]?.[question.id]?.answer.trim())
     ) ?? [];
-    if (!selected.length) return;
+    if (!selected.length) {
+      questionNotice = 'Select and review at least one answer, then allow Maxer to fill it for this application.';
+      showToast(questionNotice, { tone: 'warning' });
+      return;
+    }
     autofillAnswersBusyId = applicationId;
     questionNotice = '';
     try {
       for (const question of selected) {
         if (!savedAnswerFlags[applicationId]?.[question.id]) {
-          const saved = await saveScreeningAnswer(applicationId, question.id);
+          const saved = await saveScreeningAnswer(applicationId, question.id, false);
           if (!saved) throw new Error('Save each approved answer to the encrypted vault before filling it.');
         }
       }
@@ -693,10 +952,30 @@
       const skippedText = result.skipped?.length
         ? ' Not filled: ' + result.skipped.map((item) => item.prompt + ' — ' + item.reason).join(' · ')
         : '';
-      questionNotice = 'Filled ' + (result.filledCount ?? 0) + ' explicitly approved answer(s) into matching blank employer fields. Review every filled value; nothing was submitted.' + skippedText;
+      const filledCount = result.filledCount ?? 0;
+      const fillOutcomeNotice = 'Filled ' + filledCount + ' of ' + selected.length + ' explicitly approved answer(s) into matching blank employer fields. Review every filled value; nothing was submitted.' + skippedText;
+      questionNotice = fillOutcomeNotice;
+      showToast(
+        filledCount === selected.length
+          ? 'Filled all ' + filledCount + ' approved answer(s).'
+          : filledCount
+            ? 'Filled ' + filledCount + ' answer(s); ' + (selected.length - filledCount) + ' still need attention.'
+            : 'No approved answers could be filled. Review the reasons shown below.',
+        { tone: filledCount === selected.length ? 'success' : 'warning' }
+      );
       await loadFinalApplicationReview(applicationId);
+      const finalReviewError = questionNotice;
+      await reviewBrowserQuestions(applicationId);
+      questionNotice = fillOutcomeNotice +
+        (finalReviewError ? ' Final employer review: ' + finalReviewError : '') +
+        (browserQuestionErrors[applicationId]
+          ? ' Maxer could not refresh the employer question list; retry the scan.'
+          : (browserQuestions[applicationId]?.length ?? 0)
+            ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' outstanding employer field(s) remain.'
+            : ' The refreshed form scan found no outstanding employer fields.');
     } catch (error) {
       questionNotice = error instanceof Error ? error.message : 'Reviewed answers could not be filled.';
+      showToast(questionNotice, { tone: 'error' });
     } finally {
       autofillAnswersBusyId = '';
     }
@@ -707,7 +986,7 @@
     if (!draft?.reviewed || !draft.answer.trim()) return;
     try {
       await navigator.clipboard.writeText(draft.answer.trim());
-      questionNotice = 'Reviewed answer copied. Paste it into the employer form yourself; Maxer will not fill or submit it.';
+      questionNotice = 'Reviewed answer copied to the clipboard.';
     } catch {
       questionNotice = 'Clipboard access is unavailable. Enter the answer directly in the employer form.';
     }
@@ -817,11 +1096,11 @@
     <h2>How Auto Apply works</h2>
     <ol class="preparation-list">
       <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/resumes#profile">Resumes → Local profile</a>, check your name, email, phone, and location.</li>
-      <li><strong>Choose your documents.</strong> Select either one original resume or one confirmed tailored resume. The selected version replaces the other; Maxer will not submit both. Add a cover letter and any required supporting attachments.</li>
-      <li><strong>Verify the checklist.</strong> Read each instruction and check it only after you have verified the item. For optional documents or questions, check it after confirming the employer does not require them.</li>
-      <li><strong>Prepare the employer page.</strong> For supported ATS pages, unlock <a class="text-link" href="/vault">Vault</a> and select the matching saved account. Other destinations use manual mode.</li>
-      <li><strong>Review before submission.</strong> Maxer can fill permitted blank contact fields and attach only the documents you selected when the exact employer record allows it. You complete screening, eligibility, and legal questions yourself.</li>
-      <li><strong>Approve submission separately.</strong> Automatic submission is off by default. In <a class="text-link" href="/application-sessions">Application Sessions</a>, enable it only for an exact employer host with documented submit permission. Maxer still requires a fresh review and your separate confirmation for each application; otherwise submit manually.</li>
+      <li><strong>Use your defaults.</strong> Auto Apply selects the confirmed profile's source resume, or automatically tailors and selects a job-specific version when enabled in Preferences. Saved selected cover letters and attachments are retained.</li>
+      <li><strong>Checklist is optional.</strong> It is a reminder only and never blocks Auto Apply. You do not need to check items before starting.</li>
+      <li><strong>Open the employer page.</strong> Auto Apply opens a restricted browser for supported ATS pages and public employer career pages. A saved login profile is optional; a fresh browser works without unlocking the vault.</li>
+      <li><strong>Use your saved information.</strong> Maxer selects your saved/default resume, generates a job-tailored resume when enabled, fills permitted confirmed profile fields, and attaches selected documents when the employer allows it.</li>
+      <li><strong>Submit in the same run.</strong> When workspace and employer permissions enable Submit and all form checks pass, Maxer submits automatically. Otherwise it pauses only for missing required information, sensitive answers, verification, or a manual-only destination.</li>
     </ol>
   </section>
 </DisclosureSection>
@@ -829,11 +1108,12 @@
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
-  <p class="fine-print">Save application links from Indeed, LinkedIn, Workday, iCIMS, SmartRecruiters, Ashby, Workable, company career pages, and other sites. Any validated public HTTPS page can be opened manually. Optional assisted browser features support verified Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application pages when employer-specific permission is recorded; platform-specific terms and controls always take priority.</p>
+  <p class="fine-print">Auto Apply recognizes 37 ATS adapter providers and public employer-hosted application pages using an exact-host browser. Six major ATSs have provider-specific form selectors; other registered providers use conservative generic form detection. Native forms and single-request API forms can submit automatically only when the exact payload is captured and approved. Unknown, multi-request, upload, background, and unsupported transports remain manual-only. Saved login profiles and the preparation checklist are optional. Known job-board pages remain manual-only; use an employer Apply link when the saved job URL belongs to a job board.</p>
   {#if filteredApplications.length}
     <div class="job-list application-list">
       {#each filteredApplications as application (application.id)}
         {@const applicationDecoration = appDecorations[application.id]}
+        {@const autoApplyState = autoApplyStateOverrides[application.id] ?? application.autoApplyState}
         <article id={'application-' + application.id} class="job-card application-card">
           <div class="job-main">
             <div class="application-card-heading">
@@ -853,6 +1133,76 @@
               <span>{latestActivityLabel(application)}</span>
               {#if application.followUpAt}<span><strong>Follow-up</strong> <time datetime={application.followUpAt}>{new Date(application.followUpAt).toLocaleString()}</time></span>{/if}
             </div>
+              {#if applicationErrors[application.id]}
+                <section class="application-preparation" role="alert" aria-label="Auto Apply error">
+                  <div class="preparation-heading"><h5>Auto Apply could not continue</h5><button class="quiet-button" type="button" onclick={() => applicationErrors = { ...applicationErrors, [application.id]: '' }}>Dismiss</button></div>
+                  <p class="error">{applicationErrors[application.id]}</p>
+                  {#if duplicateOverridePending[application.id]}
+                    <p class="fine-print">Only continue when this is an intentional reapplication to a posting you have already tracked.</p>
+                    <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'start', true)}>{autoApplyBusyId === application.id ? 'Confirming…' : 'Confirm intentional reapplication and continue'}</button>
+                  {/if}
+                </section>
+              {/if}
+              {#if autoApplyState}
+                <section class="application-preparation" aria-label="Auto Apply progress" aria-live="polite">
+                  <div class="preparation-heading">
+                    <h5>Auto Apply · {autoApplyState.status.replace(/_/g, ' ')}</h5>
+                    {#if autoApplyState.status === 'paused'}<span>Waiting for input</span>{/if}
+                    {#if autoApplyBusyId === application.id}
+                      <button class="quiet-button" type="button" onclick={() => cancelAutoApply(application.id)}>Cancel Auto Apply</button>
+                    {/if}
+                  </div>
+                  {#if autoApplyState.status === 'paused'}
+                    <p class="fine-print">{application.browserAssistanceHeadless
+                      ? 'This session is headless, so the employer browser window is hidden. Open it in visible mode to enter or review information.'
+                      : 'Complete the requested items in the open employer browser, then continue Auto Apply.'}</p>
+                    {#if autoApplyState.lastError}<p><strong>What needs your input:</strong> {autoApplyState.lastError}</p>{/if}
+                  {:else if autoApplyState.lastError}
+                    <p class="fine-print">{autoApplyState.lastError}</p>
+                  {/if}
+                  {#if autoApplyState.status === 'paused'}
+                    <p><a class="text-link" href={'#application-materials-' + application.id}>Review default resume, cover letter, and attachments →</a></p>
+                    <div class="account-card-actions">
+                      <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
+                      {#if application.browserAssistanceHeadless}
+                        <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Open visible browser (headless off for this session)</button>
+                      {/if}
+                    </div>
+                  {:else if autoApplyState.status === 'awaiting_approval'}
+                    {#if application.browserPermissions.submit.allowed}
+                      <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Submitting…' : 'Run automatic submission'}</button>
+                    {:else}
+                      <p class="fine-print">Enable Submit in workspace and employer permissions to allow one-run automatic submission.</p>
+                    {/if}
+                    <p><a class="text-link" href="/application-sessions">Review this prepared application →</a></p>
+                  {:else if autoApplyState.status === 'needs_user' || autoApplyState.status === 'submitting'}
+                    <p><a class="text-link" href="/application-sessions">Verify submission status in Application Sessions →</a></p>
+                  {:else}
+                    <div class="account-card-actions">
+                      <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
+                    </div>
+                  {/if}
+                </section>
+              {/if}
+            {#if data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled').length > 1}
+              <label class="compact-form">Destination account
+                <select bind:value={browserAccountInputs[application.id]} disabled={Boolean(autoApplyState) || autoApplyBusyId === application.id}>
+                  <option value="">Choose account</option>
+                  {#each data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled') as account}
+                    <option value={account.id}>{account.displayName} · {account.loginIdentifier ?? account.platformName}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+            <div class="account-card-actions">
+              <button class="primary" type="button" disabled={autoApplyBusyId === application.id || Boolean(autoApplyState) || !application.browserAssistanceSupported || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{autoApplyBusyId === application.id ? 'Starting…' : application.browserAssistanceSupported ? 'Auto Apply' : 'Manual application only'}</button>
+              {#if autoApplyBusyId === application.id}
+                <button class="quiet-button" type="button" onclick={() => cancelAutoApply(application.id)}>Cancel current run</button>
+              {/if}
+            </div>
+            {#if getAutoApplyBlockers(application).length}
+              <ul class="preparation-list">{#each getAutoApplyBlockers(application) as blocker}<li class="error">{blocker}</li>{/each}</ul>
+            {/if}
             <details class="application-details">
               <summary>Notes, follow-up and status history</summary>
               <div class="compact-form">
@@ -919,7 +1269,7 @@
               {#if application.preparation.selectedDocuments.resume}
                 <p class="fine-print">Resume to submit: {application.preparation.selectedDocuments.resume.filename}{#if application.preparation.selectedDocuments.tailoring} · Tailored version v{application.preparation.selectedDocuments.tailoring.version}{:else} · Original resume{/if}</p>
               {:else}
-                <p class="error">Select one original or tailored resume.</p>
+                <p class="fine-print">No resume selected. Auto Apply will only request one when the employer form requires it.</p>
               {/if}
             </section>
 </DisclosureSection>
@@ -930,36 +1280,33 @@
                 <span>{application.preparation.missing.length ? application.preparation.missing.length + ' required item(s) missing' : 'Required information ready'}</span>
               </div>
               <p><strong>{application.preparation.employerName}</strong> · {application.preparation.jobTitle}</p>
-              {#if applicationErrors[application.id]}
-                <section class="application-preparation" role="alert" aria-label="Auto Apply error">
-                  <div class="preparation-heading"><h5>Auto Apply could not continue</h5><button class="quiet-button" type="button" onclick={() => applicationErrors = { ...applicationErrors, [application.id]: '' }}>Dismiss</button></div>
-                  <p class="error">{applicationErrors[application.id]}</p>
-                </section>
-              {/if}
+
+
               <section class="application-preparation" aria-label="Auto Apply readiness">
                 <h5>{application.browserAssistanceSupported ? 'Assisted browser readiness' : 'Manual application mode'}</h5>
                 {#if application.browserAssistanceSupported}
-                  <p class="fine-print">Supported application page detected for {application.applicationPlatform}. This only identifies the ATS; it does not grant permission to automate it.</p>
+                  <p class="fine-print">Employer application destination detected for {application.applicationPlatform}. This identifies the destination; employer-specific permission still controls which actions Maxer may take.</p>
                   <p><strong>Permission match:</strong> {application.browserPermissions.open.employerName} · {application.browserPermissions.open.host ?? 'Unsupported host'}</p>
                   <ul class="preparation-list">
                     <li class:success={application.browserPermissions.open.allowed} class:error={!application.browserPermissions.open.allowed}><strong>Open employer page:</strong> {application.browserPermissions.open.allowed ? 'Approved' : application.browserPermissions.open.reason}</li>
-                    <li class:success={application.browserPermissions.autofill.allowed} class:error={!application.browserPermissions.autofill.allowed}><strong>Autofill contact fields:</strong> {application.browserPermissions.autofill.allowed ? 'Approved' : application.browserPermissions.autofill.reason}</li>
+                    <li class:success={application.browserPermissions.autofill.allowed} class:error={!application.browserPermissions.autofill.allowed}><strong>Autofill contact fields:</strong> {application.browserPermissions.autofill.allowed ? 'Approved' : 'Not enabled; required fields are left for you to complete'}</li>
+                    <li class:success={application.browserPermissions.screening.allowed} class:error={!application.browserPermissions.screening.allowed}><strong>Reuse reviewed screening answers:</strong> {application.browserPermissions.screening.allowed && application.browserPermissions.autofill.allowed ? 'Available when enabled in Preferences' : 'Not permitted; answer these questions yourself'}</li>
                     <li class:success={application.browserPermissions.attachDocuments.allowed} class:error={!application.browserPermissions.attachDocuments.allowed}><strong>Attach selected documents:</strong> {application.browserPermissions.attachDocuments.allowed ? 'Approved' : application.browserPermissions.attachDocuments.reason}</li>
-                    <li class:success={application.browserPermissions.submit.allowed} class:error={!application.browserPermissions.submit.allowed}><strong>Submit application:</strong> {application.browserPermissions.submit.allowed ? 'Separately permissioned; still requires your per-application approval' : application.browserPermissions.submit.reason + ' Manual submission remains available.'}</li>
+                    <li class:success={application.browserPermissions.submit.allowed} class:error={!application.browserPermissions.submit.allowed}><strong>Submit application:</strong> {application.browserPermissions.submit.allowed ? 'Auto-submit is enabled when all required fields are complete and no sensitive review remains' : application.browserPermissions.submit.reason + ' Auto Apply will prepare the form; submit manually.'}</li>
                   </ul>
-                  {#if !application.browserPermissions.open.allowed || !application.browserPermissions.autofill.allowed}
+                  {#if !application.browserPermissions.open.allowed}
                     <p class="fine-print">To resolve browser access, <a class="text-link" href={'/application-sessions?platform=' + encodeURIComponent(application.browserPermissions.open.platformId ?? 'greenhouse') + '&employer=' + encodeURIComponent(application.browserPermissions.open.employerName) + '&host=' + encodeURIComponent(application.browserPermissions.open.host ?? '') + '#employer-adapter-permissions'}>open the permission form with this employer and exact host prefilled</a>. Cite the actual employer authorization and select only capabilities it explicitly permits. Do not mark permission approved based only on the fact that the job is publicly listed on Greenhouse.</p>
                   {/if}
                 {:else}
-                  <p class="fine-print">This URL is not currently eligible for the isolated assisted browser. You can still open the employer link and complete the application manually. Maxer will not inspect the page or submit it.</p>
+                  <p class="fine-print">This saved URL does not identify a direct employer application page. Job-board listings remain manual-only. Save the employer's public HTTPS job or application page; supported employer career pages can be opened in a restricted, same-host browser.</p>
                 {/if}
                 {#if getAutoApplyBlockers(application).length}
                   <p><strong>Resolve these items before approval:</strong></p>
                   <ul class="preparation-list">{#each getAutoApplyBlockers(application) as blocker}<li class="error">{blocker}</li>{/each}</ul>
                 {:else if application.browserAssistanceSupported}
-                  <p class="notice" role="status">Ready to start assisted preparation. Employer submission still requires a separate review and approval.</p>
+                  <p class="notice" role="status">Ready for one-click Auto Apply. When Submit permission is enabled and the form passes required checks, Maxer submits automatically.</p>
                 {:else}
-                  <p class="fine-print">The manual preparation queue can be started once the document review and checklist below are complete.</p>
+                  <p class="fine-print">Auto Apply needs a direct employer application URL before it can open the restricted browser. The checklist is a reminder and does not need to be completed first.</p>
                 {/if}
               </section>
               <h5>Confirmed profile values</h5>
@@ -985,14 +1332,14 @@
                 <h5>Reminder items to review</h5>
                 <ul class="preparation-list">{#each preparationItems.filter((item) => !preparationInputs[application.id]?.[item.key]) as item}<li>{item.label}</li>{/each}</ul>
               {/if}
-              <p class="fine-print">Approval confirms your preparation review. For supported destinations, Maxer then opens the visible assisted browser and fills only blank, supported contact fields. Screening answers, legal or eligibility declarations, attachments, and the final Submit control remain under your control.</p>
+              <p class="fine-print">Auto Apply uses your selected or default resume, can create a confirmed job-tailored version when enabled, and fills permitted blank fields from your confirmed profile. It submits automatically only when the exact employer permission enables Submit and the form has no unresolved required or legal review.</p>
               <div class="account-card-actions">
                 <button class="secondary" type="button" disabled={savingPreparationId === application.id} onclick={() => editApplicationReview(application.id)}><Icon iconKey="edit" name="edit" size={17}/>Edit review</button>
-                <button class="primary" type="button" disabled={savingPreparationId === application.id || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{application.browserAssistanceSupported ? 'Approve & start Auto Apply' : 'Approve for manual preparation'}</button>
+
                 <button class="quiet-button" type="button" disabled={savingPreparationId === application.id || application.status === 'withdrawn'} onclick={() => runReviewAction(application.id, 'cancel')}>Cancel application</button>
               </div>
               {#if application.finalReviewedAt}
-                <p class="fine-print" role="status">Preparation approved {new Date(application.finalReviewedAt).toLocaleString()}. A separate submission approval is still required in Application Sessions, and automatic submission is available only for an employer host with documented submit permission.</p>
+                <p class="fine-print" role="status">Preparation approved {new Date(application.finalReviewedAt).toLocaleString()}. Auto Apply can submit in the same run when workspace and employer permissions enable Submit and no required human review remains.</p>
               {/if}
             </section>
 </DisclosureSection>
@@ -1019,7 +1366,7 @@
                 {#if application.finalReviewedAt}
                   <p class="fine-print" role="status">Final review confirmed {new Date(application.finalReviewedAt).toLocaleString()}.</p>
                 {:else}
-                  <p class="fine-print">Final review confirms that the employer, role, documents, and answers have been checked. Maxer will not submit the application.</p>
+                  <p class="fine-print">Final review confirms that the employer, role, documents, and answers have been checked. Auto Apply submits in the same run only when Submit permission is enabled and the live form passes all validation checks.</p>
                 {/if}
                 <p class="fine-print">Use the Application review section below to edit, approve, or cancel this application.</p>
               </div>
@@ -1031,11 +1378,11 @@
               <p><a class="text-link" href={application.postingUrl} target="_blank" rel="noopener noreferrer">Open original job posting</a></p>
             {/if}
             {#if !application.browserAssistanceSupported}
-              <p class="fine-print">Manual mode for this destination. Maxer opens it in your normal browser and does not inspect or automate the page. Supported direct Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application pages can use the optional isolated assisted browser when the exact employer and host record exists and the capability is enabled in workspace-wide Employer board permissions.</p>
+              <p class="fine-print">Manual mode is used for known job-board links and destinations that cannot be safely identified. Save a public HTTPS employer job or application page to enable Auto Apply. If its Apply link leaves the host, save the final ATS/application URL directly. Employer permissions still control autofill, attachments, screening answers, and submission.</p>
             {/if}
             {#if activeBrowserAssistanceId !== application.id}
               <form class="compact-form" onsubmit={(event) => saveBrowserApplicationUrl(application.id, event)}>
-                <label for={'browser-application-url-' + application.id}>Employer application page URL (any supported ATS or custom board)</label>
+                <label for={'browser-application-url-' + application.id}>Direct employer application URL</label>
                 <input
                   id={'browser-application-url-' + application.id}
                   type="url"
@@ -1054,31 +1401,61 @@
           {#if application.browserAssistanceSupported}
             <div class="job-actions">
               {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'interrupted'}
-                <p class="fine-print" role="status">The previous browser process ended. Restore its last encrypted profile checkpoint and review the employer page manually.</p>
-                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.vaultUnlocked} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Restoring…' : 'Restore interrupted browser'}</button>
+                <p class="fine-print" role="status">The previous browser process ended. Restore the browser session; a saved login profile is optional.</p>
+                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Restoring…' : 'Restore interrupted browser'}</button>
               {:else if activeBrowserAssistanceId === application.id}
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !application.browserPermissions.attachDocuments.allowed || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => attachApplicationDocuments(application.id)}>{browserAssistanceBusyId === application.id ? 'Attaching…' : 'Attach selected documents'}</button>
-                <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Review screening questions'}</button>
+                <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => openBrowserQuestionReview(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Answer application questions'}</button>
                 <button class="secondary" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>{finalReviewBusyId === application.id ? 'Reviewing…' : 'Final application review'}</button>
-                <p class="fine-print">For voluntary self-identification, work authorization, sponsorship, acknowledgements, consent, and other sensitive questions, you must enter your own answer, mark it reviewed, save it encrypted, and separately approve its use for this application. Maxer never infers these answers and never overwrites a field that already has a value. Multi-selects support exact saved-choice matching; unsupported controls remain manual.</p>
+                <p class="fine-print">Maxer automatically uses your confirmed local profile for compatible blank contact, location, and profile-link fields on supported applications when Autofill is enabled for the employer. This does not require unlocking the credential vault. For work authorization, sponsorship, employer history, acknowledgements, consent, and other sensitive questions, provide and verify your own answer in Maxer; reviewed answers require the vault for secure reuse. Maxer never infers these answers or overwrites a populated employer field. CAPTCHA, MFA, and unsupported controls still require manual attention.</p>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => changeBrowserAssistanceState(application.id, 'pause')}>Pause for manual form entry / verification</button>
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || browserAssistanceSessions[application.id]?.status !== 'paused'} onclick={() => changeBrowserAssistanceState(application.id, 'resume')}>Resume after verification</button>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
                 {#if !data.hasConfirmedResumeProfile}<a class="text-link" href="/resumes">Confirm your profile to enable autofill</a>{/if}
               {:else}
                 {#if data.accounts.some((account) => account.platformId === application.browserProvider)}
-                  <label class="compact-form">Persistent browser account
+                  <label class="compact-form">Saved login profile (optional)
                     <select bind:value={browserAccountInputs[application.id]}>
-                      {#each data.accounts.filter((account) => account.platformId === application.browserProvider) as account}
+                      <option value="">Use a fresh browser</option>
+                      {#each data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled') as account}
                         <option value={account.id}>{account.displayName} · {account.loginIdentifier ?? account.platformName}</option>
                       {/each}
                     </select>
                   </label>
-                  <button class="secondary" type="button" disabled={!data.vaultUnlocked || !browserAccountInputs[application.id] || Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open / restore assisted browser'}</button>
-                {:else if !data.accounts.some((account) => account.platformId === application.browserProvider)}
-                  <p class="fine-print">Add a {application.applicationPlatform} account before creating its isolated persistent browser profile. <a href="/accounts">Open account manager</a>.</p>
                 {/if}
+                <button class="secondary" type="button" disabled={Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open / restore assisted browser'}</button>
+              {/if}
+              {#if browserAutofillResults[application.id]}
+                {@const autofillResult = browserAutofillResults[application.id]!}
+                <section class="application-preparation" aria-label="Profile autofill results" role="status">
+                  <div class="preparation-heading">
+                    <h4>Profile autofill results</h4>
+                    <span>{autofillResult.filledCount} browser-verified</span>
+                  </div>
+                  <p class="fine-print">
+                    Verified means the employer control retained the confirmed profile value and passed available browser validity checks.
+                    It does not guarantee employer-side acceptance or application submission.
+                  </p>
+                  {#if autofillResult.fields.length}
+                    <ul class="preparation-list">
+                      {#each autofillResult.fields as field}
+                        <li><strong>{field}</strong><span class="fine-print">Verified in the employer form</span></li>
+                      {/each}
+                    </ul>
+                  {:else}
+                    <p class="fine-print">No profile fields were verified.</p>
+                  {/if}
+                  {#if autofillResult.skipped.length}
+                    <h5>Needs attention</h5>
+                    <ul class="preparation-list">
+                      {#each autofillResult.skipped as item, index}
+                        <li><strong>{item.field}</strong><span class="fine-print">{item.reason}</span></li>
+                      {/each}
+                    </ul>
+                  {/if}
+                  <p class="fine-print">Checked {new Date(autofillResult.verifiedAt).toLocaleString()}.</p>
+                </section>
               {/if}
               {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'paused'}
                 <section class="application-preparation" aria-label="Browser session manual attention" role="alert">
@@ -1162,72 +1539,11 @@
               <button class="quiet-button" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>Refresh final review</button>
               <p class="fine-print">Maxer can activate the final Submit control only after you separately approve this reviewed application in Application Sessions and the exact employer host has approved submit permission. Otherwise, submit directly on the employer website and record the outcome here.</p>
             </section>
-</DisclosureSection>
+            </DisclosureSection>
           {/if}
-          {#if browserQuestions[application.id]}
-            <DisclosureSection id={'applications-screening-review-' + application.id} title="Advanced" summary="Review sensitive questions and exact answers" tier="advanced" description="You must provide and approve screening, eligibility, demographic, and legal-declaration answers. Maxer does not infer them.">
-<section class="application-preparation" aria-label="Manual screening question review">
-              <div class="preparation-heading">
-                <h4>Screening and declaration review</h4>
-                <span>{browserQuestions[application.id]!.length} question(s)</span>
-              </div>
-              <p class="fine-print">Maxer reads visible prompt labels and available choices only; it does not read existing answers or selections. Write your own answer, mark it reviewed, and save it encrypted. You may then separately approve that exact answer for this application. Maxer fills only a matching blank field and never submits the application.</p>
-              {#if browserQuestions[application.id]!.length}
-                <div class="preparation-list">
-                  {#each browserQuestions[application.id]! as question (question.id)}
-                    <article class="job-card">
-                      <p><strong>{question.prompt}</strong>{#if question.required} <span class="fine-print">(Required)</span>{/if}</p>
-                      <p class="fine-print">{question.kind.replace(/-/g, ' ')}{question.options.length ? ' · ' + question.options.join(' / ') : ''}</p>
-                      <label for={'manual-answer-' + application.id + '-' + question.id}>Your answer (manual draft)</label>
-                      <textarea
-                        id={'manual-answer-' + application.id + '-' + question.id}
-                        bind:value={questionDrafts[application.id]![question.id]!.answer}
-                        oninput={() => resetQuestionReview(application.id, question.id)}
-                        maxlength="5000"
-                        rows="3"
-                        placeholder="Write and verify your own answer…"
-                      ></textarea>
-                      <label class="check-option">
-                        <input type="checkbox" bind:checked={questionDrafts[application.id]![question.id]!.reviewed} />
-                        <span>I wrote this answer and verified it is accurate.</span>
-                      </label>
-                      <label class="check-option">
-                        <input
-                          type="checkbox"
-                          bind:checked={useSavedAnswers[application.id]![question.id]}
-                          disabled={!questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim() || !data.vaultUnlocked}
-                        />
-                        <span>Approve this reviewed answer for this application only</span>
-                      </label>
-                      <div class="account-card-actions">
-                        <button
-                          class="secondary"
-                          type="button"
-                          disabled={!questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim()}
-                          onclick={() => copyReviewedAnswer(application.id, question.id)}
-                        >Copy reviewed answer</button>
-                        <button
-                          class="quiet-button"
-                          type="button"
-                          disabled={!data.vaultUnlocked || !questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim()}
-                          onclick={() => saveScreeningAnswer(application.id, question.id)}
-                        >Save encrypted answer</button>
-                      </div>
-                    </article>
-                  {/each}
-                </div>
-              {:else}
-                <p class="fine-print">No question fields were detected. Continue reviewing the employer page yourself.</p>
-              {/if}
-              <button
-                class="secondary"
-                type="button"
-                disabled={!data.vaultUnlocked || autofillAnswersBusyId === application.id || !browserQuestions[application.id]!.some((question) => useSavedAnswers[application.id]?.[question.id] && questionDrafts[application.id]?.[question.id]?.reviewed)}
-                onclick={() => fillReviewedApplicationAnswers(application.id)}
-              >{autofillAnswersBusyId === application.id ? 'Filling approved answers…' : 'Fill selected reviewed answers'}</button>
-              <p class="fine-print">This action requires an unlocked, recently authenticated vault and a separate approval checkbox for each answer. Existing employer values are never overwritten.</p>
-            </section>
-</DisclosureSection>
+          {#if browserQuestionErrors[application.id]}
+            <p class="fine-print" role="alert">Maxer could not load the employer questions: {browserQuestionErrors[application.id]}</p>
+            <button class="quiet-button" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Retrying…' : 'Retry question scan'}</button>
           {/if}
 
           <label class="status-select">Status
@@ -1241,6 +1557,170 @@
   {:else}
     <div class="empty-state"><h2>{data.applications.length ? 'No applications match' : 'No applications tracked'}</h2><p>{data.applications.length ? 'Try a different search term or status.' : 'Use the Track action on a job to create an application record.'}</p><a class="text-link" href="/">Find jobs</a></div>
   {/if}
+<Dialog bind:open={questionDialogOpen} wide title="Complete application questions" description="Review unresolved employer fields. Nothing is submitted from this dialog.">
+    {#if questionDialogApplicationId}
+      <div class="application-question-dialog">
+        <p class="application-question-employer">Questions for <strong>{data.applications.find((application) => application.id === questionDialogApplicationId)?.employerName ?? 'this employer'}</strong></p>
+        <div class="application-question-profile-note">
+          <strong>Maxer tries confirmed-profile autofill first.</strong>
+          Required contact or location fields that Maxer could not verify are shown here. Saving one adds the reviewed value to <a href="/resumes#profile">Resumes → Local profile</a> and immediately retries employer autofill. Screening and voluntary self-identification answers stay under your direct control. Voluntary responses are saved only for this application and are never reused by unattended Auto Apply.
+        </div>
+        {#if !data.vaultUnlocked && (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField)}
+          <p class="application-question-vault-note" role="status">
+            Unlock the <a href="/vault">credential vault</a> to view, save, and fill reviewed screening and voluntary self-identification answers. Those responses remain encrypted and application-specific. Missing contact and location profile fields can be saved without unlocking the vault.
+          </p>
+        {/if}
+        {#if browserQuestionErrors[questionDialogApplicationId]}
+          <p class="fine-print" role="alert">{browserQuestionErrors[questionDialogApplicationId]}</p>
+          <button class="quiet-button" type="button" disabled={questionScanBusyId === questionDialogApplicationId} onclick={() => reviewBrowserQuestions(questionDialogApplicationId)}>Retry question scan</button>
+        {:else if (browserQuestions[questionDialogApplicationId]?.length ?? 0) > 0}
+          <div class="application-question-summary">
+            <strong>{(browserQuestions[questionDialogApplicationId] ?? []).length} question(s) detected</strong>
+            <span>{(browserQuestions[questionDialogApplicationId] ?? []).filter((question) => question.required).length} required · {(browserQuestions[questionDialogApplicationId] ?? []).filter((question) => question.voluntaryDisclosure === true).length} voluntary self-identification</span>
+          </div>
+          {#if questionNotice}<p class="fine-print" role="status">{questionNotice}</p>{/if}
+          <div class="application-question-list">
+            {#each browserQuestions[questionDialogApplicationId]! as question (question.id)}
+              <article class="application-question-card">
+                <div class="application-question-heading">
+                  <strong>{question.prompt}</strong>
+                  {#if question.voluntaryDisclosure === true}<span class="application-question-manual">Voluntary · self-identification</span>{:else if question.required}<span class="application-question-required">Required</span>{:else if question.invalid}<span class="application-question-required">Employer flagged</span>{/if}
+                  {#if savedAnswerFlags[questionDialogApplicationId]?.[question.id]}<span class="application-question-saved">{question.profileField ? 'Saved to profile' : 'Saved answer'}</span>{/if}
+                </div>
+                {#if question.voluntaryDisclosure === true}
+                  <p class="fine-print">Optional self-identification. Choose your own response or leave it unanswered. Maxer does not infer these answers; saved responses are encrypted and kept only for this application.</p>
+                {/if}
+                {#if question.profileField && ['country', 'phoneCountry'].includes(question.profileField)}
+                  <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Country or country code</label>
+                  <input
+                    id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
+                    type="text"
+                    list={'country-options-' + questionDialogApplicationId + '-' + question.id}
+                    value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                    oninput={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
+                    maxlength="100"
+                    placeholder="Enter a country name or ISO code (for example, US)"
+                  />
+                  <datalist id={'country-options-' + questionDialogApplicationId + '-' + question.id}>
+                    {#each question.options as option, optionIndex}
+                      <option value={question.optionValues?.[optionIndex] ?? option}>{option}</option>
+                    {/each}
+                  </datalist>
+                {:else if question.kind === 'single-choice'}
+                  <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Choose one answer</label>
+                  <select
+                    id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
+                    value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                    disabled={!question.options.length}
+                    onchange={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
+                  >
+                    <option value="">{question.options.length ? 'Select an answer' : 'Employer choices unavailable; choose this on the employer page'}</option>
+                    {#each question.options as option, optionIndex}
+                      <option value={question.optionValues?.[optionIndex] ?? option}>{option}</option>
+                    {/each}
+                  </select>
+                {:else if (question.kind === 'multi-select' || question.kind === 'checkbox') && question.options.length}
+                  <fieldset class="application-question-options">
+                    <legend>Select every answer that applies</legend>
+                    {#each question.options as option}
+                      <label class="application-question-option">
+                        <input
+                          type="checkbox"
+                          checked={questionAnswerOptions(questionDrafts[questionDialogApplicationId]![question.id]!.answer).includes(option)}
+                          onchange={(event) => setQuestionChoice(questionDialogApplicationId, question.id, option, event.currentTarget.checked)}
+                        />
+                        <span>{option}</span>
+                      </label>
+                    {/each}
+                  </fieldset>
+                {:else if question.kind === 'long-text'}
+                  <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Your answer</label>
+                  <textarea
+                    id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
+                    bind:value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                    oninput={() => resetQuestionReview(questionDialogApplicationId, question.id)}
+                    maxlength="5000"
+                    rows="3"
+                    placeholder="Enter your answer…"
+                  ></textarea>
+                {:else}
+                  <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Your answer</label>
+                  <input
+                    id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
+                    type={browserQuestionInputType(question)}
+                    min={question.min}
+                    max={question.max}
+                    step={question.step}
+                    value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                    oninput={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
+                    maxlength="5000"
+                    placeholder="Enter your answer…"
+                  />
+                {/if}
+                <div class="application-question-confirmations">
+                  <label>
+                    <input type="checkbox" bind:checked={questionDrafts[questionDialogApplicationId]![question.id]!.reviewed} />
+                    <span>{question.profileField
+                      ? 'I confirm this is my correct profile information. Save it to my confirmed profile and retry autofill.'
+                      : question.voluntaryDisclosure
+                        ? 'I selected this voluntary response myself. Save it only for this application; do not reuse it elsewhere.'
+                        : question.employerScoped
+                        ? (question.profileKey
+                          ? 'I verified this answer for this employer. Remember it only for this employer.'
+                          : 'I verified this answer for this application. Keep it separate from other applications.')
+                        : 'I verified this answer is accurate. Remember it in my encrypted vault.'}</span>
+                  </label>
+                  {#if !question.profileField}
+                    <label>
+                      <input
+                        type="checkbox"
+                        bind:checked={useSavedAnswers[questionDialogApplicationId]![question.id]}
+                        disabled={!questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim() || !data.vaultUnlocked}
+                      />
+                      <span>Allow Maxer to fill this answer for this application</span>
+                    </label>
+                  {/if}
+                </div>
+                <div class="application-question-actions">
+                  <button
+                    class="quiet-button"
+                    type="button"
+                    disabled={!questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim()}
+                    onclick={() => copyReviewedAnswer(questionDialogApplicationId, question.id)}
+                  >Copy answer</button>
+                  <button
+                    class="secondary"
+                    type="button"
+                    disabled={(!question.profileField && !data.vaultUnlocked) || browserAssistanceBusyId === questionDialogApplicationId || !questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim()}
+                    onclick={() => saveScreeningAnswer(questionDialogApplicationId, question.id)}
+                  >{browserAssistanceBusyId === questionDialogApplicationId
+                    ? 'Saving and autofilling…'
+                    : question.profileField
+                      ? 'Save to profile and fill'
+                      : useSavedAnswers[questionDialogApplicationId]![question.id]
+                        ? 'Save and fill approved answer'
+                        : question.employerScoped ? (question.profileKey ? 'Save for this employer' : 'Save for this application') : 'Save answer'}</button>
+                </div>
+              </article>
+            {/each}
+          </div>
+          <div class="application-question-fill">
+            {#if (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField)}
+              <button
+                class="primary"
+                type="button"
+                disabled={!data.vaultUnlocked || autofillAnswersBusyId === questionDialogApplicationId || !(browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField && useSavedAnswers[questionDialogApplicationId]?.[question.id] && questionDrafts[questionDialogApplicationId]?.[question.id]?.reviewed)}
+                onclick={() => fillReviewedApplicationAnswers(questionDialogApplicationId)}
+              >{autofillAnswersBusyId === questionDialogApplicationId ? 'Filling approved answers…' : 'Fill approved answers'}</button>
+            {/if}
+            <p class="fine-print">Valid existing employer values are never overwritten. A value marked invalid is replaced only after you review and approve a correction. Review the employer form; nothing is submitted here.</p>
+          </div>
+        {:else}
+          <div class="application-question-empty">No unanswered required fields or incomplete voluntary self-identification fields were detected. Rescan after the employer page changes if the employer still shows a field that needs attention.</div>
+        {/if}
+      </div>
+    {/if}
+  </Dialog>
   <Dialog bind:open={cancelDialogOpen} title="Cancel application preparation?" description="This cancels the Maxer application tracker. It does not withdraw or change an application on the employer's website.">
     {#if pendingCancelApplication}
       <p>Cancel preparation for <strong>{pendingCancelApplication.title}</strong> at {pendingCancelApplication.employerName}?</p>
@@ -1312,4 +1792,191 @@
       gap: 0.45rem;
     }
   }
+
+  .application-question-dialog {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .application-question-employer {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+
+  .application-question-profile-note,
+  .application-question-vault-note,
+  .application-question-empty {
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-card);
+    background: var(--mx-surface-muted);
+    color: var(--mx-text);
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+
+  .application-question-profile-note strong {
+    display: block;
+    margin-bottom: 0.2rem;
+  }
+
+  .application-question-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.35rem 1rem;
+    font-size: 0.88rem;
+  }
+
+  .application-question-summary span {
+    color: var(--mx-muted);
+  }
+
+  .application-question-list {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .application-question-card {
+    display: grid;
+    gap: 0.65rem;
+    min-width: 0;
+    padding: 0.95rem 1rem;
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-card);
+    background: var(--mx-surface);
+  }
+
+  .application-question-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.4rem 0.55rem;
+    line-height: 1.4;
+  }
+
+  .application-question-heading strong {
+    flex: 1 1 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .application-question-required,
+  .application-question-manual,
+  .application-question-saved {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 0.12rem 0.5rem;
+    background: var(--mx-surface-muted);
+    color: var(--mx-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+
+  .application-question-manual {
+    color: var(--mx-text);
+  }
+
+  .application-question-saved {
+    color: var(--mx-accent);
+  }
+
+  .application-question-field {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+
+  .application-question-card select,
+  .application-question-card input:not([type="checkbox"]),
+  .application-question-card textarea {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .application-question-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem 0.9rem;
+    max-height: 220px;
+    overflow: auto;
+    margin: 0;
+    padding: 0.75rem;
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-control);
+  }
+
+  .application-question-options legend {
+    padding: 0 0.25rem;
+    color: var(--mx-muted);
+    font-size: 0.8rem;
+  }
+
+  .application-question-option,
+  .application-question-confirmations label {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.4;
+  }
+
+  .application-question-option input,
+  .application-question-confirmations input {
+    flex: 0 0 auto;
+    margin-top: 0.15rem;
+  }
+
+  .application-question-confirmations {
+    display: grid;
+    gap: 0.5rem;
+    padding-top: 0.2rem;
+  }
+
+  .application-question-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  .application-question-fill {
+    position: sticky;
+    bottom: -1px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    padding: 0.85rem 0;
+    border-top: 1px solid var(--mx-border);
+    background: var(--mx-surface);
+  }
+
+  .application-question-fill p {
+    flex: 1 1 260px;
+    margin: 0;
+  }
+
+  .application-question-empty {
+    text-align: center;
+  }
+
+  @media (max-width: 600px) {
+    .application-question-options {
+      grid-template-columns: 1fr;
+    }
+
+    .application-question-fill {
+      align-items: stretch;
+    }
+
+    .application-question-fill button {
+      width: 100%;
+    }
+  }
+
 </style>

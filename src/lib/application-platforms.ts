@@ -54,12 +54,13 @@ export const APPLICATION_PLATFORM_CATALOG: ApplicationPlatform[] = [
   { id: 'bullhorn', label: 'Bullhorn', category: 'ATS', group: 'additional', domains: ['bullhorn.com'] },
   { id: 'dice', label: 'Dice', category: 'Job board', group: 'additional', domains: ['dice.com'] },
   { id: 'flexjobs', label: 'FlexJobs', category: 'Job board', group: 'additional', domains: ['flexjobs.com'] },
-  { id: 'themuse', label: 'The Muse', category: 'Job board', group: 'additional', domains: ['themuse.com'] }
+  { id: 'themuse', label: 'The Muse', category: 'Job board', group: 'additional', domains: ['themuse.com'] },
+  { id: 'custom', label: 'Employer-hosted application', category: 'Career portal', group: 'additional', domains: [] }
 ];
 
 const CUSTOM_GREENHOUSE = { id: 'greenhouse-custom', label: 'Greenhouse (employer-hosted)', category: 'ATS' as const };
 const MY_GREENHOUSE = { id: 'my-greenhouse', label: 'MyGreenhouse candidate portal', category: 'Career portal' as const };
-const CUSTOM = { id: 'custom', label: 'Custom / unlisted board', category: 'Other' as const };
+const CUSTOM = { id: 'custom', label: 'Employer-hosted application', category: 'Career portal' as const };
 export interface DetectedApplicationPlatform { id: string; label: string; category: ApplicationPlatformCategory; }
 
 function isHostOrSubdomain(hostname: string, domain: string): boolean {

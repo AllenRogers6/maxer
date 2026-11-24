@@ -175,6 +175,57 @@
     };
     applySessionIdleTimeout = configureSessionLock;
     configureSessionLock(data.authenticated, data.sessionIdleTimeoutMinutes ?? 30);
+
+    let diagnosticWindowStartedAt = Date.now();
+    let diagnosticCount = 0;
+    const reportClientFailure = (kind: 'window.error' | 'window.unhandledrejection', reason: unknown, fallback = '') => {
+      if (!data.authenticated) return;
+      const now = Date.now();
+      if (now - diagnosticWindowStartedAt >= 60_000) {
+        diagnosticWindowStartedAt = now;
+        diagnosticCount = 0;
+      }
+      if (diagnosticCount >= 12) return;
+      diagnosticCount += 1;
+      const exception = reason instanceof Error ? reason : null;
+      void fetch('/api/diagnostics/client', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          event: kind,
+          name: exception?.name ?? 'ClientError',
+          message: (exception?.message ?? fallback) || 'Unhandled client-side exception.',
+          stack: exception?.stack ?? ''
+        })
+      }).catch(() => undefined);
+    };
+    const onClientError = (event: ErrorEvent) => {
+      if (event.target === window && (event.error || event.message)) reportClientFailure('window.error', event.error, event.message);
+    };
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => reportClientFailure('window.unhandledrejection', event.reason);
+
+    const onResourceError = (event: Event) => {
+      if (event.target === window || !data.authenticated) return;
+      const target = event.target;
+      const tagName = target instanceof Element ? target.tagName.toLowerCase() : 'unknown';
+      const resourceType = ['script', 'link', 'img', 'iframe', 'audio', 'video'].includes(tagName) ? tagName : 'other';
+      void fetch('/api/diagnostics/client', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          event: 'client.resource.error',
+          name: 'ResourceLoadError',
+          message: 'A client resource failed to load.',
+          source: 'window',
+          resourceType
+        })
+      }).catch(() => undefined);
+    };
+    window.addEventListener('error', onClientError);
+    window.addEventListener('error', onResourceError, true);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
     window.addEventListener('pointerdown', recordActivity, { passive: true });
     window.addEventListener('keydown', recordActivity);
     window.addEventListener('touchstart', recordActivity, { passive: true });
@@ -197,6 +248,9 @@
       darkMode.removeEventListener('change', updateTheme);
       window.removeEventListener('maxer-ui-preferences-change', syncVisualPreferences);
       window.removeEventListener('scroll', updateScroll);
+      window.removeEventListener('error', onClientError);
+      window.removeEventListener('error', onResourceError, true);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
     };
   });
 </script>
@@ -233,6 +287,7 @@
           <a class:active={page.url.pathname.startsWith('/application-sessions')} href="/application-sessions">Queue</a>
           <a class:active={page.url.pathname.startsWith('/accounts')} href="/accounts">Accounts</a>
           <a class:active={page.url.pathname.startsWith('/browser-profiles')} href="/browser-profiles">Browser profiles</a>
+          <a class:active={page.url.pathname.startsWith('/diagnostics')} href="/diagnostics">System diagnostics</a>
           <a class:active={page.url.pathname.startsWith('/categories')} href="/categories">Categories</a>
           <a class:active={page.url.pathname.startsWith('/plugins')} href="/plugins">Plugins</a>
           {#each $pluginPages.filter((item) => data.plugins.some((plugin) => plugin.id === item.pluginId && plugin.permissions.includes('ui.navigation'))) as pluginPage (pluginPage.pluginId + ':' + pluginPage.id)}

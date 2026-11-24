@@ -8,6 +8,7 @@ import { createServer } from 'node:net';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getDataDirectory, getDatabase } from './db/index.js';
+import { recordDiagnostic, recordException } from './diagnostics.js';
 
 const execFileAsync = promisify(execFile);
 const GIB = 1024 ** 3;
@@ -1343,7 +1344,16 @@ async function startLocalAiServer(): Promise<string> {
   localPort = port;
   localApiKey = key;
   localModelPath = modelPath;
-  child.once('exit', () => {
+  child.once('exit', (code, signal) => {
+    if ((code !== null && code !== 0) || (signal && !['SIGTERM', 'SIGINT'].includes(signal))) {
+      recordDiagnostic({
+        scope: 'local-ai',
+        level: 'error',
+        event: 'local-ai.runtime.process_exit',
+        message: 'The local inference runtime exited unexpectedly.',
+        details: { modelId: settings.modelId, exitCode: code, signal: signal ?? 'none' }
+      });
+    }
     if (localChild === child) {
       localChild = null;
       localPort = null;
@@ -1351,7 +1361,12 @@ async function startLocalAiServer(): Promise<string> {
       localModelPath = null;
     }
   });
-  child.once('error', () => {
+  child.once('error', (error) => {
+    recordException(error, {
+      scope: 'local-ai',
+      event: 'local-ai.runtime.process_error',
+      details: { modelId: settings.modelId }
+    });
     if (localChild === child) stopLocalAiServer();
   });
   const deadline = Date.now() + 180_000;

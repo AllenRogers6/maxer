@@ -280,6 +280,12 @@ export function exportResumeFiles(): ResumeExportFile[] {
 }
 
 
+export function getConfirmedResumeSourceDocumentId(): string | null {
+  const row = getDatabase().sqlite.prepare('SELECT source_resume_id FROM resume_profiles WHERE id = 1').get() as { source_resume_id: string | null } | undefined;
+  if (!row?.source_resume_id) return null;
+  return getDatabase().sqlite.prepare('SELECT 1 FROM resume_documents WHERE id = ?').get(row.source_resume_id) ? row.source_resume_id : null;
+}
+
 export function getConfirmedResumeProfile(): ExtractedResumeProfile | null {
   const client = getDatabase().sqlite;
   const row = client.prepare('SELECT profile_json, source_resume_id FROM resume_profiles WHERE id = 1')
@@ -294,6 +300,7 @@ export function getConfirmedResumeProfile(): ExtractedResumeProfile | null {
       state: parsed.state ?? '',
       postalCode: parsed.postalCode ?? '',
       country: parsed.country ?? '',
+      phoneCountry: parsed.phoneCountry ?? '',
       linkedinUrl: parsed.linkedinUrl ?? '',
       portfolioUrl: parsed.portfolioUrl ?? '',
       githubUrl: parsed.githubUrl ?? '',

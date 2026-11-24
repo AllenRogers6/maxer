@@ -11,7 +11,10 @@ let testDirectory: string | undefined;
 function request(ownerId: number | null): never {
   return {
     locals: { ownerId },
-    params: { id: '00000000-0000-4000-8000-000000000001' }
+    params: { id: '00000000-0000-4000-8000-000000000001' },
+    request: new Request('http://localhost/api/applications/00000000-0000-4000-8000-000000000001/browser-assistance/autofill', {
+      method: 'POST'
+    })
   } as never;
 }
 

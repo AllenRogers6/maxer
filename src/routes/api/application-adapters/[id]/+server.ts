@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { APPLICATION_CAPABILITIES, saveApplicationAdapter } from '#lib/server/application-automation.js';
 import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
+import { ApplicationAdapterMappingConfigSchema } from '#lib/application-adapter-config.js';
 import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
@@ -10,6 +11,7 @@ const inputSchema = z.object({
   host: z.string().trim().min(1).max(253),
   evidenceUrl: z.string().url().max(2048).nullable().optional(),
   permissionNotes: z.string().max(2000).nullable().optional(),
+  mappingConfig: ApplicationAdapterMappingConfigSchema.optional(),
   capabilities: z.array(z.enum(APPLICATION_CAPABILITIES)).max(APPLICATION_CAPABILITIES.length),
   inheritPermissionDefaults: z.boolean().optional(),
   permissionConfirmed: z.boolean(),
@@ -24,12 +26,14 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
   try { body = await request.json(); } catch { return json({ error: 'Invalid permission record.' }, { status: 400 }); }
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Review the adapter fields and permitted capabilities.' }, { status: 400 });
+  const { mappingConfig, ...adapterInput } = parsed.data;
   try {
     const adapter = saveApplicationAdapter({
-      ...parsed.data,
+      ...adapterInput,
       id: params.id,
       evidenceUrl: parsed.data.evidenceUrl ?? null,
       permissionNotes: parsed.data.permissionNotes ?? null,
+      ...(mappingConfig ? { mappingConfig } : {}),
       maxDailySubmissions: parsed.data.maxDailySubmissions ?? 3,
       maxConcurrency: parsed.data.maxConcurrency ?? 1
     });

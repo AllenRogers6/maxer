@@ -74,7 +74,6 @@ const schema = z.object({
   recommendationExplorationStrategy: z.enum(['balanced','adjacent-careers','new-employers','skill-expansion']).default('balanced'),
   recommendationSemanticEnabled: z.boolean().default(true),
   recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced'),
-  autoTailorApplications: z.boolean().optional(),
   sessionIdleTimeoutMinutes: z.union([z.literal(0),z.literal(5),z.literal(10),z.literal(15),z.literal(30),z.literal(60),z.literal(120)]).optional(),
   vaultIdleTimeoutMinutes: z.union([z.literal(0),z.literal(5),z.literal(10),z.literal(15),z.literal(30),z.literal(60),z.literal(120)]).optional(),
   marketDataRefreshHours: z.union([z.literal(6),z.literal(12),z.literal(24),z.literal(168),z.literal(720)]).default(24),
@@ -96,7 +95,6 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   if (!parsed.success) return json({ error: 'Check the location, radius, employment types, and minimum pay values.' }, { status: 400 });
   try {
     const {
-      autoTailorApplications,
       sessionIdleTimeoutMinutes,
       vaultIdleTimeoutMinutes,
       ...preferences
@@ -104,7 +102,6 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
     updateSearchPreferences({
       ...preferences,
       matchScoringSignals: sanitizeMatchScoringSignals(preferences.matchScoringSignals ?? getSearchPreferences().matchScoringSignals),
-      ...(autoTailorApplications === undefined ? {} : { autoTailorApplications }),
       ...(sessionIdleTimeoutMinutes === undefined ? {} : { sessionIdleTimeoutMinutes }),
       ...(vaultIdleTimeoutMinutes === undefined ? {} : { vaultIdleTimeoutMinutes })
     });

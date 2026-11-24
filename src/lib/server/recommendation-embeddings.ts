@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { getDatabase } from './db/index.js';
 import { getLocalAiRuntimePath, getRecommendationEmbeddingModelPath, installRecommendationEmbeddingModel } from './local-ai.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
+import { recordDiagnostic, recordException } from './diagnostics.js';
 
 const MODEL_ID = 'nomic-embed-text-v1.5';
 const DIMENSIONS = 768;
@@ -85,8 +86,26 @@ async function startServer(): Promise<string> {
   port = selectedPort;
   apiKey = key;
   modelPath = model;
-  process.once('exit', () => { if (child === process) { child = null; port = null; apiKey = null; modelPath = null; } });
-  process.once('error', () => { if (child === process) stopRecommendationEmbeddingServer(); });
+  process.once('exit', (code, signal) => {
+    if ((code !== null && code !== 0) || (signal && !['SIGTERM', 'SIGINT'].includes(signal))) {
+      recordDiagnostic({
+        scope: 'local-ai',
+        level: 'error',
+        event: 'local-ai.embedding_runtime.process_exit',
+        message: 'The local semantic embedding runtime exited unexpectedly.',
+        details: { modelId: MODEL_ID, exitCode: code, signal: signal ?? 'none' }
+      });
+    }
+    if (child === process) { child = null; port = null; apiKey = null; modelPath = null; }
+  });
+  process.once('error', (error) => {
+    recordException(error, {
+      scope: 'local-ai',
+      event: 'local-ai.embedding_runtime.process_error',
+      details: { modelId: MODEL_ID }
+    });
+    if (child === process) stopRecommendationEmbeddingServer();
+  });
   const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
     if (process.exitCode !== null) throw new Error('The semantic embedding runtime exited during startup.');

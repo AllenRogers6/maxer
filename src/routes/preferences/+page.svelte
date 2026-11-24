@@ -23,6 +23,43 @@
     applyThemePreferences(themePreferences, window.matchMedia('(prefers-color-scheme: dark)').matches);
     applyMotionPreference(interfacePreferences.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     visualPreferencesReady = true;
+    void loadApplicationPreparationPreferences();
+  });
+
+  async function loadBrowserDebugLogs() {
+    try {
+      const response = await fetch('/api/debug/browser', { cache: 'no-store' });
+      const result = await response.json() as { entries?: typeof browserDebugEntries; error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Debug logs could not be loaded.');
+      browserDebugEntries = result.entries ?? [];
+      browserDebugError = '';
+    } catch (error) { browserDebugError = error instanceof Error ? error.message : 'Debug logs could not be loaded.'; }
+  }
+
+  async function copyBrowserDebugLogs() {
+    await navigator.clipboard.writeText(browserDebugEntries.map(entry => JSON.stringify(entry)).join(String.fromCharCode(10)));
+  }
+
+  function exportBrowserDebugLogs() {
+    const blob = new Blob([browserDebugEntries.map(entry => JSON.stringify(entry)).join(String.fromCharCode(10))], { type: 'application/x-ndjson' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'maxer-browser-debug.ndjson';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function clearBrowserDebugLogs() {
+    const response = await fetch('/api/debug/browser', { method: 'DELETE' });
+    if (!response.ok) throw new Error('Debug logs could not be cleared.');
+    browserDebugEntries = [];
+  }
+
+  onMount(() => {
+    void loadBrowserDebugLogs();
+    const interval = window.setInterval(() => { if (browserDebugEnabled) void loadBrowserDebugLogs(); }, 2000);
+    return () => window.clearInterval(interval);
   });
 
   function persistTheme() {
@@ -69,6 +106,9 @@
 
   let locationLabel = data.preferences.locationLabel;
   let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
+  let browserHeadless = data.preferences.browserHeadless ?? false;
+  let browserDebugEnabled = false;
+  let autoUseReviewedApplicationAnswers = data.preferences.autoUseReviewedApplicationAnswers ?? false;
   let sessionIdleTimeoutMinutes = data.preferences.sessionIdleTimeoutMinutes ?? 30;
   let vaultIdleTimeoutMinutes = data.preferences.vaultIdleTimeoutMinutes ?? 5;
   let marketDataRefreshHours = data.preferences.marketDataRefreshHours ?? 24;
@@ -291,31 +331,124 @@
   let scheduleError = '';
   let scheduleSaving = false;
 
+  interface ApplicationPreparationPreferences {
+    autoTailorApplications: boolean;
+    browserHeadless: boolean;
+    autoUseReviewedApplicationAnswers: boolean;
+    browserDebugEnabled: boolean;
+  }
+  type ApplicationPreparationPreferenceKey = keyof ApplicationPreparationPreferences;
+
+  let browserDebugEntries: Array<{ id: number; timestamp: string; level: string; scope: string; event: string; details?: Record<string, unknown> }> = [];
+  let browserDebugError = '';
+  let applicationPreparationSaving = false;
+  let applicationPreparationNotice = '';
+  let applicationPreparationError = '';
+  let applicationPreparationSaveQueue: Promise<void> = Promise.resolve();
+  let applicationPreparationSaveVersion = 0;
+
+  function getApplicationPreparationPreferenceValues(): ApplicationPreparationPreferences {
+    return { autoTailorApplications, browserHeadless, autoUseReviewedApplicationAnswers, browserDebugEnabled };
+  }
+
+  async function loadApplicationPreparationPreferences() {
+    const version = applicationPreparationSaveVersion;
+    try {
+      const response = await fetch('/api/preferences/application-preparation', { cache: 'no-store' });
+      const result = await response.json() as {
+        error?: string;
+        preferences?: ApplicationPreparationPreferences;
+      };
+      if (!response.ok || !result.preferences) throw new Error(result.error ?? 'Auto Apply settings could not be loaded.');
+      if (version !== applicationPreparationSaveVersion) return;
+      autoTailorApplications = result.preferences.autoTailorApplications;
+      browserHeadless = result.preferences.browserHeadless;
+      autoUseReviewedApplicationAnswers = result.preferences.autoUseReviewedApplicationAnswers;
+      browserDebugEnabled = result.preferences.browserDebugEnabled;
+    } catch (error) {
+      if (version === applicationPreparationSaveVersion) {
+        applicationPreparationError = error instanceof Error ? error.message : 'Auto Apply settings could not be loaded.';
+      }
+    }
+  }
+
+  function saveApplicationPreparationPreference(key: ApplicationPreparationPreferenceKey, value: boolean) {
+    if (key === 'autoTailorApplications') autoTailorApplications = value;
+    else if (key === 'browserHeadless') browserHeadless = value;
+    else if (key === 'autoUseReviewedApplicationAnswers') autoUseReviewedApplicationAnswers = value;
+    else browserDebugEnabled = value;
+
+    const preferences = getApplicationPreparationPreferenceValues();
+    const version = ++applicationPreparationSaveVersion;
+    applicationPreparationSaving = true;
+    applicationPreparationNotice = '';
+    applicationPreparationError = '';
+
+    applicationPreparationSaveQueue = applicationPreparationSaveQueue.catch(() => undefined).then(async () => {
+      const response = await fetch('/api/preferences/application-preparation', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(preferences)
+      });
+      const result = await response.json() as {
+        error?: string;
+        preferences?: ApplicationPreparationPreferences;
+      };
+      if (!response.ok || !result.preferences) throw new Error(result.error ?? 'Auto Apply settings could not be saved.');
+      if (
+        result.preferences.autoTailorApplications !== preferences.autoTailorApplications ||
+        result.preferences.browserHeadless !== preferences.browserHeadless ||
+        result.preferences.autoUseReviewedApplicationAnswers !== preferences.autoUseReviewedApplicationAnswers ||
+        result.preferences.browserDebugEnabled !== preferences.browserDebugEnabled
+      ) throw new Error('Auto Apply settings were not persisted. Try changing the setting again.');
+
+      if (version === applicationPreparationSaveVersion) {
+        autoTailorApplications = result.preferences.autoTailorApplications;
+        browserHeadless = result.preferences.browserHeadless;
+        autoUseReviewedApplicationAnswers = result.preferences.autoUseReviewedApplicationAnswers;
+        browserDebugEnabled = result.preferences.browserDebugEnabled;
+        applicationPreparationNotice = 'Auto Apply settings saved.';
+      }
+    }).catch((error: unknown) => {
+      if (version === applicationPreparationSaveVersion) {
+        applicationPreparationError = error instanceof Error ? error.message : 'Auto Apply settings could not be saved.';
+      }
+    }).finally(() => {
+      if (version === applicationPreparationSaveVersion) applicationPreparationSaving = false;
+    });
+  }
+
   async function save(event: SubmitEvent) {
     event.preventDefault();
     notice = '';
     errorMessage = '';
-    const minimum = minimumPay.trim() === '' ? null : Number(minimumPay);
-    if (minimum !== null && (!Number.isFinite(minimum) || minimum < 0)) {
-      errorMessage = 'Enter a valid minimum amount, or leave it blank.';
-      return;
-    }
-    if (!matchScoringSignals.some((signal) => signal.enabled && signal.weight > 0)) {
-      errorMessage = 'Enable at least one match signal with a positive weight.';
-      return;
-    }
-    const signalLabels = matchScoringSignals.map((signal) => signal.label.trim().toLocaleLowerCase());
-    if (new Set(signalLabels).size !== signalLabels.length) {
-      errorMessage = 'Match signal names must be unique.';
-      return;
-    }
-    if (matchScoringSignals.some((signal) => signal.type === 'custom' &&
-      (!(signal.terms?.length) || signal.terms.some((term) => term.trim().length < 2 || term.trim().length > 60)))) {
-      errorMessage = 'Each custom signal needs at least one valid term.';
-      return;
-    }
     saving = true;
     try {
+      await applicationPreparationSaveQueue;
+      if (applicationPreparationError) throw new Error(applicationPreparationError);
+      const minimum = minimumPay.trim() === '' ? null : Number(minimumPay);
+      if (minimum !== null && (!Number.isFinite(minimum) || minimum < 0)) {
+        errorMessage = 'Enter a valid minimum amount, or leave it blank.';
+        notice = 'Auto Apply settings saved. Correct the other preference errors and save again.';
+        return;
+      }
+      if (!matchScoringSignals.some((signal) => signal.enabled && signal.weight > 0)) {
+        errorMessage = 'Enable at least one match signal with a positive weight.';
+        notice = 'Auto Apply settings saved. Correct the other preference errors and save again.';
+        return;
+      }
+      const signalLabels = matchScoringSignals.map((signal) => signal.label.trim().toLocaleLowerCase());
+      if (new Set(signalLabels).size !== signalLabels.length) {
+        errorMessage = 'Match signal names must be unique.';
+        notice = 'Auto Apply settings saved. Correct the other preference errors and save again.';
+        return;
+      }
+      if (matchScoringSignals.some((signal) => signal.type === 'custom' &&
+        (!(signal.terms?.length) || signal.terms.some((term) => term.trim().length < 2 || term.trim().length > 60)))) {
+        errorMessage = 'Each custom signal needs at least one valid term.';
+        notice = 'Auto Apply settings saved. Correct the other preference errors and save again.';
+        return;
+      }
       const response = await fetch('/api/preferences', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
@@ -367,7 +500,6 @@
           recommendationExplorationStrategy,
           recommendationSemanticEnabled,
           recommendationQualityTolerance,
-          autoTailorApplications,
           sessionIdleTimeoutMinutes,
           vaultIdleTimeoutMinutes,
           marketDataRefreshHours,
@@ -376,7 +508,7 @@
           marketDataCountryCode
         })
       });
-      const result = await response.json();
+      const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Preferences could not be saved.');
       await invalidateAll();
       notice = 'Preferences saved. Match recalculation is queued and processed in batches.';
@@ -1295,9 +1427,23 @@
     </section>
     <section class="panel" id="auto-tailoring-setting">
       <h2>Application preparation</h2>
-      <p class="muted">Automatically create a job-specific resume draft whenever you use Auto Apply. Maxer uses only your confirmed profile and will not add unverified qualifications.</p>
-      <label class="check-option"><input type="checkbox" bind:checked={autoTailorApplications} /> Automatically tailor my resume for Auto Apply jobs</label>
-      <p class="fine-print">Generated resumes remain drafts. Review and confirm the tailored resume before it can be used; this setting does not approve or submit applications.</p>
+      <p class="muted">Automatically create and select a confirmed job-specific resume whenever you use Auto Apply. Maxer uses only your confirmed profile and will not add unverified qualifications.</p>
+      <label class="check-option"><input type="checkbox" checked={autoTailorApplications} onchange={(event) => saveApplicationPreparationPreference('autoTailorApplications', event.currentTarget.checked)} /> Automatically tailor and select a job-specific resume for Auto Apply</label>
+      <p class="fine-print">Uses your confirmed profile only. When enabled, Maxer confirms the generated version for that application and attaches that selected version where the employer permits it.</p>
+      <label class="check-option"><input type="checkbox" checked={browserHeadless} onchange={(event) => saveApplicationPreparationPreference('browserHeadless', event.currentTarget.checked)} /> Run Auto Apply browser sessions headlessly</label>
+      <p class="fine-print">Headless sessions have no visible browser window. Maxer pauses when required information or human verification needs you; switch to visible mode to complete it. This setting does not bypass site restrictions or challenges.</p>
+      <label class="check-option"><input type="checkbox" checked={browserDebugEnabled} onchange={(event) => saveApplicationPreparationPreference('browserDebugEnabled', event.currentTarget.checked)} /> Enable browser and Auto Apply debug logging</label>
+      <p class="fine-print">Records navigation decisions, detected form controls, automation steps, pauses, and errors. Logs are kept in a bounded in-memory buffer and cleared when the server restarts. Field values, screening answers, credentials, cookies, and file contents are excluded.</p>
+      <div class="stack-sm">
+        <div class="row-wrap"><strong>Browser debugger</strong><span class="fine-print">{browserDebugEntries.length} log entries</span></div>
+        <div class="button-row"><button type="button" class="button secondary" onclick={loadBrowserDebugLogs}>Refresh logs</button><button type="button" class="button secondary" onclick={copyBrowserDebugLogs} disabled={!browserDebugEntries.length}>Copy logs</button><button type="button" class="button secondary" onclick={exportBrowserDebugLogs} disabled={!browserDebugEntries.length}>Export .ndjson</button><button type="button" class="button secondary" onclick={clearBrowserDebugLogs} disabled={!browserDebugEntries.length}>Clear</button></div>
+        {#if browserDebugError}<p class="error" role="alert">{browserDebugError}</p>{/if}
+        <pre class="debug-log-viewer">{browserDebugEntries.slice(-150).map(entry => entry.timestamp + ' [' + entry.level + '] ' + entry.scope + ': ' + entry.event + (entry.details ? ' ' + JSON.stringify(entry.details) : '')).join(String.fromCharCode(10)) || 'No debug entries yet. Enable logging, then run Auto Apply.'}</pre>
+      </div>
+      <label class="check-option"><input type="checkbox" checked={autoUseReviewedApplicationAnswers} onchange={(event) => saveApplicationPreparationPreference('autoUseReviewedApplicationAnswers', event.currentTarget.checked)} /> Reuse previously reviewed screening answers when the employer asks the same question</label>
+      <p class="fine-print">Only encrypted answers you previously wrote and marked as reviewed are eligible, and the employer board must permit both screening assistance and autofill. Matching is exact to the current question and its choices. New questions, changed choices, and unanswered required fields still pause Auto Apply. This does not invent or infer eligibility, demographic, or legal answers.</p>
+      {#if applicationPreparationSaving}<p class="fine-print" role="status">Saving Auto Apply settings…</p>{:else if applicationPreparationNotice}<p class="fine-print" role="status">{applicationPreparationNotice}</p>{/if}
+      {#if applicationPreparationError}<p class="error" role="alert">{applicationPreparationError}</p>{/if}
     </section>
     <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
 <section class="panel">
@@ -1561,9 +1707,9 @@
       </div>
       {#if recommendationSignalResetNotice}<p class="notice" role="status">{recommendationSignalResetNotice}</p>{/if}
       {#if recommendationSignalResetError}<p class="error" role="alert">{recommendationSignalResetError}</p>{/if}
-      <h3>Local semantic search</h3>
-      <p class="muted">Semantic retrieval uses a dedicated Nomic embedding model on this device. It compares role descriptions and your confirmed resume/profile locally; vectors remain in Maxer’s SQLite database.</p>
-      <label class="check-option"><input type="checkbox" bind:checked={recommendationSemanticEnabled} /> Include local semantic matches in recommendations</label>
+      <h3>Local semantic matching</h3>
+      <p class="muted">The Nomic embedding model compares job descriptions with your confirmed resume/profile on this device. In job search, indexed similarity contributes 15% of the match score when a matching vector exists; recommendation ranking uses its existing semantic weighting. It does not change qualification evidence or override hard filters. Vectors remain in Maxer’s SQLite database.</p>
+      <label class="check-option"><input type="checkbox" bind:checked={recommendationSemanticEnabled} /> Use local semantic matching in job search and recommendations</label>
       {#if recommendationSemanticStatus}
         <p class="fine-print">
           Runtime {recommendationSemanticStatus.runtimeInstalled ? 'installed' : 'not installed'} ·

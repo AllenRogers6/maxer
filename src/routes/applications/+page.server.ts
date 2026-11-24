@@ -6,6 +6,8 @@ import { detectApplicationPlatform } from '#lib/application-platforms.js';
 import { listConnectedAccounts } from '#lib/server/connected-accounts.js';
 import { getApplicationCapabilityStatus } from '#lib/server/application-automation.js';
 import { isVaultUnlocked } from '#lib/server/vault.js';
+import { getApplicationAutoApplyState } from '#lib/server/application-auto-apply.js';
+import { getSearchPreferences } from '#lib/server/jobs.js';
 import { getApplicationPreparationReview } from '#lib/server/application-preparation.js';
 import type { PageServerLoad } from './$types.js';
 
@@ -13,14 +15,15 @@ export const load: PageServerLoad = ({ locals }) => {
   if (!locals.ownerId) throw redirect(303, '/');
   const applications = listApplications().map((application) => {
     const browser = getApplicationBrowserAssistanceState(application.id);
-    const platform = detectApplicationPlatform(application.browserApplicationUrl ?? application.postingUrl);
+    const platform = detectApplicationPlatform(browser.url ?? application.browserApplicationUrl ?? application.postingUrl);
     const browserPermissions = {
       open: getApplicationCapabilityStatus(application.id, 'open'),
       autofill: getApplicationCapabilityStatus(application.id, 'autofill'),
+      screening: getApplicationCapabilityStatus(application.id, 'screening'),
       attachDocuments: getApplicationCapabilityStatus(application.id, 'attach_documents'),
       submit: getApplicationCapabilityStatus(application.id, 'submit')
     };
-    return { ...application, preparation: getApplicationPreparationReview(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: browser.session !== null, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: platform.id, browserPermissions };
+    return { ...application, preparation: getApplicationPreparationReview(application.id), autoApplyState: getApplicationAutoApplyState(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: Boolean(browser.session && !['interrupted','stopped'].includes(browser.session.status)), browserAssistanceHeadless: browser.session?.headless ?? false, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: browser.provider ?? platform.id, browserPermissions };
   });
-  return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null };
+  return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null, autoTailorApplications: getSearchPreferences().autoTailorApplications ?? false, browserHeadless: getSearchPreferences().browserHeadless ?? false };
 };

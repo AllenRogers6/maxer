@@ -123,6 +123,38 @@ describe('unified job search', () => {
     expect(listApplications()[0]?.postingUrl).toBe('https://jobs.aster.example.net/roles/support');
   });
 
+  it('blends indexed local semantic similarity into the explainable match score', () => {
+    const client = getDatabase().sqlite;
+    const before = searchJobs(filters({ query: 'customer support' }), false).jobs.find((job) => job.id === firstJobId);
+    if (!before || before.score === null) throw new Error('Expected a scored customer-support job.');
+    const vector = Buffer.alloc(768 * 4);
+    vector.writeFloatLE(1, 0);
+    const timestamp = new Date().toISOString();
+    client.prepare('INSERT INTO recommendation_profile_embeddings (id, model_id, dimensions, embedding, profile_hash, embedded_at) VALUES (1, ?, 768, ?, ?, ?)')
+      .run('nomic-embed-text-v1.5', vector, 'test-profile', timestamp);
+    client.prepare('INSERT INTO recommendation_job_embeddings (job_posting_id, model_id, dimensions, embedding, content_hash, embedded_at) VALUES (?, ?, 768, ?, ?, ?)')
+      .run(firstJobId, 'nomic-embed-text-v1.5', vector, 'test-job', timestamp);
+
+    try {
+      const matched = searchJobs(filters({ query: 'customer support' }), false).jobs.find((job) => job.id === firstJobId);
+      expect(matched?.semanticSimilarity).toBeCloseTo(1);
+      expect(matched?.score).toBe(Math.round(before.score * 0.85 + 15));
+      expect(JSON.parse(matched?.breakdownJson ?? '{}')).toMatchObject({ 'signal:semantic': 100 });
+      expect(JSON.parse(matched?.reasonsJson ?? '[]')).toContain(
+        'Local semantic relevance: 100% similarity to your confirmed profile and search preferences'
+      );
+
+      client.prepare('UPDATE preferences SET recommendation_semantic_enabled = 0 WHERE id = 1').run();
+      const disabled = searchJobs(filters({ query: 'customer support' }), false).jobs.find((job) => job.id === firstJobId);
+      expect(disabled?.semanticSimilarity).toBeNull();
+      expect(disabled?.score).toBe(before.score);
+    } finally {
+      client.prepare('UPDATE preferences SET recommendation_semantic_enabled = 1 WHERE id = 1').run();
+      client.prepare('DELETE FROM recommendation_profile_embeddings WHERE id = 1').run();
+      client.prepare('DELETE FROM recommendation_job_embeddings WHERE job_posting_id = ?').run(firstJobId);
+    }
+  });
+
   it('clamps invalid page sizes and pages to supported bounds', () => {
     const result = searchJobs(filters({ page: 999, pageSize: 999 }));
     expect(result.pageSize).toBe(20);

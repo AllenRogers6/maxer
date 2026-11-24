@@ -30,11 +30,21 @@
   };
 
   let open = setupPending;
+  let previousSetupPending = setupPending;
   let overview: Overview | null = null;
   let errorMessage = '';
   let loading = true;
   let saving = false;
   let pollTimer: ReturnType<typeof setInterval> | undefined;
+
+  $: if (setupPending !== previousSetupPending) {
+    previousSetupPending = setupPending;
+    if (setupPending) {
+      open = true;
+      loading = true;
+      void refresh();
+    }
+  }
 
   onMount(() => {
     if (setupPending) void refresh();

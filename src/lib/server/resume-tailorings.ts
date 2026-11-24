@@ -481,7 +481,7 @@ export function getTailoringJob(id: string): TailoringJob {
   return getJob(id);
 }
 
-export function createResumeTailoring(jobId: string, intensity: 'standard' | 'extreme' = 'standard'): ResumeTailoring {
+export function createResumeTailoring(jobId: string, intensity: 'standard' | 'extreme' = 'standard', status: 'draft' | 'confirmed' = 'draft'): ResumeTailoring {
   const job = getJob(jobId);
   const profile = getConfirmedResumeProfile();
   if (!profile) throw new ResumeTailoringError('Confirm a resume profile before tailoring it to a job.', 409);
@@ -502,10 +502,10 @@ export function createResumeTailoring(jobId: string, intensity: 'standard' | 'ex
     const contentJson = JSON.stringify(result.content);
     client.prepare(
       'INSERT INTO resume_tailorings (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(id, job.id, sourceProfile, jobSnapshot, contentJson, JSON.stringify(result.analysis), 'draft', timestamp, timestamp);
+    ).run(id, job.id, sourceProfile, jobSnapshot, contentJson, JSON.stringify(result.analysis), status, timestamp, timestamp);
     client.prepare(
       'INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)'
-    ).run(randomUUID(), id, 'draft', contentJson, 'Generated from confirmed resume profile', timestamp);
+    ).run(randomUUID(), id, status, contentJson, status === 'confirmed' ? 'Automatically confirmed from the Auto Apply preference' : 'Generated from confirmed resume profile', timestamp);
   })();
   recordProgressEvent('resume_tailored', 'resume-tailored-job:' + jobId);
   return getResumeTailoring(id);

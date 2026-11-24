@@ -44,7 +44,7 @@ describe('custom job board API', () => {
     const created = await POST(request('POST', 1, { displayName: 'Acme Careers', url: 'https://careers.acme.com/jobs' }));
     expect(created.status).toBe(201);
     const payload = await created.json();
-    expect(payload.board).toMatchObject({ displayName: 'Acme Careers', platformId: 'custom', platformName: 'Custom / unlisted board', enabled: true });
+    expect(payload.board).toMatchObject({ displayName: 'Acme Careers', platformId: 'custom', platformName: 'Employer-hosted application', enabled: true });
     const listed = await GET(request('GET', 1));
     expect((await listed.json()).boards).toHaveLength(1);
   });

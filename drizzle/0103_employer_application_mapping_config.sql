@@ -1,0 +1,2 @@
+ALTER TABLE application_adapters
+ADD COLUMN mapping_config_json TEXT NOT NULL DEFAULT '{"version":1,"landingPage":{"sourceHost":null,"sourcePathPrefix":"","targetHost":null,"jobIdQueryParameter":null,"jobIdPathSegmentIndex":null,"jobSlugPathSegmentIndex":null,"applyLinkLabels":["apply","apply now","apply for this job","submit application"],"applyLinkSelectors":[],"applicationFormSelectors":[],"applicationPathTemplate":null},"fieldMappings":[]}';

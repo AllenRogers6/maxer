@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import tls, { type TLSSocket } from 'node:tls';
 import { getDatabase } from './db/index.js';
 import { importJobAlertPayload, JobAlertSenderDeniedError } from './job-alert-ingestion.js';
-import { parseRawEmailMessage } from './job-alert-import.js';
+import { normalizeEmailSender, parseRawEmailMessage } from './job-alert-import.js';
 
 const MAX_EMAIL_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGES = 50;
@@ -238,6 +238,19 @@ function messageStatus(mailboxKey: string, field: 'message_uid' | 'content_hash'
   ).get(mailboxKey, value) as { status: MessageStatus } | undefined;
   return row?.status ?? null;
 }
+
+function messageConfirmationScanned(mailboxKey: string, uid: string): boolean {
+  const row = getDatabase().sqlite.prepare(
+    'SELECT confirmation_scanned_at AS scannedAt FROM job_alert_mailbox_messages WHERE mailbox_key = ? AND message_uid = ?'
+  ).get(mailboxKey, uid) as { scannedAt: string | null } | undefined;
+  return Boolean(row?.scannedAt);
+}
+
+function markMessageConfirmationScanned(mailboxKey: string, uid: string): void {
+  getDatabase().sqlite.prepare(
+    'UPDATE job_alert_mailbox_messages SET confirmation_scanned_at = ? WHERE mailbox_key = ? AND message_uid = ?'
+  ).run(new Date().toISOString(), mailboxKey, uid);
+}
 function recordMessage(input: {
   mailboxKey: string; uid: string; messageId: string | null; hash: string;
   status: MessageStatus; importedCount: number; error: string | null; receivedAt: string;
@@ -255,22 +268,164 @@ function recordMessage(input: {
   `).run(input.mailboxKey, input.uid, input.messageId, input.hash, input.status, input.importedCount,
     input.error, input.receivedAt, new Date().toISOString());
 }
+function normalizeConfirmationText(value: string): string {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+}
+
+export function shouldMarkApplicationConfirmationEmailScanned(input: {
+  messageDate: string;
+  matchingRunCount: number;
+  pendingMatchingRunCount: number;
+  now?: number;
+}): boolean {
+  const messageAt = Date.parse(input.messageDate);
+  if (!Number.isFinite(messageAt)) return true;
+  if (input.matchingRunCount === 1) return true;
+  if (input.pendingMatchingRunCount > 0) return false;
+  if (input.matchingRunCount > 1) return true;
+  return (input.now ?? Date.now()) - messageAt >= 2 * 60_000;
+}
+
+export function matchApplicationConfirmationEmail(input: {
+  subject: string;
+  text: string;
+  html: string;
+  employerName: string;
+  jobTitle: string;
+  startedAt: string;
+  messageDate: string;
+}): string[] | null {
+  const attemptAt = Date.parse(input.startedAt);
+  const messageAt = Date.parse(input.messageDate);
+  if (!Number.isFinite(attemptAt) || !Number.isFinite(messageAt) ||
+      messageAt < attemptAt - 2 * 60_000 || messageAt > attemptAt + 14 * 24 * 60 * 60_000 ||
+      messageAt > Date.now() + 5 * 60_000) return null;
+
+  const content = normalizeConfirmationText(
+    input.subject.slice(0, 1000) + ' ' + input.text.slice(0, 500_000) + ' ' + input.html.slice(0, 1_000_000)
+  );
+  if (!/\b(?:thank you for (?:applying|your application)|application (?:has been |was |is )?(?:successfully )?(?:received|submitted)|we (?:have |'ve )?received your application|successfully submitted your application)\b/.test(content)) {
+    return null;
+  }
+
+  const employerTerms = normalizeConfirmationText(input.employerName)
+    .split(' ').filter((term) => term.length > 1 && !['the', 'inc', 'llc', 'ltd', 'corp', 'corporation', 'company', 'co', 'plc'].includes(term));
+  const titleTerms = normalizeConfirmationText(input.jobTitle).split(' ').filter((term) => term.length > 1);
+  const contentTerms = new Set(content.split(' '));
+  if (!employerTerms.length || !titleTerms.length ||
+      !employerTerms.every((term) => contentTerms.has(term)) ||
+      !titleTerms.every((term) => contentTerms.has(term))) return null;
+
+  return ['confirmation_language', 'employer_name_match', 'job_title_match', 'message_after_submission_attempt'];
+}
+
+function parseMessageDate(raw: string): string | null {
+  const headerBlock = raw.slice(0, Math.min(raw.length, 32_768)).split(/\r?\n\r?\n/, 1)[0] ?? '';
+  const dateHeader = /^date:\s*(.+)$/im.exec(headerBlock)?.[1]?.trim();
+  if (!dateHeader || dateHeader.length > 200) return null;
+  const timestamp = Date.parse(dateHeader);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+}
+
+function captureApplicationConfirmationEmail(input: {
+  mailboxKey: string;
+  uid: string;
+  contentHash: string;
+  parsed: ReturnType<typeof parseRawEmailMessage>;
+  raw: string;
+}): boolean {
+  const sender = normalizeEmailSender(input.parsed.sender);
+  const messageDate = parseMessageDate(input.raw);
+  if (!sender || !messageDate) return true;
+  const senderDomain = sender.slice(sender.lastIndexOf('@') + 1).toLowerCase();
+  if (!/^[a-z0-9.-]{1,253}$/.test(senderDomain) || senderDomain.startsWith('.') || senderDomain.endsWith('.')) return true;
+
+  const client = getDatabase().sqlite;
+  const candidates = client.prepare(
+    "SELECT r.id AS runId, r.application_id AS applicationId, r.started_at AS startedAt, r.status, j.employer_name AS employerName, j.title " +
+    "FROM application_submission_runs r JOIN applications a ON a.id = r.application_id JOIN job_postings j ON j.id = a.job_posting_id " +
+    "WHERE r.status IN ('uncertain','approved','submitting','submitted') AND r.started_at IS NOT NULL " +
+    "AND julianday(r.started_at) >= julianday(?) - 14 " +
+    "AND julianday(r.started_at) <= julianday(?) + (2.0 / 1440.0) " +
+    "ORDER BY r.started_at DESC LIMIT 100"
+  ).all(messageDate, messageDate) as Array<{
+    runId: string;
+    applicationId: string;
+    startedAt: string;
+    status: string;
+    employerName: string;
+    title: string;
+  }>;
+  const matches = candidates.flatMap((run) => {
+    const matchedSignals = matchApplicationConfirmationEmail({
+      subject: input.parsed.subject,
+      text: input.parsed.text,
+      html: input.parsed.html,
+      employerName: run.employerName,
+      jobTitle: run.title,
+      startedAt: run.startedAt,
+      messageDate
+    });
+    return matchedSignals ? [{ ...run, matchedSignals }] : [];
+  });
+  const pendingMatchingRunCount = candidates.filter((run) =>
+    run.status === 'approved' || run.status === 'submitting'
+  ).length;
+  if (matches.length !== 1) {
+    return shouldMarkApplicationConfirmationEmailScanned({
+      messageDate,
+      matchingRunCount: matches.length,
+      pendingMatchingRunCount
+    });
+  }
+
+  const match = matches[0]!;
+  client.prepare(
+    'INSERT OR IGNORE INTO application_submission_email_evidence (id, submission_run_id, application_id, mailbox_key, message_uid, message_id, content_hash, sender_domain, subject, message_date, matched_signals_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(
+    randomUUID(), match.runId, match.applicationId, input.mailboxKey, input.uid, input.parsed.messageId,
+    input.contentHash, senderDomain, input.parsed.subject.replace(/[\r\n\0]/g, ' ').slice(0, 240),
+    messageDate, JSON.stringify(match.matchedSignals), new Date().toISOString()
+  );
+  return shouldMarkApplicationConfirmationEmailScanned({
+    messageDate,
+    matchingRunCount: matches.length,
+    pendingMatchingRunCount
+  });
+}
+
+
 async function importRawMessage(mailboxKey: string, uid: string, raw: string): Promise<MailboxResult> {
   const hash = createHash('sha256').update(raw).digest('hex');
   const priorUid = messageStatus(mailboxKey, 'message_uid', uid);
-  if (priorUid === 'imported' || priorUid === 'ignored' || priorUid === 'rejected') return { checked: 0, imported: 0, failed: 0 };
+  const priorUidProcessed = priorUid === 'imported' || priorUid === 'ignored' || priorUid === 'rejected';
+  if (priorUidProcessed && messageConfirmationScanned(mailboxKey, uid)) return { checked: 0, imported: 0, failed: 0 };
   const priorHash = messageStatus(mailboxKey, 'content_hash', hash);
-  if (priorHash && !priorUid) {
-    recordMessage({
-      mailboxKey, uid, messageId: null, hash, status: 'ignored', importedCount: 0,
-      error: 'Duplicate message content.', receivedAt: new Date().toISOString()
-    });
-    return { checked: 0, imported: 0, failed: 0 };
-  }
-  if (priorHash === 'imported' || priorHash === 'ignored' || priorHash === 'rejected') return { checked: 0, imported: 0, failed: 0 };
   let parsed: ReturnType<typeof parseRawEmailMessage> | null = null;
   try {
     parsed = parseRawEmailMessage(raw);
+    if (!messageConfirmationScanned(mailboxKey, uid)) {
+      try {
+        if (captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw })) {
+          markMessageConfirmationScanned(mailboxKey, uid);
+        }
+      } catch {
+        // Supplemental email matching must not block normal mailbox ingestion.
+      }
+    }
+    if (priorUidProcessed) return { checked: 0, imported: 0, failed: 0 };
+    if ((priorHash === 'imported' || priorHash === 'ignored' || priorHash === 'rejected') && !priorUid) {
+      recordMessage({
+        mailboxKey, uid, messageId: parsed.messageId, hash, status: 'ignored', importedCount: 0,
+        error: 'Duplicate message content.', receivedAt: new Date().toISOString()
+      });
+      return { checked: 0, imported: 0, failed: 0 };
+    }
     const result = await importJobAlertPayload({
       From: parsed.sender, Subject: parsed.subject, TextBody: parsed.text, HtmlBody: parsed.html
     });
@@ -335,7 +490,10 @@ export async function syncPop3Mailbox(host: string, port: number, user: string, 
       popWrite(socket, 'PASS ' + auth.secret); await expectPopOk(reader);
     }
     const messages = parsePop3UidList(await popMultiline(socket, reader, 'UIDL')).reverse()
-      .filter(message => !['imported', 'ignored', 'rejected'].includes(messageStatus(key, 'message_uid', message.uid) ?? ''))
+      .filter((message) => {
+        const status = messageStatus(key, 'message_uid', message.uid);
+        return !['imported', 'ignored', 'rejected'].includes(status ?? '') || !messageConfirmationScanned(key, message.uid);
+      })
       .slice(0, maxMessages);
     for (const message of messages) {
       const prior = messageStatus(key, 'message_uid', message.uid);
@@ -362,7 +520,10 @@ export async function syncImapMailbox(host: string, port: number, user: string, 
     const uidValidity = selected.lines.map(line => /\[UIDVALIDITY\s+(\d+)\]/i.exec(line)?.[1]).find(Boolean) || 'default';
     const key = 'imap:' + host.toLowerCase() + ':' + port + ':' + user + ':' + folder + ':' + uidValidity;
     const uids = parseImapSearchUids((await imapCommand(socket, reader, 'UID SEARCH ALL')).lines).reverse()
-      .filter(uid => !['imported', 'ignored', 'rejected'].includes(messageStatus(key, 'message_uid', uid) ?? ''))
+      .filter((uid) => {
+        const status = messageStatus(key, 'message_uid', uid);
+        return !['imported', 'ignored', 'rejected'].includes(status ?? '') || !messageConfirmationScanned(key, uid);
+      })
       .slice(0, maxMessages);
     for (const uid of uids) {
       const prior = messageStatus(key, 'message_uid', uid);

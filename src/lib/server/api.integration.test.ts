@@ -22,6 +22,7 @@ import { POST as createApplicationAdapter } from '../../routes/api/application-a
 import { PATCH as updateApplicationAdapter } from '../../routes/api/application-adapters/[id]/+server.js';
 import { POST as runSearch } from '../../routes/api/searches/+server.js';
 import { GET as getPreferences, PUT as savePreferences } from '../../routes/api/preferences/+server.js';
+import { GET as getApplicationPreparationPreferences, PUT as saveApplicationPreparationPreferences } from '../../routes/api/preferences/application-preparation/+server.js';
 import { GET as getSchedule, PUT as saveSchedule } from '../../routes/api/schedule/+server.js';
 import { GET as exportData } from '../../routes/api/data/export/+server.js';
 import { POST as deleteData } from '../../routes/api/data/delete/+server.js';
@@ -203,6 +204,8 @@ describe('authenticated API contracts and persistence', () => {
     expect((await readJson(await listJobs(requestEvent('GET', '/api/jobs').event))).jobs).toHaveLength(1);
     const defaultPreferences = (await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences as Record<string, unknown>;
     expect(defaultPreferences.autoTailorApplications).toBe(false);
+    expect(defaultPreferences.browserHeadless).toBe(false);
+    expect(defaultPreferences.autoUseReviewedApplicationAnswers).toBe(false);
     expect(defaultPreferences.sessionIdleTimeoutMinutes).toBe(30);
     expect(defaultPreferences.vaultIdleTimeoutMinutes).toBe(5);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'invalid' } }).event)).status).toBe(400);
@@ -238,11 +241,47 @@ describe('authenticated API contracts and persistence', () => {
       fullName: 'API Test Candidate', email: 'candidate@example.com', phone: '', location: '',
       summary: '', skills: '', experience: '', education: '', certifications: ''
     });
-    const saveAutoTailoringPreference = await savePreferences(requestEvent('PUT', '/api/preferences', {
-      body: { ...defaultPreferences, autoTailorApplications: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 }
+    const saveAutoTailoringPreference = await saveApplicationPreparationPreferences(requestEvent('PUT', '/api/preferences/application-preparation', {
+      body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true }
     }).event);
     expect(saveAutoTailoringPreference.status).toBe(200);
-    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({ autoTailorApplications: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 });
+    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({
+      autoTailorApplications: true,
+      browserHeadless: true,
+      autoUseReviewedApplicationAnswers: true,
+      browserDebugEnabled: false
+    });
+    const enableBrowserDebugPreference = await saveApplicationPreparationPreferences(requestEvent('PUT', '/api/preferences/application-preparation', {
+      body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true, browserDebugEnabled: true }
+    }).event);
+    expect(enableBrowserDebugPreference.status).toBe(200);
+    expect(((await readJson(enableBrowserDebugPreference)).preferences as Record<string, unknown>).browserDebugEnabled).toBe(true);
+    const legacyApplicationPreparationPreference = await saveApplicationPreparationPreferences(requestEvent('PUT', '/api/preferences/application-preparation', {
+      body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true }
+    }).event);
+    expect(legacyApplicationPreparationPreference.status).toBe(200);
+    expect(((await readJson(legacyApplicationPreparationPreference)).preferences as Record<string, unknown>).browserDebugEnabled).toBe(true);
+    const reloadedApplicationPreparationPreferences = await getApplicationPreparationPreferences(
+      requestEvent('GET', '/api/preferences/application-preparation').event
+    );
+    expect(reloadedApplicationPreparationPreferences.status).toBe(200);
+    expect((await readJson(reloadedApplicationPreparationPreferences)).preferences).toMatchObject({
+      autoTailorApplications: true,
+      browserHeadless: true,
+      autoUseReviewedApplicationAnswers: true,
+      browserDebugEnabled: true
+    });
+    const saveIdleTimeoutPreferences = await savePreferences(requestEvent('PUT', '/api/preferences', {
+      body: { ...defaultPreferences, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 }
+    }).event);
+    expect(saveIdleTimeoutPreferences.status).toBe(200);
+    expect((await readJson(saveIdleTimeoutPreferences)).preferences).toMatchObject({
+      autoTailorApplications: true,
+      browserHeadless: true,
+      autoUseReviewedApplicationAnswers: true,
+      sessionIdleTimeoutMinutes: 0,
+      vaultIdleTimeoutMinutes: 10
+    });
     const idleDisabledToken = createSession();
     const idleDisabledHash = createHash('sha256').update(idleDisabledToken).digest('hex');
     getDatabase().sqlite.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 60 * 60 * 1000).toISOString(), idleDisabledHash);
@@ -259,10 +298,10 @@ describe('authenticated API contracts and persistence', () => {
     const autoApplicationBody = await readJson(autoApplicationResponse);
     const autoApplicationId = String(autoApplicationBody.id);
     const autoTailoring = autoApplicationBody.autoTailoring as { id: string; status: string; generated: boolean };
-    expect(autoTailoring).toMatchObject({ status: 'draft', generated: true });
+    expect(autoTailoring).toMatchObject({ status: 'confirmed', generated: true });
     const autoPreparation = getApplicationPreparationReview(autoApplicationId);
     expect(autoPreparation.selection.tailoringId).toBe(autoTailoring.id);
-    expect(autoPreparation.missing).toContain('Confirm the selected tailored resume.');
+    expect(autoPreparation.missing).not.toContain('Confirm the selected tailored resume.');
     getDatabase().sqlite.prepare('UPDATE applications SET selected_resume_id = ? WHERE id = ?').run(resume.id, applicationId);
     const applicationsAfterAutoTailoring = (await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications as Array<{ id: string }>;
     expect(applicationsAfterAutoTailoring).toEqual(expect.arrayContaining([
@@ -321,7 +360,11 @@ describe('authenticated API contracts and persistence', () => {
       employmentTypes: ['fulltime'], includeRemote: false, includeContract: false, minimumPayCents: 2000
     } }).event);
     expect(preferencesResponse.status).toBe(200);
-    expect((await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences).toMatchObject({ autoTailorApplications: true });
+    expect((await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences).toMatchObject({
+      autoTailorApplications: true,
+      browserHeadless: true,
+      autoUseReviewedApplicationAnswers: true
+    });
     expect((await readJson(preferencesResponse)).preferences).toMatchObject({ postalCode: '55420', minimumPayCents: 2000 });
 
     expect((await getSchedule(requestEvent('GET', '/api/schedule').event)).status).toBe(200);

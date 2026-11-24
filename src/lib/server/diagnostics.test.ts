@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { sanitizeDiagnosticDetails, sanitizeDiagnosticExceptionMessage, sanitizeDiagnosticStack, sanitizeDiagnosticText } from './diagnostics.js';
+
+describe('diagnostic redaction', () => {
+  it('removes email addresses, phone numbers, bearer tokens, URLs and local paths', () => {
+    const input = [
+      'login failed for alex@example.com',
+      'phone +1 (612) 555-0199',
+      'Authorization: Bearer abcdefghijklmnopqrstuvwxyz1234567890',
+      'token=secret-value',
+      'https://example.test/private/user/123?access_token=private',
+      '/home/alex/.local/share/maxer/private.sqlite'
+    ].join(' ');
+    const output = sanitizeDiagnosticText(input);
+    expect(output).not.toContain('alex@example.com');
+    expect(output).not.toContain('555-0199');
+    expect(output).not.toContain('abcdefghijklmnopqrstuvwxyz1234567890');
+    expect(output).not.toContain('secret-value');
+    expect(output).not.toContain('/private/user/123');
+    expect(output).not.toContain('/home/alex');
+    expect(sanitizeDiagnosticText('Worker path /tmp/maxer-private/profile/browser.sock').toLowerCase()).not.toContain('/tmp/maxer-private');
+  });
+
+  it('recursively removes sensitive keys and redacts sensitive values', () => {
+    const details = sanitizeDiagnosticDetails({
+      provider: 'greenhouse',
+      status: 500,
+      email: 'alex@example.com',
+      answer: 'private response',
+      nested: { accessToken: 'private', category: 'validation', message: 'Request failed for user alex@example.com' }
+    }) as Record<string, unknown>;
+    expect(details).toEqual({
+      provider: 'greenhouse',
+      status: 500,
+      nested: { category: 'validation' }
+    });
+  });
+
+  it('bounds arrays, objects and depth', () => {
+    const result = sanitizeDiagnosticDetails({
+      items: Array.from({ length: 60 }, (_, index) => index),
+      nested: { deep: { deeper: { deepest: { value: 'ignored' } } } }
+    }) as Record<string, unknown>;
+    expect((result.items as unknown[]).length).toBe(30);
+    expect(JSON.stringify(result)).not.toContain('"value"');
+  });
+
+  it('masks quoted dynamic values in exception messages', () => {
+    const output = sanitizeDiagnosticText('Locator.fill("Morgan Lee") failed for field "email"');
+    expect(output).not.toContain('Morgan Lee');
+    expect(output).not.toContain('"email"');
+  });
+
+  it('redacts credentials when the authorization scheme and token are separated by whitespace', () => {
+    const output = sanitizeDiagnosticText('authorization=Bearer abcdefghijklmnopqrstuv access_token=anothersecret');
+    expect(output).not.toContain('abcdefghijklmnopqrstuv');
+    expect(output).not.toContain('anothersecret');
+  });
+
+  it('removes personal-name fields from nested diagnostic metadata', () => {
+    const output = sanitizeDiagnosticDetails({ provider: 'greenhouse', candidateName: 'Alex Morgan', firstName: 'Alex', fieldCount: 4 }) as Record<string, unknown>;
+    expect(output).toEqual({ provider: 'greenhouse', fieldCount: 4 });
+  });
+
+  it('redacts authorization bearer tokens and access-token assignments', () => {
+    const output = sanitizeDiagnosticText('authorization=Bearer abcdefghijklmnopqrstuv access_token=anothersecret');
+    expect(output).not.toContain('abcdefghijklmnopqrstuv');
+    expect(output).not.toContain('anothersecret');
+  });
+
+  it('redacts user and session identifiers from nested detail keys', () => {
+    const output = sanitizeDiagnosticDetails({ requestId: 'request-123', userId: 'user-123', profileId: 7, provider: 'playwright' }) as Record<string, unknown>;
+    expect(output).toEqual({ provider: 'playwright' });
+  });
+  it('keeps sanitized stack frames while removing source paths and exception values', () => {
+    const stack = sanitizeDiagnosticStack([
+      'Error: private email alex@example.com',
+      '    at fill (/home/alex/maxer/src/browser.ts:42:9)',
+      '    at processTicksAndRejections (node:internal/process/task_queues:105:5)'
+    ].join('\n'));
+    expect(stack).toContain('browser.ts:42:9');
+    expect(stack).toContain('processTicksAndRejections');
+    expect(stack).not.toContain('/home/alex');
+    expect(stack).not.toContain('alex@example.com');
+  });
+
+  it('drops unrecognized strings from structured metadata', () => {
+    const output = sanitizeDiagnosticDetails({
+      provider: 'playwright',
+      fieldValue: 'Morgan Lee',
+      candidateName: 'Morgan Lee',
+      arbitraryText: 'private value',
+      responseStatus: 422,
+      requestMime: 'application/pdf'
+    }) as Record<string, unknown>;
+    expect(output).toEqual({ provider: 'playwright', responseStatus: 422, requestMime: 'application/pdf' });
+  });
+  it('withholds arbitrary exception messages while preserving safe technical errors and codes', () => {
+    expect(sanitizeDiagnosticExceptionMessage('Error', 'Failed while processing candidate Morgan Lee')).toBe('Exception message withheld to protect personal data.');
+    expect(sanitizeDiagnosticExceptionMessage('TimeoutError', 'Timeout 30000ms exceeded')).toBe('Timeout 30000ms exceeded');
+    expect(sanitizeDiagnosticExceptionMessage('Error', 'A private failure', 'ECONNRESET')).toBe('Error (ECONNRESET)');
+  });
+  it('validates exception labels and strings inside diagnostic arrays', () => {
+    const output = sanitizeDiagnosticDetails({
+      items: ['Alex Morgan', 4],
+      causes: ['TypeError', 'MorganError'],
+      codes: ['ECONNRESET', 'MORGAN_SMITH_123'],
+      errorType: 'AlexError',
+      errorCode: 'MORGAN_SMITH_123'
+    }) as Record<string, unknown>;
+    expect(output).toEqual({ items: [4], causes: ['TypeError'], codes: ['ECONNRESET'] });
+  });
+
+  it('does not retain unvalidated exception metadata labels', () => {
+    const output = sanitizeDiagnosticDetails({
+      exceptionName: 'TypeError',
+      exceptionType: 'MorganSmith',
+      errorType: 'AlexError',
+      provider: 'playwright'
+    }) as Record<string, unknown>;
+    expect(output).toEqual({ exceptionName: 'TypeError', provider: 'playwright' });
+  });
+
+  it('rejects personal identifiers masquerading as exception names or error codes', () => {
+    expect(sanitizeDiagnosticExceptionMessage('Morgan Smith', 'private details', 'MORGAN_SMITH_123')).toBe('Exception message withheld to protect personal data.');
+    expect(sanitizeDiagnosticExceptionMessage('Elizabeth', 'private details', 'ELIZABETH_SMITH')).toBe('Exception message withheld to protect personal data.');
+    expect(sanitizeDiagnosticExceptionMessage('TypeError', 'private details', 'ECONNRESET')).toBe('TypeError (ECONNRESET)');
+  });
+});

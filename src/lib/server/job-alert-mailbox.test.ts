@@ -4,7 +4,92 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TLSSocket } from 'node:tls';
-import { buildXOAuth2Payload, clearMailboxOAuthTokenCacheForTests, parseImapSearchUids, parsePop3UidList, resolveMailboxAuth, setMailboxSocketFactoryForTests, syncImapMailbox, syncPop3Mailbox } from './job-alert-mailbox.js';
+import { buildXOAuth2Payload, clearMailboxOAuthTokenCacheForTests, matchApplicationConfirmationEmail, shouldMarkApplicationConfirmationEmailScanned, parseImapSearchUids, parsePop3UidList, resolveMailboxAuth, setMailboxSocketFactoryForTests, syncImapMailbox, syncPop3Mailbox } from './job-alert-mailbox.js';
+
+const mailboxSource = readFileSync(new URL('./job-alert-mailbox.ts', import.meta.url), 'utf8');
+const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url), 'utf8');
+const scanMigration = readFileSync(new URL('../../../drizzle/0096_mailbox_confirmation_scan_state.sql', import.meta.url), 'utf8');
+
+describe('employer submission confirmation email matching', () => {
+  it('registers and persists a one-time confirmation scan marker', () => {
+    expect(migrationRegistry).toContain("'0096_mailbox_confirmation_scan_state.sql'");
+    expect(scanMigration).toContain('ADD COLUMN confirmation_scanned_at TEXT');
+    expect(mailboxSource).toContain('function messageConfirmationScanned(');
+    expect(mailboxSource).toContain('function markMessageConfirmationScanned(');
+    expect(mailboxSource).toContain('markMessageConfirmationScanned(mailboxKey, uid)');
+    expect(mailboxSource).toContain('messageConfirmationScanned(key, uid)');
+    expect(mailboxSource).toContain('Supplemental email matching must not block normal mailbox ingestion.');
+    const scan = mailboxSource.slice(
+      mailboxSource.indexOf('if (!messageConfirmationScanned(mailboxKey, uid))'),
+      mailboxSource.indexOf('if (priorUidProcessed)', mailboxSource.indexOf('if (!messageConfirmationScanned(mailboxKey, uid))'))
+    );
+    expect(scan).toContain('captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw })');
+    expect(scan).toContain('markMessageConfirmationScanned(mailboxKey, uid)');
+    expect(scan).toContain('if (captureApplicationConfirmationEmail');
+  });
+
+  it('keeps delayed confirmation matching enabled after a run is marked submitted', () => {
+    expect(mailboxSource).toContain("r.status IN ('uncertain','approved','submitting','submitted')");
+    expect(mailboxSource).toContain("run.status === 'approved' || run.status === 'submitting'");
+  });
+
+  it('defers scans briefly when no submission run is visible yet', () => {
+    const messageDate = '2026-11-21T12:00:00.000Z';
+    const now = Date.parse(messageDate);
+    expect(shouldMarkApplicationConfirmationEmailScanned({ messageDate, matchingRunCount: 0, pendingMatchingRunCount: 0, now: now + 119_000 })).toBe(false);
+    expect(shouldMarkApplicationConfirmationEmailScanned({ messageDate, matchingRunCount: 0, pendingMatchingRunCount: 0, now: now + 120_000 })).toBe(true);
+  });
+
+  it('defers ambiguous matches while a submission is still in flight', () => {
+    const messageDate = '2026-11-21T12:00:00.000Z';
+    expect(shouldMarkApplicationConfirmationEmailScanned({ messageDate, matchingRunCount: 2, pendingMatchingRunCount: 1 })).toBe(false);
+    expect(shouldMarkApplicationConfirmationEmailScanned({ messageDate, matchingRunCount: 2, pendingMatchingRunCount: 0 })).toBe(true);
+  });
+
+  it('writes the scan marker only in the successful reconciliation branch', () => {
+    const importFlow = mailboxSource.slice(
+      mailboxSource.indexOf('async function importRawMessage'),
+      mailboxSource.indexOf('function popWrite', mailboxSource.indexOf('async function importRawMessage'))
+    );
+    expect(importFlow.match(/markMessageConfirmationScanned\(mailboxKey, uid\)/g)).toHaveLength(1);
+    expect(importFlow).toContain('if (captureApplicationConfirmationEmail');
+  });
+
+  it('matches only a post-attempt confirmation that names both the employer and role', () => {
+    const startedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+    const messageDate = new Date().toISOString();
+    expect(matchApplicationConfirmationEmail({
+      subject: 'Application received — Senior Software Engineer at Example Systems',
+      text: 'Thank you for applying. We received your application for Senior Software Engineer at Example Systems.',
+      html: '',
+      employerName: 'Example Systems, Inc.',
+      jobTitle: 'Senior Software Engineer',
+      startedAt,
+      messageDate
+    })).toEqual(['confirmation_language', 'employer_name_match', 'job_title_match', 'message_after_submission_attempt']);
+  });
+
+  it('rejects generic receipts, unmatched employers, unmatched roles, and out-of-window mail', () => {
+    const startedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+    const messageDate = new Date().toISOString();
+    const base = {
+      subject: 'Application received',
+      text: 'We received your application for Senior Software Engineer at Example Systems.',
+      html: '',
+      employerName: 'Example Systems',
+      jobTitle: 'Senior Software Engineer',
+      startedAt,
+      messageDate
+    };
+    expect(matchApplicationConfirmationEmail({ ...base, text: 'Thanks for your message.' })).toBeNull();
+    expect(matchApplicationConfirmationEmail({ ...base, employerName: 'Other Employer' })).toBeNull();
+    expect(matchApplicationConfirmationEmail({ ...base, jobTitle: 'Product Designer' })).toBeNull();
+    expect(matchApplicationConfirmationEmail({
+      ...base,
+      messageDate: new Date(Date.now() - 16 * 24 * 60 * 60_000).toISOString()
+    })).toBeNull();
+  });
+});
 
 describe('job-alert mailbox protocol parsing', () => {
   it('extracts unique numeric IMAP UIDs from untagged search responses', () => {

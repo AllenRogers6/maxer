@@ -15,6 +15,8 @@
     fullName: string;
     email: string;
     phone: string;
+    phoneCountry: string;
+    firstName?: string; middleName?: string; middleInitial?: string; lastName?: string; nameSuffix?: string;
     location: string;
     summary: string;
     skills: string;
@@ -38,6 +40,7 @@
     state: data.confirmedProfile.state ?? '',
     postalCode: data.confirmedProfile.postalCode ?? '',
     country: data.confirmedProfile.country ?? '',
+    phoneCountry: data.confirmedProfile.phoneCountry ?? '',
     linkedinUrl: data.confirmedProfile.linkedinUrl ?? '',
     portfolioUrl: data.confirmedProfile.portfolioUrl ?? '',
     githubUrl: data.confirmedProfile.githubUrl ?? '',
@@ -60,7 +63,7 @@
 
   function editConfirmedProfile() {
     if (!confirmedProfile) {
-      profileDraft = { fullName: '', email: '', phone: '', location: '', summary: '', skills: '', experience: '', education: '', certifications: '', city: '', state: '', postalCode: '', country: '', linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: '', projects: '', volunteerExperience: '', awards: '', languages: '', applicationSource: '' };
+      profileDraft = { fullName: '', email: '', phone: '', phoneCountry: '', location: '', summary: '', skills: '', experience: '', education: '', certifications: '', city: '', state: '', postalCode: '', country: '', linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: '', projects: '', volunteerExperience: '', awards: '', languages: '', applicationSource: '' };
       extractionLabel = 'Manually created local profile';
     } else {
       profileDraft = { ...confirmedProfile };
@@ -165,7 +168,7 @@
       };
       if (!response.ok || !result.extraction) throw new Error(result.error ?? 'Resume could not be parsed.');
       activeResumeId = id;
-      profileDraft = result.extraction.profile;
+      profileDraft = { ...result.extraction.profile, phoneCountry: result.extraction.profile.phoneCountry ?? '' };
       extractionLabel = filename + ' · ' + result.extraction.format +
         (result.extraction.pageCount === null ? '' : ' · ' + result.extraction.pageCount + ' pages');
       notice = 'Extraction is a draft. Review and correct each section before proceeding.';
@@ -332,6 +335,9 @@
         <input id="profile-email" type="email" bind:value={profileDraft.email} maxlength="254" />
         <label for="profile-phone">Phone</label>
         <input id="profile-phone" bind:value={profileDraft.phone} maxlength="40" />
+        <label for="profile-phone-country">Phone country / dialing country</label>
+        <input id="profile-phone-country" bind:value={profileDraft.phoneCountry} maxlength="100" placeholder="US or United States" autocomplete="off" />
+        <p class="fine-print">Used to choose the correct country and dialing code for phone autofill. This is separate from your residence country.</p>
         <label for="profile-location">Location</label>
         <input id="profile-location" bind:value={profileDraft.location} maxlength="100" />
         <label for="profile-summary">Professional summary</label>

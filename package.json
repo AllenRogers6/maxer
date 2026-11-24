@@ -51,7 +51,9 @@
     "desktop:pack": "npm run build && npm run desktop:bundle-worker && npm run desktop:runtime && npx --yes electron-builder@26.18.1 --config desktop/electron-builder.yml --dir",
     "desktop:dist": "npm run build && npm run desktop:bundle-worker && npm run desktop:runtime && npx --yes electron-builder@26.18.1 --config desktop/electron-builder.yml",
     "test:desktop": "node --test desktop/*.test.mjs",
-    "desktop:bundle-worker": "node_modules/esbuild/bin/esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs"
+    "desktop:bundle-worker": "node_modules/esbuild/bin/esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs",
+    "test:ats-hermetic": "svelte-kit sync && vitest run src/lib/application-adapters.test.ts src/lib/application-adapter-config.test.ts src/lib/server/application-form-model.test.ts src/lib/server/application-field-evidence.test.ts src/lib/server/application-adapter-contracts.test.ts src/lib/server/application-submission-payload.test.ts src/lib/server/browser-driver.test.ts src/lib/server/browser-assistance.test.ts src/lib/international-profile.test.ts",
+    "test:mutation": "stryker run"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
@@ -64,7 +66,8 @@
     "pdfjs-dist": "6.5.438",
     "playwright": "1.65.0",
     "parse5": "8.1.1",
-    "entities": "9.0.0"
+    "entities": "9.0.0",
+    "libphonenumber-js": "1.13.17"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",

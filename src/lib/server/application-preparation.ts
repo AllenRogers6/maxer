@@ -36,20 +36,19 @@ export function getApplicationPreparationReview(applicationId: string) {
   const selectedCoverLetter = coverLetters.find((item) => item.id === row.coverLetterId) ?? null;
   const selectedAttachments = attachmentIds.map((id) => resumes.find((item) => item.id === id)).filter((item): item is NonNullable<typeof item> => Boolean(item));
   const profileFields = [
-    { label: 'Full name', value: profile?.fullName?.trim() ?? '', required: true },
-    { label: 'Email', value: profile?.email?.trim() ?? '', required: true },
+    { label: 'Full name', value: profile?.fullName?.trim() ?? '', required: false },
+    { label: 'Email', value: profile?.email?.trim() ?? '', required: false },
     { label: 'Phone', value: profile?.phone?.trim() ?? '', required: false },
     { label: 'Location', value: profile?.location?.trim() ?? '', required: false }
   ];
-  const missing = profileFields.filter((field) => field.required && !field.value).map((field) => field.label + ' is missing from the confirmed profile.');
-  if (!selectedResume && !selectedTailoring) missing.push('Select one original or tailored resume.');
+  const missing: string[] = [];
   if (selectedTailoring && selectedTailoring.status !== 'confirmed') missing.push('Confirm the selected tailored resume.');
   if (row.coverLetterId && (!selectedCoverLetter || selectedCoverLetter.status !== 'confirmed')) missing.push('Confirm the selected cover letter.');
   if (selectedTailoring?.stale.isStale) missing.push('Review or regenerate the selected tailored resume because its source profile or job posting changed.');
   if (selectedCoverLetter?.stale.isStale) missing.push('Review or regenerate the selected cover letter because its source profile or job posting changed.');
   const checklist = parseApplicationPreparationChecklist(row.checklistJson);
   const checklistComplete = APPLICATION_PREPARATION_KEYS.every((key) => checklist[key]);
-  if (answerCounts.total > (answerCounts.reviewed ?? 0)) missing.push('Review or remove every unfinished screening-answer draft.');
+
   return {
     applicationId, jobId: row.jobId, employerName: row.employerName, jobTitle: row.title,
     selection: { resumeId: selectedResume?.id ?? null, tailoringId: selectedTailoring?.id ?? null, coverLetterId: row.coverLetterId, attachmentIds },

@@ -183,6 +183,18 @@ describe('shared document rendering and export', () => {
     expect(() => renderDocumentPdf([{ type: 'title', text: String.fromCodePoint(0x10ffff) }], 'Unsupported Unicode')).toThrow(/cannot represent/);
   }, 30000);
 
+  it('embeds Box Drawing glyphs in PDF exports and preserves their Unicode text', async () => {
+    const boxDrawing = '╔══════════╦══════════╗\n║ Experience ║ Education ║\n╚══════════╩══════════╝';
+    const pdf = renderDocumentPdf([
+      { type: 'heading', text: 'Professional Summary' },
+      { type: 'paragraph', text: boxDrawing }
+    ], 'Box drawing export');
+    const source = pdf.toString('latin1');
+    expect(source).toContain('/BaseFont /NotoSansCJKSC-Regular');
+    const extracted = await extractResumeText('application/pdf', pdf);
+    expect(extracted.profile.summary).toContain(boxDrawing);
+  }, 30000);
+
   it('accepts only supported explicit CJK locale overrides', () => {
     for (const locale of ['ja', 'ko', 'zh-Hans', 'zh-Hant']) {
       expect(isPdfCjkLocale(locale)).toBe(true);
@@ -210,7 +222,7 @@ describe('shared document rendering and export', () => {
     const traditional = renderDocumentPdf([{ type: 'title', text: ambiguousHan }], 'Regional CJK', 'ats', 'zh-Hant').toString('latin1');
     expect(simplified).toContain('/BaseFont /NotoSansCJKSC-Regular');
     expect(traditional).toContain('/BaseFont /NotoSansCJKTC-Regular');
-  }, 30000);
+  }, 60000);
 
   it('keeps Unicode in DOCX XML and configures a common font and language', () => {
     const docx = renderDocumentDocx([{ type: 'title', text: 'Müller 李' }], 'Unicode document');

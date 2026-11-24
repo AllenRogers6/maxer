@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
+import { recordDiagnostic, recordException } from './diagnostics.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked, requireRecentVaultAuthentication } from './vault.js';
 
 const MAX_PROFILE_SNAPSHOT_BYTES = 50 * 1024 * 1024;
@@ -86,16 +87,40 @@ function runTar(args: string[], input?: Buffer): Promise<Buffer> {
     child.stdout.on('data', (chunk: Buffer) => {
       size += chunk.length;
       if (size > MAX_PROFILE_SNAPSHOT_BYTES) {
+        recordDiagnostic({
+          scope: 'browser',
+          level: 'warn',
+          event: 'browser.profile.archive_size_limit',
+          message: 'A browser profile archive exceeded the configured size limit.',
+          details: { maximumBytes: MAX_PROFILE_SNAPSHOT_BYTES }
+        });
         child.kill('SIGKILL');
         reject(new Error('Browser profile archive exceeds the 50 MiB limit.'));
         return;
       }
       chunks.push(Buffer.from(chunk));
     });
-    child.once('error', () => reject(new Error('The local tar utility is required for Nodriver browser profiles.')));
-    child.once('close', (code) => {
-      if (code !== 0) reject(new Error('The browser profile archive operation failed.'));
-      else resolve(Buffer.concat(chunks, size));
+    child.once('error', (error) => {
+      recordException(error, {
+        scope: 'browser',
+        event: 'browser.profile.archive_process_error',
+        details: { operation: args.includes('-xzf') ? 'restore' : 'save' }
+      });
+      reject(new Error('The local tar utility is required for Nodriver browser profiles.'));
+    });
+    child.once('close', (code, signal) => {
+      if (code !== 0) {
+        recordDiagnostic({
+          scope: 'browser',
+          level: 'error',
+          event: 'browser.profile.archive_failed',
+          message: 'The browser profile archive operation failed.',
+          details: { exitCode: code, signal: signal ?? 'none', operation: args.includes('-xzf') ? 'restore' : 'save' }
+        });
+        reject(new Error('The browser profile archive operation failed.'));
+      } else {
+        resolve(Buffer.concat(chunks, size));
+      }
     });
     if (input) child.stdin.end(input);
     else child.stdin.end();

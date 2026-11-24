@@ -292,6 +292,26 @@
     } catch {
       return;
     }
+    if (message.type === 'diagnostic' && message.event === 'plugin.error') {
+      const source = typeof message.source === 'string' ? message.source.slice(0, 80) : 'plugin';
+      const name = typeof message.exceptionType === 'string' ? message.exceptionType.slice(0, 100) : 'PluginError';
+      const errorMessage = typeof message.message === 'string' ? message.message.slice(0, 1600) : 'A plugin callback failed.';
+      const stack = typeof message.stack === 'string' ? message.stack.slice(0, 10000) : '';
+      void fetch('/api/diagnostics/client', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          event: 'plugin.error',
+          name,
+          message: name + ': ' + errorMessage,
+          stack,
+          pluginId: plugin.id,
+          source
+        })
+      }).catch(() => undefined);
+      return;
+    }
     if (message.type === 'register-page') {
       registerPage(plugin, message.page);
       return;
@@ -304,7 +324,19 @@
       void handleRpc(plugin, message).then((result) => {
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: true, result });
       }).catch((error) => {
-        post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: false, error: error instanceof Error ? error.message.slice(0, 200) : 'Plugin request failed.' });
+        const exception = error instanceof Error ? error : null;
+        post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: false, error: 'Plugin request failed. Check System diagnostics.' });
+        void fetch('/api/diagnostics/client', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            event: 'plugin.error',
+            name: exception?.name ?? 'PluginError',
+            message: exception?.message ?? 'A plugin API request failed.',
+            stack: exception?.stack ?? ''
+          })
+        }).catch(() => undefined);
       });
       return;
     }

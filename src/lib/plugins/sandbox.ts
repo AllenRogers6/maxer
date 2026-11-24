@@ -32,10 +32,29 @@ const BOOTSTRAP = String.raw`(() => {
   function notify(name, payload) {
     for (const handler of handlers.get(name) || []) {
       Promise.resolve().then(() => handler(payload)).catch((error) => {
-        console.error('Maxer plugin event failed:', error instanceof Error ? error.message : 'Unknown plugin error');
+        reportPluginError('event.handler', error);
       });
     }
   }
+
+  function reportPluginError(source, error) {
+    const exception = error instanceof Error ? error : null;
+    send({
+      type: 'diagnostic',
+      event: 'plugin.error',
+      source,
+      exceptionType: exception?.name || 'PluginError',
+      message: exception?.message || 'A plugin callback failed.',
+      stack: exception?.stack || ''
+    });
+  }
+
+  window.addEventListener('error', (event) => {
+    if (event.error || event.message) reportPluginError('window.error', event.error || event.message);
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    reportPluginError('window.unhandledrejection', event.reason);
+  });
 
   function request(method, args = {}) {
     if (pending.size >= 30) return Promise.reject(new Error('Maxer plugin request limit reached.'));
@@ -67,7 +86,8 @@ const BOOTSTRAP = String.raw`(() => {
         ui: api.ui
       });
     } catch (error) {
-      root.textContent = 'Plugin page error: ' + (error instanceof Error ? error.message : 'Unknown error');
+      reportPluginError('page.render', error);
+      root.textContent = 'Plugin page error. Open System diagnostics for details.';
     }
   }
 

@@ -1,6 +1,6 @@
 export const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
   'customer service': ['customer support', 'client service', 'client support', 'guest services'],
-  'microsoft excel': ['excel', 'spreadsheet', 'spreadsheets', 'spreadsheet software'],
+  'microsoft excel': ['excel', 'ms excel', 'spreadsheet', 'spreadsheets', 'spreadsheet software'],
   scheduling: ['appointment scheduling', 'calendar management', 'staff scheduling'],
   'point of sale': ['pos', 'point-of-sale', 'cash register', 'payment processing'],
   'data entry': ['data processing', 'record entry', 'database updates'],
@@ -8,7 +8,13 @@ export const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
   'inventory management': ['stock control', 'inventory control', 'stock management'],
   'order processing': ['order fulfillment', 'order management'],
   communication: ['written communication', 'verbal communication', 'customer communication'],
-  'project management': ['project coordination', 'project planning']
+  'project management': ['project coordination', 'project planning'],
+  'javascript': ['js', 'ecmascript'],
+  'typescript': ['ts'],
+  'node.js': ['node', 'nodejs'],
+  'postgresql': ['postgres'],
+  'amazon web services': ['aws'],
+  'microsoft word': ['ms word', 'word']
 };
 
 export function normalizeMatchingText(value: string): string {

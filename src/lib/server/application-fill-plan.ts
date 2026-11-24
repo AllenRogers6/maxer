@@ -1,0 +1,75 @@
+import { z } from 'zod';
+import { APPLICATION_PROFILE_FIELDS, type ApplicationProfileField } from '../application-adapter-config.js';
+import { scoreBrowserFieldIdentitySignals, type BrowserFieldEvidenceSignal } from './application-field-evidence.js';
+import type { ApplicationFormModel } from './application-form-model.js';
+
+export const APPLICATION_FILL_CONFIDENCE_THRESHOLD = 65;
+export const ApplicationBlockerCodeSchema = z.enum([
+  'adapter_unsupported','permission_missing','destination_mismatch','verification_required',
+  'required_field_missing','field_invalid','field_ambiguous','field_unmapped','attachment_missing',
+  'submission_duplicate','submission_uncertain','payload_unverified','review_stale','unsupported_transport','user_input_required'
+]);
+export const ApplicationBlockerSchema = z.object({
+  code: ApplicationBlockerCodeSchema, severity: z.enum(['blocking','warning']),
+  fieldId: z.string().max(100).nullable(), message: z.string().min(1).max(500)
+}).strict();
+export type ApplicationBlocker = z.infer<typeof ApplicationBlockerSchema>;
+export interface ApplicationFillProposal {
+  fieldId: string; profileField: ApplicationProfileField;
+  valueSource: 'confirmed_profile'|'reviewed_answer';
+  mappingRule: 'profile_field'|'exact_option'|'closed_alias'|'reviewed_mapping';
+  evidence: readonly BrowserFieldEvidenceSignal[];
+}
+export interface ApplicationFillPlan {
+  version: 1; modelVersion: 1;
+  actions: Array<{fieldId: string;profileField: ApplicationProfileField;valueSource: ApplicationFillProposal['valueSource'];mappingRule: ApplicationFillProposal['mappingRule'];confidence: number;structuralKey: string;semanticKey: string}>;
+  blockers: ApplicationBlocker[];
+}
+const forbidden = new Set([
+  'workAuthorization','visa','citizenship','demographic','gender','pronouns','disability','veteranStatus',
+  'salaryExpectation','legalDeclaration','screeningAnswer','reference','dateOfBirth','socialSecurityNumber',
+  'password','streetAddress'
+]);
+export function buildApplicationFillPlan(model: ApplicationFormModel, proposals: readonly ApplicationFillProposal[], minimumConfidence = APPLICATION_FILL_CONFIDENCE_THRESHOLD): ApplicationFillPlan {
+  const actions: ApplicationFillPlan['actions'] = [];
+  const blockers: ApplicationBlocker[] = [];
+  const ids = new Set<string>();
+  const fields = new Map(model.fields.map((field) => [field.id, field]));
+  for (const proposal of proposals) {
+    if (ids.has(proposal.fieldId)) {
+      blockers.push({code:'field_ambiguous',severity:'blocking',fieldId:proposal.fieldId,message:'More than one fill mapping targets the same employer control.'});
+      continue;
+    }
+    ids.add(proposal.fieldId);
+    const field = fields.get(proposal.fieldId);
+    if (!field || !APPLICATION_PROFILE_FIELDS.includes(proposal.profileField) || forbidden.has(proposal.profileField)) {
+      blockers.push({code:'field_unmapped',severity:field?.required?'blocking':'warning',fieldId:proposal.fieldId,message:'This employer control has no approved profile mapping.'});
+      continue;
+    }
+    if (['disabled','readonly','populated','invalid'].includes(field.state)) continue;
+    if (field.identityTrust !== 'stable') {
+      blockers.push({
+        code: 'field_ambiguous',
+        severity: field.required ? 'blocking' : 'warning',
+        fieldId: field.id,
+        message: 'The field has no trusted structural identity. Rescan or review the field before autofill.'
+      });
+      continue;
+    }
+    const confidence = scoreBrowserFieldIdentitySignals(proposal.evidence);
+    if (confidence < minimumConfidence) {
+      blockers.push({code:'field_ambiguous',severity:field.required?'blocking':'warning',fieldId:field.id,message:'Field identity confidence is below the safe fill threshold.'});
+      continue;
+    }
+    actions.push({
+      fieldId: field.id,
+      profileField: proposal.profileField,
+      valueSource: proposal.valueSource,
+      mappingRule: proposal.mappingRule,
+      confidence,
+      structuralKey: field.structuralKey!,
+      semanticKey: field.semanticKey!
+    });
+  }
+  return {version:1,modelVersion:model.version,actions,blockers};
+}

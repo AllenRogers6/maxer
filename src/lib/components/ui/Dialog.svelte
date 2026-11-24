@@ -2,6 +2,7 @@
   export let open = false;
   export let title = 'Dialog';
   export let description = '';
+  export let wide = false;
   export let closeOnBackdrop = true;
   export let onclose: (() => void) | undefined = undefined;
   let dialog: HTMLDialogElement;
@@ -31,7 +32,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="ui-dialog" aria-label={title} oncancel={handleCancel} onclose={handleClose} onclick={backdropClick}>
+<dialog bind:this={dialog} class="ui-dialog" class:wide aria-label={title} oncancel={handleCancel} onclose={handleClose} onclick={backdropClick}>
   <header class="ui-dialog-header">
     <div>
       <h2>{title}</h2>
@@ -56,6 +57,10 @@
     background: var(--mx-surface);
     color: var(--mx-text);
     box-shadow: var(--mx-dialog-shadow);
+  }
+  .ui-dialog.wide {
+    width: min(calc(100% - var(--mx-space-6)), 900px);
+    max-width: 900px;
   }
   .ui-dialog::backdrop {
     background: var(--mx-dialog-backdrop);

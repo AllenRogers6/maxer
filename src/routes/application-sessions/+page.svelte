@@ -1,6 +1,7 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
-  import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
+  import { APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, isApplicationAdapterCapabilitySupported } from '#lib/application-adapters.js';
+  import { DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG } from '#lib/application-adapter-config.js';
   import { page } from '$app/state';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -40,17 +41,14 @@
     return '';
   }
   function adapterHostPlaceholder(platform: string): string {
-    if (platform === 'greenhouse') return 'job-boards.greenhouse.io';
-    if (platform === 'lever') return 'jobs.lever.co';
-    if (platform === 'ashby') return 'jobs.ashbyhq.com';
-    if (platform === 'workday') return 'tenant.wd5.myworkdayjobs.com';
-    if (platform === 'icims') return 'careers-company.icims.com';
-    return 'jobs.smartrecruiters.com';
+    if (platform === 'custom') return 'careers.company.com';
+    return APPLICATION_ADAPTER_REGISTRY[platform as (typeof APPLICATION_ADAPTER_IDS)[number]]?.allowedDomains[0] ?? 'careers.company.com';
   }
   let employerName = page.url.searchParams.get('employer') ?? '';
   let host = page.url.searchParams.get('host') ?? defaultAdapterHost(adapterPlatform);
   let evidenceUrl = '';
   let permissionNotes = '';
+  let mappingConfigText = JSON.stringify(DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG, null, 2);
   let editingAdapter = false;
   let editingAdapterId: string | null = null;
   let inheritPermissionDefaults = true;
@@ -64,15 +62,23 @@
     { id: 'submit', label: 'Allow automatic submission' }
   ] as const;
   interface SubmissionPreview {
-    employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
+    employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[];
+    blockers: Array<{ code: string; severity: 'blocking' | 'warning'; fieldId: string | null; message: string }>;
+    recovery: { state: 'ready' | 'blocked' | 'uncertain'; nextAction: 'review_and_approve' | 'resolve_blockers' | 'verify_with_employer'; retryAllowed: boolean; mustVerifyBeforeRetry: boolean };
+    reviewHash: string;
+    approvalToken: string | null; approvalExpiresAt: string | null;
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
     platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
     requiresManualReview: boolean; manualReviewFields: string[];
-    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
+    requiresApiSubmissionConfirmation: boolean;
+    confirmationEmailEvidence: Array<{ senderDomain: string; subject: string; messageDate: string; matchedSignals: string[] }>;
+    reviewSnapshot: { version: 1; fingerprint: string; pageUrl: string; fields: Array<{ label: string; type: string; required: boolean; status: string; invalid: boolean; valueFingerprint: string | null }>; payload: { method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null } } | null;
+    review: { pageUrl: string; formModel: { scannedAt: string; fields: Array<{ id: string; label: string; classification: string | null; state: string; required: boolean; confidence: number }> } | null; fillPlan: { actions: Array<{ fieldId: string; profileField: string; confidence: number }>; blockers: Array<{ code: string; severity: string; fieldId: string | null; message: string }> } | null; additionalFieldCount: number; submitControlLabel: string | null; submissionPayloadGate: { supported: boolean; available: boolean; method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null; reason: string | null; captureAvailable: boolean; transport: 'native_form' | 'api' | null; actionPath: string | null }; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
   let submissionPreviews: Record<string, SubmissionPreview> = {};
   let submissionAttested: Record<string, boolean> = {};
+  let submissionApiAttested: Record<string, boolean> = {};
   let submissionBusyId = '';
   type PendingSubmissionAction = { kind: 'manual_submitted' | 'automatic_submit' | 'not_submitted'; sessionId: string; itemId: string; employer: string; title: string };
   let pendingSubmissionAction: PendingSubmissionAction | null = null;
@@ -81,6 +87,30 @@
     app.id,
     data.accounts.find((account) => account.platformId === app.provider)?.id ?? ''
   ]));
+
+  function pauseReasonLabel(code: string | null): string | null {
+    if (code === 'verification_required') return 'Complete the employer verification step';
+    if (code === 'browser_interrupted') return 'Restore the employer browser session';
+    if (code === 'uncertain_submission' || code === 'manual_review_required') return 'Verify the application outcome with the employer before retrying';
+    if (code === 'user_input_required') return 'Complete the missing answer or correct the form';
+    if (code === 'daily_quota_reached') return 'Daily application limit reached';
+    if (code === 'user_paused') return 'Paused by you';
+    if (code === 'stopped_by_user') return 'Stopped by you';
+    return null;
+  }
+
+  function itemAttentionLabel(item: { status: string; lastError: string | null }, pauseCode: string | null): string | null {
+    const message = item.lastError?.toLowerCase() ?? '';
+    if (item.status === 'needs_user' || pauseCode === 'uncertain_submission' || pauseCode === 'manual_review_required') {
+      return 'Verify with employer';
+    }
+    if (pauseCode === 'verification_required') return 'Complete employer verification';
+    if (pauseCode === 'browser_interrupted') return 'Restore browser session';
+    if (/unlock.{0,30}vault|vault.{0,30}unlock/.test(message)) return 'Unlock credential vault';
+    if (/autofill|could not fill|field.*retained/.test(message) || item.status === 'failed') return 'Autofill or preparation failed';
+    if (pauseCode === 'user_input_required' || item.status === 'paused') return 'Needs your answer';
+    return null;
+  }
 
   function toggleApplication(id: string, checked: boolean) {
     const next = new Set(selected);
@@ -128,7 +158,7 @@
         method: editingAdapterId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           platformId: adapterPlatform, employerName, host, evidenceUrl: evidenceUrl || null,
-          permissionNotes: permissionNotes || null, capabilities, inheritPermissionDefaults, permissionConfirmed: false,
+          permissionNotes: permissionNotes || null, mappingConfig: JSON.parse(mappingConfigText), capabilities, inheritPermissionDefaults, permissionConfirmed: false,
           maxDailySubmissions: adapterDailyQuota, maxConcurrency: adapterMaxConcurrency
         })
       });
@@ -147,6 +177,7 @@
     host = adapter.host;
     evidenceUrl = adapter.evidenceUrl ?? '';
     permissionNotes = adapter.permissionNotes ?? '';
+    mappingConfigText = JSON.stringify(adapter.mappingConfig ?? DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG, null, 2);
     inheritPermissionDefaults = adapter.inheritsPermissionDefaults;
     capabilities = [...adapter.allowedCapabilities];
     adapterDailyQuota = adapter.maxDailySubmissions;
@@ -209,6 +240,7 @@
       if (!response.ok || !result.preview) throw new Error(result.error ?? 'Submission review could not be loaded.');
       submissionPreviews = { ...submissionPreviews, [itemId]: result.preview };
       submissionAttested = { ...submissionAttested, [itemId]: false };
+      submissionApiAttested = { ...submissionApiAttested, [itemId]: false };
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Submission review could not be loaded.';
     } finally {
@@ -216,20 +248,46 @@
     }
   }
 
-  async function performApproveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
-    const preview = submissionPreviews[itemId];
-    if (!preview?.canSubmit || !submissionAttested[itemId]) return;
+  async function performCaptureApiPayload(sessionId: string, itemId: string) {
     submissionBusyId = itemId; errorMessage = ''; notice = '';
     try {
       const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId + '/submission', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'approve_and_submit', reviewHash: preview.reviewHash, confirmed: true, manualReviewConfirmed: true })
+        body: JSON.stringify({ action: 'capture_api_payload' })
+      });
+      const result = await response.json() as { capture?: { method: string; encoding: string; fieldCount: number; fingerprint: string }; error?: string };
+      if (!response.ok || !result.capture) throw new Error(result.error ?? 'The employer API payload could not be captured.');
+      notice = 'The employer API request was intercepted and blocked before transmission. Review the refreshed form and payload fingerprint before approving a fresh submission.';
+      await loadSubmissionPreview(sessionId, itemId);
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'The employer API payload could not be captured.';
+    } finally { submissionBusyId = ''; }
+  }
+
+  async function performApproveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
+    const preview = submissionPreviews[itemId];
+    if (!preview?.canSubmit || !submissionAttested[itemId] ||
+        (preview.requiresApiSubmissionConfirmation && !submissionApiAttested[itemId])) return;
+    submissionBusyId = itemId; errorMessage = ''; notice = '';
+    try {
+      const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId + '/submission', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'approve_and_submit',
+          reviewHash: preview.reviewHash,
+          approvalToken: preview.approvalToken,
+          confirmed: true,
+          manualReviewConfirmed: true,
+          ...(preview.requiresApiSubmissionConfirmation ? { apiSubmissionConfirmed: submissionApiAttested[itemId] === true } : {})
+        })
       });
       const result = await response.json() as { result?: { status: string; error?: string; result?: string }; error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Application submission was rejected.');
       notice = result.result?.status === 'submitted'
         ? 'Employer confirmation detected and saved to application history.'
-        : 'Submission outcome is uncertain. Verify directly with the employer; Maxer will not retry.';
+        : result.result?.status === 'blocked'
+          ? 'Maxer blocked the outgoing request before it was sent. Reload the employer form before retrying or submitting manually.'
+          : 'Submission outcome is uncertain. Verify directly with the employer; Maxer will not retry.';
       location.reload();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Application submission failed.';
@@ -259,7 +317,8 @@
 
   function approveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
     const preview = submissionPreviews[itemId];
-    if (!preview?.canSubmit || !submissionAttested[itemId]) return;
+    if (!preview?.canSubmit || !submissionAttested[itemId] ||
+        (preview.requiresApiSubmissionConfirmation && !submissionApiAttested[itemId])) return;
     pendingSubmissionAction = { kind: 'automatic_submit', sessionId, itemId, employer, title };
     submissionActionDialogOpen = true;
   }
@@ -298,7 +357,7 @@
   <a class="back-link" href="/applications">← Applications</a>
   <p class="eyebrow">APPLICATION AUTOMATION</p>
   <h1>Application sessions</h1>
-  <p class="muted">Build a durable queue and prepare applications one at a time. Maxer may open the visible employer page and autofill permitted blank contact fields. Screening answers, eligibility declarations, demographic answers, and legal attestations are always yours to complete and verify.</p>
+  <p class="muted">Application Sessions manages resumable preparation and manual queue reviews. Auto Apply uses your saved defaults and can submit in the same run when workspace and employer permissions allow it. Screening answers, eligibility declarations, demographic answers, and legal attestations remain yours to complete and verify.</p>
   <DisclosureSection id="sessions-explainer" title="More options" summary="See how preparation and review work" tier="more">
 <section class="panel application-preparation" aria-label="Application session instructions">
     <h2>What happens in a session</h2>
@@ -306,7 +365,7 @@
       <li><strong>Queued / Preparing:</strong> Maxer is opening the supported destination and preparing the application. No application has been submitted.</li>
       <li><strong>Awaiting approval:</strong> Open <strong>Review submission eligibility</strong>. Maxer checks the exact host permission, required fields, attachments, submission limits, and the visible Submit control.</li>
       <li><strong>Reasons shown:</strong> Any item under <strong>Automatic submission unavailable</strong> explains why Maxer cannot submit. Follow the suggested correction or use the employer's website manually.</li>
-      <li><strong>Separate approval:</strong> When eligibility passes, read the live form, complete any manual-review fields, check the confirmation, and choose <strong>Approve &amp; submit this application</strong>. This approval applies to this application only.</li>
+      <li><strong>Manual queue approval:</strong> Queue items created here require a live review and per-application approval. Auto Apply is different: it submits in the same run when Submit is enabled and all validations pass.</li>
       <li><strong>Failed / Needs user:</strong> Read the exact error shown under the application. Correct the cause before retrying. If the submission result is uncertain, verify with the employer first; do not retry blindly.</li>
     </ol>
   </section>
@@ -314,19 +373,35 @@
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
+  <section class="panel application-preparation" aria-label="Submission outcome statistics">
+    <h2>Submission outcomes</h2>
+    <p class="fine-print">Only recorded outcomes are counted. An uncertain attempt is not a success and must be verified with the employer before any retry.</p>
+    <div class="form-grid">
+      <p><strong>{data.submissionStatistics.confirmed.toLocaleString()}</strong><br /><span class="fine-print">Confirmed submissions</span></p>
+      <p><strong>{data.submissionStatistics.uncertain.toLocaleString()}</strong><br /><span class="fine-print">Uncertain outcomes</span></p>
+      <p><strong>{data.submissionStatistics.failed.toLocaleString()}</strong><br /><span class="fine-print">Failed attempts</span></p>
+      <p><strong>{data.submissionStatistics.successRate === null ? '—' : (data.submissionStatistics.successRate * 100).toFixed(1) + '%'}</strong><br /><span class="fine-print">Confirmed share of resolved outcomes</span></p>
+    </div>
+    {#if data.submissionStatistics.byAdapter.length}
+      <h3>By employer platform</h3>
+      <ul class="preparation-list">
+        {#each data.submissionStatistics.byAdapter as row}
+          <li>{row.employerName} · {row.platformId} · {row.confirmed} confirmed · {row.uncertain} uncertain · {row.failed} failed</li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+
   <div id="employer-adapter-permissions">
 <section class="panel account-panel">
     <h2>{editingAdapter ? 'Edit employer board permissions' : 'Employer board permissions'}</h2>
-    <p class="fine-print">Workspace-wide grants in Settings → Preferences control which actions Maxer may perform across every existing employer record. This record identifies the exact employer, supported platform, and host; it is not an employer-issued authorization. Use automation only where the destination permits it. Maxer will pause on access restrictions or challenges. Screening, eligibility, and legal declarations remain under your direct control.</p>
+    <p class="fine-print">Workspace-wide grants in Settings → Preferences control which actions Maxer may perform across every existing employer record. This record identifies the exact employer, application platform, and host; it is not an employer-issued authorization. Use automation only where the destination permits it. Maxer will pause on access restrictions or challenges. Screening, eligibility, and legal declarations remain under your direct control.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
         <select bind:value={adapterPlatform} disabled={busy || editingAdapter} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
-          <option value="greenhouse">Greenhouse</option>
-          <option value="lever">Lever</option>
-          <option value="ashby">Ashby</option>
-          <option value="workday">Workday Recruiting</option>
-          <option value="icims">iCIMS</option>
-          <option value="smartrecruiters">SmartRecruiters</option>
+          {#each APPLICATION_ADAPTER_IDS as platformId}
+            <option value={platformId}>{APPLICATION_ADAPTER_REGISTRY[platformId].displayName}</option>
+          {/each}
         </select>
       </label>
       <label>Employer name<input bind:value={employerName} maxlength="160" required disabled={editingAdapter} /></label>
@@ -334,19 +409,21 @@
       <p class="fine-print">Use only the hostname from the actual application URL. Example: for https://job-boards.greenhouse.io/company/jobs/123, enter job-boards.greenhouse.io — not boards.greenhouse.io.</p>
       <label>Optional employer reference URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
       <label>Optional employer reference notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Notes about this employer or application host."></textarea></label>
+      <label>Employer-specific ATS mapping (JSON)<textarea bind:value={mappingConfigText} rows="10" maxlength="32000" spellcheck="false"></textarea></label>
+      <p class="fine-print">Mappings use exact control attributes and the confirmed profile allowlist. Landing-page rules are scoped to an exact HTTPS source host and exact ATS target host. Only simple selectors and relative path templates are accepted. Screening, eligibility, demographic, legal, compensation, reference, and credential fields cannot be mapped automatically.</p>
       <fieldset>
         <legend>Employer board permissions</legend>
         <label class="check-option"><input type="checkbox" bind:checked={inheritPermissionDefaults} /><span>Use workspace permission defaults</span></label>
         <p class="fine-print">{#if inheritPermissionDefaults}This board inherits the current Settings → Preferences defaults. Changes to those defaults will apply to this board.{:else}This board uses its own capability selections. Changes to workspace defaults will not affect it.{/if}</p>
         {#each applicationPermissionOptions as capability}
-          <label class="check-option"><input type="checkbox" value={capability.id} bind:group={capabilities} disabled={inheritPermissionDefaults} /><span>{capability.label}</span></label>
+          <label class="check-option"><input type="checkbox" value={capability.id} bind:group={capabilities} disabled={inheritPermissionDefaults || !isApplicationAdapterCapabilitySupported(adapterPlatform, capability.id)} /><span>{capability.label}{#if !isApplicationAdapterCapabilitySupported(adapterPlatform, capability.id)} (not supported by this adapter){/if}</span></label>
         {/each}
       </fieldset>
       <div class="form-grid">
         <label>Employer daily submission limit<input type="number" min="1" max="25" bind:value={adapterDailyQuota} /></label>
         <label>Employer concurrent submissions<input type="number" min="1" max="2" bind:value={adapterMaxConcurrency} /></label>
       </div>
-      <p class="fine-print">Permissions apply only to this exact employer and host. Workspace defaults are inherited unless you choose a board-specific override. These are your permissions for Maxer, not employer-issued authorization; destination terms and restrictions still apply. Automatic submission, when enabled, still requires a fresh final review and your explicit approval for each application.</p>
+      <p class="fine-print">Permissions apply only to this exact employer and host. Workspace defaults are inherited unless you choose a board-specific override. These are your permissions for Maxer, not employer-issued authorization; destination terms and restrictions still apply. Auto Apply treats your one-click action as per-application consent only when the workspace and exact employer both permit Submit; every live-form validation must still pass.</p>
       <div class="account-card-actions">
         <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
         {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => location.reload()}>Cancel edit</button>{/if}
@@ -357,7 +434,7 @@
         {#each data.adapters as adapter (adapter.id)}
           <article class="account-card">
             <h3>{adapter.employerName}</h3>
-            <p>{adapter.platformId} · {adapter.host} · Record: {adapter.permissionStatus}</p>
+            <p>{adapter.platformId} · {adapter.host} · {adapter.maturity.replaceAll('-', ' ')} · Record: {adapter.permissionStatus}</p>
             <p class="fine-print">{adapter.inheritsPermissionDefaults ? 'Inherited workspace defaults' : 'Board-specific override'} · Permissions: {adapter.allowedCapabilities.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
             {#if adapter.evidenceUrl}<a class="text-link" href={adapter.evidenceUrl} target="_blank" rel="noopener noreferrer">Employer reference</a>{/if}
             <div class="account-card-actions"><button class="secondary" type="button" disabled={busy} onclick={() => editAdapter(adapter)}>Edit permissions</button></div>
@@ -411,11 +488,12 @@
         {#each filteredSessions as session (session.id)}
           <article class="account-card">
             <div class="section-heading"><div><h3>Prepare/review session</h3><p>{session.status} · {session.items.length} application(s)</p></div></div>
+            {#if session.pauseReasonCode}<p class="fine-print">{pauseReasonLabel(session.pauseReasonCode) ?? 'Session paused'}</p>{/if}
             {#if session.pauseReason}<p class="fine-print">{session.pauseReason}</p>{/if}
             <ul class="preparation-list">
               {#each session.items as item (item.id)}
                 <li>
-                  {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if item.lastError}<section class="application-preparation" role="alert" aria-label="Why application preparation stopped"><h4>Why Maxer stopped</h4><p class="error">{item.lastError}</p><p class="fine-print">Read the reason above, correct the issue in the relevant section, then use Retry preparation only when the cause has been resolved. If the result mentions an uncertain submission, verify directly with the employer before taking another action.</p></section>{/if}
+                  {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if itemAttentionLabel(item, session.pauseReasonCode)}<p class="fine-print">Next step: {itemAttentionLabel(item, session.pauseReasonCode)}</p>{/if}{#if item.lastError}<section class="application-preparation" role="alert" aria-label="Why application preparation stopped"><h4>Why Maxer stopped</h4><p class="error">{item.lastError}</p><p class="fine-print">Read the reason above and correct the issue before retrying. For an outgoing payload block, reload the employer form and review it again before another submission attempt. For an uncertain submission, verify directly with the employer before taking another action.</p></section>{/if}
                   {#if item.submissionHistory.length}
                     <ul class="preparation-list">
                       {#each item.submissionHistory as entry}
@@ -433,15 +511,50 @@
                         <section class="application-preparation" aria-label="Submission approval review">
                           <h4>Approval review · {submissionPreviews[item.id]!.employerName} — {submissionPreviews[item.id]!.title}</h4>
                           <p class="fine-print">Destination: {submissionPreviews[item.id]!.host ?? 'Not verified'} · Permission: {submissionPreviews[item.id]!.permission ? 'Approved for this exact host' : 'Manual submission only'}</p>
+                          {#if submissionPreviews[item.id]!.approvalExpiresAt}<p class="fine-print">This review approval expires at {new Date(submissionPreviews[item.id]!.approvalExpiresAt!).toLocaleTimeString()} and can be used once.</p>{/if}
                           <p class="fine-print">Maxer ATS-wide limit: {submissionPreviews[item.id]!.platformLimits.maxDailySubmissions} submissions per rolling 24 hours; {submissionPreviews[item.id]!.platformLimits.maxConcurrency} concurrent · Employer limit: {submissionPreviews[item.id]!.permission?.maxDailySubmissions ?? 'n/a'} per 24 hours; {submissionPreviews[item.id]!.permission?.maxConcurrency ?? 'n/a'} concurrent.</p>
                           {#if submissionPreviews[item.id]!.review}
                             <p class="fine-print">Live employer form: {submissionPreviews[item.id]!.review!.pageUrl} · Submit control: {submissionPreviews[item.id]!.review!.submitControlLabel ?? 'Not detected'}</p>
+                            <p class="fine-print">Outgoing payload verification: {submissionPreviews[item.id]!.review!.submissionPayloadGate.available ? 'Ready · ' + submissionPreviews[item.id]!.review!.submissionPayloadGate.method + ' · ' + submissionPreviews[item.id]!.review!.submissionPayloadGate.encoding + ' · ' + submissionPreviews[item.id]!.review!.submissionPayloadGate.fieldCount + ' fields' : submissionPreviews[item.id]!.review!.submissionPayloadGate.reason ?? 'Unavailable'}</p>
+                            {#if submissionPreviews[item.id]!.review!.submissionPayloadGate.captureAvailable}
+                              <p class="fine-print">Optional fallback for React/API forms: use this only when clicking Submit normally sends an API request instead of the captured native form. The first capture attempt is blocked before transmission. If the employer uses a native form submit, capture will fail safely and the page may need to be reloaded.</p>
+                              <button class="secondary" type="button" disabled={submissionBusyId === item.id} onclick={() => performCaptureApiPayload(session.id,item.id)}>{submissionBusyId === item.id ? 'Capturing and blocking…' : 'Capture & block API request (does not submit)'}</button>
+                            {/if}
+                            {#if submissionPreviews[item.id]!.review!.formModel && submissionPreviews[item.id]!.review!.fillPlan}
+                              <section class="application-preparation" aria-label="Application autofill dry run">
+                                <h5>Form dry run</h5>
+                                <p class="fine-print">Value-free snapshot from the last profile-fill pass. The live fields and outgoing-payload checks below remain authoritative.</p>
+                                <p class="fine-print">{submissionPreviews[item.id]!.review!.formModel!.fields.length} controls · {submissionPreviews[item.id]!.review!.fillPlan!.actions.length} planned mappings · {submissionPreviews[item.id]!.review!.fillPlan!.blockers.length} plan blockers</p>
+                                {#if submissionPreviews[item.id]!.review!.fillPlan!.actions.length}
+                                  <ul class="preparation-list">
+                                    {#each submissionPreviews[item.id]!.review!.fillPlan!.actions as action}
+                                      <li>{submissionPreviews[item.id]!.review!.formModel!.fields.find((field) => field.id === action.fieldId)?.label ?? action.fieldId} → {action.profileField.replaceAll(/([A-Z])/g, ' $1').toLowerCase()} · {action.confidence}% confidence</li>
+                                    {/each}
+                                  </ul>
+                                {/if}
+                                {#if submissionPreviews[item.id]!.review!.fillPlan!.blockers.length}
+                                  <ul class="preparation-list">
+                                    {#each submissionPreviews[item.id]!.review!.fillPlan!.blockers as blocker}
+                                      <li class="error">{blocker.code.replaceAll('_', ' ')} · {blocker.message}</li>
+                                    {/each}
+                                  </ul>
+                                {/if}
+                              </section>
+                            {/if}
                             <h5>Visible fields</h5>
                             <ul class="preparation-list">
                               {#each submissionPreviews[item.id]!.review!.fields as field}
                                 <li><strong>{field.label}</strong> · {field.status === 'populated' ? field.value ?? 'Populated' : field.status === 'empty' ? 'Empty' : 'Manual review required'}{#if field.required} · Required{/if}</li>
                               {/each}
                             </ul>
+                            {#if submissionPreviews[item.id]!.review!.evidence.length}
+                              <h5>Autofill evidence</h5>
+                              <ul class="preparation-list">
+                                {#each submissionPreviews[item.id]!.review!.evidence as evidence}
+                                  <li><strong>{evidence.label}</strong> · {evidence.valueSource.replaceAll('_', ' ')} · {evidence.mappingRule.replaceAll('_', ' ')} · {evidence.verifyResult === 'passed' ? 'Verified' : 'Verification failed — manual correction required'} · {evidence.signals.map((signal) => signal.kind.replaceAll('_', ' ') + ': ' + signal.value).join('; ')}</li>
+                                {/each}
+                              </ul>
+                            {/if}
                             <h5>Attachments</h5>
                             <ul class="preparation-list">
                               {#each submissionPreviews[item.id]!.review!.attachments as attachment}
@@ -450,23 +563,47 @@
                             </ul>
                           {/if}
                           <p class="fine-print">Selected documents: Resume {submissionPreviews[item.id]!.selectedDocuments.resume?.filename ?? 'Missing'}{#if submissionPreviews[item.id]!.selectedDocuments.tailoring} (Tailored v{submissionPreviews[item.id]!.selectedDocuments.tailoring!.version}){:else} (Original){/if} · Cover letter {submissionPreviews[item.id]!.selectedDocuments.coverLetter ? 'v' + submissionPreviews[item.id]!.selectedDocuments.coverLetter!.version + ' (' + submissionPreviews[item.id]!.selectedDocuments.coverLetter!.status + ')' : 'None'} · Attachments {submissionPreviews[item.id]!.selectedDocuments.attachments.length}</p>
+                          {#if submissionPreviews[item.id]!.confirmationEmailEvidence.length}
+                            <section class="application-preparation" aria-label="Previously matched employer confirmation emails">
+                              <h5>Employer confirmation email evidence</h5>
+                              {#each submissionPreviews[item.id]!.confirmationEmailEvidence as evidence}
+                                <p class="fine-print">From {evidence.senderDomain} · {new Date(evidence.messageDate).toLocaleString()} · {evidence.subject || 'No subject'} · {evidence.matchedSignals.map((signal) => signal.replaceAll('_', ' ')).join(', ')}</p>
+                              {/each}
+                              <p class="fine-print">Email evidence is supporting evidence only. Maxer does not mark an application submitted from email alone; verify the employer account before resolving an uncertain result.</p>
+                            </section>
+                          {/if}
                           {#if submissionPreviews[item.id]!.requiresManualReview}
-                            <p class="fine-print">Complete these required fields yourself on the employer page, then confirm below that you reviewed every screening, eligibility, and legal response. Maxer will not read or change these values:</p>
+                            <p class="fine-print">Review these required employer fields on the live page. Maxer may reuse a previously reviewed answer only when you enabled that preference and the current question exactly matches. Confirm that every screening, eligibility, and legal response is accurate:</p>
                             <ul class="preparation-list">{#each submissionPreviews[item.id]!.manualReviewFields as field}<li>{field}</li>{/each}</ul>
                           {/if}
                           {#if submissionPreviews[item.id]!.reasons.length}
-                            <div role="alert"><h5>Why Maxer cannot submit automatically</h5><p class="fine-print">These are the specific conditions preventing automatic submission for this application. Correct the ones you can; if a reason requires manual review or employer permission, finish on the employer's website instead.</p></div>
-                            <ul class="preparation-list">{#each submissionPreviews[item.id]!.reasons as reason}<li class="error">{reason}</li>{/each}</ul>
+                            <div role="alert"><h5>Preflight blockers</h5><p class="fine-print">Each blocker explains why the live form cannot proceed through automatic submission. Resolve only items that can be safely corrected; complete employer-controlled steps directly on the employer site.</p></div>
+                            <ul class="preparation-list">{#each submissionPreviews[item.id]!.blockers as blocker}<li class="error"><strong>{blocker.code.replaceAll('_', ' ')}</strong> · {blocker.message}</li>{/each}</ul>
+                            {#if submissionPreviews[item.id]!.recovery.mustVerifyBeforeRetry}<p class="error">Recovery is paused: verify the outcome directly with the employer. Automatic retry is disabled.</p>{/if}
                           {:else}
                             <p class="fine-print">This destination permits submission. The next action will click the employer submit control once after your explicit approval.</p>
-                            <label class="check-option"><input type="checkbox" bind:checked={submissionAttested[item.id]} /><span>I personally reviewed the employer page and every screening answer, eligibility response, legal declaration, and required attachment. Maxer did not read or change those answers.</span></label>
-                            <button class="primary" type="button" disabled={!submissionAttested[item.id] || submissionBusyId === item.id} onclick={() => approveAndSubmit(session.id,item.id,item.employerName,item.title)}>{submissionBusyId === item.id ? 'Submitting…' : 'Approve & submit this application'}</button>
+                            <label class="check-option"><input type="checkbox" bind:checked={submissionAttested[item.id]} /><span>I personally reviewed the live employer page, all screening answers, eligibility responses, legal declarations, and required attachments—including any previously reviewed answers Maxer reused—and confirm they are accurate.</span></label>
+                            {#if submissionPreviews[item.id]!.requiresApiSubmissionConfirmation}
+                              <p class="fine-print">Captured API endpoint: POST {submissionPreviews[item.id]!.review!.submissionPayloadGate.actionPath ?? 'Not available'} · {submissionPreviews[item.id]!.review!.submissionPayloadGate.encoding ?? 'unknown encoding'} · {submissionPreviews[item.id]!.review!.submissionPayloadGate.fieldCount} fields · payload fingerprint {submissionPreviews[item.id]!.review!.submissionPayloadGate.fingerprint ?? 'unavailable'}</p>
+                              <label class="check-option"><input type="checkbox" bind:checked={submissionApiAttested[item.id]} /><span>I separately authorize one POST to this captured same-origin employer application endpoint. I reviewed it as the final application submission—not an upload, draft, analytics, or auxiliary request—and authorize Maxer to send only the exact fingerprinted payload after this approval.</span></label>
+                            {/if}
+                            <button class="primary" type="button" disabled={!submissionAttested[item.id] || (submissionPreviews[item.id]!.requiresApiSubmissionConfirmation && !submissionApiAttested[item.id]) || submissionBusyId === item.id} onclick={() => approveAndSubmit(session.id,item.id,item.employerName,item.title)}>{submissionBusyId === item.id ? 'Submitting…' : 'Approve & submit this application'}</button>
                           {/if}
                         </section>
                       {/if}
                       <button class="secondary" type="button" disabled={busy} onclick={() => recordManualSubmission(session.id,item.id,item.employerName,item.title)}>I submitted manually</button>
                     {/if}
                     {#if item.status === 'needs_user'}
+                      {#if item.emailEvidence.length}
+                        <section class="application-preparation" aria-label="Possible employer confirmation email">
+                          <h4>Possible confirmation email found</h4>
+                          {#each item.emailEvidence as evidence}
+                            <p class="fine-print">From {evidence.senderDomain} · {new Date(evidence.messageDate).toLocaleString()} · {evidence.subject || 'No subject'}</p>
+                            <p class="fine-print">Matched signals: {evidence.matchedSignals.map((signal) => signal.replaceAll('_', ' ')).join(', ')}</p>
+                          {/each}
+                          <p class="fine-print">This is supporting evidence only. Maxer has not marked the application submitted. Check the employer account or application portal, then confirm below only when you have verified the result. Do not retry while the outcome is uncertain.</p>
+                        </section>
+                      {/if}
                       <span class="fine-print">Manual verification required. Maxer will not retry this submission automatically.</span>
                       <button class="primary" type="button" disabled={busy} onclick={() => recordManualSubmission(session.id,item.id,item.employerName,item.title)}>I verified this was submitted</button>
                       <button class="quiet-button" type="button" disabled={busy} onclick={() => recordNotSubmitted(session.id,item.id,item.employerName,item.title)}>I verified it was not submitted</button>

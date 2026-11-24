@@ -1,0 +1,70 @@
+name: ATS Hermetic Canary
+
+on:
+  schedule:
+    - cron: '37 9 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/lib/application-adapters.ts'
+      - 'src/lib/application-adapter-config.ts'
+      - 'src/lib/international-profile.ts'
+      - 'src/lib/server/application-field-evidence.ts'
+      - 'src/lib/server/application-fill-plan.ts'
+      - 'src/lib/server/application-form-model.ts'
+      - 'src/lib/server/browser-assistance-*.ts'
+      - 'src/lib/server/application-adapter-contracts.ts'
+      - 'src/lib/server/fixtures/ats/**'
+      - 'src/lib/application-adapters.test.ts'
+      - 'src/lib/application-adapter-config.test.ts'
+      - 'src/lib/server/application-form-model.test.ts'
+      - 'src/lib/server/application-adapter-contracts.test.ts'
+      - 'src/lib/server/application-submission-payload.test.ts'
+      - 'src/lib/server/browser-driver.ts'
+      - 'src/lib/server/browser-driver.test.ts'
+      - 'src/lib/server/browser-assistance.test.ts'
+      - 'src/lib/server/application-field-evidence.test.ts'
+      - 'src/lib/international-profile.test.ts'
+      - 'stryker.config.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ats-canary.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ats-canary-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hermetic:
+    name: Hermetic ATS golden and mutation tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Set up Node 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Generate SvelteKit types
+        run: npx svelte-kit sync
+      - name: Run hermetic ATS golden suite
+        run: npm run test:ats-hermetic
+      - name: Install pinned mutation-test runner without changing lockfile
+        run: npm install --no-save --package-lock=false @stryker-mutator/core@10.1.1
+      - name: Run mutation tests on adapter and form safety rules
+        run: npm run test:mutation
+      - name: Retain mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ats-mutation-report
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14

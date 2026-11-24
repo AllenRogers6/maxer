@@ -79,6 +79,9 @@ export const preferences = sqliteTable('preferences', {
   recommendationSemanticEnabled: integer('recommendation_semantic_enabled', { mode: 'boolean' }).notNull().default(true),
   recommendationQualityTolerance: text('recommendation_quality_tolerance').notNull().default('balanced'),
   autoTailorApplications: integer('auto_tailor_applications', { mode: 'boolean' }).notNull().default(false),
+  browserHeadless: integer('browser_headless', { mode: 'boolean' }).notNull().default(false),
+  browserDebugEnabled: integer('browser_debug_enabled', { mode: 'boolean' }).notNull().default(false),
+  autoUseReviewedApplicationAnswers: integer('auto_use_reviewed_application_answers', { mode: 'boolean' }).notNull().default(false),
   applicationPermissionDefaultsJson: text('application_permission_defaults_json').notNull().default('["open","autofill","screening"]'),
   marketDataRefreshHours: integer('market_data_refresh_hours').notNull().default(24),
   marketDataProvider: text('market_data_provider').notNull().default('bls'),
@@ -762,18 +765,23 @@ export const browserProfiles = sqliteTable('browser_profiles', {
 export const browserAssistanceSessions = sqliteTable('browser_assistance_sessions', {
   id: text('id').primaryKey(),
   applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
-  accountId: text('account_id').notNull().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  accountId: text('account_id').references(() => connectedAccounts.id, { onDelete: 'set null' }),
   provider: text('provider').notNull(),
   state: text('state').notNull(),
+  headless: integer('headless', { mode: 'boolean' }).notNull().default(false),
   attentionType: text('attention_type'),
   attentionMessage: text('attention_message'),
   startedAt: text('started_at').notNull(),
   interruptedAt: text('interrupted_at'),
+  instanceId: text('instance_id'),
+  heartbeatAt: text('heartbeat_at'),
+  leaseExpiresAt: text('lease_expires_at'),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
-  check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever','ashby','workday','icims','smartrecruiters')`),
+  check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever','ashby','workday','icims','smartrecruiters','oracle-taleo','successfactors','bamboohr','adp','ukg','jobvite','workable','jazzhr','breezyhr','recruitee','teamtailor','pinpoint','rippling','comeet','personio','zoho-recruit','avature','phenom','eightfold','clearcompany','dayforce','paylocity','paycom','careerplug','applicantpro','jobscore','fountain','workstream','hireology','bullhorn','custom')`),
   check('browser_assistance_state_check', sql`${table.state} in ('running','paused','interrupted','stopped')`),
-  index('browser_assistance_application_idx').on(table.applicationId, table.accountId, table.updatedAt)
+  index('browser_assistance_application_idx').on(table.applicationId, table.accountId, table.updatedAt),
+  index('browser_assistance_lease_idx').on(table.state, table.leaseExpiresAt)
 ]);
 
 export const applicationAdapters = sqliteTable('application_adapters', {
@@ -784,6 +792,7 @@ export const applicationAdapters = sqliteTable('application_adapters', {
   permissionStatus: text('permission_status').notNull().default('unreviewed'),
   evidenceUrl: text('evidence_url'),
   permissionNotes: text('permission_notes'),
+  mappingConfigJson: text('mapping_config_json').notNull().default('{"version":1,"landingPage":{"sourceHost":null,"sourcePathPrefix":"","targetHost":null,"jobIdQueryParameter":null,"jobIdPathSegmentIndex":null,"jobSlugPathSegmentIndex":null,"applyLinkLabels":["apply","apply now","apply for this job","submit application"],"applyLinkSelectors":[],"applicationFormSelectors":[],"applicationPathTemplate":null},"fieldMappings":[]}'),
   allowedCapabilitiesJson: text('allowed_capabilities_json').notNull().default('[]'),
   inheritsPermissionDefaults: integer('inherits_permission_defaults', { mode: 'boolean' }).notNull().default(true),
   maxDailySubmissions: integer('max_daily_submissions').notNull().default(3),
@@ -803,6 +812,7 @@ export const applicationSessions = sqliteTable('application_sessions', {
   maxConcurrency: integer('max_concurrency').notNull().default(1),
   dailyQuota: integer('daily_quota').notNull().default(3),
   pauseReason: text('pause_reason'),
+  pauseReasonCode: text('pause_reason_code'),
   automaticConsentAt: text('automatic_consent_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
@@ -811,7 +821,8 @@ export const applicationSessions = sqliteTable('application_sessions', {
   check('application_session_mode_check', sql`${table.mode} in ('prepare','automatic')`),
   check('application_session_status_check', sql`${table.status} in ('queued','running','paused','stopped','completed','failed')`),
   check('application_session_concurrency_check', sql`${table.maxConcurrency} between 1 and 2`),
-  check('application_session_quota_check', sql`${table.dailyQuota} between 1 and 25`)
+  check('application_session_quota_check', sql`${table.dailyQuota} between 1 and 25`),
+  check('application_session_pause_reason_code_check', sql`${table.pauseReasonCode} is null or ${table.pauseReasonCode} in ('user_paused','verification_required','browser_interrupted','uncertain_submission','user_input_required','daily_quota_reached','stopped_by_user','manual_review_required')`)
 ]);
 
 export const applicationSessionItems = sqliteTable('application_session_items', {
@@ -824,15 +835,39 @@ export const applicationSessionItems = sqliteTable('application_session_items', 
   attempts: integer('attempts').notNull().default(0),
   reviewJson: text('review_json'),
   submissionResult: text('submission_result'),
+  checkpointStep: integer('checkpoint_step').notNull().default(0),
+  checkpointAnswerHash: text('checkpoint_answer_hash'),
+  duplicateOverrideConfirmed: integer('duplicate_override_confirmed').notNull().default(0),
   submittedAt: text('submitted_at'),
   lastError: text('last_error'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
+  check('application_session_item_checkpoint_step_check', sql`${table.checkpointStep} between 0 and 10000`),
+  check('application_session_item_checkpoint_hash_check', sql`${table.checkpointAnswerHash} is null or length(${table.checkpointAnswerHash}) = 64`),
   uniqueIndex('application_session_item_unique').on(table.sessionId, table.applicationId),
   index('application_session_item_queue_idx').on(table.sessionId, table.status, table.createdAt),
   uniqueIndex('application_session_active_application_idx').on(table.applicationId)
     .where(sql`${table.status} in ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused')`)
+]);
+
+export const applicationResumePrewarms = sqliteTable('application_resume_prewarms', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id').notNull().references(() => applicationSessions.id, { onDelete: 'cascade' }),
+  itemId: text('item_id').notNull().unique().references(() => applicationSessionItems.id, { onDelete: 'cascade' }),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('queued'),
+  attempts: integer('attempts').notNull().default(0),
+  availableAt: text('available_at').notNull(),
+  leaseOwner: text('lease_owner'),
+  leaseExpiresAt: text('lease_expires_at'),
+  lastError: text('last_error'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('application_resume_prewarms_status_check', sql.raw("status in ('queued','running','completed','skipped','failed')")),
+  check('application_resume_prewarms_attempts_check', sql`${table.attempts} between 0 and 8`),
+  index('application_resume_prewarms_due_idx').on(table.status, table.availableAt, table.leaseExpiresAt)
 ]);
 
 export const applicationSubmissionRuns = sqliteTable('application_submission_runs', {
@@ -847,6 +882,8 @@ export const applicationSubmissionRuns = sqliteTable('application_submission_run
   approvedAt: text('approved_at').notNull(),
   startedAt: text('started_at'),
   completedAt: text('completed_at'),
+  reviewSnapshotJson: text('review_snapshot_json'),
+  confirmationSnapshotJson: text('confirmation_snapshot_json'),
   resultJson: text('result_json'),
   error: text('error'),
   createdAt: text('created_at').notNull(),
@@ -859,6 +896,24 @@ export const applicationSubmissionRuns = sqliteTable('application_submission_run
   index('application_submission_history_idx').on(table.applicationId, table.createdAt)
 ]);
 
+export const applicationSubmissionEmailEvidence = sqliteTable('application_submission_email_evidence', {
+  id: text('id').primaryKey(),
+  submissionRunId: text('submission_run_id').notNull().references(() => applicationSubmissionRuns.id, { onDelete: 'cascade' }),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  mailboxKey: text('mailbox_key').notNull(),
+  messageUid: text('message_uid').notNull(),
+  messageId: text('message_id'),
+  contentHash: text('content_hash').notNull(),
+  senderDomain: text('sender_domain').notNull(),
+  subject: text('subject').notNull(),
+  messageDate: text('message_date').notNull(),
+  matchedSignalsJson: text('matched_signals_json').notNull(),
+  recordedAt: text('recorded_at').notNull()
+}, (table) => [
+  uniqueIndex('application_submission_email_evidence_unique').on(table.submissionRunId, table.contentHash),
+  index('application_submission_email_evidence_application_idx').on(table.applicationId, table.messageDate)
+]);
+
 export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', {
   id: text('id').primaryKey(),
   applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
@@ -868,6 +923,14 @@ export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', 
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 }, (table) => [uniqueIndex('application_answer_draft_unique').on(table.applicationId, table.questionKey)]);
+
+export const applicationAnswerLibrary = sqliteTable('application_answer_library', {
+  questionKey: text('question_key').primaryKey(),
+  ciphertext: text('ciphertext').notNull(),
+  reviewedAt: text('reviewed_at').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [index('application_answer_library_updated_idx').on(table.updatedAt)]);
 
 export const analyticsEvents = sqliteTable('analytics_events', {
   id: text('id').primaryKey(),
@@ -1207,4 +1270,22 @@ export const clusterRequestNonces = sqliteTable('cluster_request_nonces', {
   createdAt: text('created_at').notNull()
 }, (table) => [index('cluster_request_nonces_expiry_idx').on(table.expiresAt)]);
 
-export const schema = { owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const diagnosticEvents = sqliteTable('diagnostic_events', {
+  id: integer('id').primaryKey(),
+  occurredAt: text('occurred_at').notNull(),
+  level: text('level').notNull(),
+  scope: text('scope').notNull(),
+  event: text('event').notNull(),
+  message: text('message').notNull().default(''),
+  stack: text('stack'),
+  detailsJson: text('details_json').notNull().default('{}'),
+  traceId: text('trace_id'),
+  requestId: text('request_id'),
+  durationMs: integer('duration_ms')
+}, (table) => [
+  check('diagnostic_event_level_check', sql`${table.level} in ('debug','info','warn','error','fatal')`),
+  index('diagnostic_events_occurred_idx').on(table.occurredAt, table.id),
+  index('diagnostic_events_scope_idx').on(table.scope, table.occurredAt, table.id),
+  index('diagnostic_events_trace_idx').on(table.traceId)
+]);
+export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
