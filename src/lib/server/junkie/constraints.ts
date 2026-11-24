@@ -3,6 +3,7 @@ export interface JunkieFieldConstraints {
   min?: string | number;
   max?: string | number;
   step?: string | number;
+  stepBase?: string | number;
   minLength?: number;
   maxLength?: number;
 }
@@ -73,7 +74,7 @@ export function validateJunkieFieldConstraints(input: {
   if (rawStep !== 'any') {
     const step = finiteConstraint(rawStep);
     if (step !== null && step > 0) {
-      const base = min ?? 0;
+      const base = min ?? finiteConstraint(constraints.stepBase) ?? 0;
       const quotient = (numericValue - base) / step;
       const nearest = Math.round(quotient);
       const tolerance = 1e-9 * Math.max(1, Math.abs(quotient));
