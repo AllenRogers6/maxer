@@ -7,6 +7,7 @@ import { BrowserSubmissionPayloadRejectedError, getBrowserFinalApplicationReview
 import { createUserNotification } from './notifications.js';
 import type { ApplicationBlocker } from './application-fill-plan.js';
 import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
+import { captureAppliedResumeVariant } from './application-outcome-snapshot.js';
 
 function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -606,6 +607,7 @@ function recordSubmissionResult(
       .run(confirmed ? 'submitted' : 'needs_user', confirmed ? 'Employer confirmation detected.' : 'Submission requires manual verification.', confirmed ? timestamp : null, timestamp, itemId);
     if (confirmed) {
       const current = client.prepare('SELECT status FROM applications WHERE id = ?').get(applicationId) as { status: string } | undefined;
+      captureAppliedResumeVariant(applicationId);
       client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), follow_up_at = COALESCE(follow_up_at, ?), updated_at = ? WHERE id = ?")
         .run(timestamp, getDefaultApplicationFollowUpAt(new Date(timestamp)), timestamp, applicationId);
       if (current?.status !== 'applied') client.prepare("INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, ?, 'applied', ?, 'Employer submission confirmation detected after explicit user approval')").run(randomUUID(), applicationId, timestamp);

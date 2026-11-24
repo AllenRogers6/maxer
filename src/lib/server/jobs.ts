@@ -34,6 +34,7 @@ import { acknowledgePublicPageCrawl } from './public-pages.js';
 import { parseRemoteRegion, isRemoteRegionAllowed, isLikelyStale, employerSourcePriority, type HideFeedbackReason } from './discovery-intelligence.js';
 import { parseCompensationRange } from './pay.js';
 import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
+import { captureAppliedResumeVariant } from './application-outcome-snapshot.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -2899,6 +2900,7 @@ export function updateApplication(id: string, input: {
   const notes = input.notes === undefined ? current.notes : input.notes;
   const time = nowIso();
   client.transaction(() => {
+    if (status === 'applied') captureAppliedResumeVariant(id);
     client.prepare(`UPDATE applications SET status = ?, follow_up_at = ?,
       follow_up_notified_at = CASE WHEN follow_up_at IS NOT ? THEN NULL ELSE follow_up_notified_at END,
       notes = ?, preparation_checklist_json = ?, final_reviewed_at = ?,

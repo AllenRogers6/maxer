@@ -499,6 +499,8 @@ export const applications = sqliteTable('applications', {
   jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id),
   status: text('status').notNull(),
   appliedAt: text('applied_at'),
+  appliedResumeVariant: text('applied_resume_variant'),
+  appliedTailoringEnabled: integer('applied_tailoring_enabled', { mode: 'boolean' }),
   followUpAt: text('follow_up_at'),
   followUpNotifiedAt: text('follow_up_notified_at'),
   notes: text('notes'),

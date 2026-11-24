@@ -7,6 +7,7 @@ import { createUserNotification } from './notifications.js';
 import { createApplicationSubmissionConfirmationSnapshot } from './application-submission-snapshots.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
 import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
+import { captureAppliedResumeVariant } from './application-outcome-snapshot.js';
 
 export const APPLICATION_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
 export type ApplicationCapability = typeof APPLICATION_CAPABILITIES[number];
@@ -819,6 +820,7 @@ export function recordManualApplicationSubmission(itemId: string, confirmed: boo
           timestamp
         );
     }
+    captureAppliedResumeVariant(row.applicationId);
     client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), follow_up_at = COALESCE(follow_up_at, ?), updated_at = ? WHERE id = ?")
       .run(timestamp, getDefaultApplicationFollowUpAt(new Date(timestamp)), timestamp, row.applicationId);
     if (row.applicationStatus !== 'applied') client.prepare(
