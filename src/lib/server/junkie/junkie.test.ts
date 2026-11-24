@@ -395,6 +395,14 @@ describe('Junkie answer format validation', () => {
     expect(validateJunkieAnswerFormat('number', 'seventy five').valid).toBe(false);
     expect(validateJunkieAnswerFormat('date', '2026-02-28').valid).toBe(true);
     expect(validateJunkieAnswerFormat('date', '2026-02-30').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('date-month', '2026-11').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('date-month', '2026-13').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('date-week', '2026-W53').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('date-week', '2026-W47').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('time', '17:45').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('time', '25:45').valid).toBe(false);
+    expect(validateJunkieAnswerFormat('datetime-local', '2026-11-23T17:45').valid).toBe(true);
+    expect(validateJunkieAnswerFormat('datetime-local', '2026-02-30T17:45').valid).toBe(false);
   });
 
   it('validates boolean states and leaves files to the attachment subsystem', () => {
