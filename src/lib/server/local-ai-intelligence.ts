@@ -5,6 +5,45 @@ export function prefixNomicEmbeddingText(task: NomicEmbeddingTask, text: string)
   return task + ': ' + text;
 }
 
+export function findVerbatimSourceSpan(source: string, candidate: string): string | null {
+  if (!candidate.trim()) return null;
+  const exact = source.indexOf(candidate);
+  if (exact >= 0) return source.slice(exact, exact + candidate.length);
+  const target = candidate.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\\s+/g, ' ').trim();
+  if (!target) return null;
+  let normalized = '';
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (let index = 0; index < source.length;) {
+    const codePoint = source.codePointAt(index);
+    if (codePoint === undefined) break;
+    const character = String.fromCodePoint(codePoint);
+    const next = index + character.length;
+    if (/\\s/u.test(character)) {
+      if (normalized && !normalized.endsWith(' ')) {
+        normalized += ' ';
+        starts.push(index);
+        ends.push(next);
+      } else if (normalized.endsWith(' ')) {
+        ends[ends.length - 1] = next;
+      }
+    } else {
+      const value = character.normalize('NFKC').toLocaleLowerCase('en-US');
+      normalized += value;
+      for (let offset = 0; offset < value.length; offset += 1) {
+        starts.push(index);
+        ends.push(next);
+      }
+    }
+    index = next;
+  }
+  const match = normalized.indexOf(target);
+  if (match < 0) return null;
+  const start = starts[match];
+  const end = ends[match + target.length - 1];
+  return start === undefined || end === undefined || end <= start ? null : source.slice(start, end);
+}
+
 export interface SemanticFeedbackSample {
   similarity: number;
   label: 1 | -1;
