@@ -757,6 +757,7 @@ const RECOMMENDATION_EMBEDDING_MODEL: LocalAiModel = {
   description: 'Dedicated local embedding model for semantic job and career matching.',
   repository: 'nomic-ai/nomic-embed-text-v1.5-GGUF',
   filename: 'nomic-embed-text-v1.5.Q4_K_M.gguf',
+  quantization: 'Q4_K_M',
   sizeBytes: 85 * 1024 * 1024,
   estimatedRuntimeMemoryBytes: 700 * 1024 * 1024,
   minimumMemoryBytes: 2 * GIB,
@@ -926,16 +927,29 @@ export async function getLocalAiOverview() {
   const awaitingRecommendedSetup = settings.setupCompletedAt === null && !selectedModelPath && settings.modelId !== 'custom';
   const generationModel = awaitingRecommendedSetup ? recommendation : selectedModel ?? recommendation;
   const generativeModelFits = localModelFitsHardware(generationModel,hardware);
+  const embeddingModelFits = localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL,hardware);
+  const executionMode = generativeModelFits ? 'generation-and-embeddings' as const : embeddingModelFits ? 'embeddings-only' as const : 'deterministic-only' as const;
+  const executionModel = generativeModelFits ? generationModel : embeddingModelFits ? RECOMMENDATION_EMBEDDING_MODEL : null;
   const executionRecommendation = {
-    mode: generativeModelFits ? 'generation-and-embeddings' as const : 'embeddings-only' as const,
+    mode: executionMode,
     reason: generativeModelFits
       ? 'The selected local model fits the detected RAM and CPU constraints.'
-      : 'The selected language model does not have enough available memory or CPU capacity. Maxer will use local embeddings and deterministic document tools only.',
-    modelName: generationModel.name,
-    quantization: generationModel.quantization ?? 'model-specific',
-    requiredMemoryBytes: generationModel.estimatedRuntimeMemoryBytes,
-    minimumSystemMemoryBytes: generationModel.minimumMemoryBytes
+      : embeddingModelFits
+        ? 'A local language model exceeds this device’s memory or CPU budget. Maxer will use local embeddings and deterministic document tools only.'
+        : 'Neither the local language model nor the embedding model fits the detected memory and CPU budget. Maxer will use deterministic document tools only.',
+    modelName: executionModel?.name ?? 'No local model fits this device',
+    quantization: executionModel?.quantization ?? 'not applicable',
+    requiredMemoryBytes: executionModel?.estimatedRuntimeMemoryBytes ?? 0,
+    minimumSystemMemoryBytes: executionModel?.minimumMemoryBytes ?? 0
   };
+  const recommendedSetupDiskRequiredBytes = generativeModelFits
+    ? getModelDiskRequirement(getLocalAiModelDownloadBytes(generationModel)) + 1024 * 1024 * 1024
+    : embeddingModelFits
+      ? getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes) + 1024 * 1024 * 1024
+      : 0;
+  const recommendedSetupDiskEnough = recommendedSetupDiskRequiredBytes === 0
+    ? true
+    : hasSufficientDiskSpace(hardware.storage.availableBytes,recommendedSetupDiskRequiredBytes);
   const runtime = runtimeFilePath(settings);
   const retrievalPreferences = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS embeddingDimensions,recommendation_reranker_enabled AS rerankerEnabled FROM preferences WHERE id=1').get() as { embeddingDimensions: number; rerankerEnabled: number } | undefined;
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
@@ -953,11 +967,11 @@ export async function getLocalAiOverview() {
     executionRecommendation,
     runtimeBenchmark: getDatabase().sqlite.prepare('SELECT model_id AS modelId,hardware_fingerprint AS hardwareFingerprint,elapsed_ms AS elapsedMs,response_chars AS responseChars,benchmarked_at AS benchmarkedAt FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?').get(settings.modelId,hardwareFingerprint(hardware)) ?? null,
     recommendedSettings: recommendLocalAiSettings(hardware),
-    recommendationDiskRequiredBytes: getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation)),
+    recommendationDiskRequiredBytes: recommendedSetupDiskRequiredBytes,
     selectedModelDownloadBytes,
     selectedModelDiskRequiredBytes,
     selectedModelDiskEnough: selectedModelDiskRequiredBytes === null ? null : hasSufficientDiskSpace(hardware.storage.availableBytes, selectedModelDiskRequiredBytes),
-    recommendationDiskEnough: hasSufficientDiskSpace(hardware.storage.availableBytes, getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))),
+    recommendationDiskEnough: recommendedSetupDiskEnough,
     storage: hardware.storage,
     runtimeInstalled: Boolean(runtime),
     runtimePath: runtime,
@@ -1257,7 +1271,14 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
   const recommendedHardware = kind === 'recommended' ? await detectLocalAiHardware(true) : null;
   const chosen = modelId ?? (recommendedHardware ? recommendLocalAiModel(recommendedHardware).id : (await recommendLocalAiModelForCurrentHardware()).id);
   const selectedGenerationModel = MODELS.find((item) => item.id === chosen);
-  const embeddingsOnly = kind === 'recommended' && Boolean(recommendedHardware && selectedGenerationModel && !localModelFitsHardware(selectedGenerationModel,recommendedHardware));
+  const generationModelFits = kind === 'recommended' && recommendedHardware && selectedGenerationModel
+    ? localModelFitsHardware(selectedGenerationModel,recommendedHardware)
+    : false;
+  const embeddingModelFits = kind === 'recommended' && recommendedHardware
+    ? localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL,recommendedHardware)
+    : false;
+  const embeddingsOnly = kind === 'recommended' && !generationModelFits && embeddingModelFits;
+  const deterministicOnly = kind === 'recommended' && !generationModelFits && !embeddingModelFits;
   if (kind !== 'runtime' && !MODELS.some((model) => model.id === chosen)) throw new Error('Choose a supported recommended model.');
   installState = {
     id: randomUUID(), kind, status: 'running', phase: 'starting', message: 'Preparing local AI installation…',
@@ -1267,13 +1288,39 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
   void (async () => {
     try {
       let resolvedModelFiles: Awaited<ReturnType<typeof resolveModelArtifacts>> | undefined;
-      if ((kind === 'recommended' && !embeddingsOnly) || kind === 'model') {
+      if ((kind === 'recommended' && !embeddingsOnly && !deterministicOnly) || kind === 'model') {
         const model = MODELS.find((item) => item.id === chosen)!;
         resolvedModelFiles = await resolveModelArtifacts(model);
         const totalBytes = resolvedModelFiles.reduce((total, item) => total + item.size, 0);
         assertDiskSpace(getModelDiskRequirement(totalBytes) + (kind === 'recommended' ? 1024 * 1024 * 1024 : 0), model.name);
       }
-      if (kind === 'recommended' || kind === 'runtime') await installRuntime();
+      if ((kind === 'recommended' && !deterministicOnly) || kind === 'runtime') await installRuntime();
+      if (deterministicOnly) {
+        const timestamp = new Date().toISOString();
+        saveSettings({
+          ...recommendLocalAiSettings(recommendedHardware!),
+          provider:'local',
+          enabled:false,
+          modelId:chosen,
+          setupCompletedAt:timestamp
+        });
+        if (firstRun) {
+          recordDiagnostic({
+            scope:'local-ai',
+            level:'info',
+            event:'local-ai.first_run.deterministic_only',
+            message:'Neither a local generation model nor the embedding model fit the detected hardware budget. Maxer left model execution disabled and retained deterministic document tools.',
+            details:{ modelId:chosen, cpuThreads:recommendedHardware?.cpuThreads ?? 0, totalMemoryBytes:recommendedHardware?.totalMemoryBytes ?? 0, availableMemoryBytes:recommendedHardware?.availableMemoryBytes ?? 0 }
+          });
+        }
+        setInstallState({
+          status:'completed',
+          phase:'complete',
+          message:'This device is configured for deterministic document tools only. Neither the generation model nor the embedding model fits the available hardware budget, so no model files were downloaded.',
+          completedAt:timestamp
+        });
+        return;
+      }
       if (embeddingsOnly) {
         setInstallState({ phase: 'embedding', message: 'The recommended language model exceeds this device’s hardware budget. Installing the smaller local embedding model instead…' });
         await installRecommendationEmbeddingModel();
