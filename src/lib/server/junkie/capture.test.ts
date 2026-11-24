@@ -72,6 +72,32 @@ describe('Junkie full-form capture', () => {
     expect(snapshot.questions[0]?.options.map((option) => option.value)).toEqual(['REMOTE', 'ON_SITE']);
   });
 
+  it('preserves the native value for individual radio options', () => {
+    const snapshot = captureJunkieForm([
+      {
+        tagName: 'input', type: 'radio', id: 'state-ge', name: 'state', groupName: 'state',
+        groupLabel: 'State', optionLabel: 'Georgia', optionValue: 'GE'
+      },
+      {
+        tagName: 'input', type: 'radio', id: 'state-ga', name: 'state', groupName: 'state',
+        groupLabel: 'State', optionLabel: 'Georgia', optionValue: 'US-GA'
+      }
+    ], { formIdentity: 'radio-underlying-values' });
+
+    expect(snapshot.questions[0]?.options.map((option) => option.value)).toEqual(['GE', 'US-GA']);
+    expect(snapshot.questions[0]?.ambiguousOptions).toBe(true);
+  });
+
+  it('marks read-only controls with a dedicated capture state and blocks them', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'input', type: 'text', id: 'readonly', name: 'readonly',
+      reviewedUid: 'readonly', label: 'Read-only field', readOnly: true
+    }], { formIdentity: 'readonly-state' });
+
+    expect(snapshot.fields[0]?.state).toBe('read-only');
+    expect(validateJunkieFillTargets(snapshot, ['readonly']).valid).toBe(false);
+  });
+
   it('preserves custom option values and marks duplicate labels as ambiguous', () => {
     const snapshot = captureJunkieForm([{
       tagName: 'div',

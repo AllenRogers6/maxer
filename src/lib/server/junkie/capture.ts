@@ -18,6 +18,7 @@ export type JunkieFieldState =
   | 'invalid'
   | 'blocked-sensitive'
   | 'disabled'
+  | 'read-only'
   | 'hidden'
   | 'unsupported';
 
@@ -208,6 +209,7 @@ function stableIdentity(input: JunkieCaptureDescriptor): string {
 function stateFor(input: {
   visible: boolean;
   disabled: boolean;
+  readOnly: boolean;
   supported: boolean;
   sensitive: boolean;
   invalid: boolean;
@@ -216,6 +218,7 @@ function stateFor(input: {
 }): JunkieFieldState {
   if (!input.visible) return 'hidden';
   if (input.disabled) return 'disabled';
+  if (input.readOnly) return 'read-only';
   if (input.sensitive) return 'blocked-sensitive';
   if (!input.supported) return 'unsupported';
   if (input.invalid) return 'invalid';
@@ -271,9 +274,7 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
     const options = first.widget === 'radio' || first.widget === 'checkbox'
       ? controls.map((control) => ({
           label: control.optionLabel || control.label || control.ariaLabel,
-          value: control.assessment.widget === 'radio' || control.assessment.widget === 'checkbox'
-            ? control.options[0]?.value || control.optionLabel || control.label
-            : control.optionLabel || control.label,
+          value: control.optionValue || control.options[0]?.value || control.optionLabel || control.label,
           selected: control.checked || control.selected,
           disabled: control.disabled
         })).filter((option) => option.label || option.value)
@@ -437,6 +438,7 @@ export function captureJunkieForm(
     const state = stateFor({
       visible,
       disabled,
+      readOnly: control.readOnly === true,
       supported: assessment.widget !== 'unsupported',
       sensitive,
       invalid: control.invalid === true,
