@@ -747,6 +747,15 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
 
       const controlRoot = control.getRootNode() as Document | ShadowRoot;
       const findControlById = (id: string) => controlRoot.getElementById(id) ?? document.getElementById(id);
+      const form = control.form;
+      const formOrder = form ? Array.from(controlRoot.querySelectorAll('form')).indexOf(form) : -1;
+      const formId = form
+        ? form.id || form.name || form.getAttribute('data-testid') || form.getAttribute('action') || 'form-' + formOrder
+        : '';
+      const formLabel = form?.getAttribute('aria-label') ||
+        textForFormIds(form?.getAttribute('aria-labelledby') ?? null);
+      const textForFormIds = (value: string | null) => (value ?? '').split(/\s+/)
+        .filter(Boolean).map((id) => findControlById(id)?.textContent ?? '').join(' ');
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
       const group = control.closest('fieldset, [role="group"]');
       const groupLabel = group?.querySelector('legend')?.textContent ??
@@ -989,6 +998,17 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
       const textForIds = (value: string | null) => (value ?? '').split(/\s+/)
         .filter(Boolean).map((id) => findById(id)?.textContent ?? '').join(' ');
+      const form = control.closest('form');
+      const formOrder = form ? Array.from(treeRoot.querySelectorAll('form')).indexOf(form) : -1;
+      const formId = form
+        ? form.id || form.getAttribute('name') || form.getAttribute('data-testid') ||
+          form.getAttribute('action') || 'form-' + formOrder
+        : '';
+      const formName = form?.getAttribute('name') ?? '';
+      const formLabel = form?.getAttribute('aria-label') || textForIds(form?.getAttribute('aria-labelledby') ?? null);
+      const section = control.closest('fieldset, section, [role="group"], [data-testid*="section"]');
+      const sectionLabel = section?.querySelector('legend, h1, h2, h3, [role="heading"]')?.textContent?.trim() ||
+        section?.getAttribute('aria-label') || '';
       const ariaLabelledBy = control.getAttribute('aria-labelledby') ?? '';
       const ariaDescribedBy = control.getAttribute('aria-describedby') ?? '';
       const group = control.closest('fieldset, [role="group"], [role="radiogroup"], [role="menu"], [role="menubar"]');
@@ -1115,7 +1135,11 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         visible,
         disabled,
         readOnly,
-        frameUrl: location.href
+        frameUrl: location.href,
+        formId,
+        formName,
+        formLabel,
+        sectionLabel
       }];
     })
   );
@@ -1288,9 +1312,9 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
         dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
         dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
-        formId: form?.id ?? '',
+        formId,
         formName: form?.name ?? '',
-        formLabel: form?.getAttribute('aria-label') || textForIds(form?.getAttribute('aria-labelledby') ?? null),
+        formLabel,
         sectionLabel,
         frameUrl: location.href,
         shadowHostPath,

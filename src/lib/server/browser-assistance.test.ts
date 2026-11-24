@@ -1602,6 +1602,17 @@ describe('Greenhouse application schema shadow source', () => {
 });
 
 describe('user-controlled application question review', () => {
+  it('keeps identically named choice groups on separate forms independent', () => {
+    const questions = buildBrowserApplicationQuestions([
+      { tagName: 'input', type: 'radio', formId: 'form-a', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Work mode', optionLabel: 'Remote', label: 'Remote', labels: ['Remote'], required: true },
+      { tagName: 'input', type: 'radio', formId: 'form-a', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Work mode', optionLabel: 'On-site', label: 'On-site', labels: ['On-site'], required: true },
+      { tagName: 'input', type: 'radio', formId: 'form-b', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Work mode', optionLabel: 'Hybrid', label: 'Hybrid', labels: ['Hybrid'], required: true }
+    ]);
+
+    expect(questions).toHaveLength(2);
+    expect(questions.map((question) => question.options)).toEqual([['Remote', 'On-site'], ['Hybrid']]);
+  });
+
   it('scans more than forty required questions without truncating the question list', () => {
     const controls = Array.from({ length: 45 }, (_, index) => ({
       tagName: 'input',

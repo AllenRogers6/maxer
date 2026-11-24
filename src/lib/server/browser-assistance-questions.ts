@@ -226,10 +226,11 @@ export function buildBrowserApplicationQuestions(
                 control.role?.toLowerCase() === 'slider' || junkieAssessment.questionKind === 'number'
                 ? 'number'
                 : 'short-text';
+    const formScope = control.formId ?? '';
     const groupingKey = isRadio && control.groupName
-      ? `radio:${control.groupName}`
+      ? `radio:${formScope}:${control.groupName}`
       : isCheckbox && control.groupName && control.groupLabel
-        ? `checkbox:${control.groupName}`
+        ? `checkbox:${formScope}:${control.groupName}`
         : `field:${control.id || control.name || control.reviewedUid || index}`;
     const existing = grouped.get(groupingKey);
     const optionLabel = isChoice ? cleanQuestionText(control.optionLabel || control.labels.join(' ')) : '';
