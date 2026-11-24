@@ -1145,6 +1145,7 @@ export async function autofillConfirmedProfileForSession(
         min: control.getAttribute('aria-valuemin') ?? '',
         max: control.getAttribute('aria-valuemax') ?? '',
         step: control.getAttribute('aria-valuestep') ?? '',
+        stepBase: control.getAttribute('aria-valuemin') ?? '',
         minLength: -1,
         maxLength: Number(control.getAttribute('maxlength') ?? -1)
       }];
@@ -1232,6 +1233,7 @@ export async function autofillConfirmedProfileForSession(
           min: control.min,
           max: control.max,
           step: control.step,
+          stepBase: control.stepBase,
           minLength: control.minLength,
           maxLength: control.maxLength
         }
