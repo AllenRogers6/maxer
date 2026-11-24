@@ -302,3 +302,142 @@ export function getSemanticRecommendationCandidates(limit = 160): Array<{ id: st
 export function getSemanticSimilarityMap(): Map<string, number> {
   return new Map(getSemanticRecommendationCandidates(240).map((item) => [item.id, item.similarity]));
 }
+
+
+export function getRecommendationVectorBenchmark() {
+  const row = getDatabase().sqlite.prepare('SELECT model_id AS modelId,sample_size AS sampleSize,float32_elapsed_ms AS float32ElapsedMs,int8_elapsed_ms AS int8ElapsedMs,int8_top50_overlap AS int8Top50Overlap,dimensions_768_elapsed_ms AS dimensions768ElapsedMs,dimensions_256_elapsed_ms AS dimensions256ElapsedMs,matryoshka_top50_overlap AS matryoshkaTop50Overlap,measured_at AS measuredAt FROM recommendation_vector_benchmarks WHERE id=1').get() as {
+    modelId: string; sampleSize: number; float32ElapsedMs: number; int8ElapsedMs: number; int8Top50Overlap: number;
+    dimensions768ElapsedMs: number; dimensions256ElapsedMs: number; matryoshkaTop50Overlap: number; measuredAt: string;
+  } | undefined;
+  return row ?? null;
+}
+
+export async function benchmarkRecommendationVectorStrategies(sampleLimit = 1200) {
+  const client = getDatabase().sqlite;
+  const profile = client.prepare('SELECT dimensions,embedding FROM recommendation_profile_embeddings WHERE id=1 AND model_id=?').get(MODEL_ID) as { dimensions: number; embedding: Buffer } | undefined;
+  if (!profile || profile.dimensions !== 768) {
+    return { ready: false as const, reason: 'Build the standard 768-dimensional semantic index before running this comparison.', sampleSize: 0 };
+  }
+  const rows = client.prepare('SELECT e.job_posting_id AS id,e.embedding FROM recommendation_job_embeddings e JOIN job_postings j ON j.id=e.job_posting_id WHERE e.model_id=? AND e.dimensions=768 AND j.status IN (\'active\',\'unknown\',\'stale\') ORDER BY CASE WHEN EXISTS (SELECT 1 FROM job_dispositions d WHERE d.job_posting_id=j.id AND d.state IN (\'saved\',\'seen\')) THEN 0 ELSE 1 END,j.last_seen_at DESC LIMIT ?')
+    .all(MODEL_ID, Math.max(50,Math.min(5000,Math.floor(sampleLimit)))) as Array<{ id: string; embedding: Buffer }>;
+  if (rows.length < 20) {
+    return { ready: false as const, reason: 'At least 20 indexed jobs are required for a useful vector benchmark.', sampleSize: rows.length };
+  }
+  const query = fromBuffer(profile.embedding,768);
+  const int8Query = quantizeEmbeddingInt8(query);
+  const indexed = rows.map((row) => ({ id: row.id, vector: fromBuffer(row.embedding,768) }))
+    .filter((row) => row.vector.length === 768);
+  if (indexed.length < 20) {
+    return { ready: false as const, reason: 'Too few valid 768-dimensional job vectors are available.', sampleSize: indexed.length };
+  }
+  const elapsed = (work: () => Array<{ id: string; score: number }>) => {
+    const started = performance.now();
+    const result = work();
+    return { result, elapsedMs: Math.max(0,performance.now()-started) };
+  };
+  const float = elapsed(() => indexed.map((row) => ({ id: row.id, score: cosine(query,row.vector) })).sort((a,b)=>b.score-a.score).slice(0,50));
+  const quantizedRows = indexed.map((row) => ({ id: row.id, vector: quantizeEmbeddingInt8(row.vector) }));
+  const quantized = elapsed(() => quantizedRows.map((row) => ({ id: row.id, score: cosineSimilarityInt8(int8Query,row.vector) })).sort((a,b)=>b.score-a.score).slice(0,50));
+  const truncatedQuery = truncateMatryoshkaEmbedding(query,256);
+  const truncatedRows = indexed.map((row) => ({ id: row.id, vector: truncateMatryoshkaEmbedding(row.vector,256) }));
+  const truncated = elapsed(() => truncatedRows.map((row) => ({ id: row.id, score: cosine(truncatedQuery,row.vector) })).sort((a,b)=>b.score-a.score).slice(0,50));
+  const overlap = (left: readonly { id: string }[],right: readonly { id: string }[]) => {
+    const ids = new Set(right.map((item)=>item.id));
+    return left.length ? left.filter((item)=>ids.has(item.id)).length/left.length : 0;
+  };
+  const result = {
+    ready: true as const,
+    modelId: MODEL_ID,
+    sampleSize: indexed.length,
+    float32ElapsedMs: Number(float.elapsedMs.toFixed(3)),
+    int8ElapsedMs: Number(quantized.elapsedMs.toFixed(3)),
+    int8Top50Overlap: Number(overlap(float.result,quantized.result).toFixed(4)),
+    dimensions768ElapsedMs: Number(float.elapsedMs.toFixed(3)),
+    dimensions256ElapsedMs: Number(truncated.elapsedMs.toFixed(3)),
+    matryoshkaTop50Overlap: Number(overlap(float.result,truncated.result).toFixed(4)),
+    measuredAt: new Date().toISOString()
+  };
+  client.prepare('INSERT INTO recommendation_vector_benchmarks(id,model_id,sample_size,float32_elapsed_ms,int8_elapsed_ms,int8_top50_overlap,dimensions_768_elapsed_ms,dimensions_256_elapsed_ms,matryoshka_top50_overlap,measured_at) VALUES(1,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET model_id=excluded.model_id,sample_size=excluded.sample_size,float32_elapsed_ms=excluded.float32_elapsed_ms,int8_elapsed_ms=excluded.int8_elapsed_ms,int8_top50_overlap=excluded.int8_top50_overlap,dimensions_768_elapsed_ms=excluded.dimensions_768_elapsed_ms,dimensions_256_elapsed_ms=excluded.dimensions_256_elapsed_ms,matryoshka_top50_overlap=excluded.matryoshka_top50_overlap,measured_at=excluded.measured_at')
+    .run(MODEL_ID,result.sampleSize,result.float32ElapsedMs,result.int8ElapsedMs,result.int8Top50Overlap,result.dimensions768ElapsedMs,result.dimensions256ElapsedMs,result.matryoshkaTop50Overlap,result.measuredAt);
+  return result;
+}
+
+export async function getPossibleRequirementEvidence(jobId: string) {
+  const client = getDatabase().sqlite;
+  const job = client.prepare('SELECT title,description_text AS descriptionText FROM job_postings WHERE id=?').get(jobId) as { title: string; descriptionText: string | null } | undefined;
+  if (!job || !job.descriptionText?.trim()) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
+  if (!getRecommendationEmbeddingModelPath() || !getLocalAiRuntimePath()) {
+    throw new Error('Install the local embedding model and runtime to retrieve possible resume evidence.');
+  }
+  const dimensions = selectedDimensions();
+  const parsed = parseJobContent(job.descriptionText,{title:job.title});
+  const requirements = parsed.items
+    .filter((item) => !['visaSponsorship','clearance','application','general'].includes(item.category))
+    .filter((item) => item.confidence >= 0.35 && item.text.trim().length >= 4 && item.sourceText.trim().length >= 4)
+    .slice(0,40)
+    .map((item) => ({
+      key: hash([jobId,JOB_CONTENT_PARSER_VERSION,item.canonicalKey,String(item.startOffset),item.text].join('\u0000')),
+      canonicalKey: item.canonicalKey,
+      category: item.category,
+      requirement: item.text,
+      sourceText: item.sourceText,
+      startOffset: item.startOffset,
+      endOffset: item.endOffset
+    }));
+  if (!requirements.length) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
+
+  const entries = client.prepare('SELECT e.id,e.section,e.entry_type AS entryType,e.title,e.organization,e.value,e.source_text AS sourceText,e.evidence_hash AS evidenceHash FROM resume_profile_entries e JOIN resume_profiles p ON p.id=e.profile_id WHERE p.id=1 AND p.confirmed_at IS NOT NULL ORDER BY e.section,e.sort_order LIMIT 160')
+    .all() as Array<{ id: string; section: string; entryType: string; title: string | null; organization: string | null; value: string; sourceText: string; evidenceHash: string }>;
+  if (!entries.length) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
+
+  const requirementHashes = requirements.map((item) => item.key);
+  const requirementRows = client.prepare('SELECT requirement_key AS requirementKey,content_hash AS contentHash,dimensions,embedding FROM recommendation_requirement_embeddings WHERE model_id=? AND requirement_key IN ('+requirementHashes.map(()=>'?').join(',')+')')
+    .all(MODEL_ID,...requirementHashes) as Array<{ requirementKey: string; contentHash: string; dimensions: number; embedding: Buffer }>;
+  const requirementCache = new Map(requirementRows.map((row)=>[row.requirementKey,row]));
+  const requirementTexts = requirements.map((item)=>item.sourceText);
+  const changedRequirements = requirements.filter((item)=>{
+    const cached=requirementCache.get(item.key);
+    return !cached || cached.dimensions!==dimensions || cached.contentHash!==hash(item.sourceText);
+  });
+  const timestamp = new Date().toISOString();
+  if(changedRequirements.length){
+    const vectors = await embedTexts(changedRequirements.map((item)=>item.sourceText),'search_query');
+    const save=client.prepare('INSERT INTO recommendation_requirement_embeddings(requirement_key,job_posting_id,parser_version,canonical_key,category,requirement_text,source_text,start_offset,end_offset,model_id,dimensions,embedding,content_hash,embedded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(requirement_key) DO UPDATE SET parser_version=excluded.parser_version,canonical_key=excluded.canonical_key,category=excluded.category,requirement_text=excluded.requirement_text,source_text=excluded.source_text,start_offset=excluded.start_offset,end_offset=excluded.end_offset,model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,content_hash=excluded.content_hash,embedded_at=excluded.embedded_at');
+    client.transaction(()=>changedRequirements.forEach((item,index)=>{
+      const vector=truncateMatryoshkaEmbedding(vectors[index]!,dimensions);
+      save.run(item.key,jobId,JOB_CONTENT_PARSER_VERSION,item.canonicalKey,item.category,item.requirement,item.sourceText,item.startOffset,item.endOffset,MODEL_ID,dimensions,vectorBuffer(vector),hash(item.sourceText),timestamp);
+    }))();
+  }
+  const entryRows=client.prepare('SELECT entry_id AS id,content_hash AS contentHash,dimensions,embedding FROM recommendation_profile_entry_embeddings WHERE model_id=? AND entry_id IN ('+entries.map(()=>'?').join(',')+')')
+    .all(MODEL_ID,...entries.map((entry)=>entry.id)) as Array<{ id:string; contentHash:string; dimensions:number; embedding:Buffer }>;
+  const entryCache=new Map(entryRows.map((row)=>[row.id,row]));
+  const entryTexts=entries.map((entry)=>[entry.title,entry.organization,entry.value,entry.sourceText].filter(Boolean).join('\n').slice(0,MAX_TEXT_LENGTH));
+  const changedEntries=entries.filter((entry,index)=>{
+    const cached=entryCache.get(entry.id);
+    const contentHash=hash(entry.evidenceHash+'\n'+entryTexts[index]);
+    return !cached || cached.dimensions!==dimensions || cached.contentHash!==contentHash;
+  });
+  if(changedEntries.length){
+    const selected=changedEntries.slice(0,32);
+    const selectedTexts=selected.map((entry)=>entryTexts[entries.findIndex((candidate)=>candidate.id===entry.id)]!);
+    const vectors=await embedTexts(selectedTexts,'search_document');
+    const save=client.prepare('INSERT INTO recommendation_profile_entry_embeddings(entry_id,model_id,dimensions,embedding,content_hash,embedded_at) VALUES(?,?,?,?,?,?) ON CONFLICT(entry_id) DO UPDATE SET model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,content_hash=excluded.content_hash,embedded_at=excluded.embedded_at');
+    client.transaction(()=>selected.forEach((entry,index)=>{
+      const entryIndex=entries.findIndex((candidate)=>candidate.id===entry.id);
+      const contentHash=hash(entry.evidenceHash+'\n'+entryTexts[entryIndex]);
+      const vector=truncateMatryoshkaEmbedding(vectors[index]!,dimensions);
+      save.run(entry.id,MODEL_ID,dimensions,vectorBuffer(vector),contentHash,timestamp);
+    }))();
+  }
+  const finalRequirementRows=client.prepare('SELECT requirement_key AS requirementKey,embedding,dimensions FROM recommendation_requirement_embeddings WHERE model_id=? AND requirement_key IN ('+requirementHashes.map(()=>'?').join(',')+')')
+    .all(MODEL_ID,...requirementHashes) as Array<{ requirementKey:string; embedding:Buffer; dimensions:number }>;
+  const finalEntryRows=client.prepare('SELECT entry_id AS id,embedding,dimensions FROM recommendation_profile_entry_embeddings WHERE model_id=? AND entry_id IN ('+entries.map(()=>'?').join(',')+')')
+    .all(MODEL_ID,...entries.map((entry)=>entry.id)) as Array<{ id:string; embedding:Buffer; dimensions:number }>;
+  const reqVectors=new Map(finalRequirementRows.filter((row)=>row.dimensions===dimensions).map((row)=>[row.requirementKey,fromBuffer(row.embedding,row.dimensions)]));
+  const profileVectors=new Map(finalEntryRows.filter((row)=>row.dimensions===dimensions).map((row)=>[row.id,fromBuffer(row.embedding,row.dimensions)]));
+  const suggestions=buildPossibleEvidenceSuggestions(
+    requirements.flatMap((item)=>{const embedding=reqVectors.get(item.key);return embedding?[{requirement:item.requirement,category:item.category,embedding}]:[];}),
+    entries.flatMap((entry)=>{const embedding=profileVectors.get(entry.id);return embedding?[{id:entry.id,label:[entry.section,entry.title,entry.organization].filter(Boolean).join(' · ')||entry.entryType,embedding}]:[];})
+  );
+  return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions };
+}
