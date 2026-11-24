@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isAllowedExternalUrl } from './url-policy.mjs';
+import { getQueueAttentionChanges } from './queue-status.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
 const DEV_URL = process.env.MAXER_DEV_SERVER_URL;
@@ -186,11 +187,7 @@ ipcMain.on('maxer:queue-status', (event, status) => {
   const previousStatus = queueStatus;
   queueStatus = Object.fromEntries(keys.map((key) => [key, status[key]]));
   refreshTray();
-  const pausedIncrease = queueStatus.pausedCount - previousStatus.pausedCount;
-  const uncertainIncrease = queueStatus.uncertainCount - previousStatus.uncertainCount;
-  const attentionChanges = [];
-  if (pausedIncrease > 0) attentionChanges.push(`${pausedIncrease} newly paused`);
-  if (uncertainIncrease > 0) attentionChanges.push(`${uncertainIncrease} uncertain`);
+  const attentionChanges = getQueueAttentionChanges(previousStatus, queueStatus);
   if (attentionChanges.length && Notification.isSupported()) {
     const notification = new Notification({
       title: 'Maxer needs your attention',
