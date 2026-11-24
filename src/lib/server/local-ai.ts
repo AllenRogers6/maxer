@@ -921,6 +921,7 @@ export async function getLocalAiOverview() {
   };
   const runtime = runtimeFilePath(settings);
   const selectedModelPath = modelFilePath(settings.modelId, settings.customModelPath);
+  const retrievalPreferences = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS embeddingDimensions,recommendation_reranker_enabled AS rerankerEnabled FROM preferences WHERE id=1').get() as { embeddingDimensions: number; rerankerEnabled: number } | undefined;
   const selectedModel = MODELS.find((item) => item.id === settings.modelId);
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
@@ -933,6 +934,7 @@ export async function getLocalAiOverview() {
       installed: Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id)))
     })),
     recommendation,
+    retrievalPreferences: { embeddingDimensions: retrievalPreferences?.embeddingDimensions === 256 ? 256 : 768, rerankerEnabled: Boolean(retrievalPreferences?.rerankerEnabled) },
     executionRecommendation,
     runtimeBenchmark: getDatabase().sqlite.prepare('SELECT model_id AS modelId,hardware_fingerprint AS hardwareFingerprint,elapsed_ms AS elapsedMs,response_chars AS responseChars,benchmarked_at AS benchmarkedAt FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?').get(settings.modelId,hardwareFingerprint(hardware)) ?? null,
     recommendedSettings: recommendLocalAiSettings(hardware),
