@@ -236,7 +236,7 @@ export function assessJobQuality(job: JobQualityInput): JobQualityAssessment {
     if (sourceAssurance === 'domain_mismatch') add('source_apply_domain_mismatch','warning','The posting and application links use different registrable domains.');
   }
   if (!applyHost) add('missing_apply_url','warning','A direct application destination is not available.');
-  const contactEmails = [...description.matchAll(/[\\w.+-]+@([a-z0-9.-]+\\.[a-z]{2,})/gi)].map((match) => (match[1] ?? '').toLocaleLowerCase('en-US'));
+  const contactEmails = [...description.matchAll(/[\w.+-]+@([a-z0-9.-]+\.[a-z]{2,})/gi)].map((match) => (match[1] ?? '').toLocaleLowerCase('en-US'));
   const freeMailDomains = new Set(['gmail.com','googlemail.com','yahoo.com','yahoo.co.uk','outlook.com','hotmail.com','live.com','icloud.com','me.com','proton.me','protonmail.com','aol.com']);
   if (contactEmails.some((domain) => freeMailDomains.has(domain))) {
     add('consumer_email_contact','warning','A recruiting contact uses a consumer email provider. Verify the sender through the employer’s official website before sharing personal information.');
