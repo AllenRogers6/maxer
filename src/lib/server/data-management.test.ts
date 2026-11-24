@@ -123,7 +123,7 @@ describe('workspace data management', () => {
     saveVaultCredential(account.id, 'Do-not-export-this-password');
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 22 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 23 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);

@@ -82,7 +82,7 @@ export function saveApplicationPreparation(applicationId: string, input: Applica
   const changed = client.prepare("UPDATE applications SET selected_resume_id = ?, selected_tailoring_id = ?, selected_cover_letter_id = ?, attachments_json = ?, final_reviewed_at = NULL, status = CASE WHEN status = 'ready' THEN 'preparing' ELSE status END, updated_at = ? WHERE id = ?")
     .run(input.resumeId, input.tailoringId, input.coverLetterId, JSON.stringify(attachmentIds), new Date().toISOString(), applicationId).changes;
   if (!changed) throw new Error('Application could not be updated.');
-  if (input.resumeId) rememberApplicationResumeChoice(input.resumeId);
+  rememberApplicationResumeChoice(input.tailoringId ? 'tailored:' + input.tailoringId : input.resumeId ? 'original:' + input.resumeId : null);
   return getApplicationPreparationReview(applicationId);
 }
 

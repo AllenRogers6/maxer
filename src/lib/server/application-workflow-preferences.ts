@@ -48,9 +48,10 @@ export function saveApplicationWorkflowPreferences(input: Partial<ApplicationWor
   return getApplicationWorkflowPreferences();
 }
 
-export function rememberApplicationResumeChoice(resumeId: string | null): void {
-  if (resumeId !== null && !/^[0-9a-f-]{36}$/i.test(resumeId)) return;
-  saveApplicationWorkflowPreferences({ lastResumeChoice: resumeId });
+export function rememberApplicationResumeChoice(resumeChoice: string | null): void {
+  const valid = resumeChoice === null || /^[0-9a-f-]{36}$/i.test(resumeChoice) || /^(?:original|tailored):[0-9a-f-]{36}$/i.test(resumeChoice);
+  if (!valid) return;
+  saveApplicationWorkflowPreferences({ lastResumeChoice: resumeChoice && /^[0-9a-f-]{36}$/i.test(resumeChoice) ? 'original:' + resumeChoice : resumeChoice });
 }
 
 export function getDefaultApplicationFollowUpAt(from = new Date()): string {

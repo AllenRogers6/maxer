@@ -4,7 +4,7 @@ import { getApplicationWorkflowPreferences, saveApplicationWorkflowPreferences }
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
-  lastResumeChoice: z.string().uuid().nullable().optional(),
+  lastResumeChoice: z.string().max(48).regex(/^(?:(?:original|tailored):)?[0-9a-f-]{36}$/i).nullable().optional(),
   lastTemplate: z.enum(['ats','modern','compact','executive']).optional(),
   queueMaxConcurrency: z.number().int().min(1).max(2).optional(),
   queueDailyQuota: z.number().int().min(1).max(25).optional(),
