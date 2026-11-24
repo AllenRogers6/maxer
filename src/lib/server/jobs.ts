@@ -2031,11 +2031,18 @@ export async function runSearch(input: {
       if (!prior) prior = findNearDuplicatePosting(client, job, descriptionHash, result.source.id, result.customFeed?.id ?? null);
       uniqueJobKeys.add(key);
       const priorDetails = prior ? client.prepare(`SELECT pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents,
-        pay_period AS payPeriod, currency FROM job_postings WHERE id = ?`).get(prior.id) as {
+        pay_period AS payPeriod, currency, posted_at AS postedAt, first_seen_at AS firstSeenAt,
+        repost_count AS repostCount, description_hash AS descriptionHash, location_text AS locationText
+        FROM job_postings WHERE id = ?`).get(prior.id) as {
           payMinCents: number | null;
           payMaxCents: number | null;
           payPeriod: string | null;
           currency: string | null;
+          postedAt: string | null;
+          firstSeenAt: string;
+          repostCount: number;
+          descriptionHash: string | null;
+          locationText: string | null;
         } | undefined : undefined;
       const storedHourlyPayRange = priorDetails?.payPeriod === 'hour' && priorDetails.currency === 'USD'
         && typeof priorDetails.payMinCents === 'number' && Number.isSafeInteger(priorDetails.payMinCents)
@@ -2043,7 +2050,30 @@ export async function runSearch(input: {
         && priorDetails.payMinCents >= 0 && priorDetails.payMaxCents >= priorDetails.payMinCents
         ? { minCents: priorDetails.payMinCents, maxCents: priorDetails.payMaxCents }
         : null;
-      const match = scoreJob({ ...job, status: 'active', hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref, scoringContext.candidate, scoringContext);
+      const parsedCompensation = job.hourlyPayRange
+        ? { ...job.hourlyPayRange, currency: 'USD', period: 'hour' as const }
+        : parseCompensationRange(descriptionText ?? '', pref.marketDataCountryCode === 'USA' ? 'USD' : undefined);
+      const payMinCents = parsedCompensation?.minCents ?? null;
+      const payMaxCents = parsedCompensation?.maxCents ?? null;
+      const payPeriod = parsedCompensation?.period ?? null;
+      const currency = parsedCompensation?.currency ?? null;
+      const remoteRegion = parseRemoteRegion([job.locationText, job.title, descriptionText].filter(Boolean).join(' '));
+      const validThrough = job.validThrough && Number.isFinite(Date.parse(job.validThrough))
+        ? new Date(job.validThrough).toISOString() : null;
+      const reposted = Boolean(priorDetails?.postedAt && job.postedAt &&
+        Date.parse(job.postedAt) - Date.parse(priorDetails.postedAt) >= 30 * 86400000);
+      const repostCount = Math.max(0, priorDetails?.repostCount ?? 0) + (reposted ? 1 : 0);
+      const likelyStale = isLikelyStale({
+        firstSeenAt: priorDetails?.firstSeenAt ?? retrievedAt,
+        postedAt: job.postedAt ?? priorDetails?.postedAt,
+        repostCount,
+        status: 'active'
+      });
+      const match = scoreJob({
+        ...job,
+        status: 'active',
+        hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange
+      }, pref, scoringContext.candidate, scoringContext);
       const jobId = prior?.id ?? randomUUID();
       if (prior) funnel.jobsDeduplicated++;
       else funnel.jobsStored++;
@@ -2056,24 +2086,36 @@ export async function runSearch(input: {
       if (prior) {
         client.prepare(`UPDATE job_postings SET title = ?, employer_name = ?, location_text = ?,
           employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),
-          work_arrangement = COALESCE(?, work_arrangement), is_government = CASE WHEN ? = 1 THEN 1 ELSE is_government END, pay_min_cents = COALESCE(?, pay_min_cents),
-          pay_max_cents = COALESCE(?, pay_max_cents), pay_period = COALESCE(?, pay_period), currency = COALESCE(?, currency),
+          work_arrangement = COALESCE(?, work_arrangement), is_government = CASE WHEN ? = 1 THEN 1 ELSE is_government END,
+          pay_min_cents = COALESCE(?, pay_min_cents), pay_max_cents = COALESCE(?, pay_max_cents),
+          pay_period = COALESCE(?, pay_period), currency = COALESCE(?, currency),
           description_text = CASE WHEN ? IS NOT NULL AND (description_hash IS NULL OR description_hash != ?) THEN ? ELSE description_text END,
           description_hash = COALESCE(?, description_hash), posted_at = COALESCE(?, posted_at),
+          valid_through = COALESCE(?, valid_through), repost_count = ?, likely_stale = ?,
+          remote_region = CASE WHEN COALESCE(location_text,'') != COALESCE(?, '') THEN ? ELSE COALESCE(?, remote_region) END,
+          location_geocoded_at = CASE WHEN COALESCE(location_text,'') != COALESCE(?, '') THEN NULL ELSE location_geocoded_at END,
           status = 'active', last_seen_at = ?, last_verified_at = ? WHERE id = ?`)
           .run(job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship, job.workArrangement,
-            isGovernment ? 1 : 0, job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
-            job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
-            descriptionHash, descriptionHash, descriptionText, descriptionHash, job.postedAt, retrievedAt, retrievedAt, jobId);
+            isGovernment ? 1 : 0, payMinCents, payMaxCents, payPeriod, currency,
+            descriptionHash, descriptionHash, descriptionText, descriptionHash, job.postedAt,
+            validThrough, repostCount, likelyStale ? 1 : 0, job.locationText, remoteRegion, remoteRegion,
+            job.locationText, retrievedAt, retrievedAt, jobId);
       } else {
         client.prepare(`INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, employment_type, employment_relationship,
           work_arrangement, pay_min_cents, pay_max_cents, pay_period, currency, description_text, description_hash, is_government, posted_at,
-          status, first_seen_at, last_seen_at, last_verified_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
+          valid_through, repost_count, remote_region, likely_stale, status, first_seen_at, last_seen_at, last_verified_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'active', ?, ?, ?)`)
           .run(jobId, key, job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship,
-            job.workArrangement, job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
-            job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
-            descriptionText, descriptionHash, isGovernment ? 1 : 0, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
+            job.workArrangement, payMinCents, payMaxCents, payPeriod, currency,
+            descriptionText, descriptionHash, isGovernment ? 1 : 0, job.postedAt, validThrough,
+            remoteRegion, likelyStale ? 1 : 0, retrievedAt, retrievedAt, retrievedAt);
+      }
+      if (reposted && job.postedAt) {
+        client.prepare(`INSERT OR IGNORE INTO job_repost_events
+          (id, job_posting_id, source_configuration_id, source_job_id, previous_posted_at, posted_at, content_hash, detected_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(randomUUID(), jobId, result.customFeed ? null : result.source.id, job.sourceJobId,
+            priorDetails?.postedAt ?? null, job.postedAt, descriptionHash, retrievedAt);
       }
       persistJobDedupSignature(client, jobId, retrievedAt);
       if (result.customFeed) {
