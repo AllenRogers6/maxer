@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { captureJunkieForm } from './capture.js';
+
+describe('Junkie full-form capture', () => {
+  it('captures required, optional, answered, disabled, hidden, unsupported and file controls without dropping them', () => {
+    const snapshot = captureJunkieForm([
+      { tagName: 'input', type: 'text', id: 'first', name: 'first_name', label: 'First name', required: true },
+      { tagName: 'textarea', id: 'optional', name: 'notes', label: 'Additional notes', value: 'already entered' },
+      { tagName: 'input', type: 'text', id: 'disabled', label: 'Disabled field', disabled: true },
+      { tagName: 'input', type: 'text', id: 'hidden', label: 'Hidden field', visible: false },
+      { tagName: 'input', type: 'password', id: 'password', label: 'Account password', value: 'secret' },
+      { tagName: 'input', type: 'file', id: 'resume', name: 'resume', label: 'Upload resume', accept: '.pdf,.docx', required: true }
+    ], { formIdentity: 'example-application' });
+
+    expect(snapshot.summary.controls).toBe(6);
+    expect(snapshot.summary.required).toBe(2);
+    expect(snapshot.summary.fileUploads).toBe(1);
+    expect(snapshot.summary.hidden).toBe(1);
+    expect(snapshot.summary.disabled).toBe(1);
+    expect(snapshot.fields.map((field) => field.id)).toHaveLength(6);
+    expect(snapshot.fields.find((field) => field.controlId === 'password')?.state).toBe('blocked-sensitive');
+    expect(snapshot.fields.find((field) => field.controlId === 'resume')?.accept).toBe('.pdf,.docx');
+    expect(JSON.stringify(snapshot)).not.toContain('secret');
+  });
+
+  it('groups radio controls into one question while preserving every option and selected state', () => {
+    const snapshot = captureJunkieForm([
+      { tagName: 'input', type: 'radio', id: 'r1', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Preferred work arrangement', optionLabel: 'Remote', label: 'Remote', value: 'remote' },
+      { tagName: 'input', type: 'radio', id: 'r2', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Preferred work arrangement', optionLabel: 'Hybrid', label: 'Hybrid', value: 'hybrid', checked: true },
+      { tagName: 'input', type: 'radio', id: 'r3', name: 'work_mode', groupName: 'work_mode', groupLabel: 'Preferred work arrangement', optionLabel: 'On-site', label: 'On-site', value: 'onsite' }
+    ], { formIdentity: 'work' });
+
+    expect(snapshot.questions).toHaveLength(1);
+    expect(snapshot.questions[0]?.prompt).toBe('Preferred work arrangement');
+    expect(snapshot.questions[0]?.options.map((option) => option.label)).toEqual(['Remote', 'Hybrid', 'On-site']);
+    expect(snapshot.questions[0]?.answered).toBe(true);
+    expect(snapshot.questions[0]?.controlIds).toHaveLength(3);
+  });
+
+  it('treats a grouped checkbox set as multi-select and preserves option states', () => {
+    const snapshot = captureJunkieForm([
+      { tagName: 'input', type: 'checkbox', id: 'c1', name: 'skills', groupName: 'skills', groupLabel: 'Select skills', optionLabel: 'TypeScript', label: 'TypeScript', checked: true },
+      { tagName: 'input', type: 'checkbox', id: 'c2', name: 'skills', groupName: 'skills', groupLabel: 'Select skills', optionLabel: 'Python', label: 'Python' },
+      { tagName: 'input', type: 'checkbox', id: 'c3', name: 'skills', groupName: 'skills', groupLabel: 'Select skills', optionLabel: 'Rust', label: 'Rust' }
+    ], { formIdentity: 'skills' });
+
+    expect(snapshot.questions[0]?.questionKind).toBe('multi-select');
+    expect(snapshot.questions[0]?.options.map((option) => option.selected)).toEqual([true, false, false]);
+  });
+
+  it('preserves custom option values and marks duplicate labels as ambiguous', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'div',
+      role: 'combobox',
+      id: 'country',
+      label: 'Country',
+      options: [
+        { label: 'Georgia', value: 'GE' },
+        { label: 'Georgia', value: 'US-GA' }
+      ]
+    }], { formIdentity: 'country' });
+
+    expect(snapshot.questions[0]?.options).toHaveLength(2);
+    expect(snapshot.questions[0]?.ambiguousOptions).toBe(true);
+    expect(snapshot.questions[0]?.eligibleForReviewedAnswer).toBe(false);
+  });
+
+  it('reports option and control truncation instead of claiming complete coverage', () => {
+    const controls = [
+      {
+        tagName: 'select',
+        id: 'region',
+        name: 'region',
+        label: 'Region',
+        options: Array.from({ length: 8 }, (_, index) => ({ label: 'Region ' + index, value: String(index) }))
+      },
+      { tagName: 'input', type: 'text', id: 'extra', name: 'extra', label: 'Extra' }
+    ];
+    const snapshot = captureJunkieForm(controls, {
+      formIdentity: 'large-form',
+      maxControls: 1,
+      maxOptionsPerControl: 3
+    });
+
+    expect(snapshot.fields).toHaveLength(1);
+    expect(snapshot.fields[0]?.options).toHaveLength(3);
+    expect(snapshot.fields[0]?.optionsTruncated).toBe(true);
+    expect(snapshot.summary.omittedControls).toBe(1);
+    expect(snapshot.summary.truncated).toBe(true);
+  });
+
+  it('uses stable identifiers rather than changing DOM order when fingerprinting fields', () => {
+    const first = captureJunkieForm([
+      { tagName: 'input', type: 'text', id: 'email', name: 'email', label: 'Email address' },
+      { tagName: 'input', type: 'text', id: 'phone', name: 'phone', label: 'Phone number' }
+    ], { formIdentity: 'profile' });
+    const second = captureJunkieForm([
+      { tagName: 'input', type: 'text', id: 'phone', name: 'phone', label: 'Phone number' },
+      { tagName: 'input', type: 'text', id: 'email', name: 'email', label: 'Email address' }
+    ], { formIdentity: 'profile' });
+
+    const firstIds = new Map(first.fields.map((field) => [field.controlId, field.fingerprint]));
+    const secondIds = new Map(second.fields.map((field) => [field.controlId, field.fingerprint]));
+    expect(secondIds.get('email')).toBe(firstIds.get('email'));
+    expect(secondIds.get('phone')).toBe(firstIds.get('phone'));
+  });
+
+  it('never silently treats incomplete ARIA option lists as fillable', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'div',
+      role: 'combobox',
+      id: 'industry',
+      label: 'Industry',
+      options: [{ label: 'Technology', value: 'tech' }],
+      optionsComplete: false
+    }], { formIdentity: 'industry' });
+
+    expect(snapshot.questions[0]?.optionsComplete).toBe(false);
+    expect(snapshot.questions[0]?.requiresReview).toBe(true);
+    expect(snapshot.summary.incompleteOptionLists).toBe(1);
+  });
+
+  it('does not expose raw current answers in the capture snapshot', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'input',
+      type: 'text',
+      id: 'phone',
+      name: 'phone',
+      label: 'Phone number',
+      value: '+1 555 555 0100'
+    }], { formIdentity: 'privacy' });
+
+    expect(JSON.stringify(snapshot)).not.toContain('+1 555 555 0100');
+    expect(snapshot.fields[0]?.currentValuePresent).toBe(true);
+  });
+
+  it('rejects unsafe capture limits', () => {
+    expect(() => captureJunkieForm([], { maxControls: 0 })).toThrow(RangeError);
+    expect(() => captureJunkieForm([], { maxOptionsPerControl: 5001 })).toThrow(RangeError);
+  });
+});

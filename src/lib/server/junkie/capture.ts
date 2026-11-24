@@ -1,0 +1,524 @@
+import { createHash } from 'node:crypto';
+import { classifyJunkieControl } from './classify.js';
+import { normalizeJunkieText, normalizeJunkieOption } from './normalize.js';
+import { analyzeJunkieQuestion } from './intent.js';
+import type {
+  JunkieControlAssessment,
+  JunkieControlDescriptor,
+  JunkieQuestionKind,
+  JunkieRiskLevel,
+  JunkieWidget
+} from './types.js';
+
+export type JunkieCaptureSource = 'dom' | 'schema' | 'adapter' | 'accessibility' | 'autocomplete';
+export type JunkieFieldState =
+  | 'ready'
+  | 'review-required'
+  | 'answered'
+  | 'invalid'
+  | 'blocked-sensitive'
+  | 'disabled'
+  | 'hidden'
+  | 'unsupported';
+
+export interface JunkieCaptureDescriptor extends JunkieControlDescriptor {
+  source?: JunkieCaptureSource;
+  visible?: boolean;
+  inViewport?: boolean;
+  valuePresent?: boolean;
+  optionLabel?: string;
+  optionsComplete?: boolean;
+  formId?: string;
+  formName?: string;
+  formLabel?: string;
+  sectionLabel?: string;
+  stepLabel?: string;
+  frameUrl?: string;
+  shadowHostPath?: readonly string[];
+  accept?: string;
+  min?: string | number;
+  max?: string | number;
+  step?: string | number;
+  pattern?: string;
+  minLength?: number;
+  inputMode?: string;
+}
+
+export interface JunkieCapturedOption {
+  label: string;
+  value: string;
+  selected: boolean;
+  disabled: boolean;
+}
+
+export interface JunkieCapturedField {
+  id: string;
+  fingerprint: string;
+  identityStable: boolean;
+  ambiguousIdentity: boolean;
+  index: number;
+  tagName: string;
+  type: string;
+  role: string;
+  widget: JunkieWidget;
+  questionKind: JunkieQuestionKind;
+  prompt: string;
+  normalizedPrompt: string;
+  label: string;
+  ariaLabel: string;
+  description: string;
+  autocomplete: string;
+  name: string;
+  controlId: string;
+  groupName: string;
+  groupLabel: string;
+  optionLabel: string;
+  formId: string;
+  formName: string;
+  formLabel: string;
+  sectionLabel: string;
+  stepLabel: string;
+  frameUrl: string;
+  shadowHostPath: string[];
+  source: JunkieCaptureSource;
+  visible: boolean;
+  inViewport: boolean;
+  required: boolean;
+  disabled: boolean;
+  readOnly: boolean;
+  answered: boolean;
+  invalid: boolean;
+  checked: boolean;
+  selected: boolean;
+  currentValuePresent: boolean;
+  sensitive: boolean;
+  requiresReview: boolean;
+  confidence: number;
+  state: JunkieFieldState;
+  options: JunkieCapturedOption[];
+  optionsComplete: boolean;
+  optionsTruncated: boolean;
+  accept: string;
+  min: string | number | undefined;
+  max: string | number | undefined;
+  step: string | number | undefined;
+  pattern: string;
+  minLength: number | undefined;
+  maxLength: number | undefined;
+  inputMode: string;
+  captureIssues: string[];
+  assessment: JunkieControlAssessment;
+}
+
+export interface JunkieCapturedQuestion {
+  id: string;
+  fingerprint: string;
+  prompt: string;
+  normalizedPrompt: string;
+  widget: JunkieWidget;
+  questionKind: JunkieQuestionKind;
+  intent: JunkieControlAssessment['analysis']['intent'];
+  risk: JunkieRiskLevel;
+  confidence: number;
+  controlIds: string[];
+  options: JunkieCapturedOption[];
+  optionsComplete: boolean;
+  ambiguousOptions: boolean;
+  required: boolean;
+  answered: boolean;
+  invalid: boolean;
+  sensitive: boolean;
+  requiresReview: boolean;
+  profileField: JunkieControlAssessment['profileField'];
+  eligibleForConfirmedProfile: boolean;
+  eligibleForReviewedAnswer: boolean;
+  captureIssues: string[];
+  assessment: JunkieControlAssessment;
+}
+
+export interface JunkieCaptureSummary {
+  controls: number;
+  questions: number;
+  visible: number;
+  hidden: number;
+  disabled: number;
+  supported: number;
+  unsupported: number;
+  required: number;
+  unansweredRequired: number;
+  answered: number;
+  invalid: number;
+  sensitive: number;
+  reviewRequired: number;
+  ready: number;
+  fileUploads: number;
+  incompleteOptionLists: number;
+  ambiguousIdentities: number;
+  ambiguousOptions: number;
+  omittedControls: number;
+  truncated: boolean;
+}
+
+export interface JunkieFormSnapshot {
+  version: 1;
+  fingerprint: string;
+  formIdentity: string;
+  fields: JunkieCapturedField[];
+  questions: JunkieCapturedQuestion[];
+  summary: JunkieCaptureSummary;
+}
+
+export interface JunkieCaptureOptions {
+  formIdentity?: string;
+  maxControls?: number;
+  maxOptionsPerControl?: number;
+}
+
+const HASH_LENGTH = 24;
+const DEFAULT_MAX_CONTROLS = 2000;
+const DEFAULT_MAX_OPTIONS = 1000;
+
+function hash(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, HASH_LENGTH);
+}
+
+function text(value: string | undefined): string {
+  return (value ?? '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+}
+
+function stableIdentity(input: JunkieCaptureDescriptor): string {
+  const values = [
+    input.formId,
+    input.name,
+    input.id,
+    input.dataFieldId,
+    input.dataAutomationId,
+    input.dataTestId,
+    input.dataTest,
+    input.dataQa,
+    input.schemaName,
+    input.groupName && !/^junkie-group-\d+$/i.test(input.groupName) ? input.groupName : ''
+  ].map(text).filter(Boolean);
+  return values.join('|');
+}
+
+function stateFor(input: {
+  visible: boolean;
+  disabled: boolean;
+  supported: boolean;
+  sensitive: boolean;
+  invalid: boolean;
+  answered: boolean;
+  requiresReview: boolean;
+}): JunkieFieldState {
+  if (!input.visible) return 'hidden';
+  if (input.disabled) return 'disabled';
+  if (!input.supported) return 'unsupported';
+  if (input.sensitive) return 'blocked-sensitive';
+  if (input.invalid) return 'invalid';
+  if (input.answered) return 'answered';
+  if (input.requiresReview) return 'review-required';
+  return 'ready';
+}
+
+function optionLabelFor(input: JunkieCaptureDescriptor): string {
+  return text(input.optionLabel || input.label || input.ariaLabel || '');
+}
+
+function captureOptions(
+  input: JunkieCaptureDescriptor,
+  maximum: number
+): { options: JunkieCapturedOption[]; truncated: boolean; complete: boolean } {
+  const source = input.options ?? [];
+  const options = source.slice(0, maximum).map((option) => ({
+    label: text(option.label),
+    value: text(option.value ?? option.label),
+    selected: option.selected === true,
+    disabled: option.disabled === true
+  })).filter((option) => option.label || option.value);
+  return {
+    options,
+    truncated: source.length > maximum,
+    complete: input.optionsComplete !== false && source.length <= maximum
+  };
+}
+
+function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQuestion[] {
+  const groups = new Map<string, JunkieCapturedField[]>();
+  for (const field of fields) {
+    const choiceGroup = (field.widget === 'radio' || field.widget === 'checkbox') && field.groupName;
+    const key = choiceGroup
+      ? [field.formId, field.widget, field.groupName].join(':')
+      : 'field:' + field.id;
+    const group = groups.get(key) ?? [];
+    group.push(field);
+    groups.set(key, group);
+  }
+
+  return [...groups.entries()].map(([key, controls]) => {
+    const first = controls[0]!;
+    const groupedCheckboxes = first.widget === 'checkbox' && controls.length > 1;
+    const questionKind: JunkieQuestionKind = groupedCheckboxes ? 'multi-select' : first.questionKind;
+    const prompt = text(first.groupLabel || first.prompt);
+    const options = first.widget === 'radio' || first.widget === 'checkbox'
+      ? controls.map((control) => ({
+          label: control.optionLabel || control.label || control.ariaLabel,
+          value: control.assessment.widget === 'radio' || control.assessment.widget === 'checkbox'
+            ? control.options[0]?.value || control.optionLabel || control.label
+            : control.optionLabel || control.label,
+          selected: control.checked || control.selected,
+          disabled: control.disabled
+        })).filter((option) => option.label || option.value)
+      : controls.flatMap((control) => control.options);
+    const optionSignatures = new Map<string, string>();
+    let ambiguousOptions = false;
+    for (const option of options) {
+      const signature = normalizeJunkieOption(option.label);
+      const previous = optionSignatures.get(signature);
+      if (signature && previous !== undefined && previous !== option.value) ambiguousOptions = true;
+      if (signature && previous === undefined) optionSignatures.set(signature, option.value);
+    }
+    const optionsComplete = controls.every((control) => control.optionsComplete);
+    const ambiguousIdentity = controls.some((control) => control.ambiguousIdentity);
+    const sensitive = controls.some((control) => control.sensitive);
+    const invalid = controls.some((control) => control.invalid);
+    const answered = first.widget === 'radio' || first.widget === 'checkbox'
+      ? controls.some((control) => control.checked || control.selected)
+      : controls.some((control) => control.answered);
+    const required = controls.some((control) => control.required);
+    const requiresReview = controls.some((control) => control.requiresReview) ||
+      ambiguousIdentity || ambiguousOptions || !optionsComplete;
+    const normalizedPrompt = normalizeJunkieText(prompt);
+    const assessment = {
+      ...first.assessment,
+      prompt,
+      normalizedPrompt,
+      questionKind,
+      analysis: analyzeJunkieQuestion(
+        [prompt, ...controls.map((control) => control.description)].filter(Boolean).join(' '),
+        questionKind,
+        { multiple: groupedCheckboxes || controls.some((control) => control.options.length > 1), profileField: first.assessment.profileField }
+      ),
+      required,
+      answered,
+      invalid,
+      sensitive,
+      requiresReview
+    };
+    const identity = stableIdentityFromFields(controls);
+    const fingerprint = hash([
+      first.formId,
+      identity || key,
+      normalizedPrompt,
+      questionKind,
+      options.map((option) => [normalizeJunkieOption(option.label), option.value])
+    ]);
+    const allControlReady = controls.every((control) =>
+      control.visible && !control.disabled && !control.readOnly &&
+      control.widget !== 'unsupported' && !control.sensitive && !control.invalid &&
+      !control.answered && !control.ambiguousIdentity
+    );
+    const supported = controls.every((control) => control.widget !== 'unsupported');
+    const formatSupported = questionKind !== 'unknown';
+    const choicesSafe = optionsComplete && !ambiguousOptions &&
+      (options.length > 0 || !['single-choice', 'multi-select'].includes(questionKind));
+    const eligibleForReviewedAnswer = allControlReady && supported && formatSupported &&
+      !sensitive && choicesSafe && first.confidence >= 75;
+    const eligibleForConfirmedProfile = eligibleForReviewedAnswer &&
+      !requiresReview && controls.every((control) => Boolean(control.assessment.profileField)) &&
+      controls.every((control) => control.assessment.profileField === first.assessment.profileField);
+    const captureIssues = [...new Set([
+      ...controls.flatMap((control) => control.captureIssues),
+      ...(ambiguousIdentity ? ['Control identity is not unique or stable.'] : []),
+      ...(ambiguousOptions ? ['Two options have the same label but different values.'] : []),
+      ...(!optionsComplete ? ['The available option list is incomplete.'] : []),
+      ...(!prompt ? ['No accessible question prompt was found.'] : []),
+      ...(!supported ? ['At least one control in this question uses an unsupported widget.'] : [])
+    ])];
+    return {
+      id: 'junkie-question-' + fingerprint,
+      fingerprint,
+      prompt,
+      normalizedPrompt,
+      widget: first.widget,
+      questionKind,
+      intent: assessment.analysis.intent,
+      risk: assessment.analysis.risk,
+      confidence: Math.min(...controls.map((control) => control.confidence)),
+      controlIds: controls.map((control) => control.id),
+      options,
+      optionsComplete,
+      ambiguousOptions,
+      required,
+      answered,
+      invalid,
+      sensitive,
+      requiresReview,
+      profileField: first.assessment.profileField,
+      eligibleForConfirmedProfile,
+      eligibleForReviewedAnswer,
+      captureIssues,
+      assessment
+    };
+  });
+}
+
+function stableIdentityFromFields(fields: readonly JunkieCapturedField[]): string {
+  return fields.map((field) => [
+    field.formId,
+    field.name,
+    field.controlId,
+    field.groupName,
+    field.optionLabel
+  ].filter(Boolean).join('|')).join('||');
+}
+
+export function captureJunkieForm(
+  controls: readonly JunkieCaptureDescriptor[],
+  options: JunkieCaptureOptions = {}
+): JunkieFormSnapshot {
+  const maxControls = options.maxControls ?? DEFAULT_MAX_CONTROLS;
+  const maxOptions = options.maxOptionsPerControl ?? DEFAULT_MAX_OPTIONS;
+  if (!Number.isInteger(maxControls) || maxControls < 1 || maxControls > 10000) {
+    throw new RangeError('Junkie maxControls must be an integer between 1 and 10000.');
+  }
+  if (!Number.isInteger(maxOptions) || maxOptions < 1 || maxOptions > 5000) {
+    throw new RangeError('Junkie maxOptionsPerControl must be an integer between 1 and 5000.');
+  }
+  const formIdentity = text(options.formIdentity) || 'unidentified-form';
+  const omittedControls = Math.max(0, controls.length - maxControls);
+  const seenIds = new Map<string, number>();
+  const fields = controls.slice(0, maxControls).map((control, index): JunkieCapturedField => {
+    const assessment = classifyJunkieControl(control);
+    const prompt = text(assessment.prompt || control.groupLabel || control.label || control.ariaLabel ||
+      control.placeholder || control.title || control.name || control.id);
+    const visible = control.visible !== false;
+    const disabled = control.disabled === true;
+    const currentValuePresent = control.valuePresent ?? Boolean(control.value?.trim());
+    const answered = Boolean(control.checked || control.selected || control.selectedValue?.trim() || currentValuePresent);
+    const source = control.source ?? 'dom';
+    const identity = stableIdentity(control);
+    const identityStable = Boolean(identity);
+    const baseFingerprint = hash([
+      formIdentity,
+      control.formId || '',
+      identity || [control.frameUrl, control.sectionLabel, prompt, control.tagName, control.type, index].join('|'),
+      control.tagName,
+      control.type,
+      control.role,
+      normalizeJunkieText(prompt),
+      control.optionLabel || ''
+    ]);
+    const duplicateCount = (seenIds.get(baseFingerprint) ?? 0) + 1;
+    seenIds.set(baseFingerprint, duplicateCount);
+    const fingerprint = duplicateCount === 1 ? baseFingerprint : hash([baseFingerprint, duplicateCount]);
+    const ambiguousIdentity = !identityStable || duplicateCount > 1;
+    const capturedOptions = captureOptions(control, maxOptions);
+    const captureIssues = [
+      ...(!prompt ? ['No accessible label or question prompt was found.'] : []),
+      ...(!identityStable ? ['No stable field identifier was exposed.'] : []),
+      ...(duplicateCount > 1 ? ['Multiple controls expose the same field identity.'] : []),
+      ...(!capturedOptions.complete ? ['The full option list was not available during capture.'] : []),
+      ...(capturedOptions.truncated ? ['The option list exceeded the configured capture limit.'] : [])
+    ];
+    const sensitive = assessment.sensitive;
+    const requiresReview = assessment.requiresReview || ambiguousIdentity ||
+      !capturedOptions.complete || !prompt;
+    const state = stateFor({
+      visible,
+      disabled,
+      supported: assessment.widget !== 'unsupported',
+      sensitive,
+      invalid: control.invalid === true,
+      answered,
+      requiresReview
+    });
+    return {
+      id: 'junkie-field-' + fingerprint,
+      fingerprint,
+      identityStable,
+      ambiguousIdentity,
+      index: control.index ?? index,
+      tagName: control.tagName.toLowerCase(),
+      type: (control.type ?? '').toLowerCase(),
+      role: (control.role ?? '').toLowerCase(),
+      widget: assessment.widget,
+      questionKind: assessment.questionKind,
+      prompt,
+      normalizedPrompt: assessment.normalizedPrompt,
+      label: text(control.label),
+      ariaLabel: text(control.ariaLabel),
+      description: text(control.description),
+      autocomplete: text(control.autocomplete),
+      name: text(control.name),
+      controlId: text(control.id),
+      groupName: text(control.groupName),
+      groupLabel: text(control.groupLabel),
+      optionLabel: optionLabelFor(control),
+      formId: text(control.formId),
+      formName: text(control.formName),
+      formLabel: text(control.formLabel),
+      sectionLabel: text(control.sectionLabel),
+      stepLabel: text(control.stepLabel),
+      frameUrl: text(control.frameUrl),
+      shadowHostPath: (control.shadowHostPath ?? []).map(text).filter(Boolean).slice(0, 12),
+      source,
+      visible,
+      inViewport: control.inViewport !== false,
+      required: control.required === true,
+      disabled,
+      readOnly: control.readOnly === true,
+      answered,
+      invalid: control.invalid === true,
+      checked: control.checked === true,
+      selected: control.selected === true,
+      currentValuePresent,
+      sensitive,
+      requiresReview,
+      confidence: assessment.confidence,
+      state,
+      options: capturedOptions.options,
+      optionsComplete: capturedOptions.complete,
+      optionsTruncated: capturedOptions.truncated,
+      accept: text(control.accept),
+      min: control.min,
+      max: control.max,
+      step: control.step,
+      pattern: text(control.pattern),
+      minLength: control.minLength,
+      maxLength: control.maxLength,
+      inputMode: text(control.inputMode),
+      captureIssues,
+      assessment
+    };
+  });
+  const questions = questionGroups(fields);
+  const summary: JunkieCaptureSummary = {
+    controls: fields.length,
+    questions: questions.length,
+    visible: fields.filter((field) => field.visible).length,
+    hidden: fields.filter((field) => !field.visible).length,
+    disabled: fields.filter((field) => field.disabled).length,
+    supported: fields.filter((field) => field.widget !== 'unsupported').length,
+    unsupported: fields.filter((field) => field.widget === 'unsupported').length,
+    required: questions.filter((question) => question.required).length,
+    unansweredRequired: questions.filter((question) => question.required && !question.answered).length,
+    answered: questions.filter((question) => question.answered).length,
+    invalid: questions.filter((question) => question.invalid).length,
+    sensitive: questions.filter((question) => question.sensitive).length,
+    reviewRequired: questions.filter((question) => question.requiresReview).length,
+    ready: questions.filter((question) => question.eligibleForReviewedAnswer).length,
+    fileUploads: fields.filter((field) => field.widget === 'file-upload').length,
+    incompleteOptionLists: questions.filter((question) => !question.optionsComplete).length,
+    ambiguousIdentities: fields.filter((field) => field.ambiguousIdentity).length,
+    ambiguousOptions: questions.filter((question) => question.ambiguousOptions).length,
+    omittedControls,
+    truncated: omittedControls > 0 || fields.some((field) => field.optionsTruncated)
+  };
+  const fingerprint = hash([
+    formIdentity,
+    questions.map((question) => question.fingerprint),
+    summary.omittedControls
+  ]);
+  return { version: 1, fingerprint, formIdentity, fields, questions, summary };
+}
