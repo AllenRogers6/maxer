@@ -107,7 +107,11 @@ function candidatesCountForEmployer(applications: Array<{ employerName: string }
   return applications.filter((item) => item.employerName.toLowerCase() === employerName.toLowerCase()).length;
 }
 
-export function listApplicationReplyProposals() {
+export function listApplicationReplyProposals(): Array<{
+  id: string; applicationId: string; classification: 'interview' | 'rejection' | 'request';
+  proposedStatus: string; senderDomain: string; subject: string; messageDate: string;
+  evidence: string; messageUrl: string | null; createdAt: string; title: string; employerName: string;
+}> {
   return getDatabase().sqlite.prepare(
     `SELECT p.id, p.application_id AS applicationId, p.classification, p.proposed_status AS proposedStatus,
       p.sender_domain AS senderDomain, p.subject, p.message_date AS messageDate, p.evidence_excerpt AS evidence,
@@ -115,7 +119,11 @@ export function listApplicationReplyProposals() {
      FROM application_reply_proposals p JOIN applications a ON a.id = p.application_id
      JOIN job_postings j ON j.id = a.job_posting_id WHERE p.status = 'pending'
      ORDER BY p.message_date DESC LIMIT 50`
-  ).all();
+  ).all() as Array<{
+    id: string; applicationId: string; classification: 'interview' | 'rejection' | 'request';
+    proposedStatus: string; senderDomain: string; subject: string; messageDate: string;
+    evidence: string; messageUrl: string | null; createdAt: string; title: string; employerName: string;
+  }>;
 }
 
 export function resolveApplicationReplyProposal(id: string, action: 'accept' | 'dismiss') {
@@ -144,11 +152,15 @@ export function resolveApplicationReplyProposal(id: string, action: 'accept' | '
   return { id, status: action === 'accept' ? 'accepted' : 'dismissed' };
 }
 
-export function getApplicationReceipt(applicationId: string) {
+export function getApplicationReceipt(applicationId: string): {
+  application: { id: string; status: string; appliedAt: string | null; title: string; employerName: string };
+  runs: Array<{ id: string; status: string; createdAt: string; completedAt: string | null; resultJson: string | null; confirmationSnapshotJson: string | null; error: string | null; confirmationSnapshot: Record<string, unknown> | null; result: Record<string, unknown> | null }>;
+  emailEvidence: Array<{ senderDomain: string; subject: string; messageDate: string; messageUrl: string | null; matchedSignalsJson: string; recordedAt: string; matchedSignals: string[] }>;
+} | null {
   const client = getDatabase().sqlite;
   const application = client.prepare(
     'SELECT a.id, a.status, a.applied_at AS appliedAt, j.title, j.employer_name AS employerName FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
-  ).get(applicationId);
+  ).get(applicationId) as { id: string; status: string; appliedAt: string | null; title: string; employerName: string } | undefined;
   if (!application) return null;
   const runs = client.prepare(
     `SELECT id, status, created_at AS createdAt, completed_at AS completedAt, result_json AS resultJson,
@@ -163,17 +175,37 @@ export function getApplicationReceipt(applicationId: string) {
   return {
     application,
     runs: runs.map((run) => ({ ...run, confirmationSnapshot: safeJson(run.confirmationSnapshotJson), result: safeJson(run.resultJson) })),
-    emailEvidence: emailEvidence.map((item) => ({ ...item, matchedSignals: safeJson(item.matchedSignalsJson) }))
+    emailEvidence: emailEvidence.map((item) => ({ ...item, matchedSignals: safeStringArray(item.matchedSignalsJson) }))
   };
 }
 
-function safeJson(value: string | null): Record<string, unknown> | unknown[] | null {
+function safeJson(value: string | null): Record<string, unknown> | null {
   if (!value) return null;
-  try { const parsed: unknown = JSON.parse(value); return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> | unknown[] : null; }
-  catch { return null; }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+  } catch { return null; }
 }
 
-export function getNeedsYouInbox() {
+function safeStringArray(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 20) : [];
+  } catch { return []; }
+}
+
+interface NeedsYouItem {
+  itemId: string; applicationId: string; sessionId: string; itemStatus: string;
+  lastError: string | null; submissionResult: string | null; submittedAt: string | null;
+  sessionStatus: string; pauseReason: string | null; pauseReasonCode: string | null;
+  applicationStatus: string; title: string; employerName: string; locationText: string | null;
+  submissionStatus: string | null; group: 'prepared' | 'paused' | 'uncertain' | 'submitted';
+  missingFields: string[]; primaryAction: { label: string; href: string }; stateLabel: string;
+}
+
+export function getNeedsYouInbox(): {
+  prepared: NeedsYouItem[]; paused: NeedsYouItem[]; uncertain: NeedsYouItem[]; submitted: NeedsYouItem[];
+} {
   const client = getDatabase().sqlite;
   const rows = client.prepare(
     `SELECT i.id AS itemId, i.application_id AS applicationId, i.session_id AS sessionId, i.status AS itemStatus,
@@ -192,7 +224,7 @@ export function getNeedsYouInbox() {
     pauseReasonCode: string | null; applicationStatus: string; title: string; employerName: string;
     locationText: string | null; submissionStatus: string | null;
   }>;
-  const groups = { prepared: [] as unknown[], paused: [] as unknown[], uncertain: [] as unknown[], submitted: [] as unknown[] };
+  const groups: { prepared: NeedsYouItem[]; paused: NeedsYouItem[]; uncertain: NeedsYouItem[]; submitted: NeedsYouItem[] } = { prepared: [], paused: [], uncertain: [], submitted: [] };
   for (const row of rows) {
     const uncertain = row.itemStatus === 'needs_user' || row.submissionStatus === 'uncertain';
     const submitted = row.itemStatus === 'submitted' || row.submissionStatus === 'submitted';
