@@ -231,7 +231,7 @@ function isValidIsoDate(value: string): boolean {
 }
 
 function isValidIsoTime(value: string): boolean {
-  const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\\.(\d{1,3}))?)?$/.exec(value);
+  const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(value);
   return Boolean(match && Number(match[1]) <= 23 && Number(match[2]) <= 59 && Number(match[3] ?? 0) <= 59);
 }
 
@@ -240,6 +240,7 @@ function isValidIsoWeek(value: string): boolean {
   if (!match) return false;
   const year = Number(match[1]);
   const week = Number(match[2]);
+  if (year < 1) return false;
   const firstDay = new Date(Date.UTC(year, 0, 1)).getUTCDay();
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   return week >= 1 && week <= (firstDay === 4 || (firstDay === 3 && leap) ? 53 : 52);
