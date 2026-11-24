@@ -203,6 +203,7 @@ describe('Junkie live browser integration contracts', () => {
     expect(questionWorkflowSource).toContain("min: customControl.min");
     expect(questionWorkflowSource).toContain("max: customControl.max");
     expect(questionWorkflowSource).toContain("step: customControl.step");
+    expect(questionWorkflowSource).toContain("stepBase: customControl.stepBase");
     expect(questionWorkflowSource).toContain("minLength: customControl.minLength");
     expect(questionWorkflowSource).toContain("maxLength: customControl.maxLength");
   });
