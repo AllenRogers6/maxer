@@ -6,7 +6,7 @@ Junkie is Maxer's provider-neutral application-form analysis and safe-fill layer
 
 Junkie separates form handling into five stages:
 
-1. **Discovery and inventory** — scan native controls, semantic widgets, and file inputs. `captureJunkieForm` creates a complete inventory independently of the smaller review-dialog list, groups radio and checkbox questions, records form/section/frame context and constraints, and reports hidden, disabled, unsupported, sensitive, and incomplete controls.
+1. **Discovery and inventory** — scan native controls, semantic widgets, and file inputs. `captureJunkieForm` creates a complete inventory independently of the smaller review-dialog list, groups radio and checkbox questions within their form/frame/step/section scope, and captures explicit repeater-group and repeater-item identities so repeated employment or education entries do not collapse into one question. It records constraints and reports hidden, disabled, unsupported, sensitive, and incomplete controls.
 2. **Control analysis** — collect accessible names, labels, descriptions, autocomplete, IDs, data attributes, roles, option lists, value state, required state, and validation state.
 3. **Question analysis** — infer intent, response format, cardinality, risk, and evidence confidence. Intent categories include contact details, employment, experience, education, skills, certifications, work location, work mode, relocation, travel, availability, compensation, legal eligibility, self-identification, consent, references, and open-ended screening.
 4. **Answer resolution** — accept a matching confirmed profile field or an explicitly reviewed answer tied to the exact question identity and review timestamp. Conflicting sources are marked ambiguous. Profile-inference exclusions are separate from hard-blocked sensitive-question categories.
@@ -19,6 +19,7 @@ Junkie separates form handling into five stages:
 - Button-based listbox triggers using aria-haspopup="listbox".
 - Single- and multi-select matching with disabled-option filtering, unique-match requirements, changed-list checks, and post-selection verification.
 - Controls whose labels and option lists are exposed through an open Shadow DOM.
+- Multi-step forms and explicitly annotated repeaters, with group keys scoped by frame, form, step, section, and repeated-item identity. When an employer does not expose stable repeated-item metadata, duplicate controls remain ambiguous and are not auto-filled.
 
 ## Answer and risk model
 
