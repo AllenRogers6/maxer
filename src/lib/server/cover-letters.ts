@@ -185,7 +185,9 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
     .filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
     .slice(0, 12)
     .map((item) => ({ id: item.id!, requirement: item.requirement, evidence: item.text, source: item.source }));
-  let selectedEvidence = mappedEvidence.slice(0, 2);
+  let selectedEvidence = availableEvidence.slice(0, 2)
+    .map((card) => mappedEvidence.find((item) => item.id === card.id && includesPhrase(item.text, item.requirement))!)
+    .filter(Boolean);
   if (options.evidenceEntryIds !== undefined) {
     const ids = options.evidenceEntryIds;
     if (ids.length < 2 || ids.length > 3 || new Set(ids).size !== ids.length) {

@@ -1,3 +1,4 @@
+import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types.js';
 import { getResumeTailoring, ResumeTailoringError } from '#lib/server/resume-tailorings.js';
 import { buildEvidenceGraph, evidenceGraphCsv } from '#lib/server/resume-preparation.js';
@@ -18,9 +19,9 @@ export const GET: RequestHandler = ({ locals, params, url }) => {
         }
       });
     }
-    return Response.json({ rows, count: rows.length }, { headers: { 'cache-control': 'private, no-store' } });
+    return json({ rows, count: rows.length }, { headers: { 'cache-control': 'private, no-store' } });
   } catch (cause) {
     const status = cause instanceof ResumeTailoringError ? cause.status : 500;
-    return Response.json({ error: cause instanceof Error ? cause.message : 'Evidence graph could not be generated.' }, { status });
+    return json({ error: cause instanceof Error ? cause.message : 'Evidence graph could not be generated.' }, { status, headers: { 'cache-control': 'private, no-store' } });
   }
 };
