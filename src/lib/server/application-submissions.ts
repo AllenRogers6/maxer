@@ -635,7 +635,7 @@ function markUncertainSubmission(
           : evidence
             ? 'The employer submission was attempted, but confirmation was not detected.'
             : error,
-        pageUrl: evidence?.pageUrl ?? null,
+        pageUrl: evidence?.pageUrl ?? '',
         ...(evidence?.pageTitle === undefined ? {} : { pageTitle: evidence.pageTitle }),
         ...(evidence?.evidenceExcerpt === undefined ? {} : { evidenceExcerpt: evidence.evidenceExcerpt }),
         ...(evidence?.httpStatus === undefined ? {} : { httpStatus: evidence.httpStatus }),
