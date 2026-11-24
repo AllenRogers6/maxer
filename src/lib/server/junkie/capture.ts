@@ -188,7 +188,6 @@ function text(value: string | undefined): string {
 
 function stableIdentity(input: JunkieCaptureDescriptor): string {
   const values = [
-    input.formId,
     input.name,
     input.id,
     input.dataFieldId,

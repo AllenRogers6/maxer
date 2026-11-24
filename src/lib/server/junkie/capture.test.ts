@@ -134,6 +134,19 @@ describe('Junkie full-form capture', () => {
     expect(snapshot.fields[0]?.currentValuePresent).toBe(true);
   });
 
+  it('does not treat a shared form id as a stable field identity', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'input',
+      type: 'text',
+      formId: 'application-form',
+      label: 'Unidentified field'
+    }], { formIdentity: 'identity' });
+
+    expect(snapshot.fields[0]?.identityStable).toBe(false);
+    expect(snapshot.fields[0]?.ambiguousIdentity).toBe(true);
+    expect(snapshot.questions[0]?.eligibleForReviewedAnswer).toBe(false);
+  });
+
   it('rejects unsafe capture limits', () => {
     expect(() => captureJunkieForm([], { maxControls: 0 })).toThrow(RangeError);
     expect(() => captureJunkieForm([], { maxOptionsPerControl: 5001 })).toThrow(RangeError);

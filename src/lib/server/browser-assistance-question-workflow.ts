@@ -959,8 +959,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const style = getComputedStyle(control);
       if (control.getClientRects().length === 0 || style.visibility === 'hidden' ||
           style.display === 'none' || control.getAttribute('aria-hidden') === 'true' ||
-          control.closest('[aria-hidden="true"]') || control.getAttribute('aria-disabled') === 'true' ||
-          control.getAttribute('aria-readonly') === 'true') return [];
+          control.closest('[aria-hidden="true"]')) return [];
       const treeRoot = control.getRootNode() as Document | ShadowRoot;
       const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
       const textForIds = (value: string | null) => (value ?? '').split(/\s+/)
@@ -1087,7 +1086,11 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         value,
         checked,
         contentEditable,
-        multiline: contentEditable || control.getAttribute('aria-multiline') === 'true'
+        multiline: contentEditable || control.getAttribute('aria-multiline') === 'true',
+        visible: true,
+        disabled: control.getAttribute('aria-disabled') === 'true',
+        readOnly: control.getAttribute('aria-readonly') === 'true',
+        frameUrl: location.href
       }];
     })
   );
@@ -1140,105 +1143,213 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   }
 
   const questions = buildBrowserApplicationQuestions(controls, session.details.employerName);
-  const fileControls = await session.page.locator(JUNKIE_FILE_CONTROL_SELECTOR).evaluateAll((elements) =>
-    elements.flatMap((element, index) => {
-      if (!(element instanceof HTMLInputElement) || element.type !== 'file') return [];
+  const captureNativeControls = await session.page.locator('input, textarea, select').evaluateAll((elements) => {
+    const helper = window.__maxerBrowserPageHelpers;
+    const scanned = helper?.scanControls('input, textarea, select') ?? [];
+    const controls = [...new Set([...elements, ...scanned])];
+    return controls.flatMap((element, index) => {
+      if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+          element instanceof HTMLSelectElement)) return [];
       const control = element;
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
       const root = control.getRootNode() as Document | ShadowRoot;
       const findById = (id: string) => root.getElementById(id) ?? document.getElementById(id);
-      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
-        .filter(Boolean).map((id) => findById(id)?.textContent ?? '').join(' ').trim();
+      const textForIds = (value: string | null) => (value ?? '').split(/\s+/)
+        .filter(Boolean).map((id) => findById(id)?.textContent ?? '').join(' ');
+      const ariaLabelledBy = control.getAttribute('aria-labelledby') ?? '';
+      const ariaDescribedBy = control.getAttribute('aria-describedby') ?? '';
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const group = control.closest('fieldset, [role="group"], [role="radiogroup"]');
       const container = control.closest(
-        '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="upload"], ' +
-        '[data-field], [data-field-id], .field, .form-field, .form-group, label'
+        '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
+        '[data-test*="field"], [data-qa*="field"], [data-field], [data-field-id], ' +
+        '.field, .form-field, .form-group, .application-field, .application-question'
       );
-      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' ');
+      const groupLabel = group?.querySelector('legend')?.textContent?.trim() ||
+        group?.getAttribute('aria-label') || textForIds(group?.getAttribute('aria-labelledby') ?? null) ||
+        container?.querySelector(
+          '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], label, legend'
+        )?.textContent?.trim() || '';
       const label = [
-        control.getAttribute('aria-label'), labelledBy, labels,
-        container?.querySelector('label, legend, [data-automation-id="label"], [data-testid*="label"]')?.textContent,
-        container?.textContent
+        control.getAttribute('aria-label'),
+        textForIds(ariaLabelledBy),
+        labels.join(' '),
+        (control.closest('label')?.textContent ?? '').trim(),
+        control.getAttribute('title'),
+        groupLabel
       ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
       const style = getComputedStyle(control);
       const rect = control.getBoundingClientRect();
+      const visible = type !== 'hidden' && control.getClientRects().length > 0 &&
+        style.display !== 'none' && style.visibility !== 'hidden' &&
+        control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]');
+      const shadowHostPath: string[] = [];
+      let tree: Node = control.getRootNode();
+      while (tree instanceof ShadowRoot) {
+        const host = tree.host;
+        shadowHostPath.unshift(host.tagName.toLowerCase() + (host.id ? '#' + host.id : ''));
+        tree = host.getRootNode();
+      }
+      const selectedOptions = control instanceof HTMLSelectElement
+        ? Array.from(control.selectedOptions)
+        : [];
+      const datalist = control instanceof HTMLInputElement && control.list
+        ? Array.from(control.list.options)
+        : [];
+      const options = control instanceof HTMLSelectElement
+        ? Array.from(control.options).map((option) => ({
+            label: option.label || option.textContent || '',
+            value: option.value,
+            selected: option.selected,
+            disabled: option.disabled || option.parentElement instanceof HTMLOptGroupElement &&
+              (option.parentElement as HTMLOptGroupElement).disabled
+          }))
+        : datalist.map((option) => ({
+            label: option.label || option.value,
+            value: option.value,
+            selected: false,
+            disabled: false
+          }));
+      const valuePresent = control instanceof HTMLSelectElement
+        ? selectedOptions.some((option) => Boolean(option.value || option.label))
+        : Boolean(control.value.trim());
+      const invalid = control.getAttribute('aria-invalid') === 'true' ||
+        (control.willValidate && !control.validity.valid);
+      const required = control.required || control.getAttribute('aria-required') === 'true' ||
+        container?.getAttribute('aria-required') === 'true' ||
+        Boolean(container?.querySelector(
+          '[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], ' +
+          '[data-qa*="required"], .required-indicator, .field-required'
+        ));
+      const form = control.form;
+      const section = control.closest(
+        'fieldset, section, [role="group"], [data-testid*="section"], [data-automation-id*="section"]'
+      );
+      const sectionLabel = section?.querySelector('legend, h1, h2, h3, h4, [role="heading"]')?.textContent?.trim() ||
+        section?.getAttribute('aria-label') || '';
+      const typeSupported = !['submit', 'button', 'reset', 'image'].includes(type);
+      if (!typeSupported) return [];
       return [{
-        index: 50000 + index,
-        tagName: 'input',
-        type: 'file',
-        name: control.name,
+        index: 60000 + index,
+        tagName,
+        type,
+        role: control.getAttribute('role') ||
+          (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' : ''),
+        name: control.getAttribute('name') ?? '',
         id: control.id,
-        autocomplete: control.autocomplete,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        inputMode: control.getAttribute('inputmode') ?? '',
         label,
-        ariaLabel: control.getAttribute('aria-label') ?? labelledBy,
-        ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
-        description: control.getAttribute('aria-description') ?? '',
-        groupName: control.name || control.id,
-        formId: control.form?.id ?? '',
-        formName: control.form?.name ?? '',
-        sectionLabel: container?.querySelector('legend')?.textContent?.trim() ?? '',
+        ariaLabel: control.getAttribute('aria-label') ?? textForIds(ariaLabelledBy),
+        ariaLabelledBy,
+        placeholder: control.getAttribute('placeholder') ?? '',
+        title: control.getAttribute('title') ?? '',
+        description: textForIds(ariaDescribedBy) || control.getAttribute('aria-description') || '',
+        groupName: control.getAttribute('name') || group?.id || control.id,
+        groupLabel,
+        optionLabel: type === 'radio' || type === 'checkbox'
+          ? labels.join(' ').trim() || control.getAttribute('aria-label') || textForIds(ariaLabelledBy)
+          : '',
+        dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+        dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+        dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+        dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+        dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+        formId: form?.id ?? '',
+        formName: form?.name ?? '',
+        formLabel: form?.getAttribute('aria-label') || textForIds(form?.getAttribute('aria-labelledby') ?? null),
+        sectionLabel,
         frameUrl: location.href,
-        accept: control.accept,
-        multiple: control.multiple,
-        required: control.required,
-        disabled: control.disabled,
-        valuePresent: Boolean(control.files?.length),
-        visible: control.getClientRects().length > 0 && style.display !== 'none' && style.visibility !== 'hidden',
+        shadowHostPath,
+        valuePresent,
+        selectedValue: selectedOptions.map((option) => option.label || option.textContent || option.value)
+          .filter(Boolean).join(', '),
+        checked: control instanceof HTMLInputElement && control.checked,
+        selected: control instanceof HTMLOptionElement && control.selected,
+        multiple: control instanceof HTMLSelectElement ? control.multiple :
+          control instanceof HTMLInputElement && control.type === 'file' ? control.multiple : false,
+        required,
+        disabled: control.matches(':disabled'),
+        readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement
+          ? control.readOnly : false,
+        invalid,
+        visible,
         inViewport: rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth,
+        options,
+        optionsComplete: true,
+        accept: control instanceof HTMLInputElement && control.type === 'file' ? control.accept : '',
+        min: 'min' in control ? control.min : undefined,
+        max: 'max' in control ? control.max : undefined,
+        step: 'step' in control ? control.step : undefined,
+        pattern: control instanceof HTMLInputElement ? control.pattern : '',
+        minLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.minLength : undefined,
+        maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : undefined,
         source: 'dom' as const
       }];
-    })
-  );
+    });
+  });
   const captureDescriptors: JunkieCaptureDescriptor[] = [
-    ...controls.map((control, index): JunkieCaptureDescriptor => {
-      const role = (control.role ?? '').toLowerCase();
-      const choices = control.choices ?? [];
-      const choiceValues = control.choiceValues ?? [];
-      return {
-        index: control.controlIndex ?? index,
-        reviewedUid: control.reviewedUid,
-        tagName: control.tagName,
-        type: control.type,
-        role,
-        name: control.name,
-        id: control.id,
-        autocomplete: control.autocomplete,
-        label: control.label,
-        ariaLabel: control.ariaLabel,
-        ariaLabelledBy: control.ariaLabelledBy,
-        placeholder: control.placeholder,
-        title: control.title,
-        description: control.description,
-        groupName: control.groupName,
-        groupLabel: control.groupLabel,
-        optionLabel: control.optionLabel,
-        dataAutomationId: control.dataAutomationId,
-        dataTestId: control.dataTestId,
-        dataTest: control.dataTest,
-        dataQa: control.dataQa,
-        dataFieldId: control.dataFieldId,
-        contentEditable: control.contentEditable,
-        multiline: control.multiline,
-        multiple: control.multiple,
-        required: control.required,
-        value: control.value,
-        valuePresent: control.answered,
-        selectedValue: control.selectedValue,
-        checked: control.checked,
-        invalid: control.invalid,
-        options: choices.map((label, optionIndex) => ({
-          label,
-          value: choiceValues[optionIndex] ?? label,
-          selected: normalizeApplicationAnswerOption(control.selectedValue ?? '') === normalizeApplicationAnswerOption(label),
-          disabled: false
-        })),
-        optionsComplete: control.optionsComplete ??
-          (!['combobox', 'listbox'].includes(role) || choices.length > 0),
-        visible: true,
-        inViewport: true,
-        source: 'dom',
-        frameUrl: pageUrl
-      };
-    }),
-    ...fileControls
+    ...controls.filter((control) => !['input', 'textarea', 'select'].includes(control.tagName.toLowerCase()))
+      .map((control, index): JunkieCaptureDescriptor => {
+        const role = (control.role ?? '').toLowerCase();
+        const choices = control.choices ?? [];
+        const choiceValues = control.choiceValues ?? [];
+        return {
+          index: control.controlIndex ?? index,
+          reviewedUid: control.reviewedUid,
+          tagName: control.tagName,
+          type: control.type,
+          role,
+          name: control.name,
+          id: control.id,
+          autocomplete: control.autocomplete,
+          label: control.label,
+          ariaLabel: control.ariaLabel,
+          ariaLabelledBy: control.ariaLabelledBy,
+          placeholder: control.placeholder,
+          title: control.title,
+          description: control.description,
+          groupName: control.groupName,
+          groupLabel: control.groupLabel,
+          optionLabel: control.optionLabel,
+          dataAutomationId: control.dataAutomationId,
+          dataTestId: control.dataTestId,
+          dataTest: control.dataTest,
+          dataQa: control.dataQa,
+          dataFieldId: control.dataFieldId,
+          contentEditable: control.contentEditable,
+          multiline: control.multiline,
+          multiple: control.multiple,
+          required: control.required,
+          disabled: control.disabled,
+          readOnly: control.readOnly,
+          value: control.value,
+          valuePresent: control.answered,
+          selectedValue: control.selectedValue,
+          checked: control.checked,
+          invalid: control.invalid,
+          options: choices.map((label, optionIndex) => ({
+            label,
+            value: choiceValues[optionIndex] ?? label,
+            selected: normalizeApplicationAnswerOption(control.selectedValue ?? '') === normalizeApplicationAnswerOption(label),
+            disabled: false
+          })),
+          optionsComplete: control.optionsComplete ??
+            (!['combobox', 'listbox'].includes(role) || choices.length > 0),
+          visible: control.visible !== false,
+          inViewport: control.inViewport !== false,
+          source: 'dom',
+          frameUrl: control.frameUrl ?? pageUrl,
+          formId: control.formId,
+          formName: control.formName,
+          formLabel: control.formLabel,
+          sectionLabel: control.sectionLabel,
+          stepLabel: control.stepLabel,
+          shadowHostPath: control.shadowHostPath
+        };
+      }),
+    ...captureNativeControls
   ];
   const capture = captureJunkieForm(captureDescriptors, {
     formIdentity: session.details.provider + ':' + pageUrl

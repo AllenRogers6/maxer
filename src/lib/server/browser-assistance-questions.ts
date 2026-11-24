@@ -68,6 +68,24 @@ export interface BrowserQuestionControl extends BrowserFormField {
   answered?: boolean;
   invalid?: boolean;
   optionsComplete?: boolean;
+  visible?: boolean;
+  inViewport?: boolean;
+  disabled?: boolean;
+  readOnly?: boolean;
+  formId?: string;
+  formName?: string;
+  formLabel?: string;
+  sectionLabel?: string;
+  stepLabel?: string;
+  frameUrl?: string;
+  shadowHostPath?: readonly string[];
+  accept?: string;
+  min?: string | number;
+  max?: string | number;
+  step?: string | number;
+  pattern?: string;
+  minLength?: number;
+  maxLength?: number;
 }
 
 function isApplicationQuestionPlaceholder(value: string): boolean {
@@ -134,6 +152,7 @@ export function buildBrowserApplicationQuestions(
 
   for (const [index, control] of controls.entries()) {
     const controlIndex = control.controlIndex ?? index;
+    if (control.visible === false || control.disabled === true || control.readOnly === true) continue;
     const tagName = control.tagName.toLowerCase();
     const type = control.type.toLowerCase();
     const nativeControl = ['input', 'textarea', 'select'].includes(tagName);
