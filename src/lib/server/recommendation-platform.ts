@@ -510,7 +510,7 @@ export function getRecommendationModel() {
   for (let index=0; index<(parsed.keys?.length ?? 0); index+=1) { const key=parsed.keys?.[index], value=parsed.values?.[index+1]; if (key && typeof value==='number' && Number.isFinite(value)) coefficients[key]=value; }
   let evaluation: Record<string, number | null> = {};
   try { evaluation = JSON.parse((getDatabase().sqlite.prepare('SELECT evaluation_json FROM recommendation_model_state WHERE id=1').get() as { evaluation_json: string }).evaluation_json) as Record<string, number | null>; } catch { /* No offline evaluation is available yet. */ }
-  return { version: row.model_version, coefficients: { ...coefficients, intercept: Number(parsed.values?.[0] ?? 0) }, ready: Boolean(row.trained_at) && row.training_samples>=50, samples: row.training_samples, trainedAt: row.trained_at, evaluation };
+  return { version: row.model_version, coefficients: { ...coefficients, intercept: Number(parsed.values?.[0] ?? 0) }, ready: Boolean(row.trained_at) && row.training_samples>=50, samples: row.training_samples, trainedAt: row.trained_at, evaluation, semanticCalibration: getSemanticWeightEstimate() };
 }
 
 export function getRecommendationPlatformAnalytics(days = 30) {
