@@ -1140,18 +1140,18 @@
                                   {/if}
                                   <a class="secondary suggested-job-search" href={suggestionHref(suggestion.job.title)} onclick={() => trackRecommendationClick(suggestion.job.id, section.id, suggestion.recommendationScore, index + 1)}>Search role</a>
                                   <button type="button" class="quiet-button" onclick={() => { void setDisposition(suggestion.job.id, 'saved'); }}>Save job</button>
-                                  <details class="suggestion-feedback">
-                                    <summary>Feedback</summary>
+                                  <div class="suggestion-feedback">
+                                    <span class="fine-print">Why hide this role?</span>
                                     <div class="suggestion-feedback-options">
                                       <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'not_interested')}>Less like this</button>
-                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'pay_too_low')}>Pay is too low</button>
-                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'too_far')}>Too far away</button>
+                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'pay_too_low')}>Pay too low</button>
+                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'too_far')}>Too far</button>
                                       <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'too_senior')}>Too senior</button>
                                       <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'wrong_industry')}>Wrong industry</button>
-                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'wrong_company')}>Not interested in this company</button>
-                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'low_quality')}>Low-quality listing</button>
+                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'wrong_company')}>Wrong company</button>
+                                      <button type="button" onclick={() => sendRecommendationFeedback(suggestion.job.id, 'low_quality')}>Low quality</button>
                                     </div>
-                                  </details>
+                                  </div>
                                 </div>
                               </article>
                             {/if}
