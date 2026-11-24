@@ -4,6 +4,7 @@ import { getNationalLaborMarketData } from '#lib/server/labor-market.js';
 import { getRecommendationPlatformAnalytics, getRecommendationModel, getRecommendationTaskStatus } from '#lib/server/recommendation-platform.js';
 import { getRecommendationEmbeddingStatus, getRecommendationVectorBenchmark } from '#lib/server/recommendation-embeddings.js';
 import { getLocalAiSearchInsights } from '#lib/server/local-ai-insights.js';
+import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load:PageServerLoad=async({locals})=>{
@@ -17,6 +18,7 @@ export const load:PageServerLoad=async({locals})=>{
     recommendationTasks:getRecommendationTaskStatus(),
     recommendationSemantic:getRecommendationEmbeddingStatus(),
     recommendationVectorBenchmark:getRecommendationVectorBenchmark(),
-    localAiInsights:getLocalAiSearchInsights()
+    localAiInsights:getLocalAiSearchInsights(),
+    hasConfirmedProfile:Boolean(getConfirmedResumeProfile())
   };
 };
