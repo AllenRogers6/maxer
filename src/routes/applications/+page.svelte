@@ -144,7 +144,9 @@
         ? 'tailored:' + application.preparation.selection.tailoringId
         : application.preparation.selection.resumeId
           ? 'original:' + application.preparation.selection.resumeId
-          : '',
+          : application.preparation.resumes.some((resume) => resume.id === data.workflowPreferences.lastResumeChoice)
+            ? 'original:' + data.workflowPreferences.lastResumeChoice
+            : '',
       coverLetterId: application.preparation.selection.coverLetterId ?? '',
       attachmentIds: [...application.preparation.selection.attachmentIds]
     }])
