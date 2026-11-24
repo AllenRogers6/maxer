@@ -1115,6 +1115,14 @@ export const recommendationRequirementEmbeddings = sqliteTable('recommendation_r
   check('recommendation_requirement_embedding_offsets_check', sql`${table.startOffset} >= 0 and ${table.endOffset} > ${table.startOffset}`),
   index('recommendation_requirement_embeddings_job_idx').on(table.jobPostingId, table.modelId)
 ]);
+export const localAiRuntimeBenchmarks = sqliteTable('local_ai_runtime_benchmarks', {
+  modelId: text('model_id').primaryKey(),
+  hardwareFingerprint: text('hardware_fingerprint').notNull(),
+  elapsedMs: real('elapsed_ms').notNull(),
+  responseChars: integer('response_chars').notNull(),
+  benchmarkedAt: text('benchmarked_at').notNull()
+});
+
 export const recommendationVectorBenchmarks = sqliteTable('recommendation_vector_benchmarks', {
   id: integer('id').primaryKey(),
   modelId: text('model_id').notNull(),
