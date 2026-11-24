@@ -29,9 +29,13 @@
         }
         const browserEnabled = data.browserNotificationsEnabled &&
           'Notification' in window && Notification.permission === 'granted';
-        const unreadResponse = await fetch('/api/notifications?unread=1&kind=system', { cache: 'no-store' });
-        if (!unreadResponse.ok) return;
-        const unreadResult = await unreadResponse.json() as { notifications?: UserNotificationItem[] };
+        const [systemUnreadResponse, actionUnreadResponse] = await Promise.all([
+          fetch('/api/notifications?unread=1&kind=system', { cache: 'no-store' }),
+          fetch('/api/notifications?unread=1&kind=action_required', { cache: 'no-store' })
+        ]);
+        if (!systemUnreadResponse.ok || !actionUnreadResponse.ok) return;
+        const systemUnread = await systemUnreadResponse.json() as { notifications?: UserNotificationItem[] };
+        const actionUnread = await actionUnreadResponse.json() as { notifications?: UserNotificationItem[] };
         let recentNotifications: UserNotificationItem[] = [];
         if (browserEnabled) {
           const recentResponse = await fetch('/api/notifications?after=' + encodeURIComponent(cursor), { cache: 'no-store' });
@@ -40,7 +44,7 @@
           recentNotifications = recentResult.notifications ?? [];
         }
         const items = new Map<string, UserNotificationItem>();
-        for (const item of [...(unreadResult.notifications ?? []), ...recentNotifications]) items.set(item.id, item);
+        for (const item of [...(systemUnread.notifications ?? []), ...(actionUnread.notifications ?? []), ...recentNotifications]) items.set(item.id, item);
         const ordered = [...items.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
         for (const item of ordered) {
@@ -48,9 +52,9 @@
           const inAppVisible = document.visibilityState === 'visible';
           let delivered = false;
           const href = item.href?.startsWith('/') && !item.href.startsWith('//') && !item.href.includes('\\') ? item.href : null;
-          if (item.kind === 'system' && inAppVisible) {
+          if ((item.kind === 'system' || item.kind === 'action_required') && inAppVisible) {
             showToast(item.title + ': ' + item.body, {
-              tone: 'success',
+              tone: item.kind === 'action_required' ? 'warning' : 'success',
               durationMs: 9000,
               ...(href ? { actionLabel: 'Open', onAction: () => window.location.assign(href) } : {})
             });
