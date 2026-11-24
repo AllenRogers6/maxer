@@ -322,7 +322,7 @@ export function dispatchApplicationFollowUpReminders(): number {
     createUserNotification({
       kind: 'action_required', title: 'Application follow-up due',
       body: 'Follow up with ' + item.employerName + ' about ' + item.title + '.',
-      href: '/applications?autoApply=' + encodeURIComponent(item.id) + '#application-' + encodeURIComponent(item.id),
+      href: '/applications#application-' + encodeURIComponent(item.id),
       dedupeKey: 'application-follow-up:' + item.id + ':' + item.followUpAt
     });
     client.prepare('UPDATE applications SET follow_up_notified_at = ?, updated_at = ? WHERE id = ? AND follow_up_notified_at IS NULL')
