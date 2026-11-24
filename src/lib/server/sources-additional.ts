@@ -903,13 +903,13 @@ async function fetchPersonioXml(account: string): Promise<string> {
       maxResponseBytes: 5 * 1024 * 1024
     });
   } catch (error) {
-    if (error instanceof Error && /HTTP (401|403|429)\\./.test(error.message)) {
+    if (error instanceof Error && ['HTTP 401.', 'HTTP 403.', 'HTTP 429.'].some((status) => error.message.includes(status)).test(error.message)) {
       throw new Error('Personio denied or throttled the request. Access denials and rate limits are never bypassed.');
     }
     throw error;
   }
   const contentType = response.contentType?.toLowerCase() ?? '';
-  if (contentType && !/xml|text\\/plain/.test(contentType)) {
+  if (contentType && !contentType.includes('xml') || contentType.includes('text/plain').test(contentType)) {
     throw new Error('Personio returned an unsupported content type.');
   }
   if (/<!DOCTYPE|<!ENTITY/i.test(response.body)) {
