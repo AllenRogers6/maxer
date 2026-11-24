@@ -177,9 +177,9 @@ export function createApplicationSubmissionConfirmationSnapshot(input: {
     state: input.confirmed ? 'employer_confirmation_detected' : 'outcome_uncertain',
     result: input.result,
     pageUrl: input.pageUrl,
-    pageTitle: input.pageTitle,
-    evidenceExcerpt: input.evidenceExcerpt,
-    httpStatus: input.httpStatus,
+    ...(input.pageTitle === undefined ? {} : { pageTitle: input.pageTitle }),
+    ...(input.evidenceExcerpt === undefined ? {} : { evidenceExcerpt: input.evidenceExcerpt }),
+    ...(input.httpStatus === undefined ? {} : { httpStatus: input.httpStatus }),
     recordedAt: input.recordedAt
   });
 }
@@ -593,7 +593,15 @@ function recordSubmissionResult(
   client.transaction(() => {
     client.prepare('UPDATE application_submission_runs SET status = ?, completed_at = ?, result_json = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?')
       .run(confirmed ? 'submitted' : 'uncertain', timestamp, summary,
-        createApplicationSubmissionConfirmationSnapshot({ confirmed, result: result.result, pageUrl: result.pageUrl, pageTitle: result.pageTitle, evidenceExcerpt: result.evidenceExcerpt, httpStatus: result.httpStatus, recordedAt: timestamp }), timestamp, id);
+        createApplicationSubmissionConfirmationSnapshot({
+          confirmed,
+          result: result.result,
+          pageUrl: result.pageUrl,
+          ...(result.pageTitle === undefined ? {} : { pageTitle: result.pageTitle }),
+          ...(result.evidenceExcerpt === undefined ? {} : { evidenceExcerpt: result.evidenceExcerpt }),
+          ...(result.httpStatus === undefined ? {} : { httpStatus: result.httpStatus }),
+          recordedAt: timestamp
+        }), timestamp, id);
     client.prepare('UPDATE application_session_items SET status = ?, submission_result = ?, submitted_at = ?, last_error = NULL, updated_at = ? WHERE id = ?')
       .run(confirmed ? 'submitted' : 'needs_user', confirmed ? 'Employer confirmation detected.' : 'Submission requires manual verification.', confirmed ? timestamp : null, timestamp, itemId);
     if (confirmed) {

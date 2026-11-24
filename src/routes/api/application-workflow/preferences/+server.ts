@@ -23,7 +23,14 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Choose valid workflow defaults.' }, { status: 400 });
   try {
-    return json({ preferences: saveApplicationWorkflowPreferences(parsed.data) }, { headers: { 'cache-control': 'private, no-store' } });
+    const input = {
+      ...(parsed.data.lastResumeChoice === undefined ? {} : { lastResumeChoice: parsed.data.lastResumeChoice }),
+      ...(parsed.data.lastTemplate === undefined ? {} : { lastTemplate: parsed.data.lastTemplate }),
+      ...(parsed.data.queueMaxConcurrency === undefined ? {} : { queueMaxConcurrency: parsed.data.queueMaxConcurrency }),
+      ...(parsed.data.queueDailyQuota === undefined ? {} : { queueDailyQuota: parsed.data.queueDailyQuota }),
+      ...(parsed.data.followUpDays === undefined ? {} : { followUpDays: parsed.data.followUpDays })
+    };
+    return json({ preferences: saveApplicationWorkflowPreferences(input) }, { headers: { 'cache-control': 'private, no-store' } });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Workflow preferences could not be saved.' }, { status: 400 });
   }
