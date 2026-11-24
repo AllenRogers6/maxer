@@ -261,7 +261,7 @@ export function getNeedsYouInbox(): {
     const uncertain = row.itemStatus === 'needs_user' || row.submissionStatus === 'uncertain';
     const submitted = row.itemStatus === 'submitted' || row.submissionStatus === 'submitted';
     const paused = row.sessionStatus === 'paused' || row.itemStatus === 'paused';
-    const prepared = ['ready','awaiting_approval','queued','preparing'].includes(row.itemStatus);
+    const prepared = ['ready','awaiting_approval','queued','preparing','submitting'].includes(row.itemStatus);
     const group = uncertain ? 'uncertain' : submitted ? 'submitted' : paused ? 'paused' : prepared ? 'prepared' : 'paused';
     let missingFields: string[] = [];
     if (!submitted) {
@@ -304,11 +304,11 @@ export function getNeedsYouInbox(): {
       : group === 'submitted'
         ? { label: 'View submission receipt', href: '/needs-you/receipt/' + encodeURIComponent(row.applicationId) }
         : group === 'prepared'
-          ? { label: row.itemStatus === 'awaiting_approval' ? 'Review and approve' : 'Continue preparation', href: queueItemHref }
+          ? { label: row.itemStatus === 'awaiting_approval' ? 'Review and approve' : row.itemStatus === 'submitting' ? 'View submission progress' : 'Continue preparation', href: queueItemHref }
           : { label: 'Resolve pause', href: queueItemHref };
     groups[group].push({
       ...row, group, missingFields, primaryAction,
-      stateLabel: group === 'uncertain' ? 'Outcome uncertain' : group === 'submitted' ? 'Submitted' : group === 'prepared' ? (row.itemStatus === 'awaiting_approval' ? 'Ready for review' : 'In preparation') : (row.sessionStatus === 'paused' ? 'Queue paused' : 'Paused')
+      stateLabel: group === 'uncertain' ? 'Outcome uncertain' : group === 'submitted' ? 'Submitted' : group === 'prepared' ? (row.itemStatus === 'awaiting_approval' ? 'Ready for review' : row.itemStatus === 'submitting' ? 'Submission in progress' : 'In preparation') : (row.sessionStatus === 'paused' ? 'Queue paused' : 'Paused')
     });
   }
   return groups;
@@ -324,7 +324,7 @@ export function getApplicationWorkflowDesktopStatus() {
       COUNT(DISTINCT CASE
         WHEN i.status = 'needs_user' OR latest.status = 'uncertain' THEN i.id END) AS uncertainCount,
       COUNT(DISTINCT CASE
-        WHEN s.status <> 'paused' AND i.status IN ('ready','awaiting_approval','queued','preparing')
+        WHEN s.status <> 'paused' AND i.status IN ('ready','awaiting_approval','queued','preparing','submitting')
         THEN i.id END) AS preparedCount,
       COUNT(DISTINCT CASE
         WHEN i.status = 'submitted' OR latest.status = 'submitted' THEN i.id END) AS submittedCount
