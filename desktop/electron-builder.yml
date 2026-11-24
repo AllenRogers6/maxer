@@ -13,6 +13,7 @@ files:
   - worker.mjs
   - desktop/main.mjs
   - desktop/preload.cjs
+  - desktop/maxer-tray.png
   - desktop/url-policy.mjs
   - package.json
 extraResources:

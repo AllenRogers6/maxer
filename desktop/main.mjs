@@ -165,9 +165,8 @@ function refreshTray() {
 
 function createTray() {
   if (tray) return;
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="#0d9488"/><path d="M8 23V9h3l5 7 5-7h3v14h-3V14l-5 7-5-7v9z" fill="#fff"/></svg>';
-  const icon = nativeImage.createFromDataURL('data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'));
-  tray = new Tray(icon.resize({ width: 16, height: 16 }));
+  const icon = nativeImage.createFromPath(join(APP_ROOT, 'desktop', 'maxer-tray.png'));
+  tray = new Tray(icon);
   tray.on('click', openNeedsYou);
   refreshTray();
 }
