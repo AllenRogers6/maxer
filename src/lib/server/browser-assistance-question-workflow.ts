@@ -11,6 +11,7 @@ import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse
 import { recordBrowserDebug } from './browser-debug.js';
 import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, readBrowserComboboxOptionsForReview } from './browser-assistance-widgets.js';
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
+import { canUseApplicationQuestionDraft } from './application-question-identity.js';
 import { validateJunkieAnswerFormat } from './junkie/intent.js';
 import type { JunkieAnswerFormat } from './junkie/types.js';
 import { validateJunkieFieldConstraints } from './junkie/constraints.js';
@@ -93,16 +94,21 @@ export async function fillReviewedApplicationAnswersForSession(
         const matches = questions.filter((item) => stableApplicationAnswerQuestionKey(item.id) === stableApplicationAnswerQuestionKey(key));
         return matches.length === 1 ? matches[0] : undefined;
       })();
-    const saved = draftsByKey.get(stableApplicationAnswerQuestionKey(key)) ??
+    const exactQuestionDraft = draftsByKey.get(stableApplicationAnswerQuestionKey(key));
+    const saved = exactQuestionDraft ??
       (question?.profileKey ? draftsByKey.get(question.profileKey) : undefined);
     if (!question) {
       skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
       continue;
     }
-    if (question.identityTrust !== 'stable') {
+    if (!canUseApplicationQuestionDraft({
+      identityTrust: question.identityTrust,
+      structuralIdentityTrust: question.structuralIdentityTrust,
+      exactApplicationDraft: exactQuestionDraft?.scope === 'application'
+    })) {
       skipped.push({
         prompt: question.prompt,
-        reason: 'This question has an ambiguous or weak structural identity. Review it again before reusing a saved answer.'
+        reason: 'This question does not have a stable control identity for this saved answer. Review it again before reuse.'
       });
       continue;
     }

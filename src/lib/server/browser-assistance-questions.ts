@@ -7,7 +7,11 @@ import { normalizeApplicationAnswerOption } from './application-value-normalizat
 export { normalizeApplicationAnswerOption };
 import type { BrowserFormField, ConfirmedProfileField } from './browser-assistance-profile.js';
 import { classifyJunkieControl, isJunkieControlCandidate } from './junkie/index.js';
-import { buildApplicationQuestionIdentity, type ApplicationQuestionIdentityTrust } from './application-question-identity.js';
+import {
+  buildApplicationQuestionIdentity,
+  type ApplicationQuestionIdentityTrust,
+  type ApplicationQuestionStructuralTrust
+} from './application-question-identity.js';
 import type { JunkieAnswerFormat } from './junkie/types.js';
 
 export type BrowserApplicationQuestionKind =
@@ -42,6 +46,7 @@ export interface BrowserApplicationQuestion {
   structuralKey: string;
   semanticKey: string;
   identityTrust: ApplicationQuestionIdentityTrust;
+  structuralIdentityTrust: ApplicationQuestionStructuralTrust;
   prompt: string;
   kind: BrowserApplicationQuestionKind;
   answerFormat: JunkieAnswerFormat;
@@ -471,6 +476,7 @@ export function buildBrowserApplicationQuestions(
       structuralKey: identity.structuralKey,
       semanticKey: identity.semanticKey,
       identityTrust: identity.identityTrust,
+      structuralIdentityTrust: identity.structuralIdentityTrust,
       prompt: question.prompt,
       kind: question.kind,
       answerFormat: question.answerFormat,

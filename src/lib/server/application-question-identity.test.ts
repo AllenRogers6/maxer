@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { applicationQuestionPromptsAreEquivalent, buildApplicationQuestionIdentity } from './application-question-identity.js';
+import {
+  applicationQuestionPromptsAreEquivalent,
+  buildApplicationQuestionIdentity,
+  canUseApplicationQuestionDraft
+} from './application-question-identity.js';
 const base = {
   prompt: 'Are you authorized to work in the United States?',
   answerKind: 'single-choice',
@@ -25,7 +29,9 @@ describe('shared application question identity', () => {
   });
   it('does not trust generated-only or ordinal repeater identities', () => {
     expect(buildApplicationQuestionIdentity({ ...base, structuralSignals: ['id:react-aria-14', 'name:field-12'] }).identityTrust).toBe('weak');
-    expect(buildApplicationQuestionIdentity({ ...base, repeaterItemStable: false }).identityTrust).toBe('ambiguous');
+    const ordinal = buildApplicationQuestionIdentity({ ...base, repeaterItemStable: false });
+    expect(ordinal.identityTrust).toBe('ambiguous');
+    expect(ordinal.structuralIdentityTrust).toBe('weak');
   });
   it('marks semantic collisions ambiguous despite distinct structural keys', () => {
     const first = buildApplicationQuestionIdentity(base);
@@ -33,6 +39,27 @@ describe('shared application question identity', () => {
     expect(first.semanticKey).toBe(second.semanticKey);
     expect(first.structuralKey).not.toBe(second.structuralKey);
     expect(second.identityTrust).toBe('ambiguous');
+    expect(second.structuralIdentityTrust).toBe('stable');
+  });
+
+  it('allows exact application-scoped answers for stable controls but blocks shared reuse on collisions', () => {
+    const collision = buildApplicationQuestionIdentity({ ...base, duplicateSemanticIdentity: true });
+    expect(canUseApplicationQuestionDraft({
+      identityTrust: collision.identityTrust,
+      structuralIdentityTrust: collision.structuralIdentityTrust,
+      exactApplicationDraft: true
+    })).toBe(true);
+    expect(canUseApplicationQuestionDraft({
+      identityTrust: collision.identityTrust,
+      structuralIdentityTrust: collision.structuralIdentityTrust,
+      exactApplicationDraft: false
+    })).toBe(false);
+    const weak = buildApplicationQuestionIdentity({ ...base, repeaterItemStable: false });
+    expect(canUseApplicationQuestionDraft({
+      identityTrust: weak.identityTrust,
+      structuralIdentityTrust: weak.structuralIdentityTrust,
+      exactApplicationDraft: true
+    })).toBe(false);
   });
   it('scopes employer-specific questions to the employer', () => {
     const acme = buildApplicationQuestionIdentity({ ...base, prompt: 'Have you previously worked here?', employerScoped: true, employerName: 'Acme Inc.' });

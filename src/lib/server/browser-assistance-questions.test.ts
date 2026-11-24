@@ -9,6 +9,7 @@ describe('browser application question identity and answer formats', () => {
     expect(questions).toHaveLength(2);
     expect(questions[0]?.semanticKey).toBe(questions[1]?.semanticKey);
     expect(questions.every((question) => question.identityTrust === 'ambiguous')).toBe(true);
+    expect(questions.every((question) => question.structuralIdentityTrust === 'stable')).toBe(true);
     expect(questions.every((question) => question.profileKey === undefined)).toBe(true);
   });
   it('preserves native date, month, week, time, and datetime-local formats', () => {
@@ -61,6 +62,7 @@ describe('browser application question identity and answer formats', () => {
       label: 'Describe your experience', labels: ['Describe your experience'], required: true, controlIndex: 0
     }]);
     expect(questions[0]?.identityTrust).toBe('weak');
+    expect(questions[0]?.structuralIdentityTrust).toBe('weak');
     expect(questions[0]?.profileKey).toBeUndefined();
   });
 });

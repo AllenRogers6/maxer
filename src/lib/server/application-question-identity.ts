@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { normalizeApplicationAnswerOption } from './application-value-normalization.js';
 
 export type ApplicationQuestionIdentityTrust = 'stable' | 'weak' | 'ambiguous';
+export type ApplicationQuestionStructuralTrust = 'stable' | 'weak';
 export interface ApplicationQuestionIdentityInput {
   prompt: string;
   answerKind: string;
@@ -17,6 +18,7 @@ export interface ApplicationQuestionIdentity {
   structuralKey: string;
   semanticKey: string;
   identityTrust: ApplicationQuestionIdentityTrust;
+  structuralIdentityTrust: ApplicationQuestionStructuralTrust;
   semanticFingerprint: string;
   structuralFingerprint: string;
 }
@@ -68,11 +70,29 @@ export function buildApplicationQuestionIdentity(input: ApplicationQuestionIdent
   const scope = (input.scope ?? []).map(cleanStructuralToken).filter(Boolean);
   const structuralFingerprint = digest(['maxer-question-structural-v1', scope, structuralSignals]);
   const structuralKey = 'question-structural-' + structuralFingerprint.slice(0, 40);
+  const structuralIdentityTrust: ApplicationQuestionStructuralTrust =
+    input.repeaterItemStable === false || structuralSignals.length === 0 ? 'weak' : 'stable';
   const identityTrust: ApplicationQuestionIdentityTrust =
     input.repeaterItemStable === false || input.duplicateSemanticIdentity === true
-      ? 'ambiguous' : structuralSignals.length > 0 ? 'stable' : 'weak';
-  return { structuralKey, semanticKey, identityTrust, semanticFingerprint, structuralFingerprint };
+      ? 'ambiguous' : structuralIdentityTrust;
+  return {
+    structuralKey,
+    semanticKey,
+    identityTrust,
+    structuralIdentityTrust,
+    semanticFingerprint,
+    structuralFingerprint
+  };
 }
 export function applicationQuestionPromptsAreEquivalent(left: string, right: string): boolean {
   return cleanPrompt(left) === cleanPrompt(right);
+}
+
+export function canUseApplicationQuestionDraft(input: {
+  identityTrust: ApplicationQuestionIdentityTrust;
+  structuralIdentityTrust: ApplicationQuestionStructuralTrust;
+  exactApplicationDraft: boolean;
+}): boolean {
+  return input.structuralIdentityTrust === 'stable' &&
+    (input.identityTrust === 'stable' || input.exactApplicationDraft);
 }

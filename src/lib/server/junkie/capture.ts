@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import { classifyJunkieControl } from './classify.js';
 import { normalizeJunkieText, normalizeJunkieOption } from './normalize.js';
 import { analyzeJunkieQuestion } from './intent.js';
-import { buildApplicationQuestionIdentity, type ApplicationQuestionIdentityTrust } from '../application-question-identity.js';
+import {
+  buildApplicationQuestionIdentity,
+  type ApplicationQuestionIdentityTrust,
+  type ApplicationQuestionStructuralTrust
+} from '../application-question-identity.js';
 import type {
   JunkieControlAssessment,
   JunkieControlDescriptor,
@@ -128,6 +132,7 @@ export interface JunkieCapturedQuestion {
   structuralKey: string;
   semanticKey: string;
   identityTrust: ApplicationQuestionIdentityTrust;
+  structuralIdentityTrust: ApplicationQuestionStructuralTrust;
   prompt: string;
   normalizedPrompt: string;
   widget: JunkieWidget;

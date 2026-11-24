@@ -396,7 +396,9 @@ describe('Junkie full-form capture', () => {
     }], { formIdentity: 'untrusted-repeater' });
     expect(duplicate.questions[0]?.semanticKey).toBe(duplicate.questions[1]?.semanticKey);
     expect(duplicate.questions.every((question) => question.identityTrust === 'ambiguous')).toBe(true);
+    expect(duplicate.questions.every((question) => question.structuralIdentityTrust === 'stable')).toBe(true);
     expect(repeated.questions[0]?.identityTrust).toBe('ambiguous');
+    expect(repeated.questions[0]?.structuralIdentityTrust).toBe('weak');
   });
   it('rejects unsafe capture limits', () => {
     expect(() => captureJunkieForm([], { maxControls: 0 })).toThrow(RangeError);

@@ -1,6 +1,10 @@
 import { classifyJunkieControl, scoreJunkieEvidence } from './classify.js';
 import { normalizeJunkieText } from './normalize.js';
-import { buildApplicationQuestionIdentity, type ApplicationQuestionIdentityTrust } from '../application-question-identity.js';
+import {
+  buildApplicationQuestionIdentity,
+  type ApplicationQuestionIdentityTrust,
+  type ApplicationQuestionStructuralTrust
+} from '../application-question-identity.js';
 import type { JunkieControlAssessment, JunkieControlDescriptor, JunkieQuestionKind } from './types.js';
 
 export interface JunkieDetectedQuestion extends Omit<JunkieControlAssessment, 'answered' | 'invalid'> {
@@ -8,6 +12,7 @@ export interface JunkieDetectedQuestion extends Omit<JunkieControlAssessment, 'a
   structuralKey: string;
   semanticKey: string;
   identityTrust: ApplicationQuestionIdentityTrust;
+  structuralIdentityTrust: ApplicationQuestionStructuralTrust;
   answered: boolean;
   invalid: boolean;
   controlIndexes: number[];
@@ -146,6 +151,7 @@ export function detectJunkieQuestions(
       structuralKey: identity.structuralKey,
       semanticKey: identity.semanticKey,
       identityTrust: identity.identityTrust,
+      structuralIdentityTrust: identity.structuralIdentityTrust,
       prompt,
       confidence,
       answered: group.assessment.answered,
