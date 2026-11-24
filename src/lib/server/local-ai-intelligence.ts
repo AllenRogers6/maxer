@@ -39,14 +39,23 @@ export function truncateMatryoshkaEmbedding(
   dimensions: 256 | 768
 ): Float32Array {
   if (embedding.length < dimensions) throw new Error('The source embedding is shorter than the requested dimensions.');
-  const vector = Float32Array.from(Array.from({ length: dimensions }, (_, index) => Number(embedding[index])));
-  let norm = 0;
-  for (const value of vector) {
+  const full = Float32Array.from(Array.from({ length: embedding.length }, (_, index) => Number(embedding[index])));
+  let mean = 0;
+  for (const value of full) {
     if (!Number.isFinite(value)) throw new Error('The source embedding contains a non-finite value.');
-    norm += value * value;
+    mean += value;
   }
+  mean /= full.length;
+  let variance = 0;
+  for (const value of full) variance += (value - mean) ** 2;
+  variance /= full.length;
+  const inverseStdDev = 1 / Math.sqrt(variance + 1e-5);
+  for (let index = 0; index < full.length; index += 1) full[index] = (full[index]! - mean) * inverseStdDev;
+  const vector = full.slice(0, dimensions);
+  let norm = 0;
+  for (const value of vector) norm += value * value;
   norm = Math.sqrt(norm);
-  if (!norm) throw new Error('The source embedding has zero magnitude.');
+  if (!norm) throw new Error('The normalized Matryoshka embedding has zero magnitude.');
   for (let index = 0; index < vector.length; index += 1) vector[index] = vector[index]! / norm;
   return vector;
 }
