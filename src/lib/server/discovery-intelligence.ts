@@ -121,6 +121,11 @@ export function hidePreferenceSuggestion(jobId: string, reason: HideFeedbackReas
     explanation: 'This listing starts at $' + (job.payMinCents / 100).toFixed(2) + '/hour. Consider adjusting your minimum in Preferences.',
     value: job.payMinCents
   };
+  if (reason === 'wrong_industry') return {
+    kind: 'excluded-keyword',
+    title: 'Review industry-related exclusions',
+    explanation: 'Consider adding a specific industry term to excluded keywords only if you want to avoid similar roles. No filter has been applied.'
+  };
   if (reason === 'too_far') return {
     kind: 'location-review',
     title: 'Review your search radius',
