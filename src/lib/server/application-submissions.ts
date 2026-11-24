@@ -6,6 +6,7 @@ import { getApplicationSessionItem, requireApplicationCapability } from './appli
 import { BrowserSubmissionPayloadRejectedError, getBrowserFinalApplicationReview, submitReviewedBrowserApplication } from './browser-assistance.js';
 import { createUserNotification } from './notifications.js';
 import type { ApplicationBlocker } from './application-fill-plan.js';
+import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
 
 function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -167,12 +168,18 @@ export function createApplicationSubmissionConfirmationSnapshot(input: {
   confirmed: boolean;
   result: string;
   pageUrl: string;
+  pageTitle?: string;
+  evidenceExcerpt?: string;
+  httpStatus?: number | null;
   recordedAt: string;
 }): string {
   return createConfirmationSnapshot({
     state: input.confirmed ? 'employer_confirmation_detected' : 'outcome_uncertain',
     result: input.result,
     pageUrl: input.pageUrl,
+    pageTitle: input.pageTitle,
+    evidenceExcerpt: input.evidenceExcerpt,
+    httpStatus: input.httpStatus,
     recordedAt: input.recordedAt
   });
 }
@@ -573,7 +580,7 @@ function markSubmissionPayloadRejected(id: string, itemId: string, sessionId: st
 
 function recordSubmissionResult(
   id: string, itemId: string, sessionId: string, applicationId: string,
-  result: { clicked: true; confirmed: boolean; result: string; pageUrl: string }, confirmed: boolean
+  result: { clicked: true; confirmed: boolean; result: string; pageUrl: string; pageTitle?: string; evidenceExcerpt?: string; httpStatus?: number | null }, confirmed: boolean
 ): void {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
@@ -581,12 +588,13 @@ function recordSubmissionResult(
   client.transaction(() => {
     client.prepare('UPDATE application_submission_runs SET status = ?, completed_at = ?, result_json = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?')
       .run(confirmed ? 'submitted' : 'uncertain', timestamp, summary,
-        createApplicationSubmissionConfirmationSnapshot({ confirmed, result: result.result, pageUrl: result.pageUrl, recordedAt: timestamp }), timestamp, id);
+        createApplicationSubmissionConfirmationSnapshot({ confirmed, result: result.result, pageUrl: result.pageUrl, pageTitle: result.pageTitle, evidenceExcerpt: result.evidenceExcerpt, httpStatus: result.httpStatus, recordedAt: timestamp }), timestamp, id);
     client.prepare('UPDATE application_session_items SET status = ?, submission_result = ?, submitted_at = ?, last_error = NULL, updated_at = ? WHERE id = ?')
       .run(confirmed ? 'submitted' : 'needs_user', confirmed ? 'Employer confirmation detected.' : 'Submission requires manual verification.', confirmed ? timestamp : null, timestamp, itemId);
     if (confirmed) {
       const current = client.prepare('SELECT status FROM applications WHERE id = ?').get(applicationId) as { status: string } | undefined;
-      client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), updated_at = ? WHERE id = ?").run(timestamp, timestamp, applicationId);
+      client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), follow_up_at = COALESCE(follow_up_at, ?), updated_at = ? WHERE id = ?")
+        .run(timestamp, getDefaultApplicationFollowUpAt(new Date(timestamp)), timestamp, applicationId);
       if (current?.status !== 'applied') client.prepare("INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, ?, 'applied', ?, 'Employer submission confirmation detected after explicit user approval')").run(randomUUID(), applicationId, timestamp);
       client.prepare("UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))").run(timestamp, timestamp, sessionId, sessionId);
     }
