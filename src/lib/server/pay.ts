@@ -18,7 +18,7 @@ const currencyCodes = new Set([
 ]);
 const numberPattern = '\\d{1,3}(?:,\\d{3})*(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?';
 const rangePattern = new RegExp(
-  '(?:^|[^A-Z0-9])(?:(USD|CAD|AUD|NZD|EUR|GBP|JPY|CHF|INR|SGD|HKD|MXN|BRL|ZAR|SEK|NOK|DKK|PLN|CZK|ILS|KRW|TWD|THB|PHP|MYR|AED)\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|\\$|€|£|¥)\\s*(' + numberPattern + ')\\s*(?:-|–|—|\\bto\\b)\\s*(?:(USD|CAD|AUD|NZD|EUR|GBP|JPY|CHF|INR|SGD|HKD|MXN|BRL|ZAR|SEK|NOK|DKK|PLN|CZK|ILS|KRW|TWD|THB|PHP|MYR|AED)\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|\\$|€|£|¥)?\\s*(' + numberPattern + ')\\s*(?:per\\s+|/\\s*|an?\\s+)?(hour|hr|hourly|day|daily|week|weekly|month|monthly|year|annual|annually)\\b',
+  '(?:^|[^A-Z0-9])(?:(USD|CAD|AUD|NZD|EUR|GBP|JPY|CHF|INR|SGD|HKD|MXN|BRL|ZAR|SEK|NOK|DKK|PLN|CZK|ILS|KRW|TWD|THB|PHP|MYR|AED)\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|\\$|€|£|¥)?\\s*(' + numberPattern + ')\\s*(?:-|–|—|\\bto\\b)\\s*(?:(USD|CAD|AUD|NZD|EUR|GBP|JPY|CHF|INR|SGD|HKD|MXN|BRL|ZAR|SEK|NOK|DKK|PLN|CZK|ILS|KRW|TWD|THB|PHP|MYR|AED)\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|\\$|€|£|¥)?\\s*(' + numberPattern + ')\\s*(?:per\\s+|/\\s*|an?\\s+)?(hour|hr|hourly|day|daily|week|weekly|month|monthly|year|annual|annually)\\b',
   'i'
 );
 
