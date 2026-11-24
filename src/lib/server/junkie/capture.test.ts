@@ -37,6 +37,21 @@ describe('Junkie full-form capture', () => {
     expect(snapshot.questions[0]?.controlIds).toHaveLength(3);
   });
 
+  it('keeps repeated radio groups separate by stable repeater item identity', () => {
+    const snapshot = captureJunkieForm([
+      { tagName: 'input', type: 'radio', id: 'work-1-yes', name: 'current_role', groupName: 'current_role', groupLabel: 'Is this your current role?', optionLabel: 'Yes', optionValue: 'yes', repeaterId: 'employment-history', repeaterItemId: 'employment-1', formId: 'application', sectionLabel: 'Employment history' },
+      { tagName: 'input', type: 'radio', id: 'work-1-no', name: 'current_role', groupName: 'current_role', groupLabel: 'Is this your current role?', optionLabel: 'No', optionValue: 'no', repeaterId: 'employment-history', repeaterItemId: 'employment-1', formId: 'application', sectionLabel: 'Employment history' },
+      { tagName: 'input', type: 'radio', id: 'work-2-yes', name: 'current_role', groupName: 'current_role', groupLabel: 'Is this your current role?', optionLabel: 'Yes', optionValue: 'yes', repeaterId: 'employment-history', repeaterItemId: 'employment-2', formId: 'application', sectionLabel: 'Employment history' },
+      { tagName: 'input', type: 'radio', id: 'work-2-no', name: 'current_role', groupName: 'current_role', groupLabel: 'Is this your current role?', optionLabel: 'No', optionValue: 'no', repeaterId: 'employment-history', repeaterItemId: 'employment-2', formId: 'application', sectionLabel: 'Employment history' }
+    ], { formIdentity: 'repeaters' });
+
+    expect(snapshot.questions).toHaveLength(2);
+    expect(snapshot.questions.map((question) => question.options.map((option) => option.label)))
+      .toEqual([['Yes', 'No'], ['Yes', 'No']]);
+    expect(snapshot.questions[0]?.fingerprint).not.toBe(snapshot.questions[1]?.fingerprint);
+    expect(snapshot.fields.every((field) => field.identityStable && !field.ambiguousIdentity)).toBe(true);
+  });
+
   it('treats a grouped checkbox set as multi-select and preserves option states', () => {
     const snapshot = captureJunkieForm([
       { tagName: 'input', type: 'checkbox', id: 'c1', name: 'skills', groupName: 'skills', groupLabel: 'Select skills', optionLabel: 'TypeScript', label: 'TypeScript', checked: true },
