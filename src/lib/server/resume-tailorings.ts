@@ -545,11 +545,14 @@ export function createResumeTailoring(jobId: string, intensity: 'standard' | 'ex
   const postingHash = createHash('sha256').update(JSON.stringify(job)).digest('hex');
   const cacheKey = createHash('sha256').update([profileHash, postingHash, template, intensity, 'resume-tailoring-v2'].join(':')).digest('hex');
   const now = new Date().toISOString();
+  client.prepare('DELETE FROM resume_tailoring_cache WHERE profile_hash <> ?').run(profileHash);
   const cached = client.prepare('SELECT result_json FROM resume_tailoring_cache WHERE cache_key = ?').get(cacheKey) as { result_json: string } | undefined;
   let result: ReturnType<typeof buildContent>;
+  let cacheHit = false;
   if (cached) {
     try {
       result = JSON.parse(cached.result_json) as ReturnType<typeof buildContent>;
+      cacheHit = true;
       client.prepare('UPDATE resume_tailoring_cache SET last_used_at = ? WHERE cache_key = ?').run(now, cacheKey);
     } catch {
       result = buildContent(job, profile, intensity);
@@ -558,7 +561,7 @@ export function createResumeTailoring(jobId: string, intensity: 'standard' | 'ex
     result = buildContent(job, profile, intensity);
   }
   result.analysis.template = template;
-  if (!cached) {
+  if (!cacheHit) {
     client.prepare('INSERT INTO resume_tailoring_cache (cache_key,profile_hash,posting_hash,template,intensity,result_json,created_at,last_used_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET result_json=excluded.result_json,last_used_at=excluded.last_used_at')
       .run(cacheKey, profileHash, postingHash, template, intensity, JSON.stringify(result), now, now);
     client.prepare('DELETE FROM resume_tailoring_cache WHERE cache_key NOT IN (SELECT cache_key FROM resume_tailoring_cache ORDER BY last_used_at DESC LIMIT 100)').run();
