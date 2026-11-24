@@ -10,7 +10,7 @@ import { GET as exportLetter } from '../../routes/api/cover-letters/[id]/export/
 import { POST as restoreLetter } from '../../routes/api/cover-letters/[id]/revisions/[version]/restore/+server.js';
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
-import { getCoverLetter } from './cover-letters.js';
+import { getCoverLetter, getCoverLetterEvidenceCards } from './cover-letters.js';
 import { extractPdfText } from './resume-parsing.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
 
@@ -98,7 +98,12 @@ describe('job-specific cover letters', () => {
       'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, NULL, ?, ?)'
     ).run(JSON.stringify(profile), now);
 
-    const generated = await generateLetter(event('POST', '/api/jobs/' + jobId + '/cover-letter'));
+    const evidenceCards = getCoverLetterEvidenceCards(jobId);
+    expect(evidenceCards.length).toBeGreaterThanOrEqual(2);
+    const selectedEvidenceIds = evidenceCards.slice(0, 2).map((item) => item.id);
+    const generated = await generateLetter(event('POST', '/api/jobs/' + jobId + '/cover-letter', {
+      body: JSON.stringify({ tone: 'formal', targetWords: 300, evidenceIds: selectedEvidenceIds })
+    }));
     expect(generated.status).toBe(201);
     const generatedBody = await generated.json() as {
       coverLetter: {
@@ -118,7 +123,8 @@ describe('job-specific cover letters', () => {
     expect(generatedBody.coverLetter.analysis.matchedSkills).toContain('Customer service');
     expect(generatedBody.coverLetter.analysis.jobTermsNotFoundInProfile).toContain('Data entry');
     const structuredEvidenceIds = new Set(buildStructuredResumeEntries(profile).map((entry) => entry.id));
-    expect(generatedBody.coverLetter.analysis.evidenceMap.length).toBeGreaterThan(0);
+    expect(generatedBody.coverLetter.analysis.evidenceMap.length).toBe(2);
+    expect(generatedBody.coverLetter.analysis.evidenceMap.map((item) => item.sourceEntryId)).toEqual(selectedEvidenceIds);
     expect(generatedBody.coverLetter.analysis.evidenceMap.every((item) => item.sourceEntryId && structuredEvidenceIds.has(item.sourceEntryId))).toBe(true);
 
     const blockedExport = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export'));
