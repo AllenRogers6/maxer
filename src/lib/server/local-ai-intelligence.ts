@@ -9,7 +9,7 @@ export function findVerbatimSourceSpan(source: string, candidate: string): strin
   if (!candidate.trim()) return null;
   const exact = source.indexOf(candidate);
   if (exact >= 0) return source.slice(exact, exact + candidate.length);
-  const target = candidate.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\\s+/g, ' ').trim();
+  const target = candidate.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\s+/g, ' ').trim();
   if (!target) return null;
   let normalized = '';
   const starts: number[] = [];
@@ -19,7 +19,7 @@ export function findVerbatimSourceSpan(source: string, candidate: string): strin
     if (codePoint === undefined) break;
     const character = String.fromCodePoint(codePoint);
     const next = index + character.length;
-    if (/\\s/u.test(character)) {
+    if (/\s/u.test(character)) {
       if (normalized && !normalized.endsWith(' ')) {
         normalized += ' ';
         starts.push(index);
