@@ -9,6 +9,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getDataDirectory, getDatabase } from './db/index.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
+import { enqueueRecommendationTask } from './recommendation-platform.js';
 
 const execFileAsync = promisify(execFile);
 const GIB = 1024 ** 3;
@@ -1253,7 +1254,10 @@ async function installModel(modelId: string, preResolved?: Array<{ revision: str
 export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'model', modelId?: string): Promise<InstallState> {
   if (installState?.status === 'running') throw new Error('A local AI installation is already running.');
   const firstRun = getLocalAiSettings().setupCompletedAt === null;
-  const chosen = modelId ?? (await recommendLocalAiModelForCurrentHardware()).id;
+  const recommendedHardware = kind === 'recommended' ? await detectLocalAiHardware(true) : null;
+  const chosen = modelId ?? (recommendedHardware ? recommendLocalAiModel(recommendedHardware).id : (await recommendLocalAiModelForCurrentHardware()).id);
+  const selectedGenerationModel = MODELS.find((item) => item.id === chosen);
+  const embeddingsOnly = kind === 'recommended' && Boolean(recommendedHardware && selectedGenerationModel && !localModelFitsHardware(selectedGenerationModel,recommendedHardware));
   if (kind !== 'runtime' && !MODELS.some((model) => model.id === chosen)) throw new Error('Choose a supported recommended model.');
   installState = {
     id: randomUUID(), kind, status: 'running', phase: 'starting', message: 'Preparing local AI installation…',
@@ -1263,16 +1267,49 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
   void (async () => {
     try {
       let resolvedModelFiles: Awaited<ReturnType<typeof resolveModelArtifacts>> | undefined;
-      if (kind === 'recommended' || kind === 'model') {
+      if ((kind === 'recommended' && !embeddingsOnly) || kind === 'model') {
         const model = MODELS.find((item) => item.id === chosen)!;
         resolvedModelFiles = await resolveModelArtifacts(model);
         const totalBytes = resolvedModelFiles.reduce((total, item) => total + item.size, 0);
         assertDiskSpace(getModelDiskRequirement(totalBytes) + (kind === 'recommended' ? 1024 * 1024 * 1024 : 0), model.name);
       }
       if (kind === 'recommended' || kind === 'runtime') await installRuntime();
-      if (kind === 'recommended' || kind === 'model') await installModel(chosen, resolvedModelFiles);
+      if (embeddingsOnly) {
+        setInstallState({ phase: 'embedding', message: 'The recommended language model exceeds this device’s hardware budget. Installing the smaller local embedding model instead…' });
+        await installRecommendationEmbeddingModel();
+        const timestamp = new Date().toISOString();
+        saveSettings({
+          ...recommendLocalAiSettings(recommendedHardware!),
+          provider: 'local',
+          enabled: false,
+          modelId: chosen,
+          setupCompletedAt: timestamp
+        });
+        const semantic = getDatabase().sqlite.prepare('SELECT recommendation_semantic_enabled AS enabled FROM preferences WHERE id=1').get() as { enabled:number }|undefined;
+        if (semantic?.enabled) {
+          enqueueRecommendationTask('job_embedding_batch','job-embedding-first-run:' + timestamp,{},5);
+          enqueueRecommendationTask('profile_embedding','profile-embedding-first-run:' + timestamp,{},5);
+        }
+        if (firstRun) {
+          recordDiagnostic({
+            scope:'local-ai',
+            level:'info',
+            event:'local-ai.first_run.embeddings_only',
+            message:'Local generation was skipped because the recommended model did not fit the detected hardware. Local embeddings and deterministic document tools were configured instead.',
+            details:{ modelId:chosen, cpuThreads:recommendedHardware?.cpuThreads ?? 0, totalMemoryBytes:recommendedHardware?.totalMemoryBytes ?? 0, availableMemoryBytes:recommendedHardware?.availableMemoryBytes ?? 0 }
+          });
+        }
+        setInstallState({
+          status:'completed',
+          phase:'complete',
+          message:'This device is configured for local embeddings and deterministic document tools. Generation was not installed because the recommended model exceeds the available hardware budget.',
+          completedAt:new Date().toISOString()
+        });
+        return;
+      }
+      if ((kind === 'recommended' || kind === 'model') && !embeddingsOnly) await installModel(chosen, resolvedModelFiles);
       if (kind === 'recommended') {
-        const hardware = await detectLocalAiHardware(true);
+        const hardware = recommendedHardware ?? await detectLocalAiHardware(true);
         const recommendedSettings = recommendLocalAiSettings(hardware);
         saveSettings({ ...recommendedSettings, provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
         if (firstRun) {
