@@ -36,10 +36,21 @@ export async function rerankTopJobsLocally(jobIds: readonly string[]) {
 }
 
 function getRerankerProfileSummary(): Record<string,string> {
-  const row=getDatabase().sqlite.prepare('SELECT profile_json AS profileJson FROM resume_profiles WHERE id=1 AND confirmed_at IS NOT NULL').get() as {profileJson:string}|undefined;
+  const client=getDatabase().sqlite;
+  const row=client.prepare('SELECT profile_json AS profileJson FROM resume_profiles WHERE id=1 AND confirmed_at IS NOT NULL').get() as {profileJson:string}|undefined;
+  const preferences=client.prepare('SELECT search_query AS searchQuery,target_titles_json AS targetTitles,required_keywords_json AS requiredKeywords,preferred_keywords_json AS preferredKeywords FROM preferences WHERE id=1').get() as {searchQuery:string;targetTitles:string;requiredKeywords:string;preferredKeywords:string}|undefined;
+  const parseList=(value:string|undefined):string[]=>{
+    try { const parsed:unknown=JSON.parse(value??'[]'); return Array.isArray(parsed)?parsed.filter((item):item is string=>typeof item==='string').slice(0,30):[]; }
+    catch { return []; }
+  };
   let profile:Record<string,unknown>={};
   try { const parsed:unknown=JSON.parse(row?.profileJson??'{}'); if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)) profile=parsed as Record<string,unknown>; } catch { /* Use an empty confirmed-profile context. */ }
-  const result:Record<string,string>={};
+  const result:Record<string,string>={
+    searchIntent:(preferences?.searchQuery??'').slice(0,500),
+    targetTitles:parseList(preferences?.targetTitles).join(', ').slice(0,1000),
+    requiredKeywords:parseList(preferences?.requiredKeywords).join(', ').slice(0,1000),
+    preferredKeywords:parseList(preferences?.preferredKeywords).join(', ').slice(0,1000)
+  };
   for(const key of ['summary','skills','experience','education','certifications','projects']) {
     const value=profile[key];
     if(typeof value==='string') result[key]=value.slice(0,2500);
