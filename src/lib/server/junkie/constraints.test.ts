@@ -41,6 +41,15 @@ describe('Junkie employer field constraints', () => {
     }).valid).toBe(false);
   });
 
+  it('falls back to the native number step when the employer step attribute is invalid', () => {
+    expect(validateJunkieFieldConstraints({
+      value: '3', constraints: { type: 'number', step: 'invalid', stepBase: '1' }
+    }).valid).toBe(true);
+    expect(validateJunkieFieldConstraints({
+      value: '2.5', constraints: { type: 'number', step: '0', stepBase: '1' }
+    }).valid).toBe(false);
+  });
+
   it('uses the declared minimum as the numeric step base and ignores malformed bounds', () => {
     expect(validateJunkieFieldConstraints({
       value: '11', constraints: { type: 'number', min: 10, step: 2 }
