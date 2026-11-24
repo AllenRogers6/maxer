@@ -239,7 +239,6 @@ describe('application workflow database integration', () => {
     const client = getDatabase().sqlite;
     const application = createWorkflowApplication();
     const activeSessionId = randomUUID();
-    const historySessionId = randomUUID();
     const itemId = randomUUID();
     const now = new Date().toISOString();
     const oldAt = '2000-01-01T00:00:00.000Z';
@@ -249,13 +248,15 @@ describe('application workflow database integration', () => {
     client.prepare(
       "INSERT INTO application_session_items (id, session_id, application_id, status, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?)"
     ).run(itemId, activeSessionId, application.applicationId, oldAt, oldAt);
-    client.prepare(
+    const insertSession = client.prepare(
       "INSERT INTO application_sessions (id, mode, status, max_concurrency, daily_quota, created_at, updated_at) VALUES (?, 'prepare', 'completed', 1, 3, ?, ?)"
-    ).run(historySessionId, now, now);
+    );
     const insertReceipt = client.prepare(
       "INSERT INTO application_session_items (id, session_id, application_id, status, created_at, updated_at) VALUES (?, ?, ?, 'submitted', ?, ?)"
     );
     for (let index = 0; index < 251; index += 1) {
+      const historySessionId = randomUUID();
+      insertSession.run(historySessionId, now, now);
       insertReceipt.run(randomUUID(), historySessionId, application.applicationId, now, now);
     }
 
