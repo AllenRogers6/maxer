@@ -186,11 +186,12 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
     })
   ];
   const mappedEvidence = rankRequirementEvidence(weightedRequirements, evidenceSources);
-  const evidenceCards: CoverLetterEvidenceCard[] = mappedEvidence.slice(0, 30).flatMap((item) =>
-    typeof item.id === 'string' && item.id
-      ? [{ id: item.id, requirement: item.requirement, text: item.text, source: item.source }]
-      : []
-  );
+  const seenEvidenceIds = new Set<string>();
+  const evidenceCards: CoverLetterEvidenceCard[] = mappedEvidence.slice(0, 60).flatMap((item) => {
+    if (typeof item.id !== 'string' || !/^[a-f0-9]{64}$/i.test(item.id) || seenEvidenceIds.has(item.id)) return [];
+    seenEvidenceIds.add(item.id);
+    return [{ id: item.id, requirement: item.requirement, text: item.text, source: item.source }];
+  });
   let selectedEvidence = evidenceCards.slice(0, 2);
   if (options.evidenceIds !== undefined) {
     if (options.evidenceIds.length < 2 || options.evidenceIds.length > 3 || new Set(options.evidenceIds).size !== options.evidenceIds.length) {
