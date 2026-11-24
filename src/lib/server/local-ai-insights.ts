@@ -31,8 +31,12 @@ export function getLocalAiSearchInsights() {
   const duplicateCandidates = client.prepare("SELECT j.id,j.title,j.employer_name AS employerName,j.description_text AS descriptionText FROM job_postings j LEFT JOIN job_dispositions d ON d.job_posting_id=j.id WHERE j.status IN ('active','unknown','stale') AND trim(COALESCE(j.description_text,''))<>'' ORDER BY CASE WHEN d.state='saved' THEN 0 WHEN d.state='seen' THEN 1 ELSE 2 END,j.last_seen_at DESC LIMIT 300")
     .all() as Array<{ id:string; title:string; employerName:string; descriptionText:string }>;
   const nearDuplicates = findNearDuplicateJobGroups(duplicateCandidates);
+  const rerankerEnabled = Boolean((client.prepare('SELECT recommendation_reranker_enabled AS enabled FROM preferences WHERE id=1').get() as {enabled:number}|undefined)?.enabled);
+  const rerankerCandidates = duplicateCandidates.slice(0,50).map(({id,title,employerName})=>({id,title,employerName}));
   return {
     savedJobCount:savedJobs.length,
+    rerankerEnabled,
+    rerankerCandidates,
     gaps,
     nearDuplicates,
     duplicateCandidateCount:duplicateCandidates.length,
