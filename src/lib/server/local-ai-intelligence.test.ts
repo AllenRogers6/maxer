@@ -99,6 +99,8 @@ describe('local AI retrieval intelligence', () => {
     ]);
     expect(accepted).toHaveLength(2);
     expect(accepted.every((item) => source.includes(item.sourceQuote))).toBe(true);
+    const malformed = { requirement: 42, category: null, sourceQuote: [] } as never;
+    expect(validateVerbatimRequirementExtraction(source, [malformed])).toEqual([]);
   });
 
   it('excludes legal eligibility and screening requirements even when categorized as ordinary requirements', () => {
@@ -116,6 +118,10 @@ describe('local AI retrieval intelligence', () => {
     ], ['TypeScript', 'PostgreSQL']);
     expect(gaps.find((item) => item.requirement === 'Kubernetes')?.savedJobCount).toBe(2);
     expect(gaps.some((item) => item.requirement === 'work authorization')).toBe(false);
+    const goGap = aggregateCrossJobRequirementGaps([
+      { jobId: 'e', jobTitle: 'Developer', employerName: 'E', requirement: 'Go', category: 'skills' }
+    ], ['Google Cloud']);
+    expect(goGap).toEqual([expect.objectContaining({ requirement: 'Go', savedJobCount: 1 })]);
   });
 
   it('returns possible evidence suggestions without marking them supported', () => {
