@@ -7,6 +7,7 @@ import { normalizeApplicationAnswerOption } from './application-value-normalizat
 export { normalizeApplicationAnswerOption };
 import type { BrowserFormField, ConfirmedProfileField } from './browser-assistance-profile.js';
 import { classifyJunkieControl, isJunkieControlCandidate } from './junkie/index.js';
+import { buildApplicationQuestionIdentity, type ApplicationQuestionIdentityTrust } from './application-question-identity.js';
 
 export type BrowserApplicationQuestionKind =
   | 'short-text'
@@ -37,6 +38,9 @@ export interface BrowserQuestionControlIdentity {
 
 export interface BrowserApplicationQuestion {
   id: string;
+  structuralKey: string;
+  semanticKey: string;
+  identityTrust: ApplicationQuestionIdentityTrust;
   prompt: string;
   kind: BrowserApplicationQuestionKind;
   required: boolean;
@@ -154,6 +158,9 @@ export function buildBrowserApplicationQuestions(
     answered: boolean;
     invalid: boolean;
     identity: string;
+    identitySignals: string[];
+    identityScope: string[];
+    identityAmbiguous: boolean;
     profileField?: ConfirmedProfileField;
     voluntaryDisclosure?: true;
   }>();
@@ -304,6 +311,17 @@ export function buildBrowserApplicationQuestions(
       existing.controlIndexes.push(controlIndex);
       existing.controlIdentities.push(controlIdentity);
       existing.controlOptionLabels.push(optionLabel);
+      existing.identitySignals.push(...[
+        control.id ? 'id:' + control.id : '',
+        control.name ? 'name:' + control.name : '',
+        control.groupName ? 'name:' + control.groupName : '',
+        control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
+        control.dataTestId ? 'testid:' + control.dataTestId : '',
+        control.dataTest ? 'test:' + control.dataTest : '',
+        control.dataQa ? 'qa:' + control.dataQa : '',
+        control.dataFieldId ? 'field:' + control.dataFieldId : ''
+      ].filter(Boolean));
+      existing.identityAmbiguous ||= control.repeaterItemStable === false;
       for (const choice of validChoices) {
         const existingIndex = existing.options.indexOf(choice.label);
         if (existingIndex === -1 && existing.options.length < 1000) {
@@ -340,6 +358,25 @@ export function buildBrowserApplicationQuestions(
           control.repeaterId || '',
           control.repeaterItemId || ''
         ].filter(Boolean).join('|')),
+        identitySignals: [
+          control.id ? 'id:' + control.id : '',
+          control.name ? 'name:' + control.name : '',
+          control.groupName ? 'name:' + control.groupName : '',
+          control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
+          control.dataTestId ? 'testid:' + control.dataTestId : '',
+          control.dataTest ? 'test:' + control.dataTest : '',
+          control.dataQa ? 'qa:' + control.dataQa : '',
+          control.dataFieldId ? 'field:' + control.dataFieldId : ''
+        ].filter(Boolean),
+        identityScope: [
+          'form:' + (control.formId ?? ''),
+          'frame:' + (control.frameUrl ?? ''),
+          'step:' + (control.stepId || control.stepLabel || ''),
+          'section:' + (control.sectionLabel ?? ''),
+          'repeater:' + (control.repeaterId ?? ''),
+          'repeater-item:' + (control.repeaterItemId ?? '')
+        ],
+        identityAmbiguous: control.repeaterItemStable === false,
         ...(missingRequiredProfileField && profileField ? { profileField } : {}),
         ...(voluntaryDisclosure ? { voluntaryDisclosure } : {})
       });
@@ -348,14 +385,31 @@ export function buildBrowserApplicationQuestions(
   }
 
   const questionGroups = [...grouped.values()];
-  const signatureCounts = new Map<string, number>();
-  for (const question of questionGroups) {
-    const signature = JSON.stringify([
+  const employerScopedFlags = questionGroups.map((question) => isEmployerScopedApplicationQuestion(question.prompt));
+  const identities = questionGroups.map((question, index) => buildApplicationQuestionIdentity({
+    prompt: question.prompt,
+    answerKind: question.kind,
+    options: question.options.map((label, optionIndex) => ({
+      label, value: question.optionValues[optionIndex] ?? label
+    })),
+    scope: question.identityScope,
+    structuralSignals: question.identitySignals,
+    repeaterItemStable: !question.identityAmbiguous,
+    employerScoped: employerScopedFlags[index],
+    employerName
+  }));
+  const semanticCounts = new Map<string, number>();
+  const legacySignatureCounts = new Map<string, number>();
+  for (let index = 0; index < questionGroups.length; index += 1) {
+    const question = questionGroups[index]!;
+    const identity = identities[index]!;
+    semanticCounts.set(identity.semanticKey, (semanticCounts.get(identity.semanticKey) ?? 0) + 1);
+    const legacySignature = JSON.stringify([
       normalizeApplicationAnswerOption(question.prompt),
       question.kind,
       question.options.map(normalizeApplicationAnswerOption)
     ]);
-    signatureCounts.set(signature, (signatureCounts.get(signature) ?? 0) + 1);
+    legacySignatureCounts.set(legacySignature, (legacySignatureCounts.get(legacySignature) ?? 0) + 1);
   }
   return questionGroups.map((question, index) => {
     const signature = [
@@ -364,15 +418,33 @@ export function buildBrowserApplicationQuestions(
       question.options.map(normalizeApplicationAnswerOption)
     ];
     const signatureKey = JSON.stringify(signature);
-    const identity = (signatureCounts.get(signatureKey) ?? 0) > 1
+    const legacyIdentity = (legacySignatureCounts.get(signatureKey) ?? 0) > 1
       ? question.identity || 'control-order-' + index
       : '';
-    const hashInput = identity ? [...signature, identity] : signature;
-    const hash = createHash('sha256').update(JSON.stringify(hashInput)).digest('hex').slice(0, 20);
-    const profileKey = getReusableApplicationQuestionKey(question.prompt, employerName);
-    const employerScoped = isEmployerScopedApplicationQuestion(question.prompt);
+    const legacyHashInput = legacyIdentity ? [...signature, legacyIdentity] : signature;
+    const hash = createHash('sha256').update(JSON.stringify(legacyHashInput)).digest('hex').slice(0, 20);
+    const identity = buildApplicationQuestionIdentity({
+      prompt: question.prompt,
+      answerKind: question.kind,
+      options: question.options.map((label, optionIndex) => ({
+        label, value: question.optionValues[optionIndex] ?? label
+      })),
+      scope: question.identityScope,
+      structuralSignals: question.identitySignals,
+      repeaterItemStable: !question.identityAmbiguous,
+      duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1,
+      employerScoped: employerScopedFlags[index],
+      employerName
+    });
+    const profileKey = identity.identityTrust === 'stable'
+      ? getReusableApplicationQuestionKey(question.prompt, employerName)
+      : null;
+    const employerScoped = employerScopedFlags[index];
     return {
       id: 'question-' + hash + '-' + (index + 1),
+      structuralKey: identity.structuralKey,
+      semanticKey: identity.semanticKey,
+      identityTrust: identity.identityTrust,
       prompt: question.prompt,
       kind: question.kind,
       required: question.voluntaryDisclosure ? false : question.required,

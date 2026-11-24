@@ -96,6 +96,13 @@ export async function fillReviewedApplicationAnswersForSession(
       skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
       continue;
     }
+    if (question.identityTrust !== 'stable') {
+      skipped.push({
+        prompt: question.prompt,
+        reason: 'This question has an ambiguous or weak structural identity. Review it again before reusing a saved answer.'
+      });
+      continue;
+    }
     const capture = session.questionCache?.capture;
     if (!capture) {
       skipped.push({
