@@ -189,7 +189,6 @@ export interface JobListItem {
   categoryIds: string[];
   isGovernment?: boolean;
   qualityScore?: number | null;
-  riskLevel?: 'low' | 'elevated' | 'high' | 'critical' | null;
   sourceAssurance?: JobQualityAssessment['sourceAssurance'] | null;
   qualitySignals?: JobQualityAssessment['signals'];
   semanticSimilarity?: number;
@@ -1482,7 +1481,6 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     const assessedJob = assessment ? {
       ...job,
       qualityScore: assessment.score,
-      riskLevel: assessment.riskLevel,
       sourceAssurance: assessment.sourceAssurance,
       qualitySignals: assessment.signals
     } : job;
@@ -2309,7 +2307,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
       m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson,
       m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition,
-      q.quality_score AS qualityScore, q.risk_level AS riskLevel,
+      q.quality_score AS qualityScore,
       (SELECT group_concat(DISTINCT cs.source) FROM candidate_sources cs WHERE cs.id=j.id) AS candidateSources,
       COALESCE(
         j.manual_url,
