@@ -300,6 +300,77 @@ describe('Junkie full-form capture', () => {
     }
   });
 
+  it('records exactly one reason-coded disposition for every detected control', () => {
+    const snapshot = captureJunkieForm([
+      { tagName: 'input', type: 'text', id: 'email', name: 'email', label: 'Email address' },
+      { tagName: 'input', type: 'password', id: 'password', name: 'password', label: 'Password' },
+      { tagName: 'div', role: 'tree', id: 'unsupported', name: 'unsupported', label: 'Unsupported control' },
+      { tagName: 'input', type: 'text', id: 'omitted', name: 'omitted', label: 'Omitted control' }
+    ], { formIdentity: 'dispositions', maxControls: 3 });
+
+    expect(snapshot.dispositions).toHaveLength(4);
+    expect(new Set(snapshot.dispositions.map((item) => item.captureIndex)).size).toBe(4);
+    expect(snapshot.dispositions.map((item) => item.status)).toEqual([
+      'listed', 'blocked', 'unsupported', 'blocked'
+    ]);
+    expect(snapshot.dispositions.map((item) => item.reason)).toEqual([
+      'included-in-question', 'sensitive-control', 'unsupported-widget', 'capture-limit-exceeded'
+    ]);
+    expect(snapshot.summary.detectedControls).toBe(4);
+    expect(snapshot.summary.controls).toBe(3);
+    expect(snapshot.summary.dispositionCounts).toEqual({
+      total: 4, listed: 1, autoHandled: 0, blocked: 2, unsupported: 1, ignored: 0
+    });
+    expect(snapshot.dispositions[3]?.fieldId).toBeNull();
+  });
+
+  it('binds fill validation to the exact page URL and mutation version', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'input',
+      type: 'text',
+      id: 'email',
+      name: 'email',
+      reviewedUid: 'email-control',
+      label: 'Email address'
+    }], {
+      formIdentity: 'versioned-form',
+      captureContext: {
+        pageUrl: 'https://jobs.example/apply?job=42',
+        mutationVersion: 'frame-1:mutation-9'
+      }
+    });
+
+    expect(snapshot.captureContext?.fingerprint).toHaveLength(24);
+    expect(validateJunkieFillTargets(snapshot, ['email-control'], {
+      pageUrl: 'https://jobs.example/apply?job=42',
+      mutationVersion: 'frame-1:mutation-9'
+    })).toEqual({ valid: true });
+    expect(validateJunkieFillTargets(snapshot, ['email-control'], {
+      pageUrl: 'https://jobs.example/apply?job=43',
+      mutationVersion: 'frame-1:mutation-9'
+    }).valid).toBe(false);
+    expect(validateJunkieFillTargets(snapshot, ['email-control'], {
+      pageUrl: 'https://jobs.example/apply?job=42',
+      mutationVersion: 'frame-1:mutation-10'
+    }).valid).toBe(false);
+    expect(validateJunkieFillTargets(snapshot, ['email-control'], {
+      pageUrl: 'https://jobs.example/apply?job=42',
+      mutationVersion: null
+    }).valid).toBe(false);
+  });
+
+  it('rejects stale-version checks when the snapshot has no capture context', () => {
+    const snapshot = captureJunkieForm([{
+      tagName: 'input', type: 'text', id: 'email', name: 'email',
+      reviewedUid: 'email-control', label: 'Email address'
+    }], { formIdentity: 'unversioned-form' });
+
+    expect(validateJunkieFillTargets(snapshot, ['email-control'], {
+      pageUrl: 'https://jobs.example/apply',
+      mutationVersion: null
+    })).toMatchObject({ valid: false });
+  });
+
   it('rejects unsafe capture limits', () => {
     expect(() => captureJunkieForm([], { maxControls: 0 })).toThrow(RangeError);
     expect(() => captureJunkieForm([], { maxOptionsPerControl: 5001 })).toThrow(RangeError);

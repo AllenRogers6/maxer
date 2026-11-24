@@ -105,9 +105,29 @@ export async function fillReviewedApplicationAnswersForSession(
       continue;
     }
     const targetIds = question.controlIdentities.map((identity) => identity.reviewedUid ?? '');
-    const targetValidation = validateJunkieFillTargets(capture, targetIds);
+    const currentCaptureContext = async () => ({
+      pageUrl: (await session.page.url()).split('#', 1)[0]!,
+      mutationVersion: await session.page.getMutationVersion?.().catch(() => null) ?? null
+    });
+    const captureIsCurrent = async () => validateJunkieFillTargets(
+      capture,
+      targetIds,
+      await currentCaptureContext()
+    ).valid;
+    const targetValidation = validateJunkieFillTargets(
+      capture,
+      targetIds,
+      await currentCaptureContext()
+    );
     if (!targetValidation.valid) {
       skipped.push({ prompt: question.prompt, reason: targetValidation.reason ?? 'Junkie could not verify the current form controls.' });
+      continue;
+    }
+    if (!(await captureIsCurrent())) {
+      skipped.push({
+        prompt: question.prompt,
+        reason: 'The employer form changed after this scan. Rescan the current form before filling this answer.'
+      });
       continue;
     }
     if ((question.optionsComplete === false || question.optionsAmbiguous === true) &&
@@ -389,6 +409,13 @@ export async function fillReviewedApplicationAnswersForSession(
       }
       if (meta.some((item) => item.disabled || item.readOnly)) {
         skipped.push({ prompt: question.prompt, reason: 'One or more matching controls are disabled or read-only.' });
+        continue;
+      }
+      if (!(await captureIsCurrent())) {
+        skipped.push({
+          prompt: question.prompt,
+          reason: 'The employer form changed while this answer was being checked. Rescan the current form before filling it.'
+        });
         continue;
       }
       if (question.kind === 'short-text' || question.kind === 'long-text' || question.kind === 'date' || question.kind === 'number') {
@@ -1635,7 +1662,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     ...captureNativeControls
   ];
   const capture = captureJunkieForm(captureDescriptors, {
-    formIdentity: session.details.provider + ':' + pageUrl
+    formIdentity: session.details.provider + ':' + pageUrl,
+    captureContext: { pageUrl, mutationVersion }
   });
   recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'Junkie full-form capture completed', {
     capturedControls: capture.summary.controls,

@@ -147,8 +147,50 @@ export interface JunkieCapturedQuestion {
   assessment: JunkieControlAssessment;
 }
 
+export type JunkieDispositionStatus =
+  | 'listed'
+  | 'auto-handled'
+  | 'blocked'
+  | 'unsupported'
+  | 'ignored';
+
+export type JunkieDispositionReason =
+  | 'included-in-question'
+  | 'answer-applied-and-verified'
+  | 'capture-limit-exceeded'
+  | 'sensitive-control'
+  | 'hidden-control'
+  | 'disabled-control'
+  | 'read-only-control'
+  | 'unsupported-widget'
+  | 'question-not-generated';
+
+export interface JunkieControlDisposition {
+  captureIndex: number;
+  controlFingerprint: string;
+  fieldId: string | null;
+  questionId: string | null;
+  status: JunkieDispositionStatus;
+  reason: JunkieDispositionReason;
+}
+
+export interface JunkieCaptureContext {
+  pageUrl: string;
+  mutationVersion: string | null;
+  fingerprint: string;
+}
+
 export interface JunkieCaptureSummary {
   controls: number;
+  detectedControls: number;
+  dispositionCounts: {
+    total: number;
+    listed: number;
+    autoHandled: number;
+    blocked: number;
+    unsupported: number;
+    ignored: number;
+  };
   questions: number;
   visible: number;
   hidden: number;
@@ -175,8 +217,10 @@ export interface JunkieFormSnapshot {
   version: 1;
   fingerprint: string;
   formIdentity: string;
+  captureContext: JunkieCaptureContext | null;
   fields: JunkieCapturedField[];
   questions: JunkieCapturedQuestion[];
+  dispositions: JunkieControlDisposition[];
   summary: JunkieCaptureSummary;
 }
 
@@ -184,6 +228,10 @@ export interface JunkieCaptureOptions {
   formIdentity?: string;
   maxControls?: number;
   maxOptionsPerControl?: number;
+  captureContext?: {
+    pageUrl: string;
+    mutationVersion: string | null;
+  };
 }
 
 const HASH_LENGTH = 24;
@@ -411,6 +459,55 @@ function stableIdentityFromFields(fields: readonly JunkieCapturedField[]): strin
   ].filter(Boolean).join('|')).join('||');
 }
 
+function controlDispositions(
+  controls: readonly JunkieCaptureDescriptor[],
+  fields: readonly JunkieCapturedField[],
+  questions: readonly JunkieCapturedQuestion[],
+  formIdentity: string
+): JunkieControlDisposition[] {
+  const questionByControlId = new Map<string, string>();
+  for (const question of questions) {
+    for (const controlId of question.controlIds) questionByControlId.set(controlId, question.id);
+  }
+
+  return controls.map((control, captureIndex) => {
+    const field = fields[captureIndex];
+    if (!field) {
+      return {
+        captureIndex,
+        controlFingerprint: hash([
+          formIdentity,
+          captureIndex,
+          stableIdentity(control),
+          control.tagName,
+          control.type,
+          normalizeJunkieText(control.label || control.ariaLabel || control.name || control.id || '')
+        ]),
+        fieldId: null,
+        questionId: null,
+        status: 'blocked',
+        reason: 'capture-limit-exceeded'
+      };
+    }
+
+    const questionId = questionByControlId.get(field.id) ?? null;
+    const base = {
+      captureIndex,
+      controlFingerprint: field.fingerprint,
+      fieldId: field.id,
+      questionId
+    };
+
+    if (!questionId) return { ...base, status: 'ignored', reason: 'question-not-generated' };
+    if (field.sensitive) return { ...base, status: 'blocked', reason: 'sensitive-control' };
+    if (!field.visible) return { ...base, status: 'blocked', reason: 'hidden-control' };
+    if (field.disabled) return { ...base, status: 'blocked', reason: 'disabled-control' };
+    if (field.readOnly) return { ...base, status: 'blocked', reason: 'read-only-control' };
+    if (field.widget === 'unsupported') return { ...base, status: 'unsupported', reason: 'unsupported-widget' };
+    return { ...base, status: 'listed', reason: 'included-in-question' };
+  });
+}
+
 export function captureJunkieForm(
   controls: readonly JunkieCaptureDescriptor[],
   options: JunkieCaptureOptions = {}
@@ -424,6 +521,20 @@ export function captureJunkieForm(
     throw new RangeError('Junkie maxOptionsPerControl must be an integer between 1 and 5000.');
   }
   const formIdentity = text(options.formIdentity) || 'unidentified-form';
+  const captureContext = options.captureContext
+    ? {
+        pageUrl: text(options.captureContext.pageUrl),
+        mutationVersion: options.captureContext.mutationVersion,
+        fingerprint: hash([
+          formIdentity,
+          text(options.captureContext.pageUrl),
+          options.captureContext.mutationVersion
+        ])
+      }
+    : null;
+  if (options.captureContext && !captureContext?.pageUrl) {
+    throw new RangeError('Junkie captureContext requires a page URL.');
+  }
   const omittedControls = Math.max(0, controls.length - maxControls);
   const seenIds = new Map<string, number>();
   const fields = controls.slice(0, maxControls).map((control, index): JunkieCapturedField => {
@@ -546,8 +657,19 @@ export function captureJunkieForm(
     };
   });
   const questions = questionGroups(fields);
+  const dispositions = controlDispositions(controls, fields, questions, formIdentity);
+  const dispositionCounts = {
+    total: dispositions.length,
+    listed: dispositions.filter((item) => item.status === 'listed').length,
+    autoHandled: dispositions.filter((item) => item.status === 'auto-handled').length,
+    blocked: dispositions.filter((item) => item.status === 'blocked').length,
+    unsupported: dispositions.filter((item) => item.status === 'unsupported').length,
+    ignored: dispositions.filter((item) => item.status === 'ignored').length
+  };
   const summary: JunkieCaptureSummary = {
     controls: fields.length,
+    detectedControls: controls.length,
+    dispositionCounts,
     questions: questions.length,
     visible: fields.filter((field) => field.visible).length,
     hidden: fields.filter((field) => !field.visible).length,
@@ -575,7 +697,11 @@ export function captureJunkieForm(
     questions.map((question) => question.fingerprint),
     summary.omittedControls
   ]);
-  return { version: 1, fingerprint, formIdentity, fields, questions, summary };
+  if (dispositions.length !== controls.length ||
+      new Set(dispositions.map((item) => item.captureIndex)).size !== controls.length) {
+    throw new Error('Junkie capture disposition invariant failed: every detected control must have exactly one disposition.');
+  }
+  return { version: 1, fingerprint, formIdentity, captureContext, fields, questions, dispositions, summary };
 }
 
 
@@ -586,8 +712,20 @@ export interface JunkieFillTargetValidation {
 
 export function validateJunkieFillTargets(
   snapshot: JunkieFormSnapshot,
-  reviewedUids: readonly string[]
+  reviewedUids: readonly string[],
+  currentContext?: { pageUrl: string; mutationVersion: string | null }
 ): JunkieFillTargetValidation {
+  if (currentContext) {
+    const captured = snapshot.captureContext;
+    if (!captured || captured.pageUrl !== text(currentContext.pageUrl) ||
+        captured.mutationVersion !== currentContext.mutationVersion) {
+      return {
+        valid: false,
+        reason: 'The employer form changed after this scan. Rescan the current form before filling answers.'
+      };
+    }
+  }
+
   if (!reviewedUids.length || reviewedUids.length > 2000 ||
       reviewedUids.some((uid) => !uid.trim()) ||
       new Set(reviewedUids).size !== reviewedUids.length) {
