@@ -258,8 +258,8 @@ export function getNeedsYouInbox(): {
   }>;
   const groups: { prepared: NeedsYouItem[]; paused: NeedsYouItem[]; uncertain: NeedsYouItem[]; submitted: NeedsYouItem[] } = { prepared: [], paused: [], uncertain: [], submitted: [] };
   for (const row of rows) {
-    const uncertain = row.itemStatus === 'needs_user' || row.submissionStatus === 'uncertain';
     const submitted = row.itemStatus === 'submitted' || row.submissionStatus === 'submitted';
+    const uncertain = !submitted && (row.itemStatus === 'needs_user' || row.submissionStatus === 'uncertain');
     const paused = row.itemStatus !== 'submitting' && (row.sessionStatus === 'paused' || row.itemStatus === 'paused');
     const prepared = ['ready','awaiting_approval','queued','preparing','submitting'].includes(row.itemStatus);
     const group = uncertain ? 'uncertain' : submitted ? 'submitted' : paused ? 'paused' : prepared ? 'prepared' : 'paused';
@@ -320,10 +320,10 @@ export function getApplicationWorkflowDesktopStatus() {
   const counts = client.prepare(
     `SELECT
       COUNT(DISTINCT CASE
-        WHEN (i.status = 'paused' OR s.status = 'paused') AND i.status NOT IN ('needs_user','submitted')
+        WHEN (i.status = 'paused' OR s.status = 'paused') AND i.status NOT IN ('needs_user','submitted','submitting')
         THEN i.id END) AS pausedCount,
       COUNT(DISTINCT CASE
-        WHEN i.status = 'needs_user' OR latest.status = 'uncertain' THEN i.id END) AS uncertainCount,
+        WHEN i.status <> 'submitted' AND latest.status <> 'submitted' AND (i.status = 'needs_user' OR latest.status = 'uncertain') THEN i.id END) AS uncertainCount,
       COUNT(DISTINCT CASE
         WHEN (s.status <> 'paused' OR i.status = 'submitting') AND i.status IN ('ready','awaiting_approval','queued','preparing','submitting')
         THEN i.id END) AS preparedCount,

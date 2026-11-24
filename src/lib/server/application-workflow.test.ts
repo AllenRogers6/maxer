@@ -186,6 +186,7 @@ describe('application workflow database integration', () => {
 
   it('keeps active submissions out of the paused inbox group', () => {
     const client = getDatabase().sqlite;
+    const beforeStatus = getApplicationWorkflowDesktopStatus();
     const application = createWorkflowApplication();
     const sessionId = randomUUID();
     const itemId = randomUUID();
@@ -207,7 +208,9 @@ describe('application workflow database integration', () => {
     const pausedSessionInbox = getNeedsYouInbox();
     expect(pausedSessionInbox.prepared.find((item) => item.itemId === itemId)?.stateLabel).toBe('Submission in progress');
     expect(pausedSessionInbox.paused.some((item) => item.itemId === itemId)).toBe(false);
-    expect(getApplicationWorkflowDesktopStatus().preparedCount).toBeGreaterThan(0);
+    const afterStatus = getApplicationWorkflowDesktopStatus();
+    expect(afterStatus.preparedCount).toBe(beforeStatus.preparedCount + 1);
+    expect(afterStatus.pausedCount).toBe(beforeStatus.pausedCount);
   });
 
   it('stores an HTML email link, creates a review proposal, and updates status only after acceptance', () => {
