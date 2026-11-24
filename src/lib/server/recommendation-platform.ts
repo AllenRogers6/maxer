@@ -19,6 +19,37 @@ export interface JobQualityAssessment {
   contentHash: string;
 }
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+export interface PairwiseRankingSample {
+  sessionId: string;
+  features: readonly number[];
+  relevant: boolean;
+  weight: number;
+}
+
+export interface PairwiseRankingPair {
+  preferred: PairwiseRankingSample;
+  rejected: PairwiseRankingSample;
+  weight: number;
+}
+
+export function buildPairwiseRankingPairs(samples: readonly PairwiseRankingSample[]): PairwiseRankingPair[] {
+  const sessions = new Map<string, PairwiseRankingSample[]>();
+  for (const sample of samples) {
+    const group = sessions.get(sample.sessionId) ?? [];
+    group.push(sample);
+    sessions.set(sample.sessionId, group);
+  }
+  return [...sessions.values()].flatMap((group) => {
+    const positive = group.filter((sample) => sample.relevant);
+    const negative = group.filter((sample) => !sample.relevant);
+    return positive.flatMap((preferred) => negative.map((rejected) => ({
+      preferred,
+      rejected,
+      weight: clamp(Math.sqrt(preferred.weight * rejected.weight), 0.1, 10)
+    })));
+  });
+}
+
 const isoNow = () => new Date().toISOString();
 const normalizeTitle = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -386,21 +417,12 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   };
   const samples = train.map(parse);
   const held = validation.map(parse);
-  const trainingGroups = new Map<string, typeof samples>();
-  for (const sample of samples) {
-    const group = trainingGroups.get(sample.sessionId) ?? [];
-    group.push(sample);
-    trainingGroups.set(sample.sessionId, group);
-  }
-  const trainingPairs = [...trainingGroups.values()].flatMap((group) => {
-    const positive = group.filter((sample) => sample.y === 1);
-    const negative = group.filter((sample) => sample.y === 0);
-    return positive.flatMap((preferred) => negative.map((rejected) => ({
-      preferred,
-      rejected,
-      weight: clamp(Math.sqrt(preferred.weight * rejected.weight), 0.1, 10)
-    })));
-  });
+  const trainingPairs = buildPairwiseRankingPairs(samples.map((sample) => ({
+    sessionId: sample.sessionId,
+    features: sample.x,
+    relevant: sample.y === 1,
+    weight: sample.weight
+  })));
   if (trainingPairs.length < 50) return {
     ready: false, modelVersion: state.model_version, trainingSamples: rows.length, validationSamples: validation.length,
     positiveSamples, negativeSamples, metrics: empty,
@@ -411,7 +433,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     const gradient = Array(coefficients.length).fill(0) as number[];
     let weightSum = 0;
     for (const pair of trainingPairs) {
-      const difference = pair.preferred.x.map((value, index) => value - pair.rejected.x[index]!);
+      const difference = pair.preferred.features.map((value, index) => value - pair.rejected.features[index]!);
       const margin = difference.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0);
       const error = (sigmoid(margin) - 1) * pair.weight;
       for (let index = 0; index < difference.length; index += 1) {
