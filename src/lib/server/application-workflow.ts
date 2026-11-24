@@ -244,7 +244,7 @@ export function getNeedsYouInbox(): {
       i.last_error AS lastError, i.submission_result AS submissionResult, i.submitted_at AS submittedAt,
       s.status AS sessionStatus, s.pause_reason AS pauseReason, s.pause_reason_code AS pauseReasonCode,
       a.status AS applicationStatus, j.title, j.employer_name AS employerName, j.location_text AS locationText,
-      (SELECT r.status FROM application_submission_runs r WHERE r.application_id = a.id ORDER BY r.created_at DESC LIMIT 1) AS submissionStatus
+      (SELECT r.status FROM application_submission_runs r WHERE r.application_id = a.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS submissionStatus
      FROM application_session_items i
      JOIN application_sessions s ON s.id = i.session_id
      JOIN applications a ON a.id = i.application_id
@@ -260,7 +260,7 @@ export function getNeedsYouInbox(): {
   for (const row of rows) {
     const uncertain = row.itemStatus === 'needs_user' || row.submissionStatus === 'uncertain';
     const submitted = row.itemStatus === 'submitted' || row.submissionStatus === 'submitted';
-    const paused = row.sessionStatus === 'paused' || row.itemStatus === 'paused';
+    const paused = row.itemStatus !== 'submitting' && (row.sessionStatus === 'paused' || row.itemStatus === 'paused');
     const prepared = ['ready','awaiting_approval','queued','preparing','submitting'].includes(row.itemStatus);
     const group = uncertain ? 'uncertain' : submitted ? 'submitted' : paused ? 'paused' : prepared ? 'prepared' : 'paused';
     let missingFields: string[] = [];
@@ -292,6 +292,7 @@ export function getNeedsYouInbox(): {
           }
         }
       } catch (error) {
+        missingFields.push('Could not verify preparation details. Open this application and review it before proceeding.');
         recordException(error, { scope: 'application-workflow', event: 'needs_you_preparation_review_failed' });
       }
       if (uncertain) missingFields = ['Verify the result in the employer account before retrying.', ...(row.lastError ? [row.lastError] : [])];
@@ -308,7 +309,7 @@ export function getNeedsYouInbox(): {
           : { label: 'Resolve pause', href: queueItemHref };
     groups[group].push({
       ...row, group, missingFields, primaryAction,
-      stateLabel: group === 'uncertain' ? 'Outcome uncertain' : group === 'submitted' ? 'Submitted' : group === 'prepared' ? (row.itemStatus === 'awaiting_approval' ? 'Ready for review' : row.itemStatus === 'submitting' ? 'Submission in progress' : 'In preparation') : (row.sessionStatus === 'paused' ? 'Queue paused' : 'Paused')
+      stateLabel: group === 'uncertain' ? 'Outcome uncertain' : group === 'submitted' ? 'Submitted' : group === 'prepared' ? (row.itemStatus === 'awaiting_approval' ? 'Ready for review' : row.itemStatus === 'submitting' ? 'Submission in progress' : 'In preparation') : row.itemStatus === 'failed' ? 'Failed' : row.itemStatus === 'blocked' ? 'Blocked' : (row.sessionStatus === 'paused' ? 'Queue paused' : 'Paused')
     });
   }
   return groups;
@@ -324,7 +325,7 @@ export function getApplicationWorkflowDesktopStatus() {
       COUNT(DISTINCT CASE
         WHEN i.status = 'needs_user' OR latest.status = 'uncertain' THEN i.id END) AS uncertainCount,
       COUNT(DISTINCT CASE
-        WHEN s.status <> 'paused' AND i.status IN ('ready','awaiting_approval','queued','preparing','submitting')
+        WHEN (s.status <> 'paused' OR i.status = 'submitting') AND i.status IN ('ready','awaiting_approval','queued','preparing','submitting')
         THEN i.id END) AS preparedCount,
       COUNT(DISTINCT CASE
         WHEN i.status = 'submitted' OR latest.status = 'submitted' THEN i.id END) AS submittedCount

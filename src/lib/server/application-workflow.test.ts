@@ -167,7 +167,10 @@ describe('application workflow database integration', () => {
       stateLabel: 'Submission in progress',
       primaryAction: { label: 'View submission progress', href: '/application-sessions#item-' + itemId }
     });
-    expect(inbox.paused.some((item) => item.itemId === itemId)).toBe(false);
+    client.prepare("UPDATE application_sessions SET status = 'paused' WHERE id = ?").run(sessionId);
+    const pausedSessionInbox = getNeedsYouInbox();
+    expect(pausedSessionInbox.prepared.find((item) => item.itemId === itemId)?.stateLabel).toBe('Submission in progress');
+    expect(pausedSessionInbox.paused.some((item) => item.itemId === itemId)).toBe(false);
     expect(getApplicationWorkflowDesktopStatus().preparedCount).toBeGreaterThan(0);
   });
 
