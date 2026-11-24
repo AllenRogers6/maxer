@@ -7,6 +7,8 @@ import { inflateRawSync } from 'node:zlib';
 import { POST as createTailoring } from '../../routes/api/jobs/[id]/tailor/+server.js';
 import { PUT as saveTailoring } from '../../routes/api/resume-tailorings/[id]/+server.js';
 import { GET as exportTailoring } from '../../routes/api/resume-tailorings/[id]/export/+server.js';
+import { GET as atsLint } from '../../routes/api/resume-tailorings/[id]/ats-lint/+server.js';
+import { GET as evidenceReport } from '../../routes/api/resume-tailorings/[id]/evidence-report/+server.js';
 import { POST as restoreTailoring } from '../../routes/api/resume-tailorings/[id]/revisions/[version]/restore/+server.js';
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
@@ -133,6 +135,8 @@ describe('job-specific resume tailoring', () => {
           requirementCoverage: Array<{requirement:string;category:string;supported:boolean;status?: 'supported' | 'not_supported' | 'unknown';evidence:string[]}>;
           requirements: { required: string[]; preferred: string[]; responsibilities: string[] };
           parserVersion?: string;
+          evidenceGraph: Array<{requirement:string;status:string;evidence:Array<{evidenceId:string;section:string;bullet:string;sourceHash:string}>}>;
+          changeBudget: {limitPercent:number;totalItems:number;changedItems:number;percent:number;withinBudget:boolean};
         };
       };
     };
@@ -173,6 +177,15 @@ describe('job-specific resume tailoring', () => {
       item.requirement === 'AWS certification'
     )).toMatchObject({ supported: false, status: 'not_supported' });
     expect(generatedBody.tailoring.analysis.parserVersion).toBeTruthy();
+    expect(generatedBody.tailoring.analysis.changeBudget.withinBudget).toBe(true);
+    expect(generatedBody.tailoring.analysis.changeBudget.percent).toBeLessThanOrEqual(20);
+    expect(generatedBody.tailoring.analysis.evidenceGraph.some((item) => item.requirement === 'Resolve customer questions' && item.evidence.length > 0)).toBe(true);
+    const initialCacheCount = (getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM resume_tailoring_cache').get() as {count:number}).count;
+    expect(initialCacheCount).toBe(1);
+    await createTailoring(event('POST', '/api/jobs/' + jobId + '/tailor', { body: JSON.stringify({intensity:'standard',template:'modern'}) }));
+    expect((getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM resume_tailoring_cache').get() as {count:number}).count).toBe(1);
+    await createTailoring(event('POST', '/api/jobs/' + jobId + '/tailor', { body: JSON.stringify({intensity:'standard',template:'ats'}) }));
+    expect((getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM resume_tailoring_cache').get() as {count:number}).count).toBe(2);
     expect(generatedBody.tailoring.content.education).toBe(profile.education);
     expect(generatedBody.tailoring.content.certifications).toBe(profile.certifications);
     expect(generatedBody.tailoring.content.skills).not.toContain('Data entry');
@@ -201,6 +214,19 @@ describe('job-specific resume tailoring', () => {
     expect(text).toContain('Retail Associate - Northstar Market');
     expect(text).toContain('CERTIFICATIONS AND LICENSES');
     expect(text).toContain('CPR and First Aid');
+    const traceability = await evidenceReport(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/evidence-report?format=csv'));
+    expect(traceability.status).toBe(200);
+    expect(traceability.headers.get('content-type')).toContain('text/csv');
+    const traceabilityCsv = await traceability.text();
+    expect(traceabilityCsv).toContain('evidence_id');
+    expect(traceabilityCsv).toContain(evidenceEntry!.id);
+    const ats = await atsLint(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/ats-lint'));
+    expect(ats.status).toBe(200);
+    const atsBody = await ats.json() as {report:{score:number;extractedText:string;embeddedFonts:boolean;unicodeMapping:boolean}};
+    expect(atsBody.report.score).toBeGreaterThanOrEqual(90);
+    expect(atsBody.report.extractedText).toContain('WORK EXPERIENCE');
+    expect(atsBody.report.embeddedFonts).toBe(true);
+    expect(atsBody.report.unicodeMapping).toBe(true);
 
     const unauthenticated = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf', { ownerId: null }));
     expect(unauthenticated.status).toBe(401);
