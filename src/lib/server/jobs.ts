@@ -31,7 +31,7 @@ import { reciprocalRankFusion } from './local-ai-intelligence.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { acknowledgePublicPageCrawl } from './public-pages.js';
-import { parseRemoteRegion, isLikelyStale, hidePreferenceSuggestion, employerSourcePriority, type HideFeedbackReason } from './discovery-intelligence.js';
+import { parseRemoteRegion, isLikelyStale, employerSourcePriority, type HideFeedbackReason } from './discovery-intelligence.js';
 import { parseCompensationRange } from './pay.js';
 
 export interface SearchPreferences {
@@ -1618,16 +1618,16 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
   };
 }
 
-export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'seen' | 'applied') {
+export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'seen' | 'applied', reason?: HideFeedbackReason) {
   const client = getDatabase().sqlite;
   if (!client.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(jobId)) return false;
   const previous = client.prepare('SELECT state FROM job_dispositions WHERE job_posting_id=?').get(jobId) as { state: string } | undefined;
   const application = client.prepare('SELECT id,status FROM applications WHERE job_posting_id=?').get(jobId) as { id: string; status: string } | undefined;
   const time = nowIso();
   client.prepare(
-    'INSERT INTO job_dispositions (id, job_posting_id, state, updated_at) VALUES (?, ?, ?, ?) ' +
-    'ON CONFLICT(job_posting_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at'
-  ).run(randomUUID(), jobId, state, time);
+    'INSERT INTO job_dispositions (id, job_posting_id, state, updated_at, reason) VALUES (?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(job_posting_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at, reason = COALESCE(excluded.reason, job_dispositions.reason)'
+  ).run(randomUUID(), jobId, state, time, reason ?? null);
   if (state === 'saved' && previous?.state !== 'saved') {
     recordRecommendationOutcome(jobId, 'saved', 1, 0.8, application?.id ?? null);
     recordProgressEvent('job_saved', 'job-saved:' + jobId);
@@ -2754,7 +2754,7 @@ export function recordRecommendationEvents(events: RecommendationEventInput[]): 
 }
 
 export function recordRecommendationFeedback(jobId: string, reason: RecommendationFeedbackReason, sessionId?: string, recommendationImpressionId?: string): boolean {
-  if (!updateDisposition(jobId, 'hidden')) return false;
+  if (!updateDisposition(jobId, 'hidden', reason)) return false;
   const client = getDatabase().sqlite;
   const impressionId = findRecentRecommendationImpression(jobId, sessionId, recommendationImpressionId);
   const time = nowIso();
