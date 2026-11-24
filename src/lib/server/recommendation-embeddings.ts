@@ -365,18 +365,20 @@ export async function benchmarkRecommendationVectorStrategies(sampleLimit = 1200
   return result;
 }
 
-export async function getPossibleRequirementEvidence(jobId: string) {
+export async function getPossibleRequirementEvidence(jobId: string, unknownRequirements: readonly string[]) {
   const client = getDatabase().sqlite;
   const job = client.prepare('SELECT title,description_text AS descriptionText FROM job_postings WHERE id=?').get(jobId) as { title: string; descriptionText: string | null } | undefined;
   if (!job || !job.descriptionText?.trim()) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
   if (!getRecommendationEmbeddingModelPath() || !getLocalAiRuntimePath()) {
     throw new Error('Install the local embedding model and runtime to retrieve possible resume evidence.');
   }
+  const requested = new Set(unknownRequirements.slice(0,40).filter((value): value is string => typeof value === 'string').map((value)=>value.normalize('NFKC').replace(/\\s+/g,' ').trim().toLocaleLowerCase('en-US')).filter(Boolean));
+  if (!requested.size) return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions: [] };
   const dimensions = selectedDimensions();
   const parsed = parseJobContent(job.descriptionText,{title:job.title});
   const requirements = parsed.items
     .filter((item) => !['visaSponsorship','clearance','application','general'].includes(item.category))
-    .filter((item) => item.confidence >= 0.35 && item.text.trim().length >= 4 && item.sourceText.trim().length >= 4)
+    .filter((item) => item.confidence >= 0.35 && item.text.trim().length >= 4 && item.sourceText.trim().length >= 4 && requested.has(item.text.normalize('NFKC').replace(/\\s+/g,' ').trim().toLocaleLowerCase('en-US')))
     .slice(0,40)
     .map((item) => ({
       key: hash([jobId,JOB_CONTENT_PARSER_VERSION,item.canonicalKey,String(item.startOffset),item.text].join('\u0000')),
@@ -397,8 +399,7 @@ export async function getPossibleRequirementEvidence(jobId: string) {
   const requirementRows = client.prepare('SELECT requirement_key AS requirementKey,content_hash AS contentHash,dimensions,embedding FROM recommendation_requirement_embeddings WHERE model_id=? AND requirement_key IN ('+requirementHashes.map(()=>'?').join(',')+')')
     .all(INDEX_MODEL_ID,...requirementHashes) as Array<{ requirementKey: string; contentHash: string; dimensions: number; embedding: Buffer }>;
   const requirementCache = new Map(requirementRows.map((row)=>[row.requirementKey,row]));
-  const requirementTexts = requirements.map((item)=>item.sourceText);
-  const changedRequirements = requirements.filter((item)=>{
+   const changedRequirements = requirements.filter((item)=>{
     const cached=requirementCache.get(item.key);
     return !cached || cached.dimensions!==dimensions || cached.contentHash!==hash(EMBEDDING_PIPELINE_VERSION + '\n' + item.sourceText);
   });
@@ -440,7 +441,7 @@ export async function getPossibleRequirementEvidence(jobId: string) {
   const reqVectors=new Map(finalRequirementRows.filter((row)=>row.dimensions===dimensions).map((row)=>[row.requirementKey,fromBuffer(row.embedding,row.dimensions)]));
   const profileVectors=new Map(finalEntryRows.filter((row)=>row.dimensions===dimensions).map((row)=>[row.id,fromBuffer(row.embedding,row.dimensions)]));
   const suggestions=buildPossibleEvidenceSuggestions(
-    requirements.flatMap((item)=>{const embedding=reqVectors.get(item.key);return embedding?[{requirement:item.requirement,category:item.category,embedding}]:[];}),
+    requirements.flatMap((item)=>{const embedding=reqVectors.get(item.key);return embedding?[{requirement:item.requirement,category:item.category,sourceQuote:item.sourceText,embedding}]:[];}),
     entries.flatMap((entry)=>{const embedding=profileVectors.get(entry.id);return embedding?[{id:entry.id,label:[entry.section,entry.title,entry.organization].filter(Boolean).join(' · ')||entry.entryType,embedding}]:[];})
   );
   return { jobId, parserVersion: JOB_CONTENT_PARSER_VERSION, suggestions };
