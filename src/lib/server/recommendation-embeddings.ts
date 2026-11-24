@@ -416,7 +416,7 @@ export async function getPossibleRequirementEvidence(jobId: string) {
   const entryTexts=entries.map((entry)=>[entry.title,entry.organization,entry.value,entry.sourceText].filter(Boolean).join('\n').slice(0,MAX_TEXT_LENGTH));
   const changedEntries=entries.filter((entry,index)=>{
     const cached=entryCache.get(entry.id);
-    const contentHash=hash(EMBEDDING_PIPELINE_VERSION+'\\n'+entry.evidenceHash+'\\n'+entryTexts[index]);
+    const contentHash=hash(EMBEDDING_PIPELINE_VERSION+'\n'+entry.evidenceHash+'\n'+entryTexts[index]);
     return !cached || cached.dimensions!==dimensions || cached.contentHash!==contentHash;
   });
   const saveEntry=client.prepare('INSERT INTO recommendation_profile_entry_embeddings(entry_id,model_id,dimensions,embedding,content_hash,embedded_at) VALUES(?,?,?,?,?,?) ON CONFLICT(entry_id) DO UPDATE SET model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,content_hash=excluded.content_hash,embedded_at=excluded.embedded_at');
@@ -426,7 +426,7 @@ export async function getPossibleRequirementEvidence(jobId: string) {
     const selectedTexts=batch.map((entry)=>entryTexts[entryIndexes.get(entry.id)!]!);
     const vectors=await embedTexts(selectedTexts,'search_document');
     client.transaction(()=>batch.forEach((entry,index)=>{
-      const contentHash=hash(EMBEDDING_PIPELINE_VERSION+'\\n'+entry.evidenceHash+'\\n'+entryTexts[entryIndexes.get(entry.id)!]);
+      const contentHash=hash(EMBEDDING_PIPELINE_VERSION+'\n'+entry.evidenceHash+'\n'+entryTexts[entryIndexes.get(entry.id)!]);
       const vector=truncateMatryoshkaEmbedding(vectors[index]!,dimensions);
       saveEntry.run(entry.id,MODEL_ID,dimensions,vectorBuffer(vector),contentHash,timestamp);
     }))();
