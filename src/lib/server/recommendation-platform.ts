@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { estimateLearnedSemanticWeight, type SemanticFeedbackSample } from './local-ai-intelligence.js';
 
 export type RecommendationTaskType = 'onet_sync' | 'quality_batch' | 'job_embedding_batch' | 'profile_embedding' | 'recommendation_precompute' | 'model_training';
 export interface RecommendationTask { id: string; taskType: RecommendationTaskType; payload: Record<string, unknown>; attempts: number; maxAttempts: number; }
@@ -235,6 +236,18 @@ export function assessJobQuality(job: JobQualityInput): JobQualityAssessment {
     if (sourceAssurance === 'domain_mismatch') add('source_apply_domain_mismatch','warning','The posting and application links use different registrable domains.');
   }
   if (!applyHost) add('missing_apply_url','warning','A direct application destination is not available.');
+  const contactEmails = [...description.matchAll(/[\w.+-]+@([a-z0-9.-]+\.[a-z]{2,})/gi)].map((match) => (match[1] ?? '').toLocaleLowerCase('en-US'));
+  const freeMailDomains = new Set(['gmail.com','googlemail.com','yahoo.com','yahoo.co.uk','outlook.com','hotmail.com','live.com','icloud.com','me.com','proton.me','protonmail.com','aol.com']);
+  if (contactEmails.some((domain) => freeMailDomains.has(domain))) {
+    add('consumer_email_contact','warning','A recruiting contact uses a consumer email provider. Verify the sender through the employer’s official website before sharing personal information.');
+  }
+  if (!platform && applyHost) {
+    const employerTokens = job.employerName.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}]+/gu, ' ').split(/\s+/).filter((token) => token.length >= 3 && !['inc','llc','ltd','limited','corp','corporation','company','co','plc','gmbh'].includes(token));
+    const hostTokens = applyHost.split('.').flatMap((part) => part.split(/[^a-z0-9]+/)).filter((token) => token.length >= 3);
+    if (employerTokens.length && !employerTokens.some((token) => hostTokens.includes(token))) {
+      add('employer_apply_host_unmatched','warning','The application host does not visibly match the employer name. Confirm that the destination is linked from the employer’s official careers site.');
+    }
+  }
   const critical = signals.some((item) => item.severity === 'critical'), high = signals.some((item) => item.severity === 'high');
   const warnings = signals.filter((item) => item.severity === 'warning').length, info = signals.filter((item) => item.severity === 'info').length;
   const score = clamp(100 - signals.reduce((sum, item) => sum + (item.severity === 'critical' ? 38 : item.severity === 'high' ? 24 : item.severity === 'warning' ? 11 : 3), 0) + (platform ? 4 : sourceAssurance === 'domain_consistent' ? 3 : 0), 0, 100);
@@ -271,6 +284,7 @@ export function resetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all
   client.prepare("UPDATE recommendation_model_state SET coefficients_json='{}',training_samples=0,positive_samples=0,negative_samples=0,evaluation_json='{}',trained_at=NULL,updated_at=? WHERE id=1").run(now);
   client.prepare('UPDATE job_matches SET scoring_version=0').run();
   client.prepare('DELETE FROM recommendation_cache').run();
+  semanticWeightEstimateCache = null;
   enqueueRecommendationTask('recommendation_precompute','recommendation-precompute:reset:' + now,{},10);
 }
 
@@ -467,6 +481,45 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
   };
 }
 
+let semanticWeightEstimateCache: { expiresAt: number; value: ReturnType<typeof estimateLearnedSemanticWeight> } | null = null;
+
+export function getSemanticWeightEstimate() {
+  if (semanticWeightEstimateCache && semanticWeightEstimateCache.expiresAt > Date.now()) return semanticWeightEstimateCache.value;
+  const rows = getDatabase().sqlite.prepare(`
+    WITH outcomes AS (
+      SELECT e.feature_vector_json AS features,o.label,o.outcome_type AS outcomeType,o.occurred_at AS occurredAt,
+        ROW_NUMBER() OVER (PARTITION BY e.id ORDER BY o.occurred_at DESC,o.id DESC) AS outcome_rank
+      FROM recommendation_events e
+      JOIN recommendation_outcomes o ON o.recommendation_event_id=e.id
+      WHERE e.event_type='impression'
+        AND o.label IN (-1,1)
+        AND o.outcome_type IN ('saved','applied','hidden','not_interested','low_quality')
+        AND e.feature_vector_json <> '{}'
+    )
+    SELECT features,label,outcomeType FROM outcomes WHERE outcome_rank=1
+    ORDER BY occurredAt DESC LIMIT 2000
+  `).all() as Array<{ features: string; label: number; outcomeType: string }>;
+  const samples: SemanticFeedbackSample[] = [];
+  for (const row of rows) {
+    try {
+      const parsed: unknown = JSON.parse(row.features);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      const similarity = (parsed as Record<string, unknown>).semantic;
+      if (typeof similarity !== 'number' || !Number.isFinite(similarity)) continue;
+      if (row.label !== -1 && row.label !== 1) continue;
+      if (!['saved','applied','hidden','not_interested','low_quality'].includes(row.outcomeType)) continue;
+      samples.push({
+        similarity: Math.max(0,Math.min(1,similarity)),
+        label: row.label,
+        outcome: row.outcomeType as SemanticFeedbackSample['outcome']
+      });
+    } catch { /* Ignore malformed historical feature snapshots. */ }
+  }
+  const value = estimateLearnedSemanticWeight(samples,15);
+  semanticWeightEstimateCache = { expiresAt: Date.now() + 60_000, value };
+  return value;
+}
+
 export function getRecommendationModel() {
   const row = getDatabase().sqlite.prepare('SELECT model_version,coefficients_json,training_samples,trained_at FROM recommendation_model_state WHERE id=1').get() as { model_version: number; coefficients_json: string; training_samples: number; trained_at: string | null };
   let parsed: { keys?: string[]; values?: number[] } = {};
@@ -475,7 +528,7 @@ export function getRecommendationModel() {
   for (let index=0; index<(parsed.keys?.length ?? 0); index+=1) { const key=parsed.keys?.[index], value=parsed.values?.[index+1]; if (key && typeof value==='number' && Number.isFinite(value)) coefficients[key]=value; }
   let evaluation: Record<string, number | null> = {};
   try { evaluation = JSON.parse((getDatabase().sqlite.prepare('SELECT evaluation_json FROM recommendation_model_state WHERE id=1').get() as { evaluation_json: string }).evaluation_json) as Record<string, number | null>; } catch { /* No offline evaluation is available yet. */ }
-  return { version: row.model_version, coefficients: { ...coefficients, intercept: Number(parsed.values?.[0] ?? 0) }, ready: Boolean(row.trained_at) && row.training_samples>=50, samples: row.training_samples, trainedAt: row.trained_at, evaluation };
+  return { version: row.model_version, coefficients: { ...coefficients, intercept: Number(parsed.values?.[0] ?? 0) }, ready: Boolean(row.trained_at) && row.training_samples>=50, samples: row.training_samples, trainedAt: row.trained_at, evaluation, semanticCalibration: getSemanticWeightEstimate() };
 }
 
 export function getRecommendationPlatformAnalytics(days = 30) {

@@ -44,11 +44,27 @@ Preferences provides these runtime controls:
 
 The selected context, output length, batch size, and model size still have to fit the available memory. A larger context or deeper output may use substantially more RAM/VRAM and battery power.
 
-## Local semantic job matching
+## Local semantic job matching and retrieval
 
-The optional Nomic embedding model creates job-description and confirmed-profile vectors locally. Once vectors are indexed, enabling **Use local semantic matching in job search and recommendations** adds semantic relevance to the main job-search score and recommendation ranking. In job search, semantic similarity contributes 15% of the 0–100 match score when a matching vector exists; the existing deterministic match contributes the remaining 85%. Recommendation ranking retains its separate semantic feature weight. Jobs without an indexed vector keep their original score.
+The optional `nomic-embed-text-v1.5` model creates job-description, confirmed-profile, individual requirement, and individual confirmed resume-entry vectors locally. Document text is sent with the `search_document:` task prefix and query/profile text with `search_query:`; the full 768-dimensional output is LayerNorm-normalized before optional Matryoshka truncation, then the retained vector is L2-normalized.
 
-Semantic relevance is a relevance signal, not evidence that a candidate meets a requirement. It does not change matched, missing, or unknown qualification states, and user-selected hard exclusions are applied independently before ranking. The match breakdown labels this factor **Local semantic relevance**. Disabling the setting removes the semantic contribution; no resume or job text is sent to an external provider for this feature.
+The default vector size is 768. Preferences can select 256 dimensions to reduce vector storage and brute-force scan work. Changing dimensions queues bounded background reindexing; it does not silently replace the current setting. The Insights page can benchmark float32, int8-quantized, and 256-dimensional scans on the local indexed sample, reporting elapsed time and top-50 overlap. The comparison requires at least 100 indexed jobs so the top-50 overlap is not computed from an undersized sample. These are local measurements, not a universal performance claim. Maxer does not enable quantization or 256 dimensions automatically based on a synthetic benchmark.
+
+Job search fuses FTS5 keyword rankings with local semantic rankings using reciprocal-rank fusion. This helps preserve exact title and skill matches while retrieving semantically related postings. The recommendation score's semantic feature weight starts at 15%; explicit saved/applied and hidden/not-interested feedback can calibrate it locally after sufficient balanced samples, bounded to 0–30%. The effective weight and sample counts appear in Insights. The scoring version is incremented when this behavior changes so stale cached scores are recalculated.
+
+Embedding refresh is content-hash and model-pipeline-version aware. Saved and recently viewed jobs are prioritized; unchanged text is not re-embedded merely because a posting was seen again. Job, requirement, and profile-entry vectors are stored in the local SQLite database.
+
+For an individual job, **Possible evidence from your confirmed profile** compares parsed requirements with individual confirmed resume entries. It can suggest that a requirement is *possibly supported by* a specific entry, but similarity never marks a requirement supported. Confirm the underlying experience in the profile flow before using it. Work-authorization, clearance, and application-screening categories are excluded from semantic evidence suggestions.
+
+The optional local language-model reranker is off by default and only reorders up to 50 supplied jobs. It cannot add/remove jobs or change qualification evidence. Near-duplicate groups use MinHash description similarity and require close employer and title agreement; they are review hints only and never merge, delete, or hide postings.
+
+The local listing-safety screen reports concrete signals and reasons, including fee/payment requests, fake-check patterns, premature requests for sensitive data, free-mail recruiter contacts, and posting/application-domain mismatches. It is a heuristic warning system, not a scam verdict or employer verification. Review the original listing and confirm openings through the employer's official careers site.
+
+Local AI may supplement deterministic job-requirement parsing with schema-constrained structured output. Every accepted supplemental requirement must include a quote copied verbatim from the job description and the requirement itself must occur in that quote. Invalid output falls back to the deterministic parser.
+
+Insights also aggregates repeated requirements across saved jobs that do not appear in the confirmed resume profile text. These are profile-document gaps, not proof that the user lacks the experience; the review links open the resume profile and career-finder guidance.
+
+Semantic similarity, extracted requirements, duplicate groups, and safety signals are decision-support aids. They do not establish qualifications, legal eligibility, employer legitimacy, or application suitability. No resume or job text is sent to an external provider for these local retrieval features.
 
 ## Data access and allowed operations
 

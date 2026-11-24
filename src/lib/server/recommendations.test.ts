@@ -175,7 +175,8 @@ describe('recommendation ranking', () => {
       hasHigherPay: false,
       companyAffinity: false,
       skillsMatch: false,
-      exploration: false
+      exploration: false,
+      listingSignalCount: 0
     });
     const selected = diversifyRecommendations([
       make('a', 'Same Employer', 99),

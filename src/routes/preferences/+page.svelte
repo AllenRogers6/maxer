@@ -627,6 +627,11 @@
   let notificationSaving = false;
 
   let localAiOverview = data.localAi;
+  let recommendationEmbeddingDimensions: 256 | 768 = data.localAi.retrievalPreferences.embeddingDimensions;
+  let recommendationRerankerEnabled = data.localAi.retrievalPreferences.rerankerEnabled;
+  let localRetrievalSaving = false;
+  let localRetrievalError = '';
+  let localRetrievalNotice = '';
   let localAiSettings = { ...data.localAi.settings };
   $: selectedLocalAiModel = localAiOverview.models.find((model) => model.id === localAiSettings.modelId);
   $: selectedLocalAiModelInstalled = Boolean(selectedLocalAiModel?.installed);
@@ -754,10 +759,44 @@
       const result = await response.json() as { overview?: PageData['localAi']; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI status could not be loaded.');
       localAiOverview = result.overview;
+      recommendationEmbeddingDimensions = result.overview.retrievalPreferences.embeddingDimensions;
+      recommendationRerankerEnabled = result.overview.retrievalPreferences.rerankerEnabled;
       if (localAiOverview.install?.status !== 'running') stopLocalAiPolling();
     } catch (error) {
       localAiError = error instanceof Error ? error.message : 'Local AI status could not be loaded.';
       stopLocalAiPolling();
+    }
+  }
+
+  async function saveLocalAiRetrievalPreferences() {
+    localRetrievalSaving = true;
+    localRetrievalError = '';
+    localRetrievalNotice = '';
+    try {
+      const response = await fetch('/api/preferences/local-ai-retrieval', {
+        method:'PUT',
+        headers:{'content-type':'application/json'},
+        body:JSON.stringify({
+          embeddingDimensions:recommendationEmbeddingDimensions,
+          rerankerEnabled:recommendationRerankerEnabled
+        })
+      });
+      const result = await response.json() as {
+        retrievalPreferences?: { embeddingDimensions:256|768; rerankerEnabled:boolean };
+        reindexQueued?:boolean;
+        error?:string;
+      };
+      if(!response.ok||!result.retrievalPreferences) throw new Error(result.error ?? 'Local retrieval preferences could not be saved.');
+      recommendationEmbeddingDimensions=result.retrievalPreferences.embeddingDimensions;
+      recommendationRerankerEnabled=result.retrievalPreferences.rerankerEnabled;
+      localAiOverview={...localAiOverview,retrievalPreferences:result.retrievalPreferences};
+      localRetrievalNotice=result.reindexQueued
+        ? 'Retrieval settings saved. Existing vectors will be refreshed in bounded background batches.'
+        : 'Retrieval settings saved.';
+    } catch(error) {
+      localRetrievalError=error instanceof Error?error.message:'Local retrieval preferences could not be saved.';
+    } finally {
+      localRetrievalSaving=false;
     }
   }
 
@@ -774,6 +813,8 @@
       const result = await response.json() as { overview?: PageData['localAi']; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI settings could not be saved.');
       localAiOverview = result.overview;
+      recommendationEmbeddingDimensions = result.overview.retrievalPreferences.embeddingDimensions;
+      recommendationRerankerEnabled = result.overview.retrievalPreferences.rerankerEnabled;
       localAiSettings = { ...result.overview.settings };
       localAiNotice = 'Local AI settings saved.';
       return true;
@@ -826,9 +867,10 @@
     localAiError = '';
     try {
       const response = await fetch('/api/local-ai/test', { method: 'POST' });
-      const result = await response.json() as { error?: string; response?: string };
+      const result = await response.json() as { error?: string; response?: string; elapsedMs?:number };
       if (!response.ok) throw new Error(result.error ?? 'Local AI test failed.');
-      localAiNotice = 'Local model test passed: ' + (result.response ?? 'No response text.');
+      await refreshLocalAi();
+      localAiNotice = 'Local model test passed in ' + (result.elapsedMs ?? 0).toFixed(0) + ' ms: ' + (result.response ?? 'No response text.');
     } catch (error) {
       localAiError = error instanceof Error ? error.message : 'Local AI test failed.';
     } finally {
@@ -1091,13 +1133,30 @@
       <p><strong>Memory:</strong> {formatLocalAiBytes(localAiOverview.hardware.totalMemoryBytes)} total · {formatLocalAiBytes(localAiOverview.hardware.availableMemoryBytes)} available to Maxer</p>
       <p><strong>GPU:</strong> {localAiOverview.hardware.gpu.length ? localAiOverview.hardware.gpu.map((item) => item.name + ' · ' + item.backend + ' · ' + formatLocalAiBytes(item.memoryBytes) + (item.memoryKind === 'shared' ? ' shared' : item.memoryKind === 'unified' ? ' unified' : item.memoryKind === 'dedicated' ? ' dedicated' : '') + (item.memoryFreeBytes !== undefined && item.memoryFreeBytes !== null ? ' · ' + formatLocalAiBytes(item.memoryFreeBytes) + ' free' : '') + (item.driverVersion ? ' · driver ' + item.driverVersion : '')).join('; ') : 'No supported accelerator detected; CPU inference will be used.'}</p>
       <p><strong>Model storage:</strong> {formatLocalAiBytes(localAiOverview.storage.availableBytes)} free of {formatLocalAiBytes(localAiOverview.storage.totalBytes)} · {localAiOverview.storage.path}</p>
-      <p><strong>Recommended:</strong> {localAiOverview.recommendation.name} · {formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} download · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime memory · {localAiOverview.recommendation.license}</p>
-      {#if localAiOverview.recommendationDiskEnough === false}
-        <p class="error" role="alert">Not enough disk space for the recommended model. Maxer needs about {formatLocalAiBytes(localAiOverview.recommendationDiskRequiredBytes)} free (including a temporary-download safety margin), but only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. Free space or change MAXER_DATA_DIR before installing.</p>
-      {:else if localAiOverview.recommendationDiskEnough === true}
-        <p class="fine-print">The recommended model currently fits the detected storage capacity. Maxer rechecks disk space immediately before downloading.</p>
+      <p><strong>Suggested generation model:</strong> {localAiOverview.recommendation.name} · {formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} download · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime memory · {localAiOverview.recommendation.license}</p>
+      {#if localAiOverview.executionRecommendation.mode === "generation-and-embeddings"}
+        <p class="fine-print"><strong>Recommended mode: generation and embeddings.</strong> {localAiOverview.executionRecommendation.reason}</p>
+      {:else if localAiOverview.executionRecommendation.mode === "embeddings-only"}
+        <p class="notice" role="status"><strong>Recommended mode: embeddings only.</strong> {localAiOverview.executionRecommendation.reason}</p>
       {:else}
-        <p class="fine-print">Free disk space could not be measured. Maxer will refuse managed model installation until the storage capacity can be verified.</p>
+        <p class="notice" role="status"><strong>Recommended mode: deterministic tools only.</strong> {localAiOverview.executionRecommendation.reason}</p>
+      {/if}
+      <p class="fine-print">Selected mode quantization: {localAiOverview.executionRecommendation.quantization} · estimated runtime memory {formatLocalAiBytes(localAiOverview.executionRecommendation.requiredMemoryBytes)}. Hardware recommendations use detected CPU, RAM, GPU/VRAM, and available storage.</p>
+      {#if localAiOverview.executionRecommendation.mode === "generation-and-embeddings" && localAiOverview.runtimeBenchmark}
+        <p class="fine-print">Local inference benchmark: {localAiOverview.runtimeBenchmark.elapsedMs.toFixed(0)} ms · {localAiOverview.runtimeBenchmark.modelId} · {new Date(localAiOverview.runtimeBenchmark.benchmarkedAt).toLocaleString()}.</p>
+      {:else if localAiOverview.executionRecommendation.mode === "generation-and-embeddings"}
+        <p class="fine-print">The recommended first-run installation benchmarks its local language model once for this hardware/model pair when possible. You can rerun the test after changing models or runtime settings.</p>
+      {:else if localAiOverview.executionRecommendation.mode === "embeddings-only"}
+        <p class="fine-print">Generation is skipped on this device. The Nomic embedding runtime can support semantic retrieval without installing a language model.</p>
+      {:else}
+        <p class="fine-print">No local inference benchmark is run because neither the generation model nor the embedding model fits the detected resource budget.</p>
+      {/if}
+      {#if localAiOverview.recommendationDiskEnough === false}
+        <p class="error" role="alert">Not enough disk space for the recommended setup assets. Maxer needs about {formatLocalAiBytes(localAiOverview.recommendationDiskRequiredBytes)} free, including a temporary-download safety margin, but only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. Free space or change MAXER_DATA_DIR before installing.</p>
+      {:else if localAiOverview.recommendationDiskEnough === true}
+        <p class="fine-print">The recommended setup assets fit the detected storage capacity. Maxer rechecks disk space immediately before downloading.</p>
+      {:else}
+        <p class="fine-print">Free disk space could not be measured. Maxer will refuse managed downloads until storage capacity can be verified.</p>
       {/if}
     </div>
     <div class="form-grid">
@@ -1708,8 +1767,20 @@
       {#if recommendationSignalResetNotice}<p class="notice" role="status">{recommendationSignalResetNotice}</p>{/if}
       {#if recommendationSignalResetError}<p class="error" role="alert">{recommendationSignalResetError}</p>{/if}
       <h3>Local semantic matching</h3>
-      <p class="muted">The Nomic embedding model compares job descriptions with your confirmed resume/profile on this device. In job search, indexed similarity contributes 15% of the match score when a matching vector exists; recommendation ranking uses its existing semantic weighting. It does not change qualification evidence or override hard filters. Vectors remain in Maxer’s SQLite database.</p>
+      <p class="muted">Nomic v1.5 compares job descriptions with your confirmed resume/profile on this device using its document/query task prefixes. Hybrid retrieval fuses FTS5 and semantic ranks. The semantic score weight starts at 15% and is calibrated locally from explicit saves, applications, hides, and negative feedback only after a balanced sample; it is bounded to 0–30%. It does not establish qualifications or override hard filters. Vectors remain in Maxer’s SQLite database.</p>
       <label class="check-option"><input type="checkbox" bind:checked={recommendationSemanticEnabled} /> Use local semantic matching in job search and recommendations</label>
+      <div class="form-grid">
+        <label>Embedding dimensions
+          <select bind:value={recommendationEmbeddingDimensions}>
+            <option value={768}>768 · full v1.5 vector</option>
+            <option value={256}>256 · Matryoshka reduced storage</option>
+          </select>
+        </label>
+        <div><strong>Local reranker</strong><label class="check-option"><input type="checkbox" bind:checked={recommendationRerankerEnabled} /> Enable optional top-50 local reranking</label><p class="fine-print">Off by default. Uses your confirmed profile and the local language model to reorder at most 50 existing results. It cannot change qualification evidence or add results.</p></div>
+      </div>
+      <div class="job-actions"><button class="secondary" type="button" onclick={saveLocalAiRetrievalPreferences} disabled={localRetrievalSaving}>{localRetrievalSaving ? "Saving…" : "Save retrieval settings"}</button></div>
+      {#if localRetrievalNotice}<p class="notice" role="status">{localRetrievalNotice}</p>{/if}
+      {#if localRetrievalError}<p class="error" role="alert">{localRetrievalError}</p>{/if}
       {#if recommendationSemanticStatus}
         <p class="fine-print">
           Runtime {recommendationSemanticStatus.runtimeInstalled ? 'installed' : 'not installed'} ·

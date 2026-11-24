@@ -17,6 +17,8 @@ type Analysis = {
 };
 type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;sourceSnapshotPurged:boolean;isStale:boolean} };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
+type ExtractedRequirement = { requirement:string; category:string; sourceQuote:string };
+type EvidenceSuggestion = { requirement:string; category:string; sourceQuote:string; entryId:string; entryLabel:string; similarity:number; status:'possible_match_requires_confirmation' };
 type PagePlan = { targetPages: 1 | 2; currentPages: number; projectedPages: number; reachedTarget: boolean; suggestions: Array<{id:string;lineIndex:number;text:string;relevanceScore:number;reason:string}> };
 let pageTarget: '1' | '2' = '2';
 let pagePlan: PagePlan | null = null;
@@ -34,6 +36,12 @@ let notice = '';
 let revisions: Revision[] = data.revisions;
 let viewingRevision: Revision | null = null;
 let aiConsent = false;
+let requirementExtractionBusy = false;
+let evidenceSuggestions: EvidenceSuggestion[] = [];
+let evidenceSuggestionsBusy = false;
+let evidenceSuggestionsError = '';
+let requirementExtractionError = '';
+let requirementExtraction: { source:'local-ai'|'deterministic-fallback'; requirements:ExtractedRequirement[]; parserVersion:string } | null = null;
 let aiSuggestion: Content | null = null;
 let aiSummaryAccepted = false;
 let aiBulletAccepted: boolean[] = [];
@@ -59,6 +67,48 @@ async function generate() {
     notice = 'Draft generated from your confirmed profile. Review and correct every section.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not generate the draft.'; }
   finally { busy = false; }
+}
+async function runRequirementExtraction() {
+  requirementExtractionBusy = true;
+  requirementExtractionError = '';
+  try {
+    const response = await fetch('/api/jobs/' + data.job.id + '/requirement-extraction', { method:'POST' });
+    const result = await response.json() as { extraction?: typeof requirementExtraction; error?:string };
+    if (!response.ok || !result.extraction) throw new Error(result.error ?? 'Requirement extraction could not be completed.');
+    requirementExtraction = result.extraction;
+  } catch (error) {
+    requirementExtractionError = error instanceof Error ? error.message : 'Requirement extraction could not be completed.';
+  } finally {
+    requirementExtractionBusy = false;
+  }
+}
+async function findPossibleResumeEvidence() {
+  const unknownRequirements = (analysis?.requirementCoverage ?? [])
+    .filter((item) => item.status === 'unknown' && item.category !== 'eligibility')
+    .map((item) => item.requirement)
+    .slice(0, 40);
+  evidenceSuggestionsBusy = true;
+  evidenceSuggestionsError = '';
+  evidenceSuggestions = [];
+  try {
+    if (!unknownRequirements.length) {
+      evidenceSuggestionsError = 'No unresolved requirements are currently marked as needing confirmation.';
+      return;
+    }
+    const response = await fetch('/api/jobs/' + data.job.id + '/evidence-suggestions', {
+      method:'POST',
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify({ unknownRequirements })
+    });
+    const result = await response.json() as { suggestions?: EvidenceSuggestion[]; reason?:string; error?:string };
+    if (!response.ok || !result.suggestions) throw new Error(result.error ?? 'Possible evidence could not be retrieved.');
+    evidenceSuggestions = result.suggestions;
+    if (!evidenceSuggestions.length && result.reason) evidenceSuggestionsError = result.reason;
+  } catch (error) {
+    evidenceSuggestionsError = error instanceof Error ? error.message : 'Possible evidence could not be retrieved.';
+  } finally {
+    evidenceSuggestionsBusy = false;
+  }
 }
 async function improveWithAI() {
   if ((data.aiRequiresConsent && !aiConsent) || !current || !draft || !data.aiProviderAvailable) return;
@@ -287,6 +337,39 @@ async function confirmVersion() {
           {/each}
         </ul>
       {/if}
+      <section class="requirement-review">
+        <h3>Possible evidence from your confirmed profile</h3>
+        <p class="fine-print">Semantic retrieval can find related resume entries, but similarity does not establish that you meet a requirement. Every suggestion needs your confirmation and never changes the supported/unsupported assessment.</p>
+        <button class="secondary" type="button" onclick={findPossibleResumeEvidence} disabled={evidenceSuggestionsBusy || !data.job.descriptionText || !(analysis?.requirementCoverage ?? []).some(item => item.status === "unknown" && item.category !== "eligibility")}>{evidenceSuggestionsBusy ? "Searching profile evidence…" : "Find possible resume evidence"}</button>
+        {#if evidenceSuggestionsError}<p class="error" role="alert">{evidenceSuggestionsError}</p>{/if}
+        {#if evidenceSuggestions.length}
+          <ul>
+            {#each evidenceSuggestions as suggestion}
+              <li><strong>Possibly supported by:</strong> {suggestion.entryLabel} <span class="fine-print">({Math.round(suggestion.similarity * 100)}% semantic similarity)</span>
+                <p class="fine-print">Possible evidence for “{suggestion.requirement}”. Source: “{suggestion.sourceQuote}”. Confirm the underlying experience in your profile before using it.</p>
+                <a class="secondary" href="/resumes">Review and confirm profile evidence</a>
+              </li>
+            {/each}
+          </ul>
+        {:else if !evidenceSuggestionsBusy && !evidenceSuggestionsError}
+          <p class="fine-print">No possible matches have been requested yet. Only unresolved requirements marked “Needs confirmation” are sent for local similarity matching.</p>
+        {/if}
+      </section>
+
+      <section class="requirement-review">
+        <h3>Quote-checked requirement extraction</h3>
+        <p class="fine-print">Local AI may supplement the deterministic parser. Each extracted item must include a verbatim source quote; invalid or unquoted output is discarded. This is a reading aid, not a qualification decision.</p>
+        <button class="secondary" type="button" onclick={runRequirementExtraction} disabled={requirementExtractionBusy || !data.job.descriptionText}>{requirementExtractionBusy ? "Extracting…" : "Run local quote-checked extraction"}</button>
+        {#if requirementExtractionError}<p class="error" role="alert">{requirementExtractionError}</p>{/if}
+        {#if requirementExtraction}
+          <p class="fine-print">{requirementExtraction.source === "local-ai" ? "Local AI output accepted only after source-quote validation." : "Local AI unavailable or output invalid; deterministic parser fallback used."} · {requirementExtraction.requirements.length} quoted items · parser {requirementExtraction.parserVersion}</p>
+          <ul>
+            {#each requirementExtraction.requirements.slice(0, 40) as item, index}
+              <li><strong>{item.requirement}</strong> <span class="fine-print">({item.category})</span><blockquote>{item.sourceQuote}</blockquote></li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
       <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience. Related terms may rank verified skills higher, but they never create qualifications or claims.</p>
       </section>
       </DisclosureSection>

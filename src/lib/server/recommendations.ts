@@ -34,7 +34,6 @@ export interface RecommendationJob {
   applyUrl: string | null;
   sourceUrl: string | null;
   qualityScore?: number | null;
-  riskLevel?: 'low' | 'elevated' | 'high' | 'critical' | null;
   semanticSimilarity?: number | null;
   occupationSimilarity?: number | null;
   candidateSources?: string | null;
@@ -71,6 +70,7 @@ export interface RecommendationProfile {
   maxPerSource?: number;
   explorationStrategy?: 'balanced' | 'adjacent-careers' | 'new-employers' | 'skill-expansion';
   modelCoefficients?: Record<string, number>;
+  semanticWeightPercent?: number;
   qualityTolerance?: 'strict' | 'balanced' | 'inclusive';
 }
 
@@ -89,7 +89,7 @@ export interface RankedRecommendation {
   skillsMatch: boolean;
   exploration: boolean;
   featureVector?: Record<string, number>;
-  qualityRisk?: 'low' | 'elevated' | 'high' | 'critical';
+  listingSignalCount: number;
 }
 
 export interface RecommendationSection {
@@ -332,11 +332,9 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const historyCompany = companyMatch(job.employerName, profile.savedEmployers);
   const companyAffinity = preferredCompany || historyCompany ? 1 : profile.preferredCompanies.length || profile.savedEmployers.length ? 0 : null;
   const qualityAssessment = assessJobQuality(job);
-  const suspiciousCount = qualityAssessment.signals.filter((signal) => ['candidate_fee','money_transfer','fake_check','equipment_purchase'].includes(signal.code)).length;
+  const signalCount = qualityAssessment.signals.length;
   const verifiedAge = ageInDays(job.lastVerifiedAt, now);
   const quality = typeof job.qualityScore === 'number' ? clamp(job.qualityScore / 100) : clamp(qualityAssessment.score / 100);
-  const riskLevel = job.riskLevel ?? qualityAssessment.riskLevel;
-  const riskPenalty = riskLevel === 'critical' ? 0.45 : riskLevel === 'high' ? 0.22 : riskLevel === 'elevated' ? 0.06 : 0;
 
   const feedbackPenalty = profile.feedback.reduce((penalty, item) => {
     const decay = Math.pow(0.5, item.ageDays / Math.max(7, profile.feedbackDecayDays ?? 120));
@@ -379,7 +377,7 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     { name: 'commute', score: commute, weight: base.commute * focusScale.commute },
     { name: 'company', score: companyAffinity, weight: base.company * focusScale.company },
     { name: 'quality', score: quality, weight: base.quality * focusScale.quality },
-    { name: 'semantic', score: semanticSimilarity || null, weight: 0.14 },
+    { name: 'semantic', score: semanticSimilarity || null, weight: clamp((profile.semanticWeightPercent ?? 15) / 100, 0, 0.30) },
     { name: 'occupation', score: occupationSimilarity || null, weight: 0.12 }
   ].filter((feature): feature is { name: string; score: number; weight: number } => feature.score !== null);
   const weightTotal = features.reduce((sum, feature) => sum + feature.weight, 0);
@@ -392,8 +390,8 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     score = score * 0.7 + probability * 0.3;
   }
   const tolerance = profile.qualityTolerance ?? 'balanced';
-  const adjustedRiskPenalty = tolerance === 'strict' ? riskPenalty * 1.5 : tolerance === 'inclusive' ? riskPenalty * 0.5 : riskPenalty;
-  score = clamp(score - Math.min(0.45, feedbackPenalty) - adjustedRiskPenalty) * 100;
+  const signalReviewPenalty = (1 - quality) * (tolerance === 'strict' ? 0.12 : tolerance === 'inclusive' ? 0.04 : 0.08);
+  score = clamp(score - Math.min(0.45, feedbackPenalty) - signalReviewPenalty) * 100;
 
   const fitLabel: RankedRecommendation['fitLabel'] = qualification === null
     ? 'Profile incomplete'
@@ -416,14 +414,13 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   if (isNew) reasons.push('New since your last recommendations view');
   if (companyAffinity === 1) reasons.push('Employer matches a company you prefer or have saved jobs with');
   if (quality >= 0.75) reasons.push('Includes a detailed description and a direct application link');
-  if (suspiciousCount > 0) reasons.push('Listing contains an unusual payment or application-fee signal; verify the employer before proceeding');
+  if (signalCount > 0) reasons.push('Listing has ' + signalCount + ' signal(s) to review; inspect the specific reasons before proceeding');
   if (verifiedAge !== null && verifiedAge > 30) reasons.push('Listing has not been verified recently');
   if (feedbackPenalty > 0.2) reasons.push('Adjusted using your recommendation feedback');
   if (!reasons.length) reasons.push('Ranked from your profile, preferences, and current job data');
 
   if (semanticSimilarity >= 0.62) reasons.push('Semantically similar to your target roles and experience');
   if (occupationSimilarity >= 0.65 && occupationSimilarity < 1) reasons.push('Related occupation identified using O*NET career relationships');
-  if (riskLevel === 'critical' || riskLevel === 'high') reasons.push('High-risk listing signals detected; verify the employer and application destination before sharing information');
   const reason = reasons[0] ?? 'Matches your current job preferences';
   const exploration = (relevanceScore ?? 0) >= 0.12 && (relevanceScore ?? 0) < 0.58 &&
     (qualification ?? 0) >= 0.42 && quality >= 0.45;
@@ -442,7 +439,7 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     skillsMatch: skillSimilarity >= 0.18 && profile.skills.length > 0,
     exploration,
     featureVector,
-    qualityRisk: riskLevel
+    listingSignalCount: signalCount
   };
 }
 
@@ -525,9 +522,9 @@ export function buildRecommendationSections(
   add('skills-match', 'Companies hiring for your skills', 'Employers with active listings that overlap with skills in your confirmed resume and adjacent skill paths.',
     ranked.filter((item) => item.skillsMatch || item.job.candidateSources?.includes('skills-match')), 4);
   add('new-employers', 'New employers to explore', 'Recent listings from employers not present in your saved or applied job history.',
-    ranked.filter((item) => !item.companyAffinity && item.qualityRisk !== 'critical' && item.qualityRisk !== 'high'), 3);
-  add('high-quality', 'Higher-confidence listings', 'Listings with fewer completeness and risk signals. A known job platform is not proof of employer identity.',
-    ranked.filter((item) => item.qualityRisk === 'low' && (item.featureVector?.quality ?? 0) >= 0.75), 3);
+    ranked.filter((item) => !item.companyAffinity), 3);
+  add('high-quality', 'Higher-confidence listings', 'Listings with more complete information and fewer surfaced signals. Review the individual reasons before relying on them.',
+    ranked.filter((item) => item.listingSignalCount <= 2 && (item.featureVector?.quality ?? 0) >= 0.75), 3);
   add('adjacent-careers', 'Related career paths', 'Roles connected to your target occupations through O*NET related-occupation data.',
     ranked.filter((item) => (item.featureVector?.occupation ?? 0) >= 0.35 && (item.featureVector?.occupation ?? 0) < 1), 4);
   add('semantic-matches', 'Similar work, different titles', 'Opportunities found through local semantic similarity, not only title keywords.',

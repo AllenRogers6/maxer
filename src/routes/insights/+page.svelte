@@ -11,6 +11,35 @@
   $: recommendationModel=data.recommendationModel;
   $: recommendationTasks=data.recommendationTasks;
   $: recommendationSemantic=data.recommendationSemantic;
+  $: localAiInsights=data.localAiInsights;
+  let rerankerBusy=false;
+  let rerankerError='';
+  let rerankedJobs:Array<{id:string;title:string;employerName:string}>=[];
+  async function rerankLocalJobs(){
+    rerankerBusy=true; rerankerError=''; rerankedJobs=[];
+    try{
+      const candidates=localAiInsights.rerankerCandidates.slice(0,50);
+      const response=await fetch('/api/recommendations/rerank',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jobIds:candidates.map(item=>item.id)})});
+      const result=await response.json() as {result?:{orderedIds:string[]};error?:string};
+      if(!response.ok||!result.result) throw new Error(result.error ?? 'Local reranking could not be completed.');
+      rerankedJobs=result.result.orderedIds.map(id=>candidates.find(item=>item.id===id)).filter((item):item is typeof candidates[number]=>Boolean(item));
+    }catch(error){rerankerError=error instanceof Error?error.message:'Local reranking could not be completed.';}
+    finally{rerankerBusy=false;}
+  }
+  let vectorBenchmark=data.recommendationVectorBenchmark;
+  let benchmarkBusy=false;
+  let benchmarkError='';
+  async function runVectorBenchmark(){
+    benchmarkBusy=true; benchmarkError='';
+    try{
+      const response=await fetch('/api/recommendations/semantic/benchmark',{method:'POST'});
+      const result=await response.json() as {benchmark?:(NonNullable<typeof vectorBenchmark>&{ready?:boolean;reason?:string});error?:string};
+      if(!result.benchmark) throw new Error(result.error ?? 'Vector benchmark could not run.');
+      if(result.benchmark.ready) vectorBenchmark=result.benchmark;
+      else benchmarkError=result.benchmark.reason ?? 'At least 100 indexed jobs are required for a meaningful top-50 comparison.';
+    }catch(error){benchmarkError=error instanceof Error?error.message:'Vector benchmark could not run.';}
+    finally{benchmarkBusy=false;}
+  }
   $: maxDaily=Math.max(1,...analytics.daily.map(day=>day.jobsAdded));
   $: maxApplied=Math.max(1,...analytics.daily.map(day=>day.applicationsApplied));
   $: maxSearch=Math.max(1,...analytics.topSearches.map(item=>item.count));
@@ -48,6 +77,58 @@
     <Card padding="md"><span class="metric-label">Jobs saved · all time</span><strong class="metric-number">{analytics.metrics.savedJobs.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.saved30.toLocaleString()} save events in 30 days</span></Card>
   </div>
 
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Requirements appearing across saved jobs</h2><p class="fine-print">Repeated requirements that are not found in your confirmed profile text. This is a profile-document gap indicator, not proof that you lack the skill or experience.</p></div>
+      <Badge tone="info">{localAiInsights.savedJobCount} saved jobs checked</Badge>
+    </div>
+    {#if localAiInsights.gaps.length}
+      <div class="trend-role-list">
+        {#each localAiInsights.gaps as gap}
+          <div class="trend-role-row">
+            <div><strong>{gap.requirement}</strong><p class="fine-print">{gap.category.replaceAll("-", " ")} · appears in {gap.savedJobCount} saved jobs</p><p class="fine-print">{gap.jobs.map(job => job.employerName + " · " + job.title).join(" / ")}</p></div>
+            <div class="trend-row-metrics">{#each gap.jobs.slice(0, 3) as job}<a class="secondary" href={"/tailor/" + job.id}>Review job evidence</a>{/each}</div>
+          </div>
+        {/each}
+      </div>
+    {:else}<p class="empty-hint">No repeated profile-document gaps were found across saved jobs yet.</p>{/if}
+    <p class="fine-print">Review and confirm relevant experience in <a href="/resumes">your resume profile</a>, or explore <a href="/career-finder">career guides</a>. Maxer will not add a qualification from a missing keyword.</p>
+  </Card>
+
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Optional local reranker</h2><p class="fine-print">Reorders up to 50 existing recent postings using your confirmed profile and local model. It does not add postings or alter qualification evidence.</p></div>
+      <Badge>{localAiInsights.rerankerEnabled ? "Enabled" : "Off"}</Badge>
+    </div>
+    <button class="secondary" type="button" onclick={rerankLocalJobs} disabled={!localAiInsights.rerankerEnabled || !localAiInsights.rerankerCandidates.length || rerankerBusy}>{rerankerBusy ? "Reranking locally…" : "Rerank up to 50 recent jobs"}</button>
+    {#if !localAiInsights.rerankerEnabled}<p class="fine-print">Enable the optional reranker in Preferences → Local AI → Local semantic matching. It is off by default.</p>{/if}
+    {#if rerankerError}<p class="error" role="alert">{rerankerError}</p>{/if}
+    {#if rerankedJobs.length}
+      <ol class="trend-role-list">
+        {#each rerankedJobs as job}
+          <li class="trend-role-row"><div><strong>{job.title}</strong><p class="fine-print">{job.employerName}</p></div><a class="secondary" href={"/tailor/" + job.id}>Review job</a></li>
+        {/each}
+      </ol>
+    {/if}
+  </Card>
+
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Possible duplicate postings</h2><p class="fine-print">MinHash/description similarity is grouped only when employer and title agree closely. Nothing is merged, deleted, or automatically hidden.</p></div>
+      <Badge>{localAiInsights.nearDuplicates.length} candidate groups</Badge>
+    </div>
+    {#if localAiInsights.nearDuplicates.length}
+      <div class="trend-role-list">
+        {#each localAiInsights.nearDuplicates as group}
+          <div class="trend-role-row">
+            <div><strong>{group.employerName} · {group.title}</strong><p class="fine-print">{Math.round(group.similarity * 100)}% estimated description similarity · {group.jobIds.length} listings</p></div>
+            <div class="trend-row-metrics">{#each group.jobIds as id}<a class="secondary" href={"/tailor/" + id}>Compare listing</a>{/each}</div>
+          </div>
+        {/each}
+      </div>
+    {:else}<p class="empty-hint">No likely duplicates found in the recent job sample.</p>{/if}
+    <p class="fine-print">Compared {localAiInsights.duplicateCandidateCount} recent and saved listings. Similarity is a review hint, not proof that postings are identical.</p>
+  </Card>
   <Card padding="lg">
     <div class="insight-card-heading">
       <div><h2>Match-score calibration</h2><p class="fine-print">Observed precision among your highest-scored jobs with explicit saved, applied, or hidden feedback.</p></div>
@@ -140,6 +221,10 @@
       <div class="insight-metric"><span class="metric-label">Expected calibration error</span><strong class="metric-number">{recommendationModel.evaluation.expectedCalibrationError == null ? '—' : (recommendationModel.evaluation.expectedCalibrationError * 100).toFixed(1) + '%'}</strong><span class="fine-print">Lower probability calibration error is better</span></div>
       <div class="insight-metric"><span class="metric-label">MRR</span><strong class="metric-number">{recommendationModel.evaluation.mrr == null ? '—' : recommendationModel.evaluation.mrr.toFixed(3)}</strong><span class="fine-print">Mean reciprocal rank</span></div>
     </div>
+    <div class="insight-metric-grid">
+      <div class="insight-metric"><span class="metric-label">Semantic weight</span><strong class="metric-number">{recommendationModel.semanticCalibration.weightPercent.toFixed(1)}%</strong><span class="fine-print">{recommendationModel.semanticCalibration.ready ? "Feedback-calibrated" : "Default weight retained"}</span></div>
+      <div class="insight-metric"><span class="metric-label">Semantic feedback</span><strong class="metric-number">{recommendationModel.semanticCalibration.sampleCount}</strong><span class="fine-print">{recommendationModel.semanticCalibration.positiveSamples} positive · {recommendationModel.semanticCalibration.negativeSamples} negative</span></div>
+    </div>
     <p class="fine-print">{recommendationModel.trainedAt ? 'Last trained ' + new Date(recommendationModel.trainedAt).toLocaleString() : 'The deterministic content ranker remains active until enough attributed labels exist.'}</p>
   </Card>
 
@@ -156,6 +241,20 @@
     </div>
     {#if recommendationTasks.lastError}<p class="error" role="status">Latest task error: {recommendationTasks.lastError}</p>{/if}
     <p class="fine-print">Semantic index: {recommendationSemantic.indexedJobs.toLocaleString()} / {recommendationSemantic.totalJobs.toLocaleString()} jobs · runtime {recommendationSemantic.runtimeInstalled ? 'installed' : 'not installed'} · model {recommendationSemantic.modelInstalled ? 'installed' : 'not installed'}.</p>
+    <div class="stack-sm">
+      <div class="row-wrap"><strong>Vector storage benchmark</strong><span class="fine-print">{vectorBenchmark ? "Measured " + new Date(vectorBenchmark.measuredAt).toLocaleString() : "Not measured yet"}</span></div>
+      <button class="secondary" type="button" onclick={runVectorBenchmark} disabled={benchmarkBusy || !recommendationSemantic.modelInstalled || recommendationSemantic.dimensions !== 768 || recommendationSemantic.indexedJobs < 100}>{benchmarkBusy ? "Benchmarking…" : "Benchmark float32, int8, and 256 dimensions"}</button>
+      {#if recommendationSemantic.dimensions !== 768}<p class="fine-print">Switch to 768 dimensions and allow its index to finish before comparing the 256-dimensional Matryoshka variant against the full baseline.</p>{/if}
+      {#if benchmarkError}<p class="error" role="alert">{benchmarkError}</p>{/if}
+      {#if vectorBenchmark}
+        <div class="insight-metric-grid">
+          <div class="insight-metric"><span class="metric-label">float32 scan</span><strong class="metric-number">{vectorBenchmark.float32ElapsedMs.toFixed(2)} ms</strong></div>
+          <div class="insight-metric"><span class="metric-label">int8 scan</span><strong class="metric-number">{vectorBenchmark.int8ElapsedMs.toFixed(2)} ms</strong><span class="fine-print">{(vectorBenchmark.int8Top50Overlap * 100).toFixed(1)}% top-50 overlap</span></div>
+          <div class="insight-metric"><span class="metric-label">256 dimensions</span><strong class="metric-number">{vectorBenchmark.dimensions256ElapsedMs.toFixed(2)} ms</strong><span class="fine-print">{(vectorBenchmark.matryoshkaTop50Overlap * 100).toFixed(1)}% top-50 overlap</span></div>
+        </div>
+        <p class="fine-print">Local scan time and top-50 overlap on {vectorBenchmark.sampleSize.toLocaleString()} indexed jobs. The benchmark does not switch vector storage or dimensions automatically.</p>
+      {/if}
+    </div>
   </Card>
 
   <section class="insight-chart-grid">
