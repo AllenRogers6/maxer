@@ -299,13 +299,13 @@ export function aggregateCrossJobRequirementGaps(
 ): CrossJobGap[] {
   const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en-US')
     .replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
-  const profileText = normalize(confirmedProfileEntries.join(' '));
+  const profileText = ' ' + normalize(confirmedProfileEntries.join(' ')) + ' ';
   const groups = new Map<string, CrossJobGap>();
   for (const item of savedJobRequirements) {
     if (['visaSponsorship', 'clearance', 'application'].includes(item.category)) continue;
     const requirement = item.requirement.trim();
     const normalized = normalize(requirement);
-    if (normalized.length < 3 || profileText.includes(normalized)) continue;
+    if (normalized.length < 3 || profileText.includes(' ' + normalized + ' ')) continue;
     const key = normalized + '|' + item.category;
     const group = groups.get(key) ?? { requirement, category: item.category, savedJobCount: 0, jobs: [] };
     if (!group.jobs.some((job) => job.id === item.jobId)) {
