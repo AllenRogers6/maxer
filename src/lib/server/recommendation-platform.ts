@@ -42,11 +42,18 @@ export function buildPairwiseRankingPairs(samples: readonly PairwiseRankingSampl
   return [...sessions.values()].flatMap((group) => {
     const positive = group.filter((sample) => sample.relevant);
     const negative = group.filter((sample) => !sample.relevant);
-    return positive.flatMap((preferred) => negative.map((rejected) => ({
-      preferred,
-      rejected,
-      weight: clamp(Math.sqrt(preferred.weight * rejected.weight), 0.1, 10)
-    })));
+    return positive.flatMap((preferred) => negative.map((rejected) => {
+      const preferredWeight = clamp(Number.isFinite(preferred.weight) ? preferred.weight : 0.1, 0.1, 10);
+      const rejectedWeight = clamp(Number.isFinite(rejected.weight) ? rejected.weight : 0.1, 0.1, 10);
+      const balancedWeight = Math.sqrt(preferredWeight * rejectedWeight);
+      const hasExtremeWeight = preferred.weight < 0.1 || preferred.weight > 10 ||
+        rejected.weight < 0.1 || rejected.weight > 10;
+      return {
+        preferred,
+        rejected,
+        weight: hasExtremeWeight ? Math.min(balancedWeight, preferredWeight, rejectedWeight) : balancedWeight
+      };
+    }));
   });
 }
 
