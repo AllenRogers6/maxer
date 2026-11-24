@@ -134,6 +134,13 @@ describe('application workflow database integration', () => {
       primaryAction: { label: 'Resolve pause', href: '/application-sessions#item-' + itemId }
     });
     expect(inbox.prepared.some((item) => item.itemId === itemId)).toBe(false);
+    expect(inbox.paused.find((item) => item.itemId === itemId)?.missingFields).toEqual(
+      expect.arrayContaining([
+        'Select an original resume or a confirmed tailored resume.',
+        'Verify that the employer, job title, and location match the intended role.',
+        'Review screening and eligibility answers, or confirm none are asked.'
+      ])
+    );
     const status = getApplicationWorkflowDesktopStatus();
     expect(status.pausedCount).toBeGreaterThan(0);
     expect(status.preparedCount).toBe(0);

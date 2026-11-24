@@ -265,8 +265,35 @@ export function getNeedsYouInbox(): {
     const group = uncertain ? 'uncertain' : submitted ? 'submitted' : paused ? 'paused' : prepared ? 'prepared' : 'paused';
     let missingFields: string[] = [];
     if (!submitted) {
-      try { missingFields = getApplicationPreparationReview(row.applicationId).missing; }
-      catch (error) { recordException(error, { scope: 'application-workflow', event: 'needs_you_preparation_review_failed' }); }
+      try {
+        const review = getApplicationPreparationReview(row.applicationId);
+        missingFields = [...review.missing];
+        if (!uncertain && !review.selection.resumeId && !review.selection.tailoringId) {
+          missingFields.push('Select an original resume or a confirmed tailored resume.');
+        }
+        if (!uncertain) {
+          const checklistLabels: Record<string, string> = {
+            jobDetailsVerified: 'Verify that the employer, job title, and location match the intended role.',
+            applicationUrlVerified: 'Verify the employer-hosted application page and destination.',
+            contactDetailsVerified: 'Verify that your name, email, phone, and location are current.',
+            resumeAccuracyVerified: 'Verify the selected resume dates, experience, and claims.',
+            qualificationsVerified: 'Verify that skills and qualifications are accurate.',
+            tailoredResumeReviewed: 'Review the selected resume and confirm it is the correct version.',
+            coverLetterReviewedOrNotRequired: 'Review the cover letter or confirm one is not required.',
+            attachmentsPrepared: 'Prepare requested attachments or confirm none are required.',
+            screeningAnswersVerified: 'Review screening and eligibility answers, or confirm none are asked.',
+            employerInstructionsReviewed: 'Review employer instructions, pay, schedule, and requirements.'
+          };
+          for (const [key, label] of Object.entries(checklistLabels)) {
+            if (review.checklist[key as keyof typeof review.checklist] !== true) missingFields.push(label);
+          }
+          if (review.screening.pending > 0) {
+            missingFields.push('Review ' + review.screening.pending + ' pending screening answer(s).');
+          }
+        }
+      } catch (error) {
+        recordException(error, { scope: 'application-workflow', event: 'needs_you_preparation_review_failed' });
+      }
       if (uncertain) missingFields = ['Verify the result in the employer account before retrying.', ...(row.lastError ? [row.lastError] : [])];
       else if (row.lastError && !missingFields.includes(row.lastError)) missingFields.push(row.lastError);
       if (row.pauseReason && !missingFields.includes(row.pauseReason)) missingFields.push(row.pauseReason);

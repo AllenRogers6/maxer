@@ -13,7 +13,6 @@ let appOrigin;
 let quitting = false;
 let tray;
 let queueStatus = { pausedCount: 0, uncertainCount: 0, preparedCount: 0, submittedCount: 0 };
-let lastAttentionCount = 0;
 
 function getDataDirectory() {
   if (process.env.MAXER_DATA_DIR?.trim()) return resolve(process.env.MAXER_DATA_DIR);
@@ -185,18 +184,22 @@ ipcMain.on('maxer:queue-status', (event, status) => {
   if (!isTrustedDesktopFrame(event) || !status || typeof status !== 'object') return;
   const keys = ['pausedCount', 'uncertainCount', 'preparedCount', 'submittedCount'];
   if (keys.some((key) => !Number.isInteger(status[key]) || status[key] < 0 || status[key] > 10000)) return;
+  const previousStatus = queueStatus;
   queueStatus = Object.fromEntries(keys.map((key) => [key, status[key]]));
   refreshTray();
-  const attention = queueStatus.pausedCount + queueStatus.uncertainCount;
-  if (attention > lastAttentionCount && Notification.isSupported()) {
+  const pausedIncrease = queueStatus.pausedCount - previousStatus.pausedCount;
+  const uncertainIncrease = queueStatus.uncertainCount - previousStatus.uncertainCount;
+  const attentionChanges = [];
+  if (pausedIncrease > 0) attentionChanges.push(`${pausedIncrease} newly paused`);
+  if (uncertainIncrease > 0) attentionChanges.push(`${uncertainIncrease} uncertain`);
+  if (attentionChanges.length && Notification.isSupported()) {
     const notification = new Notification({
       title: 'Maxer needs your attention',
-      body: `${queueStatus.pausedCount} paused · ${queueStatus.uncertainCount} uncertain application(s)`
+      body: attentionChanges.join(' · ') + ' application(s)'
     });
     notification.on('click', openNeedsYou);
     notification.show();
   }
-  lastAttentionCount = attention;
 });
 
 ipcMain.on('maxer:open-needs-you', (event) => {
