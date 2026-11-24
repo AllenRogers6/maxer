@@ -279,8 +279,10 @@ export async function previewCustomFeed(input: {
     throw new Error('Feed response has an unsupported content type.');
   }
   const body = response.body;
+  const normalizedBody = body.trimStart();
+  const lowerBody = normalizedBody.slice(0, 200).toLowerCase();
   const format = input.feedFormat === 'auto'
-    ? (/json/.test(contentType) || /^\\s*\\{/.test(body) ? 'json' : /<feed\\b/i.test(body) ? 'atom' : 'rss')
+    ? (contentType.includes('json') || normalizedBody.startsWith('{') ? 'json' : lowerBody.includes('<feed') ? 'atom' : 'rss')
     : input.feedFormat;
   const jobs = parseCustomFeedContent(body, format, input.displayName ?? 'Custom feed');
   return { detectedFormat: format, jobs: jobs.slice(0, 500) };
