@@ -289,10 +289,23 @@ function snippetRow(row: Record<string, unknown>): ResumeEvidenceSnippet {
 }
 
 function listSnippetRows(): ResumeEvidenceSnippet[] {
-  const rows = getDatabase().sqlite.prepare(
-    'SELECT s.*, e.id AS current_source_id, e.evidence_hash AS current_source_hash, e.source_text AS current_source_text FROM resume_evidence_snippets s LEFT JOIN resume_profile_entries e ON e.id = s.source_entry_id OR (e.section || \'|\' || e.entry_type || \'|\' || COALESCE(e.title, \'\') || \'|\' || COALESCE(e.organization, \'\') || \'|\' || COALESCE(e.start_date, \'\') || \'|\' || COALESCE(e.end_date, \'\') || \'|\' || e.sort_order) = s.source_entry_locator ORDER BY s.updated_at DESC'
+  const sqlite = getDatabase().sqlite;
+  const rows = sqlite.prepare(
+    'SELECT * FROM resume_evidence_snippets ORDER BY updated_at DESC'
   ).all() as Array<Record<string, unknown>>;
-  return rows.map(snippetRow);
+  const entries = listStructuredResumeEntries(sqlite);
+  const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
+  const entriesByLocator = new Map(entries.map((entry) => [entryLocator(entry), entry]));
+  return rows.map((row) => {
+    const current = entriesById.get(String(row.source_entry_id)) ??
+      entriesByLocator.get(String(row.source_entry_locator));
+    return snippetRow({
+      ...row,
+      current_source_id: current?.id ?? null,
+      current_source_hash: current?.evidenceHash ?? null,
+      current_source_text: current?.sourceText ?? null
+    });
+  });
 }
 
 export function listResumeEvidenceSnippets(): ResumeEvidenceSnippet[] {
@@ -300,7 +313,7 @@ export function listResumeEvidenceSnippets(): ResumeEvidenceSnippet[] {
 }
 
 function entryLocator(entry: StructuredResumeEntry): string {
-  return [entry.section, entry.entryType, entry.title ?? '', entry.organization ?? '', entry.startDate ?? '', entry.endDate ?? '', String(entry.sortOrder)].join('|');
+  return JSON.stringify([entry.section, entry.entryType, entry.title ?? '', entry.organization ?? '', entry.startDate ?? '', entry.endDate ?? '', entry.sortOrder]);
 }
 
 function getCurrentEntry(id: string): StructuredResumeEntry {
