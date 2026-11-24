@@ -33,7 +33,7 @@
     benchmarkBusy=true; benchmarkError='';
     try{
       const response=await fetch('/api/recommendations/semantic/benchmark',{method:'POST'});
-      const result=await response.json() as {benchmark?:typeof vectorBenchmark;error?:string};
+      const result=await response.json() as {benchmark?:(NonNullable<typeof vectorBenchmark>&{ready?:boolean;reason?:string});error?:string};
       if(!result.benchmark) throw new Error(result.error ?? 'Vector benchmark could not run.');
       if(result.benchmark.ready) vectorBenchmark=result.benchmark;
       else benchmarkError=result.benchmark.reason ?? 'At least 20 vectors are required.';
