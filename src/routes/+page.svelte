@@ -1041,6 +1041,33 @@
             <a class="text-link" href="/">Clear filters</a>
           </div>
         {/if}
+        {#if data.newStrongMatches.jobs.length}
+          <section class="section new-discovery-digest" aria-labelledby="new-strong-matches-heading">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">SINCE YOUR LAST VISIT</p>
+                <h2 id="new-strong-matches-heading">New strong matches</h2>
+                <p class="muted">{data.newStrongMatches.jobs.length} new active roles scored 75 or higher. Your saved search filters have not changed.</p>
+              </div>
+            </div>
+            <div class="suggested-job-list">
+              {#each data.newStrongMatches.jobs as item}
+                <article class="suggested-job">
+                  <div class="suggested-job-copy">
+                    <strong>{item.title}</strong>
+                    <span>{item.employerName} · {item.locationText ?? 'Location not disclosed'}</span>
+                    <small>Match score: {item.score}/100</small>
+                  </div>
+                  <div class="suggested-job-actions">
+                    {#if item.applyUrl || item.sourceUrl}
+                      <a class="secondary suggested-job-search" href={item.applyUrl ?? item.sourceUrl ?? undefined} target="_blank" rel="noopener noreferrer">Open posting</a>
+                    {/if}
+                  </div>
+                </article>
+              {/each}
+            </div>
+          </section>
+        {/if}
             {#if suggestionsEnabled && data.suggestions.searches.length + data.suggestions.sections.reduce((total, section) => total + section.jobs.length, 0) > 0}
               <details class="suggestions-dropdown" ontoggle={trackSuggestionExposure}>
                 <summary>
