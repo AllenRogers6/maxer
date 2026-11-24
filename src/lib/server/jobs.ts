@@ -797,6 +797,92 @@ export function getSearchPreferences(): StoredPreferences {
   };
 }
 
+export interface NewStrongMatchDigestItem {
+  id: string;
+  title: string;
+  employerName: string;
+  locationText: string | null;
+  score: number;
+  firstSeenAt: string;
+  sourceUrl: string | null;
+  applyUrl: string | null;
+}
+
+export function getNewStrongMatchesSinceLastVisit(limit = 8): {
+  since: string | null;
+  checkedAt: string;
+  jobs: NewStrongMatchDigestItem[];
+} {
+  const client = getDatabase().sqlite;
+  const checkedAt = nowIso();
+  const preference = client.prepare('SELECT last_discovery_visit_at AS lastVisit FROM preferences WHERE id = 1')
+    .get() as { lastVisit: string | null } | undefined;
+  const since = preference?.lastVisit ?? null;
+  if (!since) {
+    client.prepare('UPDATE preferences SET last_discovery_visit_at = ?, updated_at = ? WHERE id = 1')
+      .run(checkedAt, checkedAt);
+    return { since: null, checkedAt, jobs: [] };
+  }
+  const jobs = client.prepare(`
+    SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
+      j.first_seen_at AS firstSeenAt, m.score,
+      COALESCE(
+        j.manual_url,
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id
+          WHERE r.job_posting_id = j.id
+          ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+      ) AS sourceUrl,
+      COALESCE(
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id
+          WHERE r.job_posting_id = j.id
+          ORDER BY CASE WHEN s.kind IN ('greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+      ) AS applyUrl
+    FROM job_postings j
+    JOIN job_matches m ON m.job_posting_id = j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE j.first_seen_at > ? AND j.status = 'active' AND j.likely_stale = 0
+      AND (j.valid_through IS NULL OR j.valid_through > ?)
+      AND m.excluded = 0 AND m.score >= 75
+      AND (d.state IS NULL OR d.state NOT IN ('hidden','applied'))
+    ORDER BY m.score DESC, j.first_seen_at DESC
+    LIMIT ?
+  `).all(since, checkedAt, Math.max(1, Math.min(20, Math.floor(limit)))) as NewStrongMatchDigestItem[];
+  client.prepare('UPDATE preferences SET last_discovery_visit_at = ?, updated_at = ? WHERE id = 1')
+    .run(checkedAt, checkedAt);
+  return { since, checkedAt, jobs };
+}
+
+export function geocodeStoredJobLocationsBatch(limit = 250): { checked: number; located: number; remoteTagged: number } {
+  const client = getDatabase().sqlite;
+  const rows = client.prepare(`
+    SELECT id, location_text AS locationText
+    FROM job_postings
+    WHERE location_geocoded_at IS NULL AND location_text IS NOT NULL AND trim(location_text) != ''
+    ORDER BY first_seen_at DESC LIMIT ?
+  `).all(Math.max(1, Math.min(1000, Math.floor(limit)))) as Array<{ id: string; locationText: string }>;
+  if (!rows.length) return { checked: 0, located: 0, remoteTagged: 0 };
+  const timestamp = nowIso();
+  const update = client.prepare(`
+    UPDATE job_postings SET location_latitude = ?, location_longitude = ?,
+      location_geocoded_at = ?, remote_region = COALESCE(?, remote_region)
+    WHERE id = ? AND location_geocoded_at IS NULL
+  `);
+  let located = 0;
+  let remoteTagged = 0;
+  client.transaction(() => {
+    for (const row of rows) {
+      const point = resolveLocationCoordinates(row.locationText);
+      const region = parseRemoteRegion(row.locationText);
+      if (point) located++;
+      if (region) remoteTagged++;
+      update.run(point?.latitude ?? null, point?.longitude ?? null, timestamp, region, row.id);
+    }
+  })();
+  return { checked: rows.length, located, remoteTagged };
+}
+
 export interface ApplicationPreparationPreferences {
   autoTailorApplications: boolean;
   browserHeadless: boolean;
