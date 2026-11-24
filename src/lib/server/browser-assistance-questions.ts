@@ -297,12 +297,14 @@ export function buildBrowserApplicationQuestions(
         const normalizedCountry = profileField === 'country' || profileField === 'phoneCountry'
           ? normalizeApplicationCountryOption(cleanLabel)
           : '';
-        const countryValue = normalizedCountry === 'unitedstates'
-          ? 'US'
-          : normalizedCountry && normalizedCountry === normalizeApplicationCountryOption(employerValue)
-            ? employerValue
-            : cleanLabel;
-        return { label: cleanLabel, value: countryValue };
+        const optionValue = normalizedCountry
+          ? normalizedCountry === 'unitedstates'
+            ? 'US'
+            : normalizedCountry === normalizeApplicationCountryOption(employerValue)
+              ? employerValue
+              : cleanLabel
+          : employerValue || cleanLabel;
+        return { label: cleanLabel, value: optionValue };
       });
     const choicesComplete = control.optionsComplete !== false && choices.length <= 1000;
     let optionsAmbiguous = false;
