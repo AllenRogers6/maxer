@@ -97,13 +97,18 @@ export async function fillReviewedApplicationAnswersForSession(
       continue;
     }
     const capture = session.questionCache?.capture;
-    if (capture) {
-      const targetIds = question.controlIdentities.map((identity) => identity.reviewedUid ?? '');
-      const targetValidation = validateJunkieFillTargets(capture, targetIds);
-      if (!targetValidation.valid) {
-        skipped.push({ prompt: question.prompt, reason: targetValidation.reason ?? 'Junkie could not verify the current form controls.' });
-        continue;
-      }
+    if (!capture) {
+      skipped.push({
+        prompt: question.prompt,
+        reason: 'Junkie could not verify a full-form snapshot. Rescan the current employer form before retrying.'
+      });
+      continue;
+    }
+    const targetIds = question.controlIdentities.map((identity) => identity.reviewedUid ?? '');
+    const targetValidation = validateJunkieFillTargets(capture, targetIds);
+    if (!targetValidation.valid) {
+      skipped.push({ prompt: question.prompt, reason: targetValidation.reason ?? 'Junkie could not verify the current form controls.' });
+      continue;
     }
     if ((question.optionsComplete === false || question.optionsAmbiguous === true) &&
         ['single-choice', 'multi-select', 'checkbox'].includes(question.kind)) {
@@ -752,10 +757,10 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const formId = form
         ? form.id || form.name || form.getAttribute('data-testid') || form.getAttribute('action') || 'form-' + formOrder
         : '';
-      const formLabel = form?.getAttribute('aria-label') ||
-        textForFormIds(form?.getAttribute('aria-labelledby') ?? null);
       const textForFormIds = (value: string | null) => (value ?? '').split(/\s+/)
         .filter(Boolean).map((id) => findControlById(id)?.textContent ?? '').join(' ');
+      const formLabel = form?.getAttribute('aria-label') ||
+        textForFormIds(form?.getAttribute('aria-labelledby') ?? null);
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
       const group = control.closest('fieldset, [role="group"]');
       const groupLabel = group?.querySelector('legend')?.textContent ??
@@ -1267,7 +1272,11 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             const placeholder = /^(?:select[._\s-]*placeholder|select an option|choose an option|please select|select one)$/i;
             return !placeholder.test(label) && !placeholder.test(value) && Boolean(value || label);
           })
-        : Boolean(control.value.trim());
+        : control instanceof HTMLInputElement && control.type === 'file'
+          ? Boolean(control.files?.length)
+          : control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(control.type)
+            ? control.checked
+            : Boolean(control.value.trim());
       const invalid = control.getAttribute('aria-invalid') === 'true' ||
         (control.willValidate && !control.validity.valid);
       const required = control.required || control.getAttribute('aria-required') === 'true' ||
@@ -1421,8 +1430,14 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     truncated: capture.summary.truncated
   });
   const afterMutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
-  if (mutationVersion && afterMutationVersion === mutationVersion) {
-    session.questionCache = { pageUrl, selector: questionSelectorSignature, mutationVersion, questions, capture };
+  if (!mutationVersion || afterMutationVersion === mutationVersion) {
+    session.questionCache = {
+      pageUrl,
+      selector: questionSelectorSignature,
+      mutationVersion: mutationVersion ?? 'untracked',
+      questions,
+      capture
+    };
   } else {
     session.questionCache = null;
   }
