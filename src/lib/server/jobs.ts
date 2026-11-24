@@ -1531,6 +1531,8 @@ export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'se
   if (state === 'saved' && previous?.state !== 'saved') {
     recordRecommendationOutcome(jobId, 'saved', 1, 0.8, application?.id ?? null);
     recordProgressEvent('job_saved', 'job-saved:' + jobId);
+  } else if (state === 'hidden' && previous?.state !== 'hidden') {
+    recordRecommendationOutcome(jobId, 'hidden', -1, 0.8, application?.id ?? null);
   } else if (state === 'applied' && previous?.state !== 'applied' && application?.status !== 'applied') {
     recordRecommendationOutcome(jobId, 'applied', 1, 2.2, application?.id ?? null);
   }
