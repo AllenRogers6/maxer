@@ -14,6 +14,7 @@ let appOrigin;
 let quitting = false;
 let tray;
 let queueStatus = { pausedCount: 0, uncertainCount: 0, preparedCount: 0, submittedCount: 0 };
+let queueStatusInitialized = false;
 
 function getDataDirectory() {
   if (process.env.MAXER_DATA_DIR?.trim()) return resolve(process.env.MAXER_DATA_DIR);
@@ -187,7 +188,8 @@ ipcMain.on('maxer:queue-status', (event, status) => {
   const previousStatus = queueStatus;
   queueStatus = Object.fromEntries(keys.map((key) => [key, status[key]]));
   refreshTray();
-  const attentionChanges = getQueueAttentionChanges(previousStatus, queueStatus);
+  const attentionChanges = getQueueAttentionChanges(previousStatus, queueStatus, queueStatusInitialized);
+  queueStatusInitialized = true;
   if (attentionChanges.length && Notification.isSupported()) {
     const notification = new Notification({
       title: 'Maxer needs your attention',

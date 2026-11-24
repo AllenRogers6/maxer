@@ -3,6 +3,17 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { getQueueAttentionChanges } from './queue-status.mjs';
 
+test('does not notify for the initial queue-status snapshot', () => {
+  assert.deepEqual(
+    getQueueAttentionChanges(
+      { pausedCount: 0, uncertainCount: 0 },
+      { pausedCount: 3, uncertainCount: 2 },
+      false
+    ),
+    []
+  );
+});
+
 test('notifies when paused items increase independently', () => {
   assert.deepEqual(
     getQueueAttentionChanges(

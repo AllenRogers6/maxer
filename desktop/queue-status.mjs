@@ -1,4 +1,5 @@
-export function getQueueAttentionChanges(previous, current) {
+export function getQueueAttentionChanges(previous, current, hasPreviousSnapshot = true) {
+  if (!hasPreviousSnapshot) return [];
   const changes = [];
   const pausedIncrease = current.pausedCount - previous.pausedCount;
   const uncertainIncrease = current.uncertainCount - previous.uncertainCount;
