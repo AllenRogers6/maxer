@@ -4,12 +4,19 @@ import { dirname } from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
 import { getDatabase } from './db/index.js';
+import { JOB_CONTENT_PARSER_VERSION, parseJobContent } from '#lib/job-content.js';
+import { buildPossibleEvidenceSuggestions, cosineSimilarityInt8, quantizeEmbeddingInt8, truncateMatryoshkaEmbedding } from './local-ai-intelligence.js';
 import { getLocalAiRuntimePath, getRecommendationEmbeddingModelPath, installRecommendationEmbeddingModel } from './local-ai.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 
 const MODEL_ID = 'nomic-embed-text-v1.5';
 const DIMENSIONS = 768;
+
+function selectedDimensions(): 256 | 768 {
+  const row = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS dimensions FROM preferences WHERE id=1').get() as { dimensions: number } | undefined;
+  return row?.dimensions === 256 ? 256 : 768;
+}
 const MAX_TEXT_LENGTH = 5200;
 const IDLE_TIMEOUT_MS = 90000;
 let child: ChildProcess | null = null;
@@ -203,26 +210,27 @@ export function getRecommendationEmbeddingStatus() {
     totalJobs: Number(counts.total),
     pendingTasks: Number(queue.pending),
     modelId: MODEL_ID,
-    dimensions: DIMENSIONS
+    dimensions: selectedDimensions()
   };
 }
 
 export async function embedRecommendationJobsBatch(limit = 12): Promise<{ embedded: number; remaining: number }> {
   const client = getDatabase().sqlite;
-  const candidates = client.prepare('SELECT j.id,j.title,j.employer_name AS employerName,j.description_text AS descriptionText,j.location_text AS locationText,e.content_hash AS contentHash FROM job_postings j LEFT JOIN recommendation_job_embeddings e ON e.job_posting_id=j.id AND e.model_id=? WHERE e.job_posting_id IS NULL OR e.embedded_at<j.last_seen_at ORDER BY CASE WHEN e.job_posting_id IS NULL THEN 0 ELSE 1 END,j.last_seen_at DESC LIMIT 1200')
-    .all(MODEL_ID) as Array<{ id: string; title: string; employerName: string; descriptionText: string | null; locationText: string | null; contentHash: string | null }>;
+  const dimensions = selectedDimensions();
+  const candidates = client.prepare("SELECT j.id,j.title,j.employer_name AS employerName,j.description_text AS descriptionText,j.location_text AS locationText,e.content_hash AS contentHash,e.dimensions,d.state AS disposition FROM job_postings j LEFT JOIN recommendation_job_embeddings e ON e.job_posting_id=j.id AND e.model_id=? LEFT JOIN job_dispositions d ON d.job_posting_id=j.id WHERE e.job_posting_id IS NULL OR e.embedded_at<j.last_seen_at OR e.dimensions<>? ORDER BY CASE WHEN d.state='saved' THEN 0 WHEN d.state='seen' THEN 1 ELSE 2 END,CASE WHEN e.job_posting_id IS NULL THEN 0 ELSE 1 END,CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END,j.posted_at DESC,j.last_seen_at DESC LIMIT 1200")
+    .all(MODEL_ID,dimensions) as Array<{ id: string; title: string; employerName: string; descriptionText: string | null; locationText: string | null; contentHash: string | null; dimensions: number | null; disposition: string | null }>;
   if (!candidates.length) return { embedded: 0, remaining: 0 };
   const rows = candidates.map((job) => ({ ...job, text: [job.title,job.employerName,job.locationText ?? '',(job.descriptionText ?? '').slice(0,4200)].filter(Boolean).join('\n') }));
   const timestamp = new Date().toISOString();
   const touch = client.prepare('UPDATE recommendation_job_embeddings SET embedded_at=? WHERE job_posting_id=? AND model_id=?');
-  const changed = rows.filter((job) => hash(job.text) !== job.contentHash);
-  const unchanged = rows.filter((job) => hash(job.text) === job.contentHash);
+  const changed = rows.filter((job) => hash(job.text) !== job.contentHash || job.dimensions !== dimensions);
+  const unchanged = rows.filter((job) => hash(job.text) === job.contentHash && job.dimensions === dimensions);
   client.transaction(() => unchanged.forEach((job) => touch.run(timestamp,job.id,MODEL_ID)))();
   const selected = changed.slice(0,Math.max(1,Math.min(24,Math.floor(limit))));
   if (selected.length) {
-    const vectors = await embedTexts(selected.map((job)=>job.text),'search_document');
+    const vectors = (await embedTexts(selected.map((job)=>job.text),'search_document')).map((vector) => truncateMatryoshkaEmbedding(vector, dimensions));
     const save = client.prepare('INSERT INTO recommendation_job_embeddings(job_posting_id,model_id,dimensions,embedding,content_hash,embedded_at) VALUES(?,?,?,?,?,?) ON CONFLICT(job_posting_id) DO UPDATE SET model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,content_hash=excluded.content_hash,embedded_at=excluded.embedded_at');
-    client.transaction(() => selected.forEach((job,index) => save.run(job.id,MODEL_ID,DIMENSIONS,vectorBuffer(vectors[index]!),hash(job.text),timestamp)))();
+    client.transaction(() => selected.forEach((job,index) => save.run(job.id,MODEL_ID,dimensions,vectorBuffer(vectors[index]!),hash(job.text),timestamp)))();
   }
   const remainingInBatch = changed.length - selected.length;
   const remaining = remainingInBatch + (candidates.length === 1200 ? 1 : 0);
@@ -235,8 +243,8 @@ export async function embedRecommendationJobsBatch(limit = 12): Promise<{ embedd
 
 export async function embedRecommendationProfile(): Promise<{ embedded: boolean; profileHash: string }> {
   const client = getDatabase().sqlite;
-  const preference = client.prepare('SELECT target_titles_json,search_query,required_keywords_json,preferred_keywords_json,preferred_companies_json FROM preferences WHERE id=1').get() as {
-    target_titles_json: string; search_query: string; required_keywords_json: string; preferred_keywords_json: string; preferred_companies_json: string;
+  const preference = client.prepare('SELECT target_titles_json,search_query,required_keywords_json,preferred_keywords_json,preferred_companies_json,recommendation_embedding_dimensions AS dimensions FROM preferences WHERE id=1').get() as {
+    target_titles_json: string; search_query: string; required_keywords_json: string; preferred_keywords_json: string; preferred_companies_json: string; dimensions: number;
   } | undefined;
   const resume = client.prepare('SELECT profile_json FROM resume_profiles WHERE id=1 AND confirmed_at IS NOT NULL').get() as { profile_json: string } | undefined;
   const extract = (value: string | null | undefined): string[] => { try { const parsed: unknown = JSON.parse(value ?? '[]'); return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 60) : []; } catch { return []; } };
@@ -264,11 +272,13 @@ export async function embedRecommendationProfile(): Promise<{ embedded: boolean;
   ].join('\n').slice(0, MAX_TEXT_LENGTH);
   if (text.trim().length < 8) return { embedded: false, profileHash: '' };
   const profileHash = hash(text);
-  const current = client.prepare('SELECT profile_hash FROM recommendation_profile_embeddings WHERE id=1 AND model_id=?').get(MODEL_ID) as { profile_hash: string } | undefined;
-  if (current?.profile_hash === profileHash) return { embedded: false, profileHash };
-  const [vector] = await embedTexts([text], 'search_query');
+  const dimensions = preference?.dimensions === 256 ? 256 : 768;
+  const current = client.prepare('SELECT profile_hash,dimensions FROM recommendation_profile_embeddings WHERE id=1 AND model_id=?').get(MODEL_ID) as { profile_hash: string; dimensions: number } | undefined;
+  if (current?.profile_hash === profileHash && current.dimensions === dimensions) return { embedded: false, profileHash };
+  const [fullVector] = await embedTexts([text], 'search_query');
+  const vector = truncateMatryoshkaEmbedding(fullVector!, dimensions);
   client.prepare('INSERT INTO recommendation_profile_embeddings(id,model_id,dimensions,embedding,profile_hash,embedded_at) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,profile_hash=excluded.profile_hash,embedded_at=excluded.embedded_at')
-    .run(MODEL_ID, DIMENSIONS, vectorBuffer(vector!), profileHash, new Date().toISOString());
+    .run(MODEL_ID, dimensions, vectorBuffer(vector), profileHash, new Date().toISOString());
   client.prepare('DELETE FROM recommendation_cache').run();
   enqueueRecommendationTask('recommendation_precompute','recommendation-precompute:profile:' + randomUUID(),{},5);
   return { embedded: true, profileHash };
@@ -277,7 +287,7 @@ export async function embedRecommendationProfile(): Promise<{ embedded: boolean;
 export function getSemanticRecommendationCandidates(limit = 160): Array<{ id: string; similarity: number }> {
   const client = getDatabase().sqlite;
   const profile = client.prepare('SELECT dimensions,embedding FROM recommendation_profile_embeddings WHERE id=1 AND model_id=?').get(MODEL_ID) as { dimensions: number; embedding: Buffer } | undefined;
-  if (!profile || profile.dimensions !== DIMENSIONS) return [];
+  if (!profile || profile.dimensions !== selectedDimensions()) return [];
   const preference = client.prepare('SELECT recommendation_semantic_enabled AS enabled FROM preferences WHERE id=1').get() as { enabled: number } | undefined;
   if (!preference?.enabled) return [];
   const queryVector = fromBuffer(profile.embedding, profile.dimensions);
