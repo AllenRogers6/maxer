@@ -490,9 +490,9 @@ export function findCareersFromDescription(description: string, limit = 12): Car
   const results: CareerDescriptionMatch[] = [];
   for (const profile of profiles) {
     const occupationTasks = tasksByCode.get(profile.code) ?? [];
-    const titleWords = new Set(careerWord(profile.title).split(/\\s+/));
-    const taskWords = new Set(careerWord(occupationTasks.join(' ')).split(/\\s+/));
-    const descriptionWords = new Set(careerWord(profile.description).split(/\\s+/));
+    const titleWords = new Set(careerWord(profile.title).split(/\s+/));
+    const taskWords = new Set(careerWord(occupationTasks.join(' ')).split(/\s+/));
+    const descriptionWords = new Set(careerWord(profile.description).split(/\s+/));
     let points = 0;
     const matchedTerms: string[] = [];
     const reasons: string[] = [];

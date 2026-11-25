@@ -385,7 +385,8 @@
             <div class="career-description-title"><a href={'/career-finder/' + match.soc}>{match.title}</a><Badge>{match.matchScore}% text match</Badge></div>
             <p>{match.aiReason ?? match.description}</p>
             {#if match.sampleTask}<p><strong>Example task:</strong> {match.sampleTask}</p>{/if}
-            <div class="career-description-meta"><span>{formatPay(match.medianAnnualWage)} median</span><span>{match.annualMeanWage === null ? 'Average unavailable' : formatPay(match.annualMeanWage) + ' average'}</span><span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% growth'}</span><span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span></div>
+            <div class="career-description-meta"><span>{formatPay(match.medianAnnualWage)} median</span><span>{match.annualMeanWage === null ? 'Average unavailable' : formatPay(match.annualMeanWage) + ' average'}</span><span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% growth'}</span><span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span><span>{match.typicalEducation ?? 'Education unavailable'}</span></div>
+            {#if match.reasons.length}<ul class="career-description-reasons">{#each match.reasons as reason (reason)}<li>{reason}</li>{/each}</ul>{/if}
             <div class="career-evidence-tags">{#each match.matchedTerms as term (term)}<span>{term}</span>{/each}</div>
             <a class="text-link" href={'/?q=' + encodeURIComponent(match.title)}>Search current openings for this career</a>
           </article>
@@ -677,6 +678,7 @@
   .career-description-title a { color: var(--mx-text); font-weight: 750; text-decoration: none; }
   .career-description-meta { display: flex; flex-wrap: wrap; gap: .5rem .9rem; color: var(--mx-muted); font-size: .78rem; }
   .career-evidence-tags { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .career-description-reasons { margin: 0; padding-left: 1.15rem; color: var(--mx-muted); font-size: .78rem; line-height: 1.5; }
   .career-evidence-tags span { border-radius: 999px; padding: .2rem .55rem; color: var(--mx-muted); background: var(--mx-surface-muted); font-size: .72rem; }
   .career-history-list { display: grid; gap: .55rem; }
   .career-history-heading-actions { display: flex; align-items: center; gap: .6rem; }
