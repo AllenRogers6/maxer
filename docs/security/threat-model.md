@@ -55,9 +55,9 @@ Diagnostic detail keys and values are filtered to avoid storing field values, do
 - Local inference is not filesystem-isolated from the Maxer user. Linux egress is blocked by a systemd scope, while macOS and Windows lack equivalent OS-level restrictions.
 - Browser-driven employer navigation is not routed through the pinned HTTPS transport.
 - The Nodriver browser worker does not yet expose navigation/response push events to the TypeScript process; it retains explicit inspection and lease-health checks.
-- The browser-assistance orchestrator is still a module-level session coordinator; the proposed `SessionManager` class extraction is not complete.
-- Distributed rendezvous assignment remains centrally reconciled; lease conflict arbitration is enforced, but node-local assignment calculation and deletion tombstones are incomplete.
-- Plugin capability changes force disablement, but a dedicated interactive re-consent dialog for each changed capability set is not yet provided.
+- `SessionManager` now owns the active and in-flight browser session state, but the 59 KB browser-assistance orchestrator has not yet been decomposed into separate session, verification, profile, question, submit, upload, and navigation modules.
+- Nodes calculate weighted rendezvous ownership locally from coordinator-published source membership and health/capacity snapshots; the coordinator still owns assignment generations and lease conflict arbitration. Durable tombstones for removed sources/jobs are not implemented.
+- Capability changes require an explicit confirmation prompt and disable the plugin; the owner must explicitly re-enable it after reviewing the updated grants. A dedicated capability-diff review screen is not implemented.
 - The new local ATS browser fixture covers one composite react-select/phone/file-upload flow and HAR replay; it is not exhaustive coverage for every commercial ATS widget or workflow.
 
 ## Required pre-production review
