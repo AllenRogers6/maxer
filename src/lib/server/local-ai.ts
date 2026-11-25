@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { constants as fsConstants, chmodSync, closeSync, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -805,11 +805,16 @@ function modelAdapterFilePath(modelId: string): string | null {
 }
 
 function hashLocalExecutable(file: string): string {
-  const descriptor = openSync(file, 'r');
+  const pathInfo = lstatSync(file);
+  if (!pathInfo.isFile() || pathInfo.isSymbolicLink()) {
+    throw new Error('The custom runtime path must not be a symbolic link.');
+  }
+  const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
   try {
     const info = fstatSync(descriptor);
-    if (!info.isFile() || info.size < 1 || info.size > MAX_RUNTIME_BYTES) {
-      throw new Error('The custom runtime executable must be a regular file no larger than 650 MB.');
+    if (!info.isFile() || info.dev !== pathInfo.dev || info.ino !== pathInfo.ino ||
+        info.size < 1 || info.size > MAX_RUNTIME_BYTES) {
+      throw new Error('The custom runtime executable changed while it was being verified or exceeds 650 MB.');
     }
     const hash = createHash('sha256');
     const chunk = Buffer.allocUnsafe(1024 * 1024);
