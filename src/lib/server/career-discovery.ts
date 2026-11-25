@@ -441,6 +441,7 @@ export interface CareerDescriptionMatch {
   description: string;
   matchedTerms: string[];
   reasons: string[];
+  avoidConflicts: string[];
   medianAnnualWage: number | null;
   annualMeanWage: number | null;
   growthPercent: number | null;
@@ -467,13 +468,31 @@ const CAREER_SYNONYMS: string[][] = [
   ['outdoors','outside','nature','environment','animals','plants','field'],
   ['protect','protection','safety','security','police','fire','emergency','enforce'],
   ['numbers','math','mathematics','accounting','budget','finance','financial','statistics'],
-  ['travel','driving','drive','transport','delivery','vehicle','logistics','moving']
+  ['travel','driving','drive','transport','delivery','vehicle','logistics','moving'],
+  ['sales','sell','selling','selling products','persuade','persuasion','commission','prospecting','customers'],
+  ['paperwork','administrative','administration','clerical','filing','data entry','routine','repetitive','forms'],
+  ['outdoors','outside','nature','environment','animals','plants','field','landscaping']
 ];
 const careerWord = (value: string) => value.toLocaleLowerCase('en-US').replace(/[^a-z0-9+#]+/g, ' ').trim();
 
+function extractNegativeCareerTerms(description: string): Set<string> {
+  const cue = /\b(?:do not|does not|did not|don't|doesn't|didn't|avoid(?:ing)?|without|never|dislike(?:d|s)?|hate(?:d|s)?|rather not|prefer not to|not interested in|not looking for|not want(?:ed)? to)\b([^.!?]*)/gi;
+  const terms = new Set<string>();
+  for (const match of description.matchAll(cue)) {
+    const clause = (match[1] ?? '').split(/\b(?:but|however|instead)\b/i, 1)[0] ?? '';
+    for (const term of careerWord(clause).split(/\s+/)) {
+      if (term.length >= 3 && !DESCRIPTION_STOP_WORDS.has(term)) terms.add(term);
+    }
+  }
+  return terms;
+}
+
 export function findCareersFromDescription(description: string, limit = 12): CareerDescriptionMatch[] {
   const normalized = careerWord(description);
-  const terms = [...new Set(normalized.split(/\s+/).filter((term) => term.length >= 3 && !DESCRIPTION_STOP_WORDS.has(term)))].slice(0, 50);
+  const negativeTerms = extractNegativeCareerTerms(description);
+  const terms = [...new Set(normalized.split(/\s+/).filter((term) =>
+    term.length >= 3 && !DESCRIPTION_STOP_WORDS.has(term) && !negativeTerms.has(term)
+  ))].slice(0, 50);
   if (terms.length < 2) return [];
   const profiles = readOccupationProfiles();
   const client = getDatabase().sqlite;
@@ -508,13 +527,27 @@ export function findCareersFromDescription(description: string, limit = 12): Car
         reasons.push((titleMatch ? 'Occupation title' : taskMatch ? 'Typical tasks' : 'Occupation description') + ' includes ' + term);
       }
     }
-    const score = Math.round((points / Math.max(1, terms.length * 3)) * 100);
+    let negativePenalty = 0;
+    const avoidConflicts: string[] = [];
+    for (const term of negativeTerms) {
+      const synonymGroup = CAREER_SYNONYMS.find((group) => group.includes(term)) ?? [];
+      const candidates = [term, ...synonymGroup.filter((candidate) => candidate !== term)];
+      const titleMatch = candidates.some((candidate) => titleWords.has(candidate));
+      const taskMatch = candidates.some((candidate) => taskWords.has(candidate));
+      const detailMatch = candidates.some((candidate) => descriptionWords.has(candidate));
+      if (titleMatch || taskMatch || detailMatch) {
+        negativePenalty += titleMatch ? 18 : taskMatch ? 12 : 7;
+        avoidConflicts.push((titleMatch ? 'Occupation title' : taskMatch ? 'Typical tasks' : 'Occupation description') + ' includes a type of work you said you would rather avoid: ' + term);
+      }
+    }
+    const baseScore = Math.round((points / Math.max(1, terms.length * 3)) * 100);
+    const score = Math.max(0, baseScore - Math.min(65, negativePenalty));
     if (matchedTerms.length >= 2) {
       const occupationMarket = market.get(profile.soc);
       results.push({
         soc: profile.soc, title: profile.title, matchScore: score,
         description: profile.description, matchedTerms: matchedTerms.slice(0, 8),
-        reasons: reasons.slice(0, 4),
+        reasons: reasons.slice(0, 4), avoidConflicts: avoidConflicts.slice(0, 3),
         medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
         annualMeanWage: occupationMarket?.annualMeanWage ?? null,
         growthPercent: occupationMarket?.growthPercent ?? null,

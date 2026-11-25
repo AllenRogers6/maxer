@@ -60,7 +60,7 @@ beforeAll(() => {
       codes.forEach((interest, position) => {
         addInterest.run(occupation.code, interest, 1 + ((index * (position + 2) + position * 3) % 7));
       });
-      addTask.run(occupation.code, '1', 'Review records, analyze the information, and prepare a work plan.', 'Core');
+      addTask.run(occupation.code, '1', 'Review records, analyze the information, and prepare a work plan.' + (index === 0 ? ' Sell products and complete repetitive paperwork.' : ''), 'Core');
       CAREER_WORK_VALUES.forEach((value, position) => addWorkValue.run(occupation.code, value.code, 2 + ((index + position) % 5)));
       const related = occupations[index + 1];
       if (related) addRelated.run(occupation.code, related.code, related.title, 'primary-short', 1);
@@ -189,9 +189,11 @@ describe('Find My Career data and API', () => {
       query: '', category: '', minimumAnnualPay: 60000, minimumGrowth: 10,
       maximumEducation: null, sort: 'growth', page: 1, pageSize: 12
     }).total).toBeGreaterThan(0);
-    const matches = findCareersFromDescription('I want work analyzing information, reviewing records, and preparing plans.');
+    const matches = findCareersFromDescription('I want work analyzing information, reviewing records, and preparing plans. I do not want sales or repetitive paperwork.');
     expect(matches.length).toBeGreaterThan(0);
     expect(matches[0]?.matchedTerms).toContain('analyzing');
+    expect(matches[0]?.soc).not.toBe('10-1000');
+    expect(matches.find((item) => item.soc === '10-1000')?.avoidConflicts.length).toBeGreaterThan(0);
   });
 
   it('retains assessment history and supports editing and deleting an older result', async () => {
