@@ -44,6 +44,9 @@ export function isPublicUnicastAddress(address: string): boolean {
     if (a === 169 && b === 254) return false;
     if (a === 172 && b! >= 16 && b! <= 31) return false;
     if (a === 192 && (b === 0 || b === 168)) return false;
+    if (a === 192 && b === 31 && c === 196) return false;
+    if (a === 192 && b === 52 && c === 193) return false;
+    if (a === 192 && b === 175 && c === 48) return false;
     if (a === 192 && b === 88 && c === 99) return false;
     if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false;
     if (a === 203 && b === 0 && c === 113) return false;
@@ -56,9 +59,7 @@ export function isPublicUnicastAddress(address: string): boolean {
   const [a, b, c] = words;
   if (a! < 0x2000 || a! > 0x3fff) return false;
   if (words.slice(0, 6).every((part) => part === 0)) return false;
-  if (a === 0x2001 && (
-    b === 0x0000 || b === 0x0002 || b === 0x0010 || b === 0x0020 || b === 0x0db8
-  )) return false;
+  if (a === 0x2001 && (b! < 0x0200 || b === 0x0db8)) return false;
   if (a === 0x2002) return false;
   if (a === 0x3fff && (b! & 0xfff0) === 0) return false;
   return true;
