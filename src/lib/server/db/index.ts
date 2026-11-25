@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -146,4 +146,13 @@ export function getDatabase(): { sqlite: Database.Database; orm: MaxerDatabase }
   sqlite.pragma('optimize');
   orm = drizzle(sqlite, { schema });
   return { sqlite, orm };
+}
+export function removeMigrationBackups(): void {
+  const directory = join(getDataDirectory(), 'migration-backups');
+  if (!existsSync(directory)) return;
+  const info = lstatSync(directory);
+  if (info.isSymbolicLink() || !info.isDirectory()) {
+    throw new Error('Refusing to remove an unexpected migration backup path.');
+  }
+  rmSync(directory, { recursive: true, force: true });
 }
