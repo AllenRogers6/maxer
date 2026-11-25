@@ -231,6 +231,12 @@ export const vaultConfig = sqliteTable('vault_config', {
   masterWrappedKey: text('master_wrapped_key').notNull(),
   recoverySalt: text('recovery_salt').notNull(),
   recoveryWrappedKey: text('recovery_wrapped_key').notNull(),
+  kdfAlgorithm: text('kdf_algorithm').notNull().default('scrypt'),
+  kdfVersion: integer('kdf_version').notNull().default(1),
+  scryptN: integer('scrypt_n').notNull().default(131072),
+  scryptR: integer('scrypt_r').notNull().default(8),
+  scryptP: integer('scrypt_p').notNull().default(1),
+  scryptMaxmem: integer('scrypt_maxmem').notNull().default(268435456),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 }, (table) => [check('vault_config_singleton', sql`${table.id} = 1`), check('vault_config_version_check', sql`${table.version} = 1`)]);
