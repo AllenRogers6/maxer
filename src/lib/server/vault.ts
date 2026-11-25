@@ -320,8 +320,8 @@ export async function createVault(masterPassword: string): Promise<string> {
     masterWrappingKey.fill(0);
     recoveryWrappingKey.fill(0);
   }
-  setUnlockedKey(key, now);
-  key.fill(0);
+  try { setUnlockedKey(key, now); }
+  finally { key.fill(0); }
   audit('vault_initialized');
   return recoveryKey;
 }
@@ -338,8 +338,8 @@ export async function unlockVault(masterPassword: string): Promise<boolean> {
     return false;
   }
   clearFailedAttempts();
-  setUnlockedKey(key, config.updated_at);
-  key.fill(0);
+  try { setUnlockedKey(key, config.updated_at); }
+  finally { key.fill(0); }
   audit('vault_unlocked');
   return true;
 }
@@ -696,8 +696,8 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
     restoredDataKey.fill(0);
     throw error;
   }
-  setUnlockedKey(restoredDataKey, restoredUpdatedAt);
-  restoredDataKey.fill(0);
+  try { setUnlockedKey(restoredDataKey, restoredUpdatedAt); }
+  finally { restoredDataKey.fill(0); }
   audit('vault_backup_restored');
 }
 
