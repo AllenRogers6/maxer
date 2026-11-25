@@ -1434,6 +1434,16 @@ export const federatedJobRecords = sqliteTable('federated_job_records', {
 ]);
 
 
+export const federatedJobTombstones = sqliteTable('federated_job_tombstones', {
+  originNodeId: text('origin_node_id').notNull(),
+  remoteJobId: text('remote_job_id').notNull(),
+  removedAt: text('removed_at').notNull(),
+  expiresAt: text('expires_at').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.originNodeId, table.remoteJobId] }),
+  index('federated_job_tombstones_expiry_idx').on(table.expiresAt)
+]);
+
 export const clusterRequestNonces = sqliteTable('cluster_request_nonces', {
   nonce: text('nonce').primaryKey(),
   expiresAt: text('expires_at').notNull(),
