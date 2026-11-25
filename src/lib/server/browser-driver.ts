@@ -99,6 +99,8 @@ export interface BrowserLocator {
 export interface BrowserPage {
   url(): Promise<string>;
   isClosed(): Promise<boolean>;
+  onNavigation?(listener: () => void): () => void;
+  onRelevantResponse?(listener: (status: number) => void): () => void;
   locator(selector: string): BrowserLocator;
   inspect(): Promise<BrowserPageInspection>;
   startUploadDiagnostics?(): void;
@@ -854,6 +856,27 @@ class PlaywrightPage implements BrowserPage {
     private readonly onDialog: (dialog: Dialog) => void
   ) {}
   private inspectionCache: { pageUrl: string; mutationVersion: string; expiresAt: number; value: BrowserPageInspection } | null = null;
+  onNavigation(listener: () => void): () => void {
+    const handler = (frame: import('playwright').Frame) => {
+      if (frame === this.page.mainFrame()) listener();
+    };
+    this.page.on('framenavigated', handler);
+    return () => this.page.off('framenavigated', handler);
+  }
+  onRelevantResponse(listener: (status: number) => void): () => void {
+    const handler = (response: import('playwright').Response) => {
+      const request = response.request();
+      if (request.isNavigationRequest()) {
+        try {
+          if (request.frame() === this.page.mainFrame()) listener(response.status());
+        } catch { /* Ignore responses detached from a browser frame. */ }
+        return;
+      }
+      if (['xhr', 'fetch'].includes(request.resourceType())) listener(response.status());
+    };
+    this.page.on('response', handler);
+    return () => this.page.off('response', handler);
+  }
   private assertActive(): void {
     if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
     if (this.page.isClosed()) throw new Error('The active employer browser page is closed.');
