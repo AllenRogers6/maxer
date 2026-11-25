@@ -38,7 +38,7 @@
   let describedMatches: Array<{
     soc: string; title: string; matchScore: number; description: string;
     matchedTerms: string[]; reasons: string[]; aiReason?: string; medianAnnualWage: number | null;
-    growthPercent: number | null; annualOpenings: number | null;
+    annualMeanWage: number | null; growthPercent: number | null; annualOpenings: number | null;
     typicalEducation: string | null; sampleTask: string | null;
   }> = [];
   let educationLevel: CareerEducationLevel = 'high-school';
@@ -377,7 +377,7 @@
             <div class="career-description-title"><a href={'/career-finder/' + match.soc}>{match.title}</a><Badge>{match.matchScore}% text match</Badge></div>
             <p>{match.aiReason ?? match.description}</p>
             {#if match.sampleTask}<p><strong>Example task:</strong> {match.sampleTask}</p>{/if}
-            <div class="career-description-meta"><span>{formatPay(match.medianAnnualWage)} median</span><span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% growth'}</span><span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span></div>
+            <div class="career-description-meta"><span>{formatPay(match.medianAnnualWage)} median</span><span>{match.annualMeanWage === null ? 'Average unavailable' : formatPay(match.annualMeanWage) + ' average'}</span><span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% growth'}</span><span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span></div>
             <div class="career-evidence-tags">{#each match.matchedTerms as term (term)}<span>{term}</span>{/each}</div>
             <a class="text-link" href={'/?q=' + encodeURIComponent(match.title)}>Search current openings for this career</a>
           </article>

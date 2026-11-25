@@ -442,6 +442,7 @@ export interface CareerDescriptionMatch {
   matchedTerms: string[];
   reasons: string[];
   medianAnnualWage: number | null;
+  annualMeanWage: number | null;
   growthPercent: number | null;
   annualOpenings: number | null;
   typicalEducation: string | null;
@@ -515,6 +516,7 @@ export function findCareersFromDescription(description: string, limit = 12): Car
         description: profile.description, matchedTerms: matchedTerms.slice(0, 8),
         reasons: reasons.slice(0, 4),
         medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
+        annualMeanWage: occupationMarket?.annualMeanWage ?? null,
         growthPercent: occupationMarket?.growthPercent ?? null,
         annualOpenings: occupationMarket?.annualOpenings ?? null,
         typicalEducation: occupationMarket?.typicalEducation ?? null,
