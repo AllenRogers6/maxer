@@ -4,6 +4,7 @@ import { getDatabase } from './db/index.js';
 const HEARTBEAT_INTERVAL_MS = 15000;
 const NODE_TTL_MS = 75000;
 const LEASE_TTL_MS = 90000;
+const CLOCK_SKEW_MARGIN_MS = 10000;
 const REQUEST_TIMEOUT_MS = 3000;
 const SOURCE_KEY_PATTERN = /^[a-f0-9]{64}$/;
 const NODE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
@@ -192,7 +193,7 @@ function weightedRendezvousScore(sourceKey: string, node: { nodeId: string; capa
 }
 
 function reconcileAssignments(client: ReturnType<typeof getDatabase>['sqlite'], nowMs: number): void {
-  const cutoff = new Date(nowMs - NODE_TTL_MS).toISOString();
+  const cutoff = new Date(nowMs - NODE_TTL_MS - CLOCK_SKEW_MARGIN_MS).toISOString();
   client.prepare(
     "UPDATE cluster_nodes SET health_status = CASE WHEN last_heartbeat_at >= ? THEN 'active' ELSE 'stale' END"
   ).run(cutoff);
@@ -243,7 +244,7 @@ function reconcileAssignments(client: ReturnType<typeof getDatabase>['sqlite'], 
 
 function readCoordinatorSnapshot(nowMs = Date.now()): ClusterSnapshot {
   const client = getDatabase().sqlite;
-  const cutoff = new Date(nowMs - NODE_TTL_MS).toISOString();
+  const cutoff = new Date(nowMs - NODE_TTL_MS - CLOCK_SKEW_MARGIN_MS).toISOString();
   const nodes = client.prepare(
     'SELECT node_id AS nodeId, node_url AS nodeUrl, capacity, last_heartbeat_at AS lastHeartbeatAt, health_status AS healthStatus FROM cluster_nodes ORDER BY node_id'
   ).all() as ClusterNode[];
@@ -443,7 +444,7 @@ export function clusterSourceOwnedByThisNode(kind: string, identifier: string): 
   if (snapshot.refreshedAt === 0 || Date.now() - snapshot.refreshedAt > NODE_TTL_MS) return false;
   const self = snapshot.nodes.find((node) => node.nodeId === config.nodeId);
   return self?.healthStatus === 'active'
-    && Date.now() - Date.parse(self.lastHeartbeatAt) <= NODE_TTL_MS
+    && Date.now() - Date.parse(self.lastHeartbeatAt) <= NODE_TTL_MS + CLOCK_SKEW_MARGIN_MS
     && snapshot.assignments[clusterSourceKey(kind, identifier)]?.ownerNodeId === config.nodeId;
 }
 
@@ -477,9 +478,10 @@ export function acceptClusterLeaseRequest(value: unknown, nowMs = Date.now()): {
   const client = getDatabase().sqlite;
   const now = new Date(nowMs).toISOString();
   const expiresAt = new Date(nowMs + LEASE_TTL_MS).toISOString();
+  const leaseExpiryCutoff = new Date(nowMs - CLOCK_SKEW_MARGIN_MS).toISOString();
   const node = client.prepare(
     'SELECT 1 FROM cluster_nodes WHERE node_id = ? AND last_heartbeat_at >= ?'
-  ).get(input.nodeId, new Date(nowMs - NODE_TTL_MS).toISOString());
+  ).get(input.nodeId, new Date(nowMs - NODE_TTL_MS - CLOCK_SKEW_MARGIN_MS).toISOString());
   if (!node) return { acquired: false, reason: 'node_unhealthy' };
 
   if (input.action === 'claim') {
@@ -491,11 +493,11 @@ export function acceptClusterLeaseRequest(value: unknown, nowMs = Date.now()): {
       const existing = client.prepare(
         'SELECT node_id AS nodeId, worker_id AS workerId, lease_token AS token, generation, expires_at AS expiresAt FROM cluster_source_leases WHERE source_key = ?'
       ).get(input.sourceKey) as { nodeId: string; workerId: string; token: string; generation: number; expiresAt: string } | undefined;
-      if (existing && existing.expiresAt > now
+      if (existing && existing.expiresAt > leaseExpiryCutoff
         && (existing.nodeId !== input.nodeId || existing.workerId !== input.workerId || existing.generation !== assignment.generation)) {
         return { acquired: false, reason: 'lease_held' };
       }
-      const token = existing && existing.expiresAt > now ? existing.token : randomUUID();
+      const token = existing && existing.expiresAt > leaseExpiryCutoff ? existing.token : randomUUID();
       client.prepare(
         'INSERT INTO cluster_source_leases (source_key, node_id, worker_id, lease_token, generation, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_key) DO UPDATE SET node_id = excluded.node_id, worker_id = excluded.worker_id, lease_token = excluded.lease_token, generation = excluded.generation, expires_at = excluded.expires_at, updated_at = excluded.updated_at'
       ).run(input.sourceKey, input.nodeId, input.workerId, token, assignment.generation, expiresAt, now);
@@ -509,7 +511,7 @@ export function acceptClusterLeaseRequest(value: unknown, nowMs = Date.now()): {
   if (input.action === 'heartbeat') {
     const changed = client.prepare(
       'UPDATE cluster_source_leases SET expires_at = ?, updated_at = ? WHERE source_key = ? AND node_id = ? AND worker_id = ? AND lease_token = ? AND generation = ? AND expires_at > ? AND EXISTS (SELECT 1 FROM cluster_source_assignments assignment WHERE assignment.source_key = cluster_source_leases.source_key AND assignment.owner_node_id = cluster_source_leases.node_id AND assignment.generation = cluster_source_leases.generation)'
-    ).run(expiresAt, now, input.sourceKey, input.nodeId, input.workerId, input.token, input.generation, now);
+    ).run(expiresAt, now, input.sourceKey, input.nodeId, input.workerId, input.token, input.generation, leaseExpiryCutoff);
     return { acquired: changed.changes === 1, ...(changed.changes === 1 ? {} : { reason: 'lease_lost' }) };
   }
 
