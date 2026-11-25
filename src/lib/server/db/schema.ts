@@ -1441,6 +1441,7 @@ export const federatedJobTombstones = sqliteTable('federated_job_tombstones', {
   expiresAt: text('expires_at').notNull()
 }, (table) => [
   primaryKey({ columns: [table.originNodeId, table.remoteJobId] }),
+  check('federated_job_tombstone_expiry_check', sql`${table.expiresAt} > ${table.removedAt}`),
   index('federated_job_tombstones_expiry_idx').on(table.expiresAt)
 ]);
 
