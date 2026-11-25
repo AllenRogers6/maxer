@@ -968,12 +968,13 @@ async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSet
     try { info = lstatSync(file); } catch { throw new Error('The custom model file could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf')) throw new Error('Custom models must be regular GGUF files, not symlinks or folders.');
     if (info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) throw new Error('The custom GGUF must be between 1 MB and 24 GB.');
-    const actualHash = await hashCustomModel(file);
     const approvedHash = next.customModelSha256.trim().toLowerCase();
     if (!/^[a-f0-9]{64}$/.test(approvedHash)) {
       throw new Error('Enter the GGUF SHA-256 checksum to explicitly approve this custom model.');
     }
-    if (actualHash !== approvedHash) {
+    const approvalChanged = next.customModelPath !== current.customModelPath ||
+      next.customModelSha256 !== current.customModelSha256 || next.modelId !== current.modelId;
+    if (approvalChanged && await hashCustomModel(file) !== approvedHash) {
       throw new Error('The custom model SHA-256 does not match the GGUF file.');
     }
     next.customModelSha256 = approvedHash;
@@ -985,15 +986,17 @@ async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSet
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The llama-server executable could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink()) throw new Error('The runtime path must point to a regular executable file.');
-    const actualHash = await hashLocalExecutable(file);
+    const approvalChanged = next.runtimePath !== current.runtimePath || next.runtimeSha256 !== current.runtimeSha256;
     if (isManagedRuntimePath(file)) {
-      next.runtimeSha256 = actualHash;
+      if (approvalChanged || !/^[a-f0-9]{64}$/.test(next.runtimeSha256)) {
+        next.runtimeSha256 = await hashLocalExecutable(file);
+      }
     } else {
       const approvedHash = next.runtimeSha256.trim().toLowerCase();
       if (!/^[a-f0-9]{64}$/.test(approvedHash)) {
         throw new Error('Enter the executable SHA-256 checksum to explicitly approve this custom runtime.');
       }
-      if (actualHash !== approvedHash) {
+      if (approvalChanged && await hashLocalExecutable(file) !== approvedHash) {
         throw new Error('The custom runtime SHA-256 does not match the executable. Verify the download and approve its exact hash.');
       }
       next.runtimeSha256 = approvedHash;
@@ -1326,7 +1329,7 @@ async function installRuntime(): Promise<void> {
     const installedExecutable = findRuntimeExecutable(finalDirectory);
     if (!installedExecutable) throw new Error('The installed runtime executable could not be located.');
     if (process.platform !== 'win32') chmodSync(installedExecutable, 0o700);
-    await saveSettings({ runtimePath: installedExecutable });
+    await saveSettings({ runtimePath: installedExecutable, runtimeSha256: '' });
     setInstallState({ message: 'Runtime installed and verified (' + release.tag_name + ').' });
   } finally {
     rmSync(archive, { force: true });
