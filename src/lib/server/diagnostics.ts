@@ -55,6 +55,7 @@ const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g;
 const PHONE_RE = /(?<![\p{L}\p{N}])\+?\d[\d\s().-]{7,}\d(?![\p{L}\p{N}])/gu;
+const PERSONAL_NAME_LABEL_RE = /\b(?:applicant|candidate|user|owner|contact|customer|person|employee|student)(?:\s+name)?\s*(?:is|was|[:=])?\s+([A-Z][\p{L}'’’-]{1,40}(?:\s+[A-Z][\p{L}'’’-]{1,40}){0,2})\b/gu;
 const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|request[_-]?id|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn|name|first[_-]?name|last[_-]?name|full[_-]?name|candidate|applicant|employer|company|organization|school|address|city|state|country|postal[_-]?code|zip[_-]?code|date[_-]?of[_-]?birth|salary|compensation|wage)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 const URL_RE = /\bhttps?:\/\/[^\s"'<>]+/gi;
 const LOCAL_PATH_RE = /(?:\/(?:home|Users|private|tmp|var|mnt|etc|opt|root|run|workspace|workspaces|app|data)\/|[A-Z]:\\(?:Users|ProgramData)\\)[^\s"'<>),;]*/gi;
@@ -72,6 +73,7 @@ export function sanitizeDiagnosticText(input: string, maximum = MAX_MESSAGE_LENG
   value = value.replace(SECRET_ASSIGNMENT_RE, '$1$2[redacted]');
   value = value.replace(EMAIL_RE, '[redacted-email]');
   value = value.replace(PHONE_RE, '[redacted-phone]');
+  value = value.replace(PERSONAL_NAME_LABEL_RE, (_match, name: string) => _match.replace(name, '[redacted-name]'));
   value = value.replace(URL_RE, (url) => {
     try {
       const parsed = new URL(url.replace(/[),.;]+$/, ''));

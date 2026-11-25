@@ -44,6 +44,7 @@ describe('diagnostic redaction', () => {
 
   it('withholds arbitrary string-based console errors while retaining safe system codes', () => {
     const summary = summarizeConsoleError(['Database failure for applicant Morgan Smith', 'SQLITE_BUSY']);
+    expect(summary.sanitizedText).not.toContain('Morgan Smith');
     expect(summary.name).toBe('Error');
     expect(summary.message).toBe('Error (SQLITE_BUSY)');
     expect(summary.code).toBe('SQLITE_BUSY');
@@ -103,6 +104,14 @@ describe('diagnostic redaction', () => {
     const output = sanitizeDiagnosticText('authorization=Bearer abcdefghijklmnopqrstuv access_token=anothersecret');
     expect(output).not.toContain('abcdefghijklmnopqrstuv');
     expect(output).not.toContain('anothersecret');
+  });
+
+  it('redacts personal names following identity labels in free-form diagnostic text', () => {
+    const output = sanitizeDiagnosticText('Failure for applicant Morgan Smith; user is Alex Morgan; contact: Riley Chen');
+    expect(output).not.toContain('Morgan Smith');
+    expect(output).not.toContain('Alex Morgan');
+    expect(output).not.toContain('Riley Chen');
+    expect(output.match(/\[redacted-name\]/g)).toHaveLength(3);
   });
 
   it('removes personal-name fields from nested diagnostic metadata', () => {

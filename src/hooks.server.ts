@@ -10,6 +10,26 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 installProcessDiagnostics('web');
 
+function reportServerException(
+  exception: unknown,
+  context: { event: string; requestId: string; method: string; details?: Record<string, unknown> }
+): ReturnType<typeof recordException> {
+  const diagnostic = recordException(exception, {
+    scope: 'server',
+    event: context.event,
+    requestId: context.requestId,
+    traceId: context.requestId,
+    level: 'error',
+    details: { method: context.method, ...context.details }
+  });
+  if (process.env.NODE_ENV !== 'production') {
+    const output = [`[Maxer] ${context.event}: ${diagnostic.message}`];
+    if (diagnostic.stack) output.push(diagnostic.stack);
+    process.stderr.write(output.join('\n') + '\n');
+  }
+  return diagnostic;
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
   const requestId = randomUUID();
   const startedAt = performance.now();
@@ -68,9 +88,28 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
   }
 
-  event.locals.ownerId = getSessionOwner(event.cookies.get(sessionCookieName()));
+  try {
+    event.locals.ownerId = getSessionOwner(event.cookies.get(sessionCookieName()));
+  } catch (exception) {
+    reportServerException(exception, {
+      event: 'http.session_owner_resolution_failed',
+      requestId,
+      method: event.request.method
+    });
+    throw exception;
+  }
 
-  const response = await resolve(event);
+  let response: Response;
+  try {
+    response = await resolve(event);
+  } catch (exception) {
+    reportServerException(exception, {
+      event: 'http.request_handler_threw',
+      requestId,
+      method: event.request.method
+    });
+    throw exception;
+  }
   const durationMs = performance.now() - startedAt;
   if (response.status >= 500) {
     recordDiagnostic({
@@ -124,13 +163,11 @@ export const handleError: HandleServerError = ({ error: thrown, event, kind }) =
     ? (thrown as { message: string }).message.slice(0, 300)
     : 'Maxer could not complete this request.';
   try {
-    const diagnostic = recordException(thrown, {
-      scope: 'server',
+    const diagnostic = reportServerException(thrown, {
       event: 'sveltekit.unhandled_error',
-      requestId: event.locals.requestId,
-      traceId: event.locals.requestId,
-      level: status >= 500 ? 'error' : 'warn',
-      details: { status, kind, method: event.request.method }
+      requestId: event.locals.requestId ?? randomUUID(),
+      method: event.request.method,
+      details: { status, kind }
     });
     return { message: safeMessage, diagnosticId: diagnostic.id };
   } catch {
