@@ -373,7 +373,7 @@
   </section>
 
   <section class="career-hub-panel">
-    <div class="career-hub-heading"><div><Badge tone="info">Describe mode · built in</Badge><h2>Describe the work you want</h2><p>Explain the tasks, environment, people, and outcomes you want. Maxer compares your description with O*NET occupation titles, summaries, and real task statements. Matching runs locally without a cloud AI service.</p></div></div>
+    <div class="career-hub-heading"><div><Badge tone="info">Describe mode · built in</Badge><h2>Describe the work you want</h2><p>Explain the tasks, environment, people, and outcomes you want, including work you prefer to avoid. Maxer compares your description with O*NET occupation titles, summaries, and task statements, and flags detected conflicts. Matching runs locally without a cloud AI service.</p></div></div>
     <label class="career-describe-input"><span>What would a good workday look like for you?</span><textarea bind:value={descriptionPrompt} maxlength="1200" rows="4" placeholder="Example: I want hands-on technical work where I solve problems, repair or configure equipment, work with a small team, and keep learning. I would rather not spend all day selling or doing repetitive paperwork."></textarea></label>
     <div class="career-describe-actions"><span class="fine-print">{descriptionPrompt.length}/1,200 characters · Use at least 20 characters</span><button class="primary" type="button" disabled={descriptionPrompt.trim().length < 20 || describeLoading} onclick={runDescribeSearch}>{describeLoading ? 'Matching occupations…' : 'Find careers from my description'}</button></div>
     {#if describeError}<p class="career-error" role="status">{describeError}</p>{/if}

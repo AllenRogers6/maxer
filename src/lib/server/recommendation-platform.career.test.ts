@@ -49,6 +49,7 @@ describe('O*NET career discovery data', () => {
       { code: '15-1252.00', value: 'achievement', score: 5.12 },
       { code: '15-1252.00', value: 'workingConditions', score: 4.7 },
       { code: '15-1252.00', value: 'independence', score: 6.21 },
+      { code: '15-1252.00', value: 'recognition', score: 5.6 },
       { code: '15-1252.00', value: 'relationships', score: 4.25 },
       { code: '15-1252.00', value: 'support', score: 4.8 }
     ]);

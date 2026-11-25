@@ -213,6 +213,7 @@ describe('Find My Career data and API', () => {
     expect(updated.assessment.answers.priority).toBe('pay');
     expect(updated.assessment.createdAt).toBeTruthy();
     expect(updated.assessment.updatedAt).toBeTruthy();
+    expect(Date.parse(updated.assessment.updatedAt)).toBeGreaterThan(Date.parse(updated.assessment.createdAt));
     expect(getCareerAssessmentHistory(20)).toHaveLength(2);
     const deleteEvent = {
       ...requestEvent('DELETE', '/api/career-assessments/' + firstPayload.assessment.id),

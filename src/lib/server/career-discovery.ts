@@ -307,7 +307,8 @@ export function updateCareerAssessment(id: string, input: CareerAssessmentAnswer
   const answers = normalizeCareerAssessmentAnswers(input);
   const interests = calculateInterestProfile(answers.ratings);
   const matches = rankCareerMatches(answers);
-  const updatedAt = new Date().toISOString();
+  const previousTimestamp = Date.parse(existing.updatedAt);
+  const updatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousTimestamp) ? previousTimestamp + 1 : 0)).toISOString();
   getDatabase().sqlite.prepare(
     'UPDATE career_assessments SET answers_json=?,interest_profile_json=?,matches_json=?,updated_at=? WHERE id=?'
   ).run(JSON.stringify(answers), JSON.stringify(interests), JSON.stringify(matches), updatedAt, id);
