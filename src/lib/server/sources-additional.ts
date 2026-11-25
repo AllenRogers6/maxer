@@ -3,6 +3,7 @@ import type { RemoteJob, SourceConfig, SourceFetchDiagnostics } from './sources.
 import type { SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
 import { fetchJsonWithCache, fetchTextWithCache } from './source-http-cache.js';
+import { fetchPinnedPublicWithRedirects } from './secure-public-fetch.js';
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;

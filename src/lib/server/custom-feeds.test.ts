@@ -184,7 +184,7 @@ describe('custom feed configuration', () => {
     expect(getDatabase().sqlite.prepare('SELECT 1 FROM custom_feeds WHERE id = ?').get(feed.id)).toBeUndefined();
     expect(getDatabase().sqlite.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(job.id)).toBeUndefined();
     expect(listLocalFederatedSourceTombstones().some((item) =>
-      item.sourceKey === clusterSourceKey('custom_feed', feedUrl, feed.id)
+      item.sourceKey === clusterSourceKey('custom_feed', feedUrl)
     )).toBe(true);
   });
 

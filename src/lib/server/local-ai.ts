@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants as fsConstants, chmodSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { constants as fsConstants, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -870,27 +870,28 @@ function hashLocalFile(file: string, maximumBytes: number, description: string):
   if (!pathInfo.isFile() || pathInfo.isSymbolicLink()) {
     throw new Error('The ' + description + ' path must not be a symbolic link.');
   }
+
+  const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+  let openedInfo: ReturnType<typeof fstatSync>;
+  try {
+    openedInfo = fstatSync(descriptor);
+    if (!openedInfo.isFile() || openedInfo.dev !== pathInfo.dev || openedInfo.ino !== pathInfo.ino ||
+        openedInfo.size < 1 || openedInfo.size > maximumBytes) {
+      throw new Error('The ' + description + ' changed while it was being opened or exceeds its size limit.');
+    }
+  } catch (error) {
+    closeSync(descriptor);
+    throw error;
+  }
+
   const stream = createReadStream(file, {
-    flags: fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0),
+    fd: descriptor,
+    autoClose: true,
     highWaterMark: 1024 * 1024
   });
   return new Promise<string>((resolve, reject) => {
     const hash = createHash('sha256');
-    let openedInfo: ReturnType<typeof fstatSync> | null = null;
-    let fileDescriptor: number | null = null;
     let bytesRead = 0;
-    stream.once('open', (descriptor) => {
-      try {
-        fileDescriptor = descriptor;
-        openedInfo = fstatSync(descriptor);
-        if (!openedInfo.isFile() || openedInfo.dev !== pathInfo.dev || openedInfo.ino !== pathInfo.ino ||
-            openedInfo.size < 1 || openedInfo.size > maximumBytes) {
-          stream.destroy(new Error('The ' + description + ' changed while it was being opened or exceeds its size limit.'));
-        }
-      } catch (error) {
-        stream.destroy(error instanceof Error ? error : new Error('The ' + description + ' could not be verified.'));
-      }
-    });
     stream.on('data', (chunk: Buffer) => {
       bytesRead += chunk.length;
       if (bytesRead > maximumBytes) {
@@ -902,10 +903,10 @@ function hashLocalFile(file: string, maximumBytes: number, description: string):
     stream.once('error', reject);
     stream.once('end', () => {
       try {
-        if (fileDescriptor === null || !openedInfo || bytesRead !== openedInfo.size) {
+        if (bytesRead !== openedInfo.size) {
           throw new Error('The ' + description + ' changed while it was being hashed.');
         }
-        const finalInfo = fstatSync(fileDescriptor);
+        const finalInfo = fstatSync(descriptor);
         if (finalInfo.dev !== openedInfo.dev || finalInfo.ino !== openedInfo.ino ||
             finalInfo.size !== openedInfo.size || finalInfo.mtimeMs !== openedInfo.mtimeMs ||
             finalInfo.ctimeMs !== openedInfo.ctimeMs) {
@@ -1761,7 +1762,7 @@ async function startLocalAiServer(): Promise<string> {
   if (process.platform === 'linux' && networkIsolated !== launch.networkIsolated) {
     throw new Error('The local inference network-isolation policy changed during startup.');
   }
-  const runtimeEnvironment = { ...process.env, GGML_LOG_LEVEL: 'error' };
+  const runtimeEnvironment: NodeJS.ProcessEnv = { ...process.env, GGML_LOG_LEVEL: 'error' };
   delete runtimeEnvironment.MAXER_DATABASE_KEY;
   const child = spawn(launch.command, launch.args, {
     cwd: dirname(executable),

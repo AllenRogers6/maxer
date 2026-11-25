@@ -201,8 +201,8 @@ describe('workspace data management', () => {
     client.prepare(
       'INSERT INTO federated_job_sources (origin_node_id, remote_job_id, source_key) VALUES (?, ?, ?)'
     ).run('peer-node', 'peer-mirror-id', 'a'.repeat(64));
-    const sourceKey = clusterSourceKey(source.kind, source.identifier, source.id);
-    const feedKey = clusterSourceKey('custom_feed', feed.feedUrl, feed.id);
+    const sourceKey = clusterSourceKey(source.kind, source.identifier);
+    const feedKey = clusterSourceKey('custom_feed', feed.feedUrl);
     const result = await deleteWorkspaceData();
     expect(result.deletedCounts.job_postings).toBe(1);
     expect(getDatabase().sqlite.prepare(
