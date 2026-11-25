@@ -323,8 +323,24 @@
               <strong>{formatJobPay(job)}</strong>
               <span>{job.postedAt ? 'Posted ' + new Date(job.postedAt).toLocaleDateString() : 'Posting date unavailable'}</span>
               <span>{job.lastVerifiedAt ? 'Verified ' + new Date(job.lastVerifiedAt).toLocaleDateString() : 'Verification date unavailable'}</span>
+              {#if job.repostCount}<span>Reposted {job.repostCount} times</span>{/if}
+              {#if job.qualityScore !== undefined && job.qualityScore !== null}<span>{job.qualityScore}% listing quality</span>{/if}
             </div>
             <p>{job.descriptionText?.trim() ? job.descriptionText.trim().slice(0, 420) + (job.descriptionText.trim().length > 420 ? '…' : '') : 'The source did not provide a job description. Open the listing to review the employer’s current details.'}</p>
+            <details class="career-live-job-details">
+              <summary>Full description and posting details</summary>
+              <div class="career-live-job-full-description">{job.descriptionText?.trim() || 'The source did not provide a full job description.'}</div>
+              <dl>
+                <div><dt>Employer</dt><dd>{job.employerName}</dd></div>
+                <div><dt>Location</dt><dd>{job.locationText || 'Not specified'}</dd></div>
+                <div><dt>Employment</dt><dd>{job.employmentType?.replaceAll('_', ' ') || 'Not specified'}</dd></div>
+                <div><dt>Work arrangement</dt><dd>{job.workArrangement?.replaceAll('_', ' ') || 'Not specified'}</dd></div>
+                <div><dt>First found</dt><dd>{new Date(job.firstSeenAt).toLocaleDateString()}</dd></div>
+                <div><dt>Last seen</dt><dd>{new Date(job.lastSeenAt).toLocaleDateString()}</dd></div>
+                {#if job.sourceNames}<div><dt>Posting sources</dt><dd>{job.sourceNames}</dd></div>{/if}
+                {#if job.sourceAssurance}<div><dt>Source assurance</dt><dd>{job.sourceAssurance.replaceAll('_', ' ')}</dd></div>{/if}
+              </dl>
+            </details>
             <div class="career-live-job-actions">
               {#if job.applyUrl || job.sourceUrl}
                 <a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer">Open employer listing</a>
@@ -634,6 +650,13 @@
   .career-live-job-meta { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
   .career-live-job-meta strong { color: var(--mx-text); font-size: .92rem; }
   .career-live-job-card > p { margin: 0; color: var(--mx-muted); font-size: .85rem; line-height: 1.5; }
+  .career-live-job-details { border-top: 1px solid var(--mx-border); padding-top: .55rem; }
+  .career-live-job-details summary { cursor: pointer; color: var(--mx-accent); font-size: .84rem; font-weight: 650; }
+  .career-live-job-full-description { white-space: pre-wrap; overflow-wrap: anywhere; margin: .75rem 0; font-size: .86rem; line-height: 1.6; }
+  .career-live-job-details dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; margin: 0; }
+  .career-live-job-details dl > div { min-width: 0; }
+  .career-live-job-details dt { color: var(--mx-muted); font-size: .72rem; }
+  .career-live-job-details dd { margin: .1rem 0 0; overflow-wrap: anywhere; font-size: .82rem; }
   .career-live-job-actions { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .84rem; }
   .career-history-heading-actions { display: flex; align-items: center; gap: .6rem; }
   .career-describe-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
@@ -706,6 +729,7 @@
     .career-intro-grid, .career-context-grid, .career-interest-bars, .career-catalog-results, .career-description-results { grid-template-columns: 1fr; }
     .career-catalog-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .career-history-item, .career-describe-actions, .career-hub-heading, .career-live-job-heading { align-items: flex-start; flex-direction: column; }
+    .career-live-job-details dl { grid-template-columns: 1fr; }
     .career-catalog-query { grid-column: 1/-1; }
     .career-value-row { grid-template-columns: minmax(6rem,1fr) minmax(5rem,1fr) 3rem; gap: .45rem; }
     .career-catalog-pagination { align-items: flex-start; flex-direction: column; }
