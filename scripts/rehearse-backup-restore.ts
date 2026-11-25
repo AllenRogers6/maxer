@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createOwner } from '../src/lib/server/auth.js';
@@ -51,6 +51,16 @@ try {
   }), true);
   addSource({ kind: 'greenhouse', displayName: 'Backup Rehearsal Source', identifier: 'backup-rehearsal-source' });
   updateSearchSchedule(true, 1440);
+
+  const unencryptedBackupPath = join(root, 'must-not-create-plaintext.sqlite');
+  const unkeyedBackup = spawnSync(process.execPath, ['scripts/backup.mjs', unencryptedBackupPath], {
+    cwd: process.cwd(),
+    env: { ...process.env, MAXER_DATA_DIR: sourceDirectory, MAXER_DATABASE_KEY: '' },
+    encoding: 'utf8'
+  });
+  assert.notEqual(unkeyedBackup.status, 0, 'Backup must refuse to run without a database key.');
+  assert.match(unkeyedBackup.stderr, /refusing to create a plaintext database backup/i);
+  assert.equal(existsSync(unencryptedBackupPath), false);
 
   run(['scripts/backup.mjs', backupPath], sourceDirectory);
   assert.equal(statSync(backupPath).mode & 0o777, 0o600);

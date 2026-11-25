@@ -47,6 +47,18 @@ MAXER_DATABASE_KEY="$MAXER_DATABASE_KEY" ./runtime/node scripts/backup.mjs /safe
 MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" MAXER_DATABASE_KEY="$MAXER_DATABASE_KEY" ./runtime/node scripts/restore.mjs /safe-backups/maxer.sqlite
 ```
 
+On Windows portable releases, set the key and data paths in PowerShell and use the bundled executable:
+
+```powershell
+$env:MAXER_DATABASE_KEY = "<saved 64-character hexadecimal key>"
+$env:MAXER_DATA_DIR = Join-Path $env:LOCALAPPDATA "Maxer"
+& .\runtime\node.exe .\scripts\backup.mjs "D:\Backups\maxer.sqlite"
+$env:MAXER_DATA_DIR = Join-Path $env:LOCALAPPDATA "Maxer-Restore"
+& .\runtime\node.exe .\scripts\restore.mjs "D:\Backups\maxer.sqlite"
+```
+
+The default data directory matches the launcher on each platform: `%LOCALAPPDATA%\\Maxer` on Windows, `~/Library/Application Support/Maxer` on macOS, and `$XDG_DATA_HOME/maxer` (or `~/.local/share/maxer`) on Linux.
+
 Use the same key for startup, backup, and restore. A backup without the matching key is unrecoverable. Server/portable backups do not contain the deployment secret. Store the database key in a separate protected secret manager.
 
 ## Pre-migration recovery copies

@@ -25,6 +25,7 @@ IMPORTANT
 - Maxer is a local application. The bundled launcher binds only to 127.0.0.1 and does not expose the server to your network. The archive includes its matching Chromium browser runtime.
 - Use Settings to export your workspace and keep backups of important data.
 - Portable archive key setup (Linux/macOS): generate a key once with `openssl rand -hex 32`, store it securely, then launch with `MAXER_DATABASE_KEY="your-saved-64-hex-character-key" ./start-maxer.sh` (Linux) or `MAXER_DATABASE_KEY="your-saved-64-hex-character-key" ./Start-Maxer.command` (macOS). On Windows, set `$env:MAXER_DATABASE_KEY = "your-saved-64-hex-character-key"` in PowerShell before running `Start-Maxer.cmd`. Keep using the same key for every launch and backup.
+- On Windows, generate the initial key in PowerShell with `$b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Fill($b); $key = [Convert]::ToHexString($b).ToLowerInvariant()`, save `$key` in your password manager, set `$env:MAXER_DATABASE_KEY = $key`, then run `Start-Maxer.cmd`.
 - Encrypted database backup/restore scripts are included. Set `MAXER_DATABASE_KEY` and use the same `MAXER_DATA_DIR` as the running app; restore only into a new, empty data directory. See `docs/backup-restore.md` in the source repository for platform-specific commands.
 - Do not delete the local data directory unless you intend to remove your workspace.
 - Do not share your owner password, credential vault master password, or recovery key.
