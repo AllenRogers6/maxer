@@ -94,6 +94,33 @@ describe('user-authored plugins', () => {
     });
   });
 
+  it('disables an enabled plugin when its capabilities change', () => {
+    const { id } = createUserPlugin({
+      name: 'Capability update',
+      version: '1.0.0',
+      description: '',
+      rules: pluginRulesTemplate(),
+      sourceCode: 'void 0;',
+      permissions: ['jobs.read']
+    });
+    const created = listUserPlugins()[0]!;
+    updateUserPlugin(id, {
+      name: created.name, version: created.version, description: created.description,
+      rules: created.rules, enabled: true
+    });
+    const enabled = listUserPlugins()[0]!;
+    expect(enabled.enabled).toBe(true);
+
+    updateUserPlugin(id, {
+      name: enabled.name, version: enabled.version, description: enabled.description,
+      rules: enabled.rules, permissions: ['jobs.read', 'applications.read'], enabled: true
+    });
+    expect(listUserPlugins()[0]).toMatchObject({
+      id, enabled: false, permissions: ['jobs.read', 'applications.read']
+    });
+    expect(listEnabledCodePlugins()).toHaveLength(0);
+  });
+
   it('persists permission-scoped plugin settings in workspace storage', () => {
     const { id } = createUserPlugin({
       name: 'Settings plugin',
