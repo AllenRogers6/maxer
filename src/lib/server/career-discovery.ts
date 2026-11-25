@@ -386,7 +386,7 @@ export function searchCareerCatalog(filters: CareerCatalogFilters): CareerCatalo
     groupedTasks.push(task.text);
     allTasks.set(task.code, groupedTasks);
   }
-  const queryTokens = filters.query.toLocaleLowerCase('en-US').trim().split(/\\s+/).filter(Boolean);
+  const queryTokens = filters.query.toLocaleLowerCase('en-US').trim().split(/\s+/).filter(Boolean);
   const careers: CareerCatalogItem[] = [];
   for (const profile of profiles) {
     const occupationMarket = market.get(profile.soc);
@@ -472,7 +472,7 @@ const careerWord = (value: string) => value.toLocaleLowerCase('en-US').replace(/
 
 export function findCareersFromDescription(description: string, limit = 12): CareerDescriptionMatch[] {
   const normalized = careerWord(description);
-  const terms = [...new Set(normalized.split(/\\s+/).filter((term) => term.length >= 3 && !DESCRIPTION_STOP_WORDS.has(term)))].slice(0, 50);
+  const terms = [...new Set(normalized.split(/\s+/).filter((term) => term.length >= 3 && !DESCRIPTION_STOP_WORDS.has(term)))].slice(0, 50);
   if (terms.length < 2) return [];
   const profiles = readOccupationProfiles();
   const client = getDatabase().sqlite;

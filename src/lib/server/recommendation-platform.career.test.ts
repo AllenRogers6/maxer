@@ -44,7 +44,7 @@ describe('O*NET career discovery data', () => {
       '"15-1252.00","Software Developers","1.A.1.d","Recognition","VH","High Point","","1","","","","","","","2026-08","Incumbent"',
       '"15-1252.00","Software Developers","1.A.1.e","Relationships","EX","Extent","","4.25","","","","","","","2026-08","Incumbent"',
       '"15-1252.00","Software Developers","1.A.1.f","Support","EX","Extent","","4.8","","","","","","","2026-08","Incumbent"'
-    ].join('\\n');
+    ].join('\n');
     expect(parseOnetWorkValueRows(csv)).toEqual([
       { code: '15-1252.00', value: 'achievement', score: 5.12 },
       { code: '15-1252.00', value: 'independence', score: 6.21 },

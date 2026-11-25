@@ -16,7 +16,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     category: CAREER_CATEGORIES.some((item) => item.value === url.searchParams.get('group')) ? url.searchParams.get('group') ?? '' : '',
     minimumAnnualPay: Number.isFinite(rawPay) ? Math.max(0, Math.min(500000, rawPay)) : 0,
     minimumGrowth: rawGrowth.length > 0 && Number.isFinite(Number(rawGrowth)) ? Math.max(-100, Math.min(500, Number(rawGrowth))) : null,
-    maximumEducation: rawEducation !== null && /^\\d$/.test(rawEducation) ? Number(rawEducation) : null,
+    maximumEducation: rawEducation !== null && /^\d$/.test(rawEducation) ? Number(rawEducation) : null,
     sort: ['title','pay','growth','openings'].includes(sort) ? sort as CareerCatalogFilters['sort'] : 'title',
     page: Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1,
     pageSize: 12
