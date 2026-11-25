@@ -288,10 +288,9 @@
     if (typeof pluginId !== 'string') return;
     const plugin = plugins.find((item) => item.id === pluginId);
     if (!plugin || event.source !== frames[plugin.id]?.contentWindow) return;
-    let serialized: string;
     try {
-      serialized = JSON.stringify(event.data);
-      if (serialized.length > 65536) return;
+      const serialized = JSON.stringify(event.data);
+      if (typeof serialized !== 'string' || serialized.length > 65536) return;
     } catch {
       return;
     }
