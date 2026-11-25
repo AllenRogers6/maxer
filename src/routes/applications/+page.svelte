@@ -138,13 +138,17 @@
     data.applications.map((application) => [application.id, { ...application.preparationChecklist }])
   );
 
+  const rememberedOriginalResumeId = data.workflowPreferences.lastResumeChoice;
+
   let materialInputs: Record<string, { resumeChoice: string; coverLetterId: string; attachmentIds: string[] }> = Object.fromEntries(
     data.applications.map((application) => [application.id, {
       resumeChoice: application.preparation.selection.tailoringId
         ? 'tailored:' + application.preparation.selection.tailoringId
         : application.preparation.selection.resumeId
           ? 'original:' + application.preparation.selection.resumeId
-          : '',
+          : rememberedOriginalResumeId && application.preparation.resumes.some((resume) => resume.id === rememberedOriginalResumeId)
+            ? 'original:' + rememberedOriginalResumeId
+            : '',
       coverLetterId: application.preparation.selection.coverLetterId ?? '',
       attachmentIds: [...application.preparation.selection.attachmentIds]
     }])

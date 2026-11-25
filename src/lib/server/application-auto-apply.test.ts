@@ -181,11 +181,16 @@ describe('resumable Auto Apply orchestration', () => {
     expect(migrationRegistry).toContain("'0096_mailbox_confirmation_scan_state.sql'");
   });
 
-  it('honors explicitly selected resumes and uses defaults only when no resume is selected', () => {
+  it('honors explicit documents, remembered original resumes, and the saved tailoring template', () => {
     expect(resumeSelection).toContain('if (!resumeId && tailoringId)');
     expect(resumeSelection).toContain('else if (!resumeId && !tailoringId)');
     expect(resumeSelection).toContain('getConfirmedResumeSourceDocumentId()');
-    expect(resumeSelection).toContain("createResumeTailoring(row.jobId, 'standard', 'confirmed')");
+    expect(resumeSelection).toContain('getApplicationWorkflowPreferences()');
+    expect(resumeSelection).toContain('workflowDefaults.lastResumeChoice');
+    expect(resumeSelection).toContain('workflowDefaults.lastTemplate');
+    expect(resumeSelection).toContain('item.analysis.template === workflowDefaults.lastTemplate');
+    expect(resumeSelection).toContain("createResumeTailoring(row.jobId, 'standard', 'confirmed', workflowDefaults.lastTemplate)");
+    expect(resumeSelection).not.toContain("createResumeTailoring(row.jobId, 'standard', 'confirmed')");
   });
 
   it('applies confirmed profile autofill by default across supported application adapters without vault access', () => {

@@ -36,6 +36,7 @@ import {
 import { listConnectedAccounts } from './connected-accounts.js';
 import { getDatabase } from './db/index.js';
 import { getSearchPreferences } from './jobs.js';
+import { getApplicationWorkflowPreferences } from './application-workflow-preferences.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import { recordException } from './diagnostics.js';
 import { BrowserAssistanceError } from './browser-assistance.js';
@@ -76,25 +77,35 @@ function selectApplicationResume(applicationId: string): void {
   if (!row) throw new Error('Application was not found.');
   const preparation = getApplicationPreparationReview(applicationId);
   const preferences = getSearchPreferences();
+  const workflowDefaults = getApplicationWorkflowPreferences();
+  const tailorings = listResumeTailorings(row.jobId);
   let resumeId = preparation.selection.resumeId;
   let tailoringId = preparation.selection.tailoringId;
 
   if (!resumeId && tailoringId) {
-    const selected = listResumeTailorings(row.jobId).find((item) =>
+    const selected = tailorings.find((item) =>
       item.id === tailoringId && !item.stale.isStale && item.status === 'confirmed'
     );
     if (!selected && preferences.autoTailorApplications) {
-      const current = listResumeTailorings(row.jobId).find((item) => !item.stale.isStale && item.status === 'confirmed');
-      const tailored = current ?? createResumeTailoring(row.jobId, 'standard', 'confirmed');
+      const current = tailorings.find((item) =>
+        !item.stale.isStale && item.status === 'confirmed' && item.analysis.template === workflowDefaults.lastTemplate
+      );
+      const tailored = current ?? createResumeTailoring(row.jobId, 'standard', 'confirmed', workflowDefaults.lastTemplate);
       tailoringId = tailored.id;
     }
   } else if (!resumeId && !tailoringId) {
     if (preferences.autoTailorApplications) {
-      const current = listResumeTailorings(row.jobId).find((item) => !item.stale.isStale && item.status === 'confirmed');
-      const tailored = current ?? createResumeTailoring(row.jobId, 'standard', 'confirmed');
+      const current = tailorings.find((item) =>
+        !item.stale.isStale && item.status === 'confirmed' && item.analysis.template === workflowDefaults.lastTemplate
+      );
+      const tailored = current ?? createResumeTailoring(row.jobId, 'standard', 'confirmed', workflowDefaults.lastTemplate);
       tailoringId = tailored.id;
     } else {
-      resumeId = getConfirmedResumeSourceDocumentId();
+      const rememberedResume = workflowDefaults.lastResumeChoice &&
+        preparation.resumes.some((resume) => resume.id === workflowDefaults.lastResumeChoice)
+        ? workflowDefaults.lastResumeChoice
+        : null;
+      resumeId = rememberedResume ?? getConfirmedResumeSourceDocumentId();
     }
   }
 

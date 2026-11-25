@@ -47,6 +47,12 @@ jobs:
       - name: Install locked dependencies and generate SvelteKit config
         run: npm ci --no-audit --no-fund
 
+      - name: Validate Electron desktop entry points and tests
+        run: |
+          node --check desktop/main.mjs
+          node --check desktop/preload.cjs
+          npm run test:desktop
+
       - name: Install external document-rendering validators
         run: |
           sudo apt-get update

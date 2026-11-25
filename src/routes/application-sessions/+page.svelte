@@ -8,8 +8,8 @@
   export let data: PageData;
   const requestedApplicationIds = new Set((page.url.searchParams.get('applicationIds') ?? '').split(',').filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 25));
   let selected = new Set(data.applications.filter((application) => requestedApplicationIds.has(application.id)).map((application) => application.id));
-  let dailyQuota = 3;
-  let maxConcurrency = 1;
+  let dailyQuota = data.workflowPreferences.queueDailyQuota;
+  let maxConcurrency = data.workflowPreferences.queueMaxConcurrency;
   let adapterDailyQuota = 3;
   let adapterMaxConcurrency = 1;
   const tailoringFailures = Number(page.url.searchParams.get('tailoringFailures') ?? 0);
@@ -130,6 +130,12 @@
       return;
     }
     try {
+      const preferencesResponse = await fetch('/api/application-workflow/preferences', {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ queueDailyQuota: Number(dailyQuota), queueMaxConcurrency: Number(maxConcurrency) })
+      });
+      const preferencesResult = await preferencesResponse.json() as { preferences?: unknown; error?: string };
+      if (!preferencesResponse.ok || !preferencesResult.preferences) throw new Error(preferencesResult.error ?? 'Queue defaults could not be saved.');
       const response = await fetch('/api/application-sessions', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -492,7 +498,7 @@
             {#if session.pauseReason}<p class="fine-print">{session.pauseReason}</p>{/if}
             <ul class="preparation-list">
               {#each session.items as item (item.id)}
-                <li>
+                <li id={'item-' + item.id}>
                   {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if itemAttentionLabel(item, session.pauseReasonCode)}<p class="fine-print">Next step: {itemAttentionLabel(item, session.pauseReasonCode)}</p>{/if}{#if item.lastError}<section class="application-preparation" role="alert" aria-label="Why application preparation stopped"><h4>Why Maxer stopped</h4><p class="error">{item.lastError}</p><p class="fine-print">Read the reason above and correct the issue before retrying. For an outgoing payload block, reload the employer form and review it again before another submission attempt. For an uncertain submission, verify directly with the employer before taking another action.</p></section>{/if}
                   {#if item.submissionHistory.length}
                     <ul class="preparation-list">

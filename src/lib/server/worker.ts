@@ -12,6 +12,7 @@ import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendat
 import { embedRecommendationJobsBatch, embedRecommendationProfile, getRecommendationEmbeddingStatus } from './recommendation-embeddings.js';
 import { refreshNationalLaborMarketData } from './labor-market.js';
 import { dispatchProgressReminder } from './gamification.js';
+import { dispatchApplicationFollowUpReminders } from './application-workflow.js';
 import { installProcessDiagnostics, recordException } from './diagnostics.js';
 import { processQueuedApplicationResumePrewarms } from './application-auto-apply.js';
 
@@ -195,8 +196,15 @@ async function poll(): Promise<void> {
   }
   if (Date.now() - lastProgressReminderCheck >= 60000) {
     lastProgressReminderCheck = Date.now();
-    try { dispatchProgressReminder(); } catch (error) {
+    try {
+      dispatchProgressReminder();
+    } catch (error) {
       logWorkerFailure('worker.progress_reminder.failed', error);
+    }
+    try {
+      dispatchApplicationFollowUpReminders();
+    } catch (error) {
+      logWorkerFailure('worker.application_follow_up_reminder.failed', error);
     }
   }
   if (!resumePrewarmBusy && Date.now() - lastResumePrewarmCheck >= 15000) {

@@ -195,6 +195,21 @@
   let applicationPermissionDefaultsNotice = '';
   let applicationPermissionDefaultsError = '';
   let applicationPermissionDefaultsConfirmed = false;
+  let workflowPreferences = { ...data.workflowPreferences };
+  let workflowPreferencesSaving = false;
+  let workflowPreferencesNotice = '';
+  let workflowPreferencesError = '';
+  const permissionPresets = {
+    safe: ['open'],
+    assist: ['open', 'autofill', 'attach_documents', 'screening'],
+    auto: ['open', 'autofill', 'attach_documents', 'screening', 'submit']
+  } as const;
+  function applyPermissionPreset(preset: keyof typeof permissionPresets) {
+    applicationPermissionDefaults = [...permissionPresets[preset]];
+    applicationPermissionDefaultsConfirmed = false;
+    applicationPermissionDefaultsNotice = preset.charAt(0).toUpperCase() + preset.slice(1) + ' preset selected. Confirm and save to apply it to inherited employer boards.';
+    applicationPermissionDefaultsError = '';
+  }
   const applicationPermissionOptions = [
     { capability: 'open', label: 'Open employer page' },
     { capability: 'autofill', label: 'Autofill confirmed contact fields' },
@@ -235,6 +250,29 @@
     } finally {
       sourceDefaultsSaving = false;
     }
+  }
+
+  async function saveWorkflowPreferences() {
+    workflowPreferencesSaving = true;
+    workflowPreferencesNotice = '';
+    workflowPreferencesError = '';
+    try {
+      const response = await fetch('/api/application-workflow/preferences', {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          lastTemplate: workflowPreferences.lastTemplate,
+          queueMaxConcurrency: workflowPreferences.queueMaxConcurrency,
+          queueDailyQuota: workflowPreferences.queueDailyQuota,
+          followUpDays: workflowPreferences.followUpDays
+        })
+      });
+      const result = await response.json() as { preferences?: typeof workflowPreferences; error?: string };
+      if (!response.ok || !result.preferences) throw new Error(result.error ?? 'Application workflow defaults could not be saved.');
+      workflowPreferences = { ...result.preferences };
+      workflowPreferencesNotice = 'Application workflow defaults saved.';
+    } catch (error) {
+      workflowPreferencesError = error instanceof Error ? error.message : 'Application workflow defaults could not be saved.';
+    } finally { workflowPreferencesSaving = false; }
   }
 
   async function saveApplicationPermissionDefaults() {
@@ -1616,6 +1654,12 @@
       <button class="secondary" type="button" onclick={saveSourcePermissionDefaults} disabled={sourceDefaultsSaving}>{sourceDefaultsSaving ? 'Saving…' : 'Save source defaults'}</button>
       <h3>Employer board permission defaults</h3>
       <p class="muted">These are the default capabilities for employer boards in Maxer, not employer-issued authorization. Existing and newly added boards inherit these settings unless you save a board-specific override in the employer permissions editor. Changes here update inherited boards only; overrides remain unchanged. Automatic submission is available as an optional default, but every application still requires a fresh final review and your separate approval. Destination terms and restrictions still apply.</p>
+      <div class="account-card-actions" aria-label="Permission presets">
+        <button class="secondary" type="button" onclick={() => applyPermissionPreset('safe')}>Safe</button>
+        <button class="secondary" type="button" onclick={() => applyPermissionPreset('assist')}>Assist</button>
+        <button class="secondary" type="button" onclick={() => applyPermissionPreset('auto')}>Auto</button>
+      </div>
+      <p class="fine-print">Safe opens employer pages only. Assist also autofills approved contact fields, attaches selected documents, and supports screening assistance. Auto additionally enables the submission capability; it does not bypass employer overrides, live-form checks, or per-application final review and approval. Each preset still requires your explicit confirmation and save.</p>
       <fieldset class="panel">
         <legend>Default capabilities for inherited employer boards</legend>
         {#each applicationPermissionOptions as permission}
@@ -1629,6 +1673,39 @@
       {#if applicationPermissionDefaultsNotice}<p class="notice" role="status">{applicationPermissionDefaultsNotice}</p>{/if}
       {#if applicationPermissionDefaultsError}<p class="error" role="alert">{applicationPermissionDefaultsError}</p>{/if}
       <button class="secondary" type="button" onclick={saveApplicationPermissionDefaults} disabled={applicationPermissionDefaultsSaving || !applicationPermissionDefaultsConfirmed}>{applicationPermissionDefaultsSaving ? 'Saving…' : 'Save workspace defaults'}</button>
+      <h3>Application workflow defaults</h3>
+      <p class="muted">Remember your resume template and queue limits, and choose when follow-up reminders should be scheduled after a submission.</p>
+      <div class="form-grid">
+        <label>Default resume template
+          <select bind:value={workflowPreferences.lastTemplate}>
+            <option value="ats">ATS compatible</option>
+            <option value="modern">Modern</option>
+            <option value="compact">Compact</option>
+            <option value="executive">Executive</option>
+          </select>
+        </label>
+        <label>Default queue daily quota
+          <input type="number" min="1" max="25" step="1" bind:value={workflowPreferences.queueDailyQuota} />
+        </label>
+        <label>Default queue concurrency
+          <select bind:value={workflowPreferences.queueMaxConcurrency}>
+            <option value={1}>1 at a time</option>
+            <option value={2}>2 at a time</option>
+          </select>
+        </label>
+        <label>Follow-up reminder after applying
+          <select bind:value={workflowPreferences.followUpDays}>
+            <option value={3}>3 days</option>
+            <option value={5}>5 days</option>
+            <option value={7}>7 days</option>
+            <option value={10}>10 days</option>
+            <option value={14}>14 days</option>
+          </select>
+        </label>
+      </div>
+      {#if workflowPreferencesNotice}<p class="notice" role="status">{workflowPreferencesNotice}</p>{/if}
+      {#if workflowPreferencesError}<p class="error" role="alert">{workflowPreferencesError}</p>{/if}
+      <button class="secondary" type="button" onclick={saveWorkflowPreferences} disabled={workflowPreferencesSaving}>{workflowPreferencesSaving ? 'Saving…' : 'Save workflow defaults'}</button>
       <h3>Match scoring presets</h3>
       <p class="muted">Choose a ready-to-use scoring profile. Presets update and save the built-in signals immediately, recalculate match scores, and leave your custom signals untouched. Fine-grained weights and custom signals remain available under Advanced match scoring.</p>
       <div class="form-grid">

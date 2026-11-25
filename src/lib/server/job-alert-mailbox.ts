@@ -5,6 +5,7 @@ import tls, { type TLSSocket } from 'node:tls';
 import { getDatabase } from './db/index.js';
 import { importJobAlertPayload, JobAlertSenderDeniedError } from './job-alert-ingestion.js';
 import { normalizeEmailSender, parseRawEmailMessage } from './job-alert-import.js';
+import { recordApplicationReplyFromEmail, safeApplicationEmailUrlFromMessage } from './application-workflow.js';
 
 const MAX_EMAIL_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGES = 50;
@@ -385,12 +386,13 @@ function captureApplicationConfirmationEmail(input: {
   }
 
   const match = matches[0]!;
+  const messageUrl = safeApplicationEmailUrlFromMessage({ text: input.parsed.text, html: input.parsed.html }, senderDomain);
   client.prepare(
-    'INSERT OR IGNORE INTO application_submission_email_evidence (id, submission_run_id, application_id, mailbox_key, message_uid, message_id, content_hash, sender_domain, subject, message_date, matched_signals_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT OR IGNORE INTO application_submission_email_evidence (id, submission_run_id, application_id, mailbox_key, message_uid, message_id, content_hash, sender_domain, subject, message_date, matched_signals_json, message_url, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(
     randomUUID(), match.runId, match.applicationId, input.mailboxKey, input.uid, input.parsed.messageId,
     input.contentHash, senderDomain, input.parsed.subject.replace(/[\r\n\0]/g, ' ').slice(0, 240),
-    messageDate, JSON.stringify(match.matchedSignals), new Date().toISOString()
+    messageDate, JSON.stringify(match.matchedSignals), messageUrl, new Date().toISOString()
   );
   return shouldMarkApplicationConfirmationEmailScanned({
     messageDate,
@@ -409,6 +411,8 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
   let parsed: ReturnType<typeof parseRawEmailMessage> | null = null;
   try {
     parsed = parseRawEmailMessage(raw);
+    try { recordApplicationReplyFromEmail({ mailboxKey, uid, contentHash: hash, parsed }); }
+    catch { /* Reply classification must not interrupt mailbox ingestion. */ }
     if (!messageConfirmationScanned(mailboxKey, uid)) {
       try {
         if (captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw })) {

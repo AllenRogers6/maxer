@@ -6,6 +6,8 @@ import { getApplicationSessionItem, requireApplicationCapability } from './appli
 import { BrowserSubmissionPayloadRejectedError, getBrowserFinalApplicationReview, submitReviewedBrowserApplication } from './browser-assistance.js';
 import { createUserNotification } from './notifications.js';
 import type { ApplicationBlocker } from './application-fill-plan.js';
+import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
+import { captureAppliedResumeVariant } from './application-outcome-snapshot.js';
 
 function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -167,12 +169,18 @@ export function createApplicationSubmissionConfirmationSnapshot(input: {
   confirmed: boolean;
   result: string;
   pageUrl: string;
+  pageTitle?: string;
+  evidenceExcerpt?: string;
+  httpStatus?: number | null;
   recordedAt: string;
 }): string {
   return createConfirmationSnapshot({
     state: input.confirmed ? 'employer_confirmation_detected' : 'outcome_uncertain',
     result: input.result,
     pageUrl: input.pageUrl,
+    ...(input.pageTitle === undefined ? {} : { pageTitle: input.pageTitle }),
+    ...(input.evidenceExcerpt === undefined ? {} : { evidenceExcerpt: input.evidenceExcerpt }),
+    ...(input.httpStatus === undefined ? {} : { httpStatus: input.httpStatus }),
     recordedAt: input.recordedAt
   });
 }
@@ -542,7 +550,7 @@ export async function approveAndSubmitApplication(input: {
     recordSubmissionResult(id, input.itemId, input.sessionId, preview.applicationId, result, true);
     return { status: 'submitted', confirmed: true, result: 'The employer page displayed a submission confirmation.' };
   }
-  return markUncertainSubmission(id, input.itemId, input.sessionId, result.result === 'possible_success_requires_manual_verification' ? 'The employer page showed possible confirmation signals, but the adapter contract is not live-verified. Open the employer account or receipt email and confirm the application before resolving this item or retrying.' : 'The submit control was activated, but no reliable employer confirmation was detected. Verify directly with the employer before retrying.');
+  return markUncertainSubmission(id, input.itemId, input.sessionId, result.result === 'possible_success_requires_manual_verification' ? 'The employer page showed possible confirmation signals, but the adapter contract is not live-verified. Open the employer account or receipt email and confirm the application before resolving this item or retrying.' : 'The submit control was activated, but no reliable employer confirmation was detected. Verify directly with the employer before retrying.', result);
 }
 
 function markSubmissionPayloadRejected(id: string, itemId: string, sessionId: string, message: string): ApplicationSubmissionResult {
@@ -573,33 +581,66 @@ function markSubmissionPayloadRejected(id: string, itemId: string, sessionId: st
 
 function recordSubmissionResult(
   id: string, itemId: string, sessionId: string, applicationId: string,
-  result: { clicked: true; confirmed: boolean; result: string; pageUrl: string }, confirmed: boolean
+  result: { clicked: true; confirmed: boolean; result: string; pageUrl: string; pageTitle?: string; evidenceExcerpt?: string; httpStatus?: number | null }, confirmed: boolean
 ): void {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
-  const summary = JSON.stringify({ method: 'approved_browser_submit', confirmed, result: result.result, pageUrl: result.pageUrl });
+  let receiptPageUrl = '';
+  try {
+    const url = new URL(result.pageUrl);
+    if (url.protocol === 'https:' && !url.username && !url.password) receiptPageUrl = url.origin + url.pathname;
+  } catch { /* Keep an empty URL when the employer destination is invalid. */ }
+  const summary = JSON.stringify({ method: 'approved_browser_submit', confirmed, result: result.result, pageUrl: receiptPageUrl });
   client.transaction(() => {
     client.prepare('UPDATE application_submission_runs SET status = ?, completed_at = ?, result_json = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?')
       .run(confirmed ? 'submitted' : 'uncertain', timestamp, summary,
-        createApplicationSubmissionConfirmationSnapshot({ confirmed, result: result.result, pageUrl: result.pageUrl, recordedAt: timestamp }), timestamp, id);
+        createApplicationSubmissionConfirmationSnapshot({
+          confirmed,
+          result: result.result,
+          pageUrl: result.pageUrl,
+          ...(result.pageTitle === undefined ? {} : { pageTitle: result.pageTitle }),
+          ...(result.evidenceExcerpt === undefined ? {} : { evidenceExcerpt: result.evidenceExcerpt }),
+          ...(result.httpStatus === undefined ? {} : { httpStatus: result.httpStatus }),
+          recordedAt: timestamp
+        }), timestamp, id);
     client.prepare('UPDATE application_session_items SET status = ?, submission_result = ?, submitted_at = ?, last_error = NULL, updated_at = ? WHERE id = ?')
       .run(confirmed ? 'submitted' : 'needs_user', confirmed ? 'Employer confirmation detected.' : 'Submission requires manual verification.', confirmed ? timestamp : null, timestamp, itemId);
     if (confirmed) {
       const current = client.prepare('SELECT status FROM applications WHERE id = ?').get(applicationId) as { status: string } | undefined;
-      client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), updated_at = ? WHERE id = ?").run(timestamp, timestamp, applicationId);
+      captureAppliedResumeVariant(applicationId);
+      client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), follow_up_at = COALESCE(follow_up_at, ?), updated_at = ? WHERE id = ?")
+        .run(timestamp, getDefaultApplicationFollowUpAt(new Date(timestamp)), timestamp, applicationId);
       if (current?.status !== 'applied') client.prepare("INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, ?, 'applied', ?, 'Employer submission confirmation detected after explicit user approval')").run(randomUUID(), applicationId, timestamp);
       client.prepare("UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))").run(timestamp, timestamp, sessionId, sessionId);
     }
   }).immediate();
 }
 
-function markUncertainSubmission(id: string, itemId: string, sessionId: string, message: string): ApplicationSubmissionResult {
+function markUncertainSubmission(
+  id: string,
+  itemId: string,
+  sessionId: string,
+  message: string,
+  evidence?: { result: string; pageUrl: string; pageTitle?: string; evidenceExcerpt?: string; httpStatus?: number | null }
+): ApplicationSubmissionResult {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   const error = message.replace(/\s+/g, ' ').slice(0, 500);
   client.transaction(() => {
     client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = ?, completed_at = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?")
-      .run(error, timestamp, JSON.stringify({ version: 1, state: 'outcome_uncertain', recordedAt: timestamp }), timestamp, id);
+      .run(error, timestamp, createApplicationSubmissionConfirmationSnapshot({
+        confirmed: false,
+        result: evidence?.result === 'possible_success_requires_manual_verification'
+          ? 'Possible employer confirmation detected; verify directly with the employer.'
+          : evidence
+            ? 'The employer submission was attempted, but confirmation was not detected.'
+            : error,
+        pageUrl: evidence?.pageUrl ?? '',
+        ...(evidence?.pageTitle === undefined ? {} : { pageTitle: evidence.pageTitle }),
+        ...(evidence?.evidenceExcerpt === undefined ? {} : { evidenceExcerpt: evidence.evidenceExcerpt }),
+        ...(evidence?.httpStatus === undefined ? {} : { httpStatus: evidence.httpStatus }),
+        recordedAt: timestamp
+      }), timestamp, id);
     client.prepare("UPDATE application_session_items SET status = 'needs_user', last_error = ?, updated_at = ? WHERE id = ?").run(error, timestamp, itemId);
     client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Submission outcome needs manual verification', pause_reason_code = 'uncertain_submission', updated_at = ? WHERE id = ?").run(timestamp, sessionId);
   }).immediate();

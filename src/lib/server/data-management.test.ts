@@ -123,7 +123,7 @@ describe('workspace data management', () => {
     saveVaultCredential(account.id, 'Do-not-export-this-password');
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 22 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 24 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
@@ -158,6 +158,8 @@ describe('workspace data management', () => {
     expect(documentExports).toHaveLength(1);
     expect(documentExports[0]).toMatchObject({ document_type: 'resume_tailoring', document_id: 'export-resume-tailoring', document_version: 1, format: 'pdf', file_sha256: 'b'.repeat(64), byte_length: 2048 });
     expect(result.data.application_submission_runs).toHaveLength(1);
+    expect(result.data.application_submission_email_evidence).toHaveLength(0);
+    expect(result.data.application_reply_proposals).toHaveLength(0);
     expect(result.data.job_source_records).toHaveLength(1);
     expect(result.data.source_health_events).toHaveLength(1);
     expect(result.data.resume_documents).toHaveLength(1);
@@ -227,7 +229,7 @@ describe('workspace data management', () => {
     for (const table of [
       'owners', 'sessions', 'preferences', 'career_assessments', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
-      'application_status_events', 'application_submission_runs', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
+      'application_status_events', 'application_submission_runs', 'application_submission_email_evidence', 'application_reply_proposals', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
     ]) {
       const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };

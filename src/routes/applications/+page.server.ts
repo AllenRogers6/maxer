@@ -9,6 +9,7 @@ import { isVaultUnlocked } from '#lib/server/vault.js';
 import { getApplicationAutoApplyState } from '#lib/server/application-auto-apply.js';
 import { getSearchPreferences } from '#lib/server/jobs.js';
 import { getApplicationPreparationReview } from '#lib/server/application-preparation.js';
+import { getApplicationWorkflowPreferences } from '#lib/server/application-workflow-preferences.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -25,5 +26,5 @@ export const load: PageServerLoad = ({ locals }) => {
     };
     return { ...application, preparation: getApplicationPreparationReview(application.id), autoApplyState: getApplicationAutoApplyState(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: Boolean(browser.session && !['interrupted','stopped'].includes(browser.session.status)), browserAssistanceHeadless: browser.session?.headless ?? false, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: browser.provider ?? platform.id, browserPermissions };
   });
-  return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null, autoTailorApplications: getSearchPreferences().autoTailorApplications ?? false, browserHeadless: getSearchPreferences().browserHeadless ?? false };
+  return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null, autoTailorApplications: getSearchPreferences().autoTailorApplications ?? false, browserHeadless: getSearchPreferences().browserHeadless ?? false, workflowPreferences: getApplicationWorkflowPreferences() };
 };

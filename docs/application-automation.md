@@ -34,7 +34,7 @@ Known job-board URLs remain manual-only. For a generic employer career portal, M
 
 In **Preferences → Application preparation**:
 
-- **Automatically tailor and select a job-specific resume** generates and confirms a job-specific document using only your confirmed profile. If disabled, Auto Apply uses the source resume associated with your confirmed profile when available.
+- **Automatically tailor and select a job-specific resume** generates and confirms a job-specific document using only your confirmed profile and the saved default resume template. An existing, explicitly selected per-application resume or tailoring is preserved. If disabled, Auto Apply first reuses the last original resume saved for another application when it still exists, then falls back to the source resume associated with your confirmed profile.
 - **Run Auto Apply browser sessions headlessly** starts the browser without a visible window. Visible mode is the default. Headless mode does not bypass employer controls; switch to a visible browser whenever user input or verification is required.
 - **Reuse previously reviewed screening answers** allows Maxer to fill an exact matching required question only from an encrypted answer you previously wrote and marked as reviewed. Matching includes the normalized question and available choices. New questions, changed choices, and answers without a reviewed draft are left unanswered.
 

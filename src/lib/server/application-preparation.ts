@@ -3,6 +3,7 @@ import { getConfirmedResumeProfile, listResumeDocuments } from './resumes.js';
 import { listResumeTailorings } from './resume-tailorings.js';
 import { listCoverLetters } from './cover-letters.js';
 import { APPLICATION_PREPARATION_KEYS, parseApplicationPreparationChecklist, updateApplication } from './jobs.js';
+import { rememberApplicationResumeChoice } from './application-workflow-preferences.js';
 
 export interface ApplicationPreparationSelection {
   resumeId: string | null;
@@ -81,6 +82,7 @@ export function saveApplicationPreparation(applicationId: string, input: Applica
   const changed = client.prepare("UPDATE applications SET selected_resume_id = ?, selected_tailoring_id = ?, selected_cover_letter_id = ?, attachments_json = ?, final_reviewed_at = NULL, status = CASE WHEN status = 'ready' THEN 'preparing' ELSE status END, updated_at = ? WHERE id = ?")
     .run(input.resumeId, input.tailoringId, input.coverLetterId, JSON.stringify(attachmentIds), new Date().toISOString(), applicationId).changes;
   if (!changed) throw new Error('Application could not be updated.');
+  if (input.resumeId) rememberApplicationResumeChoice(input.resumeId);
   return getApplicationPreparationReview(applicationId);
 }
 

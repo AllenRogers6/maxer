@@ -67,7 +67,7 @@ export async function submitReviewedBrowserApplicationForSession(
   expectedControlIndex: number,
   expectedReview: Pick<BrowserFinalApplicationReview, 'fields' | 'evidence' | 'attachments' | 'additionalFieldCount' | 'submitControlCount' | 'submitControlIndex' | 'submitControlLabel' | 'submissionPayloadGate'>,
   runtime: BrowserSubmissionRuntime
-): Promise<{ clicked: true; confirmed: boolean; result: 'possible_success_requires_manual_verification' | 'outcome_uncertain'; pageUrl: string }> {
+): Promise<{ clicked: true; confirmed: boolean; result: 'possible_success_requires_manual_verification' | 'outcome_uncertain'; pageUrl: string; pageTitle?: string; evidenceExcerpt?: string; httpStatus?: number | null }> {
   const session = runtime.getSession(applicationId);
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted employer browser before submitting.', 409);
@@ -138,6 +138,9 @@ export async function submitReviewedBrowserApplicationForSession(
   let confirmationAttempts = 0;
   let submissionResponseStatus: number | null = null;
   let lastPageUrl = expectedPageUrl;
+  let lastPageTitle = '';
+  let lastEvidenceExcerpt = '';
+  let lastHttpStatus: number | null = null;
   let responseAssessment: ReturnType<typeof assessAdapterSubmissionResponse> | null = null;
   while (Date.now() < confirmationDeadline) {
     confirmationAttempts += 1;
@@ -145,7 +148,11 @@ export async function submitReviewedBrowserApplicationForSession(
       const inspection = await session.page.inspect();
       const finalUrl = new URL(inspection.url);
       lastPageUrl = finalUrl.origin + finalUrl.pathname;
+      lastPageTitle = inspection.title.replace(/[\r\n\0]/g, ' ').slice(0, 160);
       submissionResponseStatus = inspection.submissionResponseStatus ?? inspection.httpStatus;
+      lastHttpStatus = submissionResponseStatus;
+      const confirmationPhrase = /\b(?:thank you for (?:applying|submitting)|application (?:has been )?(?:received|submitted)|successfully submitted|we have received your application|submission complete)\b/i.exec(inspection.text);
+      lastEvidenceExcerpt = confirmationPhrase?.[0]?.slice(0, 240) ?? '';
       const receiptReferencePresent =
         /\b(?:application|submission|receipt)\s+(?:reference|number|id)\s*[:#]\s*[a-z0-9-]{5,}\b/i.test(inspection.text);
       responseAssessment = assessAdapterSubmissionResponse({
@@ -193,6 +200,9 @@ export async function submitReviewedBrowserApplicationForSession(
     result: responseAssessment?.state === 'possible-success'
       ? 'possible_success_requires_manual_verification'
       : 'outcome_uncertain',
-    pageUrl: lastPageUrl
+    pageUrl: lastPageUrl,
+    pageTitle: lastPageTitle,
+    evidenceExcerpt: lastEvidenceExcerpt,
+    httpStatus: lastHttpStatus
   };
 }

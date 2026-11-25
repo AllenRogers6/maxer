@@ -1,9 +1,10 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, ipcMain } from 'electron';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isAllowedExternalUrl } from './url-policy.mjs';
+import { getQueueAttentionChanges } from './queue-status.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
 const DEV_URL = process.env.MAXER_DEV_SERVER_URL;
@@ -11,6 +12,9 @@ let serverProcess;
 let mainWindow;
 let appOrigin;
 let quitting = false;
+let tray;
+let queueStatus = { pausedCount: 0, uncertainCount: 0, preparedCount: 0, submittedCount: 0 };
+let queueStatusInitialized = false;
 
 function getDataDirectory() {
   if (process.env.MAXER_DATA_DIR?.trim()) return resolve(process.env.MAXER_DATA_DIR);
@@ -102,6 +106,7 @@ function createWindow(origin) {
     autoHideMenuBar: true,
     backgroundColor: '#f8fafc',
     webPreferences: {
+      preload: join(APP_ROOT, 'desktop', 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -123,9 +128,81 @@ function createWindow(origin) {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault();
+      mainWindow?.hide();
+    }
+  });
   mainWindow.on('closed', () => { mainWindow = undefined; });
   void mainWindow.loadURL(origin);
 }
+
+
+function openNeedsYou() {
+  if (!appOrigin) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow(appOrigin);
+  }
+  if (mainWindow?.isMinimized()) mainWindow.restore();
+  mainWindow?.show();
+  mainWindow?.focus();
+  void mainWindow?.loadURL(new URL('/needs-you', appOrigin).toString());
+}
+
+function refreshTray() {
+  if (!tray) return;
+  const attention = queueStatus.pausedCount + queueStatus.uncertainCount;
+  tray.setToolTip(`Maxer · ${attention} need attention`);
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: `${queueStatus.pausedCount} paused · ${queueStatus.uncertainCount} uncertain`, enabled: false },
+    { label: `${queueStatus.preparedCount} prepared · ${queueStatus.submittedCount} submitted`, enabled: false },
+    { type: 'separator' },
+    { label: 'Open Needs you', click: openNeedsYou },
+    { label: 'Show Maxer', click: () => { if (mainWindow?.isMinimized()) mainWindow.restore(); mainWindow?.show(); mainWindow?.focus(); } },
+    { type: 'separator' },
+    { label: 'Quit Maxer', click: () => app.quit() }
+  ]));
+}
+
+function createTray() {
+  if (tray) return;
+  const icon = nativeImage.createFromPath(join(APP_ROOT, 'desktop', 'maxer-tray.png'));
+  tray = new Tray(icon);
+  tray.on('click', openNeedsYou);
+  refreshTray();
+}
+
+function isTrustedDesktopFrame(event) {
+  try {
+    return Boolean(appOrigin && event.senderFrame && new URL(event.senderFrame.url).origin === new URL(appOrigin).origin);
+  } catch {
+    return false;
+  }
+}
+
+ipcMain.on('maxer:queue-status', (event, status) => {
+  if (!isTrustedDesktopFrame(event) || !status || typeof status !== 'object') return;
+  const keys = ['pausedCount', 'uncertainCount', 'preparedCount', 'submittedCount'];
+  if (keys.some((key) => !Number.isInteger(status[key]) || status[key] < 0 || status[key] > 10000)) return;
+  const previousStatus = queueStatus;
+  queueStatus = Object.fromEntries(keys.map((key) => [key, status[key]]));
+  refreshTray();
+  const attentionChanges = getQueueAttentionChanges(previousStatus, queueStatus, queueStatusInitialized);
+  queueStatusInitialized = true;
+  if (attentionChanges.length && Notification.isSupported()) {
+    const notification = new Notification({
+      title: 'Maxer needs your attention',
+      body: attentionChanges.join(' · ') + ' application(s)'
+    });
+    notification.on('click', openNeedsYou);
+    notification.show();
+  }
+});
+
+ipcMain.on('maxer:open-needs-you', (event) => {
+  if (isTrustedDesktopFrame(event)) openNeedsYou();
+});
 
 function stopServer() {
   if (serverProcess && serverProcess.exitCode === null) {
@@ -143,8 +220,9 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
       mainWindow.focus();
     }
   });
@@ -153,6 +231,7 @@ if (!gotLock) {
     app.setAppUserModelId('com.maxer.desktop');
     try {
       const origin = await startServer();
+      createTray();
       createWindow(origin);
     } catch (error) {
       console.error(error);
@@ -169,11 +248,15 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 app.on('activate', () => {
-  if (!mainWindow && !quitting) {
-    if (appOrigin) createWindow(appOrigin);
-    else void startServer().then(createWindow).catch((error) => {
-      console.error(error);
-      app.quit();
-    });
+  if (quitting) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show();
+    mainWindow.focus();
+    return;
   }
+  if (appOrigin) { createTray(); createWindow(appOrigin); }
+  else void startServer().then((origin) => { createTray(); createWindow(origin); }).catch((error) => {
+    console.error(error);
+    app.quit();
+  });
 });

@@ -12,7 +12,10 @@ files:
   - scripts/desktop.mjs
   - worker.mjs
   - desktop/main.mjs
+  - desktop/preload.cjs
+  - desktop/maxer-tray.png
   - desktop/url-policy.mjs
+  - desktop/queue-status.mjs
   - package.json
 extraResources:
   - from: desktop-runtime

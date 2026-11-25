@@ -29,6 +29,8 @@ const EXPORT_TABLES = [
   'search_presets',
   'search_activity',
   'application_submission_runs',
+  'application_submission_email_evidence',
+  'application_reply_proposals',
   'application_session_items',
   'application_answer_drafts',
   'custom_feeds',
@@ -58,6 +60,7 @@ const EXPORT_TABLES = [
 ] as const;
 
 const DELETE_TABLES = [
+  'application_reply_proposals',
   'progress_goal_completions',
   'progress_goals',
   'user_plugin_storage',
@@ -67,6 +70,7 @@ const DELETE_TABLES = [
   'notifications',
   'search_presets',
   'search_activity',
+  'application_submission_email_evidence',
   'application_submission_runs',
   'application_session_items',
   'application_sessions',
@@ -116,7 +120,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 22;
+  version: 24;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -133,7 +137,7 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 22,
+    version: 24,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'schema_migrations'],
     data,

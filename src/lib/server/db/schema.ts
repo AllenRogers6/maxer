@@ -87,6 +87,11 @@ export const preferences = sqliteTable('preferences', {
   browserDebugEnabled: integer('browser_debug_enabled', { mode: 'boolean' }).notNull().default(false),
   autoUseReviewedApplicationAnswers: integer('auto_use_reviewed_application_answers', { mode: 'boolean' }).notNull().default(false),
   applicationPermissionDefaultsJson: text('application_permission_defaults_json').notNull().default('["open","autofill","screening"]'),
+  lastApplicationResumeChoice: text('last_application_resume_choice'),
+  lastApplicationTemplate: text('last_application_template').notNull().default('ats'),
+  applicationQueueMaxConcurrency: integer('application_queue_max_concurrency').notNull().default(1),
+  applicationQueueDailyQuota: integer('application_queue_daily_quota').notNull().default(3),
+  applicationFollowUpDays: integer('application_follow_up_days').notNull().default(7),
   marketDataRefreshHours: integer('market_data_refresh_hours').notNull().default(24),
   marketDataProvider: text('market_data_provider').notNull().default('bls'),
   marketDataScope: text('market_data_scope').notNull().default('world'),
@@ -494,7 +499,10 @@ export const applications = sqliteTable('applications', {
   jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id),
   status: text('status').notNull(),
   appliedAt: text('applied_at'),
+  appliedResumeVariant: text('applied_resume_variant'),
+  appliedTailoringEnabled: integer('applied_tailoring_enabled', { mode: 'boolean' }),
   followUpAt: text('follow_up_at'),
+  followUpNotifiedAt: text('follow_up_notified_at'),
   notes: text('notes'),
   preparationChecklistJson: text('preparation_checklist_json').notNull().default('{}'),
   finalReviewedAt: text('final_reviewed_at'),
@@ -979,10 +987,37 @@ export const applicationSubmissionEmailEvidence = sqliteTable('application_submi
   subject: text('subject').notNull(),
   messageDate: text('message_date').notNull(),
   matchedSignalsJson: text('matched_signals_json').notNull(),
+  messageUrl: text('message_url'),
   recordedAt: text('recorded_at').notNull()
 }, (table) => [
   uniqueIndex('application_submission_email_evidence_unique').on(table.submissionRunId, table.contentHash),
   index('application_submission_email_evidence_application_idx').on(table.applicationId, table.messageDate)
+]);
+
+
+export const applicationReplyProposals = sqliteTable('application_reply_proposals', {
+  id: text('id').primaryKey(),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  mailboxKey: text('mailbox_key').notNull(),
+  messageUid: text('message_uid').notNull(),
+  contentHash: text('content_hash').notNull(),
+  classification: text('classification').notNull(),
+  proposedStatus: text('proposed_status').notNull(),
+  senderDomain: text('sender_domain').notNull(),
+  subject: text('subject').notNull(),
+  messageDate: text('message_date').notNull(),
+  evidenceExcerpt: text('evidence_excerpt').notNull(),
+  messageUrl: text('message_url'),
+  status: text('status').notNull().default('pending'),
+  createdAt: text('created_at').notNull(),
+  resolvedAt: text('resolved_at')
+}, (table) => [
+  check('application_reply_proposal_classification_check', sql`${table.classification} in ('interview','rejection','request')`),
+  check('application_reply_proposal_status_check', sql`${table.proposedStatus} in ('interview_requested','rejected','assessment')`),
+  check('application_reply_proposal_resolution_check', sql`${table.status} in ('pending','accepted','dismissed')`),
+  uniqueIndex('application_reply_proposal_message_unique').on(table.mailboxKey, table.messageUid),
+  index('application_reply_proposals_pending_idx').on(table.status, table.messageDate),
+  index('application_reply_proposals_application_idx').on(table.applicationId, table.messageDate)
 ]);
 
 export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', {
