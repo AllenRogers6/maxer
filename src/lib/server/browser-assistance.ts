@@ -419,31 +419,87 @@ registerVaultLockHandler(async () => {
 });
 
 
+interface BrowserTargetSourceRecord {
+  kind: 'source' | 'feed' | 'federated';
+  applyUrl: string | null;
+  sourceUrl: string | null;
+}
+
+interface BrowserTargetRow {
+  applicationId: string;
+  browserApplicationUrl: string | null;
+  title: string;
+  employerName: string;
+  manualUrl: string | null;
+  sourceRecordsJson: string;
+}
+
+interface BrowserTargetStatement {
+  get(applicationId: string): BrowserTargetRow | undefined;
+}
+
+const browserTargetStatements = new WeakMap<object, BrowserTargetStatement>();
+
+function getBrowserTargetStatement(client: ReturnType<typeof getDatabase>['sqlite']): BrowserTargetStatement {
+  const cached = browserTargetStatements.get(client);
+  if (cached) return cached;
+  const statement = client.prepare(`
+    SELECT
+      a.id AS applicationId,
+      a.browser_application_url AS browserApplicationUrl,
+      j.title,
+      j.employer_name AS employerName,
+      j.manual_url AS manualUrl,
+      (
+        SELECT json_group_array(json_object(
+          'kind', record_kind,
+          'applyUrl', apply_url,
+          'sourceUrl', source_url
+        ))
+        FROM (
+          SELECT 1 AS source_order, retrieved_at AS sort_at, id AS sort_id,
+            'source' AS record_kind, apply_url, source_url
+          FROM job_source_records WHERE job_posting_id = a.job_posting_id
+          UNION ALL
+          SELECT 2 AS source_order, retrieved_at AS sort_at, id AS sort_id,
+            'feed' AS record_kind, apply_url, source_url
+          FROM custom_feed_job_records WHERE job_posting_id = a.job_posting_id
+          UNION ALL
+          SELECT 3 AS source_order, last_synced_at AS sort_at, origin_node_id || ':' || remote_job_id AS sort_id,
+            'federated' AS record_kind, apply_url, source_url
+          FROM federated_job_records WHERE job_posting_id = a.job_posting_id
+          ORDER BY source_order, sort_at DESC, sort_id
+        )
+      ) AS sourceRecordsJson
+    FROM applications a
+    JOIN job_postings j ON j.id = a.job_posting_id
+    WHERE a.id = ?
+  `) as unknown as BrowserTargetStatement;
+  browserTargetStatements.set(client, statement);
+  return statement;
+}
+
 function getBrowserTarget(applicationId: string): BrowserTarget | null {
   const client = getDatabase().sqlite;
-  const row = client.prepare(
-    'SELECT a.id AS applicationId, a.job_posting_id AS jobId, a.browser_application_url AS browserApplicationUrl, ' +
-    'j.title, j.employer_name AS employerName, j.manual_url AS manualUrl ' +
-    'FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
-  ).get(applicationId) as {
-    applicationId: string;
-    jobId: string;
-    browserApplicationUrl: string | null;
-    title: string;
-    employerName: string;
-    manualUrl: string | null;
-  } | undefined;
-
+  const row = getBrowserTargetStatement(client).get(applicationId);
   if (!row) return null;
-  const sourceRecords = client.prepare(
-    'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM job_source_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC'
-  ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
-  const customFeedRecords = client.prepare(
-    'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM custom_feed_job_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC'
-  ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
-  const federatedRecords = client.prepare(
-    'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM federated_job_records WHERE job_posting_id = ? ORDER BY last_synced_at DESC, origin_node_id, remote_job_id'
-  ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
+
+  let records: BrowserTargetSourceRecord[] = [];
+  try {
+    const parsed: unknown = JSON.parse(row.sourceRecordsJson);
+    if (Array.isArray(parsed)) {
+      records = parsed.filter((item): item is BrowserTargetSourceRecord =>
+        Boolean(item) && typeof item === 'object' &&
+        ['source', 'feed', 'federated'].includes((item as BrowserTargetSourceRecord).kind) &&
+        ((item as BrowserTargetSourceRecord).applyUrl === null || typeof (item as BrowserTargetSourceRecord).applyUrl === 'string') &&
+        ((item as BrowserTargetSourceRecord).sourceUrl === null || typeof (item as BrowserTargetSourceRecord).sourceUrl === 'string')
+      );
+    }
+  } catch { /* Missing or invalid source metadata does not invalidate the application row. */ }
+
+  const sourceRecords = records.filter((record) => record.kind === 'source');
+  const customFeedRecords = records.filter((record) => record.kind === 'feed');
+  const federatedRecords = records.filter((record) => record.kind === 'federated');
   const applyCandidates = [
     row.browserApplicationUrl,
     ...sourceRecords.map((record) => record.applyUrl),
