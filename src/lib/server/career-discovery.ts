@@ -540,7 +540,7 @@ export interface CareerDetail extends CareerMatch {
   description: string;
   tasks: Array<{ text: string; type: string }>;
   relatedCareers: RelatedCareer[];
-  assessmentMatch: Pick<CareerMatch, 'matchScore' | 'interestScore' | 'workValueFit' | 'highlights'> | null;
+  assessmentMatch: Pick<CareerMatch, 'matchScore' | 'interestScore' | 'educationFit' | 'workValueFit' | 'highlights'> | null;
   marketReferencePeriod: string | null;
   marketPublishedAt: string | null;
   marketFetchedAt: string | null;
@@ -596,7 +596,7 @@ export function getCareerDetail(soc: string): CareerDetail | null {
     description: profile.description,
     tasks,
     relatedCareers,
-    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, workValueFit: assessmentMatch.workValueFit, highlights: assessmentMatch.highlights } : null,
+    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, educationFit: assessmentMatch.educationFit, workValueFit: assessmentMatch.workValueFit, highlights: assessmentMatch.highlights } : null,
     marketReferencePeriod: snapshot?.employmentReferencePeriod ?? null,
     marketPublishedAt: snapshot?.projectionsPublishedAt ?? null,
     marketFetchedAt: snapshot?.fetchedAt ?? null,

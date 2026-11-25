@@ -564,6 +564,8 @@
               <span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span>
               <span>{match.typicalEducation ?? 'Education data unavailable'}</span>
               <span>{match.typicalOnTheJobTraining ?? match.relatedWorkExperience ?? 'Training detail unavailable'}</span>
+              <span>{match.interestScore}% interest alignment</span>
+              <span>{match.educationFit}% education-path fit</span>
               {#if match.workValueFit !== null}<span>{match.workValueFit}% work-value alignment</span>{/if}
             </div>
             <p>{match.highlights[0] ?? 'Explore this occupation profile to learn what the work involves and how to enter the field.'}</p>

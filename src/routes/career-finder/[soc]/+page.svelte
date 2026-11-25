@@ -122,6 +122,7 @@
       <div class="career-outlook-list">
         <div><span>Overall match</span><strong>{data.career.assessmentMatch.matchScore}%</strong></div>
         <div><span>Interest alignment</span><strong>{data.career.assessmentMatch.interestScore}%</strong></div>
+        <div><span>Education and training fit</span><strong>{data.career.assessmentMatch.educationFit}%</strong></div>
         <div><span>Work-value alignment</span><strong>{data.career.assessmentMatch.workValueFit === null ? 'Not available' : data.career.assessmentMatch.workValueFit + '%'}</strong></div>
       </div>
       <p class="fine-print">Work-value alignment compares your stated priorities with O*NET occupational values. It is not a happiness, wellbeing, or job-satisfaction prediction.</p>
