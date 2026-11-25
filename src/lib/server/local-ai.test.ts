@@ -276,7 +276,7 @@ describe('Hugging Face model discovery', () => {
 });
 
 describe('local AI managed file cleanup', () => {
-  it('requires the separate writing adapter before marking the specialist model ready', () => {
+  it('requires the separate writing adapter before marking the specialist model ready', async () => {
     const root = join(getDataDirectory(), 'local-ai');
     const modelDirectory = join(root, 'models', 'qwen35-writing-4b');
     const runtimeDirectory = join(root, 'runtime');
