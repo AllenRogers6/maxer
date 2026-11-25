@@ -395,6 +395,9 @@ export async function changeVaultMasterPassword(masterPassword: string): Promise
   const key = recentKey();
   const config = readConfig();
   if (!config) throw new Error('Vault has not been initialized.');
+  if (unlockedConfigUpdatedAt !== config.updated_at) {
+    throw new Error('Vault configuration changed in another Maxer process. Unlock and retry.');
+  }
   const salt = randomBytes(16);
   const updatedAt = nextVaultConfigTimestamp(config.updated_at);
   const wrappingKey = await deriveScrypt(masterPassword, salt, getVaultKdfParameters(config));
