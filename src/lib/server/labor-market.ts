@@ -3,6 +3,7 @@ import { getDatabase } from './db/index.js';
 import { getSearchPreferences } from './jobs.js';
 import { recordSourceHttpHostResponse, waitForSourceHttpHost } from './source-http-cache.js';
 import { fetchWorldBankLaborMarketSnapshot, type WorldBankLaborMarketSnapshot } from './world-labor-market.js';
+import { fetchPinnedPublic } from './secure-public-fetch.js';
 
 export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm';
 export const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
@@ -124,7 +125,7 @@ export function parseBlsOewsEmployment(html:string,projections:ProjectedOccupati
 
 async function fetchBlsHtml(url:string):Promise<string>{
   await waitForSourceHttpHost('www.bls.gov');
-  const response=await fetch(url,{headers:{accept:'text/html,application/xhtml+xml','user-agent':'Maxer/0.1 (national labor-market statistics)'},signal:AbortSignal.timeout(15000),redirect:'error'});
+  const response=await fetchPinnedPublic(url,{headers:{accept:'text/html,application/xhtml+xml','user-agent':'Maxer/0.1 (national labor-market statistics)'},signal:AbortSignal.timeout(15000),redirect:'error'});
   recordSourceHttpHostResponse('www.bls.gov',response.status,response.headers.get('retry-after'));
   if(!response.ok)throw new Error('BLS returned HTTP '+response.status+'.');
   if(Number(response.headers.get('content-length')??0)>MAX_RESPONSE_BYTES)throw new Error('BLS response exceeded the 3 MB size limit.');
