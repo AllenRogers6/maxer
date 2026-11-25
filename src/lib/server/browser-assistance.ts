@@ -840,9 +840,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     }
   })();
 
-  sessionManager.startingSession = launch;
-  try { return await launch; }
-  finally { if (sessionManager.startingSession === launch) sessionManager.startingSession = null; }
+  return await sessionManager.begin(launch);
 }
 
 export async function inspectApplicationBrowserAssistanceSession(applicationId: string): Promise<BrowserAssistanceSession | null> {
