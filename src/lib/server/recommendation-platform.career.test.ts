@@ -37,14 +37,14 @@ describe('O*NET career discovery data', () => {
   });
   it('imports only O*NET mean-extent work values from the archived tab-delimited release', () => {
     const tsv = [
-      'O*NET-SOC Code\\tElement ID\\tElement Name\\tScale ID\\tData Value\\tDate\\tDomain Source',
-      '15-1252.00\\t1.B.2.a\\tAchievement\\tEX\\t5.12\\t06/2008\\tAnalyst',
-      '15-1252.00\\t1.B.2.b\\tWorking Conditions\\tEX\\t4.7\\t06/2008\\tAnalyst',
-      '15-1252.00\\t1.B.2.c\\tIndependence\\tEX\\t6.21\\t06/2008\\tAnalyst',
-      '15-1252.00\\t1.B.2.d\\tRecognition\\tVH\\t1\\t06/2008\\tAnalyst',
-      '15-1252.00\\t1.B.2.e\\tRelationships\\tEX\\t4.25\\t06/2008\\tAnalyst',
-      '15-1252.00\\t1.B.2.f\\tSupport\\tEX\\t4.8\\t06/2008\\tAnalyst'
-    ].join('\\n');
+      ['O*NET-SOC Code','Element ID','Element Name','Scale ID','Data Value','Date','Domain Source'].join('\t'),
+      ['15-1252.00','1.B.2.a','Achievement','EX','5.12','06/2008','Analyst'].join('\t'),
+      ['15-1252.00','1.B.2.b','Working Conditions','EX','4.7','06/2008','Analyst'].join('\t'),
+      ['15-1252.00','1.B.2.c','Independence','EX','6.21','06/2008','Analyst'].join('\t'),
+      ['15-1252.00','1.B.2.d','Recognition','VH','1','06/2008','Analyst'].join('\t'),
+      ['15-1252.00','1.B.2.e','Relationships','EX','4.25','06/2008','Analyst'].join('\t'),
+      ['15-1252.00','1.B.2.f','Support','EX','4.8','06/2008','Analyst'].join('\t')
+    ].join('\n');
     expect(parseOnetWorkValueRows(tsv)).toEqual([
       { code: '15-1252.00', value: 'achievement', score: 5.12 },
       { code: '15-1252.00', value: 'workingConditions', score: 4.7 },
