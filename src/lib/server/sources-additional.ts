@@ -794,7 +794,7 @@ async function fetchWorkablePayload(account: string): Promise<unknown> {
         (target.hostname === 'apply.workable.com' &&
           target.pathname === '/api/v1/widget/accounts/' + encodeURIComponent(account));
     }
-  ); .catch((error: unknown) => {
+  ).catch((error: unknown) => {
     if (error instanceof Error && error.message === 'The download redirected to an untrusted host.') {
       throw new Error('Workable redirected outside its documented public job feed.');
     }

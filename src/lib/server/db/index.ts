@@ -95,16 +95,14 @@ function migratePlaintextDatabase(path: string, key: Buffer): void {
   }
 }
 
-function openManagedDatabase(path: string, directory: string, key: Buffer | null): Database.Database {
+function openManagedDatabase(path: string, key: Buffer | null): Database.Database {
   if (!key) {
     const plaintext = new Database(path);
     plaintext.prepare('SELECT name FROM sqlite_master LIMIT 1').get();
     return plaintext;
   }
-  return withDatabaseBootstrapLock(directory, () => {
-    if (existsSync(path) && hasPlaintextSqliteHeader(path)) migratePlaintextDatabase(path, key);
-    return openDatabaseFile(path, key);
-  });
+  if (existsSync(path) && hasPlaintextSqliteHeader(path)) migratePlaintextDatabase(path, key);
+  return openDatabaseFile(path, key);
 }
 function removeMigrationTemporaryFiles(path: string): void {
   for (const file of [path, path + '-wal', path + '-shm', path + '-journal']) {
@@ -133,8 +131,11 @@ function applyMigrations(client: Database.Database, pending: string[]): void {
       try {
         client.exec('BEGIN IMMEDIATE');
         try {
-          client.exec(migration);
-          client.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(name, new Date().toISOString());
+          const alreadyApplied = client.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(name);
+          if (!alreadyApplied) {
+            client.exec(migration);
+            client.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(name, new Date().toISOString());
+          }
           client.exec('COMMIT');
         } catch (error) {
           client.exec('ROLLBACK');
@@ -147,9 +148,11 @@ function applyMigrations(client: Database.Database, pending: string[]): void {
       if (violations.length > 0) throw new Error('Source migration left database foreign-key violations.');
     } else {
       client.transaction(() => {
+        const alreadyApplied = client.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(name);
+        if (alreadyApplied) return;
         client.exec(migration);
         client.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(name, new Date().toISOString());
-      })();
+      }).immediate();
     }
   }
 }
@@ -215,33 +218,35 @@ export function getDatabase(): { sqlite: Database.Database; orm: MaxerDatabase }
   try { chmodSync(directory, 0o700); } catch { /* Windows ACLs are managed by the user account. */ }
   const filePath = resolve(directory, 'maxer.sqlite');
   const key = getDatabaseEncryptionKey();
-  const client = openManagedDatabase(filePath, directory, key);
-  try {
-    try { chmodSync(filePath, 0o600); } catch { /* Windows ACLs are managed by the user account. */ }
-    client.pragma('journal_mode = WAL');
-    client.pragma('foreign_keys = ON');
-    client.pragma('temp_store = MEMORY');
-    client.pragma('busy_timeout = 5000');
-    client.pragma('synchronous = NORMAL');
-    runMigrations(client, key);
-    if (key) {
-      client.prepare(
-        "INSERT OR IGNORE INTO database_key_metadata (id, key_version, cipher, created_at) VALUES (1, 1, 'sqlcipher-4', ?)"
-      ).run(new Date().toISOString());
+  return withDatabaseBootstrapLock(directory, () => {
+    const client = openManagedDatabase(filePath, key);
+    try {
+      try { chmodSync(filePath, 0o600); } catch { /* Windows ACLs are managed by the user account. */ }
+      client.pragma('journal_mode = WAL');
+      client.pragma('foreign_keys = ON');
+      client.pragma('temp_store = MEMORY');
+      client.pragma('busy_timeout = 5000');
+      client.pragma('synchronous = NORMAL');
+      runMigrations(client, key);
+      if (key) {
+        client.prepare(
+          "INSERT OR IGNORE INTO database_key_metadata (id, key_version, cipher, created_at) VALUES (1, 1, 'sqlcipher-4', ?)"
+        ).run(new Date().toISOString());
+      }
+      seedApplicationPlatforms(client);
+      client.pragma('optimize');
+      const database = drizzle(client, { schema });
+      delete process.env.MAXER_DATABASE_KEY;
+      sqlite = client;
+      orm = database;
+      return { sqlite: client, orm: database };
+    } catch (error) {
+      client.close();
+      sqlite = undefined;
+      orm = undefined;
+      throw error;
     }
-    seedApplicationPlatforms(client);
-    client.pragma('optimize');
-    const database = drizzle(client, { schema });
-    delete process.env.MAXER_DATABASE_KEY;
-    sqlite = client;
-    orm = database;
-    return { sqlite: client, orm: database };
-  } catch (error) {
-    client.close();
-    sqlite = undefined;
-    orm = undefined;
-    throw error;
-  }
+  });
 }
 export function removeMigrationBackups(): void {
   const directory = join(getDataDirectory(), 'migration-backups');
