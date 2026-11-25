@@ -1328,6 +1328,7 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   customModelPath: text('custom_model_path'),
   customModelName: text('custom_model_name'),
   runtimePath: text('runtime_path'),
+  runtimeSha256: text('runtime_sha256'),
   performanceMode: text('performance_mode').notNull().default('low-memory'),
   contextTokens: integer('context_tokens').notNull().default(4096),
   threads: integer('threads'),
