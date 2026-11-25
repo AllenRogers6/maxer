@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants as fsConstants, chmodSync, closeSync, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { constants as fsConstants, chmodSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -807,35 +807,65 @@ function modelAdapterFilePath(modelId: string): string | null {
   } catch { return null; }
 }
 
-function hashLocalFile(file: string, maximumBytes: number, description: string): string {
+function hashLocalFile(file: string, maximumBytes: number, description: string): Promise<string> {
   const pathInfo = lstatSync(file);
   if (!pathInfo.isFile() || pathInfo.isSymbolicLink()) {
     throw new Error('The ' + description + ' path must not be a symbolic link.');
   }
-  const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
-  try {
-    const info = fstatSync(descriptor);
-    if (!info.isFile() || info.dev !== pathInfo.dev || info.ino !== pathInfo.ino ||
-        info.size < 1 || info.size > maximumBytes) {
-      throw new Error('The ' + description + ' changed while it was being verified or exceeds its size limit.');
-    }
+  const stream = createReadStream(file, {
+    flags: fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0),
+    highWaterMark: 1024 * 1024
+  });
+  return new Promise<string>((resolve, reject) => {
     const hash = createHash('sha256');
-    const chunk = Buffer.allocUnsafe(1024 * 1024);
+    let openedInfo: ReturnType<typeof fstatSync> | null = null;
+    let fileDescriptor: number | null = null;
     let bytesRead = 0;
-    while ((bytesRead = readSync(descriptor, chunk, 0, chunk.length, null)) > 0) {
-      hash.update(chunk.subarray(0, bytesRead));
-    }
-    return hash.digest('hex');
-  } finally {
-    closeSync(descriptor);
-  }
+    stream.once('open', (descriptor) => {
+      try {
+        fileDescriptor = descriptor;
+        openedInfo = fstatSync(descriptor);
+        if (!openedInfo.isFile() || openedInfo.dev !== pathInfo.dev || openedInfo.ino !== pathInfo.ino ||
+            openedInfo.size < 1 || openedInfo.size > maximumBytes) {
+          stream.destroy(new Error('The ' + description + ' changed while it was being opened or exceeds its size limit.'));
+        }
+      } catch (error) {
+        stream.destroy(error instanceof Error ? error : new Error('The ' + description + ' could not be verified.'));
+      }
+    });
+    stream.on('data', (chunk: Buffer) => {
+      bytesRead += chunk.length;
+      if (bytesRead > maximumBytes) {
+        stream.destroy(new Error('The ' + description + ' exceeds its size limit.'));
+        return;
+      }
+      hash.update(chunk);
+    });
+    stream.once('error', reject);
+    stream.once('end', () => {
+      try {
+        if (fileDescriptor === null || !openedInfo || bytesRead !== openedInfo.size) {
+          throw new Error('The ' + description + ' changed while it was being hashed.');
+        }
+        const finalInfo = fstatSync(fileDescriptor);
+        if (finalInfo.dev !== openedInfo.dev || finalInfo.ino !== openedInfo.ino ||
+            finalInfo.size !== openedInfo.size || finalInfo.mtimeMs !== openedInfo.mtimeMs ||
+            finalInfo.ctimeMs !== openedInfo.ctimeMs) {
+          throw new Error('The ' + description + ' changed while it was being hashed.');
+        }
+        resolve(hash.digest('hex'));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
 }
 
-function hashLocalExecutable(file: string): string {
+async function hashLocalExecutable(file: string): Promise<string> {
   return hashLocalFile(file, MAX_RUNTIME_BYTES, 'runtime executable');
 }
 
-function hashCustomModel(file: string): string {
+async function hashCustomModel(file: string): Promise<string> {
   return hashLocalFile(file, MAX_MODEL_BYTES, 'custom GGUF model');
 }
 
@@ -926,7 +956,7 @@ export function isLocalAiSetupPending(): boolean {
   return getLocalAiSettings().setupCompletedAt === null;
 }
 
-function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
+async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSettings> {
   const current = getLocalAiSettings();
   const next = { ...current, ...patch };
   if (!['local', 'openai'].includes(next.provider)) throw new Error('Choose a supported AI provider.');
@@ -938,7 +968,7 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
     try { info = lstatSync(file); } catch { throw new Error('The custom model file could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf')) throw new Error('Custom models must be regular GGUF files, not symlinks or folders.');
     if (info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) throw new Error('The custom GGUF must be between 1 MB and 24 GB.');
-    const actualHash = hashCustomModel(file);
+    const actualHash = await hashCustomModel(file);
     const approvedHash = next.customModelSha256.trim().toLowerCase();
     if (!/^[a-f0-9]{64}$/.test(approvedHash)) {
       throw new Error('Enter the GGUF SHA-256 checksum to explicitly approve this custom model.');
@@ -955,7 +985,7 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The llama-server executable could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink()) throw new Error('The runtime path must point to a regular executable file.');
-    const actualHash = hashLocalExecutable(file);
+    const actualHash = await hashLocalExecutable(file);
     if (isManagedRuntimePath(file)) {
       next.runtimeSha256 = actualHash;
     } else {
@@ -1003,7 +1033,7 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
   return getLocalAiSettings();
 }
 
-export function updateLocalAiSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
+export async function updateLocalAiSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSettings> {
   return saveSettings(patch);
 }
 
@@ -1296,7 +1326,7 @@ async function installRuntime(): Promise<void> {
     const installedExecutable = findRuntimeExecutable(finalDirectory);
     if (!installedExecutable) throw new Error('The installed runtime executable could not be located.');
     if (process.platform !== 'win32') chmodSync(installedExecutable, 0o700);
-    saveSettings({ runtimePath: installedExecutable, runtimeSha256: hashLocalExecutable(installedExecutable) });
+    await saveSettings({ runtimePath: installedExecutable });
     setInstallState({ message: 'Runtime installed and verified (' + release.tag_name + ').' });
   } finally {
     rmSync(archive, { force: true });
@@ -1451,7 +1481,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
       if ((kind === 'recommended' && !deterministicOnly) || kind === 'runtime') await installRuntime();
       if (deterministicOnly) {
         const timestamp = new Date().toISOString();
-        saveSettings({
+        await saveSettings({
           ...recommendLocalAiSettings(recommendedHardware!),
           provider:'local',
           enabled:false,
@@ -1514,7 +1544,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
       if (kind === 'recommended') {
         const hardware = recommendedHardware ?? await detectLocalAiHardware(true);
         const recommendedSettings = recommendLocalAiSettings(hardware);
-        saveSettings({ ...recommendedSettings, provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
+        await saveSettings({ ...recommendedSettings, provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
         if (firstRun) {
           const benchmark = getDatabase().sqlite.prepare('SELECT 1 FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?')
             .get(chosen, hardwareFingerprint(hardware));
@@ -1534,7 +1564,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
           }
         }
       } else if (kind === 'model') {
-        saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString() });
+        await saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString() });
       }
       setInstallState({ status: 'completed', phase: 'complete', message: 'Local AI is installed and ready.', completedAt: new Date().toISOString() });
     } catch (error) {
@@ -1637,7 +1667,7 @@ async function startLocalAiServer(): Promise<string> {
   if (model?.adapterFilename && !adapterPath) throw new Error('The selected writing adapter is missing. Reinstall the selected model in Settings.');
   const executable = runtimeFilePath(settings);
   if (!executable) throw new Error('llama.cpp is not installed. Install the recommended runtime in Settings.');
-  const executableHash = hashLocalExecutable(executable);
+  const executableHash = await hashLocalExecutable(executable);
   if (!settings.runtimeSha256 || executableHash !== settings.runtimeSha256.toLowerCase()) {
     throw new Error('The llama.cpp executable no longer matches its approved SHA-256. Reinstall the managed runtime or re-verify and approve the custom executable.');
   }
@@ -1647,12 +1677,12 @@ async function startLocalAiServer(): Promise<string> {
   const key = randomUUID().replace(/-/g, '');
   const args = getRuntimeArguments(modelPath, port, key, settings, hardware, adapterPath);
   if (settings.customModelPath) {
-    const actualModelHash = hashCustomModel(modelPath);
+    const actualModelHash = await hashCustomModel(modelPath);
     if (!settings.customModelSha256 || actualModelHash !== settings.customModelSha256.toLowerCase()) {
       throw new Error('The custom GGUF no longer matches its approved SHA-256.');
     }
   }
-  const executableHashAtLaunch = hashLocalExecutable(executable);
+  const executableHashAtLaunch = await hashLocalExecutable(executable);
   if (!settings.runtimeSha256 || executableHashAtLaunch !== settings.runtimeSha256.toLowerCase()) {
     throw new Error('The llama.cpp executable changed after validation. Re-verify its SHA-256 before launch.');
   }
@@ -1828,7 +1858,7 @@ export function removeManagedLocalAiFiles(): void {
   installState = null;
 }
 
-export function acknowledgeLocalAiSetup(): LocalAiSettings {
+export async function acknowledgeLocalAiSetup(): Promise<LocalAiSettings> {
   return saveSettings({ setupCompletedAt: new Date().toISOString() });
 }
 
