@@ -422,6 +422,7 @@ if (!gotLock) {
       createWindow(origin);
     } catch (error) {
       console.error(error);
+      stopServer();
       app.exit(1);
     }
   });
