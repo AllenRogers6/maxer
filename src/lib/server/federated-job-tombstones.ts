@@ -1,4 +1,5 @@
 import { getDatabase } from './db/index.js';
+import { invalidateRecommendationCache } from './jobs.js';
 
 const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const NODE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
@@ -74,6 +75,7 @@ export function applyFederatedJobTombstone(
       const timestamp = new Date(nowMs).toISOString();
       client.prepare("UPDATE job_postings SET status = 'closed', last_verified_at = ?, likely_stale = 0 WHERE id = ?")
         .run(timestamp, mirror.jobPostingId);
+      invalidateRecommendationCache();
     }
     return true;
   }).immediate();
