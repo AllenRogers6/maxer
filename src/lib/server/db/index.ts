@@ -215,7 +215,6 @@ export function getDatabase(): { sqlite: Database.Database; orm: MaxerDatabase }
   try { chmodSync(directory, 0o700); } catch { /* Windows ACLs are managed by the user account. */ }
   const filePath = resolve(directory, 'maxer.sqlite');
   const key = getDatabaseEncryptionKey();
-  delete process.env.MAXER_DATABASE_KEY;
   const client = openManagedDatabase(filePath, directory, key);
   try {
     try { chmodSync(filePath, 0o600); } catch { /* Windows ACLs are managed by the user account. */ }
@@ -233,6 +232,7 @@ export function getDatabase(): { sqlite: Database.Database; orm: MaxerDatabase }
     seedApplicationPlatforms(client);
     client.pragma('optimize');
     const database = drizzle(client, { schema });
+    delete process.env.MAXER_DATABASE_KEY;
     sqlite = client;
     orm = database;
     return { sqlite: client, orm: database };
