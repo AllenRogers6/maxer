@@ -79,6 +79,16 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByLabel('Posting URL (HTTPS)').fill('https://example.com/jobs/e2e-support');
   await page.getByRole('button', { name: 'Save job' }).click();
   await expect(page.getByRole('heading', { name: 'E2E Customer Support Associate' })).toBeVisible();
+  const descriptionResponse = await page.request.post('/api/jobs', {
+    data: {
+      title: 'E2E Customer Support Associate',
+      employerName: 'E2E Test Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://example.com/jobs/e2e-support',
+      descriptionText: 'Requirements:\n- Customer service\n- Microsoft Excel'
+    }
+  });
+  expect(descriptionResponse.status()).toBe(201);
 
   const capturedJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
   await capturedJob.getByRole('button', { name: 'Auto apply' }).click();
@@ -175,8 +185,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   const createCoverLetterLink = page.getByRole('link', { name: 'Create cover letter' });
   await expect(createCoverLetterLink).toBeVisible();
   await createCoverLetterLink.click();
-  await expect(page.getByRole('button', { name: 'Generate cover letter' })).toBeVisible();
-  await page.getByRole('button', { name: 'Generate cover letter' }).click();
+  await expect(page.getByRole('button', { name: 'Generate evidence-card cover letter' })).toBeVisible();
+  await page.getByRole('button', { name: 'Generate evidence-card cover letter' }).click();
   await expect(page.getByLabel('Letter body')).toHaveValue(/Entry-level customer support candidate/);
   const bodyEditor = page.getByLabel('Letter body');
   await bodyEditor.fill((await bodyEditor.inputValue()) + '\n\nIn my retail role, I helped customers with their questions and processed transactions.');

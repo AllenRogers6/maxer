@@ -9,7 +9,6 @@ import {
   applyFederatedJobTombstone,
   applyFederatedSourceTombstone,
   listLocalFederatedJobTombstones,
-  listLocalFederatedSourceTombstones,
   recordLocalJobDeletionTombstone,
   recordLocalJobDeletionTombstones,
   recordLocalSourceDeletionTombstone
@@ -226,7 +225,10 @@ describe('federated job deletion tombstones', () => {
     ).get('node-peer', posting.id)).toBeUndefined();
     expect(getDatabase().sqlite.prepare('SELECT status FROM job_postings WHERE id = ?').get(id))
       .toMatchObject({ status: 'closed' });
-    expect(listLocalFederatedSourceTombstones().map((item) => item.sourceKey))
+    const peerTombstones = getDatabase().sqlite.prepare(
+      'SELECT source_key AS sourceKey FROM federated_source_tombstones WHERE origin_node_id = ?'
+    ).all('node-peer') as Array<{ sourceKey: string }>;
+    expect(peerTombstones.map((item) => item.sourceKey))
       .toEqual(expect.arrayContaining([sourceA, sourceB]));
   });
 

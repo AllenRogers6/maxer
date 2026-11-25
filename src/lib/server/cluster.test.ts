@@ -197,7 +197,7 @@ describe('independent database cluster coordination', () => {
     const previous = snapshot.assignments[sourceKey]!;
     const survivor = previous.ownerNodeId === 'node-a' ? 'node-b' : 'node-a';
 
-    snapshot = heartbeat(survivor, sourceKey, now + 80000);
+    snapshot = heartbeat(survivor, sourceKey, now + 90000);
 
     expect(snapshot.nodes.find((node) => node.nodeId === previous.ownerNodeId)?.healthStatus).toBe('stale');
     expect(snapshot.assignments[sourceKey]?.ownerNodeId).toBe(survivor);

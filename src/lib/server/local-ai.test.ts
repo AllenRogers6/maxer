@@ -396,12 +396,14 @@ describe('local AI managed file cleanup', () => {
     writeFileSync(join(modelDirectory, 'Qwen3.5-4B-Q4_K_M.gguf'), 'managed-model');
     writeFileSync(join(modelDirectory, 'Qwen3.5-4B-Boollm-LoRA-F16.gguf'), 'managed-adapter');
     writeFileSync(runtime, 'managed-runtime');
-    writeFileSync(customModel, Buffer.alloc(1024 * 1024));
+    const customModelBytes = Buffer.alloc(1024 * 1024);
+    writeFileSync(customModel, customModelBytes);
 
     await updateLocalAiSettings({
       provider: 'local',
       enabled: true,
       customModelPath: customModel,
+      customModelSha256: createHash('sha256').update(customModelBytes).digest('hex'),
       runtimePath: runtime
     });
 

@@ -117,16 +117,17 @@ describe('federated job mirrors', () => {
       isGovernment: false
     };
 
+    const client = getDatabase().sqlite;
+    const initialPostingCount = (client.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number }).count;
     const firstId = saveFederatedJobMirror(posting, 'source-node-a');
     const secondId = saveFederatedJobMirror({ ...posting, id: 'remote-posting-2' }, 'source-node-b');
 
     expect(firstId).toBeTruthy();
     expect(secondId).toBe(firstId);
 
-    const client = getDatabase().sqlite;
     const postingCount = client.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number };
     const mirrorCount = client.prepare('SELECT COUNT(*) AS count FROM federated_job_records').get() as { count: number };
-    expect(postingCount.count).toBe(1);
+    expect(postingCount.count).toBe(initialPostingCount + 1);
     expect(mirrorCount.count).toBe(2);
 
     const visible = listJobs(10).find((job) => job.id === firstId);
