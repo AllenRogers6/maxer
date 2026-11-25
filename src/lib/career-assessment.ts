@@ -22,7 +22,6 @@ export const CAREER_VALUE_QUESTIONS = CAREER_WORK_VALUES.map((value) => ({
   code: value.code,
   text: 'How important is ' + value.description.charAt(0).toLowerCase() + value.description.slice(1)
 }));
-export const CAREER_TOTAL_QUESTION_COUNT = CAREER_QUESTION_COUNT + CAREER_WORK_VALUES.length;
 export type CareerPriority = 'interest' | 'pay' | 'growth' | 'openings' | 'shorter-training';
 export type CareerEducationLevel = 'no-credential' | 'high-school' | 'some-college' | 'certificate' | 'associate' | 'bachelor' | 'graduate';
 export type CareerTrainingCommitment = 'none' | 'under-year' | 'one-two-years' | 'four-years' | 'graduate' | 'open';
@@ -91,6 +90,7 @@ export const CAREER_QUESTION_GROUPS = [
 ] as const;
 
 export const CAREER_QUESTION_COUNT = CAREER_QUESTION_GROUPS.reduce((total, group) => total + group.questions.length, 0);
+export const CAREER_TOTAL_QUESTION_COUNT = CAREER_QUESTION_COUNT + CAREER_WORK_VALUES.length;
 export const CAREER_RATING_LABELS = ['Not at all', 'A little', 'Not sure', 'Interested', 'Very interested'] as const;
 export const CAREER_EDUCATION_OPTIONS: Array<{ value: CareerEducationLevel; label: string }> = [
   { value: 'no-credential', label: 'No diploma or credential yet' },

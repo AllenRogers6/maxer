@@ -2,10 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CAREER_QUESTION_GROUPS, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
-import { getCareerDataStatus, getCareerDetail } from './career-discovery.js';
+import { CAREER_QUESTION_GROUPS, CAREER_WORK_VALUES, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
+import { findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCareerAssessmentHistory, searchCareerCatalog } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
 import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
+import { PUT as updateCareerAssessment, DELETE as deleteCareerAssessment } from '../../routes/api/career-assessments/[id]/+server.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -24,6 +25,7 @@ function answers(): CareerAssessmentAnswers {
     ratings: Object.fromEntries(CAREER_QUESTION_GROUPS.flatMap((group) =>
       group.questions.map((question) => [question.id, group.code === 'R' || group.code === 'I' ? 5 : 2])
     )),
+    workValues: Object.fromEntries(CAREER_WORK_VALUES.map((value, index) => [value.code, 2 + (index % 4)])) as CareerAssessmentAnswers['workValues'],
     educationLevel: 'high-school',
     trainingCommitment: 'four-years',
     minimumAnnualPay: 65000,
@@ -47,6 +49,7 @@ beforeAll(() => {
   const addInterest = client.prepare('INSERT INTO onet_career_interests(occupation_code,interest_code,interest_score) VALUES(?,?,?)');
   const addTask = client.prepare('INSERT INTO onet_occupation_tasks(occupation_code,task_id,task_text,task_type) VALUES(?,?,?,?)');
   const addRelated = client.prepare('INSERT INTO onet_related_occupations(occupation_code,related_code,related_title,relatedness_tier,position) VALUES(?,?,?,?,?)');
+  const addWorkValue = client.prepare('INSERT INTO onet_work_values(occupation_code,value_code,value_score) VALUES(?,?,?)');
   const codes = ['R', 'I', 'A', 'S', 'E', 'C'];
   client.transaction(() => {
     for (const occupation of occupations) {
@@ -57,6 +60,7 @@ beforeAll(() => {
         addInterest.run(occupation.code, interest, 1 + ((index * (position + 2) + position * 3) % 7));
       });
       addTask.run(occupation.code, '1', 'Review records, analyze the information, and prepare a work plan.', 'Core');
+      CAREER_WORK_VALUES.forEach((value, position) => addWorkValue.run(occupation.code, value.code, 2 + ((index + position) % 5)));
       const related = occupations[index + 1];
       if (related) addRelated.run(occupation.code, related.code, related.title, 'primary-short', 1);
     }
@@ -69,6 +73,7 @@ beforeAll(() => {
       growthPercent: 4 + (index % 15),
       annualOpenings: 1000 + index * 10,
       medianAnnualWage: 55000 + index * 100,
+      annualMeanWage: 58000 + index * 125,
       typicalEducation: index % 2 ? "Bachelor's degree" : "Associate's degree",
       relatedWorkExperience: 'None',
       typicalOnTheJobTraining: 'Moderate-term on-the-job training'
@@ -98,6 +103,8 @@ describe('Find My Career data and API', () => {
       occupations: 801,
       interestProfiles: 4806,
       tasks: 801,
+      workValueRows: 4806,
+      workValueDataAvailable: true,
       marketDataAvailable: true,
       marketDataStale: false
     });
@@ -135,6 +142,8 @@ describe('Find My Career data and API', () => {
     const saved = await stored.json() as { assessment: { id: string; answers: CareerAssessmentAnswers; matches: Array<{ soc: string }> } };
     expect(saved.assessment.id).toBe(payload.assessment.id);
     expect(saved.assessment.answers).toEqual(answers());
+    expect(saved.assessments).toHaveLength(1);
+    expect(payload.assessment.matches.some((match) => match.workValueFit !== null)).toBe(true);
 
     const firstMatch = payload.assessment.matches[0]!;
     const detail = getCareerDetail(firstMatch.soc);
@@ -149,5 +158,53 @@ describe('Find My Career data and API', () => {
       assessmentMatch: expect.objectContaining({ matchScore: firstMatch.matchScore })
     });
     expect(detail?.relatedCareers.length).toBeGreaterThan(0);
+  });
+
+  it('searches the occupation library and matches free-text career descriptions against tasks', () => {
+    const catalog = searchCareerCatalog({
+      query: 'analyze information',
+      category: '',
+      minimumAnnualPay: 0,
+      minimumGrowth: null,
+      maximumEducation: null,
+      sort: 'pay',
+      page: 1,
+      pageSize: 10
+    });
+    expect(catalog.total).toBe(801);
+    expect(catalog.careers[0]?.annualMeanWage).toBeGreaterThan(0);
+    expect(searchCareerCatalog({
+      query: '', category: '', minimumAnnualPay: 60000, minimumGrowth: 10,
+      maximumEducation: null, sort: 'growth', page: 1, pageSize: 12
+    }).total).toBeGreaterThan(0);
+    const matches = findCareersFromDescription('I want work analyzing information, reviewing records, and preparing plans.');
+    expect(matches.length).toBeGreaterThan(0);
+    expect(matches[0]?.matchedTerms).toContain('analyzing');
+  });
+
+  it('retains assessment history and supports editing and deleting an older result', async () => {
+    const first = createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers()));
+    const firstResponse = await first;
+    expect(firstResponse.status).toBe(200);
+    const firstPayload = await firstResponse.json() as { assessment: { id: string; updatedAt: string } };
+    const changed = { ...answers(), priority: 'pay' as const, minimumAnnualPay: 72000 };
+    const updateEvent = {
+      ...requestEvent('PUT', '/api/career-assessments/' + firstPayload.assessment.id, changed),
+      params: { id: firstPayload.assessment.id }
+    } as never;
+    const updateResponse = await updateCareerAssessment(updateEvent);
+    expect(updateResponse.status).toBe(200);
+    const updated = await updateResponse.json() as { assessment: { id: string; createdAt: string; updatedAt: string; answers: CareerAssessmentAnswers } };
+    expect(updated.assessment.id).toBe(firstPayload.assessment.id);
+    expect(updated.assessment.answers.priority).toBe('pay');
+    expect(updated.assessment.createdAt).toBeTruthy();
+    expect(updated.assessment.updatedAt).toBeTruthy();
+    expect(getCareerAssessmentHistory(20)).toHaveLength(2);
+    const deleteEvent = {
+      ...requestEvent('DELETE', '/api/career-assessments/' + firstPayload.assessment.id),
+      params: { id: firstPayload.assessment.id }
+    } as never;
+    expect((await deleteCareerAssessment(deleteEvent)).status).toBe(200);
+    expect(getCareerAssessmentHistory(20).some((item) => item.id === firstPayload.assessment.id)).toBe(false);
   });
 });

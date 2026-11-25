@@ -148,7 +148,7 @@
 
   function nextStep() {
     if (!currentStepComplete) return;
-    step = Math.min(CAREER_QUESTION_GROUPS.length, step + 1);
+    step = Math.min(CAREER_QUESTION_GROUPS.length + 1, step + 1);
     errorMessage = '';
   }
 
@@ -265,7 +265,7 @@
   </section>
 
   <section class="career-history-panel">
-    <div class="career-hub-heading"><div><h2>Assessment history</h2><p>Each completed test is saved separately. Open older results, edit answers and recalculate, or delete an entry.</p></div><span class="career-hub-count">{assessments.length} saved</span></div>
+    <div class="career-hub-heading"><div><h2>Assessment history</h2><p>Each completed test is saved separately. Open older results, edit answers and recalculate, or delete an entry.</p></div><div class="career-history-heading-actions"><span class="career-hub-count">{assessments.length} saved</span><button type="button" class="secondary" onclick={() => beginAssessment(null, false)}>New assessment</button></div></div>
     {#if historyNotice}<p class="career-history-notice" role="status">{historyNotice}</p>{/if}
     {#if assessments.length}
       <div class="career-history-list">

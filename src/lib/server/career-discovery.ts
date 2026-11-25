@@ -443,9 +443,9 @@ export interface CareerDescriptionMatch {
 }
 
 const DESCRIPTION_STOP_WORDS = new Set([
-  'about','after','also','and','are','being','can','could','day','doing','for','from','get','good','have','help',
-  'into','just','like','looking','more','most','much','need','not','off','our','people','role','some','that','the',
-  'their','them','there','this','through','want','would','work','working','with','you','your'
+  'about','after','also','and','are','being','can','could','day','doing','for','from','get','good','have',
+  'into','just','like','looking','more','most','much','need','not','off','our','role','some','that','the',
+  'their','them','there','this','through','want','would','with','you','your'
 ]);
 const CAREER_SYNONYMS: string[][] = [
   ['care','caring','support','assist','helping','help','service','patient','clients','students','teach','coach'],
@@ -529,7 +529,7 @@ export interface CareerDetail extends CareerMatch {
   description: string;
   tasks: Array<{ text: string; type: string }>;
   relatedCareers: RelatedCareer[];
-  assessmentMatch: Pick<CareerMatch, 'matchScore' | 'interestScore' | 'highlights'> | null;
+  assessmentMatch: Pick<CareerMatch, 'matchScore' | 'interestScore' | 'workValueFit' | 'highlights'> | null;
   marketReferencePeriod: string | null;
   marketPublishedAt: string | null;
   marketFetchedAt: string | null;
@@ -563,7 +563,7 @@ export function getCareerDetail(soc: string): CareerDetail | null {
   const market = marketBySoc(snapshot);
   const relatedCareers = relatedRows.map((item) => {
     const relatedSoc = item.code.slice(0, 7), relatedMarket = market.get(relatedSoc);
-    return { soc: relatedSoc, title: item.title, medianAnnualWage: relatedMarket?.medianAnnualWage ?? null, growthPercent: relatedMarket?.growthPercent ?? null };
+    return { soc: relatedSoc, title: item.title, medianAnnualWage: relatedMarket?.medianAnnualWage ?? null, annualMeanWage: relatedMarket?.annualMeanWage ?? null, growthPercent: relatedMarket?.growthPercent ?? null };
   }).filter((item, index, list) => item.soc !== soc && list.findIndex((candidate) => candidate.soc === item.soc) === index).slice(0, 8);
   const match: CareerMatch = {
     soc, onetCode: profile.code, title: profile.title,

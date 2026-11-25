@@ -59,9 +59,14 @@
       <span class="fine-print">Projected annual average · U.S.</span>
     </Card>
     <Card padding="md">
-      <span class="metric-label">Your interest match</span>
+      <span class="metric-label">Mean annual pay</span>
+      <strong class="career-metric-number">{money(data.career.annualMeanWage)}</strong>
+      <span class="fine-print">BLS OEWS average · U.S.</span>
+    </Card>
+    <Card padding="md">
+      <span class="metric-label">Your overall fit</span>
       <strong class="career-metric-number">{data.career.assessmentMatch ? data.career.assessmentMatch.matchScore + '%' : 'Not assessed'}</strong>
-      <span class="fine-print">{data.career.assessmentMatch ? 'Based on your latest questionnaire' : 'Take the assessment to compare fit'}</span>
+      <span class="fine-print">{data.career.assessmentMatch ? 'Interests, priorities and work values' : 'Take the assessment to compare fit'}</span>
     </Card>
   </section>
 
@@ -111,6 +116,19 @@
     </Card>
   </section>
 
+  {#if data.career.assessmentMatch}
+    <Card padding="lg">
+      <h2>Your fit with this career</h2>
+      <div class="career-outlook-list">
+        <div><span>Overall match</span><strong>{data.career.assessmentMatch.matchScore}%</strong></div>
+        <div><span>Interest alignment</span><strong>{data.career.assessmentMatch.interestScore}%</strong></div>
+        <div><span>Work-value alignment</span><strong>{data.career.assessmentMatch.workValueFit === null ? 'Not available' : data.career.assessmentMatch.workValueFit + '%'}</strong></div>
+      </div>
+      <p class="fine-print">Work-value alignment compares your stated priorities with O*NET occupational values. It is not a happiness, wellbeing, or job-satisfaction prediction.</p>
+      {#each data.career.assessmentMatch.highlights as highlight}<p>{highlight}</p>{/each}
+    </Card>
+  {/if}
+
   <Card padding="lg">
     <h2>Education and how to enter the field</h2>
     <div class="career-entry-grid">
@@ -139,11 +157,12 @@
       <h2>Pay and job outlook</h2>
       <div class="career-outlook-list">
         <div><span>National median annual wage</span><strong>{money(data.career.medianAnnualWage)}</strong></div>
+        <div><span>National mean annual wage</span><strong>{money(data.career.annualMeanWage)}</strong></div>
         <div><span>Projected employment change</span><strong>{percent(data.career.growthPercent)}</strong></div>
         <div><span>Average annual openings</span><strong>{data.career.annualOpenings === null ? 'Not available' : data.career.annualOpenings.toLocaleString()}</strong></div>
         <div><span>Projection period</span><strong>2025–2035</strong></div>
       </div>
-      <p class="fine-print">Median pay describes the midpoint of workers in the occupation, not starting pay. Annual openings include replacement needs as well as new positions created by employment growth. These are national estimates and can differ substantially by state, metro area, experience, specialization, and employer.</p>
+      <p class="fine-print">Median pay describes the midpoint of workers in the occupation, not starting pay. Mean pay is the arithmetic average across workers. Neither value is a year-by-year salary ladder; higher wages may reflect experience, education, specialization, location, or industry. Annual openings include replacement needs as well as new positions created by employment growth. These national estimates can differ substantially by state, metro area, and employer.</p>
       <a href="https://www.bls.gov/ooh/" target="_blank" rel="noopener noreferrer">Browse the Occupational Outlook Handbook</a>
     </Card>
 
