@@ -1,9 +1,9 @@
 import Database from 'better-sqlite3';
-import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, linkSync, openSync, readSync, statSync, unlinkSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, linkSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { configureDatabase, encryptPlaintextDatabase, readDatabaseKey } from './database-key.mjs';
+import { configureDatabase, readDatabaseKey } from './database-key.mjs';
 
 process.umask(0o077);
 
@@ -30,21 +30,6 @@ function exists(path) {
 function assertRegularFile(path, label) {
   const info = lstatSync(path);
   if (!info.isFile() || info.isSymbolicLink()) throw new Error(label + ' must be a regular file.');
-}
-
-function readHeader(path) {
-  const fd = openSync(path, 'r');
-  try {
-    const header = Buffer.alloc(16);
-    const count = readSync(fd, header, 0, header.length, 0);
-    return count === 16 ? header : null;
-  } finally {
-    closeSync(fd);
-  }
-}
-
-function hasPlaintextHeader(path) {
-  return readHeader(path)?.equals(Buffer.from('SQLite format 3\0', 'binary')) ?? false;
 }
 
 function validateDatabase(path, key) {
@@ -90,9 +75,10 @@ async function main() {
   const temporaryKeyCopy = keyCopy + '.' + randomUUID() + '.tmp';
   let databaseCreated = false;
   let keyCopyCreated = false;
-  const source = new Database(sourcePath, { readonly: true, fileMustExist: true });
+  const source = new Database(sourcePath, { fileMustExist: true });
   try {
     configureDatabase(source, key);
+    source.pragma('busy_timeout = 5000');
     const rawKey = key.toString('hex');
     source.prepare(`ATTACH DATABASE ? AS backup KEY "x'${rawKey}'"`).run(temporary);
     try {
@@ -101,7 +87,7 @@ async function main() {
         source.prepare("SELECT sqlcipher_export('backup')").get();
         source.exec('COMMIT');
       } catch (error) {
-        source.exec('ROLLBACK');
+        if (source.inTransaction) source.exec('ROLLBACK');
         throw error;
       }
     } finally {
