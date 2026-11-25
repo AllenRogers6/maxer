@@ -515,6 +515,7 @@ export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErro
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const seen = new Set<unknown>();
   const causes: string[] = [];
+  const causeCodes: string[] = [];
   let selected: ReturnType<typeof safeErrorLike> = null;
   let current = args.find((item) => item instanceof Error) ?? args.find((item) => safeErrorLike(item) !== null);
 
@@ -524,11 +525,13 @@ export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErro
     if (!part) break;
     if (!selected) selected = part;
     else causes.push(part.name);
+    if (part.code) causeCodes.push(part.code);
     current = part.cause;
   }
 
   const codeCandidates = [
     ...(selected?.code ? [selected.code] : []),
+    ...causeCodes,
     ...args.flatMap((item) => {
       if (item && typeof item === 'object' && 'code' in item) {
         const value = (item as { code?: unknown }).code;
@@ -536,7 +539,7 @@ export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErro
       }
       return [];
     }),
-    ...text.match(/\b(?:ERR_[A-Z0-9_]+|SQLITE_[A-Z_]+|E[A-Z0-9_]+)\b/gi) ?? []
+    ...(text.match(/\b(?:ERR_[A-Z0-9_]+|SQLITE_[A-Z_]+|E[A-Z0-9_]+)\b/gi) ?? [])
   ];
   const code = codeCandidates.map(safeErrorCode).find((value) => value !== null) ?? null;
 
