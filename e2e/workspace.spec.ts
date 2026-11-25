@@ -79,16 +79,21 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByLabel('Posting URL (HTTPS)').fill('https://example.com/jobs/e2e-support');
   await page.getByRole('button', { name: 'Save job' }).click();
   await expect(page.getByRole('heading', { name: 'E2E Customer Support Associate' })).toBeVisible();
-  const descriptionResponse = await page.request.post('/api/jobs', {
-    data: {
-      title: 'E2E Customer Support Associate',
-      employerName: 'E2E Test Employer',
-      locationText: 'Bloomington, MN',
-      url: 'https://example.com/jobs/e2e-support',
-      descriptionText: 'Requirements:\n- Customer service\n- Microsoft Excel'
-    }
+  const descriptionStatus = await page.evaluate(async () => {
+    const response = await fetch('/api/jobs', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        title: 'E2E Customer Support Associate',
+        employerName: 'E2E Test Employer',
+        locationText: 'Bloomington, MN',
+        url: 'https://example.com/jobs/e2e-support',
+        descriptionText: 'Requirements:\\n- Customer service\\n- Microsoft Excel'
+      })
+    });
+    return response.status;
   });
-  expect(descriptionResponse.status()).toBe(201);
+  expect(descriptionStatus).toBe(201);
 
   const capturedJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
   await capturedJob.getByRole('button', { name: 'Auto apply' }).click();
