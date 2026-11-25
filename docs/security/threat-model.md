@@ -34,9 +34,11 @@ This is defense in depth, not a separate security principal. The iframe and host
 
 ### Outbound network
 
-The shared public HTTPS transport resolves DNS before connection, rejects non-public address ranges, pins the selected IP for the TLS connection while preserving the hostname for SNI and certificate checks, and manually validates each redirect destination before resolving and pinning the next hop. It is wired into source ingestion and verified model downloads.
+The shared public HTTPS transport resolves DNS before connection, rejects non-public address ranges, pins the selected IP for the TLS connection while preserving the hostname for SNI and certificate checks, and manually validates each redirect destination before resolving and pinning the next hop. It is wired into public source ingestion, model/runtime metadata and verified downloads, model-discovery/search APIs, OpenAI document assistance, BLS and World Bank data, exchange-rate data, Greenhouse schema lookup, Workable's two documented feed hosts, O*NET downloads, and mailbox OAuth token refresh.
 
-This does not prove every outbound path in the application uses the shared transport. Browser-driven navigation uses the browser's own network stack and needs separate redirect, DNS, and browser-process containment review. DNS pinning cannot protect against a compromised trusted public service or a malicious public server response.
+Loopback search/inference calls intentionally use ordinary local HTTP. Cluster traffic targets configured peer URLs and uses cluster authentication; it is not routed through the public-only transport because clusters may use private networks. Those configured peer URLs still require careful operator trust and separate DNS-rebinding review. Fixed build-time font/data downloads use pinned source URLs and publisher/file checksums, but are not part of the runtime transport module.
+
+This does not cover every possible egress path. Browser-driven navigation and employer-controlled form requests use Chromium's own network stack and are not IP-pinned by this Node transport. A hostile employer page could still attempt network requests through its browser context; browser-process network containment and per-hop DNS enforcement require separate work. DNS pinning also cannot protect against a compromised trusted public service or a malicious response from an otherwise valid public server.
 
 ### Local inference
 
