@@ -4,6 +4,7 @@ import { getSearchPreferences } from './jobs.js';
 import { recordSourceHttpHostResponse, waitForSourceHttpHost } from './source-http-cache.js';
 import { fetchWorldBankLaborMarketSnapshot, type WorldBankLaborMarketSnapshot } from './world-labor-market.js';
 import { fetchPinnedPublic } from './secure-public-fetch.js';
+import { recordException } from './diagnostics.js';
 
 export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm';
 export const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
@@ -42,6 +43,7 @@ export interface BlsLaborMarketSnapshot {
 export type NationalLaborMarketSnapshot = BlsLaborMarketSnapshot | WorldBankLaborMarketSnapshot;
 interface CacheRow { snapshot_json:string|null; fetched_at:string|null; next_refresh_at:string|null; refresh_lease_expires_at:string|null; last_error:string|null; }
 let inFlight:Promise<void>|null=null;
+let initialRefreshAttempted=false;
 
 function descendants(node:HtmlNode,predicate:(candidate:HtmlNode)=>boolean):HtmlNode[]{
   const found=predicate(node)?[node]:[];
@@ -169,29 +171,53 @@ function claimRefreshSlot(forceSchedule:boolean,ignoreRetry=false):boolean{
     return true;
   }).immediate();
 }
-async function fetchNationalSnapshot(intervalHours:number):Promise<BlsLaborMarketSnapshot>{
-  const [projectionHtml,oewsHtml]=await Promise.all([fetchBlsHtml(BLS_OCCUPATIONAL_PROJECTIONS_URL),fetchBlsHtml(BLS_OEWS_NATIONAL_URL)]);
-  const projections=parseBlsOccupationalProjections(projectionHtml),employment=parseBlsOewsEmployment(oewsHtml,projections);
-  if(projections.length<100||employment.size<100)throw new Error('BLS market data returned an incomplete occupation ranking.');
+export function buildBlsLaborMarketSnapshot(
+  projections:ProjectedOccupation[],
+  employment:Map<string,{currentEmployment:number;annualMeanWage:number|null}>,
+  intervalHours:number,
+  fetchedAtMs=Date.now(),
+  oewsPublishedAt='2026-05-15'
+):BlsLaborMarketSnapshot {
   const occupations:MarketOccupation[]=projections.map(item=>{
     const current=employment.get(item.soc);
     return {...item,currentEmployment:current?.currentEmployment??null,annualMeanWage:current?.annualMeanWage??null};
   });
-  const fetchedAt=new Date().toISOString(),nextRefreshAt=new Date(Date.now()+intervalHours*60*60*1000).toISOString();
+  const fetchedAt=new Date(fetchedAtMs).toISOString(),nextRefreshAt=new Date(fetchedAtMs+intervalHours*60*60*1000).toISOString();
   const fastestGrowing=occupations.filter(item=>item.growthPercent!==null).sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity));
   const largestGains=[...occupations].sort((a,b)=>b.employmentChange-a.employmentChange);
   const mostEmployed=occupations.filter(item=>item.currentEmployment!==null).sort((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
   const mostOpenings=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
   const underRadar=selectUnderRadarOccupations(occupations,30);
-  if(mostEmployed.length<100)throw new Error('BLS OEWS data did not produce a complete employment ranking.');
   return {
     kind:'bls',
     occupations,fastestGrowing,largestGains,mostEmployed,mostOpenings,underRadar,
     projectionsSourceUrl:BLS_OCCUPATIONAL_PROJECTIONS_URL,oewsSourceUrl:BLS_OEWS_NATIONAL_URL,
-    projectionsPublishedAt:dateFromBlsFooter(projectionHtml,'2026-08-27'),
-    oewsPublishedAt:dateFromBlsFooter(oewsHtml,'2026-05-15'),
+    projectionsPublishedAt:'2026-08-27',
+    oewsPublishedAt,
     employmentReferencePeriod:'May 2025',fetchedAt,nextRefreshAt,refreshHours:intervalHours,stale:false,lastError:null
   };
+}
+async function fetchNationalSnapshot(intervalHours:number):Promise<BlsLaborMarketSnapshot>{
+  const projectionHtml=await fetchBlsHtml(BLS_OCCUPATIONAL_PROJECTIONS_URL);
+  const projections=parseBlsOccupationalProjections(projectionHtml);
+  if(projections.length<100)throw new Error('BLS occupational projections returned fewer than 100 detailed occupations.');
+
+  let employment=new Map<string,{currentEmployment:number;annualMeanWage:number|null}>();
+  let oewsPublishedAt='2026-05-15';
+  try{
+    const oewsHtml=await fetchBlsHtml(BLS_OEWS_NATIONAL_URL);
+    const parsedEmployment=parseBlsOewsEmployment(oewsHtml,projections);
+    if(parsedEmployment.size<100)throw new Error('BLS OEWS enrichment returned fewer than 100 matched occupations.');
+    employment=parsedEmployment;
+    oewsPublishedAt=dateFromBlsFooter(oewsHtml,'2026-05-15');
+  }catch(error){
+    recordException(error,{
+      scope:'worker',
+      event:'worker.labor_market.oews_enrichment_unavailable',
+      level:'warn'
+    });
+  }
+  return buildBlsLaborMarketSnapshot(projections,employment,intervalHours,Date.now(),oewsPublishedAt);
 }
 function snapshotMatchesSelection(snapshot:NationalLaborMarketSnapshot|null):boolean {
   if(!snapshot)return false;
@@ -209,7 +235,10 @@ export async function refreshNationalLaborMarketData(force=false):Promise<Nation
   const current=snapshotFromCache(readCache());
   const selectionMatches=snapshotMatchesSelection(current);
   const cacheHasSnapshot=Boolean(readCache()?.snapshot_json);
-  if(!claimRefreshSlot(force||(cacheHasSnapshot&&!selectionMatches),force))return selectionMatches?current:null;
+  const retryInitialFailure=!initialRefreshAttempted&&!cacheHasSnapshot;
+  initialRefreshAttempted=true;
+  const forceSchedule=force||retryInitialFailure||(cacheHasSnapshot&&!selectionMatches);
+  if(!claimRefreshSlot(forceSchedule,force||retryInitialFailure))return selectionMatches?current:null;
   inFlight=(async()=>{
     try{
       const snapshot=preferences.marketDataProvider==='world-bank'
@@ -219,6 +248,7 @@ export async function refreshNationalLaborMarketData(force=false):Promise<Nation
       getDatabase().sqlite.prepare('UPDATE labor_market_cache SET snapshot_json=?,fetched_at=?,next_refresh_at=?,refresh_lease_expires_at=NULL,last_error=NULL WHERE id=1').run(JSON.stringify(cached),snapshot.fetchedAt,snapshot.nextRefreshAt);
     }catch(error){
       const message=error instanceof Error?error.message.slice(0,500):'Labor-market data refresh failed.';
+      recordException(error,{scope:'worker',event:'worker.labor_market_refresh.failed'});
       const retryAt=new Date(Date.now()+FAILURE_RETRY_MS).toISOString();
       getDatabase().sqlite.prepare('UPDATE labor_market_cache SET next_refresh_at=?,refresh_lease_expires_at=NULL,last_error=? WHERE id=1').run(retryAt,message);
     }

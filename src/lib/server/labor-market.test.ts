@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBlsOccupationalProjections, parseBlsOewsEmployment, selectUnderRadarOccupations, type MarketOccupation } from './labor-market.js';
+import { buildBlsLaborMarketSnapshot, parseBlsOccupationalProjections, parseBlsOewsEmployment, selectUnderRadarOccupations, type MarketOccupation } from './labor-market.js';
 
 const projectionsPage = [
   '<table><thead><tr>',
@@ -38,6 +38,21 @@ describe('BLS national labor-market feeds',()=>{
     const employment=parseBlsOewsEmployment(oewsPage,projections);
     expect(employment.get('11-1021')).toEqual({currentEmployment:3503020,annualMeanWage:134940});
     expect(employment.get('29-1141')).toEqual({currentEmployment:3391450,annualMeanWage:97550});
+  });
+  it('keeps pay and 2025–2035 projections when optional OEWS enrichment is unavailable',()=>{
+    const occupations=parseBlsOccupationalProjections(projectionsPage);
+    const snapshot=buildBlsLaborMarketSnapshot(occupations,new Map(),24,Date.UTC(2026,10,25),'');
+    expect(snapshot.employmentReferencePeriod).toBe('May 2025');
+    expect(snapshot.occupations[0]).toMatchObject({
+      soc:'11-1021',
+      medianAnnualWage:105770,
+      growthPercent:5,
+      annualOpenings:285000,
+      currentEmployment:null,
+      annualMeanWage:null
+    });
+    expect(snapshot.mostEmployed).toEqual([]);
+    expect(snapshot.mostOpenings[0]?.annualOpenings).toBeGreaterThan(0);
   });
   it('surfaces high-opening occupations outside the fastest-growth shortlist',()=>{
     const occupations=Array.from({length:8},(_,index):MarketOccupation=>({
