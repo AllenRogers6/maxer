@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { getDataDirectory, getDatabase } from './db/index.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
+import { fetchPinnedPublicWithRedirects } from './secure-public-fetch.js';
 
 const execFileAsync = promisify(execFile);
 const GIB = 1024 ** 3;
@@ -1064,12 +1065,16 @@ async function downloadVerified(
   maximumBytes: number,
   onProgress: (downloaded: number, total: number | null) => void
 ): Promise<void> {
-  const response = await fetch(url, { headers: { 'user-agent': 'Maxer-local-ai-installer' }, signal: AbortSignal.timeout(30 * 60 * 1000), redirect: 'follow' });
+  const trustedHosts = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co', 'hf.co'];
+  const { response } = await fetchPinnedPublicWithRedirects(
+    url,
+    { headers: { 'user-agent': 'Maxer-local-ai-installer' }, signal: AbortSignal.timeout(30 * 60 * 1000) },
+    5,
+    (destination) => destination.protocol === 'https:' && !destination.username && !destination.password &&
+      (!destination.port || destination.port === '443') &&
+      trustedHosts.some((host) => destination.hostname === host || destination.hostname.endsWith('.' + host))
+  );
   if (!response.ok || !response.body) throw new Error('The download server returned HTTP ' + response.status + '.');
-  const finalUrl = new URL(response.url);
-  if (finalUrl.protocol !== 'https:' || !['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co', 'hf.co'].some((host) => finalUrl.hostname === host || finalUrl.hostname.endsWith('.' + host))) {
-    throw new Error('The download redirected to an untrusted host.');
-  }
   const totalHeader = Number(response.headers.get('content-length'));
   const total = Number.isSafeInteger(totalHeader) && totalHeader > 0 ? totalHeader : null;
   if (total !== null && total > maximumBytes) throw new Error('The download exceeds Maxer’s configured size limit.');
