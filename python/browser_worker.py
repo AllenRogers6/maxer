@@ -208,7 +208,7 @@ class BrowserWorker:
                 return
             payload["status"] = status
         try:
-            sys.stderr.write("MAXER_EVENT " + json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + "\\n")
+            sys.stderr.write("MAXER_EVENT " + json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + chr(10))
             sys.stderr.flush()
         except Exception:
             pass
