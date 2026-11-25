@@ -485,7 +485,10 @@ export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErro
   let candidate = '';
 
   for (const line of lines) {
-    const named = /\b(TypeError|ReferenceError|RangeError|SyntaxError|URIError|AggregateError|AbortError|TimeoutError|NetworkError|Error|DOMException|NotAllowedError|InvalidStateError|NotFoundError|SecurityError|DataCloneError|QuotaExceededError)\s*:\s*(.*)$/i.exec(line);
+    const normalizedLine = line
+      .replace(/^.*(?:Internal server error|Error when evaluating SSR module)\s*:\s*/i, '')
+      .replace(/^\[[^\]]+\]\s*/, '');
+    const named = /^(TypeError|ReferenceError|RangeError|SyntaxError|URIError|AggregateError|AbortError|TimeoutError|NetworkError|Error|DOMException|NotAllowedError|InvalidStateError|NotFoundError|SecurityError|DataCloneError|QuotaExceededError)\s*:\s*(.*)$/i.exec(normalizedLine);
     if (named) {
       name = safeExceptionName(named[1] ?? 'Error');
       candidate = named[2] ?? '';
