@@ -34,6 +34,7 @@ export interface LocalAiSettings {
   modelId: string;
   customModelPath: string;
   customModelName: string;
+  customModelSha256: string;
   runtimePath: string;
   runtimeSha256: string;
   performanceMode: LocalAiPerformanceMode;
@@ -116,6 +117,7 @@ interface LocalAiSettingsRow {
   model_id: string;
   custom_model_path: string | null;
   custom_model_name: string | null;
+  custom_model_sha256: string | null;
   runtime_path: string | null;
   runtime_sha256: string | null;
   performance_mode: string;
@@ -369,6 +371,7 @@ export function getLocalAiSettings(): LocalAiSettings {
     modelId: row.model_id,
     customModelPath: row.custom_model_path ?? '',
     customModelName: row.custom_model_name ?? '',
+    customModelSha256: row.custom_model_sha256 ?? '',
     runtimePath: row.runtime_path ?? '',
     runtimeSha256: row.runtime_sha256 ?? '',
     performanceMode: row.performance_mode as LocalAiPerformanceMode,
@@ -804,17 +807,17 @@ function modelAdapterFilePath(modelId: string): string | null {
   } catch { return null; }
 }
 
-function hashLocalExecutable(file: string): string {
+function hashLocalFile(file: string, maximumBytes: number, description: string): string {
   const pathInfo = lstatSync(file);
   if (!pathInfo.isFile() || pathInfo.isSymbolicLink()) {
-    throw new Error('The custom runtime path must not be a symbolic link.');
+    throw new Error('The ' + description + ' path must not be a symbolic link.');
   }
   const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
   try {
     const info = fstatSync(descriptor);
     if (!info.isFile() || info.dev !== pathInfo.dev || info.ino !== pathInfo.ino ||
-        info.size < 1 || info.size > MAX_RUNTIME_BYTES) {
-      throw new Error('The custom runtime executable changed while it was being verified or exceeds 650 MB.');
+        info.size < 1 || info.size > maximumBytes) {
+      throw new Error('The ' + description + ' changed while it was being verified or exceeds its size limit.');
     }
     const hash = createHash('sha256');
     const chunk = Buffer.allocUnsafe(1024 * 1024);
@@ -826,6 +829,14 @@ function hashLocalExecutable(file: string): string {
   } finally {
     closeSync(descriptor);
   }
+}
+
+function hashLocalExecutable(file: string): string {
+  return hashLocalFile(file, MAX_RUNTIME_BYTES, 'runtime executable');
+}
+
+function hashCustomModel(file: string): string {
+  return hashLocalFile(file, MAX_MODEL_BYTES, 'custom GGUF model');
 }
 
 function isManagedRuntimePath(file: string): boolean {
@@ -907,7 +918,8 @@ export function isLocalAiReady(): boolean {
     Boolean(modelFilePath(settings.modelId, settings.customModelPath)) &&
     (!model?.adapterFilename || Boolean(modelAdapterFilePath(settings.modelId))) &&
     Boolean(runtimeFilePath(settings)) &&
-    /^[a-f0-9]{64}$/.test(settings.runtimeSha256);
+    /^[a-f0-9]{64}$/.test(settings.runtimeSha256) &&
+    (!settings.customModelPath || /^[a-f0-9]{64}$/.test(settings.customModelSha256));
 }
 
 export function isLocalAiSetupPending(): boolean {
@@ -926,6 +938,17 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
     try { info = lstatSync(file); } catch { throw new Error('The custom model file could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf')) throw new Error('Custom models must be regular GGUF files, not symlinks or folders.');
     if (info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) throw new Error('The custom GGUF must be between 1 MB and 24 GB.');
+    const actualHash = hashCustomModel(file);
+    const approvedHash = next.customModelSha256.trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(approvedHash)) {
+      throw new Error('Enter the GGUF SHA-256 checksum to explicitly approve this custom model.');
+    }
+    if (actualHash !== approvedHash) {
+      throw new Error('The custom model SHA-256 does not match the GGUF file.');
+    }
+    next.customModelSha256 = approvedHash;
+  } else {
+    next.customModelSha256 = '';
   }
   if (next.runtimePath.trim()) {
     const file = resolve(next.runtimePath);
@@ -966,9 +989,9 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
 
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, runtime_path = ?, runtime_sha256 = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
+    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, custom_model_sha256 = ?, runtime_path = ?, runtime_sha256 = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
   ).run(next.provider, Number(next.enabled), next.modelId, next.customModelPath || null, next.customModelName.trim().slice(0, 80) || null,
-    next.runtimePath || null, next.runtimeSha256 || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
+    next.customModelSha256 || null, next.runtimePath || null, next.runtimeSha256 || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
     next.reasoningEffort, next.maxOutputTokens, next.temperature, next.topP, next.repeatPenalty,
     Number(next.includeJobDescription), Number(next.includeExperience), Number(next.includeSkills), Number(next.includeEducation),
     Number(next.includeCertifications), Number(next.includeProjects), Number(next.includeVolunteerExperience), Number(next.includeAwards),
@@ -1623,6 +1646,16 @@ async function startLocalAiServer(): Promise<string> {
   const port = await freePort();
   const key = randomUUID().replace(/-/g, '');
   const args = getRuntimeArguments(modelPath, port, key, settings, hardware, adapterPath);
+  if (settings.customModelPath) {
+    const actualModelHash = hashCustomModel(modelPath);
+    if (!settings.customModelSha256 || actualModelHash !== settings.customModelSha256.toLowerCase()) {
+      throw new Error('The custom GGUF no longer matches its approved SHA-256.');
+    }
+  }
+  const executableHashAtLaunch = hashLocalExecutable(executable);
+  if (!settings.runtimeSha256 || executableHashAtLaunch !== settings.runtimeSha256.toLowerCase()) {
+    throw new Error('The llama.cpp executable changed after validation. Re-verify its SHA-256 before launch.');
+  }
   const launch = createLocalAiLaunchSpec(executable, args, {
     platform: process.platform,
     allowUnsandboxed: process.platform === 'linux' && process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1'
