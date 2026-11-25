@@ -4,7 +4,7 @@ import { cpus, freemem, platform, totalmem, arch } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createServer } from 'node:net';
+import { createServer, isIP } from 'node:net';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getDataDirectory, getDatabase } from './db/index.js';
@@ -16,6 +16,7 @@ const execFileAsync = promisify(execFile);
 const GIB = 1024 ** 3;
 const MAX_RUNTIME_BYTES = 650 * 1024 * 1024;
 const MAX_MODEL_BYTES = 24 * 1024 * 1024 * 1024;
+const TRUSTED_MODEL_DOWNLOAD_HOSTS = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co', 'hf.co'];
 
 export type LocalAiProvider = 'local' | 'openai';
 export type LocalAiPerformanceMode = 'low-memory' | 'balanced' | 'full-power';
@@ -998,7 +999,16 @@ export async function searchLocalSearxng(query: string): Promise<Array<{ title: 
   url.searchParams.set('format', 'json');
   url.searchParams.set('q', query.trim());
   let response: Response;
-  try { response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000), redirect: 'error' }); }
+  try { const searchUrl = new URL(url);
+    if (searchUrl.username || searchUrl.password) throw new Error('The local search URL contains credentials.');
+    if (searchUrl.protocol === 'https:') {
+      response = await fetchPinnedPublic(searchUrl, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    } else if (searchUrl.protocol === 'http:' &&
+      (searchUrl.hostname === 'localhost' || searchUrl.hostname === '127.0.0.1' || searchUrl.hostname === '[::1]' || isIP(searchUrl.hostname.replace(/^\[|\]$/g, '')) === 6 && searchUrl.hostname.replace(/^\[|\]$/g, '') === '::1')) {
+      response = await fetch(searchUrl, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    } else {
+      throw new Error('The search endpoint must use public HTTPS or local loopback HTTP.');
+    } }
   catch { throw new Error('The local SearXNG service could not be reached.'); }
   if (!response.ok) throw new Error('The local search service returned HTTP ' + response.status + '.');
   const payload = await response.json() as { results?: Array<{ title?: unknown; url?: unknown; content?: unknown; content_type?: unknown }> };
@@ -1175,14 +1185,13 @@ async function downloadVerified(
   maximumBytes: number,
   onProgress: (downloaded: number, total: number | null) => void
 ): Promise<void> {
-  const trustedHosts = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co', 'hf.co'];
   const { response } = await fetchPinnedPublicWithRedirects(
     url,
     { headers: { 'user-agent': 'Maxer-local-ai-installer' }, signal: AbortSignal.timeout(30 * 60 * 1000) },
     5,
     (destination) => destination.protocol === 'https:' && !destination.username && !destination.password &&
       (!destination.port || destination.port === '443') &&
-      trustedHosts.some((host) => destination.hostname === host || destination.hostname.endsWith('.' + host))
+      TRUSTED_MODEL_DOWNLOAD_HOSTS.some((host) => destination.hostname === host || destination.hostname.endsWith('.' + host))
   );
   if (!response.ok || !response.body) throw new Error('The download server returned HTTP ' + response.status + '.');
   const totalHeader = Number(response.headers.get('content-length'));
@@ -1218,7 +1227,7 @@ async function downloadVerified(
 async function installRuntime(): Promise<void> {
   const hardware = await detectLocalAiHardware(true);
   setInstallState({ phase: 'runtime', message: 'Finding the matching official llama.cpp runtime…', downloadedBytes: 0, totalBytes: null });
-  const releaseResponse = await fetch('https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8', {
+  const releaseResponse = await fetchPinnedPublic('https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8', {
     headers: { accept: 'application/vnd.github+json', 'user-agent': 'Maxer-local-ai-installer' },
     signal: AbortSignal.timeout(15_000)
   });
@@ -1273,7 +1282,7 @@ function parseHubSha256(value: string | null | undefined): string | null {
 }
 
 async function resolveModelFile(model: LocalAiModel, requestedFilename = model.filename): Promise<{ revision: string; filename: string; url: string; sha256: string; size: number }> {
-  const metadataResponse = await fetch('https://huggingface.co/api/models/' + model.repository, {
+  const metadataResponse = await fetchPinnedPublic('https://huggingface.co/api/models/' + model.repository, {
     headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20_000)
   });
   if (!metadataResponse.ok) throw new Error('The model repository could not be verified on Hugging Face.');
@@ -1287,7 +1296,7 @@ async function resolveModelFile(model: LocalAiModel, requestedFilename = model.f
   if (!metadata.sha || metadata.gated) throw new Error('The selected model is gated or has no immutable revision.');
   const declaredLicense = (metadata.cardData?.license ?? metadata.tags?.find((tag) => tag.startsWith('license:'))?.slice(8) ?? '').toLowerCase();
   if (declaredLicense !== 'apache-2.0' || model.license.toLowerCase() !== 'apache-2.0') throw new Error('The model license could not be verified as Apache 2.0.');
-  const treeResponse = await fetch('https://huggingface.co/api/models/' + model.repository + '/tree/' + metadata.sha + '?recursive=false&expand=true', {
+  const treeResponse = await fetchPinnedPublic('https://huggingface.co/api/models/' + model.repository + '/tree/' + metadata.sha + '?recursive=false&expand=true', {
     headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20_000)
   });
   if (!treeResponse.ok) throw new Error('The model file metadata could not be verified.');
@@ -1303,12 +1312,14 @@ async function resolveModelFile(model: LocalAiModel, requestedFilename = model.f
   let size = file?.lfs?.size ?? file?.size ?? null;
 
   if (!sha256 || !Number.isSafeInteger(size) || !size) {
-    const headResponse = await fetch(url, {
-      method: 'HEAD',
-      headers: { accept: 'application/octet-stream' },
-      signal: AbortSignal.timeout(20_000),
-      redirect: 'manual'
-    });
+    const { response: headResponse } = await fetchPinnedPublicWithRedirects(
+      url,
+      { method: 'HEAD', headers: { accept: 'application/octet-stream' }, signal: AbortSignal.timeout(20_000) },
+      5,
+      (destination) => destination.protocol === 'https:' && !destination.username && !destination.password &&
+        (!destination.port || destination.port === '443') &&
+        TRUSTED_MODEL_DOWNLOAD_HOSTS.some((host) => destination.hostname === host || destination.hostname.endsWith('.' + host))
+    );
     if (!headResponse.ok && ![301, 302, 303, 307, 308].includes(headResponse.status)) {
       throw new Error('The selected GGUF file metadata could not be verified on Hugging Face.');
     }
