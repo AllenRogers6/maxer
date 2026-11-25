@@ -56,7 +56,7 @@ Diagnostic detail keys and values are filtered to avoid storing field values, do
 - SQLCipher-style full-database encryption is not implemented. WAL, shared-memory, FTS, snapshots, and ordinary database backups are therefore outside vault encryption.
 - Local inference is not filesystem-isolated from the Maxer user. Linux egress is blocked by a systemd scope, while macOS and Windows lack equivalent OS-level restrictions.
 - Browser-driven employer navigation is not routed through the pinned HTTPS transport.
-- The Nodriver browser worker does not yet expose navigation/response push events to the TypeScript process; it retains explicit inspection and lease-health checks.
+- Nodriver navigation and main-document/XHR/fetch response events are forwarded over the private authenticated worker channel; event-driven checks are debounced, while lease-heartbeat checks remain as a fallback.
 - `SessionManager` now owns the active and in-flight browser session state, but the 59 KB browser-assistance orchestrator has not yet been decomposed into separate session, verification, profile, question, submit, upload, and navigation modules.
 - Nodes calculate weighted rendezvous ownership locally from coordinator-published source membership and health/capacity snapshots; the coordinator still owns assignment generations and lease conflict arbitration. Durable tombstones for removed sources/jobs are not implemented.
 - Capability changes require an explicit confirmation prompt and disable the plugin; the owner must explicitly re-enable it after reviewing the updated grants. A dedicated capability-diff review screen is not implemented.
