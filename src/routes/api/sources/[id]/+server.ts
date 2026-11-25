@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { updateSourceEnabled } from '#lib/server/jobs.js';
+import { deleteSourceConfiguration, updateSourceEnabled } from '#lib/server/jobs.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({ enabled: z.boolean() });
@@ -17,4 +17,10 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Source update failed.' }, { status: 400 });
   }
+};
+
+export const DELETE: RequestHandler = ({ locals, params }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  if (!deleteSourceConfiguration(params.id)) return json({ error: 'Source was not found.' }, { status: 404 });
+  return json({ ok: true });
 };

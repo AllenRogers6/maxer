@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { estimateLearnedSemanticWeight, type SemanticFeedbackSample } from './local-ai-intelligence.js';
 import { getOnetOccupation as getStaticOnetOccupation } from './onet-title-taxonomy.js';
+import { fetchPinnedPublic } from './secure-public-fetch.js';
 
 export type RecommendationTaskType = 'onet_sync' | 'quality_batch' | 'job_embedding_batch' | 'profile_embedding' | 'recommendation_precompute' | 'model_training';
 export interface RecommendationTask { id: string; taskType: RecommendationTaskType; payload: Record<string, unknown>; attempts: number; maxAttempts: number; }
@@ -158,7 +159,7 @@ export function parseOnetTaskRows(csv: string): Array<{ code: string; id: string
 
 async function downloadOnet(url: string): Promise<string> {
   if (!ONET_FILES.includes(url as never)) throw new Error('Unknown O*NET download URL.');
-  const response = await fetch(url, { headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(45000), redirect: 'error' });
+  const response = await fetchPinnedPublic(url, { headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(45000), redirect: 'error' });
   if (!response.ok) throw new Error('O*NET download failed with HTTP ' + response.status + '.');
   const length = Number(response.headers.get('content-length'));
   if (Number.isFinite(length) && length > 24 * 1024 * 1024) throw new Error('O*NET file exceeds the configured import limit.');

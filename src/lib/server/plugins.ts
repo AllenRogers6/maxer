@@ -117,11 +117,14 @@ export function updateUserPlugin(id:string,input:{name:string;version:string;des
   if(!current)return false;
   const sourceCode=input.sourceCode??current.sourceCode;
   if(Buffer.byteLength(sourceCode,'utf8')>32768)throw new Error('Plugin code must be 32 KB or smaller.');
-  const permissions=sourceCode.trim()?cleanPermissions(input.permissions??parsePermissions(current.permissionsJson)):[];
+  const currentPermissions=parsePermissions(current.permissionsJson);
+  const permissions=sourceCode.trim()?cleanPermissions(input.permissions??currentPermissions):[];
   if(sourceCode.trim()&&permissions.length===0)throw new Error('Select at least one permission for a code plugin.');
+  const capabilitiesChanged=JSON.stringify([...permissions].sort())!==JSON.stringify([...currentPermissions].sort());
   const rules=parseRules(JSON.stringify(input.rules)),time=now();
+  const enabled=capabilitiesChanged?0:input.enabled===undefined?null:input.enabled?1:0;
   const result=client.prepare(`UPDATE user_plugins SET name=?,version=?,description=?,rules_json=?,source_code=?,permissions_json=?,enabled=COALESCE(?,enabled),updated_at=? WHERE id=?`)
-    .run(name,version,description,JSON.stringify(rules),sourceCode,JSON.stringify(permissions),input.enabled===undefined?null:input.enabled?1:0,time,id);
+    .run(name,version,description,JSON.stringify(rules),sourceCode,JSON.stringify(permissions),enabled,time,id);
   if(result.changes>0){
     invalidatePluginCache();
     try { syncInstalledPluginPackage(id,{name,version,description,rules,sourceCode,permissions}); }

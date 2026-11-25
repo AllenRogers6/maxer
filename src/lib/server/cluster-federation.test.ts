@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { listLocalJobsForFederation, listJobs, saveFederatedJobMirror, searchJobs } from './jobs.js';
+import { isFederatedJobTombstone, isFederatedSourceTombstone } from './cluster-federation.js';
+import { addManualJob, addSource, listLocalJobsForFederation, listJobs, saveFederatedJobMirror, searchJobs } from './jobs.js';
+import { clusterSourceKey } from './cluster.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -21,7 +23,74 @@ afterAll(() => {
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
+describe('federated tombstone validation', () => {
+  it('accepts only live, bounded tombstones from the authenticated peer origin', () => {
+    const now = Date.now();
+    const removedAt = new Date(now - 1000).toISOString();
+    const tombstone = {
+      originNodeId: 'node-peer',
+      remoteJobId: 'remote-job-123',
+      removedAt,
+      expiresAt: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString()
+    };
+    expect(isFederatedJobTombstone(tombstone, 'node-peer')).toBe(true);
+    expect(isFederatedJobTombstone(tombstone, 'node-other')).toBe(false);
+    expect(isFederatedJobTombstone({ ...tombstone, extra: 'unexpected' }, 'node-peer')).toBe(false);
+    expect(isFederatedJobTombstone({ ...tombstone, expiresAt: new Date(now - 1).toISOString() }, 'node-peer')).toBe(false);
+    expect(isFederatedJobTombstone({
+      ...tombstone,
+      expiresAt: new Date(now + 31 * 24 * 60 * 60 * 1000).toISOString()
+    }, 'node-peer')).toBe(false);
+    expect(isFederatedJobTombstone({ ...tombstone, remoteJobId: '../private' }, 'node-peer')).toBe(false);
+  });
+});
+
+describe('federated source tombstone validation', () => {
+  it('accepts only current, bounded source tombstones from the authenticated peer origin', () => {
+    const now = Date.now();
+    const tombstone = {
+      originNodeId: 'node-peer',
+      sourceKey: 'a'.repeat(64),
+      removedAt: new Date(now - 1000).toISOString(),
+      expiresAt: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString()
+    };
+    expect(isFederatedSourceTombstone(tombstone, 'node-peer')).toBe(true);
+    expect(isFederatedSourceTombstone(tombstone, 'node-other')).toBe(false);
+    expect(isFederatedSourceTombstone({ ...tombstone, sourceKey: '../private' }, 'node-peer')).toBe(false);
+    expect(isFederatedSourceTombstone({ ...tombstone, extra: true }, 'node-peer')).toBe(false);
+    expect(isFederatedSourceTombstone({
+      ...tombstone,
+      expiresAt: new Date(now + 31 * 24 * 60 * 60 * 1000).toISOString()
+    }, 'node-peer')).toBe(false);
+  });
+});
+
 describe('federated job mirrors', () => {
+  it('exports stable source-generation hashes with each locally source-backed job', () => {
+    const source = addSource({
+      kind: 'greenhouse',
+      displayName: 'Federation test board',
+      identifier: 'federation-test-board'
+    });
+    const job = addManualJob({
+      title: 'Federation source-linked posting',
+      employerName: 'Local employer',
+      locationText: 'Minneapolis, MN',
+      url: 'https://jobs.example.com/federation-linked'
+    });
+    const now = new Date().toISOString();
+    getDatabase().sqlite.prepare('UPDATE job_postings SET manual_url = NULL WHERE id = ?').run(job.id);
+    getDatabase().sqlite.prepare(
+      'INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('federation-source-link', job.id, source.id, 'source-job-1',
+      'https://jobs.example.com/federation-linked', null, now);
+
+    const exported = listLocalJobsForFederation().find((item) => item.id === job.id);
+    expect(exported?.sourceKeys).toEqual([
+      clusterSourceKey('greenhouse', 'federation-test-board')
+    ]);
+  });
+
   it('deduplicates peer postings and exposes them to normal filtered search', () => {
     const now = new Date().toISOString();
     const posting = {
@@ -48,16 +117,17 @@ describe('federated job mirrors', () => {
       isGovernment: false
     };
 
+    const client = getDatabase().sqlite;
+    const initialPostingCount = (client.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number }).count;
     const firstId = saveFederatedJobMirror(posting, 'source-node-a');
     const secondId = saveFederatedJobMirror({ ...posting, id: 'remote-posting-2' }, 'source-node-b');
 
     expect(firstId).toBeTruthy();
     expect(secondId).toBe(firstId);
 
-    const client = getDatabase().sqlite;
     const postingCount = client.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number };
     const mirrorCount = client.prepare('SELECT COUNT(*) AS count FROM federated_job_records').get() as { count: number };
-    expect(postingCount.count).toBe(1);
+    expect(postingCount.count).toBe(initialPostingCount + 1);
     expect(mirrorCount.count).toBe(2);
 
     const visible = listJobs(10).find((job) => job.id === firstId);

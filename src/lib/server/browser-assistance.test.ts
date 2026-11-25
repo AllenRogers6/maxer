@@ -537,15 +537,20 @@ describe('supported browser-assistance URLs', () => {
 
   it('checks all saved source records and custom feeds when resolving a direct ATS URL', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const statement = source.slice(
+      source.indexOf('function getBrowserTargetStatement'),
+      source.indexOf('function getBrowserTarget(')
+    );
     const target = source.slice(
-      source.indexOf('function getBrowserTarget'),
+      source.indexOf('function getBrowserTarget('),
       source.indexOf('export function getApplicationBrowserAssistanceState')
     );
-    expect(target).toContain('FROM job_source_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC');
-    expect(target).toContain('FROM custom_feed_job_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC');
-    expect(target).toContain('FROM federated_job_records WHERE job_posting_id = ? ORDER BY last_synced_at DESC');
+    expect(statement).toContain('FROM job_source_records WHERE job_posting_id = a.job_posting_id');
+    expect(statement).toContain('FROM custom_feed_job_records WHERE job_posting_id = a.job_posting_id');
+    expect(statement).toContain('FROM federated_job_records WHERE job_posting_id = a.job_posting_id');
+    expect(statement).toContain('ORDER BY source_order, sort_at DESC, sort_id');
+    expect(statement).not.toContain('LIMIT 1');
     expect(target).toContain('resolveSupportedApplicationUrlFromCandidates');
-    expect(target).not.toContain('LIMIT 1');
   });
 
   it('routes saved Stripe listing sessions through the official application landing page', () => {
@@ -2873,22 +2878,23 @@ describe('Auto Apply browser and form progression', () => {
 
   it('reopens the live employer URL and restores non-password form state for visible review', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const handoff = source.slice(
-      source.indexOf('async function captureBrowserHandoffState'),
+    const handoffModule = readFileSync(new URL('./browser-assistance-handoff.ts', import.meta.url), 'utf8');
+    const orchestration = source.slice(
+      source.indexOf('export async function reopenApplicationBrowserAssistanceVisible'),
       source.indexOf('export async function startApplicationBrowserAssistance')
     );
-    expect(handoff).toContain('const url = await session.page.url()');
-    expect(handoff).toContain('restoreBrowserHandoffState');
-    expect(handoff).toContain('scrollTo(state.scrollX, state.scrollY)');
-    expect(handoff).toContain('scrollX: scroll.x');
-    expect(handoff).toContain('scrollY: scroll.y');
-    expect(handoff).toContain("!['input', 'select'].includes(tagName)");
-    expect(handoff).toContain("!['text', 'email', 'tel'].includes(type)");
-    expect(handoff).toContain("profileField !== 'applicationSource'");
-    expect(handoff).not.toContain('checked: control');
-    expect(handoff).not.toContain('selectedValues:');
-    expect(handoff).toContain('startApplicationBrowserAssistance(applicationId, accountId, false, pageUrl)');
-    expect(handoff).toContain('hadLiveSession');
+    expect(handoffModule).toContain('const url = await session.page.url()');
+    expect(orchestration).toContain('restoreBrowserHandoffState');
+    expect(handoffModule).toContain('scrollTo(state.scrollX, state.scrollY)');
+    expect(handoffModule).toContain('scrollX: scroll.x');
+    expect(handoffModule).toContain('scrollY: scroll.y');
+    expect(handoffModule).toContain("!['input', 'select'].includes(tagName)");
+    expect(handoffModule).toContain("!['text', 'email', 'tel'].includes(type)");
+    expect(handoffModule).toContain("profileField !== 'applicationSource'");
+    expect(handoffModule).not.toContain('checked: control');
+    expect(handoffModule).not.toContain('selectedValues:');
+    expect(orchestration).toContain('startApplicationBrowserAssistance(applicationId, accountId, false, pageUrl)');
+    expect(orchestration).toContain('hadLiveSession');
   });
 
   it('restores employer scroll position through both supported browser drivers', () => {
@@ -2906,7 +2912,10 @@ describe('Auto Apply browser and form progression', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
     expect(driver).toContain('start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void)');
-    expect(driver).toContain('chromium.launch({ headless })');
+    const launchStart = driver.indexOf('browser = await chromium.launch({');
+    const launchEnd = driver.indexOf('\n      });', launchStart);
+    expect(launchStart).toBeGreaterThanOrEqual(0);
+    expect(driver.slice(launchStart, launchEnd)).toContain('headless,');
     expect(driver).toContain("supervisor.request('start', { sessionId, url: url.toString(), provider, expectedHost: expectedHost ?? null, headless }");
     expect(worker).toContain('headless = request.get("headless", False)');
     expect(worker).toContain('headless=headless,');

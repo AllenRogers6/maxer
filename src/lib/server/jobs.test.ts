@@ -1,5 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
 import { canonicalJobKey, scoreJob } from './jobs.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-jobs-test-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+}, 30000);
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
 
 const job = {
   title: 'Entry Level Warehouse Associate',

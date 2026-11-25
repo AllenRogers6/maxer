@@ -135,7 +135,7 @@ jobs:
           cp "$(command -v node)" "$APP/runtime/${{ matrix.node_file }}"
           cp -R build node_modules src/lib package.json "$APP/"
           cp -R .playwright-browsers "$APP/runtime/browsers"
-          cp scripts/start.mjs scripts/desktop.mjs "$APP/scripts/"
+          cp scripts/start.mjs scripts/desktop.mjs scripts/database-key.mjs scripts/backup.mjs scripts/restore.mjs "$APP/scripts/"
           cp worker.mjs "$APP/worker.mjs"
           cp drizzle/*.sql "$APP/drizzle/"
           cp release/README.txt "$APP/README.txt"

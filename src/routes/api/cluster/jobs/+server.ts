@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { readClusterRequestBody, verifyClusterRequest } from '#lib/server/cluster.js';
-import { getLocalFederatedJobs } from '#lib/server/cluster-federation.js';
+import { getLocalFederatedJobs, getLocalFederatedJobTombstones, getLocalFederatedSourceTombstones } from '#lib/server/cluster-federation.js';
 import type { RequestHandler } from './$types.js';
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -21,5 +21,5 @@ export const POST: RequestHandler = async ({ request }) => {
     workArrangement: typeof filters.workArrangement === 'string' ? filters.workArrangement : '',
     postedWithinDays: typeof filters.postedWithinDays === 'number' ? filters.postedWithinDays : null,
     hasDescription: filters.hasDescription === true
-  }, limit) });
+  }, limit), tombstones: getLocalFederatedJobTombstones(5000), sourceTombstones: getLocalFederatedSourceTombstones(5000) });
 };

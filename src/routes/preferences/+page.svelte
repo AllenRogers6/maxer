@@ -1318,11 +1318,14 @@
         <label>Custom GGUF model file path
           <input bind:value={localAiSettings.customModelPath} maxlength="4096" placeholder="/absolute/path/to/model.gguf" />
         </label>
+        <label>Approved GGUF SHA-256
+          <input bind:value={localAiSettings.customModelSha256} maxlength="64" pattern="[a-fA-F0-9]{64}" placeholder="64-character SHA-256" />
+        </label>
         <label>Custom model display name
           <input bind:value={localAiSettings.customModelName} maxlength="80" placeholder="My local model" />
         </label>
       </div>
-      <p class="fine-print">Custom models must be regular GGUF files accessible to the Maxer process. They are not copied or deleted by Maxer. Only use models from sources you trust.</p>
+      <p class="fine-print">Custom models must be regular GGUF files accessible to the Maxer process. Enter the SHA-256 from a trusted source; Maxer checks it when saving and again before launch. The file is not copied or deleted by Maxer.</p>
     {:else}
       {#if selectedLocalAiModelInstalled}
         <p class="notice" role="status">Selected model is already installed. Save it as the active model without downloading it again.</p>
@@ -1344,7 +1347,11 @@
       <label>Custom llama.cpp runtime path (optional)
         <input bind:value={localAiSettings.runtimePath} maxlength="4096" placeholder="Use Maxer's managed runtime" />
       </label>
+      <label>Approved executable SHA-256
+        <input bind:value={localAiSettings.runtimeSha256} maxlength="64" pattern="[a-fA-F0-9]{64}" placeholder="64-character SHA-256" disabled={!localAiSettings.runtimePath || localAiSettings.runtimePath.startsWith(localAiOverview.storage.path + '/local-ai/runtime/')} />
+      </label>
       <div>
+        <p class="fine-print">Custom executables are not launched until this hash matches the file. Linux/macOS: <code>sha256sum</code> or <code>shasum -a 256</code>. Windows: <code>Get-FileHash -Algorithm SHA256</code>. Maxer checks the hash again immediately before launch.</p>
         <p class="fine-print">Managed runtime: {localAiOverview.runtimeInstalled ? localAiOverview.runtimePath : 'Not installed'}</p>
         {#if !localAiOverview.runtimeInstalled}
           <button class="quiet-button" type="button" onclick={() => startLocalAiInstall('runtime')} disabled={localAiInstallRunning || localAiSettings.provider !== 'local'}>Install runtime only</button>

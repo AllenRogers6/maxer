@@ -9,7 +9,9 @@ const settingsSchema = z.object({
   modelId: z.string().min(1).max(80).optional(),
   customModelPath: z.string().max(4096).optional(),
   customModelName: z.string().max(80).optional(),
+  customModelSha256: z.string().regex(/^[a-fA-F0-9]{64}$/).or(z.literal('')).optional(),
   runtimePath: z.string().max(4096).optional(),
+  runtimeSha256: z.string().regex(/^[a-fA-F0-9]{64}$/).or(z.literal('')).optional(),
   performanceMode: z.enum(['low-memory', 'balanced', 'full-power']).optional(),
   contextTokens: z.number().int().refine((value) => [2048, 4096, 8192, 16384, 32768].includes(value)).optional(),
   threads: z.number().int().min(1).max(64).nullable().optional(),
@@ -51,7 +53,7 @@ export const PATCH: RequestHandler = async ({ locals, request }) => {
   if (!parsed.success) return json({ error: 'Check the local AI model, resource, runtime, and search settings.' }, { status: 400 });
   try {
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined)) as Partial<LocalAiSettings>;
-    updateLocalAiSettings(patch);
+    await updateLocalAiSettings(patch);
     return json({ ok: true, overview: await getLocalAiOverview() });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Local AI settings could not be saved.' }, { status: 400 });

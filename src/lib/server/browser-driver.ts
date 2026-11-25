@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, type Socket } from 'node:net';
+import { BrowserWorkerEventChannel, type BrowserWorkerEventHandlers } from './browser-worker-events.js';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Browser, type Dialog, type Locator, type Page } from 'playwright';
@@ -11,6 +12,7 @@ import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
 import { isPublicHostname } from './public-address.js';
+import { createBrowserEgressProxy } from './browser-egress-proxy.js';
 import { serializeAdapterSubmissionByProvider } from './application-adapter-contracts.js';
 import {
   compareSubmissionPayloadRequest,
@@ -99,6 +101,8 @@ export interface BrowserLocator {
 export interface BrowserPage {
   url(): Promise<string>;
   isClosed(): Promise<boolean>;
+  onNavigation?(listener: () => void): () => void;
+  onRelevantResponse?(listener: (status: number) => void): () => void;
   locator(selector: string): BrowserLocator;
   inspect(): Promise<BrowserPageInspection>;
   startUploadDiagnostics?(): void;
@@ -854,6 +858,27 @@ class PlaywrightPage implements BrowserPage {
     private readonly onDialog: (dialog: Dialog) => void
   ) {}
   private inspectionCache: { pageUrl: string; mutationVersion: string; expiresAt: number; value: BrowserPageInspection } | null = null;
+  onNavigation(listener: () => void): () => void {
+    const handler = (frame: import('playwright').Frame) => {
+      if (frame === this.page.mainFrame()) listener();
+    };
+    this.page.on('framenavigated', handler);
+    return () => this.page.off('framenavigated', handler);
+  }
+  onRelevantResponse(listener: (status: number) => void): () => void {
+    const handler = (response: import('playwright').Response) => {
+      const request = response.request();
+      if (request.isNavigationRequest()) {
+        try {
+          if (request.frame() === this.page.mainFrame()) listener(response.status());
+        } catch { /* Ignore responses detached from a browser frame. */ }
+        return;
+      }
+      if (['xhr', 'fetch'].includes(request.resourceType())) listener(response.status());
+    };
+    this.page.on('response', handler);
+    return () => this.page.off('response', handler);
+  }
   private assertActive(): void {
     if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
     if (this.page.isClosed()) throw new Error('The active employer browser page is closed.');
@@ -1153,11 +1178,38 @@ class PlaywrightBrowserDriver implements BrowserDriver {
 
   async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider, expectedHost);
-    if (provider === 'custom' && !(await isPublicHostname(url.hostname))) throw new Error('The employer host does not resolve exclusively to public network addresses.');
     if (this.browser?.isConnected()) throw new Error('A browser session is already active.');
     let browser: Browser | null = null;
+    let egressProxy: Awaited<ReturnType<typeof createBrowserEgressProxy>> | null = null;
     try {
-      browser = await chromium.launch({ headless });
+      egressProxy = await createBrowserEgressProxy({
+        allowHost: (hostname) => {
+          if (isPermittedDriverHost(hostname, provider, expectedHost)) return true;
+          if (provider !== 'greenhouse') return false;
+          return hostname === GREENHOUSE_STATIC_HOST ||
+            hostname === GOOGLE_FONTS_STYLESHEET_HOST ||
+            hostname === GOOGLE_FONTS_ASSET_HOST ||
+            /^grnhse-prod-[a-z0-9-]+\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$/.test(hostname);
+        }
+      });
+      browser = await chromium.launch({
+        headless,
+        proxy: {
+          server: egressProxy.server,
+          username: egressProxy.username,
+          password: egressProxy.password
+        },
+        args: [
+          '--proxy-bypass-list=<-loopback>',
+          '--disable-quic',
+          '--disable-background-networking',
+          '--disable-sync',
+          '--disable-domain-reliability',
+          '--disable-dns-prefetch',
+          '--host-resolver-rules=MAP * ~NOTFOUND',
+          '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'
+        ]
+      });
       const snapshot = profileAccountId ? loadBrowserProfileSnapshot(profileAccountId, 'playwright') : null;
       let storageState: unknown;
       try { storageState = snapshot ? JSON.parse(snapshot.toString('utf8')) as unknown : undefined; }
@@ -1200,8 +1252,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         );
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
           !requestUrl.port && (isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) ||
-            isPermittedBrowserAssetRequest(requestUrl, provider, method, resourceType) || greenhouseUploadStorageAllowed) &&
-          (provider !== 'custom' || await isPublicHostname(requestUrl.hostname));
+            isPermittedBrowserAssetRequest(requestUrl, provider, method, resourceType) || greenhouseUploadStorageAllowed);
         if (!allowed) {
           const blockedHost = incrementBlockedBrowserHostCount(blockedHostCounts, requestUrl.hostname);
           if (blockedHost?.shouldRecord) {
@@ -1482,7 +1533,12 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           this.activeSessionId = null;
           this.browser = null;
         }
-        if (browser?.isConnected()) await browser.close().catch(() => undefined);
+        try {
+          if (browser?.isConnected()) await browser.close().catch(() => undefined);
+        } finally {
+          await egressProxy?.close().catch(() => undefined);
+          egressProxy = null;
+        }
       };
       page.on('close', () => { void close(); });
       browser.on('disconnected', () => {
@@ -1493,6 +1549,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           this.activeSessionId = null;
           this.browser = null;
         }
+        void egressProxy?.close().catch(() => undefined);
+        egressProxy = null;
       });
       const browserPage = new PlaywrightPage(
         page, provider, expectedHost ?? new URL(url.toString()).hostname,
@@ -1522,6 +1580,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       };
     } catch {
       if (browser?.isConnected()) await browser.close().catch(() => undefined);
+      await egressProxy?.close().catch(() => undefined);
+      egressProxy = null;
       throw new Error('A visible Playwright browser could not be started. Install Chromium and use a graphical desktop.');
     }
   }
@@ -1548,6 +1608,7 @@ const WORKER_REQUEST_TIMEOUT_MS = 15_000;
 const MAX_WORKER_RESTARTS = 3;
 
 class NodriverWorkerSupervisor {
+  private readonly events = new BrowserWorkerEventChannel();
   private child: ChildProcess | null = null;
   private privateDirectory = '';
   private socketPath = '';
@@ -1619,7 +1680,15 @@ class NodriverWorkerSupervisor {
       while (newline >= 0) {
         const line = diagnosticBuffer.slice(0, newline).trim();
         diagnosticBuffer = diagnosticBuffer.slice(newline + 1);
-        if (line.startsWith('MAXER_DIAGNOSTIC ')) {
+        if (line.startsWith('MAXER_EVENT ')) {
+          try {
+            if (!this.events.dispatch(JSON.parse(line.slice('MAXER_EVENT '.length)))) {
+              recordDiagnostic({ scope: 'browser-worker', level: 'warn', event: 'browser.worker.event_rejected' });
+            }
+          } catch {
+            recordDiagnostic({ scope: 'browser-worker', level: 'warn', event: 'browser.worker.event_parse_failed' });
+          }
+        } else if (line.startsWith('MAXER_DIAGNOSTIC ')) {
           try {
             const payload = JSON.parse(line.slice('MAXER_DIAGNOSTIC '.length)) as {
               event?: unknown; exceptionType?: unknown; traceback?: unknown;
@@ -1770,6 +1839,10 @@ class NodriverWorkerSupervisor {
       });
       socket.once('connect', () => socket.write(body));
     });
+  }
+
+  subscribeEvents(sessionId: string, handlers: BrowserWorkerEventHandlers): () => void {
+    return this.events.subscribe(sessionId, handlers);
   }
 
   async request<T>(op: string, payload: Record<string, unknown> = {}, timeoutMs = WORKER_REQUEST_TIMEOUT_MS, profileAccountId?: string): Promise<T> {
@@ -1971,6 +2044,12 @@ class NodriverPage implements BrowserPage {
     if (!result.active) throw new Error('The browser session is closed.');
     return result.url;
   }
+  onNavigation(listener: () => void): () => void {
+    return supervisor.subscribeEvents(this.sessionId, { onNavigation: listener });
+  }
+  onRelevantResponse(listener: (status: number) => void): () => void {
+    return supervisor.subscribeEvents(this.sessionId, { onRelevantResponse: listener });
+  }
   startUploadDiagnostics(): void {}
   stopUploadDiagnostics(): BrowserUploadNetworkDiagnostic[] { return []; }
   async navigate(url: string): Promise<void> {
@@ -2028,6 +2107,9 @@ class NodriverBrowserDriver implements BrowserDriver {
   private activeSessionId: string | null = null;
 
   async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string): Promise<BrowserDriverSession> {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Nodriver is experimental and is not available in production. Use the Playwright driver.');
+    }
     const url = validateTarget(urlValue, provider, expectedHost);
     if (provider === 'custom' && !(await isPublicHostname(url.hostname))) throw new Error('The employer host does not resolve exclusively to public network addresses.');
     if (this.activeSessionId) {

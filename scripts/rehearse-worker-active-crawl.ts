@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOwner } from '../src/lib/server/auth.js';
 import { getDatabase } from '../src/lib/server/db/index.js';
+import { getDatabaseEncryptionKey } from '../src/lib/server/db/database-crypto.js';
 import { addSource } from '../src/lib/server/jobs.js';
 import { saveSourceAccessPolicy, getSourceAccessPolicy } from '../src/lib/server/source-access.js';
 import { updateSearchSchedule } from '../src/lib/server/scheduler.js';
@@ -25,6 +26,8 @@ const fixtureHost = 'active-crawl-fixture-example.com';
 const fixtureUrl = 'https://' + fixtureHost + '/careers';
 const jobUrl = 'https://' + fixtureHost + '/jobs/store-associate-1';
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalDatabaseKey = process.env.MAXER_DATABASE_KEY;
+const databaseKey = getDatabaseEncryptionKey();
 const workers: WorkerProcess[] = [];
 let database: Database.Database | undefined;
 
@@ -38,6 +41,7 @@ function startWorker(): WorkerProcess {
     env: {
       ...process.env,
       MAXER_DATA_DIR: dataDirectory,
+      ...(databaseKey ? { MAXER_DATABASE_KEY: databaseKey.toString('hex') } : {}),
       MAXER_TEST_PUBLIC_PAGE_HOST: fixtureHost,
       MAXER_TEST_PUBLIC_PAGE_MARKER: markerFile,
       MAXER_TEST_PUBLIC_PAGE_BLOCK_FILE: blockFile,
@@ -202,5 +206,7 @@ try {
   database?.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalDatabaseKey === undefined) delete process.env.MAXER_DATABASE_KEY;
+  else process.env.MAXER_DATABASE_KEY = originalDatabaseKey;
   rmSync(root, { recursive: true, force: true });
 }

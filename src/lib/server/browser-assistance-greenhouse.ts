@@ -1,6 +1,7 @@
 import { getSearchPreferences } from './jobs.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import type { BrowserPage, BrowserProvider } from './browser-driver.js';
+import { fetchPinnedPublic } from './secure-public-fetch.js';
 
 export interface GreenhouseSchemaField {
   name: string;
@@ -145,7 +146,7 @@ export async function loadGreenhouseApplicationSchema(
   const requestUrl = 'https://boards-api.greenhouse.io/v1/boards/' +
     encodeURIComponent(boardToken) + '/jobs/' + encodeURIComponent(jobId) + '?questions=true';
   try {
-    const response = await fetch(requestUrl, {
+    const response = await fetchPinnedPublic(requestUrl, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(4000),
       redirect: 'error'

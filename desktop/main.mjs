@@ -1,5 +1,7 @@
-import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, ipcMain } from 'electron';
+import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, ipcMain, safeStorage } from 'electron';
 import { spawn } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, linkSync, renameSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -21,6 +23,145 @@ function getDataDirectory() {
   if (process.platform === 'win32') return join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Maxer');
   if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Maxer');
   return join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'maxer');
+}
+
+function readDatabaseHeader(path) {
+  const fd = openSync(path, 'r');
+  try {
+    const header = Buffer.alloc(16);
+    const count = readSync(fd, header, 0, header.length, 0);
+    return count === 16 ? header : null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function loadDatabaseEncryptionKey(options = {}) {
+  if (!await safeStorage.isAsyncEncryptionAvailable()) {
+    throw new Error('Maxer cannot start because OS-backed database key storage is unavailable.');
+  }
+  if (process.platform === 'linux') {
+    const backend = safeStorage.getSelectedStorageBackend();
+    if (!backend || backend === 'basic_text' || backend === 'unknown') {
+      throw new Error('Maxer requires a Linux Secret Service or KWallet backend. Configure an OS keyring before starting the encrypted workspace.');
+    }
+  }
+
+  const directory = getDataDirectory();
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  try { chmodSync(directory, 0o700); } catch {}
+  const keyPath = join(directory, 'database-key.enc');
+  const envelopePath = options.envelopePath ? resolve(options.envelopePath) : keyPath;
+  const databasePath = join(directory, 'maxer.sqlite');
+
+  async function persistWrappedKey(key, targetPath = keyPath) {
+    const temporary = targetPath + '.' + randomUUID() + '.tmp';
+    const wrapped = (await safeStorage.encryptStringAsync(key)).toString('base64') + '\n';
+    const fd = openSync(temporary, 'wx', 0o600);
+    try {
+      writeFileSync(fd, wrapped, 'utf8');
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    try {
+      if (existsSync(targetPath)) {
+        renameSync(temporary, targetPath);
+      } else {
+        linkSync(temporary, targetPath);
+        unlinkSync(temporary);
+      }
+      try { chmodSync(targetPath, 0o600); } catch {}
+      try {
+        const directoryFd = openSync(directory, 'r');
+        try { fsyncSync(directoryFd); } finally { closeSync(directoryFd); }
+      } catch {}
+    } catch (error) {
+      try { unlinkSync(temporary); } catch {}
+      throw error;
+    }
+  }
+
+  if (existsSync(envelopePath)) {
+    const info = lstatSync(envelopePath);
+    if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > 8192) {
+      throw new Error('The database key envelope must be a small regular file.');
+    }
+    try { chmodSync(envelopePath, 0o600); } catch {}
+    const encoded = readFileSync(envelopePath, 'utf8').trim();
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('The stored database key envelope is malformed.');
+    const encryptedEnvelope = Buffer.from(encoded, 'base64');
+    let decrypted;
+    try {
+      decrypted = await safeStorage.decryptStringAsync(encryptedEnvelope);
+    } catch { throw new Error('Maxer could not decrypt the database key using the OS keychain.'); }
+    const key = decrypted.result;
+    if (!/^[a-f0-9]{64}$/i.test(key)) throw new Error('The stored database key has an invalid format.');
+    if (decrypted.shouldReEncrypt && envelopePath === keyPath) {
+      await persistWrappedKey(key, keyPath);
+    }
+    return key.toLowerCase();
+  }
+
+  if (options.envelopePath) {
+    throw new Error('The backup does not contain an OS-wrapped database key. Set MAXER_DATABASE_KEY from the deployment secret manager before restoring.');
+  }
+
+  if (existsSync(databasePath)) {
+    const info = lstatSync(databasePath);
+    if (!info.isFile() || info.isSymbolicLink()) throw new Error('The Maxer database must be a regular file.');
+    const header = readDatabaseHeader(databasePath);
+    const plaintext = header?.equals(Buffer.from('SQLite format 3\0', 'binary')) ?? false;
+    if (!plaintext) {
+      throw new Error('The encrypted database key is missing. Restore database-key.enc from the same OS account or restore a matching verified database/key backup.');
+    }
+  }
+
+  const key = randomBytes(32).toString('hex');
+  await persistWrappedKey(key);
+  return key;
+}
+
+function databaseMaintenanceRequest() {
+  const index = process.argv.findIndex((value) => value === '--db-backup' || value === '--db-restore');
+  if (index < 0) return null;
+  const command = process.argv[index] === '--db-backup' ? 'backup' : 'restore';
+  const target = process.argv[index + 1];
+  if (!target || target.startsWith('--') || process.argv[index + 2]) {
+    throw new Error('Usage: Maxer --db-backup /absolute/path/backup.sqlite OR Maxer --db-restore /absolute/path/backup.sqlite');
+  }
+  return { command, target: resolve(target) };
+}
+
+async function runDatabaseMaintenance(request) {
+  const key = process.env.MAXER_DATABASE_KEY?.trim() ||
+    await loadDatabaseEncryptionKey(request.command === 'restore'
+      ? { envelopePath: request.target + '.key.enc' }
+      : {});
+  delete process.env.MAXER_DATABASE_KEY;
+  const nodePath = app.isPackaged
+    ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
+    : process.env.MAXER_NODE_PATH;
+  if (!nodePath) throw new Error('Set MAXER_NODE_PATH to a Node.js 26.13+ executable for database maintenance.');
+  const script = join(APP_ROOT, 'scripts', request.command + '.mjs');
+  await new Promise((resolvePromise, reject) => {
+    const child = spawn(nodePath, [script, request.target], {
+      cwd: APP_ROOT,
+      env: {
+        ...process.env,
+        MAXER_DATA_DIR: getDataDirectory(),
+        MAXER_DATABASE_KEY: key,
+        NODE_ENV: 'production'
+      },
+      stdio: 'inherit',
+      windowsHide: true
+    });
+    child.once('error', reject);
+    child.once('exit', (code, signal) => {
+      if (code === 0) resolvePromise();
+      else reject(new Error('Database ' + request.command + ' failed (' + (signal ?? 'exit code ' + code) + ').'));
+    });
+  });
 }
 
 function reservePort(preferred = 4173) {
@@ -64,12 +205,15 @@ async function startServer() {
     : process.env.MAXER_NODE_PATH;
 
   if (!nodePath) throw new Error('Set MAXER_NODE_PATH to a Node.js 26.13+ executable.');
+  const databaseKey = await loadDatabaseEncryptionKey();
+  delete process.env.MAXER_DATABASE_KEY;
   const env = {
     ...process.env,
     HOST: '127.0.0.1',
     PORT: String(port),
     ORIGIN: origin,
     MAXER_DATA_DIR: getDataDirectory(),
+    MAXER_DATABASE_KEY: databaseKey,
     MAXER_BROWSER_DRIVER: 'playwright',
     PLAYWRIGHT_BROWSERS_PATH: join(process.resourcesPath, 'runtime', 'browsers'),
     BODY_SIZE_LIMIT: '110M',
@@ -215,7 +359,8 @@ function stopServer() {
   }
 }
 
-const gotLock = app.requestSingleInstanceLock();
+const maintenanceRequest = databaseMaintenanceRequest();
+const gotLock = maintenanceRequest ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
@@ -230,12 +375,17 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.maxer.desktop');
     try {
+      if (maintenanceRequest) {
+        await runDatabaseMaintenance(maintenanceRequest);
+        app.quit();
+        return;
+      }
       const origin = await startServer();
       createTray();
       createWindow(origin);
     } catch (error) {
       console.error(error);
-      app.quit();
+      app.exit(1);
     }
   });
 }

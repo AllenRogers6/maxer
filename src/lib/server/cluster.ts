@@ -1,9 +1,11 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { fetchClusterPeer, readClusterPeerResponseText } from './cluster-peer-fetch.js';
 
 const HEARTBEAT_INTERVAL_MS = 15000;
 const NODE_TTL_MS = 75000;
 const LEASE_TTL_MS = 90000;
+const CLOCK_SKEW_MARGIN_MS = 10000;
 const REQUEST_TIMEOUT_MS = 3000;
 const SOURCE_KEY_PATTERN = /^[a-f0-9]{64}$/;
 const NODE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
@@ -42,6 +44,7 @@ export interface ClusterNode {
 
 export interface ClusterSnapshot {
   nodes: ClusterNode[];
+  sourceMembers: Record<string, string[]>;
   assignments: Record<string, { ownerNodeId: string; generation: number }>;
   refreshedAt: number;
 }
@@ -66,7 +69,7 @@ interface ClusterLeaseRequest {
   generation?: number;
 }
 
-let snapshot: ClusterSnapshot = { nodes: [], assignments: {}, refreshedAt: 0 };
+let snapshot: ClusterSnapshot = { nodes: [], sourceMembers: {}, assignments: {}, refreshedAt: 0 };
 let refreshPromise: Promise<boolean> | null = null;
 
 function integerSetting(name: string, fallback: number, minimum: number, maximum: number): number {
@@ -85,6 +88,8 @@ function safeBaseUrl(value: string | undefined, allowLocalHttp: boolean): string
     const url = new URL(value.trim());
     const localHttp = allowLocalHttp && url.protocol === 'http:' && isLoopback(url.hostname);
     if (url.protocol !== 'https:' && !localHttp) return null;
+    const defaultPort = url.protocol === 'https:' ? '443' : '80';
+    if (url.port && url.port !== defaultPort) return null;
     if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) return null;
     return url.origin;
   } catch {
@@ -185,6 +190,27 @@ function validHeartbeatPayload(value: unknown): value is ClusterHeartbeatPayload
       && /^[a-z0-9_]{1,50}$/i.test(source.sourceKind));
 }
 
+export function isNodeRendezvousOwner(
+  sourceKey: string,
+  nodeId: string,
+  memberNodeIds: readonly string[],
+  nodes: readonly ClusterNode[]
+): boolean {
+  const members = new Set(memberNodeIds);
+  const candidates = nodes.filter((node) =>
+    members.has(node.nodeId) &&
+    node.healthStatus === 'active' &&
+    Number.isSafeInteger(node.capacity) &&
+    node.capacity >= 1 &&
+    NODE_ID_PATTERN.test(node.nodeId)
+  );
+  if (!candidates.some((node) => node.nodeId === nodeId)) return false;
+  const owner = candidates.reduce((best, candidate) =>
+    weightedRendezvousScore(sourceKey, candidate) < weightedRendezvousScore(sourceKey, best) ? candidate : best
+  );
+  return owner.nodeId === nodeId;
+}
+
 function weightedRendezvousScore(sourceKey: string, node: { nodeId: string; capacity: number }): number {
   const digest = createHash('sha256').update(sourceKey + '\0' + node.nodeId).digest();
   const uniform = Math.max(Number.EPSILON, (digest.readUInt32BE(0) + 1) / 0x100000001);
@@ -192,7 +218,7 @@ function weightedRendezvousScore(sourceKey: string, node: { nodeId: string; capa
 }
 
 function reconcileAssignments(client: ReturnType<typeof getDatabase>['sqlite'], nowMs: number): void {
-  const cutoff = new Date(nowMs - NODE_TTL_MS).toISOString();
+  const cutoff = new Date(nowMs - NODE_TTL_MS - CLOCK_SKEW_MARGIN_MS).toISOString();
   client.prepare(
     "UPDATE cluster_nodes SET health_status = CASE WHEN last_heartbeat_at >= ? THEN 'active' ELSE 'stale' END"
   ).run(cutoff);
@@ -243,7 +269,7 @@ function reconcileAssignments(client: ReturnType<typeof getDatabase>['sqlite'], 
 
 function readCoordinatorSnapshot(nowMs = Date.now()): ClusterSnapshot {
   const client = getDatabase().sqlite;
-  const cutoff = new Date(nowMs - NODE_TTL_MS).toISOString();
+  const cutoff = new Date(nowMs - NODE_TTL_MS - CLOCK_SKEW_MARGIN_MS).toISOString();
   const nodes = client.prepare(
     'SELECT node_id AS nodeId, node_url AS nodeUrl, capacity, last_heartbeat_at AS lastHeartbeatAt, health_status AS healthStatus FROM cluster_nodes ORDER BY node_id'
   ).all() as ClusterNode[];
@@ -256,12 +282,21 @@ function readCoordinatorSnapshot(nowMs = Date.now()): ClusterSnapshot {
   ).all() as Array<{ sourceKey: string; ownerNodeId: string; generation: number }>;
   const assignments: ClusterSnapshot['assignments'] = {};
   for (const row of rows) assignments[row.sourceKey] = { ownerNodeId: row.ownerNodeId, generation: row.generation };
-  return { nodes: active, assignments, refreshedAt: nowMs };
+  const sourceMembers: ClusterSnapshot['sourceMembers'] = {};
+  const memberships = client.prepare(
+    'SELECT source_key AS sourceKey, node_id AS nodeId FROM cluster_node_sources WHERE enabled = 1 ORDER BY source_key, node_id'
+  ).all() as Array<{ sourceKey: string; nodeId: string }>;
+  for (const membership of memberships) {
+    if (!SOURCE_KEY_PATTERN.test(membership.sourceKey) || !NODE_ID_PATTERN.test(membership.nodeId)) continue;
+    (sourceMembers[membership.sourceKey] ??= []).push(membership.nodeId);
+  }
+  return { nodes: active, sourceMembers, assignments, refreshedAt: nowMs };
 }
 
 export function getClusterSnapshot(): ClusterSnapshot {
   return {
     nodes: snapshot.nodes.map((node) => ({ ...node })),
+    sourceMembers: Object.fromEntries(Object.entries(snapshot.sourceMembers).map(([key, nodes]) => [key, [...nodes]])),
     assignments: { ...snapshot.assignments },
     refreshedAt: snapshot.refreshedAt
   };
@@ -384,15 +419,14 @@ async function coordinatorPost(path: string, payload: unknown): Promise<unknown>
   const body = JSON.stringify(payload);
   const endpoint = coordinatorEndpoint(path);
   const headers = makeClusterAuthHeaders(body, endpoint);
-  const response = await fetch(endpoint, {
+  const response = await fetchClusterPeer(endpoint, {
     method: 'POST',
     headers,
     body,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   });
   if (!response.ok) throw new Error('Cluster coordinator returned HTTP ' + response.status + '.');
-  const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > 8 * 1024 * 1024) throw new Error('Cluster coordinator response exceeded the configured limit.');
+  const text = await readClusterPeerResponseText(response, 8 * 1024 * 1024);
   return JSON.parse(text) as unknown;
 }
 
@@ -406,13 +440,23 @@ function applySnapshot(value: unknown): boolean {
     && Number.isSafeInteger(node.capacity)
     && typeof node.lastHeartbeatAt === 'string'
     && (node.healthStatus === 'active' || node.healthStatus === 'stale'));
+  const sourceMembers: ClusterSnapshot['sourceMembers'] = {};
+  if (!response.sourceMembers || typeof response.sourceMembers !== 'object' || Array.isArray(response.sourceMembers)) return false;
+  for (const [key, members] of Object.entries(response.sourceMembers)) {
+    if (!SOURCE_KEY_PATTERN.test(key) || !Array.isArray(members) || members.length > 20000) return false;
+    const normalized = [...new Set(members.filter((nodeId): nodeId is string =>
+      typeof nodeId === 'string' && NODE_ID_PATTERN.test(nodeId)
+    ))];
+    if (normalized.length !== members.length) return false;
+    sourceMembers[key] = normalized;
+  }
   const assignments: ClusterSnapshot['assignments'] = {};
   for (const [key, assignment] of Object.entries(response.assignments)) {
     if (SOURCE_KEY_PATTERN.test(key) && assignment && typeof assignment.ownerNodeId === 'string' && Number.isSafeInteger(assignment.generation)) {
       assignments[key] = { ownerNodeId: assignment.ownerNodeId, generation: assignment.generation };
     }
   }
-  snapshot = { nodes, assignments, refreshedAt: Date.now() };
+  snapshot = { nodes, sourceMembers, assignments, refreshedAt: Date.now() };
   return true;
 }
 
@@ -442,9 +486,11 @@ export function clusterSourceOwnedByThisNode(kind: string, identifier: string): 
   if (!config.enabled) return true;
   if (snapshot.refreshedAt === 0 || Date.now() - snapshot.refreshedAt > NODE_TTL_MS) return false;
   const self = snapshot.nodes.find((node) => node.nodeId === config.nodeId);
-  return self?.healthStatus === 'active'
-    && Date.now() - Date.parse(self.lastHeartbeatAt) <= NODE_TTL_MS
-    && snapshot.assignments[clusterSourceKey(kind, identifier)]?.ownerNodeId === config.nodeId;
+  const sourceKey = clusterSourceKey(kind, identifier);
+  return Boolean(self &&
+    self.healthStatus === 'active' &&
+    Date.now() - Date.parse(self.lastHeartbeatAt) <= NODE_TTL_MS + CLOCK_SKEW_MARGIN_MS &&
+    isNodeRendezvousOwner(sourceKey, config.nodeId, snapshot.sourceMembers[sourceKey] ?? [], snapshot.nodes));
 }
 
 export function getHealthyClusterPeers(): ClusterNode[] {
@@ -477,31 +523,54 @@ export function acceptClusterLeaseRequest(value: unknown, nowMs = Date.now()): {
   const client = getDatabase().sqlite;
   const now = new Date(nowMs).toISOString();
   const expiresAt = new Date(nowMs + LEASE_TTL_MS).toISOString();
+  const leaseExpiryCutoff = new Date(nowMs - CLOCK_SKEW_MARGIN_MS).toISOString();
   const node = client.prepare(
     'SELECT 1 FROM cluster_nodes WHERE node_id = ? AND last_heartbeat_at >= ?'
-  ).get(input.nodeId, new Date(nowMs - NODE_TTL_MS).toISOString());
+  ).get(input.nodeId, new Date(nowMs - NODE_TTL_MS - CLOCK_SKEW_MARGIN_MS).toISOString());
   if (!node) return { acquired: false, reason: 'node_unhealthy' };
 
   if (input.action === 'claim') {
     return client.transaction(() => {
+      const members = client.prepare(
+        'SELECT source.node_id AS nodeId, node.capacity AS capacity, node.last_heartbeat_at AS lastHeartbeatAt FROM cluster_node_sources source JOIN cluster_nodes node ON node.node_id = source.node_id WHERE source.source_key = ? AND source.enabled = 1 AND node.last_heartbeat_at >= ? ORDER BY source.node_id'
+      ).all(input.sourceKey, new Date(nowMs - NODE_TTL_MS - CLOCK_SKEW_MARGIN_MS).toISOString()) as Array<{
+        nodeId: string; capacity: number; lastHeartbeatAt: string;
+      }>;
+      const candidateNodes = members.map((member) => ({
+        nodeId: member.nodeId,
+        nodeUrl: '',
+        capacity: member.capacity,
+        lastHeartbeatAt: member.lastHeartbeatAt,
+        healthStatus: 'active' as const
+      }));
+      if (!isNodeRendezvousOwner(input.sourceKey, input.nodeId, candidateNodes.map((node) => node.nodeId), candidateNodes)) {
+        return { acquired: false, reason: 'not_assigned' };
+      }
       const assignment = client.prepare(
         'SELECT owner_node_id AS ownerNodeId, generation FROM cluster_source_assignments WHERE source_key = ?'
       ).get(input.sourceKey) as { ownerNodeId: string; generation: number } | undefined;
-      if (!assignment || assignment.ownerNodeId !== input.nodeId) return { acquired: false, reason: 'not_assigned' };
+      if (!assignment) return { acquired: false, reason: 'not_assigned' };
       const existing = client.prepare(
         'SELECT node_id AS nodeId, worker_id AS workerId, lease_token AS token, generation, expires_at AS expiresAt FROM cluster_source_leases WHERE source_key = ?'
       ).get(input.sourceKey) as { nodeId: string; workerId: string; token: string; generation: number; expiresAt: string } | undefined;
-      if (existing && existing.expiresAt > now
+      if (existing && existing.expiresAt > leaseExpiryCutoff
         && (existing.nodeId !== input.nodeId || existing.workerId !== input.workerId || existing.generation !== assignment.generation)) {
         return { acquired: false, reason: 'lease_held' };
       }
-      const token = existing && existing.expiresAt > now ? existing.token : randomUUID();
+      const generation = assignment.ownerNodeId === input.nodeId ? assignment.generation : assignment.generation + 1;
+      if (generation !== assignment.generation) {
+        client.prepare('UPDATE cluster_source_assignments SET owner_node_id = ?, generation = ?, updated_at = ? WHERE source_key = ?')
+          .run(input.nodeId, generation, now, input.sourceKey);
+      }
+      const token = existing && existing.expiresAt > leaseExpiryCutoff && existing.generation === generation
+        ? existing.token
+        : randomUUID();
       client.prepare(
         'INSERT INTO cluster_source_leases (source_key, node_id, worker_id, lease_token, generation, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_key) DO UPDATE SET node_id = excluded.node_id, worker_id = excluded.worker_id, lease_token = excluded.lease_token, generation = excluded.generation, expires_at = excluded.expires_at, updated_at = excluded.updated_at'
-      ).run(input.sourceKey, input.nodeId, input.workerId, token, assignment.generation, expiresAt, now);
+      ).run(input.sourceKey, input.nodeId, input.workerId, token, generation, expiresAt, now);
       return {
         acquired: true,
-        lease: { sourceKey: input.sourceKey, nodeId: input.nodeId, workerId: input.workerId, token, generation: assignment.generation, expiresAt }
+        lease: { sourceKey: input.sourceKey, nodeId: input.nodeId, workerId: input.workerId, token, generation, expiresAt }
       };
     }).immediate();
   }
@@ -509,7 +578,7 @@ export function acceptClusterLeaseRequest(value: unknown, nowMs = Date.now()): {
   if (input.action === 'heartbeat') {
     const changed = client.prepare(
       'UPDATE cluster_source_leases SET expires_at = ?, updated_at = ? WHERE source_key = ? AND node_id = ? AND worker_id = ? AND lease_token = ? AND generation = ? AND expires_at > ? AND EXISTS (SELECT 1 FROM cluster_source_assignments assignment WHERE assignment.source_key = cluster_source_leases.source_key AND assignment.owner_node_id = cluster_source_leases.node_id AND assignment.generation = cluster_source_leases.generation)'
-    ).run(expiresAt, now, input.sourceKey, input.nodeId, input.workerId, input.token, input.generation, now);
+    ).run(expiresAt, now, input.sourceKey, input.nodeId, input.workerId, input.token, input.generation, leaseExpiryCutoff);
     return { acquired: changed.changes === 1, ...(changed.changes === 1 ? {} : { reason: 'lease_lost' }) };
   }
 

@@ -111,6 +111,27 @@ describe('diagnostic redaction', () => {
     expect(output).toEqual({ items: [4], causes: ['TypeError'], codes: ['ECONNRESET'] });
   });
 
+  it('never retains form answers, resume text, or cover-letter content in diagnostic metadata', () => {
+    const documentText = 'Private resume accomplishment from the candidate document.';
+    const formAnswer = 'Private answer to work authorization question.';
+    const coverLetter = 'Private cover letter paragraph with candidate details.';
+    const output = sanitizeDiagnosticDetails({
+      provider: 'playwright',
+      resumeText: documentText,
+      documentContent: documentText,
+      coverLetterText: coverLetter,
+      formData: { authorization: formAnswer },
+      fieldValue: formAnswer,
+      questionValue: formAnswer,
+      status: 422
+    });
+    const serialized = JSON.stringify(output);
+    expect(serialized).not.toContain(documentText);
+    expect(serialized).not.toContain(formAnswer);
+    expect(serialized).not.toContain(coverLetter);
+    expect(output).toEqual({ provider: 'playwright', status: 422 });
+  });
+
   it('does not retain unvalidated exception metadata labels', () => {
     const output = sanitizeDiagnosticDetails({
       exceptionName: 'TypeError',

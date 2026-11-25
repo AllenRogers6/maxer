@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
 import { createBehaviorProfile } from './job-matching.js';
 import { assessJobQuality, cosineSimilarity } from './recommendation-platform.js';
 import {
@@ -8,6 +12,25 @@ import {
   type RecommendationProfile,
   type RankedRecommendation
 } from './recommendations.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalDatabaseKey = process.env.MAXER_DATABASE_KEY;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-recommendations-test-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+}, 30000);
+
+afterAll(() => {
+  if (testDirectory) getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalDatabaseKey === undefined) delete process.env.MAXER_DATABASE_KEY;
+  else process.env.MAXER_DATABASE_KEY = originalDatabaseKey;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
 
 const profile: RecommendationProfile = {
   targetTitles: ['IT Support Specialist'],

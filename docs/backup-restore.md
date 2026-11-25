@@ -1,36 +1,75 @@
 # Database, resume, vault, and cluster backup/restore
 
-Maxer stores the local workspace in `MAXER_DATA_DIR` (default `~/.local/share/maxer`). The SQLite database contains application data and encrypted vault/profile ciphertext. Resume document binaries are stored separately under the same data directory. Treat every backup as sensitive.
+Maxer encrypts its SQLite database at rest with the SQLCipher-compatible cipher in `better-sqlite3-multiple-ciphers`. The database, WAL and rollback journals are encrypted. The database encryption key is separate from the Credential Vault password and must be backed up through the supported key-recovery path.
+
+Treat every backup as sensitive. A database backup may contain owner records, sessions, application notes, vault ciphertext, encrypted browser profiles, resumes metadata, and job-search history.
 
 ## Database backup
 
-Stop Maxer and its worker for the simplest consistent offline backup. The command also uses SQLite's online backup API, so it can snapshot a running database.
+### Electron desktop
+
+The desktop main process creates a random 256-bit key and wraps it with the operating system's secure-storage service. Linux requires Secret Service or KWallet; Maxer refuses the `basic_text` fallback.
+
+Close Maxer before restoring. To create an encrypted backup, run:
 
 ```bash
-mkdir -m 700 -p "$HOME/Backups/maxer"
-npm run db:backup -- "$HOME/Backups/maxer/maxer-$(date +%F-%H%M%S).sqlite"
+Maxer --db-backup /absolute/path/to/maxer-backup.sqlite
 ```
 
-The script validates the source and snapshot with SQLite `quick_check`, refuses to overwrite an existing file, creates a mode-0600 backup, and stores it outside the live data directory. The database contains the local owner password verifier, sessions, application notes, vault metadata, encrypted vault credentials, and encrypted browser-profile records. Vault secrets and browser profiles are stored as ciphertext, not plaintext.
+The desktop backup contains a companion `maxer-backup.sqlite.key.enc` file when the OS-wrapped key is available. Keep the database and sidecar together. The sidecar can only be decrypted by the same OS account/keychain; it is not a portable recovery key.
 
-The database backup does **not** include resume files stored under `$MAXER_DATA_DIR/resumes/`. Copy that directory into the backup location separately and preserve its relative path, or include it in an encrypted filesystem-level backup.
-
-## Database restore
-
-Restore only into a new, empty data directory. The restore command refuses to overwrite a database or SQLite sidecar file that already exists.
+To restore, choose a new empty data directory and run the desktop with that directory configured:
 
 ```bash
-mkdir -m 700 -p "$HOME/.local/share/maxer-restore"
-MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" npm run db:restore -- "$HOME/Backups/maxer/maxer-YYYY-MM-DD-HHMMSS.sqlite"
+MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" Maxer --db-restore /absolute/path/to/maxer-backup.sqlite
 ```
 
-Copy the matching `resumes/` directory into the restored data directory before starting Maxer. Then start the app with the same data directory:
+The matching `.key.enc` sidecar must be next to the database backup. Restore refuses to overwrite an existing database or key file. Start Maxer afterwards using the same `MAXER_DATA_DIR`.
+
+### Portable/server deployment
+
+Supply `MAXER_DATABASE_KEY` as exactly 64 hexadecimal characters (32 random bytes) from a deployment secret manager. Generate the key once and retain it independently; never regenerate it for an existing database. The key is not stored in the database.
 
 ```bash
-MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" npm start
+MAXER_DATABASE_KEY="$MAXER_DATABASE_KEY" npm run db:backup -- /safe-backups/maxer.sqlite
 ```
 
-Verify jobs, applications, notes, resumes, credentials, and linked account metadata. Do not point two running Maxer instances at the same database.
+To restore into a fresh directory:
+
+```bash
+MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" MAXER_DATABASE_KEY="$MAXER_DATABASE_KEY" npm run db:restore -- /safe-backups/maxer.sqlite
+```
+
+For the portable release archive, invoke the bundled Node executable directly:
+
+```bash
+MAXER_DATABASE_KEY="$MAXER_DATABASE_KEY" ./runtime/node scripts/backup.mjs /safe-backups/maxer.sqlite
+MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" MAXER_DATABASE_KEY="$MAXER_DATABASE_KEY" ./runtime/node scripts/restore.mjs /safe-backups/maxer.sqlite
+```
+
+On Windows portable releases, set the key and data paths in PowerShell and use the bundled executable:
+
+```powershell
+$env:MAXER_DATABASE_KEY = "<saved 64-character hexadecimal key>"
+$env:MAXER_DATA_DIR = Join-Path $env:LOCALAPPDATA "Maxer"
+& .\runtime\node.exe .\scripts\backup.mjs "D:\Backups\maxer.sqlite"
+$env:MAXER_DATA_DIR = Join-Path $env:LOCALAPPDATA "Maxer-Restore"
+& .\runtime\node.exe .\scripts\restore.mjs "D:\Backups\maxer.sqlite"
+```
+
+The default data directory matches the launcher on each platform: `%LOCALAPPDATA%\\Maxer` on Windows, `~/Library/Application Support/Maxer` on macOS, and `$XDG_DATA_HOME/maxer` (or `~/.local/share/maxer`) on Linux.
+
+Use the same key for startup, backup, and restore. A backup without the matching key is unrecoverable. Server/portable backups do not contain the deployment secret. Store the database key in a separate protected secret manager.
+
+## Pre-migration recovery copies
+
+On first startup with a key, Maxer checkpoints the WAL, checks database integrity, creates and verifies an encrypted pre-migration backup, and then rekeys an existing plaintext database. Migration rehearsal runs against a separate copy before migrations are applied to the live database. If the database is busy or the backup/rehearsal fails, startup stops before running migrations.
+
+Migration backups are stored under `MAXER_DATA_DIR/migration-backups` with restrictive file and directory permissions. Keep the matching database key with any recovery copy. Crash-injection tests and checks for orphaned plaintext temporary files remain release-matrix verification gates.
+
+## Resume files
+
+The database backup does **not** include resume files stored under `$MAXER_DATA_DIR/resumes/`. Copy that directory into the backup location separately and preserve its relative path, or include it in an encrypted filesystem-level backup. Restore the matching `resumes/` directory into the restored data directory before starting Maxer.
 
 ## Encrypted credential-vault backup
 
@@ -62,3 +101,5 @@ npm run test:backup-restore
 The rehearsal creates an isolated workspace, takes an online database backup, changes data after the snapshot, restores to a clean directory, and verifies integrity, snapshot consistency, record persistence, file permissions, and overwrite protection. Periodically perform a real restore of an encrypted backup; a successful backup command alone does not prove recoverability.
 
 Deleting a live file does not guarantee removal from filesystem snapshots, SSD remapping, or existing external backups. Use encrypted storage and a retention policy for all backup copies.
+
+When Electron reports `shouldReEncrypt` for an OS-wrapped database key, startup decrypts the envelope once and atomically replaces the live `database-key.enc` with an envelope protected by the current OS keychain. Restore reads a selected backup sidecar without modifying the source backup.

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, startLocalAiInstall, updateLocalAiSettings } from './local-ai.js';
+import { getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -21,6 +21,110 @@ afterAll(() => {
   if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = previousDataDirectory;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('local SearXNG endpoint containment', () => {
+  it('supports loopback HTTPS and refuses redirects', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(
+      JSON.stringify({ results: [] }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    ));
+    try {
+      await updateLocalAiSettings({
+        searchEnabled: true,
+        searchEndpoint: 'https://localhost:8080'
+      });
+      expect(await searchLocalSearxng('office jobs')).toEqual([]);
+      const [requestUrl, requestOptions] = fetchMock.mock.calls[0]!;
+      expect(String(requestUrl)).toBe('https://localhost:8080/search?format=json&q=office+jobs');
+      expect(requestOptions).toMatchObject({ redirect: 'error' });
+      await expect(updateLocalAiSettings({
+        searchEnabled: true,
+        searchEndpoint: 'https://searx.example.test'
+      })).rejects.toThrow(/loopback/i);
+    } finally {
+      fetchMock.mockRestore();
+      await updateLocalAiSettings({
+        searchEnabled: false,
+        searchEndpoint: 'http://127.0.0.1:8080'
+      });
+    }
+  });
+});
+
+describe('local inference operating-system isolation', () => {
+  it('launches Linux inference in a transient systemd service with network and filesystem isolation', () => {
+    const launch = createLocalAiLaunchSpec('/opt/maxer/llama-server', ['--host', '127.0.0.1'], {
+      platform: 'linux',
+      scopeName: 'maxer-local-ai-test.service',
+      filesystemPaths: ['/opt/maxer/runtime', '/opt/maxer/model.gguf']
+    });
+    expect(launch).toMatchObject({
+      command: 'systemd-run',
+      systemdScope: 'maxer-local-ai-test.service',
+      networkIsolated: true
+    });
+    expect(launch.args).toEqual(expect.arrayContaining([
+      '--property=NoNewPrivileges=yes',
+      '--property=ProtectSystem=strict',
+      '--property=ProtectHome=tmpfs',
+      '--property=PrivateTmp=yes',
+      '--property=PrivateUsers=yes',
+      '--property=ProtectProc=invisible',
+      '--property=ProcSubset=pid',
+      '--property=ProtectKernelTunables=yes',
+      '--property=ProtectKernelModules=yes',
+      '--property=ProtectKernelLogs=yes',
+      '--property=ProtectControlGroups=yes',
+      '--property=RestrictSUIDSGID=yes',
+      '--property=LockPersonality=yes',
+      '--property=RestrictRealtime=yes',
+      '--property=CapabilityBoundingSet=',
+      '--property=WorkingDirectory=/',
+      '--property=BindReadOnlyPaths=/opt/maxer/runtime /opt/maxer/model.gguf',
+      '--property=IPAddressDeny=any',
+      '--property=IPAddressAllow=127.0.0.0/8',
+      '--property=IPAddressAllow=::1/128',
+      '--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6'
+    ]));
+    expect(launch.args.slice(-3)).toEqual(['/opt/maxer/llama-server', '--host', '127.0.0.1']);
+  });
+
+  it('requires an explicit unsafe override before running Linux inference outside systemd isolation', () => {
+    const launch = createLocalAiLaunchSpec('/opt/maxer/llama-server', ['--host', '127.0.0.1'], {
+      platform: 'linux',
+      allowUnsandboxed: true
+    });
+    expect(launch).toEqual({
+      command: '/opt/maxer/llama-server',
+      args: ['--host', '127.0.0.1'],
+      systemdScope: null,
+      networkIsolated: false
+    });
+  });
+
+  it('refuses production inference on platforms without an approved OS sandbox', () => {
+    expect(() => createLocalAiLaunchSpec('/Applications/Maxer/llama-server', ['--version'], {
+      platform: 'darwin',
+      requireIsolation: true
+    })).toThrow('operating-system sandbox');
+    expect(() => createLocalAiLaunchSpec('C:\\Maxer\\llama-server.exe', ['--version'], {
+      platform: 'win32',
+      requireIsolation: true
+    })).toThrow('operating-system sandbox');
+  });
+
+  it('uses the native executable on non-Linux platforms during development', () => {
+    const launch = createLocalAiLaunchSpec('/Applications/Maxer/llama-server', ['--version'], {
+      platform: 'darwin'
+    });
+    expect(launch).toEqual({
+      command: '/Applications/Maxer/llama-server',
+      args: ['--version'],
+      systemdScope: null,
+      networkIsolated: false
+    });
+  });
 });
 
 describe('local AI first-run defaults', () => {
@@ -181,13 +285,55 @@ describe('Hugging Face model discovery', () => {
     }
   });
 
+  it('requires and verifies an approved SHA-256 before accepting a custom runtime', async () => {
+    const runtimePath = join(testDirectory!, 'custom-llama-server');
+    writeFileSync(runtimePath, 'custom runtime executable');
+    const checksum = createHash('sha256').update('custom runtime executable').digest('hex');
+
+    await expect(updateLocalAiSettings({ runtimePath })).rejects.toThrow(/SHA-256/i);
+    await expect(updateLocalAiSettings({ runtimePath, runtimeSha256: '0'.repeat(64) })).rejects.toThrow(/does not match/i);
+    expect(await updateLocalAiSettings({ runtimePath, runtimeSha256: checksum })).toMatchObject({
+      runtimePath,
+      runtimeSha256: checksum
+    });
+
+    writeFileSync(runtimePath, 'changed executable');
+    await expect(updateLocalAiSettings({ runtimePath, runtimeSha256: 'f'.repeat(64) })).rejects.toThrow(/does not match/i);
+  });
+
+  it('requires a matching SHA-256 approval for custom GGUF model files', async () => {
+    const modelPath = join(testDirectory!, 'custom-model.gguf');
+    const modelBytes = Buffer.alloc(1024 * 1024, 0x47);
+    writeFileSync(modelPath, modelBytes);
+    const checksum = createHash('sha256').update(modelBytes).digest('hex');
+
+    await expect(updateLocalAiSettings({
+      modelId: 'custom', customModelPath: modelPath, customModelSha256: ''
+    })).rejects.toThrow(/GGUF SHA-256/i);
+    await expect(updateLocalAiSettings({
+      modelId: 'custom', customModelPath: modelPath, customModelSha256: '0'.repeat(64)
+    })).rejects.toThrow(/does not match/i);
+    expect(await updateLocalAiSettings({
+      modelId: 'custom', customModelPath: modelPath, customModelSha256: checksum
+    })).toMatchObject({ modelId: 'custom', customModelSha256: checksum });
+
+    writeFileSync(modelPath, Buffer.alloc(1024 * 1024, 0x48));
+    await expect(updateLocalAiSettings({ customModelPath: modelPath, customModelSha256: 'f'.repeat(64) })).rejects.toThrow(/does not match/i);
+    await updateLocalAiSettings({
+      modelId: 'qwen35-writing-4b',
+      customModelPath: '',
+      customModelName: '',
+      customModelSha256: ''
+    });
+  });
+
   it('requires a useful query unless abliterated discovery is explicitly requested', async () => {
     await expect(searchHuggingFaceModels('')).rejects.toThrow('Enter at least two search characters');
   });
 });
 
 describe('local AI managed file cleanup', () => {
-  it('requires the separate writing adapter before marking the specialist model ready', () => {
+  it('requires the separate writing adapter before marking the specialist model ready', async () => {
     const root = join(getDataDirectory(), 'local-ai');
     const modelDirectory = join(root, 'models', 'qwen35-writing-4b');
     const runtimeDirectory = join(root, 'runtime');
@@ -199,7 +345,7 @@ describe('local AI managed file cleanup', () => {
     writeFileSync(modelPath, 'base-model');
     writeFileSync(adapterPath, 'writing-adapter');
     writeFileSync(runtimePath, 'runtime');
-    updateLocalAiSettings({ provider: 'local', enabled: true, modelId: 'qwen35-writing-4b', runtimePath });
+    await updateLocalAiSettings({ provider: 'local', enabled: true, modelId: 'qwen35-writing-4b', runtimePath });
 
     expect(isLocalAiReady()).toBe(true);
     rmSync(adapterPath);
@@ -212,8 +358,8 @@ describe('local AI managed file cleanup', () => {
     expect(getLocalAiModels().find((model) => model.id === 'qwen35-general-27b')).toMatchObject({ minimumMemoryBytes: 48 * GIB, recommendedGpuMemoryBytes: 20 * GIB, quantization: 'Q4_K_M' });
   });
 
-  it('persists reasoning, sampling, privacy, and discovery settings', () => {
-    expect(updateLocalAiSettings({
+  it('persists reasoning, sampling, privacy, and discovery settings', async () => {
+    expect(await updateLocalAiSettings({
       reasoningEffort: 'deep', maxOutputTokens: 8192, temperature: 0.35, topP: 0.85, repeatPenalty: 1.1,
       includeJobDescription: false, includeExperience: false, includeSkills: true, includeEducation: false,
       includeCertifications: true, includeProjects: false, includeVolunteerExperience: false,
@@ -239,7 +385,7 @@ describe('local AI managed file cleanup', () => {
     });
   });
 
-  it('removes downloaded models and runtime without deleting a custom model', () => {
+  it('removes downloaded models and runtime without deleting a custom model', async () => {
     const root = join(getDataDirectory(), 'local-ai');
     const modelDirectory = join(root, 'models', 'qwen35-writing-4b');
     const runtimeDirectory = join(root, 'runtime', 'linux', 'x64');
@@ -250,12 +396,14 @@ describe('local AI managed file cleanup', () => {
     writeFileSync(join(modelDirectory, 'Qwen3.5-4B-Q4_K_M.gguf'), 'managed-model');
     writeFileSync(join(modelDirectory, 'Qwen3.5-4B-Boollm-LoRA-F16.gguf'), 'managed-adapter');
     writeFileSync(runtime, 'managed-runtime');
-    writeFileSync(customModel, Buffer.alloc(1024 * 1024));
+    const customModelBytes = Buffer.alloc(1024 * 1024);
+    writeFileSync(customModel, customModelBytes);
 
-    updateLocalAiSettings({
+    await updateLocalAiSettings({
       provider: 'local',
       enabled: true,
       customModelPath: customModel,
+      customModelSha256: createHash('sha256').update(customModelBytes).digest('hex'),
       runtimePath: runtime
     });
 

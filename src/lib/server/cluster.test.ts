@@ -8,6 +8,7 @@ import {
   acceptClusterLeaseRequest,
   clusterSourceKey,
   makeClusterAuthHeaders,
+  isNodeRendezvousOwner,
   verifyClusterRequest
 } from './cluster.js';
 
@@ -64,6 +65,12 @@ afterAll(() => {
 });
 
 describe('independent database cluster coordination', () => {
+  it('derives stable source identity hashes from canonical kind and identifier', () => {
+    const firstNodeKey = clusterSourceKey('greenhouse', 'https://boards.greenhouse.io/acme/jobs?b=2&a=1#jobs');
+    const secondNodeKey = clusterSourceKey(' GREENHOUSE ', 'https://boards.greenhouse.io/acme/jobs?a=1&b=2');
+    expect(firstNodeKey).toBe(secondNodeKey);
+  });
+
   it('assigns a replicated source and fences concurrent claims with a renewable lease', () => {
     const now = Date.now();
     const sourceKey = clusterSourceKey('greenhouse', 'shared-retailer-board');
@@ -111,6 +118,77 @@ describe('independent database cluster coordination', () => {
     expect(released.acquired).toBe(true);
   });
 
+  it('does not replace an expired lease until the clock-skew safety margin has passed', () => {
+    const now = Date.now();
+    const sourceKey = clusterSourceKey('greenhouse', 'clock-skew-board');
+    const snapshot = heartbeat('node-a', sourceKey, now);
+    const owner = snapshot.assignments[sourceKey]!.ownerNodeId;
+    const initial = acceptClusterLeaseRequest({
+      action: 'claim', nodeId: owner, workerId: 'clock-worker-1', sourceKey
+    }, now + 1000);
+    expect(initial.acquired).toBe(true);
+
+    const afterNominalExpiry = Date.parse(initial.lease!.expiresAt) + 5000;
+    heartbeat(owner, sourceKey, afterNominalExpiry);
+    const blocked = acceptClusterLeaseRequest({
+      action: 'claim', nodeId: owner, workerId: 'clock-worker-2', sourceKey
+    }, afterNominalExpiry);
+    expect(blocked).toMatchObject({ acquired: false, reason: 'lease_held' });
+
+    const afterSafetyMargin = Date.parse(initial.lease!.expiresAt) + 11000;
+    const reclaimed = acceptClusterLeaseRequest({
+      action: 'claim', nodeId: owner, workerId: 'clock-worker-2', sourceKey
+    }, afterSafetyMargin);
+    expect(reclaimed.acquired).toBe(true);
+  });
+
+  it('lets each node independently calculate the same weighted rendezvous owner', () => {
+    const sourceKey = clusterSourceKey('greenhouse', 'node-local-rendezvous');
+    const nodes = [
+      { nodeId: 'node-a', nodeUrl: 'https://a.example.test', capacity: 1, lastHeartbeatAt: new Date().toISOString(), healthStatus: 'active' as const },
+      { nodeId: 'node-b', nodeUrl: 'https://b.example.test', capacity: 3, lastHeartbeatAt: new Date().toISOString(), healthStatus: 'active' as const },
+      { nodeId: 'node-c', nodeUrl: 'https://c.example.test', capacity: 2, lastHeartbeatAt: new Date().toISOString(), healthStatus: 'active' as const }
+    ];
+    const membership = ['node-a', 'node-b', 'node-c'];
+    const owners = membership.filter((nodeId) => isNodeRendezvousOwner(sourceKey, nodeId, membership, nodes));
+    const reverseOwners = membership.slice().reverse().filter((nodeId) =>
+      isNodeRendezvousOwner(sourceKey, nodeId, membership.slice().reverse(), nodes.slice().reverse())
+    );
+    expect(owners).toHaveLength(1);
+    expect(reverseOwners).toEqual(owners);
+    expect(isNodeRendezvousOwner(sourceKey, 'node-removed', membership, nodes)).toBe(false);
+  });
+
+  it('advances the generation when lease arbitration observes a node-local owner change', () => {
+    const now = Date.now();
+    const sourceKey = clusterSourceKey('greenhouse', 'lease-owner-change');
+    heartbeat('node-a', sourceKey, now);
+    const snapshot = heartbeat('node-b', sourceKey, now);
+    const previous = snapshot.assignments[sourceKey]!;
+    const nextOwner = previous.ownerNodeId === 'node-a' ? 'node-b' : 'node-a';
+
+    getDatabase().sqlite.prepare(
+      'UPDATE cluster_node_sources SET enabled = 0 WHERE source_key = ? AND node_id = ?'
+    ).run(sourceKey, previous.ownerNodeId);
+
+    const claim = acceptClusterLeaseRequest({
+      action: 'claim',
+      nodeId: nextOwner,
+      workerId: 'reassigned-worker',
+      sourceKey
+    }, now + 1000);
+
+    expect(claim.acquired).toBe(true);
+    expect(claim.lease?.nodeId).toBe(nextOwner);
+    expect(claim.lease?.generation).toBe(previous.generation + 1);
+    expect(getDatabase().sqlite.prepare(
+      'SELECT owner_node_id AS ownerNodeId, generation FROM cluster_source_assignments WHERE source_key = ?'
+    ).get(sourceKey)).toEqual({
+      ownerNodeId: nextOwner,
+      generation: previous.generation + 1
+    });
+  });
+
   it('reassigns a source when its owner stops heartbeating', () => {
     const now = Date.now();
     const sourceKey = clusterSourceKey('greenhouse', 'failover-board');
@@ -119,7 +197,7 @@ describe('independent database cluster coordination', () => {
     const previous = snapshot.assignments[sourceKey]!;
     const survivor = previous.ownerNodeId === 'node-a' ? 'node-b' : 'node-a';
 
-    snapshot = heartbeat(survivor, sourceKey, now + 80000);
+    snapshot = heartbeat(survivor, sourceKey, now + 90000);
 
     expect(snapshot.nodes.find((node) => node.nodeId === previous.ownerNodeId)?.healthStatus).toBe('stale');
     expect(snapshot.assignments[sourceKey]?.ownerNodeId).toBe(survivor);

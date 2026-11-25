@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
@@ -35,6 +35,20 @@ afterAll(() => {
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('plugin capability re-consent UI', () => {
+  it('shows an explicit capability diff and saves only after approval', () => {
+    const page = readFileSync(new URL('../../routes/plugins/+page.svelte', import.meta.url), 'utf8');
+    expect(page).toContain('Review plugin capability changes');
+    expect(page).toContain('Capabilities being added');
+    expect(page).toContain('Capabilities being removed');
+    expect(page).toContain('Approve changes and save disabled');
+    expect(page).toContain('pendingCapabilityDiff={added,removed}');
+    const saveStart = page.indexOf('async function save(');
+    const saveEnd = page.indexOf('async function persistPlugin(', saveStart);
+    expect(page.slice(saveStart, saveEnd)).not.toContain('window.confirm(');
+  });
 });
 
 describe('user-authored plugins', () => {
@@ -92,6 +106,33 @@ describe('user-authored plugins', () => {
       source_code: sourceCode,
       permissions_json: JSON.stringify(['jobs.read', 'jobs.decorate'])
     });
+  });
+
+  it('disables an enabled plugin when its capabilities change', () => {
+    const { id } = createUserPlugin({
+      name: 'Capability update',
+      version: '1.0.0',
+      description: '',
+      rules: pluginRulesTemplate(),
+      sourceCode: 'void 0;',
+      permissions: ['jobs.read']
+    });
+    const created = listUserPlugins()[0]!;
+    updateUserPlugin(id, {
+      name: created.name, version: created.version, description: created.description,
+      rules: created.rules, enabled: true
+    });
+    const enabled = listUserPlugins()[0]!;
+    expect(enabled.enabled).toBe(true);
+
+    updateUserPlugin(id, {
+      name: enabled.name, version: enabled.version, description: enabled.description,
+      rules: enabled.rules, permissions: ['jobs.read', 'applications.read'], enabled: true
+    });
+    expect(listUserPlugins()[0]).toMatchObject({
+      id, enabled: false, permissions: ['jobs.read', 'applications.read']
+    });
+    expect(listEnabledCodePlugins()).toHaveLength(0);
   });
 
   it('persists permission-scoped plugin settings in workspace storage', () => {

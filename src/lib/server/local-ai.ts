@@ -1,20 +1,22 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { constants as fsConstants, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createServer } from 'node:net';
+import { createServer, isIP } from 'node:net';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getDataDirectory, getDatabase } from './db/index.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
+import { fetchPinnedPublic, fetchPinnedPublicWithRedirects } from './secure-public-fetch.js';
 
 const execFileAsync = promisify(execFile);
 const GIB = 1024 ** 3;
 const MAX_RUNTIME_BYTES = 650 * 1024 * 1024;
 const MAX_MODEL_BYTES = 24 * 1024 * 1024 * 1024;
+const TRUSTED_MODEL_DOWNLOAD_HOSTS = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co', 'hf.co'];
 
 export type LocalAiProvider = 'local' | 'openai';
 export type LocalAiPerformanceMode = 'low-memory' | 'balanced' | 'full-power';
@@ -32,7 +34,9 @@ export interface LocalAiSettings {
   modelId: string;
   customModelPath: string;
   customModelName: string;
+  customModelSha256: string;
   runtimePath: string;
+  runtimeSha256: string;
   performanceMode: LocalAiPerformanceMode;
   contextTokens: number;
   threads: number | null;
@@ -113,7 +117,9 @@ interface LocalAiSettingsRow {
   model_id: string;
   custom_model_path: string | null;
   custom_model_name: string | null;
+  custom_model_sha256: string | null;
   runtime_path: string | null;
+  runtime_sha256: string | null;
   performance_mode: string;
   context_tokens: number;
   threads: number | null;
@@ -268,6 +274,7 @@ const MODELS: LocalAiModel[] = [
 let hardwareCache: { value: LocalAiHardware; expiresAt: number } | null = null;
 let installState: InstallState | null = null;
 let localChild: ChildProcess | null = null;
+let localSystemdScope: string | null = null;
 let localPort: number | null = null;
 let localApiKey: string | null = null;
 let localModelPath: string | null = null;
@@ -276,6 +283,128 @@ let localIdleTimer: ReturnType<typeof setTimeout> | null = null;
 let activeLocalAiRequests = 0;
 
 const LOCAL_AI_IDLE_TIMEOUT_MS = 120_000;
+
+export interface LocalAiLaunchSpec {
+  command: string;
+  args: string[];
+  systemdScope: string | null;
+  networkIsolated: boolean;
+}
+
+function systemdPropertyPath(path: string): string {
+  if (!path.startsWith('/') || path.includes(':') || path.includes('\\') ||
+      path.includes('\r') || path.includes('\n')) {
+    throw new Error('The local inference sandbox paths are invalid.');
+  }
+  return path.replace(/ /g, '\\x20');
+}
+
+function systemdSandboxArguments(unitName: string, filesystemPaths: string[], executable: string, args: string[]): string[] {
+  if (!/^maxer-local-ai-[a-zA-Z0-9-]+\.service$/.test(unitName)) {
+    throw new Error('The local AI systemd service unit name is invalid.');
+  }
+  const uniquePaths = [...new Set(filesystemPaths)];
+  const invalidPaths = uniquePaths.filter((path) => !path.startsWith('/') || path.includes(':') ||
+    path.includes('\\') || path.includes('\r') || path.includes('\n'));
+  if (invalidPaths.length) throw new Error('The local inference sandbox paths are invalid.');
+  return [
+    '--user', '--quiet', '--collect', '--wait', '--unit=' + unitName,
+    '--property=NoNewPrivileges=yes',
+    '--property=ProtectSystem=strict',
+    '--property=ProtectHome=tmpfs',
+    '--property=PrivateTmp=yes',
+    '--property=PrivateUsers=yes',
+    '--property=ProtectProc=invisible',
+    '--property=ProcSubset=pid',
+    '--property=ProtectKernelTunables=yes',
+    '--property=ProtectKernelModules=yes',
+    '--property=ProtectKernelLogs=yes',
+    '--property=ProtectControlGroups=yes',
+    '--property=RestrictSUIDSGID=yes',
+    '--property=LockPersonality=yes',
+    '--property=RestrictRealtime=yes',
+    '--property=CapabilityBoundingSet=',
+    '--property=WorkingDirectory=/',
+    ...(uniquePaths.length
+      ? ['--property=BindReadOnlyPaths=' + uniquePaths.map(systemdPropertyPath).join(' ')]
+      : []),
+    '--property=IPAddressDeny=any',
+    '--property=IPAddressAllow=127.0.0.0/8',
+    '--property=IPAddressAllow=::1/128',
+    '--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
+    '--', '/usr/bin/env', '-i',
+    'PATH=/usr/bin:/bin',
+    'HOME=/tmp',
+    'TMPDIR=/tmp',
+    'TMP=/tmp',
+    'TEMP=/tmp',
+    'LANG=C',
+    'LC_ALL=C',
+    'GGML_LOG_LEVEL=error',
+    executable, ...args
+  ];
+}
+
+export function createLocalAiLaunchSpec(
+  executable: string,
+  args: string[],
+  options: {
+    platform?: NodeJS.Platform;
+    allowUnsandboxed?: boolean;
+    requireIsolation?: boolean;
+    scopeName?: string;
+    filesystemPaths?: string[];
+  } = {}
+): LocalAiLaunchSpec {
+  const targetPlatform = options.platform ?? process.platform;
+  if (targetPlatform !== 'linux' || options.allowUnsandboxed === true) {
+    if (options.requireIsolation) {
+      throw new Error('Production local inference requires an operating-system sandbox. This platform or configuration does not provide an approved sandbox.');
+    }
+    return { command: executable, args: [...args], systemdScope: null, networkIsolated: false };
+  }
+  const unitName = options.scopeName ?? 'maxer-local-ai-' + process.pid + '-' + randomUUID().slice(0, 8) + '.service';
+  const filesystemPaths = options.filesystemPaths ?? [dirname(executable)];
+  return {
+    command: 'systemd-run',
+    args: systemdSandboxArguments(unitName, filesystemPaths, executable, args),
+    systemdScope: unitName,
+    networkIsolated: true
+  };
+}
+
+async function verifyLocalAiLinuxSandbox(): Promise<boolean> {
+  if (process.platform !== 'linux') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Local inference is disabled in production on this operating system until an approved OS-level sandbox is available.');
+    }
+    return false;
+  }
+  if (process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('MAXER_LOCAL_AI_ALLOW_UNSANDBOXED is not permitted in production.');
+    }
+    recordDiagnostic({
+      scope: 'local-ai',
+      level: 'warn',
+      event: 'local-ai.runtime.unsandboxed_override',
+      message: 'Local inference was explicitly allowed to run without Linux network and filesystem isolation.',
+      details: { platform: 'linux' }
+    });
+    return false;
+  }
+  try {
+    const unitName = 'maxer-local-ai-probe-' + process.pid + '-' + randomUUID().slice(0, 8) + '.service';
+    await execFileAsync('systemd-run', systemdSandboxArguments(unitName, ['/usr/bin'], '/usr/bin/true', []), {
+      timeout: 10000,
+      windowsHide: true,
+      maxBuffer: 1024 * 1024
+    });
+    return true;
+  } catch {
+    throw new Error('Linux local inference requires a user systemd transient service with network, filesystem, and process isolation. Start a supported systemd user session; production cannot bypass this isolation.');
+  }
+}
 
 function refreshLocalAiIdleTimer(): void {
   if (localIdleTimer) clearTimeout(localIdleTimer);
@@ -300,7 +429,9 @@ export function getLocalAiSettings(): LocalAiSettings {
     modelId: row.model_id,
     customModelPath: row.custom_model_path ?? '',
     customModelName: row.custom_model_name ?? '',
+    customModelSha256: row.custom_model_sha256 ?? '',
     runtimePath: row.runtime_path ?? '',
+    runtimeSha256: row.runtime_sha256 ?? '',
     performanceMode: row.performance_mode as LocalAiPerformanceMode,
     contextTokens: row.context_tokens,
     threads: row.threads,
@@ -357,7 +488,7 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
   url.searchParams.set('full', 'true');
   let response: Response;
   try {
-    response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000), redirect: 'error' });
+    response = await fetchPinnedPublic(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
   } catch {
     throw new Error('Hugging Face model search could not be reached.');
   }
@@ -734,6 +865,76 @@ function modelAdapterFilePath(modelId: string): string | null {
   } catch { return null; }
 }
 
+function hashLocalFile(file: string, maximumBytes: number, description: string): Promise<string> {
+  const pathInfo = lstatSync(file);
+  if (!pathInfo.isFile() || pathInfo.isSymbolicLink()) {
+    throw new Error('The ' + description + ' path must not be a symbolic link.');
+  }
+
+  const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+  let openedInfo: ReturnType<typeof fstatSync>;
+  try {
+    openedInfo = fstatSync(descriptor);
+    if (!openedInfo.isFile() || openedInfo.dev !== pathInfo.dev || openedInfo.ino !== pathInfo.ino ||
+        openedInfo.size < 1 || openedInfo.size > maximumBytes) {
+      throw new Error('The ' + description + ' changed while it was being opened or exceeds its size limit.');
+    }
+  } catch (error) {
+    closeSync(descriptor);
+    throw error;
+  }
+
+  const stream = createReadStream(file, {
+    fd: descriptor,
+    autoClose: true,
+    highWaterMark: 1024 * 1024
+  });
+  return new Promise<string>((resolve, reject) => {
+    const hash = createHash('sha256');
+    let bytesRead = 0;
+    stream.on('data', (chunk: Buffer) => {
+      bytesRead += chunk.length;
+      if (bytesRead > maximumBytes) {
+        stream.destroy(new Error('The ' + description + ' exceeds its size limit.'));
+        return;
+      }
+      hash.update(chunk);
+    });
+    stream.once('error', reject);
+    stream.once('end', () => {
+      try {
+        if (bytesRead !== openedInfo.size) {
+          throw new Error('The ' + description + ' changed while it was being hashed.');
+        }
+        const finalInfo = fstatSync(descriptor);
+        if (finalInfo.dev !== openedInfo.dev || finalInfo.ino !== openedInfo.ino ||
+            finalInfo.size !== openedInfo.size || finalInfo.mtimeMs !== openedInfo.mtimeMs ||
+            finalInfo.ctimeMs !== openedInfo.ctimeMs) {
+          throw new Error('The ' + description + ' changed while it was being hashed.');
+        }
+        resolve(hash.digest('hex'));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
+}
+
+async function hashLocalExecutable(file: string): Promise<string> {
+  return hashLocalFile(file, MAX_RUNTIME_BYTES, 'runtime executable');
+}
+
+async function hashCustomModel(file: string): Promise<string> {
+  return hashLocalFile(file, MAX_MODEL_BYTES, 'custom GGUF model');
+}
+
+function isManagedRuntimePath(file: string): boolean {
+  const root = resolve(getDataDirectory(), 'local-ai', 'runtime');
+  const relativePath = relative(root, resolve(file));
+  return Boolean(relativePath) && relativePath !== '..' &&
+    !relativePath.startsWith('../') && !relativePath.startsWith('..\\') && !isAbsolute(relativePath);
+}
+
 function runtimeFilePath(settings = getLocalAiSettings()): string | null {
   const configured = settings.runtimePath.trim();
   if (configured) {
@@ -800,19 +1001,23 @@ export async function installRecommendationEmbeddingModel(): Promise<string> {
 }
 
 export function isLocalAiReady(): boolean {
+  if (process.env.NODE_ENV === 'production' &&
+      (process.platform !== 'linux' || process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1')) return false;
   const settings = getLocalAiSettings();
   const model = MODELS.find((item) => item.id === settings.modelId);
   return settings.enabled &&
     Boolean(modelFilePath(settings.modelId, settings.customModelPath)) &&
     (!model?.adapterFilename || Boolean(modelAdapterFilePath(settings.modelId))) &&
-    Boolean(runtimeFilePath(settings));
+    Boolean(runtimeFilePath(settings)) &&
+    /^[a-f0-9]{64}$/.test(settings.runtimeSha256) &&
+    (!settings.customModelPath || /^[a-f0-9]{64}$/.test(settings.customModelSha256));
 }
 
 export function isLocalAiSetupPending(): boolean {
   return getLocalAiSettings().setupCompletedAt === null;
 }
 
-function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
+async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSettings> {
   const current = getLocalAiSettings();
   const next = { ...current, ...patch };
   if (!['local', 'openai'].includes(next.provider)) throw new Error('Choose a supported AI provider.');
@@ -824,12 +1029,41 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
     try { info = lstatSync(file); } catch { throw new Error('The custom model file could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf')) throw new Error('Custom models must be regular GGUF files, not symlinks or folders.');
     if (info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) throw new Error('The custom GGUF must be between 1 MB and 24 GB.');
+    const approvedHash = next.customModelSha256.trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(approvedHash)) {
+      throw new Error('Enter the GGUF SHA-256 checksum to explicitly approve this custom model.');
+    }
+    const approvalChanged = next.customModelPath !== current.customModelPath ||
+      next.customModelSha256 !== current.customModelSha256 || next.modelId !== current.modelId;
+    if (approvalChanged && await hashCustomModel(file) !== approvedHash) {
+      throw new Error('The custom model SHA-256 does not match the GGUF file.');
+    }
+    next.customModelSha256 = approvedHash;
+  } else {
+    next.customModelSha256 = '';
   }
   if (next.runtimePath.trim()) {
     const file = resolve(next.runtimePath);
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The llama-server executable could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink()) throw new Error('The runtime path must point to a regular executable file.');
+    const approvalChanged = next.runtimePath !== current.runtimePath || next.runtimeSha256 !== current.runtimeSha256;
+    if (isManagedRuntimePath(file)) {
+      if (approvalChanged || !/^[a-f0-9]{64}$/.test(next.runtimeSha256)) {
+        next.runtimeSha256 = await hashLocalExecutable(file);
+      }
+    } else {
+      const approvedHash = next.runtimeSha256.trim().toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(approvedHash)) {
+        throw new Error('Enter the executable SHA-256 checksum to explicitly approve this custom runtime.');
+      }
+      if (approvalChanged && await hashLocalExecutable(file) !== approvedHash) {
+        throw new Error('The custom runtime SHA-256 does not match the executable. Verify the download and approve its exact hash.');
+      }
+      next.runtimeSha256 = approvedHash;
+    }
+  } else {
+    next.runtimeSha256 = '';
   }
   if (!['low-memory', 'balanced', 'full-power'].includes(next.performanceMode)) throw new Error('Choose a supported performance mode.');
   if (![2048, 4096, 8192, 16384, 32768].includes(next.contextTokens)) throw new Error('Choose a supported context length.');
@@ -849,9 +1083,9 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
 
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, runtime_path = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
+    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, custom_model_sha256 = ?, runtime_path = ?, runtime_sha256 = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
   ).run(next.provider, Number(next.enabled), next.modelId, next.customModelPath || null, next.customModelName.trim().slice(0, 80) || null,
-    next.runtimePath || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
+    next.customModelSha256 || null, next.runtimePath || null, next.runtimeSha256 || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
     next.reasoningEffort, next.maxOutputTokens, next.temperature, next.topP, next.repeatPenalty,
     Number(next.includeJobDescription), Number(next.includeExperience), Number(next.includeSkills), Number(next.includeEducation),
     Number(next.includeCertifications), Number(next.includeProjects), Number(next.includeVolunteerExperience), Number(next.includeAwards),
@@ -863,7 +1097,7 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
   return getLocalAiSettings();
 }
 
-export function updateLocalAiSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
+export async function updateLocalAiSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSettings> {
   return saveSettings(patch);
 }
 
@@ -887,7 +1121,18 @@ export async function searchLocalSearxng(query: string): Promise<Array<{ title: 
   url.searchParams.set('format', 'json');
   url.searchParams.set('q', query.trim());
   let response: Response;
-  try { response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000), redirect: 'error' }); }
+  try { const searchUrl = new URL(url);
+    if (searchUrl.username || searchUrl.password) throw new Error('The local search URL contains credentials.');
+    const host = searchUrl.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    const loopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    if (!loopback || !['http:', 'https:'].includes(searchUrl.protocol)) {
+      throw new Error('The search endpoint must use local loopback HTTP or HTTPS.');
+    }
+    response = await fetch(searchUrl, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+      redirect: 'error'
+    }); }
   catch { throw new Error('The local SearXNG service could not be reached.'); }
   if (!response.ok) throw new Error('The local search service returned HTTP ' + response.status + '.');
   const payload = await response.json() as { results?: Array<{ title?: unknown; url?: unknown; content?: unknown; content_type?: unknown }> };
@@ -1064,12 +1309,15 @@ async function downloadVerified(
   maximumBytes: number,
   onProgress: (downloaded: number, total: number | null) => void
 ): Promise<void> {
-  const response = await fetch(url, { headers: { 'user-agent': 'Maxer-local-ai-installer' }, signal: AbortSignal.timeout(30 * 60 * 1000), redirect: 'follow' });
+  const { response } = await fetchPinnedPublicWithRedirects(
+    url,
+    { headers: { 'user-agent': 'Maxer-local-ai-installer' }, signal: AbortSignal.timeout(30 * 60 * 1000) },
+    5,
+    (destination) => destination.protocol === 'https:' && !destination.username && !destination.password &&
+      (!destination.port || destination.port === '443') &&
+      TRUSTED_MODEL_DOWNLOAD_HOSTS.some((host) => destination.hostname === host || destination.hostname.endsWith('.' + host))
+  );
   if (!response.ok || !response.body) throw new Error('The download server returned HTTP ' + response.status + '.');
-  const finalUrl = new URL(response.url);
-  if (finalUrl.protocol !== 'https:' || !['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co', 'hf.co'].some((host) => finalUrl.hostname === host || finalUrl.hostname.endsWith('.' + host))) {
-    throw new Error('The download redirected to an untrusted host.');
-  }
   const totalHeader = Number(response.headers.get('content-length'));
   const total = Number.isSafeInteger(totalHeader) && totalHeader > 0 ? totalHeader : null;
   if (total !== null && total > maximumBytes) throw new Error('The download exceeds Maxer’s configured size limit.');
@@ -1103,7 +1351,7 @@ async function downloadVerified(
 async function installRuntime(): Promise<void> {
   const hardware = await detectLocalAiHardware(true);
   setInstallState({ phase: 'runtime', message: 'Finding the matching official llama.cpp runtime…', downloadedBytes: 0, totalBytes: null });
-  const releaseResponse = await fetch('https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8', {
+  const releaseResponse = await fetchPinnedPublic('https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8', {
     headers: { accept: 'application/vnd.github+json', 'user-agent': 'Maxer-local-ai-installer' },
     signal: AbortSignal.timeout(15_000)
   });
@@ -1144,7 +1392,7 @@ async function installRuntime(): Promise<void> {
     const installedExecutable = findRuntimeExecutable(finalDirectory);
     if (!installedExecutable) throw new Error('The installed runtime executable could not be located.');
     if (process.platform !== 'win32') chmodSync(installedExecutable, 0o700);
-    saveSettings({ runtimePath: installedExecutable });
+    await saveSettings({ runtimePath: installedExecutable, runtimeSha256: '' });
     setInstallState({ message: 'Runtime installed and verified (' + release.tag_name + ').' });
   } finally {
     rmSync(archive, { force: true });
@@ -1158,7 +1406,7 @@ function parseHubSha256(value: string | null | undefined): string | null {
 }
 
 async function resolveModelFile(model: LocalAiModel, requestedFilename = model.filename): Promise<{ revision: string; filename: string; url: string; sha256: string; size: number }> {
-  const metadataResponse = await fetch('https://huggingface.co/api/models/' + model.repository, {
+  const metadataResponse = await fetchPinnedPublic('https://huggingface.co/api/models/' + model.repository, {
     headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20_000)
   });
   if (!metadataResponse.ok) throw new Error('The model repository could not be verified on Hugging Face.');
@@ -1172,7 +1420,7 @@ async function resolveModelFile(model: LocalAiModel, requestedFilename = model.f
   if (!metadata.sha || metadata.gated) throw new Error('The selected model is gated or has no immutable revision.');
   const declaredLicense = (metadata.cardData?.license ?? metadata.tags?.find((tag) => tag.startsWith('license:'))?.slice(8) ?? '').toLowerCase();
   if (declaredLicense !== 'apache-2.0' || model.license.toLowerCase() !== 'apache-2.0') throw new Error('The model license could not be verified as Apache 2.0.');
-  const treeResponse = await fetch('https://huggingface.co/api/models/' + model.repository + '/tree/' + metadata.sha + '?recursive=false&expand=true', {
+  const treeResponse = await fetchPinnedPublic('https://huggingface.co/api/models/' + model.repository + '/tree/' + metadata.sha + '?recursive=false&expand=true', {
     headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20_000)
   });
   if (!treeResponse.ok) throw new Error('The model file metadata could not be verified.');
@@ -1188,7 +1436,7 @@ async function resolveModelFile(model: LocalAiModel, requestedFilename = model.f
   let size = file?.lfs?.size ?? file?.size ?? null;
 
   if (!sha256 || !Number.isSafeInteger(size) || !size) {
-    const headResponse = await fetch(url, {
+    const headResponse = await fetchPinnedPublic(url, {
       method: 'HEAD',
       headers: { accept: 'application/octet-stream' },
       signal: AbortSignal.timeout(20_000),
@@ -1297,7 +1545,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
       if ((kind === 'recommended' && !deterministicOnly) || kind === 'runtime') await installRuntime();
       if (deterministicOnly) {
         const timestamp = new Date().toISOString();
-        saveSettings({
+        await saveSettings({
           ...recommendLocalAiSettings(recommendedHardware!),
           provider:'local',
           enabled:false,
@@ -1326,7 +1574,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
         setInstallState({ phase: 'embedding', message: 'The recommended language model exceeds this device’s hardware budget. Installing the smaller local embedding model instead…' });
         await installRecommendationEmbeddingModel();
         const timestamp = new Date().toISOString();
-        saveSettings({
+        await saveSettings({
           ...recommendLocalAiSettings(recommendedHardware!),
           provider: 'local',
           enabled: false,
@@ -1360,7 +1608,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
       if (kind === 'recommended') {
         const hardware = recommendedHardware ?? await detectLocalAiHardware(true);
         const recommendedSettings = recommendLocalAiSettings(hardware);
-        saveSettings({ ...recommendedSettings, provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
+        await saveSettings({ ...recommendedSettings, provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
         if (firstRun) {
           const benchmark = getDatabase().sqlite.prepare('SELECT 1 FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?')
             .get(chosen, hardwareFingerprint(hardware));
@@ -1380,7 +1628,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
           }
         }
       } else if (kind === 'model') {
-        saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString() });
+        await saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString() });
       }
       setInstallState({ status: 'completed', phase: 'complete', message: 'Local AI is installed and ready.', completedAt: new Date().toISOString() });
     } catch (error) {
@@ -1453,11 +1701,23 @@ export function stopLocalAiServer(): void {
   if (localIdleTimer) clearTimeout(localIdleTimer);
   localIdleTimer = null;
   const child = localChild;
+  const scope = localSystemdScope;
   localChild = null;
+  localSystemdScope = null;
   localPort = null;
   localApiKey = null;
   localModelPath = null;
   localStartPromise = null;
+  if (scope) {
+    void execFileAsync('systemctl', ['--user', 'stop', scope], { timeout: 10000, windowsHide: true })
+      .catch(() => recordDiagnostic({
+        scope: 'local-ai',
+        level: 'warn',
+        event: 'local-ai.runtime.scope_stop_failed',
+        message: 'The operating-system inference scope could not be stopped cleanly.',
+        details: { platform: process.platform }
+      }));
+  }
   if (child && child.exitCode === null) child.kill('SIGTERM');
 }
 
@@ -1471,16 +1731,44 @@ async function startLocalAiServer(): Promise<string> {
   if (model?.adapterFilename && !adapterPath) throw new Error('The selected writing adapter is missing. Reinstall the selected model in Settings.');
   const executable = runtimeFilePath(settings);
   if (!executable) throw new Error('llama.cpp is not installed. Install the recommended runtime in Settings.');
+  const executableHash = await hashLocalExecutable(executable);
+  if (!settings.runtimeSha256 || executableHash !== settings.runtimeSha256.toLowerCase()) {
+    throw new Error('The llama.cpp executable no longer matches its approved SHA-256. Reinstall the managed runtime or re-verify and approve the custom executable.');
+  }
+  const networkIsolated = await verifyLocalAiLinuxSandbox();
   const hardware = await detectLocalAiHardware();
   const port = await freePort();
   const key = randomUUID().replace(/-/g, '');
   const args = getRuntimeArguments(modelPath, port, key, settings, hardware, adapterPath);
-  const child = spawn(executable, args, {
+  if (settings.customModelPath) {
+    const actualModelHash = await hashCustomModel(modelPath);
+    if (!settings.customModelSha256 || actualModelHash !== settings.customModelSha256.toLowerCase()) {
+      throw new Error('The custom GGUF no longer matches its approved SHA-256.');
+    }
+  }
+  const executableHashAtLaunch = await hashLocalExecutable(executable);
+  if (!settings.runtimeSha256 || executableHashAtLaunch !== settings.runtimeSha256.toLowerCase()) {
+    throw new Error('The llama.cpp executable changed after validation. Re-verify its SHA-256 before launch.');
+  }
+  const launch = createLocalAiLaunchSpec(executable, args, {
+    platform: process.platform,
+    allowUnsandboxed: process.env.NODE_ENV !== 'production' &&
+      process.platform === 'linux' && process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1',
+    requireIsolation: process.env.NODE_ENV === 'production',
+    filesystemPaths: [...new Set([dirname(executable), modelPath, ...(adapterPath ? [adapterPath] : [])])]
+  });
+  if (process.platform === 'linux' && networkIsolated !== launch.networkIsolated) {
+    throw new Error('The local inference network-isolation policy changed during startup.');
+  }
+  const runtimeEnvironment: NodeJS.ProcessEnv = { ...process.env, GGML_LOG_LEVEL: 'error' };
+  delete runtimeEnvironment.MAXER_DATABASE_KEY;
+  const child = spawn(launch.command, launch.args, {
     cwd: dirname(executable),
     stdio: 'ignore',
     windowsHide: true,
-    env: { ...process.env, GGML_LOG_LEVEL: 'error' }
+    env: runtimeEnvironment
   });
+  localSystemdScope = launch.systemdScope;
   localChild = child;
   localPort = port;
   localApiKey = key;
@@ -1497,6 +1785,7 @@ async function startLocalAiServer(): Promise<string> {
     }
     if (localChild === child) {
       localChild = null;
+      localSystemdScope = null;
       localPort = null;
       localApiKey = null;
       localModelPath = null;
@@ -1633,12 +1922,12 @@ export function removeManagedLocalAiFiles(): void {
     !runtimeRelative.startsWith('../') && !runtimeRelative.startsWith('..\\') && !isAbsolute(runtimeRelative);
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'UPDATE local_ai_settings SET enabled = ?, runtime_path = ?, updated_at = ? WHERE id = 1'
+    'UPDATE local_ai_settings SET enabled = ?, runtime_path = ?, runtime_sha256 = NULL, updated_at = ? WHERE id = 1'
   ).run(Number(settings.provider === 'openai' && settings.enabled), runtimeIsManaged ? null : (settings.runtimePath || null), timestamp);
   installState = null;
 }
 
-export function acknowledgeLocalAiSetup(): LocalAiSettings {
+export async function acknowledgeLocalAiSetup(): Promise<LocalAiSettings> {
   return saveSettings({ setupCompletedAt: new Date().toISOString() });
 }
 

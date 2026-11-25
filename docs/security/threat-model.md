@@ -1,0 +1,77 @@
+# Security threat model
+
+Status: engineering threat model with additional hardening implemented; not an independent audit.
+
+## Security objectives
+
+Maxer is a local-first job-search and application workspace. The security objectives are to protect credentials and workspace data at rest, constrain plugin and employer-controlled browser activity, prevent outbound connections to private networks, isolate local inference from the user's workspace, preserve deletion intent across cluster peers, and keep application submission under explicit user approval.
+
+## Assets
+
+- Credential usernames and passwords in the vault.
+- Database records, FTS indexes, WAL and journal data, migration backups, and database encryption keys.
+- Persistent browser profiles and reviewed application answers.
+- Resume, cover-letter, application, search, and workspace records.
+- Local inference model files and runtime executables.
+- Plugin source, declared permissions, and plugin-returned data.
+- Employer URLs, ATS form content, request metadata, and local diagnostic records.
+
+## Trust boundaries and controls
+
+### Local process and database
+
+Production SQLite uses the SQLCipher-compatible cipher in `better-sqlite3-multiple-ciphers`. Electron wraps a random database key using OS-backed asynchronous safe storage; server deployments require a deployment-managed 256-bit key. Missing keys fail closed. WAL is enabled, temporary storage is configured for memory, and encrypted migration/backup paths are implemented. Native runtime compatibility, cross-platform migration/restore, and crash-injection tests remain release gates.
+
+The vault continues to encrypt selected credentials and browser data independently. Database encryption does not protect against a compromised Maxer process, another process running as the same OS user, root/administrator access, physical attacks against an unlocked device, or data already decrypted in memory.
+
+### Plugins
+
+Plugin iframes run with `sandbox="allow-scripts"`, without `allow-same-origin`, and with restrictive CSP including `connect-src 'none'`. The host validates the source frame, parses inbound messages through strict schemas, checks method-specific arguments and capability grants, and disables plugins after permission changes until explicit re-enablement.
+
+This is defense in depth, not a separate OS security principal. The iframe and host share a renderer and rely on the renderer's sandbox implementation and host proxy.
+
+### Outbound network and browser
+
+The shared Node HTTPS transport resolves before connecting, rejects non-public ranges, pins the selected IP for TLS while retaining the hostname for SNI/certificate checks, and re-validates redirect destinations.
+
+Playwright browser navigation is now configured to use an authenticated loopback CONNECT proxy. The proxy permits only provider/employer-approved HTTPS hosts, resolves each destination once, rejects mixed private/public DNS answers, and connects directly to the vetted IP. Chromium is configured to disable proxy bypass for loopback, QUIC, DNS prefetch, background networking, and non-proxied WebRTC UDP. The browser driver also denies Nodriver in production.
+
+This containment must still be verified with packaged browser integration tests on each target OS. It does not make a compromised browser renderer a separate OS principal and does not block a malicious public server from returning malicious content.
+
+Cluster peers use configured peer URLs with cluster authentication and a dedicated pinned transport. Each hostname is resolved once per process; all returned addresses are checked, then the chosen address is pinned for subsequent requests while TLS hostname verification/SNI remains bound to the configured hostname. Loopback and link-local destinations are rejected in production, metadata and reserved ranges are blocked, and non-standard ports are rejected. RFC1918 and IPv6 unique-local addresses remain supported because private cluster networks are intentional. A DNS change requires a reviewed process restart; operators must still treat peer URL configuration, private network routing, and peer keys as trusted administration boundaries.
+
+### Local inference
+
+On Linux, production inference is launched as a transient systemd service with external IP egress denied, loopback explicitly allowed, strict read-only filesystem policy, hidden home, private temporary storage, private user namespace, restricted `/proc`, no new privileges, empty capability set, and only the runtime directory/model/adapter bind-mounted read-only. The service is started only after a runtime probe accepts the policy.
+
+Production local inference is disabled on macOS and Windows until equivalent OS-level isolation is implemented and tested. Linux support requires a functioning user systemd session and kernel/cgroup support. The development-only unsandboxed override is rejected in production.
+
+### Deletion and federation
+
+Job and source-configuration deletion now write origin-scoped tombstones with a 30-day retention window. Peer payloads include canonical source-identity hashes shared across nodes, and source tombstones remove only the deleted source's mirror association. Workspace erasure publishes source and job tombstones before deleting local records and removes imported mirror tables while preserving the outgoing tombstone ledger. Individual hard deletion refuses federated mirrors and jobs with application history. A rolling upgrade must include all peers; legacy peer mirrors without source-key mappings are removed by job tombstones when the final source is deleted, but cannot be selectively pruned for a source that still has other sources until the mirror has received the new source-key mapping.
+
+### Logs and diagnostics
+
+Diagnostic detail keys and values are filtered to avoid storing form values, document contents, credentials, authorization headers, cookies, tokens, or secrets. Logs may still contain operational metadata such as event types, counts, status codes, and sanitized exception categories.
+
+## Residual risks
+
+- No independent vault/plugin/browser/inference security assessment or penetration test has been completed.
+- SQLCipher native packaging, WAL/FTS behavior, migration crash recovery, and key/backup restore compatibility still need release-matrix evidence.
+- Playwright egress proxy integration needs packaged-browser tests across supported operating systems.
+- Linux systemd inference isolation needs testing on the minimum supported systemd/kernel/cgroup versions. Production local inference remains unavailable on macOS and Windows.
+- The large browser-assistance coordinator still contains lifecycle and orchestration logic that should be moved into smaller typed modules; the existing `BrowserSessionManager` alone is not the complete decomposition.
+- A 30-day tombstone is a bounded replay-suppression window. Nodes offline longer than the retention period need a new full synchronization before their mirrored data is treated as current.
+- The plugin host and browser renderer are not independent OS security principals.
+
+## Required pre-production review
+
+An independent reviewer must assess:
+1. Vault key lifecycle, memory handling, backups/restores, rate limiting, KDF parameters, key rotation, and account deletion.
+2. SQLCipher native-driver selection, FTS5/WAL/journal behavior, migration/restore fault handling, key loss/recovery, and backup confidentiality.
+3. Plugin iframe sandbox, message schema validation, capability downgrade/upgrade behavior, storage isolation, and renderer escape resistance.
+4. SSRF coverage across fetch, redirects, browser navigation, DNS resolution, proxy and cluster peer paths.
+5. Inference executable/model provenance, OS sandbox policies, loopback exposure, and update behavior.
+6. Sensitive-data redaction through application and desktop worker logs.
+
+Record findings, severity, mitigations, and retest evidence before production sign-off.

@@ -1,6 +1,26 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
 import { clearBrowserDebugEntries, listBrowserDebugEntries, recordBrowserDebug } from './browser-debug.js';
 import { recordException } from './diagnostics.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-browser-debug-test-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+}, 30000);
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
 
 beforeEach(() => clearBrowserDebugEntries());
 afterEach(() => clearBrowserDebugEntries());

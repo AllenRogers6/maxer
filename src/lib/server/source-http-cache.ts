@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { fetchPinnedPublic } from './secure-public-fetch.js';
 
 interface CachedResponse {
   etag: string | null;
@@ -164,7 +165,7 @@ export async function fetchJsonWithCache(
 
   const host = new URL(url).hostname.toLowerCase();
   await waitForHostSlot(host);
-  const response = await fetch(input, {
+  const response = await fetchPinnedPublic(input, {
     method,
     ...(options.body ? { body: options.body } : {}),
     headers,
@@ -233,7 +234,7 @@ export async function fetchTextWithCache(
   if (cached?.lastModified) headers.set('If-Modified-Since', cached.lastModified);
   const host = new URL(url).hostname.toLowerCase();
   await waitForHostSlot(host);
-  const response = await fetch(input, {
+  const response = await fetchPinnedPublic(input, {
     method,
     ...(options.body ? { body: options.body } : {}),
     headers,

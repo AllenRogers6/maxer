@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 const root=process.cwd();
 const node=process.execPath;
 const env={...process.env};
+delete process.env.MAXER_DATABASE_KEY;
 const children=new Set();
 let stopping=false;
 let workerRestarts=0;

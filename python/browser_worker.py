@@ -197,6 +197,22 @@ class BrowserWorker:
         self.geocoding_network_issues: list[str] = []
         self.geocoding_request_ids: dict[str, str] = {}
 
+    def emit_event(self, event_type: str, status: int | None = None) -> None:
+        if not isinstance(self.session_id, str) or SESSION_ID_RE.fullmatch(self.session_id) is None:
+            return
+        if event_type not in {"navigation", "response"}:
+            return
+        payload: dict[str, Any] = {"sessionId": self.session_id, "type": event_type}
+        if event_type == "response":
+            if not isinstance(status, int) or status < 100 or status > 599:
+                return
+            payload["status"] = status
+        try:
+            sys.stderr.write("MAXER_EVENT " + json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + chr(10))
+            sys.stderr.flush()
+        except Exception:
+            pass
+
     async def _stop(self) -> None:
         browser, self.browser = self.browser, None
         self.tab = None
@@ -269,6 +285,7 @@ class BrowserWorker:
                     frame = event.frame
                     if getattr(frame, "parent_id", None) is None:
                         self.main_frame_id = str(frame.id)
+                        self.emit_event("navigation")
                 except Exception:
                     pass
 
@@ -312,6 +329,9 @@ class BrowserWorker:
                     ):
                         self.main_frame_id = frame_id
                         self.last_http_status = int(response.status) if host and host_matches_provider(host, provider, self.expected_host) else None
+                        self.emit_event("response", int(response.status))
+                    elif resource_type in {"xhr", "fetch"}:
+                        self.emit_event("response", int(response.status))
                 except Exception:
                     pass
 

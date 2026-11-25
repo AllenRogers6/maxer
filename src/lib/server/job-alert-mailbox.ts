@@ -6,6 +6,7 @@ import { getDatabase } from './db/index.js';
 import { importJobAlertPayload, JobAlertSenderDeniedError } from './job-alert-ingestion.js';
 import { normalizeEmailSender, parseRawEmailMessage } from './job-alert-import.js';
 import { recordApplicationReplyFromEmail, safeApplicationEmailUrlFromMessage } from './application-workflow.js';
+import { fetchPinnedPublic } from './secure-public-fetch.js';
 
 const MAX_EMAIL_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGES = 50;
@@ -156,7 +157,7 @@ export async function resolveMailboxAuth(protocol: 'IMAP' | 'POP3'): Promise<Mai
       client_id: clientId,
       ...(clientSecret ? { client_secret: clientSecret } : {})
     });
-    const response = await fetch(endpoint, {
+    const response = await fetchPinnedPublic(endpoint, {
       method: 'POST',
       redirect: 'error',
       cache: 'no-store',

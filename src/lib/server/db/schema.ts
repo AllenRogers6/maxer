@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import { blob, check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { desc, sql } from 'drizzle-orm';
+import { foreignKey, blob, check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const owners = sqliteTable('owners', {
   id: integer('id').primaryKey(),
@@ -231,6 +231,12 @@ export const vaultConfig = sqliteTable('vault_config', {
   masterWrappedKey: text('master_wrapped_key').notNull(),
   recoverySalt: text('recovery_salt').notNull(),
   recoveryWrappedKey: text('recovery_wrapped_key').notNull(),
+  kdfAlgorithm: text('kdf_algorithm').notNull().default('scrypt'),
+  kdfVersion: integer('kdf_version').notNull().default(1),
+  scryptN: integer('scrypt_n').notNull().default(131072),
+  scryptR: integer('scrypt_r').notNull().default(8),
+  scryptP: integer('scrypt_p').notNull().default(1),
+  scryptMaxmem: integer('scrypt_maxmem').notNull().default(268435456),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 }, (table) => [check('vault_config_singleton', sql`${table.id} = 1`), check('vault_config_version_check', sql`${table.version} = 1`)]);
@@ -430,7 +436,7 @@ export const jobSourceRecords = sqliteTable('job_source_records', {
   sourceUrl: text('source_url'),
   applyUrl: text('apply_url'),
   retrievedAt: text('retrieved_at').notNull()
-}, (table) => [uniqueIndex('job_source_external_unique').on(table.sourceConfigurationId, table.sourceJobId), index('job_source_job_idx').on(table.jobPostingId)]);
+}, (table) => [uniqueIndex('job_source_external_unique').on(table.sourceConfigurationId, table.sourceJobId), index('job_source_job_idx').on(table.jobPostingId), index('job_source_job_recent_idx').on(table.jobPostingId, desc(table.retrievedAt), desc(table.id))]);
 
 export const jobRepostEvents = sqliteTable('job_repost_events', {
   id: text('id').primaryKey(),
@@ -470,7 +476,8 @@ export const customFeedJobRecords = sqliteTable('custom_feed_job_records', {
   retrievedAt: text('retrieved_at').notNull()
 }, (table) => [
   uniqueIndex('custom_feed_external_unique').on(table.feedId, table.sourceJobId),
-  index('custom_feed_job_records_job_idx').on(table.jobPostingId)
+  index('custom_feed_job_records_job_idx').on(table.jobPostingId),
+  index('custom_feed_job_recent_idx').on(table.jobPostingId, desc(table.retrievedAt), desc(table.id))
 ]);
 
 export const jobMatches = sqliteTable('job_matches', {
@@ -1320,7 +1327,9 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   modelId: text('model_id').notNull().default('qwen35-writing-4b'),
   customModelPath: text('custom_model_path'),
   customModelName: text('custom_model_name'),
+  customModelSha256: text('custom_model_sha256'),
   runtimePath: text('runtime_path'),
+  runtimeSha256: text('runtime_sha256'),
   performanceMode: text('performance_mode').notNull().default('low-memory'),
   contextTokens: integer('context_tokens').notNull().default(4096),
   threads: integer('threads'),
@@ -1420,9 +1429,60 @@ export const federatedJobRecords = sqliteTable('federated_job_records', {
 }, (table) => [
   primaryKey({ columns: [table.originNodeId, table.remoteJobId] }),
   index('federated_job_records_posting_idx').on(table.jobPostingId, table.lastSyncedAt),
+  index('federated_job_records_posting_recent_idx').on(table.jobPostingId, desc(table.lastSyncedAt), table.originNodeId, table.remoteJobId),
   index('federated_job_records_synced_idx').on(table.lastSyncedAt)
 ]);
 
+
+export const federatedJobTombstones = sqliteTable('federated_job_tombstones', {
+  originNodeId: text('origin_node_id').notNull(),
+  remoteJobId: text('remote_job_id').notNull(),
+  removedAt: text('removed_at').notNull(),
+  expiresAt: text('expires_at').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.originNodeId, table.remoteJobId] }),
+  check('federated_job_tombstone_expiry_check', sql`${table.expiresAt} > ${table.removedAt}`),
+  index('federated_job_tombstones_expiry_idx').on(table.expiresAt)
+]);
+
+export const federatedJobSources = sqliteTable('federated_job_sources', {
+  originNodeId: text('origin_node_id').notNull(),
+  remoteJobId: text('remote_job_id').notNull(),
+  sourceKey: text('source_key').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.originNodeId, table.remoteJobId, table.sourceKey] }),
+  foreignKey({
+    name: 'federated_job_sources_record_fk',
+    columns: [table.originNodeId, table.remoteJobId],
+    foreignColumns: [federatedJobRecords.originNodeId, federatedJobRecords.remoteJobId]
+  }).onDelete('cascade'),
+  check('federated_job_source_key_check', sql`length(${table.sourceKey}) = 64`),
+  index('federated_job_sources_key_idx').on(table.originNodeId, table.sourceKey, table.remoteJobId)
+]);
+
+export const federatedSourceTombstones = sqliteTable('federated_source_tombstones', {
+  originNodeId: text('origin_node_id').notNull(),
+  sourceKey: text('source_key').notNull(),
+  removedAt: text('removed_at').notNull(),
+  expiresAt: text('expires_at').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.originNodeId, table.sourceKey] }),
+  check('federated_source_tombstone_node_check', sql`length(${table.originNodeId}) between 1 and 64`),
+  check('federated_source_tombstone_key_check', sql`length(${table.sourceKey}) = 64`),
+  check('federated_source_tombstone_expiry_check', sql`${table.expiresAt} > ${table.removedAt}`),
+  index('federated_source_tombstones_expiry_idx').on(table.expiresAt)
+]);
+
+export const databaseKeyMetadata = sqliteTable('database_key_metadata', {
+  id: integer('id').primaryKey(),
+  keyVersion: integer('key_version').notNull(),
+  cipher: text('cipher').notNull(),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  check('database_key_metadata_singleton_check', sql`${table.id} = 1`),
+  check('database_key_metadata_version_check', sql`${table.keyVersion} > 0`),
+  check('database_key_metadata_cipher_check', sql`${table.cipher} = 'sqlcipher-4'`)
+]);
 
 export const clusterRequestNonces = sqliteTable('cluster_request_nonces', {
   nonce: text('nonce').primaryKey(),
@@ -1448,4 +1508,4 @@ export const diagnosticEvents = sqliteTable('diagnostic_events', {
   index('diagnostic_events_scope_idx').on(table.scope, table.occurredAt, table.id),
   index('diagnostic_events_trace_idx').on(table.traceId)
 ]);
-export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationProfileEntryEmbeddings, recommendationRequirementEmbeddings, recommendationVectorBenchmarks, localAiRuntimeBenchmarks, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, resumeTailoringCache, resumeEvidenceSnippets, aiConsentEvents };
+export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationProfileEntryEmbeddings, recommendationRequirementEmbeddings, recommendationVectorBenchmarks, localAiRuntimeBenchmarks, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, federatedJobTombstones, federatedJobSources, federatedSourceTombstones, databaseKeyMetadata, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, resumeTailoringCache, resumeEvidenceSnippets, aiConsentEvents };

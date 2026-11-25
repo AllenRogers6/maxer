@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createOwner } from '../src/lib/server/auth.js';
 import { addManualJob, addSource, createApplication, updateApplication } from '../src/lib/server/jobs.js';
 import { getDatabase } from '../src/lib/server/db/index.js';
+import { configureDatabaseEncryption, hasPlaintextSqliteHeader } from '../src/lib/server/db/database-crypto.js';
 import { updateSearchSchedule } from '../src/lib/server/scheduler.js';
 
 const root = mkdtempSync(join(tmpdir(), 'maxer-backup-restore-'));
@@ -14,13 +16,15 @@ const sourceDirectory = join(root, 'source');
 const restoreDirectory = join(root, 'restored');
 const backupPath = join(root, 'maxer-backup.sqlite');
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
+const previousDatabaseKey = process.env.MAXER_DATABASE_KEY;
+const databaseKey = randomBytes(32).toString('hex');
 let sourceDatabase: Database.Database | undefined;
 let restoredDatabase: Database.Database | undefined;
 
 function run(args: string[], dataDirectory: string): void {
   const result = spawnSync(process.execPath, args, {
     cwd: process.cwd(),
-    env: { ...process.env, MAXER_DATA_DIR: dataDirectory },
+    env: { ...process.env, MAXER_DATA_DIR: dataDirectory, MAXER_DATABASE_KEY: databaseKey },
     encoding: 'utf8'
   });
   assert.equal(result.error, undefined, result.error?.message);
@@ -28,6 +32,7 @@ function run(args: string[], dataDirectory: string): void {
 }
 
 try {
+  process.env.MAXER_DATABASE_KEY = databaseKey;
   process.env.MAXER_DATA_DIR = sourceDirectory;
   sourceDatabase = getDatabase().sqlite;
   await createOwner('rehearsal-only-password');
@@ -47,8 +52,19 @@ try {
   addSource({ kind: 'greenhouse', displayName: 'Backup Rehearsal Source', identifier: 'backup-rehearsal-source' });
   updateSearchSchedule(true, 1440);
 
+  const unencryptedBackupPath = join(root, 'must-not-create-plaintext.sqlite');
+  const unkeyedBackup = spawnSync(process.execPath, ['scripts/backup.mjs', unencryptedBackupPath], {
+    cwd: process.cwd(),
+    env: { ...process.env, MAXER_DATA_DIR: sourceDirectory, MAXER_DATABASE_KEY: '' },
+    encoding: 'utf8'
+  });
+  assert.notEqual(unkeyedBackup.status, 0, 'Backup must refuse to run without a database key.');
+  assert.match(unkeyedBackup.stderr, /refusing to create a plaintext database backup/i);
+  assert.equal(existsSync(unencryptedBackupPath), false);
+
   run(['scripts/backup.mjs', backupPath], sourceDirectory);
   assert.equal(statSync(backupPath).mode & 0o777, 0o600);
+  assert.equal(hasPlaintextSqliteHeader(backupPath), false, 'The database backup must be SQLCipher-encrypted.');
 
   assert.equal(updateApplication(application.id, {
     notes: 'This later edit must not appear in the earlier backup.'
@@ -56,8 +72,9 @@ try {
 
   run(['scripts/restore.mjs', backupPath], restoreDirectory);
   restoredDatabase = new Database(resolve(restoreDirectory, 'maxer.sqlite'), { readonly: true, fileMustExist: true });
+  configureDatabaseEncryption(restoredDatabase, Buffer.from(databaseKey, 'hex'));
 
-  const integrity = restoredDatabase.pragma('quick_check') as Array<Record<string, unknown>>;
+  const integrity = restoredDatabase.pragma('integrity_check') as Array<Record<string, unknown>>;
   assert.equal(Object.values(integrity[0] ?? {})[0], 'ok');
   assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM owners').get() as { count: number }).count, 1);
   assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number }).count, 1);
@@ -81,7 +98,7 @@ try {
 
   const overwrite = spawnSync(process.execPath, ['scripts/restore.mjs', backupPath], {
     cwd: process.cwd(),
-    env: { ...process.env, MAXER_DATA_DIR: restoreDirectory },
+    env: { ...process.env, MAXER_DATA_DIR: restoreDirectory, MAXER_DATABASE_KEY: databaseKey },
     encoding: 'utf8'
   });
   assert.notEqual(overwrite.status, 0, 'Restore must refuse to overwrite an existing database.');
@@ -92,5 +109,7 @@ try {
   sourceDatabase?.close();
   if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = previousDataDirectory;
+  if (previousDatabaseKey === undefined) delete process.env.MAXER_DATABASE_KEY;
+  else process.env.MAXER_DATABASE_KEY = previousDatabaseKey;
   rmSync(root, { recursive: true, force: true });
 }

@@ -3,6 +3,8 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
+import { clusterSourceKey } from './cluster.js';
+import { recordLocalJobDeletionTombstone, recordLocalSourceDeletionTombstone } from './federated-job-tombstones.js';
 import { fetchTextWithCache } from './source-http-cache.js';
 import { getSourceAccessDefaults, type SourceAccessDefaults } from './source-access.js';
 import { SOURCE_JOB_CAPABILITIES, type SourceJobCapability } from './source-adapter.js';
@@ -400,7 +402,52 @@ export function updateCustomFeed(id: string, input: { enabled?: boolean | undefi
 }
 
 export function removeCustomFeed(id: string): boolean {
-  return getDatabase().sqlite.prepare('DELETE FROM custom_feeds WHERE id = ?').run(id).changes > 0;
+  const client = getDatabase().sqlite;
+  const feed = client.prepare('SELECT feed_url AS feedUrl FROM custom_feeds WHERE id = ?')
+    .get(id) as { feedUrl: string } | undefined;
+  if (!feed) return false;
+  const affectedJobs = client.prepare(
+    'SELECT DISTINCT job_posting_id AS jobPostingId FROM custom_feed_job_records WHERE feed_id = ?'
+  ).all(id) as Array<{ jobPostingId: string }>;
+  const sourceKey = clusterSourceKey('custom_feed', feed.feedUrl);
+  const remove = client.transaction(() => {
+    recordLocalSourceDeletionTombstone(sourceKey);
+    for (const { jobPostingId } of affectedJobs) {
+      const remainingSource = client.prepare(
+        'SELECT 1 FROM custom_feed_job_records WHERE job_posting_id = ? AND feed_id != ? ' +
+        'UNION ALL SELECT 1 FROM job_source_records WHERE job_posting_id = ? ' +
+        'UNION ALL SELECT 1 FROM federated_job_records WHERE job_posting_id = ? ' +
+        'UNION ALL SELECT 1 FROM job_postings WHERE id = ? AND manual_url IS NOT NULL LIMIT 1'
+      ).get(jobPostingId, id, jobPostingId, jobPostingId, jobPostingId);
+      if (!remainingSource) recordLocalJobDeletionTombstone(jobPostingId);
+    }
+    const deleted = client.prepare('DELETE FROM custom_feeds WHERE id = ?').run(id).changes === 1;
+    if (!deleted) return false;
+    const hasSource = client.prepare(
+      'SELECT 1 FROM custom_feed_job_records WHERE job_posting_id = ? ' +
+      'UNION ALL SELECT 1 FROM job_source_records WHERE job_posting_id = ? ' +
+      'UNION ALL SELECT 1 FROM federated_job_records WHERE job_posting_id = ? ' +
+      'UNION ALL SELECT 1 FROM job_postings WHERE id = ? AND manual_url IS NOT NULL LIMIT 1'
+    );
+    const hasRetainedHistory = client.prepare(
+      "SELECT 1 FROM applications WHERE job_posting_id = ? " +
+      "UNION ALL SELECT 1 FROM job_dispositions WHERE job_posting_id = ? AND state IN ('saved','applied') LIMIT 1"
+    );
+    for (const { jobPostingId } of affectedJobs) {
+      if (hasSource.get(jobPostingId, jobPostingId, jobPostingId, jobPostingId)) continue;
+      if (hasRetainedHistory.get(jobPostingId, jobPostingId)) {
+        client.prepare("UPDATE job_postings SET status = 'closed', last_verified_at = ?, likely_stale = 0 WHERE id = ?")
+          .run(new Date().toISOString(), jobPostingId);
+      } else {
+        client.prepare('DELETE FROM job_postings WHERE id = ?').run(jobPostingId);
+      }
+    }
+    client.prepare(
+      'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(randomUUID(), 'custom_feed.deleted', 'custom_feed', id, new Date().toISOString());
+    return true;
+  });
+  return remove.immediate();
 }
 
 export function recordCustomFeedCheck(id: string, result: { checkedAt: string; jobCount: number; error: string | null }): void {

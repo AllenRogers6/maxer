@@ -3,6 +3,7 @@ import type { RemoteJob, SourceConfig, SourceFetchDiagnostics } from './sources.
 import type { SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
 import { fetchJsonWithCache, fetchTextWithCache } from './source-http-cache.js';
+import { fetchPinnedPublicWithRedirects } from './secure-public-fetch.js';
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -778,29 +779,27 @@ function isoDate(value: unknown): string | null {
 async function fetchWorkablePayload(account: string): Promise<unknown> {
   const url = new URL('https://www.workable.com/api/accounts/' + encodeURIComponent(account));
   url.searchParams.set('details', 'true');
-  const response = await fetch(url, {
-    headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (local job search)' },
-    signal: AbortSignal.timeout(15000),
-    redirect: 'manual'
+  const { response } = await fetchPinnedPublicWithRedirects(
+    url,
+    {
+      headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (local job search)' },
+      signal: AbortSignal.timeout(15000)
+    },
+    3,
+    (target) => {
+      if (target.protocol !== 'https:' || target.port || target.username || target.password ||
+          target.searchParams.get('details') !== 'true' || target.hash) return false;
+      return (target.hostname === 'www.workable.com' &&
+          target.pathname === '/api/accounts/' + encodeURIComponent(account)) ||
+        (target.hostname === 'apply.workable.com' &&
+          target.pathname === '/api/v1/widget/accounts/' + encodeURIComponent(account));
+    }
+  ).catch((error: unknown) => {
+    if (error instanceof Error && error.message === 'The download redirected to an untrusted host.') {
+      throw new Error('Workable redirected outside its documented public job feed.');
+    }
+    throw error;
   });
-  if ([301, 302, 303, 307, 308].includes(response.status)) {
-    const location = response.headers.get('location');
-    if (!location) throw new Error('Workable redirected without a destination.');
-    let target: URL;
-    try { target = new URL(location, url); }
-    catch { throw new Error('Workable returned an invalid redirect.'); }
-    if (
-      target.protocol !== 'https:'
-      || target.hostname !== 'apply.workable.com'
-      || target.port
-      || target.username
-      || target.password
-      || target.pathname !== '/api/v1/widget/accounts/' + account
-      || target.searchParams.get('details') !== 'true'
-      || target.hash
-    ) throw new Error('Workable redirected outside its documented public job feed.');
-    return fetchJson(target);
-  }
   if (!response.ok) throw new Error('Workable returned HTTP ' + response.status + '.');
   if (Number(response.headers.get('content-length') ?? 0) > 5 * 1024 * 1024) {
     throw new Error('Workable response exceeded the size limit.');

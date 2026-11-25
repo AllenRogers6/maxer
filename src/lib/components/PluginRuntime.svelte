@@ -5,6 +5,7 @@
   import { pluginPages, setPluginRuntimeBridge } from '#lib/ui/plugin-runtime.js';
   import type { PluginPermission, PluginPageContribution, PluginJobDecoration, RuntimePlugin } from '#lib/plugins/types.js';
   import { createPluginSandboxDocument } from '#lib/plugins/sandbox.js';
+  import { parsePluginInboundMessage } from '#lib/plugins/message-schema.js';
 
   export let plugins: RuntimePlugin[] = [];
   export let activePluginId = '';
@@ -283,15 +284,18 @@
 
   function handleMessage(event: MessageEvent): void {
     if (event.origin !== 'null' || !event.data || typeof event.data !== 'object') return;
-    const message = event.data as Record<string, unknown>;
-    if (message.scope !== 'maxer-plugin' || typeof message.pluginId !== 'string') return;
-    const plugin = plugins.find((item) => item.id === message.pluginId);
+    const pluginId = (event.data as Record<string, unknown>).pluginId;
+    if (typeof pluginId !== 'string') return;
+    const plugin = plugins.find((item) => item.id === pluginId);
     if (!plugin || event.source !== frames[plugin.id]?.contentWindow) return;
     try {
-      if (JSON.stringify(message).length > 65536) return;
+      const serialized = JSON.stringify(event.data);
+      if (typeof serialized !== 'string' || serialized.length > 65536) return;
     } catch {
       return;
     }
+    const message = parsePluginInboundMessage(event.data);
+    if (!message || message.pluginId !== plugin.id) return;
     if (message.type === 'diagnostic' && message.event === 'plugin.error') {
       const source = typeof message.source === 'string' ? message.source.slice(0, 80) : 'plugin';
       const name = typeof message.exceptionType === 'string' ? message.exceptionType.slice(0, 100) : 'PluginError';
@@ -321,7 +325,7 @@
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: false, error: 'Plugin API rate limit exceeded. Try again in a minute.' });
         return;
       }
-      void handleRpc(plugin, message).then((result) => {
+      void handleRpc(plugin, message as unknown as Record<string, unknown>).then((result) => {
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: true, result });
       }).catch((error) => {
         const exception = error instanceof Error ? error : null;
