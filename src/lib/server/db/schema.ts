@@ -1327,6 +1327,7 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   modelId: text('model_id').notNull().default('qwen35-writing-4b'),
   customModelPath: text('custom_model_path'),
   customModelName: text('custom_model_name'),
+  customModelSha256: text('custom_model_sha256'),
   runtimePath: text('runtime_path'),
   runtimeSha256: text('runtime_sha256'),
   performanceMode: text('performance_mode').notNull().default('low-memory'),
