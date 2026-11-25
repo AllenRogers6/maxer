@@ -24,13 +24,18 @@ function requestEvent(
   body?: unknown,
   ownerId?: number | null
 ): Parameters<typeof getCareerAssessment>[0];
-function requestEvent(method: string, path: string, body?: unknown, ownerId: number | null = 1) {
+function requestEvent(
+  method: string,
+  path: string,
+  body?: unknown,
+  ownerId: number | null = 1
+): Parameters<typeof describeCareers>[0] | Parameters<typeof getCareerAssessment>[0] {
   const url = new URL(path, 'http://127.0.0.1:4173');
   const request = new Request(url, {
     method,
     ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   });
-  return { locals: { ownerId }, request, url } as unknown as Parameters<typeof getCareerAssessment>[0];
+  return { locals: { ownerId }, request, url } as unknown as Parameters<typeof describeCareers>[0] | Parameters<typeof getCareerAssessment>[0];
 }
 
 function answers(): CareerAssessmentAnswers {
