@@ -150,10 +150,10 @@ export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<str
   await lockVault();
   const { sqlite } = getDatabase();
   removeAllResumeFiles();
-  recordLocalJobDeletionTombstones();
   sqlite.pragma('secure_delete = ON');
   const deletedCounts = sqlite.transaction(() => {
     const counts: Record<string, number> = {};
+    recordLocalJobDeletionTombstones();
     for (const table of DELETE_TABLES) {
       counts[table] = sqlite.prepare('DELETE FROM "' + table + '"').run().changes;
     }
