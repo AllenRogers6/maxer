@@ -53,7 +53,7 @@ export const PATCH: RequestHandler = async ({ locals, request }) => {
   if (!parsed.success) return json({ error: 'Check the local AI model, resource, runtime, and search settings.' }, { status: 400 });
   try {
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined)) as Partial<LocalAiSettings>;
-    updateLocalAiSettings(patch);
+    await updateLocalAiSettings(patch);
     return json({ ok: true, overview: await getLocalAiOverview() });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Local AI settings could not be saved.' }, { status: 400 });
