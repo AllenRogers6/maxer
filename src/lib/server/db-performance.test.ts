@@ -2,12 +2,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalDatabaseKey = process.env.MAXER_DATABASE_KEY;
 let testDirectory: string | undefined;
 
 beforeAll(() => {
+  process.env.MAXER_DATABASE_KEY = randomBytes(32).toString('hex');
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-db-performance-'));
   process.env.MAXER_DATA_DIR = testDirectory;
   getDatabase();
@@ -17,10 +20,16 @@ afterAll(() => {
   getDatabase().sqlite.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalDatabaseKey === undefined) delete process.env.MAXER_DATABASE_KEY;
+  else process.env.MAXER_DATABASE_KEY = originalDatabaseKey;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
 describe('SQLite runtime and hot query plans', () => {
+  it('clears the database key from the process environment after opening the database', () => {
+    expect(process.env.MAXER_DATABASE_KEY).toBeUndefined();
+  });
+
   it('enables WAL, foreign keys, and a bounded busy timeout', () => {
     const client = getDatabase().sqlite;
     expect(client.pragma('journal_mode', { simple: true })).toBe('wal');
