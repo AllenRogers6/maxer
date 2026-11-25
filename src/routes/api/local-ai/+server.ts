@@ -9,6 +9,7 @@ const settingsSchema = z.object({
   modelId: z.string().min(1).max(80).optional(),
   customModelPath: z.string().max(4096).optional(),
   customModelName: z.string().max(80).optional(),
+  customModelSha256: z.string().regex(/^[a-fA-F0-9]{64}$/).or(z.literal('')).optional(),
   runtimePath: z.string().max(4096).optional(),
   runtimeSha256: z.string().regex(/^[a-fA-F0-9]{64}$/).or(z.literal('')).optional(),
   performanceMode: z.enum(['low-memory', 'balanced', 'full-power']).optional(),
