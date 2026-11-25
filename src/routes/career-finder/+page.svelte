@@ -291,7 +291,7 @@
 
   <section class="career-hub-panel">
     <div class="career-hub-heading">
-      <div><Badge tone="info">Live job search</Badge><h2>Find current openings</h2><p>Search the job postings already indexed by your configured sources. Open each posting to inspect the full description, compensation, schedule, location, and employer details.</p></div>
+      <div><Badge tone="info">Indexed job search</Badge><h2>Search indexed job openings</h2><p>Search the job postings already indexed by your configured sources. Open each posting to inspect the full description, compensation, schedule, location, and employer details.</p></div>
       <span class="career-hub-count">{data.jobResults.total.toLocaleString()} indexed jobs</span>
     </div>
     <form class="career-catalog-filters career-job-filters" method="GET" action="/career-finder">
@@ -316,7 +316,7 @@
       <label><span>Posted within</span><select name="jobPosted" value={data.jobFilters.postedWithinDays === null ? '' : String(data.jobFilters.postedWithinDays)}><option value="">Any date</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label>
       <label><span>Minimum recommendation score</span><select name="jobScore" value={String(data.jobFilters.minScore ?? 0)}><option value="0">Any score</option><option value="40">40% or higher</option><option value="60">60% or higher</option><option value="75">75% or higher</option><option value="90">90% or higher</option></select></label>
       <label class="career-job-description-filter"><input type="checkbox" name="jobDescription" value="1" checked={data.jobFilters.hasDescription} /><span>Only listings with descriptions</span></label>
-      <label><span>Sort openings</span><select name="jobSort" value={data.jobFilters.sort}><option value="relevance">Best match</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="company">Employer</option><option value="recently_seen">Recently verified</option></select></label>
+      <label><span>Sort openings</span><select name="jobSort" value={data.jobFilters.sort}><option value="relevance">Best match</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="company">Employer</option><option value="recently_seen">Recently seen</option></select></label>
       <div class="career-catalog-actions"><button class="primary" type="submit">Search job openings</button><a class="text-link" href={catalogPageUrl(1, false)}>Clear job filters</a></div>
     </form>
     {#if data.jobResults.jobs.length}
