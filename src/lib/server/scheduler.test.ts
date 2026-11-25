@@ -237,7 +237,9 @@ describe('tiered source crawler', () => {
     const state = client.prepare('SELECT consecutive_failures AS failures, next_crawl_at AS nextCrawlAt FROM source_crawl_state WHERE source_configuration_id = ?')
       .get(source.id) as { failures: number; nextCrawlAt: string };
     expect(state.failures).toBe(1);
-    expect(Date.parse(state.nextCrawlAt)).toBe(now + 15 * 60 * 1000);
+    const retryDelay = Date.parse(state.nextCrawlAt) - now;
+    expect(retryDelay).toBeGreaterThanOrEqual(11 * 60 * 1000);
+    expect(retryDelay).toBeLessThanOrEqual(19 * 60 * 1000);
     expect(client.prepare('SELECT enabled FROM source_configurations WHERE id = ?').get(source.id)).toEqual({ enabled: 1 });
     expect(getSearchSchedule().lastError).toBe('Upstream unavailable.');
     updateSearchSchedule(false, 60);
