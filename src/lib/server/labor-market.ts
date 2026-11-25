@@ -6,7 +6,7 @@ import { fetchWorldBankLaborMarketSnapshot, type WorldBankLaborMarketSnapshot } 
 import { fetchPinnedPublic } from './secure-public-fetch.js';
 import { recordException } from './diagnostics.js';
 
-export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm';
+export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.Htm';
 export const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
 const MAX_RESPONSE_BYTES=3*1024*1024;
 const REFRESH_LEASE_MS=15*60*1000;
@@ -239,7 +239,8 @@ export async function refreshNationalLaborMarketData(force=false):Promise<Nation
   const current=snapshotFromCache(readCache());
   const selectionMatches=snapshotMatchesSelection(current);
   const cacheHasSnapshot=Boolean(readCache()?.snapshot_json);
-  const retryInitialFailure=!initialRefreshAttempted&&!cacheHasSnapshot;
+  const cacheRow=readCache();
+  const retryInitialFailure=!initialRefreshAttempted&&(!cacheHasSnapshot||Boolean(cacheRow?.last_error));
   const forceSchedule=force||retryInitialFailure||(cacheHasSnapshot&&!selectionMatches);
   if(!claimRefreshSlot(forceSchedule,force||retryInitialFailure))return selectionMatches?current:null;
   initialRefreshAttempted=true;

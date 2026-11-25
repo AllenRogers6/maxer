@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBlsLaborMarketSnapshot, parseBlsOccupationalProjections, parseBlsOewsEmployment, selectUnderRadarOccupations, type MarketOccupation } from './labor-market.js';
+import { BLS_OCCUPATIONAL_PROJECTIONS_URL, buildBlsLaborMarketSnapshot, parseBlsOccupationalProjections, parseBlsOewsEmployment, selectUnderRadarOccupations, type MarketOccupation } from './labor-market.js';
 
 const projectionsPage = [
   '<table><thead><tr>',
@@ -24,6 +24,9 @@ const oewsPage = [
 ].join('\n');
 
 describe('BLS national labor-market feeds',()=>{
+  it('uses the canonical BLS projections URL without a redirect',()=>{
+    expect(BLS_OCCUPATIONAL_PROJECTIONS_URL).toBe('https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.Htm');
+  });
   it('parses detailed projections and skips summary rows',()=>{
     const occupations=parseBlsOccupationalProjections(projectionsPage);
     expect(occupations).toHaveLength(2);
