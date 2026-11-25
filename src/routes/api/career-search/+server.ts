@@ -26,7 +26,7 @@ const localMatchJsonSchema = {
       items: {
         type: 'object',
         properties: {
-          soc: { type: 'string', pattern: '^\\d{2}-\\d{4}
+          soc: { type: 'string', pattern: '^\\d{2}-\\d{4}$' },
           score: { type: 'integer', minimum: 0, maximum: 100 },
           reason: { type: 'string', minLength: 1, maxLength: 240 }
         },
