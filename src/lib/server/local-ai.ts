@@ -271,6 +271,7 @@ const MODELS: LocalAiModel[] = [
 let hardwareCache: { value: LocalAiHardware; expiresAt: number } | null = null;
 let installState: InstallState | null = null;
 let localChild: ChildProcess | null = null;
+let localSystemdScope: string | null = null;
 let localPort: number | null = null;
 let localApiKey: string | null = null;
 let localModelPath: string | null = null;
@@ -279,6 +280,70 @@ let localIdleTimer: ReturnType<typeof setTimeout> | null = null;
 let activeLocalAiRequests = 0;
 
 const LOCAL_AI_IDLE_TIMEOUT_MS = 120_000;
+
+export interface LocalAiLaunchSpec {
+  command: string;
+  args: string[];
+  systemdScope: string | null;
+  networkIsolated: boolean;
+}
+
+export function createLocalAiLaunchSpec(
+  executable: string,
+  args: string[],
+  options: { platform?: NodeJS.Platform; allowUnsandboxed?: boolean; scopeName?: string } = {}
+): LocalAiLaunchSpec {
+  const targetPlatform = options.platform ?? process.platform;
+  if (targetPlatform !== 'linux' || options.allowUnsandboxed === true) {
+    return { command: executable, args: [...args], systemdScope: null, networkIsolated: false };
+  }
+  const scopeName = options.scopeName ?? 'maxer-local-ai-' + process.pid + '-' + randomUUID().slice(0, 8) + '.scope';
+  if (!/^maxer-local-ai-[a-zA-Z0-9-]+\.scope$/.test(scopeName)) {
+    throw new Error('The local AI systemd scope name is invalid.');
+  }
+  return {
+    command: 'systemd-run',
+    args: [
+      '--user', '--scope', '--quiet', '--collect', '--unit=' + scopeName,
+      '--property=NoNewPrivileges=yes',
+      '--property=IPAddressDeny=any',
+      '--property=IPAddressAllow=127.0.0.0/8',
+      '--property=IPAddressAllow=::1/128',
+      '--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
+      '--', executable, ...args
+    ],
+    systemdScope: scopeName,
+    networkIsolated: true
+  };
+}
+
+async function verifyLocalAiLinuxSandbox(): Promise<boolean> {
+  if (process.platform !== 'linux') return false;
+  if (process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1') {
+    recordDiagnostic({
+      scope: 'local-ai',
+      level: 'warn',
+      event: 'local-ai.runtime.unsandboxed_override',
+      message: 'Local inference was explicitly allowed to run without Linux network isolation.',
+      details: { platform: 'linux' }
+    });
+    return false;
+  }
+  try {
+    await execFileAsync('systemd-run', [
+      '--user', '--scope', '--quiet',
+      '--property=NoNewPrivileges=yes',
+      '--property=IPAddressDeny=any',
+      '--property=IPAddressAllow=127.0.0.0/8',
+      '--property=IPAddressAllow=::1/128',
+      '--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
+      '--', '/usr/bin/true'
+    ], { timeout: 10000, windowsHide: true, maxBuffer: 1024 * 1024 });
+    return true;
+  } catch {
+    throw new Error('Linux local inference requires a user systemd scope with IP filtering. Start a systemd user session or explicitly opt out with MAXER_LOCAL_AI_ALLOW_UNSANDBOXED=1; the opt-out permits external network access.');
+  }
+}
 
 function refreshLocalAiIdleTimer(): void {
   if (localIdleTimer) clearTimeout(localIdleTimer);
@@ -1503,11 +1568,23 @@ export function stopLocalAiServer(): void {
   if (localIdleTimer) clearTimeout(localIdleTimer);
   localIdleTimer = null;
   const child = localChild;
+  const scope = localSystemdScope;
   localChild = null;
+  localSystemdScope = null;
   localPort = null;
   localApiKey = null;
   localModelPath = null;
   localStartPromise = null;
+  if (scope) {
+    void execFileAsync('systemctl', ['--user', 'stop', scope], { timeout: 10000, windowsHide: true })
+      .catch(() => recordDiagnostic({
+        scope: 'local-ai',
+        level: 'warn',
+        event: 'local-ai.runtime.scope_stop_failed',
+        message: 'The operating-system inference scope could not be stopped cleanly.',
+        details: { platform: process.platform }
+      }));
+  }
   if (child && child.exitCode === null) child.kill('SIGTERM');
 }
 
@@ -1525,16 +1602,25 @@ async function startLocalAiServer(): Promise<string> {
   if (!settings.runtimeSha256 || executableHash !== settings.runtimeSha256.toLowerCase()) {
     throw new Error('The llama.cpp executable no longer matches its approved SHA-256. Reinstall the managed runtime or re-verify and approve the custom executable.');
   }
+  const networkIsolated = await verifyLocalAiLinuxSandbox();
   const hardware = await detectLocalAiHardware();
   const port = await freePort();
   const key = randomUUID().replace(/-/g, '');
   const args = getRuntimeArguments(modelPath, port, key, settings, hardware, adapterPath);
-  const child = spawn(executable, args, {
+  const launch = createLocalAiLaunchSpec(executable, args, {
+    platform: process.platform,
+    allowUnsandboxed: process.platform === 'linux' && process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1'
+  });
+  if (process.platform === 'linux' && networkIsolated !== launch.networkIsolated) {
+    throw new Error('The local inference network-isolation policy changed during startup.');
+  }
+  const child = spawn(launch.command, launch.args, {
     cwd: dirname(executable),
     stdio: 'ignore',
     windowsHide: true,
     env: { ...process.env, GGML_LOG_LEVEL: 'error' }
   });
+  localSystemdScope = launch.systemdScope;
   localChild = child;
   localPort = port;
   localApiKey = key;
@@ -1551,6 +1637,7 @@ async function startLocalAiServer(): Promise<string> {
     }
     if (localChild === child) {
       localChild = null;
+      localSystemdScope = null;
       localPort = null;
       localApiKey = null;
       localModelPath = null;
