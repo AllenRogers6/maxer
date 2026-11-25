@@ -10,6 +10,7 @@ const settingsSchema = z.object({
   customModelPath: z.string().max(4096).optional(),
   customModelName: z.string().max(80).optional(),
   runtimePath: z.string().max(4096).optional(),
+  runtimeSha256: z.string().regex(/^[a-fA-F0-9]{64}$/).or(z.literal('')).optional(),
   performanceMode: z.enum(['low-memory', 'balanced', 'full-power']).optional(),
   contextTokens: z.number().int().refine((value) => [2048, 4096, 8192, 16384, 32768].includes(value)).optional(),
   threads: z.number().int().min(1).max(64).nullable().optional(),
