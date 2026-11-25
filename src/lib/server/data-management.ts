@@ -2,6 +2,7 @@ import { getDatabase, removeMigrationBackups } from './db/index.js';
 import { lockVault } from './vault.js';
 import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
 import { resetSourceAccessDefaults } from './source-access.js';
+import { recordLocalJobDeletionTombstones } from './federated-job-tombstones.js';
 
 const EXPORT_TABLES = [
   'preferences',
@@ -149,6 +150,7 @@ export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<str
   await lockVault();
   const { sqlite } = getDatabase();
   removeAllResumeFiles();
+  recordLocalJobDeletionTombstones();
   sqlite.pragma('secure_delete = ON');
   const deletedCounts = sqlite.transaction(() => {
     const counts: Record<string, number> = {};
