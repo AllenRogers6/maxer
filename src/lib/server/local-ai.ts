@@ -835,7 +835,8 @@ export function isLocalAiReady(): boolean {
   return settings.enabled &&
     Boolean(modelFilePath(settings.modelId, settings.customModelPath)) &&
     (!model?.adapterFilename || Boolean(modelAdapterFilePath(settings.modelId))) &&
-    Boolean(runtimeFilePath(settings));
+    Boolean(runtimeFilePath(settings)) &&
+    /^[a-f0-9]{64}$/.test(settings.runtimeSha256);
 }
 
 export function isLocalAiSetupPending(): boolean {
@@ -1686,7 +1687,7 @@ export function removeManagedLocalAiFiles(): void {
     !runtimeRelative.startsWith('../') && !runtimeRelative.startsWith('..\\') && !isAbsolute(runtimeRelative);
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'UPDATE local_ai_settings SET enabled = ?, runtime_path = ?, updated_at = ? WHERE id = 1'
+    'UPDATE local_ai_settings SET enabled = ?, runtime_path = ?, runtime_sha256 = NULL, updated_at = ? WHERE id = 1'
   ).run(Number(settings.provider === 'openai' && settings.enabled), runtimeIsManaged ? null : (settings.runtimePath || null), timestamp);
   installState = null;
 }
