@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
@@ -35,6 +35,15 @@ afterAll(() => {
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('plugin capability re-consent UI', () => {
+  it('confirms capability changes and explains that saving disables the plugin', () => {
+    const page = readFileSync(new URL('../../routes/plugins/+page.svelte', import.meta.url), 'utf8');
+    expect(page).toContain('Changing this plugin capability set will disable the plugin immediately.');
+    expect(page).toContain('window.confirm(');
+    expect(page).toContain('Changing capabilities requires confirmation and disables the plugin after saving.');
+  });
 });
 
 describe('user-authored plugins', () => {
