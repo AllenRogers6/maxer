@@ -52,9 +52,10 @@ interface FederatedPeerPayload {
   tombstones: FederatedJobTombstone[];
 }
 
-function isFederatedJobTombstone(value: unknown, expectedOriginNodeId: string): value is FederatedJobTombstone {
+export function isFederatedJobTombstone(value: unknown, expectedOriginNodeId: string): value is FederatedJobTombstone {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const item = value as Partial<FederatedJobTombstone>;
+  if (Object.keys(value).some((key) => !['originNodeId', 'remoteJobId', 'removedAt', 'expiresAt'].includes(key))) return false;
   if (item.originNodeId !== expectedOriginNodeId ||
       typeof item.remoteJobId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(item.remoteJobId) ||
       typeof item.removedAt !== 'string' || typeof item.expiresAt !== 'string') return false;
@@ -63,7 +64,7 @@ function isFederatedJobTombstone(value: unknown, expectedOriginNodeId: string): 
   const now = Date.now();
   return Number.isFinite(removedAt) && Number.isFinite(expiresAt) &&
     removedAt <= now + 5 * 60 * 1000 &&
-    expiresAt > now &&
+    expiresAt > removedAt && expiresAt > now &&
     expiresAt <= removedAt + 30 * 24 * 60 * 60 * 1000 + 5 * 60 * 1000;
 }
 
