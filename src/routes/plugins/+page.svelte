@@ -87,7 +87,10 @@ Maxer.on('jobs.decorate', (job) => ({
     dialogOpen=true;
   }
   async function save(event:SubmitEvent){
-    event.preventDefault();busy=true;error='';notice='';
+    event.preventDefault();
+    const capabilitiesChanged=Boolean(selected&&JSON.stringify([...permissions].sort())!==JSON.stringify([...selected.permissions].sort()));
+    if(capabilitiesChanged&&!window.confirm('Changing this plugin capability set will disable the plugin immediately. Review the new grants, save the update, then explicitly re-enable the plugin. Continue?'))return;
+    busy=true;error='';notice='';
     const payload={name,version,description,rules:{matchTerms:lines(matchTermsText),excludeTerms:lines(excludeTermsText),scoreAdjustment:Number(scoreAdjustment),badge,categorySlugs},sourceCode,permissions};
     try{
       const response=await fetch(selected?'/api/plugins/'+selected.id:'/api/plugins',{method:selected?'PATCH':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
@@ -204,6 +207,9 @@ Maxer.on('jobs.decorate', (job) => ({
       <DisclosureSection id="plugin-code" title="JavaScript extension" summary="Write custom pages, event handlers, and job-card extensions" tier="advanced" description="Code runs in a browser sandbox with no network, filesystem, Node.js, or same-origin access. Grant only the permissions the plugin requires.">
         <label>Plugin JavaScript<textarea bind:value={sourceCode} rows="14" maxlength="32768" spellcheck="false" placeholder="Maxer.registerPage(...);"></textarea></label>
         <div class="job-actions"><button class="secondary" type="button" onclick={loadStarterCode}>Insert starter example</button><span class="fine-print">{sourceCode.length.toLocaleString()} / 32,768 characters</span></div>
+        {#if selected&&JSON.stringify([...permissions].sort())!==JSON.stringify([...selected.permissions].sort())}
+          <p class="fine-print" role="alert">Changing capabilities requires confirmation and disables the plugin after saving. Re-enable it only after reviewing the updated grants.</p>
+        {/if}
         <fieldset><legend>Requested capabilities</legend>
           {#each permissionOptions as permission}
             <label class="check-option"><input type="checkbox" checked={permissions.includes(permission.id)} onchange={(event)=>togglePermission(permission.id,event.currentTarget.checked)} /><span><strong>{permission.label}</strong><small>{permission.description}</small></span></label>
