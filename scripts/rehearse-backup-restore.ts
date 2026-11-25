@@ -57,7 +57,7 @@ try {
   run(['scripts/restore.mjs', backupPath], restoreDirectory);
   restoredDatabase = new Database(resolve(restoreDirectory, 'maxer.sqlite'), { readonly: true, fileMustExist: true });
 
-  const integrity = restoredDatabase.pragma('quick_check') as Array<Record<string, unknown>>;
+  const integrity = restoredDatabase.pragma('integrity_check') as Array<Record<string, unknown>>;
   assert.equal(Object.values(integrity[0] ?? {})[0], 'ok');
   assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM owners').get() as { count: number }).count, 1);
   assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number }).count, 1);
