@@ -89,3 +89,5 @@ npm run test:backup-restore
 The rehearsal creates an isolated workspace, takes an online database backup, changes data after the snapshot, restores to a clean directory, and verifies integrity, snapshot consistency, record persistence, file permissions, and overwrite protection. Periodically perform a real restore of an encrypted backup; a successful backup command alone does not prove recoverability.
 
 Deleting a live file does not guarantee removal from filesystem snapshots, SSD remapping, or existing external backups. Use encrypted storage and a retention policy for all backup copies.
+
+When Electron reports `shouldReEncrypt` for an OS-wrapped database key, startup decrypts the envelope once and atomically replaces the live `database-key.enc` with an envelope protected by the current OS keychain. Restore reads a selected backup sidecar without modifying the source backup.

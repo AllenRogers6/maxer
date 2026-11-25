@@ -92,18 +92,14 @@ async function loadDatabaseEncryptionKey(options = {}) {
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('The stored database key envelope is malformed.');
     const encryptedEnvelope = Buffer.from(encoded, 'base64');
     let decrypted;
-    let rewrap = false;
     try {
       decrypted = await safeStorage.decryptStringAsync(encryptedEnvelope);
-      if (decrypted.shouldReEncrypt) {
-        decrypted = await safeStorage.decryptStringAsync(encryptedEnvelope);
-        if (decrypted.shouldReEncrypt) throw new Error('OS key migration did not complete.');
-        rewrap = true;
-      }
-    } catch { throw new Error('Maxer could not decrypt or rotate the database key using the OS keychain.'); }
+    } catch { throw new Error('Maxer could not decrypt the database key using the OS keychain.'); }
     const key = decrypted.result;
     if (!/^[a-f0-9]{64}$/i.test(key)) throw new Error('The stored database key has an invalid format.');
-    if (rewrap && envelopePath === keyPath) await persistWrappedKey(key, envelopePath);
+    if (decrypted.shouldReEncrypt && envelopePath === keyPath) {
+      await persistWrappedKey(key, keyPath);
+    }
     return key.toLowerCase();
   }
 

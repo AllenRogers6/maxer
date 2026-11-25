@@ -9,7 +9,14 @@ process.umask(0o077);
 
 function dataDirectory() {
   const configured = process.env.MAXER_DATA_DIR?.trim();
-  return configured ? resolve(configured) : resolve(homedir(), '.local', 'share', 'maxer');
+  if (configured) return resolve(configured);
+  if (process.platform === 'win32') {
+    return resolve(process.env.LOCALAPPDATA || resolve(homedir(), 'AppData', 'Local'), 'Maxer');
+  }
+  if (process.platform === 'darwin') {
+    return resolve(homedir(), 'Library', 'Application Support', 'Maxer');
+  }
+  return resolve(process.env.XDG_DATA_HOME || resolve(homedir(), '.local', 'share'), 'maxer');
 }
 
 function exists(path) {
