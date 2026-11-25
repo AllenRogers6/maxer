@@ -1,5 +1,40 @@
-import { describe, expect, it } from 'vitest';
-import { isPublicUnicastAddress } from './secure-public-fetch.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fetchPinnedPublicWithRedirects, isPublicUnicastAddress } from './secure-public-fetch.js';
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('per-hop public redirect validation', () => {
+  it('rejects a redirect to a private numeric address before making the second request', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('', {
+      status: 302,
+      headers: { location: 'https://2130706433/admin' }
+    }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(fetchPinnedPublicWithRedirects(
+      'https://jobs.example.test/apply',
+      {},
+      4,
+      (url) => url.hostname === 'jobs.example.test'
+    )).rejects.toThrow(/untrusted host/i);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('revalidates and resolves each allowed redirect hop', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 302, headers: { location: '/next' } }))
+      .mockResolvedValueOnce(new Response('verified', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const result = await fetchPinnedPublicWithRedirects(
+      'https://jobs.example.test/apply',
+      {},
+      2,
+      (url) => url.hostname === 'jobs.example.test' && url.protocol === 'https:'
+    );
+    expect(result.url.pathname).toBe('/next');
+    expect(await result.response.text()).toBe('verified');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('DNS-pinned public HTTP address policy', () => {
   it.each(['8.8.8.8', '1.1.1.1', '9.9.9.9'])('accepts public IPv4 address %s', (address) => {
