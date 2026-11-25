@@ -469,6 +469,7 @@ export interface SafeConsoleErrorSummary {
   stack: string | null;
   argumentShapes: string[];
   causes: string[];
+  sanitizedText: string;
 }
 
 function safeErrorLike(value: unknown): {
@@ -512,6 +513,7 @@ function consoleArgumentShape(value: unknown): string {
 export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErrorSummary {
   const argumentShapes = args.slice(0, 12).map(consoleArgumentShape);
   const text = args.filter((item): item is string => typeof item === 'string').join('\n');
+  const sanitizedText = sanitizeDiagnosticText(text, 1800);
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const seen = new Set<unknown>();
   const causes: string[] = [];
@@ -550,7 +552,8 @@ export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErro
       code,
       stack: selected.stack ?? sanitizeDiagnosticStack(text),
       argumentShapes,
-      causes
+      causes,
+      sanitizedText
     };
   }
 
@@ -588,7 +591,8 @@ export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErro
     code,
     stack,
     argumentShapes,
-    causes
+    causes,
+    sanitizedText
   };
 }
 
@@ -634,6 +638,7 @@ export function installProcessDiagnostics(runtime: string): void {
     }
     originalConsoleError('[Maxer] console.error captured:', summary.name + ': ' + summary.message);
     originalConsoleError('[Maxer] console.error argument shapes:', summary.argumentShapes.join(', ') || 'none');
+    if (summary.sanitizedText) originalConsoleError('[Maxer] console.error sanitized details:', summary.sanitizedText);
     if (summary.stack) originalConsoleError(summary.stack);
   };
 }
