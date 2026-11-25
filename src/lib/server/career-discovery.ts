@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
   calculateInterestProfile,
+  calculateWorkValueFit,
+  normalizeCareerAssessmentAnswers,
+  CAREER_WORK_VALUES,
   educationLevelValue,
   educationRequirementLevel,
   maximumEducationForTraining,
@@ -16,6 +19,7 @@ interface MarketOccupation {
   growthPercent: number | null;
   annualOpenings: number;
   medianAnnualWage: number | null;
+  annualMeanWage?: number | null;
   typicalEducation?: string | null;
   relatedWorkExperience?: string | null;
   typicalOnTheJobTraining?: string | null;
@@ -36,6 +40,7 @@ interface OccupationProfile {
   title: string;
   description: string;
   interests: CareerInterestProfile;
+  workValues: Partial<Record<(typeof CAREER_WORK_VALUES)[number]['code'], number>>;
 }
 export interface CareerMatch {
   soc: string;
@@ -45,6 +50,8 @@ export interface CareerMatch {
   interestScore: number;
   educationFit: number;
   medianAnnualWage: number | null;
+  annualMeanWage: number | null;
+  workValueFit: number | null;
   growthPercent: number | null;
   annualOpenings: number | null;
   typicalEducation: string | null;
@@ -55,6 +62,7 @@ export interface CareerMatch {
 export interface SavedCareerAssessment {
   id: string;
   createdAt: string;
+  updatedAt: string;
   answers: CareerAssessmentAnswers;
   interests: CareerInterestProfile;
   matches: CareerMatch[];
@@ -64,6 +72,8 @@ export interface CareerDataStatus {
   occupations: number;
   interestProfiles: number;
   tasks: number;
+  workValueRows: number;
+  workValueDataAvailable: boolean;
   marketDataAvailable: boolean;
   marketDataStale: boolean;
 }
@@ -103,12 +113,21 @@ function readOccupationProfiles(): OccupationProfile[] {
     ORDER BY o.code
   `).all() as Array<{ code: string; title: string; description: string; interestCode: string; interestScore: number }>;
   const grouped = new Map<string, OccupationProfile>();
+  const workValueRows = getDatabase().sqlite.prepare(
+    'SELECT occupation_code AS occupationCode,value_code AS valueCode,value_score AS valueScore FROM onet_work_values'
+  ).all() as Array<{ occupationCode: string; valueCode: string; valueScore: number }>;
+  const workValuesByCode = new Map<string, OccupationProfile['workValues']>();
+  for (const row of workValueRows) {
+    const values = workValuesByCode.get(row.occupationCode) ?? {};
+    values[row.valueCode as keyof typeof values] = Number(row.valueScore);
+    workValuesByCode.set(row.occupationCode, values);
+  }
   for (const row of rows) {
     const soc = row.code.slice(0, 7);
     if (!/^\d{2}-\d{4}$/.test(soc) || !interestCodes.includes(row.interestCode as typeof interestCodes[number])) continue;
     let occupation = grouped.get(soc);
     if (!occupation) {
-      occupation = { code: row.code, soc, title: row.title, description: row.description, interests: {} as CareerInterestProfile };
+      occupation = { code: row.code, soc, title: row.title, description: row.description, interests: {} as CareerInterestProfile, workValues: workValuesByCode.get(row.code) ?? {} };
       grouped.set(soc, occupation);
     }
     occupation.interests[row.interestCode as typeof interestCodes[number]] = Number(row.interestScore);
@@ -153,7 +172,8 @@ function highlightsFor(
   profile: OccupationProfile,
   person: CareerInterestProfile,
   market: MarketOccupation | undefined,
-  education: number
+  education: number,
+  workValueFit: number | null
 ): string[] {
   const strongest = [...interestCodes].sort((a, b) => person[b] - person[a]).slice(0, 2);
   const strongestLabels: Record<string, string> = { R: 'hands-on', I: 'investigative', A: 'creative', S: 'people-focused', E: 'leadership', C: 'organized' };
@@ -163,7 +183,8 @@ function highlightsFor(
   if (market?.medianAnnualWage) highlights.push('National median pay is $' + Math.round(market.medianAnnualWage).toLocaleString('en-US') + ' a year.');
   if (market?.growthPercent !== null && market?.growthPercent !== undefined) highlights.push('Employment is projected to change by ' + market.growthPercent.toFixed(1) + '% from 2025 to 2035.');
   if (education >= 85) highlights.push('The typical education entry point is compatible with your current education or stated training plans.');
-  return highlights.slice(0, 4);
+  if (workValueFit !== null) highlights.push('Your stated work values align ' + workValueFit + '% with this occupation’s O*NET work-value profile.');
+  return highlights.slice(0, 5);
 }
 
 function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): CareerMatch[] {
@@ -178,10 +199,12 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): Career
     const interestScore = pearsonInterestMatch(person, profile.interests);
     const fit = educationFit(answers, occupationMarket?.typicalEducation);
     const priority = priorityScore(answers, occupationMarket, maximumOpenings);
-    const interestWeight = answers.priority === 'interest' ? 0.78 : answers.priority === 'shorter-training' ? 0.55 : 0.63;
+    const workValueFit = calculateWorkValueFit(answers.workValues, profile.workValues);
+    const workValueWeight = workValueFit === null ? 0 : 0.15;
+    const interestWeight = answers.priority === 'interest' ? 0.68 : answers.priority === 'shorter-training' ? 0.5 : 0.58;
     const educationWeight = answers.priority === 'shorter-training' ? 0.2 : 0.1;
-    const priorityWeight = 1 - interestWeight - educationWeight;
-    const matchScore = Math.round(interestScore * interestWeight + fit * educationWeight + priority * priorityWeight);
+    const priorityWeight = 1 - interestWeight - educationWeight - workValueWeight;
+    const matchScore = Math.round(interestScore * interestWeight + fit * educationWeight + priority * priorityWeight + (workValueFit ?? 0) * workValueWeight);
     return {
       soc: profile.soc,
       onetCode: profile.code,
@@ -190,12 +213,14 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): Career
       interestScore,
       educationFit: fit,
       medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
+      annualMeanWage: occupationMarket?.annualMeanWage ?? null,
+      workValueFit,
       growthPercent: occupationMarket?.growthPercent ?? null,
       annualOpenings: occupationMarket?.annualOpenings ?? null,
       typicalEducation: occupationMarket?.typicalEducation ?? null,
       relatedWorkExperience: occupationMarket?.relatedWorkExperience ?? null,
       typicalOnTheJobTraining: occupationMarket?.typicalOnTheJobTraining ?? null,
-      highlights: highlightsFor(profile, person, occupationMarket, fit)
+      highlights: highlightsFor(profile, person, occupationMarket, fit, workValueFit)
     };
   }).sort((a, b) => b.matchScore - a.matchScore || b.interestScore - a.interestScore || a.title.localeCompare(b.title)).slice(0, limit);
 }
@@ -205,17 +230,28 @@ export function getCareerDataStatus(): CareerDataStatus {
   const occupations = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupations').get() as { count: number }).count;
   const interestProfiles = (client.prepare('SELECT COUNT(*) AS count FROM onet_career_interests').get() as { count: number }).count;
   const tasks = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_tasks').get() as { count: number }).count;
+  const workValueRows = (client.prepare('SELECT COUNT(*) AS count FROM onet_work_values').get() as { count: number }).count;
   const market = readMarketSnapshot();
-  return { ready: occupations >= 800 && interestProfiles >= 4000, occupations, interestProfiles, tasks, marketDataAvailable: Boolean(market?.occupations?.length), marketDataStale: market?.stale ?? true };
+  return {
+    ready: occupations >= 800 && interestProfiles >= 4000,
+    occupations, interestProfiles, tasks, workValueRows,
+    workValueDataAvailable: workValueRows >= 4000,
+    marketDataAvailable: Boolean(market?.occupations?.length),
+    marketDataStale: market?.stale ?? true
+  };
 }
 
-export function getLatestCareerAssessment(): SavedCareerAssessment | null {
-  const row = getDatabase().sqlite.prepare('SELECT id,answers_json AS answers,interest_profile_json AS interests,matches_json AS matches,created_at AS createdAt FROM career_assessments ORDER BY created_at DESC LIMIT 1').get() as { id: string; answers: string; interests: string; matches: string; createdAt: string } | undefined;
-  if (!row) return null;
+type CareerAssessmentRow = {
+  id: string; answers: string; interests: string; matches: string;
+  createdAt: string; updatedAt: string;
+};
+
+function savedAssessmentFromRow(row: CareerAssessmentRow): SavedCareerAssessment | null {
   try {
     return {
       id: row.id,
       createdAt: row.createdAt,
+      updatedAt: row.updatedAt || row.createdAt,
       answers: JSON.parse(row.answers) as CareerAssessmentAnswers,
       interests: JSON.parse(row.interests) as CareerInterestProfile,
       matches: JSON.parse(row.matches) as CareerMatch[]
@@ -225,24 +261,267 @@ export function getLatestCareerAssessment(): SavedCareerAssessment | null {
   }
 }
 
-export function saveCareerAssessment(answers: CareerAssessmentAnswers): SavedCareerAssessment {
+const CAREER_ASSESSMENT_SELECT = `
+  SELECT id,answers_json AS answers,interest_profile_json AS interests,
+    matches_json AS matches,created_at AS createdAt,updated_at AS updatedAt
+  FROM career_assessments
+`;
+
+export function getCareerAssessmentHistory(limit = 100): SavedCareerAssessment[] {
+  const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+  const rows = getDatabase().sqlite.prepare(CAREER_ASSESSMENT_SELECT + ' ORDER BY created_at DESC LIMIT ?')
+    .all(safeLimit) as CareerAssessmentRow[];
+  return rows.flatMap((row) => {
+    const saved = savedAssessmentFromRow(row);
+    return saved ? [saved] : [];
+  });
+}
+
+export function getCareerAssessment(id: string): SavedCareerAssessment | null {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const row = getDatabase().sqlite.prepare(CAREER_ASSESSMENT_SELECT + ' WHERE id=? LIMIT 1')
+    .get(id) as CareerAssessmentRow | undefined;
+  return row ? savedAssessmentFromRow(row) : null;
+}
+
+export function getLatestCareerAssessment(): SavedCareerAssessment | null {
+  return getCareerAssessmentHistory(1)[0] ?? null;
+}
+
+export function saveCareerAssessment(input: CareerAssessmentAnswers): SavedCareerAssessment {
+  const answers = normalizeCareerAssessmentAnswers(input);
   const interests = calculateInterestProfile(answers.ratings);
   const matches = rankCareerMatches(answers);
   const id = randomUUID();
   const createdAt = new Date().toISOString();
   const client = getDatabase().sqlite;
-  client.transaction(() => {
-    client.prepare('INSERT INTO career_assessments(id,answers_json,interest_profile_json,matches_json,created_at) VALUES(?,?,?,?,?)')
-      .run(id, JSON.stringify(answers), JSON.stringify(interests), JSON.stringify(matches), createdAt);
-    client.prepare('DELETE FROM career_assessments WHERE id NOT IN (SELECT id FROM career_assessments ORDER BY created_at DESC LIMIT 10)').run();
-  })();
-  return { id, createdAt, answers, interests, matches };
+  client.prepare('INSERT INTO career_assessments(id,answers_json,interest_profile_json,matches_json,created_at,updated_at) VALUES(?,?,?,?,?,?)')
+    .run(id, JSON.stringify(answers), JSON.stringify(interests), JSON.stringify(matches), createdAt, createdAt);
+  return { id, createdAt, updatedAt: createdAt, answers, interests, matches };
+}
+
+export function updateCareerAssessment(id: string, input: CareerAssessmentAnswers): SavedCareerAssessment | null {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const existing = getCareerAssessment(id);
+  if (!existing) return null;
+  const answers = normalizeCareerAssessmentAnswers(input);
+  const interests = calculateInterestProfile(answers.ratings);
+  const matches = rankCareerMatches(answers);
+  const updatedAt = new Date().toISOString();
+  getDatabase().sqlite.prepare(
+    'UPDATE career_assessments SET answers_json=?,interest_profile_json=?,matches_json=?,updated_at=? WHERE id=?'
+  ).run(JSON.stringify(answers), JSON.stringify(interests), JSON.stringify(matches), updatedAt, id);
+  return { id, createdAt: existing.createdAt, updatedAt, answers, interests, matches };
+}
+
+export function deleteCareerAssessment(id: string): boolean {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
+  return getDatabase().sqlite.prepare('DELETE FROM career_assessments WHERE id=?').run(id).changes === 1;
+}
+
+export const CAREER_CATEGORIES = [
+  { value: '11', label: 'Management' },
+  { value: '13', label: 'Business and finance' },
+  { value: '15', label: 'Computers and mathematics' },
+  { value: '17', label: 'Architecture and engineering' },
+  { value: '19', label: 'Science and research' },
+  { value: '21', label: 'Community and social service' },
+  { value: '23', label: 'Legal' },
+  { value: '25', label: 'Education and training' },
+  { value: '27', label: 'Arts, media, and design' },
+  { value: '29', label: 'Healthcare practitioners' },
+  { value: '31', label: 'Healthcare support' },
+  { value: '33', label: 'Protective services' },
+  { value: '35', label: 'Food preparation and service' },
+  { value: '37', label: 'Building and grounds' },
+  { value: '39', label: 'Personal care and service' },
+  { value: '41', label: 'Sales' },
+  { value: '43', label: 'Office and administration' },
+  { value: '45', label: 'Agriculture and natural resources' },
+  { value: '47', label: 'Construction and extraction' },
+  { value: '49', label: 'Installation, maintenance, and repair' },
+  { value: '51', label: 'Production' },
+  { value: '53', label: 'Transportation and material moving' }
+] as const;
+
+export interface CareerCatalogFilters {
+  query: string;
+  category: string;
+  minimumAnnualPay: number;
+  minimumGrowth: number | null;
+  maximumEducation: number | null;
+  sort: 'title' | 'pay' | 'growth' | 'openings';
+  page: number;
+  pageSize: number;
+}
+export interface CareerCatalogItem extends CareerMatch {
+  description: string;
+  category: string;
+  sampleTask: string | null;
+}
+export interface CareerCatalogResult {
+  careers: CareerCatalogItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+}
+
+function careerCategory(soc: string): string {
+  return CAREER_CATEGORIES.find((item) => item.value === soc.slice(0, 2))?.label ?? 'Other occupations';
+}
+
+export function searchCareerCatalog(filters: CareerCatalogFilters): CareerCatalogResult {
+  const client = getDatabase().sqlite;
+  const profiles = readOccupationProfiles();
+  const market = marketBySoc(readMarketSnapshot());
+  const taskRows = client.prepare(
+    "SELECT occupation_code AS code,task_text AS text FROM onet_occupation_tasks WHERE lower(task_type)='core' ORDER BY occupation_code,task_id"
+  ).all() as Array<{ code: string; text: string }>;
+  const firstTask = new Map<string, string>();
+  for (const task of taskRows) if (!firstTask.has(task.code)) firstTask.set(task.code, task.text);
+  const queryTokens = filters.query.toLocaleLowerCase('en-US').trim().split(/\\s+/).filter(Boolean);
+  const careers: CareerCatalogItem[] = [];
+  for (const profile of profiles) {
+    const occupationMarket = market.get(profile.soc);
+    if (filters.category && profile.soc.slice(0, 2) !== filters.category) continue;
+    if (filters.minimumAnnualPay > 0 && (occupationMarket?.medianAnnualWage ?? -1) < filters.minimumAnnualPay) continue;
+    if (filters.minimumGrowth !== null && (occupationMarket?.growthPercent ?? Number.NEGATIVE_INFINITY) < filters.minimumGrowth) continue;
+    if (filters.maximumEducation !== null) {
+      const required = educationRequirementLevel(occupationMarket?.typicalEducation);
+      if (required !== null && required > filters.maximumEducation) continue;
+      if (required === null) continue;
+    }
+    const sampleTask = firstTask.get(profile.code) ?? null;
+    const searchable = [profile.title, profile.description, sampleTask ?? ''].join(' ').toLocaleLowerCase('en-US');
+    if (queryTokens.length && !queryTokens.every((token) => searchable.includes(token))) continue;
+    careers.push({
+      soc: profile.soc,
+      onetCode: profile.code,
+      title: profile.title,
+      matchScore: 0,
+      interestScore: 0,
+      educationFit: 0,
+      medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
+      annualMeanWage: occupationMarket?.annualMeanWage ?? null,
+      workValueFit: null,
+      growthPercent: occupationMarket?.growthPercent ?? null,
+      annualOpenings: occupationMarket?.annualOpenings ?? null,
+      typicalEducation: occupationMarket?.typicalEducation ?? null,
+      relatedWorkExperience: occupationMarket?.relatedWorkExperience ?? null,
+      typicalOnTheJobTraining: occupationMarket?.typicalOnTheJobTraining ?? null,
+      description: profile.description,
+      category: careerCategory(profile.soc),
+      sampleTask,
+      highlights: []
+    });
+  }
+  careers.sort((left, right) => {
+    if (filters.sort === 'pay') return (right.medianAnnualWage ?? -1) - (left.medianAnnualWage ?? -1) || left.title.localeCompare(right.title);
+    if (filters.sort === 'growth') return (right.growthPercent ?? -Infinity) - (left.growthPercent ?? -Infinity) || left.title.localeCompare(right.title);
+    if (filters.sort === 'openings') return (right.annualOpenings ?? -1) - (left.annualOpenings ?? -1) || left.title.localeCompare(right.title);
+    return left.title.localeCompare(right.title);
+  });
+  const pageSize = Math.max(1, Math.min(30, Math.floor(filters.pageSize)));
+  const pageCount = Math.max(1, Math.ceil(careers.length / pageSize));
+  const page = Math.max(1, Math.min(pageCount, Math.floor(filters.page)));
+  return { careers: careers.slice((page - 1) * pageSize, page * pageSize), total: careers.length, page, pageSize, pageCount };
+}
+
+export interface CareerDescriptionMatch {
+  soc: string;
+  title: string;
+  matchScore: number;
+  description: string;
+  matchedTerms: string[];
+  reasons: string[];
+  medianAnnualWage: number | null;
+  growthPercent: number | null;
+  annualOpenings: number | null;
+  typicalEducation: string | null;
+  sampleTask: string | null;
+}
+
+const DESCRIPTION_STOP_WORDS = new Set([
+  'about','after','also','and','are','being','can','could','day','doing','for','from','get','good','have','help',
+  'into','just','like','looking','more','most','much','need','not','off','our','people','role','some','that','the',
+  'their','them','there','this','through','want','would','work','working','with','you','your'
+]);
+const CAREER_SYNONYMS: string[][] = [
+  ['care','caring','support','assist','helping','help','service','patient','clients','students','teach','coach'],
+  ['computer','computers','technology','software','coding','programming','cybersecurity','networking','systems','digital'],
+  ['build','building','repair','repairs','fix','install','equipment','machines','hands','tools','construction'],
+  ['create','creating','creative','design','designing','art','writing','write','media','visual'],
+  ['lead','leading','leadership','manage','management','business','sell','sales','persuade','organize'],
+  ['science','scientific','research','investigate','investigation','analyze','analysis','data','measure'],
+  ['outdoors','outside','nature','environment','animals','plants','field'],
+  ['protect','protection','safety','security','police','fire','emergency','enforce'],
+  ['numbers','math','mathematics','accounting','budget','finance','financial','statistics'],
+  ['travel','driving','drive','transport','delivery','vehicle','logistics','moving']
+];
+const careerWord = (value: string) => value.toLocaleLowerCase('en-US').replace(/[^a-z0-9+#]+/g, ' ').trim();
+
+export function findCareersFromDescription(description: string, limit = 12): CareerDescriptionMatch[] {
+  const normalized = careerWord(description);
+  const terms = [...new Set(normalized.split(/\\s+/).filter((term) => term.length >= 3 && !DESCRIPTION_STOP_WORDS.has(term)))].slice(0, 50);
+  if (terms.length < 2) return [];
+  const profiles = readOccupationProfiles();
+  const client = getDatabase().sqlite;
+  const tasks = client.prepare(
+    "SELECT occupation_code AS code,task_text AS text FROM onet_occupation_tasks WHERE lower(task_type)='core' ORDER BY occupation_code,task_id"
+  ).all() as Array<{ code: string; text: string }>;
+  const tasksByCode = new Map<string, string[]>();
+  for (const row of tasks) {
+    const group = tasksByCode.get(row.code) ?? [];
+    group.push(row.text);
+    tasksByCode.set(row.code, group);
+  }
+  const market = marketBySoc(readMarketSnapshot());
+  const results: CareerDescriptionMatch[] = [];
+  for (const profile of profiles) {
+    const occupationTasks = tasksByCode.get(profile.code) ?? [];
+    const titleText = careerWord(profile.title);
+    const taskText = careerWord(occupationTasks.join(' '));
+    const descriptionText = careerWord(profile.description);
+    let points = 0;
+    const matchedTerms: string[] = [];
+    const reasons: string[] = [];
+    for (const term of terms) {
+      const synonymGroup = CAREER_SYNONYMS.find((group) => group.includes(term)) ?? [];
+      const candidates = [term, ...synonymGroup.filter((candidate) => candidate !== term)];
+      const titleMatch = candidates.some((candidate) => titleText.split(' ').includes(candidate));
+      const taskMatch = candidates.some((candidate) => taskText.split(' ').includes(candidate));
+      const detailMatch = candidates.some((candidate) => descriptionText.split(' ').includes(candidate));
+      if (titleMatch || taskMatch || detailMatch) {
+        points += titleMatch ? 3 : taskMatch ? 2 : 1;
+        matchedTerms.push(term);
+        reasons.push((titleMatch ? 'Occupation title' : taskMatch ? 'Typical tasks' : 'Occupation description') + ' includes ' + term);
+      }
+    }
+    const score = Math.round((points / Math.max(1, terms.length * 3)) * 100);
+    if (matchedTerms.length >= 2) {
+      const occupationMarket = market.get(profile.soc);
+      results.push({
+        soc: profile.soc, title: profile.title, matchScore: score,
+        description: profile.description, matchedTerms: matchedTerms.slice(0, 8),
+        reasons: reasons.slice(0, 4),
+        medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
+        growthPercent: occupationMarket?.growthPercent ?? null,
+        annualOpenings: occupationMarket?.annualOpenings ?? null,
+        typicalEducation: occupationMarket?.typicalEducation ?? null,
+        sampleTask: occupationTasks[0] ?? null
+      });
+    }
+  }
+  return results.sort((left, right) => right.matchScore - left.matchScore || left.title.localeCompare(right.title))
+    .slice(0, Math.max(1, Math.min(20, Math.floor(limit))));
 }
 
 export interface RelatedCareer {
   soc: string;
   title: string;
   medianAnnualWage: number | null;
+  annualMeanWage: number | null;
   growthPercent: number | null;
 }
 
@@ -292,6 +571,8 @@ export function getCareerDetail(soc: string): CareerDetail | null {
     interestScore: assessmentMatch?.interestScore ?? 0,
     educationFit: assessmentMatch?.educationFit ?? 0,
     medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
+    annualMeanWage: occupationMarket?.annualMeanWage ?? null,
+    workValueFit: assessmentMatch?.workValueFit ?? null,
     growthPercent: occupationMarket?.growthPercent ?? null,
     annualOpenings: occupationMarket?.annualOpenings ?? null,
     typicalEducation: occupationMarket?.typicalEducation ?? null,
@@ -304,7 +585,7 @@ export function getCareerDetail(soc: string): CareerDetail | null {
     description: profile.description,
     tasks,
     relatedCareers,
-    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, highlights: assessmentMatch.highlights } : null,
+    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, workValueFit: assessmentMatch.workValueFit, highlights: assessmentMatch.highlights } : null,
     marketReferencePeriod: snapshot?.employmentReferencePeriod ?? null,
     marketPublishedAt: snapshot?.projectionsPublishedAt ?? null,
     marketFetchedAt: snapshot?.fetchedAt ?? null,

@@ -1,14 +1,14 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { validateCareerAssessmentAnswers, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
-import { getCareerDataStatus, getLatestCareerAssessment, saveCareerAssessment } from '#lib/server/career-discovery.js';
+import { getCareerAssessmentHistory, getCareerDataStatus, getLatestCareerAssessment, saveCareerAssessment } from '#lib/server/career-discovery.js';
 import type { RequestHandler } from './$types.js';
 
 const answerSchema = z.custom<CareerAssessmentAnswers>(validateCareerAssessmentAnswers);
 
 export const GET: RequestHandler = ({ locals }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  return json({ assessment: getLatestCareerAssessment(), dataStatus: getCareerDataStatus() }, { headers: { 'cache-control': 'no-store' } });
+  return json({ assessment: getLatestCareerAssessment(), assessments: getCareerAssessmentHistory(100), dataStatus: getCareerDataStatus() }, { headers: { 'cache-control': 'no-store' } });
 };
 
 export const POST: RequestHandler = async ({ locals, request }) => {
@@ -21,7 +21,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   if (rawBody.length > 32768) return json({ error: 'Assessment request is too large.' }, { status: 413 });
   try { body = JSON.parse(rawBody) as unknown; } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
   const parsed = answerSchema.safeParse(body);
-  if (!parsed.success) return json({ error: 'Complete all 24 ratings and review the career preferences.' }, { status: 400 });
+  if (!parsed.success) return json({ error: 'Complete all interest ratings, work-value ratings, and career preferences.' }, { status: 400 });
   try {
     return json({ assessment: saveCareerAssessment(parsed.data) }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
