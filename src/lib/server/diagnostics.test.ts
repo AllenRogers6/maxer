@@ -14,6 +14,22 @@ describe('diagnostic redaction', () => {
     expect(summary.stack).not.toContain('/home/');
   });
 
+  it('summarizes Error-like objects and nested causes without emitting their raw messages', () => {
+    const summary = summarizeConsoleError([{
+      name: 'Error',
+      message: 'Private employer applicant data',
+      stack: 'Error: private data\\n    at load (+page.server.ts:85:11)',
+      cause: { name: 'Error', message: 'Internal database failure', code: 'SQLITE_BUSY' }
+    }]);
+    expect(summary.name).toBe('Error');
+    expect(summary.message).toBe('Error (SQLITE_BUSY)');
+    expect(summary.code).toBe('SQLITE_BUSY');
+    expect(summary.stack).toContain('+page.server.ts:85:11');
+    expect(summary.causes).toEqual(['Error']);
+    expect(summary.argumentShapes).toEqual(['Object<name,message,stack,cause>']);
+    expect(JSON.stringify(summary)).not.toContain('Private employer');
+  });
+
   it('withholds arbitrary string-based console errors while retaining safe system codes', () => {
     const summary = summarizeConsoleError(['Database failure for applicant Morgan Smith', 'SQLITE_BUSY']);
     expect(summary.name).toBe('Error');

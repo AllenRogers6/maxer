@@ -467,20 +467,91 @@ export interface SafeConsoleErrorSummary {
   message: string;
   code: string | null;
   stack: string | null;
+  argumentShapes: string[];
+  causes: string[];
+}
+
+function safeErrorLike(value: unknown): {
+  name: string;
+  message: string;
+  code: string | null;
+  stack: string | null;
+  cause: unknown;
+} | null {
+  if (!value || typeof value !== 'object') return null;
+  const item = value as { name?: unknown; message?: unknown; code?: unknown; stack?: unknown; cause?: unknown };
+  if (typeof item.message !== 'string' && typeof item.stack !== 'string' && typeof item.name !== 'string') return null;
+  const name = safeExceptionName(typeof item.name === 'string' ? item.name : 'Error');
+  return {
+    name,
+    message: typeof item.message === 'string'
+      ? sanitizeDiagnosticExceptionMessage(name, item.message, typeof item.code === 'string' ? item.code : null)
+      : 'Exception message withheld to protect personal data.',
+    code: safeErrorCode(item.code),
+    stack: typeof item.stack === 'string' ? sanitizeDiagnosticStack(item.stack) : null,
+    cause: item.cause
+  };
+}
+
+function consoleArgumentShape(value: unknown): string {
+  if (value === null) return 'null';
+  if (value instanceof Error) return 'Error<' + safeExceptionName(value.name) + '>';
+  if (typeof value !== 'object') return typeof value;
+  const keys = ['name', 'message', 'stack', 'code', 'cause'].filter((key) => {
+    try { return key in (value as object); } catch { return false; }
+  });
+  const constructorName = (() => {
+    try {
+      const name = (value as { constructor?: { name?: unknown } }).constructor?.name;
+      return typeof name === 'string' && /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(name) ? name : 'Object';
+    } catch { return 'Object'; }
+  })();
+  return constructorName + (keys.length ? '<' + keys.join(',') + '>' : '<no-error-fields>');
 }
 
 export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErrorSummary {
-  const exception = args.find((item): item is Error => item instanceof Error);
-  if (exception) {
-    const parts = errorParts(exception);
-    return { name: parts.name, message: parts.message, code: parts.code, stack: parts.stack };
+  const argumentShapes = args.slice(0, 12).map(consoleArgumentShape);
+  const text = args.filter((item): item is string => typeof item === 'string').join('\n');
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const seen = new Set<unknown>();
+  const causes: string[] = [];
+  let selected: ReturnType<typeof safeErrorLike> = null;
+  let current = args.find((item) => item instanceof Error) ?? args.find((item) => safeErrorLike(item) !== null);
+
+  for (let depth = 0; current && depth < 6 && !seen.has(current); depth += 1) {
+    if (typeof current === 'object') seen.add(current);
+    const part = safeErrorLike(current);
+    if (!part) break;
+    if (!selected) selected = part;
+    else causes.push(part.name);
+    current = part.cause;
   }
 
-  const text = args.filter((item): item is string => typeof item === 'string').join('\n');
+  const codeCandidates = [
+    ...(selected?.code ? [selected.code] : []),
+    ...args.flatMap((item) => {
+      if (item && typeof item === 'object' && 'code' in item) {
+        const value = (item as { code?: unknown }).code;
+        return typeof value === 'string' ? [value] : [];
+      }
+      return [];
+    }),
+    ...text.match(/\b(?:ERR_[A-Z0-9_]+|SQLITE_[A-Z_]+|E[A-Z0-9_]+)\b/gi) ?? []
+  ];
+  const code = codeCandidates.map(safeErrorCode).find((value) => value !== null) ?? null;
+
+  if (selected) {
+    return {
+      name: selected.name,
+      message: code && !selected.code ? sanitizeDiagnosticExceptionMessage(selected.name, selected.message, code) : selected.message,
+      code,
+      stack: selected.stack ?? sanitizeDiagnosticStack(text),
+      argumentShapes,
+      causes
+    };
+  }
+
   const stack = sanitizeDiagnosticStack(text);
-  const codeMatch = /\b(?:ERR_[A-Z0-9_]+|SQLITE_[A-Z_]+|E(?:ACCES|ADDRINUSE|CONNABORTED|CONNREFUSED|CONNRESET|HOSTUNREACH|NETUNREACH|PIPE|TIMEDOUT|ETIMEDOUT|AI_AGAIN))\b/i.exec(text);
-  const code = safeErrorCode(codeMatch?.[0]) ?? null;
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   let name = 'Error';
   let candidate = '';
 
@@ -512,7 +583,9 @@ export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErro
     name,
     message: sanitizeDiagnosticExceptionMessage(name, candidate, code),
     code,
-    stack
+    stack,
+    argumentShapes,
+    causes
   };
 }
 
@@ -548,6 +621,7 @@ export function installProcessDiagnostics(runtime: string): void {
         runtime,
         argumentCount: args.length,
         exceptionName: summary.name,
+        causes: summary.causes,
         ...(summary.code ? { errorCode: summary.code } : {})
       }
     });
@@ -556,6 +630,7 @@ export function installProcessDiagnostics(runtime: string): void {
       return;
     }
     originalConsoleError('[Maxer] console.error captured:', summary.name + ': ' + summary.message);
+    originalConsoleError('[Maxer] console.error argument shapes:', summary.argumentShapes.join(', ') || 'none');
     if (summary.stack) originalConsoleError(summary.stack);
   };
 }
