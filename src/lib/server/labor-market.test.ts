@@ -28,10 +28,10 @@ describe('BLS national labor-market feeds',()=>{
     expect(BLS_OCCUPATIONAL_PROJECTIONS_URL).toBe('https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.Htm');
   });
   it('parses current BLS pipe-delimited preformatted rows without depending on a single header row',()=>{
-    const html=\`<html><body><pre>
+    const html=`<html><body><pre>
 2025 National Employment Matrix title | 2025 National Employment Matrix code | Occupation type | Employment, 2025 | Employment, 2035 | Employment distribution, percent, 2025 | Employment distribution, percent, 2035 | Employment change, numeric, 2025–35 | Employment change, percent, 2025–35 | Percent self-employed, 2025 | Occupational openings, 2025–35 annual average | Median annual wage, dollars, 2025 | Typical education needed for entry | Work experience in a related occupation | Typical on-the-job training needed to attain competency in the occupation
 Accountants and auditors | 13-2011 | Line item | 1,595.2 | 1,674.6 | 0.9 | 1.0 | 79.4 | 5.0 | 5.5 | 115.3 | 83,680 | Bachelor's degree | None | None
-</pre></body></html>\`;
+</pre></body></html>`;
     expect(parseBlsOccupationalProjections(html)).toContainEqual(expect.objectContaining({
       title:'Accountants and auditors',soc:'13-2011',employment2025:1595200,
       employment2035:1674600,employmentChange:79400,growthPercent:5,

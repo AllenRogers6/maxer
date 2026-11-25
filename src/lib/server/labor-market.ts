@@ -4,7 +4,7 @@ import { getSearchPreferences } from './jobs.js';
 import { recordSourceHttpHostResponse, waitForSourceHttpHost } from './source-http-cache.js';
 import { fetchWorldBankLaborMarketSnapshot, type WorldBankLaborMarketSnapshot } from './world-labor-market.js';
 import { fetchPinnedPublic } from './secure-public-fetch.js';
-import { recordDiagnostic, recordException } from './diagnostics.js';
+import { recordDiagnostic } from './diagnostics.js';
 
 export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.Htm';
 export const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
