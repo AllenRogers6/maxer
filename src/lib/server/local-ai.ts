@@ -1436,14 +1436,12 @@ async function resolveModelFile(model: LocalAiModel, requestedFilename = model.f
   let size = file?.lfs?.size ?? file?.size ?? null;
 
   if (!sha256 || !Number.isSafeInteger(size) || !size) {
-    const { response: headResponse } = await fetchPinnedPublicWithRedirects(
-      url,
-      { method: 'HEAD', headers: { accept: 'application/octet-stream' }, signal: AbortSignal.timeout(20_000) },
-      5,
-      (destination) => destination.protocol === 'https:' && !destination.username && !destination.password &&
-        (!destination.port || destination.port === '443') &&
-        TRUSTED_MODEL_DOWNLOAD_HOSTS.some((host) => destination.hostname === host || destination.hostname.endsWith('.' + host))
-    );
+    const headResponse = await fetchPinnedPublic(url, {
+      method: 'HEAD',
+      headers: { accept: 'application/octet-stream' },
+      signal: AbortSignal.timeout(20_000),
+      redirect: 'manual'
+    });
     if (!headResponse.ok && ![301, 302, 303, 307, 308].includes(headResponse.status)) {
       throw new Error('The selected GGUF file metadata could not be verified on Hugging Face.');
     }

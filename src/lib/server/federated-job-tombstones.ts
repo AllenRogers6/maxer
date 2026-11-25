@@ -100,12 +100,12 @@ export function applyFederatedJobTombstone(originNodeId: string, remoteJobId: st
   if (!NODE_ID_PATTERN.test(originNodeId) || !REMOTE_JOB_ID_PATTERN.test(remoteJobId)) return false;
   const client = getDatabase().sqlite;
   return client.transaction(() => {
-    writeJobTombstone(client, originNodeId, remoteJobId, nowMs);
     const mirror = client.prepare(
       'SELECT job_posting_id AS jobPostingId FROM federated_job_records ' +
       'WHERE origin_node_id = ? AND remote_job_id = ?'
     ).get(originNodeId, remoteJobId) as { jobPostingId: string } | undefined;
-    if (!mirror) return true;
+    if (!mirror) return false;
+    writeJobTombstone(client, originNodeId, remoteJobId, nowMs);
 
     client.prepare('DELETE FROM federated_job_sources WHERE origin_node_id = ? AND remote_job_id = ?')
       .run(originNodeId, remoteJobId);

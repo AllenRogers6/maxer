@@ -90,7 +90,7 @@ function isAllowedIpv6Address(address: string): boolean {
   if ((first & 0xfe00) === 0xfc00) {
     // AWS's IPv6 instance metadata endpoint must never be treated as a peer.
     if (first === 0xfd00 && second === 0x0ec2 &&
-        words.slice(2, 7).every((part) => part === 0) && words[7] === 0x00fe) return false;
+        words.slice(2, 7).every((part) => part === 0) && words[7] === 0x0254) return false;
     return true;
   }
 
