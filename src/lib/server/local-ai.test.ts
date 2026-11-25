@@ -262,6 +262,12 @@ describe('Hugging Face model discovery', () => {
 
     writeFileSync(modelPath, Buffer.alloc(1024 * 1024, 0x48));
     expect(() => updateLocalAiSettings({ customModelPath: modelPath })).toThrow(/does not match/i);
+    updateLocalAiSettings({
+      modelId: 'qwen35-writing-4b',
+      customModelPath: '',
+      customModelName: '',
+      customModelSha256: ''
+    });
   });
 
   it('requires a useful query unless abliterated discovery is explicitly requested', async () => {
