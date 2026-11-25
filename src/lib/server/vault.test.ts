@@ -14,6 +14,9 @@ import {
   revealVaultCredential,
   revealVaultCredentialDetails,
   restoreVaultBackup,
+  rotateVaultDataKey,
+  encryptVaultArtifact,
+  decryptVaultArtifact,
   reauthenticateVault,
   refreshVaultAutoLock,
   saveVaultCredential,
@@ -36,7 +39,7 @@ beforeAll(() => {
 afterEach(async () => {
   await lockVault();
   const client = getDatabase().sqlite;
-  client.exec('DELETE FROM vault_credentials; DELETE FROM vault_config; DELETE FROM vault_unlock_attempts; DELETE FROM connected_accounts; DELETE FROM audit_events; UPDATE preferences SET vault_idle_timeout_minutes = 5 WHERE id = 1;');
+  client.exec('DELETE FROM application_answer_library; DELETE FROM application_answer_drafts; DELETE FROM browser_profiles; DELETE FROM vault_credentials; DELETE FROM vault_config; DELETE FROM vault_unlock_attempts; DELETE FROM connected_accounts; DELETE FROM audit_events; UPDATE preferences SET vault_idle_timeout_minutes = 5 WHERE id = 1;');
 });
 
 afterAll(async () => {
@@ -83,6 +86,52 @@ describe('local credential vault', () => {
     }
     expect(getVaultStatus().credentials).toHaveLength(0);
   }, 15000);
+
+  it('stores versioned scrypt parameters and rotates every encrypted vault artifact', async () => {
+    const masterPassword = 'vault key rotation master password';
+    const account = addConnectedAccount({ platformId: 'indeed', displayName: 'Rotating vault account' });
+    const recoveryKey = await createVault(masterPassword);
+    const credential = saveVaultCredential(account.id, 'Credential before data-key rotation');
+
+    const profileBytes = Buffer.from('browser profile session fixture');
+    const profileCiphertext = encryptVaultArtifact('browser-profile-v1:' + account.id, profileBytes);
+    getDatabase().sqlite.prepare(
+      'INSERT INTO browser_profiles (account_id, driver, ciphertext, snapshot_bytes, last_used_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(account.id, 'playwright', profileCiphertext, profileBytes.length, null, new Date().toISOString(), new Date().toISOString());
+
+    const questionKey = 'question-' + 'a'.repeat(20);
+    const answerBytes = Buffer.from('Reviewed reusable answer');
+    const answerCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + questionKey, answerBytes);
+    getDatabase().sqlite.prepare(
+      'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(questionKey, answerCiphertext, new Date().toISOString(), new Date().toISOString(), new Date().toISOString());
+
+    const before = getDatabase().sqlite.prepare('SELECT kdf_algorithm, kdf_version, scrypt_n, scrypt_r, scrypt_p, scrypt_maxmem FROM vault_config WHERE id = 1').get();
+    expect(before).toEqual({
+      kdf_algorithm: 'scrypt',
+      kdf_version: 1,
+      scrypt_n: 131072,
+      scrypt_r: 8,
+      scrypt_p: 1,
+      scrypt_maxmem: 268435456
+    });
+
+    await rotateVaultDataKey(masterPassword, recoveryKey);
+    expect(revealVaultCredential(credential.id)).toBe('Credential before data-key rotation');
+    expect(decryptVaultArtifact('browser-profile-v1:' + account.id,
+      (getDatabase().sqlite.prepare('SELECT ciphertext FROM browser_profiles WHERE account_id = ?').get(account.id) as { ciphertext: string }).ciphertext
+    )).toEqual(profileBytes);
+    expect(decryptVaultArtifact('reusable-application-answer-v1:' + questionKey,
+      (getDatabase().sqlite.prepare('SELECT ciphertext FROM application_answer_library WHERE question_key = ?').get(questionKey) as { ciphertext: string }).ciphertext
+    )).toEqual(answerBytes);
+
+    await lockVault();
+    expect(await unlockVault(masterPassword)).toBe(true);
+    expect(revealVaultCredential(credential.id)).toBe('Credential before data-key rotation');
+    await lockVault();
+    expect(unlockVaultWithRecovery(recoveryKey)).toBe(true);
+    expect(revealVaultCredential(credential.id)).toBe('Credential before data-key rotation');
+  });
 
   it('keeps the vault unlocked when inactivity locking is disabled', async () => {
     await createVault('never lock test master password');
