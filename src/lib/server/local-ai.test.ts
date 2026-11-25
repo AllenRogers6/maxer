@@ -181,6 +181,22 @@ describe('Hugging Face model discovery', () => {
     }
   });
 
+  it('requires and verifies an approved SHA-256 before accepting a custom runtime', () => {
+    const runtimePath = join(testDirectory!, 'custom-llama-server');
+    writeFileSync(runtimePath, 'custom runtime executable');
+    const checksum = createHash('sha256').update('custom runtime executable').digest('hex');
+
+    expect(() => updateLocalAiSettings({ runtimePath })).toThrow(/SHA-256/i);
+    expect(() => updateLocalAiSettings({ runtimePath, runtimeSha256: '0'.repeat(64) })).toThrow(/does not match/i);
+    expect(updateLocalAiSettings({ runtimePath, runtimeSha256: checksum })).toMatchObject({
+      runtimePath,
+      runtimeSha256: checksum
+    });
+
+    writeFileSync(runtimePath, 'changed executable');
+    expect(() => updateLocalAiSettings({ runtimePath })).toThrow(/does not match/i);
+  });
+
   it('requires a useful query unless abliterated discovery is explicitly requested', async () => {
     await expect(searchHuggingFaceModels('')).rejects.toThrow('Enter at least two search characters');
   });
