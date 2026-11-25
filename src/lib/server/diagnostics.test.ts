@@ -30,6 +30,18 @@ describe('diagnostic redaction', () => {
     expect(JSON.stringify(summary)).not.toContain('Private employer');
   });
 
+  it('prints only sanitized excerpts from string-based console errors', () => {
+    const summary = summarizeConsoleError([
+      'Failed for "Morgan Lee" at /home/morgan/maxer/src/private.ts; contact alex@example.com',
+      'token=secret-value'
+    ]);
+    expect(summary.sanitizedText).not.toContain('Morgan Lee');
+    expect(summary.sanitizedText).not.toContain('/home/morgan');
+    expect(summary.sanitizedText).not.toContain('alex@example.com');
+    expect(summary.sanitizedText).not.toContain('secret-value');
+    expect(summary.sanitizedText).toContain('[redacted-email]');
+  });
+
   it('withholds arbitrary string-based console errors while retaining safe system codes', () => {
     const summary = summarizeConsoleError(['Database failure for applicant Morgan Smith', 'SQLITE_BUSY']);
     expect(summary.name).toBe('Error');
