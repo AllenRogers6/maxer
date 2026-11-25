@@ -176,7 +176,8 @@ export function buildBlsLaborMarketSnapshot(
   employment:Map<string,{currentEmployment:number;annualMeanWage:number|null}>,
   intervalHours:number,
   fetchedAtMs=Date.now(),
-  oewsPublishedAt='2026-05-15'
+  oewsPublishedAt='2026-05-15',
+  projectionsPublishedAt='2026-08-27'
 ):BlsLaborMarketSnapshot {
   const occupations:MarketOccupation[]=projections.map(item=>{
     const current=employment.get(item.soc);
@@ -192,7 +193,7 @@ export function buildBlsLaborMarketSnapshot(
     kind:'bls',
     occupations,fastestGrowing,largestGains,mostEmployed,mostOpenings,underRadar,
     projectionsSourceUrl:BLS_OCCUPATIONAL_PROJECTIONS_URL,oewsSourceUrl:BLS_OEWS_NATIONAL_URL,
-    projectionsPublishedAt:'2026-08-27',
+    projectionsPublishedAt,
     oewsPublishedAt,
     employmentReferencePeriod:'May 2025',fetchedAt,nextRefreshAt,refreshHours:intervalHours,stale:false,lastError:null
   };
@@ -217,7 +218,10 @@ async function fetchNationalSnapshot(intervalHours:number):Promise<BlsLaborMarke
       level:'warn'
     });
   }
-  return buildBlsLaborMarketSnapshot(projections,employment,intervalHours,Date.now(),oewsPublishedAt);
+  return buildBlsLaborMarketSnapshot(
+    projections,employment,intervalHours,Date.now(),oewsPublishedAt,
+    dateFromBlsFooter(projectionHtml,'2026-08-27')
+  );
 }
 function snapshotMatchesSelection(snapshot:NationalLaborMarketSnapshot|null):boolean {
   if(!snapshot)return false;
@@ -236,9 +240,9 @@ export async function refreshNationalLaborMarketData(force=false):Promise<Nation
   const selectionMatches=snapshotMatchesSelection(current);
   const cacheHasSnapshot=Boolean(readCache()?.snapshot_json);
   const retryInitialFailure=!initialRefreshAttempted&&!cacheHasSnapshot;
-  initialRefreshAttempted=true;
   const forceSchedule=force||retryInitialFailure||(cacheHasSnapshot&&!selectionMatches);
   if(!claimRefreshSlot(forceSchedule,force||retryInitialFailure))return selectionMatches?current:null;
+  initialRefreshAttempted=true;
   inFlight=(async()=>{
     try{
       const snapshot=preferences.marketDataProvider==='world-bank'
