@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { getDatabase } from '../src/lib/server/db/index.js';
+import { getDatabaseEncryptionKey } from '../src/lib/server/db/database-crypto.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'maxer-board-verification-workers-'));
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalDatabaseKey = process.env.MAXER_DATABASE_KEY;
+const databaseKey = getDatabaseEncryptionKey();
 let database: Database.Database | undefined;
 
 function startVerifier(): Promise<{ fetched: number; checked: number; failed: number }> {
@@ -21,7 +24,7 @@ function startVerifier(): Promise<{ fetched: number; checked: number; failed: nu
     "process.stdout.write(JSON.stringify({ fetched, checked: result.checked, failed: result.failed }));"
   ], {
     cwd: process.cwd(),
-    env: { ...process.env, MAXER_DATA_DIR: directory },
+    env: { ...process.env, MAXER_DATA_DIR: directory, ...(databaseKey ? { MAXER_DATABASE_KEY: databaseKey.toString('hex') } : {}) },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   return new Promise((resolve, reject) => {
@@ -57,5 +60,7 @@ try {
   database?.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalDatabaseKey === undefined) delete process.env.MAXER_DATABASE_KEY;
+  else process.env.MAXER_DATABASE_KEY = originalDatabaseKey;
   rmSync(directory, { recursive: true, force: true });
 }

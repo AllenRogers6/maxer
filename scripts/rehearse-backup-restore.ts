@@ -24,7 +24,7 @@ let restoredDatabase: Database.Database | undefined;
 function run(args: string[], dataDirectory: string): void {
   const result = spawnSync(process.execPath, args, {
     cwd: process.cwd(),
-    env: { ...process.env, MAXER_DATA_DIR: dataDirectory },
+    env: { ...process.env, MAXER_DATA_DIR: dataDirectory, MAXER_DATABASE_KEY: databaseKey },
     encoding: 'utf8'
   });
   assert.equal(result.error, undefined, result.error?.message);
@@ -98,7 +98,7 @@ try {
 
   const overwrite = spawnSync(process.execPath, ['scripts/restore.mjs', backupPath], {
     cwd: process.cwd(),
-    env: { ...process.env, MAXER_DATA_DIR: restoreDirectory },
+    env: { ...process.env, MAXER_DATA_DIR: restoreDirectory, MAXER_DATABASE_KEY: databaseKey },
     encoding: 'utf8'
   });
   assert.notEqual(overwrite.status, 0, 'Restore must refuse to overwrite an existing database.');

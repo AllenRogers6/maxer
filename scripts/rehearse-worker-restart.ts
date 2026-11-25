@@ -3,12 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import Database from 'better-sqlite3';
-import { configureDatabase, readDatabaseKey } from './database-key.mjs';
+import { configureDatabase } from './database-key.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOwner } from '../src/lib/server/auth.js';
 import { getDatabase } from '../src/lib/server/db/index.js';
+import { getDatabaseEncryptionKey } from '../src/lib/server/db/database-crypto.js';
 import { updateSearchSchedule } from '../src/lib/server/scheduler.js';
 
 interface WorkerProcess {
@@ -20,6 +21,8 @@ interface WorkerProcess {
 const root = mkdtempSync(join(tmpdir(), 'maxer-worker-restart-'));
 const dataDirectory = join(root, 'data');
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalDatabaseKey = process.env.MAXER_DATABASE_KEY;
+const databaseKey = getDatabaseEncryptionKey();
 let database: Database.Database | undefined;
 const workers: WorkerProcess[] = [];
 const smokeSourceId = randomUUID();
@@ -27,7 +30,7 @@ const smokeSourceId = randomUUID();
 function startWorker(): WorkerProcess {
   const child = spawn(process.execPath, ['--import', 'tsx', 'src/lib/server/worker.ts'], {
     cwd: process.cwd(),
-    env: { ...process.env, MAXER_DATA_DIR: dataDirectory, MAXER_SKIP_STARTUP_RECOMMENDATION_BOOTSTRAP: '1' },
+    env: { ...process.env, MAXER_DATA_DIR: dataDirectory, ...(databaseKey ? { MAXER_DATABASE_KEY: databaseKey.toString('hex') } : {}), MAXER_SKIP_STARTUP_RECOMMENDATION_BOOTSTRAP: '1' },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   const worker: WorkerProcess = { child, stdout: '', stderr: '' };
@@ -100,7 +103,7 @@ try {
   await killWorker(first);
   assert.match(first.stdout, /worker started/i);
   const persistedAfterKill = new Database(join(dataDirectory, 'maxer.sqlite'));
-  configureDatabase(persistedAfterKill, readDatabaseKey());
+  configureDatabase(persistedAfterKill, databaseKey);
   try {
     const persisted = persistedAfterKill.prepare('SELECT consecutive_failures, lease_owner, next_crawl_at FROM source_crawl_state WHERE source_configuration_id = ?')
       .get(smokeSourceId) as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string };
@@ -143,5 +146,7 @@ try {
   database?.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalDatabaseKey === undefined) delete process.env.MAXER_DATABASE_KEY;
+  else process.env.MAXER_DATABASE_KEY = originalDatabaseKey;
   rmSync(root, { recursive: true, force: true });
 }

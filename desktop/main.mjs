@@ -138,6 +138,7 @@ async function runDatabaseMaintenance(request) {
     await loadDatabaseEncryptionKey(request.command === 'restore'
       ? { envelopePath: request.target + '.key.enc' }
       : {});
+  delete process.env.MAXER_DATABASE_KEY;
   const nodePath = app.isPackaged
     ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
     : process.env.MAXER_NODE_PATH;
@@ -204,13 +205,15 @@ async function startServer() {
     : process.env.MAXER_NODE_PATH;
 
   if (!nodePath) throw new Error('Set MAXER_NODE_PATH to a Node.js 26.13+ executable.');
+  const databaseKey = await loadDatabaseEncryptionKey();
+  delete process.env.MAXER_DATABASE_KEY;
   const env = {
     ...process.env,
     HOST: '127.0.0.1',
     PORT: String(port),
     ORIGIN: origin,
     MAXER_DATA_DIR: getDataDirectory(),
-    MAXER_DATABASE_KEY: await loadDatabaseEncryptionKey(),
+    MAXER_DATABASE_KEY: databaseKey,
     MAXER_BROWSER_DRIVER: 'playwright',
     PLAYWRIGHT_BROWSERS_PATH: join(process.resourcesPath, 'runtime', 'browsers'),
     BODY_SIZE_LIMIT: '110M',
