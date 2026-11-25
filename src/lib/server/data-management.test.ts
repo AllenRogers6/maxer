@@ -16,11 +16,13 @@ import { createApplicationSession } from './application-automation.js';
 import { syncStructuredResumeProfile } from './structured-resume.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalClusterNodeId = process.env.MAXER_CLUSTER_NODE_ID;
 let testDirectory: string | undefined;
 
 beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-data-management-'));
   process.env.MAXER_DATA_DIR = testDirectory;
+  process.env.MAXER_CLUSTER_NODE_ID = 'data-management-test-node';
   getDatabase();
 });
 
@@ -30,6 +32,8 @@ afterAll(() => {
   getDatabase().sqlite.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalClusterNodeId === undefined) delete process.env.MAXER_CLUSTER_NODE_ID;
+  else process.env.MAXER_CLUSTER_NODE_ID = originalClusterNodeId;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
@@ -180,6 +184,23 @@ describe('workspace data management', () => {
     expect(JSON.stringify(result)).not.toContain('Do-not-export-this-password');
     expect(JSON.stringify(result)).not.toContain('not-exported');
     expect(JSON.stringify(result)).not.toContain('private-session-hash');
+  });
+
+  it('publishes 30-day federation tombstones before erasing local job records', async () => {
+    seedWorkspace();
+    const job = getDatabase().sqlite.prepare('SELECT id FROM job_postings LIMIT 1').get() as { id: string };
+    const result = await deleteWorkspaceData();
+    expect(result.deletedCounts.job_postings).toBe(1);
+    expect(getDatabase().sqlite.prepare(
+      'SELECT origin_node_id AS originNodeId, remote_job_id AS remoteJobId, expires_at AS expiresAt FROM federated_job_tombstones WHERE origin_node_id = ? AND remote_job_id = ?'
+    ).get('data-management-test-node', job.id)).toMatchObject({
+      originNodeId: 'data-management-test-node',
+      remoteJobId: job.id
+    });
+    const tombstone = getDatabase().sqlite.prepare(
+      'SELECT removed_at AS removedAt, expires_at AS expiresAt FROM federated_job_tombstones WHERE origin_node_id = ? AND remote_job_id = ?'
+    ).get('data-management-test-node', job.id) as { removedAt: string; expiresAt: string };
+    expect(Date.parse(tombstone.expiresAt) - Date.parse(tombstone.removedAt)).toBe(30 * 24 * 60 * 60 * 1000);
   });
 
   it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {
