@@ -122,6 +122,7 @@ describe('independent database cluster coordination', () => {
     expect(initial.acquired).toBe(true);
 
     const afterNominalExpiry = Date.parse(initial.lease!.expiresAt) + 5000;
+    heartbeat(owner, sourceKey, afterNominalExpiry);
     const blocked = acceptClusterLeaseRequest({
       action: 'claim', nodeId: owner, workerId: 'clock-worker-2', sourceKey
     }, afterNominalExpiry);
