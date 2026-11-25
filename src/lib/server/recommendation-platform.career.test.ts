@@ -35,20 +35,20 @@ describe('O*NET career discovery data', () => {
       { code: '29-1141.00', id: '2', text: 'Maintain patient records.', type: 'Supplemental' }
     ]);
   });
-  it('imports only O*NET mean-extent work values and maps the six value dimensions', () => {
-    const csv = [
-      '"O*NET-SOC Code","Title","Element ID","Element Name","Scale ID","Scale Name","Category","Data Value","N","Standard Error","Lower CI Bound","Upper CI Bound","Recommend Suppress","Not Relevant","Date","Domain Source"',
-      '"15-1252.00","Software Developers","1.A.1.a","Achievement","EX","Extent","", "5.12","", "", "", "", "", "", "2026-08","Incumbent"',
-      '"15-1252.00","Software Developers","1.A.1.b","Independence","EX","Extent","","6.21","","","","","","","2026-08","Incumbent"',
-      '"15-1252.00","Software Developers","1.A.1.c","Working Conditions","EX","Extent","","4.7","","","","","","","2026-08","Incumbent"',
-      '"15-1252.00","Software Developers","1.A.1.d","Recognition","VH","High Point","","1","","","","","","","2026-08","Incumbent"',
-      '"15-1252.00","Software Developers","1.A.1.e","Relationships","EX","Extent","","4.25","","","","","","","2026-08","Incumbent"',
-      '"15-1252.00","Software Developers","1.A.1.f","Support","EX","Extent","","4.8","","","","","","","2026-08","Incumbent"'
-    ].join('\n');
-    expect(parseOnetWorkValueRows(csv)).toEqual([
+  it('imports only O*NET mean-extent work values from the archived tab-delimited release', () => {
+    const tsv = [
+      'O*NET-SOC Code\\tElement ID\\tElement Name\\tScale ID\\tData Value\\tDate\\tDomain Source',
+      '15-1252.00\\t1.B.2.a\\tAchievement\\tEX\\t5.12\\t06/2008\\tAnalyst',
+      '15-1252.00\\t1.B.2.b\\tWorking Conditions\\tEX\\t4.7\\t06/2008\\tAnalyst',
+      '15-1252.00\\t1.B.2.c\\tIndependence\\tEX\\t6.21\\t06/2008\\tAnalyst',
+      '15-1252.00\\t1.B.2.d\\tRecognition\\tVH\\t1\\t06/2008\\tAnalyst',
+      '15-1252.00\\t1.B.2.e\\tRelationships\\tEX\\t4.25\\t06/2008\\tAnalyst',
+      '15-1252.00\\t1.B.2.f\\tSupport\\tEX\\t4.8\\t06/2008\\tAnalyst'
+    ].join('\\n');
+    expect(parseOnetWorkValueRows(tsv)).toEqual([
       { code: '15-1252.00', value: 'achievement', score: 5.12 },
-      { code: '15-1252.00', value: 'independence', score: 6.21 },
       { code: '15-1252.00', value: 'workingConditions', score: 4.7 },
+      { code: '15-1252.00', value: 'independence', score: 6.21 },
       { code: '15-1252.00', value: 'relationships', score: 4.25 },
       { code: '15-1252.00', value: 'support', score: 4.8 }
     ]);

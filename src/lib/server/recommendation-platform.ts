@@ -111,10 +111,10 @@ const ONET_FILES = [
   'https://www.onetcenter.org/dl_files/database/db_31_0_csv/related_occupations.csv',
   'https://www.onetcenter.org/dl_files/database/db_31_0_csv/career_interest_types.csv',
   'https://www.onetcenter.org/dl_files/database/db_31_0_csv/task_statements.csv',
-  'https://www.onetcenter.org/dl_files/database/db_31_0_csv/work_values.csv'
+  'https://www.onetcenter.org/dl_files/database/db_30_2_text/Work%20Values.txt'
 ] as const;
 
-function parseCsv(text: string): string[][] {
+function parseCsv(text: string, delimiter = ','): string[][] {
   const rows: string[][] = []; let row: string[] = [], field = '', quoted = false;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
@@ -132,8 +132,8 @@ function parseCsv(text: string): string[][] {
   return rows;
 }
 
-function records(text: string): Array<Record<string, string>> {
-  const rows = parseCsv(text), headers = (rows.shift() ?? []).map((value) => value.trim().toLowerCase());
+function records(text: string, delimiter = ','): Array<Record<string, string>> {
+  const rows = parseCsv(text, delimiter), headers = (rows.shift() ?? []).map((value) => value.replace(/^\\uFEFF/, '').trim().toLowerCase());
   if (!headers.length) throw new Error('O*NET CSV has no headers.');
   return rows.map((row) => Object.fromEntries(headers.map((key, index) => [key, row[index] ?? ''])));
 }
@@ -159,7 +159,7 @@ const ONET_WORK_VALUE_CODE_MAP: Record<string, string> = {
 };
 
 export function parseOnetWorkValueRows(csv: string): Array<{ code: string; value: string; score: number }> {
-  return records(csv).filter((row) => getField(row, ['scale id']).toUpperCase() === 'EX').map((row) => ({
+  return records(csv, '\\t').filter((row) => getField(row, ['scale id']).toUpperCase() === 'EX').map((row) => ({
     code: getField(row, ['o*net-soc code', 'onet-soc code']),
     value: ONET_WORK_VALUE_CODE_MAP[getField(row, ['element name']).toLowerCase()] ?? '',
     score: Number(getField(row, ['data value']))
