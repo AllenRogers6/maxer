@@ -42,7 +42,7 @@ This does not cover every possible egress path. Browser-driven navigation and em
 
 ### Local inference
 
-Managed models and llama.cpp release archives are checked against publisher-provided SHA-256 values before installation. A custom `llama-server` executable requires a user-supplied SHA-256 that matches the file when settings are saved and is checked again immediately before execution. Custom GGUF model files are still validated for path, type, format, and size but do not yet have a user-approved checksum control.
+Managed models and llama.cpp release archives are checked against publisher-provided SHA-256 values before installation. A custom `llama-server` executable requires a user-supplied SHA-256 that matches the file when settings are saved and is checked again immediately before execution. Custom GGUF model files require an explicit user-approved SHA-256, checked when settings are saved and again immediately before launch.
 
 On Linux, inference is launched in a user systemd scope with external IP traffic denied, loopback explicitly allowed, `NoNewPrivileges=yes`, and restricted address families. Startup fails closed unless systemd IP filtering is available or the operator explicitly sets `MAXER_LOCAL_AI_ALLOW_UNSANDBOXED=1`. This contains network egress, but the runtime still has the same filesystem and user permissions as Maxer; it is not a complete process sandbox. macOS and Windows currently run the child with the same OS user permissions and do not receive equivalent OS-level isolation. The loopback API uses a per-process key. Do not use untrusted custom binaries.
 
