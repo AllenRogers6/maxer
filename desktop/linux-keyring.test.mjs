@@ -1,36 +1,34 @@
-import { describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import test from 'node:test';
 import { getLinuxKeyringBackend } from './linux-keyring.mjs';
 
-describe('Linux keyring selection', () => {
-  it('does not override the native keychain on non-Linux platforms', () => {
-    expect(getLinuxKeyringBackend({}, 'darwin')).toBeNull();
-    expect(getLinuxKeyringBackend({}, 'win32')).toBeNull();
-  });
+test('does not override the native keychain on non-Linux platforms', () => {
+  assert.equal(getLinuxKeyringBackend({}, 'darwin'), null);
+  assert.equal(getLinuxKeyringBackend({}, 'win32'), null);
+});
 
-  it('selects GNOME Secret Service for unrecognized Wayland sessions', () => {
-    expect(getLinuxKeyringBackend({ XDG_CURRENT_DESKTOP: 'Hyprland' }, 'linux'))
-      .toBe('gnome-libsecret');
-  });
+test('selects GNOME Secret Service for unrecognized Wayland sessions', () => {
+  assert.equal(getLinuxKeyringBackend({ XDG_CURRENT_DESKTOP: 'Hyprland' }, 'linux'), 'gnome-libsecret');
+});
 
-  it('selects GNOME Secret Service when no desktop identifier is provided', () => {
-    expect(getLinuxKeyringBackend({}, 'linux')).toBe('gnome-libsecret');
-  });
+test('selects GNOME Secret Service when no desktop identifier is provided', () => {
+  assert.equal(getLinuxKeyringBackend({}, 'linux'), 'gnome-libsecret');
+});
 
-  it('leaves recognized KDE sessions to Electron KWallet detection', () => {
-    expect(getLinuxKeyringBackend({ XDG_CURRENT_DESKTOP: 'KDE' }, 'linux')).toBeNull();
-    expect(getLinuxKeyringBackend({ KDE_SESSION_VERSION: '6' }, 'linux')).toBeNull();
-    expect(getLinuxKeyringBackend({ DESKTOP_SESSION: 'plasma' }, 'linux')).toBeNull();
-  });
+test('leaves recognized KDE sessions to Electron KWallet detection', () => {
+  assert.equal(getLinuxKeyringBackend({ XDG_CURRENT_DESKTOP: 'KDE' }, 'linux'), null);
+  assert.equal(getLinuxKeyringBackend({ KDE_SESSION_VERSION: '6' }, 'linux'), null);
+  assert.equal(getLinuxKeyringBackend({ DESKTOP_SESSION: 'plasma' }, 'linux'), null);
+});
 
-  it('allows supported explicit backend overrides', () => {
-    expect(getLinuxKeyringBackend({ MAXER_LINUX_KEYRING_BACKEND: 'kwallet6' }, 'linux'))
-      .toBe('kwallet6');
-    expect(getLinuxKeyringBackend({ MAXER_LINUX_KEYRING_BACKEND: 'GNOME-LIBSECRET' }, 'linux'))
-      .toBe('gnome-libsecret');
-  });
+test('allows supported explicit backend overrides', () => {
+  assert.equal(getLinuxKeyringBackend({ MAXER_LINUX_KEYRING_BACKEND: 'kwallet6' }, 'linux'), 'kwallet6');
+  assert.equal(getLinuxKeyringBackend({ MAXER_LINUX_KEYRING_BACKEND: 'GNOME-LIBSECRET' }, 'linux'), 'gnome-libsecret');
+});
 
-  it('rejects unsupported backend overrides', () => {
-    expect(() => getLinuxKeyringBackend({ MAXER_LINUX_KEYRING_BACKEND: 'basic_text' }, 'linux'))
-      .toThrow('MAXER_LINUX_KEYRING_BACKEND');
-  });
+test('rejects unsupported backend overrides', () => {
+  assert.throws(
+    () => getLinuxKeyringBackend({ MAXER_LINUX_KEYRING_BACKEND: 'basic_text' }, 'linux'),
+    /MAXER_LINUX_KEYRING_BACKEND/
+  );
 });
