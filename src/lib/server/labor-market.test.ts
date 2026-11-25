@@ -34,7 +34,7 @@ describe('BLS national labor-market feeds',()=>{
   it('rejects missing or malformed BLS operator contact information',()=>{
     expect(()=>buildBlsRequestHeaders('')).toThrow('MAXER_BLS_CONTACT_EMAIL');
     expect(()=>buildBlsRequestHeaders('not-an-email')).toThrow('MAXER_BLS_CONTACT_EMAIL');
-    expect(()=>buildBlsRequestHeaders('operator@example.com\\r\\nX-Test: yes')).toThrow('MAXER_BLS_CONTACT_EMAIL');
+    expect(()=>buildBlsRequestHeaders('operator@example.com' + String.fromCharCode(13, 10) + 'X-Test: yes')).toThrow('MAXER_BLS_CONTACT_EMAIL');
   });
   it('uses the canonical BLS projections URL without a redirect',()=>{
     expect(BLS_OCCUPATIONAL_PROJECTIONS_URL).toBe('https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.Htm');

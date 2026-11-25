@@ -73,10 +73,10 @@ function normalizeTitle(value:string):string{
 export function buildBlsRequestHeaders(contactEmail = process.env.MAXER_BLS_CONTACT_EMAIL): Record<string,string> {
   const email = contactEmail?.trim() ?? '';
   const [local, domain, ...extra] = email.split('@');
-  const invalidCharacters = [' ', '\\t', '\\r', '\\n', '<', '>'];
+  const invalidCharacters = [32, 9, 10, 13, 60, 62];
   if (email.length > 254 || !local || !domain || extra.length > 0 ||
       !domain.includes('.') || domain.startsWith('.') || domain.endsWith('.') ||
-      invalidCharacters.some((character) => email.includes(character))) {
+      invalidCharacters.some((character) => email.includes(String.fromCharCode(character)))) {
     throw new Error('MAXER_BLS_CONTACT_EMAIL must contain a valid operator contact email before fetching BLS data.');
   }
   return {
