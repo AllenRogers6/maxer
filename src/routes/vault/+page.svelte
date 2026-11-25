@@ -30,6 +30,7 @@
   let recoveryKeyOnce = '';
   let newMasterPassword = '';
   let confirmNewMasterPassword = '';
+  let rotationMasterPassword = '';
   let reauthPassword = '';
   let accountId = data.accounts[0]?.id ?? '';
   let credentialUsername = '';
@@ -322,6 +323,24 @@
       notice = 'Master password changed. Your recovery key remains valid.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Master password could not be changed.';
+    }
+  }
+
+  async function rotateDataKey(event: SubmitEvent) {
+    event.preventDefault();
+    errorMessage = '';
+    notice = '';
+    try {
+      await api('/api/vault/rotate-key', 'POST', {
+        masterPassword: rotationMasterPassword,
+        recoveryKey: recoveryKey.trim()
+      });
+      rotationMasterPassword = '';
+      setRecentAuth(true);
+      notice = 'The vault data key was rotated. Your existing recovery key remains valid.';
+      await refresh();
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Vault data-key rotation failed.';
     }
   }
 
@@ -717,11 +736,19 @@
         </label>
         <button class="secondary" type="submit" disabled={!recentAuth}>Change master password</button>
       </form>
+      <form class="vault-form vault-change-password" onsubmit={rotateDataKey}>
+        <h3>Rotate vault encryption key</h3>
+        <p class="fine-print">This re-encrypts saved credentials, persistent browser profiles, and reusable application answers under a new random data key. Both the current master password and recovery key are required. The operation commits as one transaction; the existing recovery key remains valid.</p>
+        <label for="vault-rotation-master">Current master password
+          <input id="vault-rotation-master" type="password" bind:value={rotationMasterPassword} minlength="12" maxlength="1024" autocomplete="current-password" required />
+        </label>
+        <button class="secondary" type="submit" disabled={!recentAuth || !recoveryKey.trim() || rotationMasterPassword.length < 12}>Rotate vault data key</button>
+      </form>
     </section>
 </DisclosureSection>
   {/if}
 
-  <p class="fine-print vault-security-note">The vault locks after your configured inactivity period, or when you log out. Set its inactivity period to Never in Settings to disable the timer. Clipboard clearing is best-effort because browser permissions vary. Use full-disk encryption; this vault does not encrypt the rest of the SQLite workspace.</p>
+  <p class="fine-print vault-security-note">The vault locks after your configured inactivity period, or when you log out. Its versioned scrypt settings and unlock-attempt limits are stored with the vault configuration. Data-key rotation re-encrypts vault credentials, browser profiles, and application-answer drafts. Use full-disk encryption; this vault does not encrypt the rest of the SQLite workspace. Independent security review is still required before production use.</p>
   <Dialog bind:open={providerUnlinkDialogOpen} title="Unlink password-manager login?" description="This removes the local reference between the saved Maxer account and the external password-manager item. It does not delete the item from that password manager.">
     {#if pendingProviderUnlink}
       <p>Unlink <strong>{pendingProviderUnlink.itemTitle}</strong> from {pendingProviderUnlink.accountName}?</p>
