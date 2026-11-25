@@ -1,0 +1,1 @@
+ALTER TABLE local_ai_settings ADD COLUMN runtime_sha256 TEXT;
