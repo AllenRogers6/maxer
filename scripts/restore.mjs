@@ -22,7 +22,7 @@ function exists(path) {
 function validateDatabase(path) {
   const database = new Database(path, { readonly: true, fileMustExist: true });
   try {
-    const result = database.pragma('quick_check');
+    const result = database.pragma('integrity_check');
     if (result.length !== 1 || Object.values(result[0] ?? {})[0] !== 'ok') throw new Error('SQLite integrity check failed.');
     const tables = new Set(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name));
     for (const name of ['schema_migrations', 'owners', 'preferences']) {
