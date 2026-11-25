@@ -43,6 +43,7 @@ export interface ClusterNode {
 
 export interface ClusterSnapshot {
   nodes: ClusterNode[];
+  sourceMembers: Record<string, string[]>;
   assignments: Record<string, { ownerNodeId: string; generation: number }>;
   refreshedAt: number;
 }
@@ -67,7 +68,7 @@ interface ClusterLeaseRequest {
   generation?: number;
 }
 
-let snapshot: ClusterSnapshot = { nodes: [], assignments: {}, refreshedAt: 0 };
+let snapshot: ClusterSnapshot = { nodes: [], sourceMembers: {}, assignments: {}, refreshedAt: 0 };
 let refreshPromise: Promise<boolean> | null = null;
 
 function integerSetting(name: string, fallback: number, minimum: number, maximum: number): number {
@@ -186,6 +187,27 @@ function validHeartbeatPayload(value: unknown): value is ClusterHeartbeatPayload
       && /^[a-z0-9_]{1,50}$/i.test(source.sourceKind));
 }
 
+export function isNodeRendezvousOwner(
+  sourceKey: string,
+  nodeId: string,
+  memberNodeIds: readonly string[],
+  nodes: readonly ClusterNode[]
+): boolean {
+  const members = new Set(memberNodeIds);
+  const candidates = nodes.filter((node) =>
+    members.has(node.nodeId) &&
+    node.healthStatus === 'active' &&
+    Number.isSafeInteger(node.capacity) &&
+    node.capacity >= 1 &&
+    NODE_ID_PATTERN.test(node.nodeId)
+  );
+  if (!candidates.some((node) => node.nodeId === nodeId)) return false;
+  const owner = candidates.reduce((best, candidate) =>
+    weightedRendezvousScore(sourceKey, candidate) < weightedRendezvousScore(sourceKey, best) ? candidate : best
+  );
+  return owner.nodeId === nodeId;
+}
+
 function weightedRendezvousScore(sourceKey: string, node: { nodeId: string; capacity: number }): number {
   const digest = createHash('sha256').update(sourceKey + '\0' + node.nodeId).digest();
   const uniform = Math.max(Number.EPSILON, (digest.readUInt32BE(0) + 1) / 0x100000001);
@@ -257,12 +279,21 @@ function readCoordinatorSnapshot(nowMs = Date.now()): ClusterSnapshot {
   ).all() as Array<{ sourceKey: string; ownerNodeId: string; generation: number }>;
   const assignments: ClusterSnapshot['assignments'] = {};
   for (const row of rows) assignments[row.sourceKey] = { ownerNodeId: row.ownerNodeId, generation: row.generation };
-  return { nodes: active, assignments, refreshedAt: nowMs };
+  const sourceMembers: ClusterSnapshot['sourceMembers'] = {};
+  const memberships = client.prepare(
+    'SELECT source_key AS sourceKey, node_id AS nodeId FROM cluster_node_sources WHERE enabled = 1 ORDER BY source_key, node_id'
+  ).all() as Array<{ sourceKey: string; nodeId: string }>;
+  for (const membership of memberships) {
+    if (!SOURCE_KEY_PATTERN.test(membership.sourceKey) || !NODE_ID_PATTERN.test(membership.nodeId)) continue;
+    (sourceMembers[membership.sourceKey] ??= []).push(membership.nodeId);
+  }
+  return { nodes: active, sourceMembers, assignments, refreshedAt: nowMs };
 }
 
 export function getClusterSnapshot(): ClusterSnapshot {
   return {
     nodes: snapshot.nodes.map((node) => ({ ...node })),
+    sourceMembers: Object.fromEntries(Object.entries(snapshot.sourceMembers).map(([key, nodes]) => [key, [...nodes]])),
     assignments: { ...snapshot.assignments },
     refreshedAt: snapshot.refreshedAt
   };
@@ -407,13 +438,23 @@ function applySnapshot(value: unknown): boolean {
     && Number.isSafeInteger(node.capacity)
     && typeof node.lastHeartbeatAt === 'string'
     && (node.healthStatus === 'active' || node.healthStatus === 'stale'));
+  const sourceMembers: ClusterSnapshot['sourceMembers'] = {};
+  if (!response.sourceMembers || typeof response.sourceMembers !== 'object' || Array.isArray(response.sourceMembers)) return false;
+  for (const [key, members] of Object.entries(response.sourceMembers)) {
+    if (!SOURCE_KEY_PATTERN.test(key) || !Array.isArray(members) || members.length > 20000) return false;
+    const normalized = [...new Set(members.filter((nodeId): nodeId is string =>
+      typeof nodeId === 'string' && NODE_ID_PATTERN.test(nodeId)
+    ))];
+    if (normalized.length !== members.length) return false;
+    sourceMembers[key] = normalized;
+  }
   const assignments: ClusterSnapshot['assignments'] = {};
   for (const [key, assignment] of Object.entries(response.assignments)) {
     if (SOURCE_KEY_PATTERN.test(key) && assignment && typeof assignment.ownerNodeId === 'string' && Number.isSafeInteger(assignment.generation)) {
       assignments[key] = { ownerNodeId: assignment.ownerNodeId, generation: assignment.generation };
     }
   }
-  snapshot = { nodes, assignments, refreshedAt: Date.now() };
+  snapshot = { nodes, sourceMembers, assignments, refreshedAt: Date.now() };
   return true;
 }
 
@@ -443,9 +484,11 @@ export function clusterSourceOwnedByThisNode(kind: string, identifier: string): 
   if (!config.enabled) return true;
   if (snapshot.refreshedAt === 0 || Date.now() - snapshot.refreshedAt > NODE_TTL_MS) return false;
   const self = snapshot.nodes.find((node) => node.nodeId === config.nodeId);
-  return self?.healthStatus === 'active'
-    && Date.now() - Date.parse(self.lastHeartbeatAt) <= NODE_TTL_MS + CLOCK_SKEW_MARGIN_MS
-    && snapshot.assignments[clusterSourceKey(kind, identifier)]?.ownerNodeId === config.nodeId;
+  const sourceKey = clusterSourceKey(kind, identifier);
+  return Boolean(self &&
+    self.healthStatus === 'active' &&
+    Date.now() - Date.parse(self.lastHeartbeatAt) <= NODE_TTL_MS + CLOCK_SKEW_MARGIN_MS &&
+    isNodeRendezvousOwner(sourceKey, config.nodeId, snapshot.sourceMembers[sourceKey] ?? [], snapshot.nodes));
 }
 
 export function getHealthyClusterPeers(): ClusterNode[] {
@@ -486,10 +529,25 @@ export function acceptClusterLeaseRequest(value: unknown, nowMs = Date.now()): {
 
   if (input.action === 'claim') {
     return client.transaction(() => {
+      const members = client.prepare(
+        'SELECT source.node_id AS nodeId, node.capacity AS capacity, node.last_heartbeat_at AS lastHeartbeatAt FROM cluster_node_sources source JOIN cluster_nodes node ON node.node_id = source.node_id WHERE source.source_key = ? AND source.enabled = 1 AND node.last_heartbeat_at >= ? ORDER BY source.node_id'
+      ).all(input.sourceKey, new Date(nowMs - NODE_TTL_MS - CLOCK_SKEW_MARGIN_MS).toISOString()) as Array<{
+        nodeId: string; capacity: number; lastHeartbeatAt: string;
+      }>;
+      const candidateNodes = members.map((member) => ({
+        nodeId: member.nodeId,
+        nodeUrl: '',
+        capacity: member.capacity,
+        lastHeartbeatAt: member.lastHeartbeatAt,
+        healthStatus: 'active' as const
+      }));
+      if (!isNodeRendezvousOwner(input.sourceKey, input.nodeId, candidateNodes.map((node) => node.nodeId), candidateNodes)) {
+        return { acquired: false, reason: 'not_assigned' };
+      }
       const assignment = client.prepare(
         'SELECT owner_node_id AS ownerNodeId, generation FROM cluster_source_assignments WHERE source_key = ?'
       ).get(input.sourceKey) as { ownerNodeId: string; generation: number } | undefined;
-      if (!assignment || assignment.ownerNodeId !== input.nodeId) return { acquired: false, reason: 'not_assigned' };
+      if (!assignment) return { acquired: false, reason: 'not_assigned' };
       const existing = client.prepare(
         'SELECT node_id AS nodeId, worker_id AS workerId, lease_token AS token, generation, expires_at AS expiresAt FROM cluster_source_leases WHERE source_key = ?'
       ).get(input.sourceKey) as { nodeId: string; workerId: string; token: string; generation: number; expiresAt: string } | undefined;
