@@ -12,6 +12,18 @@ import { POST as describeCareers } from '../../routes/api/career-search/+server.
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
 
+function requestEvent(
+  method: string,
+  path: '/api/career-search',
+  body?: unknown,
+  ownerId?: number | null
+): Parameters<typeof describeCareers>[0];
+function requestEvent(
+  method: string,
+  path: string,
+  body?: unknown,
+  ownerId?: number | null
+): Parameters<typeof getCareerAssessment>[0];
 function requestEvent(method: string, path: string, body?: unknown, ownerId: number | null = 1) {
   const url = new URL(path, 'http://127.0.0.1:4173');
   const request = new Request(url, {
