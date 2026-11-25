@@ -1062,14 +1062,16 @@ export async function searchLocalSearxng(query: string): Promise<Array<{ title: 
   let response: Response;
   try { const searchUrl = new URL(url);
     if (searchUrl.username || searchUrl.password) throw new Error('The local search URL contains credentials.');
-    if (searchUrl.protocol === 'https:') {
-      response = await fetchPinnedPublic(searchUrl, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
-    } else if (searchUrl.protocol === 'http:' &&
-      (searchUrl.hostname === 'localhost' || searchUrl.hostname === '127.0.0.1' || searchUrl.hostname === '[::1]' || isIP(searchUrl.hostname.replace(/^\[|\]$/g, '')) === 6 && searchUrl.hostname.replace(/^\[|\]$/g, '') === '::1')) {
-      response = await fetch(searchUrl, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
-    } else {
-      throw new Error('The search endpoint must use public HTTPS or local loopback HTTP.');
-    } }
+    const host = searchUrl.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    const loopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    if (!loopback || !['http:', 'https:'].includes(searchUrl.protocol)) {
+      throw new Error('The search endpoint must use local loopback HTTP or HTTPS.');
+    }
+    response = await fetch(searchUrl, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+      redirect: 'error'
+    }); }
   catch { throw new Error('The local SearXNG service could not be reached.'); }
   if (!response.ok) throw new Error('The local search service returned HTTP ' + response.status + '.');
   const payload = await response.json() as { results?: Array<{ title?: unknown; url?: unknown; content?: unknown; content_type?: unknown }> };
