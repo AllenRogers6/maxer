@@ -8,6 +8,7 @@ import {
   acceptClusterLeaseRequest,
   clusterSourceKey,
   makeClusterAuthHeaders,
+  isNodeRendezvousOwner,
   verifyClusterRequest
 } from './cluster.js';
 
@@ -133,6 +134,23 @@ describe('independent database cluster coordination', () => {
       action: 'claim', nodeId: owner, workerId: 'clock-worker-2', sourceKey
     }, afterSafetyMargin);
     expect(reclaimed.acquired).toBe(true);
+  });
+
+  it('lets each node independently calculate the same weighted rendezvous owner', () => {
+    const sourceKey = clusterSourceKey('greenhouse', 'node-local-rendezvous');
+    const nodes = [
+      { nodeId: 'node-a', nodeUrl: 'https://a.example.test', capacity: 1, lastHeartbeatAt: new Date().toISOString(), healthStatus: 'active' as const },
+      { nodeId: 'node-b', nodeUrl: 'https://b.example.test', capacity: 3, lastHeartbeatAt: new Date().toISOString(), healthStatus: 'active' as const },
+      { nodeId: 'node-c', nodeUrl: 'https://c.example.test', capacity: 2, lastHeartbeatAt: new Date().toISOString(), healthStatus: 'active' as const }
+    ];
+    const membership = ['node-a', 'node-b', 'node-c'];
+    const owners = membership.filter((nodeId) => isNodeRendezvousOwner(sourceKey, nodeId, membership, nodes));
+    const reverseOwners = membership.slice().reverse().filter((nodeId) =>
+      isNodeRendezvousOwner(sourceKey, nodeId, membership.slice().reverse(), nodes.slice().reverse())
+    );
+    expect(owners).toHaveLength(1);
+    expect(reverseOwners).toEqual(owners);
+    expect(isNodeRendezvousOwner(sourceKey, 'node-removed', membership, nodes)).toBe(false);
   });
 
   it('reassigns a source when its owner stops heartbeating', () => {
