@@ -60,7 +60,7 @@ export function isPublicUnicastAddress(address: string): boolean {
     b === 0x0000 || b === 0x0002 || b === 0x0010 || b === 0x0020 || b === 0x0db8
   )) return false;
   if (a === 0x2002) return false;
-  if (a === 0x3fff && b === 0x0fff) return false;
+  if (a === 0x3fff && (b! & 0xfff0) === 0) return false;
   return true;
 }
 
@@ -136,7 +136,7 @@ export async function fetchPinnedPublic(input: string | URL, init: RequestInit =
       const stream = status === 204 || status === 205 || status === 304
         ? (response.resume(), null)
         : Readable.toWeb(response) as ReadableStream<Uint8Array>;
-      resolve(new Response(stream, { status, statusText: response.statusMessage, headers: responseHeaders }));
+      resolve(new Response(stream, { status, ...(response.statusMessage ? { statusText: response.statusMessage } : {}), headers: responseHeaders }));
     });
     request.once('error', reject);
     if (body instanceof URLSearchParams) request.write(body.toString());
