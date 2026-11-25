@@ -1,6 +1,7 @@
 import { getHealthyClusterPeers, isClusterManaged, makeClusterAuthHeaders, refreshClusterMembership } from './cluster.js';
 import { classifyStoredJobs } from './categories.js';
 import { listJobs, listLocalJobsForFederation, saveFederatedJobMirror, type FederatedJobPayload, type JobListItem, type JobSearchFilters } from './jobs.js';
+import { applyFederatedJobTombstone, listLocalFederatedJobTombstones, type FederatedJobTombstone } from './federated-job-tombstones.js';
 
 const PEER_JOB_LIMIT = 100;
 const RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024;
@@ -46,7 +47,27 @@ function isFederatedJobPayload(value: unknown): value is FederatedJobPayload {
     && (job.isGovernment === undefined || typeof job.isGovernment === 'boolean');
 }
 
-async function fetchPeerJobs(nodeUrl: string, filters: Partial<JobSearchFilters>): Promise<FederatedJobPayload[]> {
+interface FederatedPeerPayload {
+  jobs: FederatedJobPayload[];
+  tombstones: FederatedJobTombstone[];
+}
+
+function isFederatedJobTombstone(value: unknown, expectedOriginNodeId: string): value is FederatedJobTombstone {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const item = value as Partial<FederatedJobTombstone>;
+  if (item.originNodeId !== expectedOriginNodeId ||
+      typeof item.remoteJobId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(item.remoteJobId) ||
+      typeof item.removedAt !== 'string' || typeof item.expiresAt !== 'string') return false;
+  const removedAt = Date.parse(item.removedAt);
+  const expiresAt = Date.parse(item.expiresAt);
+  const now = Date.now();
+  return Number.isFinite(removedAt) && Number.isFinite(expiresAt) &&
+    removedAt <= now + 5 * 60 * 1000 &&
+    expiresAt > now &&
+    expiresAt <= removedAt + 30 * 24 * 60 * 60 * 1000 + 5 * 60 * 1000;
+}
+
+async function fetchPeerJobs(nodeId: string, nodeUrl: string, filters: Partial<JobSearchFilters>): Promise<FederatedPeerPayload> {
   const body = JSON.stringify({
     limit: PEER_JOB_LIMIT,
     filters: {
@@ -68,28 +89,34 @@ async function fetchPeerJobs(nodeUrl: string, filters: Partial<JobSearchFilters>
   if (!response.ok) throw new Error('Peer returned HTTP ' + response.status + '.');
   const text = await response.text();
   if (new TextEncoder().encode(text).byteLength > RESPONSE_LIMIT_BYTES) throw new Error('Peer job response exceeded the size limit.');
-  const payload = JSON.parse(text) as { jobs?: unknown };
-  if (!Array.isArray(payload.jobs)) return [];
-  return payload.jobs.filter(isFederatedJobPayload).slice(0, PEER_JOB_LIMIT);
+  const payload = JSON.parse(text) as { jobs?: unknown; tombstones?: unknown };
+  const jobs = Array.isArray(payload.jobs) ? payload.jobs.filter(isFederatedJobPayload).slice(0, PEER_JOB_LIMIT) : [];
+  const tombstones = Array.isArray(payload.tombstones)
+    ? payload.tombstones.filter((item) => isFederatedJobTombstone(item, nodeId)).slice(0, 5000)
+    : [];
+  return { jobs, tombstones };
 }
 
 async function syncPeerJobs(filters: Partial<JobSearchFilters>): Promise<void> {
   if (!isClusterManaged()) return;
   await refreshClusterMembership();
   const peers = getHealthyClusterPeers().slice(0, 256);
-  const results: Array<PromiseSettledResult<{ nodeId: string; jobs: FederatedJobPayload[] }>> = [];
+  const results: Array<PromiseSettledResult<{ nodeId: string; payload: FederatedPeerPayload }>> = [];
   for (let index = 0; index < peers.length; index += 8) {
     const batch = peers.slice(index, index + 8);
     results.push(...await Promise.allSettled(batch.map(async (peer) => ({
       nodeId: peer.nodeId,
-      jobs: await fetchPeerJobs(peer.nodeUrl, filters)
+      payload: await fetchPeerJobs(peer.nodeId, peer.nodeUrl, filters)
     }))));
   }
   let imported = 0;
   for (const result of results) {
     if (result.status !== 'fulfilled') continue;
-    for (const job of result.value.jobs) {
+    for (const job of result.value.payload.jobs) {
       if (saveFederatedJobMirror(job, result.value.nodeId)) imported++;
+    }
+    for (const tombstone of result.value.payload.tombstones) {
+      applyFederatedJobTombstone(result.value.nodeId, tombstone.remoteJobId);
     }
   }
   if (imported > 0) classifyStoredJobs(Math.min(5000, imported));
@@ -120,4 +147,8 @@ export async function listFederatedJobs(limit = 50): Promise<JobListItem[]> {
 
 export function getLocalFederatedJobs(filters: Partial<JobSearchFilters> = {}, limit = PEER_JOB_LIMIT): FederatedJobPayload[] {
   return listLocalJobsForFederation(filters, limit);
+}
+
+export function getLocalFederatedJobTombstones(limit = 5000): FederatedJobTombstone[] {
+  return listLocalFederatedJobTombstones(limit);
 }
