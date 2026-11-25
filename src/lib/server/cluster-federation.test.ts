@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
+import { isFederatedJobTombstone } from './cluster-federation.js';
 import { listLocalJobsForFederation, listJobs, saveFederatedJobMirror, searchJobs } from './jobs.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -19,6 +20,28 @@ afterAll(() => {
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('federated tombstone validation', () => {
+  it('accepts only live, bounded tombstones from the authenticated peer origin', () => {
+    const now = Date.now();
+    const removedAt = new Date(now - 1000).toISOString();
+    const tombstone = {
+      originNodeId: 'node-peer',
+      remoteJobId: 'remote-job-123',
+      removedAt,
+      expiresAt: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString()
+    };
+    expect(isFederatedJobTombstone(tombstone, 'node-peer')).toBe(true);
+    expect(isFederatedJobTombstone(tombstone, 'node-other')).toBe(false);
+    expect(isFederatedJobTombstone({ ...tombstone, extra: 'unexpected' }, 'node-peer')).toBe(false);
+    expect(isFederatedJobTombstone({ ...tombstone, expiresAt: new Date(now - 1).toISOString() }, 'node-peer')).toBe(false);
+    expect(isFederatedJobTombstone({
+      ...tombstone,
+      expiresAt: new Date(now + 31 * 24 * 60 * 60 * 1000).toISOString()
+    }, 'node-peer')).toBe(false);
+    expect(isFederatedJobTombstone({ ...tombstone, remoteJobId: '../private' }, 'node-peer')).toBe(false);
+  });
 });
 
 describe('federated job mirrors', () => {
