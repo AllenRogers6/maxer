@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, startLocalAiInstall, updateLocalAiSettings } from './local-ai.js';
+import { getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -21,6 +21,53 @@ afterAll(() => {
   if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = previousDataDirectory;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('local inference operating-system isolation', () => {
+  it('launches Linux inference in a systemd scope with external IP access denied', () => {
+    const launch = createLocalAiLaunchSpec('/opt/maxer/llama-server', ['--host', '127.0.0.1'], {
+      platform: 'linux',
+      scopeName: 'maxer-local-ai-test.scope'
+    });
+    expect(launch).toMatchObject({
+      command: 'systemd-run',
+      systemdScope: 'maxer-local-ai-test.scope',
+      networkIsolated: true
+    });
+    expect(launch.args).toEqual(expect.arrayContaining([
+      '--property=NoNewPrivileges=yes',
+      '--property=IPAddressDeny=any',
+      '--property=IPAddressAllow=127.0.0.0/8',
+      '--property=IPAddressAllow=::1/128',
+      '--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6'
+    ]));
+    expect(launch.args.slice(-3)).toEqual(['/opt/maxer/llama-server', '--host', '127.0.0.1']);
+  });
+
+  it('requires an explicit unsafe override before running Linux inference outside systemd isolation', () => {
+    const launch = createLocalAiLaunchSpec('/opt/maxer/llama-server', ['--host', '127.0.0.1'], {
+      platform: 'linux',
+      allowUnsandboxed: true
+    });
+    expect(launch).toEqual({
+      command: '/opt/maxer/llama-server',
+      args: ['--host', '127.0.0.1'],
+      systemdScope: null,
+      networkIsolated: false
+    });
+  });
+
+  it('uses the native executable on non-Linux platforms and documents that it is not isolated', () => {
+    const launch = createLocalAiLaunchSpec('/Applications/Maxer/llama-server', ['--version'], {
+      platform: 'darwin'
+    });
+    expect(launch).toEqual({
+      command: '/Applications/Maxer/llama-server',
+      args: ['--version'],
+      systemdScope: null,
+      networkIsolated: false
+    });
+  });
 });
 
 describe('local AI first-run defaults', () => {
