@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -97,6 +97,9 @@ function migratePlaintextDatabase(path: string, key: Buffer): void {
 
 function openManagedDatabase(path: string, key: Buffer | null): Database.Database {
   if (!key) {
+    if (existsSync(path) && statSync(path).size > 0 && !hasPlaintextSqliteHeader(path)) {
+      throw new Error('This Maxer database is encrypted, but no database key was provided. Start it through Electron or supply the matching MAXER_DATABASE_KEY. The database was not modified.');
+    }
     const plaintext = new Database(path);
     plaintext.prepare('SELECT name FROM sqlite_master LIMIT 1').get();
     return plaintext;
