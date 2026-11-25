@@ -451,9 +451,9 @@ export interface CareerDescriptionMatch {
 }
 
 const DESCRIPTION_STOP_WORDS = new Set([
-  'about','after','also','and','are','being','can','could','day','doing','for','from','get','good','have',
-  'into','just','like','looking','more','most','much','need','not','off','our','role','some','that','the',
-  'their','them','there','this','through','want','would','with','you','your'
+  'about','after','all','also','and','are','avoid','avoiding','being','can','could','day','did','doing','for','from','get','good','have',
+  'hate','hated','hates','interested','into','just','like','looking','more','most','much','need','never','not','off','our','prefer','preferred','rather','role','some','that','the',
+  'their','them','there','this','through','want','would','with','without','you','your'
 ]);
 const CAREER_SYNONYMS: string[][] = [
   ['care','caring','support','assist','helping','help','service','patient','clients','students','teach','coach'],
@@ -476,7 +476,7 @@ const CAREER_SYNONYMS: string[][] = [
 const careerWord = (value: string) => value.toLocaleLowerCase('en-US').replace(/[^a-z0-9+#]+/g, ' ').trim();
 
 function extractNegativeCareerTerms(description: string): Set<string> {
-  const cue = /\b(?:do not|does not|did not|don't|doesn't|didn't|avoid(?:ing)?|without|never|dislike(?:d|s)?|hate(?:d|s)?|rather not|prefer not to|not interested in|not looking for|not want(?:ed)? to)\b([^.!?]*)/gi;
+  const cue = /\b(?:do not|does not|did not|don't|don’t|doesn't|doesn’t|didn't|didn’t|avoid(?:ing)?|without|never|dislike(?:d|s)?|hate(?:d|s)?|rather not|prefer not to|not interested in|not looking for|not want(?:ed)? to)\b([^.!?]*)/gi;
   const terms = new Set<string>();
   for (const match of description.matchAll(cue)) {
     const clause = (match[1] ?? '').split(/\b(?:but|however|instead)\b/i, 1)[0] ?? '';
