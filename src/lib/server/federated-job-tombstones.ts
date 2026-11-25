@@ -67,10 +67,11 @@ export function applyFederatedJobTombstone(
     client.prepare('DELETE FROM federated_job_records WHERE origin_node_id = ? AND remote_job_id = ?')
       .run(originNodeId, remoteJobId);
     const otherSources = client.prepare(
-      'SELECT 1 FROM job_source_records WHERE job_posting_id = ? ' +
+      'SELECT 1 FROM job_postings WHERE id = ? AND manual_url IS NOT NULL ' +
+      'UNION ALL SELECT 1 FROM job_source_records WHERE job_posting_id = ? ' +
       'UNION ALL SELECT 1 FROM custom_feed_job_records WHERE job_posting_id = ? ' +
       'UNION ALL SELECT 1 FROM federated_job_records WHERE job_posting_id = ? LIMIT 1'
-    ).get(mirror.jobPostingId, mirror.jobPostingId, mirror.jobPostingId);
+    ).get(mirror.jobPostingId, mirror.jobPostingId, mirror.jobPostingId, mirror.jobPostingId);
     if (!otherSources) {
       const timestamp = new Date(nowMs).toISOString();
       client.prepare("UPDATE job_postings SET status = 'closed', last_verified_at = ?, likely_stale = 0 WHERE id = ?")
