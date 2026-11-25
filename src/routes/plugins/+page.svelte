@@ -51,6 +51,8 @@ Maxer.on('jobs.decorate', (job) => ({
 `;
   let selected:Plugin|null=null;
   let dialogOpen=false;
+  let capabilityApprovalOpen=false;
+  let pendingCapabilityDiff:{added:PluginPermission[];removed:PluginPermission[]}|null=null;
   let busy=false;
   let error='';
   let notice='';
@@ -88,8 +90,17 @@ Maxer.on('jobs.decorate', (job) => ({
   }
   async function save(event:SubmitEvent){
     event.preventDefault();
-    const capabilitiesChanged=Boolean(selected&&JSON.stringify([...permissions].sort())!==JSON.stringify([...selected.permissions].sort()));
-    if(capabilitiesChanged&&!window.confirm('Changing this plugin capability set will disable the plugin immediately. Review the new grants, save the update, then explicitly re-enable the plugin. Continue?'))return;
+    const existing=selected?.permissions??[];
+    const added=permissions.filter((permission)=>!existing.includes(permission));
+    const removed=existing.filter((permission)=>!permissions.includes(permission));
+    if(selected&&(added.length||removed.length)){
+      pendingCapabilityDiff={added,removed};
+      capabilityApprovalOpen=true;
+      return;
+    }
+    await persistPlugin();
+  }
+  async function persistPlugin(){
     busy=true;error='';notice='';
     const payload={name,version,description,rules:{matchTerms:lines(matchTermsText),excludeTerms:lines(excludeTermsText),scoreAdjustment:Number(scoreAdjustment),badge,categorySlugs},sourceCode,permissions};
     try{
@@ -99,6 +110,16 @@ Maxer.on('jobs.decorate', (job) => ({
       location.reload();
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin could not be saved.'}
     finally{busy=false}
+  }
+  async function approveCapabilityChange(){
+    if(!pendingCapabilityDiff||busy)return;
+    capabilityApprovalOpen=false;
+    pendingCapabilityDiff=null;
+    await persistPlugin();
+  }
+  function cancelCapabilityChange(){
+    capabilityApprovalOpen=false;
+    pendingCapabilityDiff=null;
   }
   async function toggle(plugin:Plugin){
     const payload={name:plugin.name,version:plugin.version,description:plugin.description,rules:plugin.rules,sourceCode:plugin.sourceCode,permissions:plugin.permissions,enabled:!plugin.enabled};
@@ -208,7 +229,7 @@ Maxer.on('jobs.decorate', (job) => ({
         <label>Plugin JavaScript<textarea bind:value={sourceCode} rows="14" maxlength="32768" spellcheck="false" placeholder="Maxer.registerPage(...);"></textarea></label>
         <div class="job-actions"><button class="secondary" type="button" onclick={loadStarterCode}>Insert starter example</button><span class="fine-print">{sourceCode.length.toLocaleString()} / 32,768 characters</span></div>
         {#if selected&&JSON.stringify([...permissions].sort())!==JSON.stringify([...selected.permissions].sort())}
-          <p class="fine-print" role="alert">Changing capabilities requires confirmation and disables the plugin after saving. Re-enable it only after reviewing the updated grants.</p>
+          <p class="fine-print" role="alert">Saving a capability change opens a review of every added and removed grant. Approval saves the plugin disabled; review the updated grants before re-enabling it.</p>
         {/if}
         <fieldset><legend>Requested capabilities</legend>
           {#each permissionOptions as permission}
@@ -231,6 +252,41 @@ Maxer.on('jobs.decorate', (job) => ({
       </DisclosureSection>
       <div class="job-actions"><button class="primary" type="submit" disabled={busy}>{busy?'Saving…':selected?'Save plugin':'Create plugin'}</button><button class="quiet-button" type="button" onclick={()=>dialogOpen=false}>Cancel</button></div>
     </form>
+  </Dialog>
+  <Dialog bind:open={capabilityApprovalOpen} title="Review plugin capability changes" description="Compare the exact permission changes before approving. The plugin will be disabled when these changes are saved.">
+    {#if pendingCapabilityDiff}
+      <div class="plugin-capability-diff">
+        <section>
+          <h3>Capabilities being added</h3>
+          {#if pendingCapabilityDiff.added.length}
+            <ul>
+              {#each permissionOptions.filter((item)=>pendingCapabilityDiff?.added.includes(item.id)) as permission}
+                <li><strong>{permission.label}</strong><small>{permission.description}</small></li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="fine-print">No capabilities are being added.</p>
+          {/if}
+        </section>
+        <section>
+          <h3>Capabilities being removed</h3>
+          {#if pendingCapabilityDiff.removed.length}
+            <ul>
+              {#each permissionOptions.filter((item)=>pendingCapabilityDiff?.removed.includes(item.id)) as permission}
+                <li><strong>{permission.label}</strong><small>{permission.description}</small></li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="fine-print">No capabilities are being removed.</p>
+          {/if}
+        </section>
+        <p class="fine-print">Approval saves the updated grants and disables <strong>{selected?.name??'this plugin'}</strong>. It cannot run again until you separately review the new permissions and re-enable it.</p>
+        <div class="job-actions">
+          <button class="primary" type="button" onclick={approveCapabilityChange} disabled={busy}>Approve changes and save disabled</button>
+          <button class="quiet-button" type="button" onclick={cancelCapabilityChange} disabled={busy}>Cancel</button>
+        </div>
+      </div>
+    {/if}
   </Dialog>
   <Dialog bind:open={packageDialogOpen} title="Review plugin package" description="Review self-reported publisher details, compatibility, source code, and each requested capability before installing.">
     {#if packageInspection}
@@ -273,6 +329,13 @@ Maxer.on('jobs.decorate', (job) => ({
 </main>
 
 <style>
+  .plugin-capability-diff{display:grid;gap:14px;min-width:0}
+  .plugin-capability-diff section{display:grid;gap:8px;padding:12px;border:1px solid var(--mx-border);border-radius:11px;background:var(--mx-surface-muted)}
+  .plugin-capability-diff h3{margin:0;font-size:12px}
+  .plugin-capability-diff ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+  .plugin-capability-diff li{display:grid;gap:3px}
+  .plugin-capability-diff li strong{font-size:12px}
+  .plugin-capability-diff li small{color:var(--mx-muted);font-size:11px}
   .plugin-package-review{display:grid;gap:14px;min-width:0}
   .plugin-package-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .plugin-package-heading>div{display:grid;gap:4px;min-width:0}

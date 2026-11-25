@@ -38,11 +38,16 @@ afterAll(() => {
 });
 
 describe('plugin capability re-consent UI', () => {
-  it('confirms capability changes and explains that saving disables the plugin', () => {
+  it('shows an explicit capability diff and saves only after approval', () => {
     const page = readFileSync(new URL('../../routes/plugins/+page.svelte', import.meta.url), 'utf8');
-    expect(page).toContain('Changing this plugin capability set will disable the plugin immediately.');
-    expect(page).toContain('window.confirm(');
-    expect(page).toContain('Changing capabilities requires confirmation and disables the plugin after saving.');
+    expect(page).toContain('Review plugin capability changes');
+    expect(page).toContain('Capabilities being added');
+    expect(page).toContain('Capabilities being removed');
+    expect(page).toContain('Approve changes and save disabled');
+    expect(page).toContain('pendingCapabilityDiff={added,removed}');
+    const saveStart = page.indexOf('async function save(');
+    const saveEnd = page.indexOf('async function persistPlugin(', saveStart);
+    expect(page.slice(saveStart, saveEnd)).not.toContain('window.confirm(');
   });
 });
 
