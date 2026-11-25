@@ -33,6 +33,7 @@ interface MarketSnapshot {
   fetchedAt?: string;
   nextRefreshAt?: string;
   stale?: boolean;
+  lastError?: string | null;
 }
 interface OccupationProfile {
   code: string;
@@ -93,7 +94,8 @@ function readMarketSnapshot(): MarketSnapshot | null {
       ...parsed,
       ...(fetchedAt === undefined ? {} : { fetchedAt }),
       ...(nextRefreshAt === undefined ? {} : { nextRefreshAt }),
-      stale: Boolean(row.last_error) || !Number.isFinite(refreshAt) || Date.now() > refreshAt
+      stale: Boolean(row.last_error) || !Number.isFinite(refreshAt) || Date.now() > refreshAt,
+      lastError: row.last_error
     };
   } catch {
     return null;
@@ -579,6 +581,7 @@ export interface CareerDetail extends CareerMatch {
   marketPublishedAt: string | null;
   marketFetchedAt: string | null;
   marketStale: boolean;
+  marketRefreshFailed: boolean;
   blsSourceUrl: string;
   onetSourceUrl: string;
 }
@@ -635,6 +638,7 @@ export function getCareerDetail(soc: string): CareerDetail | null {
     marketPublishedAt: snapshot?.projectionsPublishedAt ?? null,
     marketFetchedAt: snapshot?.fetchedAt ?? null,
     marketStale: snapshot?.stale ?? true,
+    marketRefreshFailed: Boolean(snapshot?.lastError),
     blsSourceUrl: snapshot?.projectionsSourceUrl ?? 'https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm',
     onetSourceUrl: 'https://www.onetonline.org/link/summary/' + encodeURIComponent(profile.code)
   };

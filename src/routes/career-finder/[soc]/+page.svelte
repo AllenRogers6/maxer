@@ -71,7 +71,7 @@
   </section>
 
   {#if data.career.marketStale}
-    <p class="career-data-notice"><Badge tone="warning">Market data may be stale</Badge> Maxer is showing its last saved BLS snapshot. Pay and projections can change when new releases are published.</p>
+    <p class="career-data-notice"><Badge tone="warning">{data.career.marketRefreshFailed ? 'BLS refresh failed' : 'Market data may be stale'}</Badge> Maxer is showing its last saved BLS snapshot. Pay and projections can change when new releases are published. {#if data.career.marketRefreshFailed}<a href="/diagnostics">Open System diagnostics</a> and filter Subsystem to worker for the refresh failure code.{/if}</p>
   {/if}
 
   {#if data.career.assessmentMatch}
