@@ -389,7 +389,7 @@
       <div>
         <Badge tone="success">Assessment complete</Badge>
         <h2>Your career matches</h2>
-        <p>Based on {CAREER_QUESTION_COUNT} interest ratings, your education plans, and the priority you selected.</p>
+        <p>Based on {CAREER_QUESTION_COUNT} interest ratings, 6 work-value preferences, your education plans, and the priority you selected.</p>
         <p class="fine-print">Completed {new Date(assessment.createdAt).toLocaleString()}</p>
       </div>
       <button class="secondary" type="button" onclick={() => beginAssessment(assessment, false)}>Retake as a new assessment</button>
@@ -417,6 +417,7 @@
     </Card>
 
     {#if !data.dataStatus.marketDataAvailable}<p class="fine-print">National BLS labor-market data is not available in the current data cache. Interest-based matches are still available; pay and outlook details will appear after the BLS data refresh.</p>{/if}
+    {#if !data.dataStatus.workValueDataAvailable}<p class="fine-print">O*NET work-value data is still syncing. Your work preferences are saved, and work-value match scores will appear after the Maxer worker finishes importing that dataset.</p>{/if}
     <div class="career-match-section-heading">
       <div>
         <h3>Recommended career paths</h3>
@@ -524,6 +525,7 @@
   .career-evidence-tags { display: flex; flex-wrap: wrap; gap: .35rem; }
   .career-evidence-tags span { border-radius: 999px; padding: .2rem .55rem; color: var(--mx-muted); background: var(--mx-surface-muted); font-size: .72rem; }
   .career-history-list { display: grid; gap: .55rem; }
+  .career-history-heading-actions { display: flex; align-items: center; gap: .6rem; }
   .career-history-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .75rem; }
   .career-history-item.active { border-color: var(--mx-accent); }
   .career-history-item > div:first-child { display: grid; gap: .2rem; min-width: 0; }

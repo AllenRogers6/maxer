@@ -379,7 +379,13 @@ export function searchCareerCatalog(filters: CareerCatalogFilters): CareerCatalo
     "SELECT occupation_code AS code,task_text AS text FROM onet_occupation_tasks WHERE lower(task_type)='core' ORDER BY occupation_code,task_id"
   ).all() as Array<{ code: string; text: string }>;
   const firstTask = new Map<string, string>();
-  for (const task of taskRows) if (!firstTask.has(task.code)) firstTask.set(task.code, task.text);
+  const allTasks = new Map<string, string[]>();
+  for (const task of taskRows) {
+    if (!firstTask.has(task.code)) firstTask.set(task.code, task.text);
+    const groupedTasks = allTasks.get(task.code) ?? [];
+    groupedTasks.push(task.text);
+    allTasks.set(task.code, groupedTasks);
+  }
   const queryTokens = filters.query.toLocaleLowerCase('en-US').trim().split(/\\s+/).filter(Boolean);
   const careers: CareerCatalogItem[] = [];
   for (const profile of profiles) {
@@ -393,7 +399,7 @@ export function searchCareerCatalog(filters: CareerCatalogFilters): CareerCatalo
       if (required === null) continue;
     }
     const sampleTask = firstTask.get(profile.code) ?? null;
-    const searchable = [profile.title, profile.description, sampleTask ?? ''].join(' ').toLocaleLowerCase('en-US');
+    const searchable = [profile.title, profile.description, ...(allTasks.get(profile.code) ?? [])].join(' ').toLocaleLowerCase('en-US');
     if (queryTokens.length && !queryTokens.every((token) => searchable.includes(token))) continue;
     careers.push({
       soc: profile.soc,
@@ -449,6 +455,9 @@ const DESCRIPTION_STOP_WORDS = new Set([
 ]);
 const CAREER_SYNONYMS: string[][] = [
   ['care','caring','support','assist','helping','help','service','patient','clients','students','teach','coach'],
+  ['review','reviewing','inspect','inspecting','examine','examining','audit','auditing','check','checking','records'],
+  ['prepare','preparing','plan','plans','planning','organize','organizing','schedule','scheduling'],
+  ['analyze','analyzing','analysis','investigate','investigating','research','researching','data','information'],
   ['computer','computers','technology','software','coding','programming','cybersecurity','networking','systems','digital'],
   ['build','building','repair','repairs','fix','install','equipment','machines','hands','tools','construction'],
   ['create','creating','creative','design','designing','art','writing','write','media','visual'],

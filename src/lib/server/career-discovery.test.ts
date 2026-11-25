@@ -25,7 +25,7 @@ function answers(): CareerAssessmentAnswers {
     ratings: Object.fromEntries(CAREER_QUESTION_GROUPS.flatMap((group) =>
       group.questions.map((question) => [question.id, group.code === 'R' || group.code === 'I' ? 5 : 2])
     )),
-    workValues: Object.fromEntries(CAREER_WORK_VALUES.map((value, index) => [value.code, 2 + (index % 4)])) as CareerAssessmentAnswers['workValues'],
+    workValues: Object.fromEntries(CAREER_WORK_VALUES.map((value, index) => [value.code, 2 + (index % 4)])) as NonNullable<CareerAssessmentAnswers['workValues']>,
     educationLevel: 'high-school',
     trainingCommitment: 'four-years',
     minimumAnnualPay: 65000,
@@ -131,7 +131,7 @@ describe('Find My Career data and API', () => {
   it('ranks occupations, persists results, and serves detailed career guides', async () => {
     const response = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers()));
     expect(response.status).toBe(200);
-    const payload = await response.json() as { assessment: { id: string; matches: Array<{ soc: string; title: string; matchScore: number; medianAnnualWage: number | null }> } };
+    const payload = await response.json() as { assessment: { id: string; matches: Array<{ soc: string; title: string; matchScore: number; medianAnnualWage: number | null; workValueFit: number | null }> } };
     expect(payload.assessment.id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(payload.assessment.matches).toHaveLength(20);
     expect(payload.assessment.matches.every((match) => match.matchScore >= 0 && match.matchScore <= 100)).toBe(true);
@@ -139,7 +139,7 @@ describe('Find My Career data and API', () => {
 
     const stored = await getCareerAssessment(requestEvent('GET', '/api/career-assessments'));
     expect(stored.status).toBe(200);
-    const saved = await stored.json() as { assessment: { id: string; answers: CareerAssessmentAnswers; matches: Array<{ soc: string }> } };
+    const saved = await stored.json() as { assessment: { id: string; answers: CareerAssessmentAnswers; matches: Array<{ soc: string }> }; assessments: Array<{ id: string }> };
     expect(saved.assessment.id).toBe(payload.assessment.id);
     expect(saved.assessment.answers).toEqual(answers());
     expect(saved.assessments).toHaveLength(1);
