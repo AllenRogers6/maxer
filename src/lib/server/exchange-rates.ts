@@ -1,4 +1,5 @@
 import { getDatabase } from './db/index.js';
+import { fetchPinnedPublic } from './secure-public-fetch.js';
 
 const RATE_ENDPOINT = 'https://api.frankfurter.dev/v2/rates?base=USD';
 const RATE_SOURCE = 'Frankfurter v2 reference rates';
@@ -51,7 +52,7 @@ export async function refreshExchangeRates(force = false): Promise<CurrencyRateS
   const age = current.fetchedAt ? Date.now() - Date.parse(current.fetchedAt) : Number.POSITIVE_INFINITY;
   if (!force && Number.isFinite(age) && age >= 0 && age < REFRESH_INTERVAL_MS && !current.stale) return current;
 
-  const response = await fetch(RATE_ENDPOINT, {
+  const response = await fetchPinnedPublic(RATE_ENDPOINT, {
     headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (local job matching)' },
     signal: AbortSignal.timeout(10000),
     redirect: 'error'
