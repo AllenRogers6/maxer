@@ -555,13 +555,20 @@ export function acceptClusterLeaseRequest(value: unknown, nowMs = Date.now()): {
         && (existing.nodeId !== input.nodeId || existing.workerId !== input.workerId || existing.generation !== assignment.generation)) {
         return { acquired: false, reason: 'lease_held' };
       }
-      const token = existing && existing.expiresAt > leaseExpiryCutoff ? existing.token : randomUUID();
+      const generation = assignment.ownerNodeId === input.nodeId ? assignment.generation : assignment.generation + 1;
+      if (generation !== assignment.generation) {
+        client.prepare('UPDATE cluster_source_assignments SET owner_node_id = ?, generation = ?, updated_at = ? WHERE source_key = ?')
+          .run(input.nodeId, generation, now, input.sourceKey);
+      }
+      const token = existing && existing.expiresAt > leaseExpiryCutoff && existing.generation === generation
+        ? existing.token
+        : randomUUID();
       client.prepare(
         'INSERT INTO cluster_source_leases (source_key, node_id, worker_id, lease_token, generation, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_key) DO UPDATE SET node_id = excluded.node_id, worker_id = excluded.worker_id, lease_token = excluded.lease_token, generation = excluded.generation, expires_at = excluded.expires_at, updated_at = excluded.updated_at'
-      ).run(input.sourceKey, input.nodeId, input.workerId, token, assignment.generation, expiresAt, now);
+      ).run(input.sourceKey, input.nodeId, input.workerId, token, generation, expiresAt, now);
       return {
         acquired: true,
-        lease: { sourceKey: input.sourceKey, nodeId: input.nodeId, workerId: input.workerId, token, generation: assignment.generation, expiresAt }
+        lease: { sourceKey: input.sourceKey, nodeId: input.nodeId, workerId: input.workerId, token, generation, expiresAt }
       };
     }).immediate();
   }
