@@ -289,7 +289,7 @@ function isGovernmentPosting(job: RemoteJob): boolean {
 const SCORING_VERSION = 16;
 let recommendationCache: { expiresAt: number; value: { searches: SearchSuggestion[]; jobs: SuggestedJob[]; sections: RecommendationSection[] } } | null = null;
 
-function invalidateRecommendationCache(): void {
+export function invalidateRecommendationCache(): void {
   recommendationCache = null;
   try { getDatabase().sqlite.prepare('DELETE FROM recommendation_cache').run(); } catch { /* Database initialization may not have completed yet. */ }
 }
