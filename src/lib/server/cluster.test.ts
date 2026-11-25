@@ -156,8 +156,8 @@ describe('independent database cluster coordination', () => {
   it('advances the generation when lease arbitration observes a node-local owner change', () => {
     const now = Date.now();
     const sourceKey = clusterSourceKey('greenhouse', 'lease-owner-change');
-    const snapshot = heartbeat('node-a', sourceKey, now);
-    heartbeat('node-b', sourceKey, now);
+    heartbeat('node-a', sourceKey, now);
+    const snapshot = heartbeat('node-b', sourceKey, now);
     const previous = snapshot.assignments[sourceKey]!;
     const nextOwner = previous.ownerNodeId === 'node-a' ? 'node-b' : 'node-a';
 
