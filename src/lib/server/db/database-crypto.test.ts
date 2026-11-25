@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { configureDatabaseEncryption, encryptPlaintextDatabase, hasPlaintextSqliteHeader } from './database-crypto.js';
+import { configureDatabaseEncryption, encryptPlaintextDatabase, getDatabaseEncryptionKey, hasPlaintextSqliteHeader } from './database-crypto.js';
 
 const directories: string[] = [];
 
@@ -67,6 +67,22 @@ describe('SQLCipher database encryption', () => {
       expect(() => configureDatabaseEncryption(wrongKeyDatabase, randomBytes(32))).toThrow();
     } finally {
       wrongKeyDatabase.close();
+    }
+  });
+
+  it('removes the production key from the process environment after loading it', async () => {
+    const previousMode = process.env.NODE_ENV;
+    const previousKey = process.env.MAXER_DATABASE_KEY;
+    process.env.NODE_ENV = 'production';
+    process.env.MAXER_DATABASE_KEY = 'ab'.repeat(32);
+    try {
+      expect(getDatabaseEncryptionKey()).toEqual(Buffer.from('ab'.repeat(32), 'hex'));
+      expect(process.env.MAXER_DATABASE_KEY).toBeUndefined();
+    } finally {
+      if (previousMode === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousMode;
+      if (previousKey === undefined) delete process.env.MAXER_DATABASE_KEY;
+      else process.env.MAXER_DATABASE_KEY = previousKey;
     }
   });
 

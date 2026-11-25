@@ -16,7 +16,9 @@ export function getDatabaseEncryptionKey(): Buffer | null {
   if (!/^[a-f0-9]{64}$/i.test(value)) {
     throw new Error('MAXER_DATABASE_KEY must be a 256-bit hexadecimal key.');
   }
-  return Buffer.from(value, 'hex');
+  const key = Buffer.from(value, 'hex');
+  if (process.env.NODE_ENV === 'production') delete process.env.MAXER_DATABASE_KEY;
+  return key;
 }
 
 export function configureDatabaseEncryption(database: {
