@@ -157,6 +157,20 @@ describe('local credential vault', () => {
     expect(revealVaultCredential(credential.id)).toBe('Credential before data-key rotation');
   });
 
+  it('invalidates a cached data key after another Maxer process changes the vault key epoch', async () => {
+    const masterPassword = 'cross-process vault key epoch';
+    const account = addConnectedAccount({ platformId: 'indeed', displayName: 'Cross-process vault account' });
+    await createVault(masterPassword);
+    const credential = saveVaultCredential(account.id, 'Credential requiring re-unlock');
+    getDatabase().sqlite.prepare('UPDATE vault_config SET updated_at = ? WHERE id = 1')
+      .run(new Date(Date.now() + 1000).toISOString());
+
+    expect(() => revealVaultCredential(credential.id)).toThrow(/changed in another Maxer process/i);
+    expect(isVaultUnlocked()).toBe(false);
+    expect(await unlockVault(masterPassword)).toBe(true);
+    expect(revealVaultCredential(credential.id)).toBe('Credential requiring re-unlock');
+  });
+
   it('keeps the vault unlocked when inactivity locking is disabled', async () => {
     await createVault('never lock test master password');
     vi.useFakeTimers();
