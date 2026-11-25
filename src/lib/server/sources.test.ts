@@ -1,8 +1,28 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
 import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
 import { countUkgSearchRows, mergeRipplingJobRows, parsePaylocityJobFeed, parseUkgSearchResults } from './sources-enterprise.js';
 import { parseJazzHrXmlFeed, parseNeogovRssFeed } from './enterprise-feed-adapters.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-sources-test-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+}, 30000);
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',

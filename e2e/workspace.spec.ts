@@ -88,7 +88,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
         employerName: 'E2E Test Employer',
         locationText: 'Bloomington, MN',
         url: 'https://example.com/jobs/e2e-support',
-        descriptionText: 'Requirements:\\n- Customer service\\n- Microsoft Excel'
+        descriptionText: 'Required Qualifications\n- Customer service\n- Microsoft Excel'
       })
     });
     return response.status;
@@ -190,8 +190,10 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   const createCoverLetterLink = page.getByRole('link', { name: 'Create cover letter' });
   await expect(createCoverLetterLink).toBeVisible();
   await createCoverLetterLink.click();
-  await expect(page.getByRole('button', { name: 'Generate evidence-card cover letter' })).toBeVisible();
-  await page.getByRole('button', { name: 'Generate evidence-card cover letter' }).click();
+  const generateCoverLetter = page.getByRole('button', { name: 'Generate evidence-card cover letter' });
+  await expect(generateCoverLetter).toBeVisible();
+  await expect(generateCoverLetter).toBeEnabled();
+  await generateCoverLetter.click();
   await expect(page.getByLabel('Letter body')).toHaveValue(/Entry-level customer support candidate/);
   const bodyEditor = page.getByLabel('Letter body');
   await bodyEditor.fill((await bodyEditor.inputValue()) + '\n\nIn my retail role, I helped customers with their questions and processed transactions.');

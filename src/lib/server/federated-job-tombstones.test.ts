@@ -9,6 +9,7 @@ import {
   applyFederatedJobTombstone,
   applyFederatedSourceTombstone,
   listLocalFederatedJobTombstones,
+  listLocalFederatedSourceTombstones,
   recordLocalJobDeletionTombstone,
   recordLocalJobDeletionTombstones,
   recordLocalSourceDeletionTombstone
