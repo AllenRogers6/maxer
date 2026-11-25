@@ -111,6 +111,29 @@ describe('independent database cluster coordination', () => {
     expect(released.acquired).toBe(true);
   });
 
+  it('does not replace an expired lease until the clock-skew safety margin has passed', () => {
+    const now = Date.now();
+    const sourceKey = clusterSourceKey('greenhouse', 'clock-skew-board');
+    const snapshot = heartbeat('node-a', sourceKey, now);
+    const owner = snapshot.assignments[sourceKey]!.ownerNodeId;
+    const initial = acceptClusterLeaseRequest({
+      action: 'claim', nodeId: owner, workerId: 'clock-worker-1', sourceKey
+    }, now + 1000);
+    expect(initial.acquired).toBe(true);
+
+    const afterNominalExpiry = Date.parse(initial.lease!.expiresAt) + 5000;
+    const blocked = acceptClusterLeaseRequest({
+      action: 'claim', nodeId: owner, workerId: 'clock-worker-2', sourceKey
+    }, afterNominalExpiry);
+    expect(blocked).toMatchObject({ acquired: false, reason: 'lease_held' });
+
+    const afterSafetyMargin = Date.parse(initial.lease!.expiresAt) + 11000;
+    const reclaimed = acceptClusterLeaseRequest({
+      action: 'claim', nodeId: owner, workerId: 'clock-worker-2', sourceKey
+    }, afterSafetyMargin);
+    expect(reclaimed.acquired).toBe(true);
+  });
+
   it('reassigns a source when its owner stops heartbeating', () => {
     const now = Date.now();
     const sourceKey = clusterSourceKey('greenhouse', 'failover-board');
