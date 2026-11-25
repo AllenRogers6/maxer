@@ -87,6 +87,7 @@ type VaultConfig = {
 };
 
 let dataKey: Buffer | null = null;
+let unlockedConfigUpdatedAt: string | null = null;
 let lastActivity = 0;
 let recentAuthUntil = 0;
 let autoLockTimer: NodeJS.Timeout | undefined;
@@ -187,6 +188,7 @@ function clearUnlockedKey(): void {
   autoLockTimer = undefined;
   dataKey?.fill(0);
   dataKey = null;
+  unlockedConfigUpdatedAt = null;
   lastActivity = 0;
   recentAuthUntil = 0;
 }
@@ -194,13 +196,26 @@ function clearUnlockedKey(): void {
 function setUnlockedKey(key: Buffer): void {
   clearUnlockedKey();
   dataKey = Buffer.from(key);
+  unlockedConfigUpdatedAt = readConfig()?.updated_at ?? null;
+  if (!unlockedConfigUpdatedAt) {
+    clearUnlockedKey();
+    throw new Error('Vault configuration changed before the key could be unlocked.');
+  }
   lastActivity = Date.now();
   recentAuthUntil = Date.now() + REAUTH_TIMEOUT_MS;
   armAutoLock();
 }
 
+function isUnlockedKeyCurrent(): boolean {
+  if (!dataKey) return false;
+  const current = getDatabase().sqlite.prepare('SELECT updated_at FROM vault_config WHERE id = 1').get() as { updated_at: string } | undefined;
+  if (current?.updated_at === unlockedConfigUpdatedAt) return true;
+  clearUnlockedKey();
+  return false;
+}
+
 function activeKey(): Buffer {
-  if (!dataKey) throw new Error('Vault is locked.');
+  if (!dataKey || !isUnlockedKeyCurrent()) throw new Error('The vault was changed in another Maxer process. Unlock it again.');
   const timeoutMs = getVaultIdleTimeoutMs();
   if (timeoutMs > 0 && Date.now() - lastActivity >= timeoutMs) {
     lastActivity = Date.now();
@@ -252,6 +267,7 @@ export function isVaultConfigured(): boolean {
 }
 
 export function isVaultUnlocked(): boolean {
+  if (dataKey && !isUnlockedKeyCurrent()) return false;
   const timeoutMs = getVaultIdleTimeoutMs();
   if (dataKey && timeoutMs > 0 && Date.now() - lastActivity >= timeoutMs) void lockVault();
   return Boolean(dataKey);
@@ -374,13 +390,15 @@ export async function changeVaultMasterPassword(masterPassword: string): Promise
   const config = readConfig();
   if (!config) throw new Error('Vault has not been initialized.');
   const salt = randomBytes(16);
+  const updatedAt = new Date().toISOString();
   const wrappingKey = await deriveScrypt(masterPassword, salt, getVaultKdfParameters(config));
   try {
     getDatabase().sqlite.prepare('UPDATE vault_config SET master_salt = ?, master_wrapped_key = ?, updated_at = ? WHERE id = 1')
-      .run(salt.toString('base64url'), seal(wrappingKey, key, WRAP_AAD), new Date().toISOString());
+      .run(salt.toString('base64url'), seal(wrappingKey, key, WRAP_AAD), updatedAt);
   } finally {
     wrappingKey.fill(0);
   }
+  unlockedConfigUpdatedAt = updatedAt;
   recentAuthUntil = Date.now() + REAUTH_TIMEOUT_MS;
   audit('vault_master_password_changed');
 }
@@ -713,46 +731,46 @@ export async function rotateVaultDataKey(masterPassword: string, recoveryKey: st
     nextMasterWrappingKey = await deriveScrypt(masterPassword, nextMasterSalt, parameters);
     nextRecoveryWrappingKey = deriveRecoveryKey(recoveryKey, nextRecoverySalt);
     const client = getDatabase().sqlite;
-    const credentials = client.prepare('SELECT id, ciphertext FROM vault_credentials ORDER BY id').all() as Array<{ id: string; ciphertext: string }>;
-    const profiles = client.prepare('SELECT account_id, ciphertext, snapshot_bytes FROM browser_profiles ORDER BY account_id').all() as Array<{ account_id: string; ciphertext: string; snapshot_bytes: number }>;
-    const reusableAnswers = client.prepare('SELECT question_key, ciphertext FROM application_answer_library ORDER BY question_key').all() as Array<{ question_key: string; ciphertext: string }>;
-    const applicationAnswers = client.prepare('SELECT application_id, question_key, ciphertext FROM application_answer_drafts ORDER BY application_id, question_key').all() as Array<{ application_id: string; question_key: string; ciphertext: string }>;
-
-    const rotateCiphertext = (ciphertext: string, aad: Buffer, maximumBytes: number): string => {
-      if (ciphertext.length > maximumBytes * 2 + 4096) throw new Error('Encrypted vault data exceeds its rotation safety limit.');
-      const plaintext = unseal(ciphertext, previousKey, aad);
-      try {
-        if (plaintext.length > maximumBytes) throw new Error('Decrypted vault data exceeds its rotation safety limit.');
-        return seal(nextKey, plaintext, aad);
-      } finally {
-        plaintext.fill(0);
-      }
-    };
-
-    const rotatedCredentials = credentials.map((row) => ({
-      id: row.id,
-      ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-credential-v1:' + row.id), 100 * 1024)
-    }));
-    const rotatedProfiles = profiles.map((row) => ({
-      accountId: row.account_id,
-      ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-artifact-v1:browser-profile-v1:' + row.account_id), 50 * 1024 * 1024)
-    }));
-    const rotatedReusable = reusableAnswers.map((row) => ({
-      questionKey: row.question_key,
-      ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-artifact-v1:reusable-application-answer-v1:' + row.question_key), 10 * 1024)
-    }));
-    const rotatedApplications = applicationAnswers.map((row) => ({
-      applicationId: row.application_id,
-      questionKey: row.question_key,
-      ciphertext: rotateCiphertext(
-        row.ciphertext,
-        Buffer.from('maxer-vault-artifact-v1:application-answer-v1:' + row.application_id + ':' + createHash('sha256').update(row.question_key).digest('hex')),
-        100 * 1024
-      )
-    }));
-
-    const timestamp = new Date().toISOString();
     client.transaction(() => {
+      const credentials = client.prepare('SELECT id, ciphertext FROM vault_credentials ORDER BY id').all() as Array<{ id: string; ciphertext: string }>;
+      const profiles = client.prepare('SELECT account_id, ciphertext, snapshot_bytes FROM browser_profiles ORDER BY account_id').all() as Array<{ account_id: string; ciphertext: string; snapshot_bytes: number }>;
+      const reusableAnswers = client.prepare('SELECT question_key, ciphertext FROM application_answer_library ORDER BY question_key').all() as Array<{ question_key: string; ciphertext: string }>;
+      const applicationAnswers = client.prepare('SELECT application_id, question_key, ciphertext FROM application_answer_drafts ORDER BY application_id, question_key').all() as Array<{ application_id: string; question_key: string; ciphertext: string }>;
+
+      const rotateCiphertext = (ciphertext: string, aad: Buffer, maximumBytes: number): string => {
+        if (ciphertext.length > maximumBytes * 2 + 4096) throw new Error('Encrypted vault data exceeds its rotation safety limit.');
+        const plaintext = unseal(ciphertext, previousKey, aad);
+        try {
+          if (plaintext.length > maximumBytes) throw new Error('Decrypted vault data exceeds its rotation safety limit.');
+          return seal(nextKey, plaintext, aad);
+        } finally {
+          plaintext.fill(0);
+        }
+      };
+
+      const rotatedCredentials = credentials.map((row) => ({
+        id: row.id,
+        ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-credential-v1:' + row.id), 100 * 1024)
+      }));
+      const rotatedProfiles = profiles.map((row) => ({
+        accountId: row.account_id,
+        ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-artifact-v1:browser-profile-v1:' + row.account_id), 50 * 1024 * 1024)
+      }));
+      const rotatedReusable = reusableAnswers.map((row) => ({
+        questionKey: row.question_key,
+        ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-artifact-v1:reusable-application-answer-v1:' + row.question_key), 10 * 1024)
+      }));
+      const rotatedApplications = applicationAnswers.map((row) => ({
+        applicationId: row.application_id,
+        questionKey: row.question_key,
+        ciphertext: rotateCiphertext(
+          row.ciphertext,
+          Buffer.from('maxer-vault-artifact-v1:application-answer-v1:' + row.application_id + ':' + createHash('sha256').update(row.question_key).digest('hex')),
+          100 * 1024
+        )
+      }));
+
+      const timestamp = new Date().toISOString();
       const credentialUpdate = client.prepare('UPDATE vault_credentials SET ciphertext = ?, updated_at = ? WHERE id = ?');
       for (const row of rotatedCredentials) credentialUpdate.run(row.ciphertext, timestamp, row.id);
       const profileUpdate = client.prepare('UPDATE browser_profiles SET ciphertext = ?, updated_at = ? WHERE account_id = ?');
