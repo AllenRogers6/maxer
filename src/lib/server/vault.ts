@@ -11,7 +11,8 @@ import { z } from 'zod';
 import { getDatabase } from './db/index.js';
 import { getVaultIdleTimeoutMs } from './security-settings.js';
 
-const KDF = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
+const KDF = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 } as const;
+type VaultKdfParameters = { N: number; r: number; p: number; maxmem: number };
 const REAUTH_TIMEOUT_MS = 60 * 1000;
 const MAX_UNLOCK_ATTEMPTS = 5;
 const UNLOCK_WINDOW_MS = 15 * 60 * 1000;
@@ -30,7 +31,13 @@ const backupPayloadSchema = z.object({
     recovery_salt: z.string().max(64),
     recovery_wrapped_key: z.string().max(4096),
     created_at: z.string().max(64),
-    updated_at: z.string().max(64)
+    updated_at: z.string().max(64),
+    kdf_algorithm: z.literal('scrypt').optional(),
+    kdf_version: z.number().int().min(1).max(1).optional(),
+    scrypt_n: z.number().int().optional(),
+    scrypt_r: z.number().int().optional(),
+    scrypt_p: z.number().int().optional(),
+    scrypt_maxmem: z.number().int().optional()
   }).strict(),
   accounts: z.array(z.object({
     id: z.string().min(1).max(64),
@@ -70,6 +77,12 @@ type VaultConfig = {
   recovery_wrapped_key: string;
   created_at: string;
   updated_at: string;
+  kdf_algorithm: string;
+  kdf_version: number;
+  scrypt_n: number;
+  scrypt_r: number;
+  scrypt_p: number;
+  scrypt_maxmem: number;
 };
 
 let dataKey: Buffer | null = null;
@@ -78,9 +91,29 @@ let recentAuthUntil = 0;
 let autoLockTimer: NodeJS.Timeout | undefined;
 const vaultLockHandlers = new Set<() => Promise<void> | void>();
 
-function deriveScrypt(password: string, salt: Buffer): Promise<Buffer> {
+function getVaultKdfParameters(config?: Partial<VaultConfig>): VaultKdfParameters {
+  const algorithm = config?.kdf_algorithm ?? 'scrypt';
+  const version = config?.kdf_version ?? 1;
+  const parameters = {
+    N: config?.scrypt_n ?? KDF.N,
+    r: config?.scrypt_r ?? KDF.r,
+    p: config?.scrypt_p ?? KDF.p,
+    maxmem: config?.scrypt_maxmem ?? KDF.maxmem
+  };
+  if (algorithm !== 'scrypt' || version !== 1 ||
+      !Number.isInteger(parameters.N) || parameters.N < 16384 || parameters.N > 524288 ||
+      (parameters.N & (parameters.N - 1)) !== 0 ||
+      !Number.isInteger(parameters.r) || parameters.r < 1 || parameters.r > 32 ||
+      !Number.isInteger(parameters.p) || parameters.p < 1 || parameters.p > 8 ||
+      !Number.isInteger(parameters.maxmem) || parameters.maxmem < 32 * 1024 * 1024 || parameters.maxmem > 1024 * 1024 * 1024) {
+    throw new Error('The vault key-derivation parameters are invalid or unsupported.');
+  }
+  return parameters;
+}
+
+function deriveScrypt(password: string, salt: Buffer, parameters: VaultKdfParameters = KDF): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    scryptCallback(password, salt, 32, KDF, (error, key) => {
+    scryptCallback(password, salt, 32, parameters, (error, key) => {
       if (error) reject(error);
       else resolve(key as Buffer);
     });
@@ -258,8 +291,8 @@ export async function createVault(masterPassword: string): Promise<string> {
   const recoveryWrappingKey = deriveRecoveryKey(recoveryKey, recoverySalt);
   const now = new Date().toISOString();
   try {
-    client.prepare('INSERT INTO vault_config (id, version, master_salt, master_wrapped_key, recovery_salt, recovery_wrapped_key, created_at, updated_at) VALUES (1, 1, ?, ?, ?, ?, ?, ?)')
-      .run(masterSalt.toString('base64url'), seal(masterWrappingKey, key, WRAP_AAD), recoverySalt.toString('base64url'), seal(recoveryWrappingKey, key, WRAP_AAD), now, now);
+    client.prepare('INSERT INTO vault_config (id, version, master_salt, master_wrapped_key, recovery_salt, recovery_wrapped_key, kdf_algorithm, kdf_version, scrypt_n, scrypt_r, scrypt_p, scrypt_maxmem, created_at, updated_at) VALUES (1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(masterSalt.toString('base64url'), seal(masterWrappingKey, key, WRAP_AAD), recoverySalt.toString('base64url'), seal(recoveryWrappingKey, key, WRAP_AAD), 'scrypt', 1, KDF.N, KDF.r, KDF.p, KDF.maxmem, now, now);
   } finally {
     masterWrappingKey.fill(0);
     recoveryWrappingKey.fill(0);
@@ -274,7 +307,7 @@ export async function unlockVault(masterPassword: string): Promise<boolean> {
   checkAttemptLimit();
   const config = readConfig();
   if (!config) throw new Error('Vault has not been initialized.');
-  const wrappingKey = await deriveScrypt(masterPassword, Buffer.from(config.master_salt, 'base64url'));
+  const wrappingKey = await deriveScrypt(masterPassword, Buffer.from(config.master_salt, 'base64url'), getVaultKdfParameters(config));
   const key = verifyWrappedKey(config.master_wrapped_key, wrappingKey);
   wrappingKey.fill(0);
   if (!key) {
@@ -315,7 +348,7 @@ export async function reauthenticateVault(masterPassword: string): Promise<boole
   checkAttemptLimit();
   const config = readConfig();
   if (!config) return false;
-  const wrappingKey = await deriveScrypt(masterPassword, Buffer.from(config.master_salt, 'base64url'));
+  const wrappingKey = await deriveScrypt(masterPassword, Buffer.from(config.master_salt, 'base64url'), getVaultKdfParameters(config));
   const candidate = verifyWrappedKey(config.master_wrapped_key, wrappingKey);
   wrappingKey.fill(0);
   if (!candidate) {
@@ -340,7 +373,7 @@ export async function changeVaultMasterPassword(masterPassword: string): Promise
   const config = readConfig();
   if (!config) throw new Error('Vault has not been initialized.');
   const salt = randomBytes(16);
-  const wrappingKey = await deriveScrypt(masterPassword, salt);
+  const wrappingKey = await deriveScrypt(masterPassword, salt, getVaultKdfParameters(config));
   try {
     getDatabase().sqlite.prepare('UPDATE vault_config SET master_salt = ?, master_wrapped_key = ?, updated_at = ? WHERE id = 1')
       .run(salt.toString('base64url'), seal(wrappingKey, key, WRAP_AAD), new Date().toISOString());
@@ -616,8 +649,10 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
         client.prepare('INSERT OR IGNORE INTO connected_accounts (id, platform_id, display_name, login_identifier, status, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
           .run(account.id, account.platform_id, account.display_name, account.login_identifier ?? null, account.status ?? 'not_connected', account.notes ?? null, account.created_at, account.updated_at);
       }
-      client.prepare('INSERT INTO vault_config (id, version, master_salt, master_wrapped_key, recovery_salt, recovery_wrapped_key, created_at, updated_at) VALUES (1, 1, ?, ?, ?, ?, ?, ?)')
-        .run(config.master_salt, config.master_wrapped_key, config.recovery_salt, config.recovery_wrapped_key, config.created_at ?? now, config.updated_at ?? now);
+      client.prepare('INSERT INTO vault_config (id, version, master_salt, master_wrapped_key, recovery_salt, recovery_wrapped_key, kdf_algorithm, kdf_version, scrypt_n, scrypt_r, scrypt_p, scrypt_maxmem, created_at, updated_at) VALUES (1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(config.master_salt, config.master_wrapped_key, config.recovery_salt, config.recovery_wrapped_key,
+          config.kdf_algorithm ?? 'scrypt', config.kdf_version ?? 1, config.scrypt_n ?? KDF.N, config.scrypt_r ?? KDF.r,
+          config.scrypt_p ?? KDF.p, config.scrypt_maxmem ?? KDF.maxmem, config.created_at ?? now, config.updated_at ?? now);
       for (const credential of payload.credentials) {
         client.prepare('INSERT INTO vault_credentials (id, account_id, ciphertext, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
           .run(credential.id, credential.account_id, credential.ciphertext, credential.created_at ?? now, credential.updated_at ?? now);
@@ -638,6 +673,109 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
 
 export async function rotateVaultMasterPassword(masterPassword: string): Promise<void> {
   await changeVaultMasterPassword(masterPassword);
+}
+
+export async function rotateVaultDataKey(masterPassword: string, recoveryKey: string): Promise<void> {
+  if (masterPassword.length < 12 || masterPassword.length > 1024 || !isRecoveryKey(recoveryKey)) {
+    checkAttemptLimit();
+    recordFailedAttempt();
+    throw new Error('A valid master password and recovery key are required for data-key rotation.');
+  }
+  const previousKey = recentKey();
+  const config = readConfig();
+  if (!config) throw new Error('Vault has not been initialized.');
+  checkAttemptLimit();
+  const parameters = getVaultKdfParameters(config);
+  const masterWrappingKey = await deriveScrypt(masterPassword, Buffer.from(config.master_salt, 'base64url'), parameters);
+  const recoverySalt = Buffer.from(config.recovery_salt, 'base64url');
+  const recoveryWrappingKey = deriveRecoveryKey(recoveryKey, recoverySalt);
+  const masterCandidate = verifyWrappedKey(config.master_wrapped_key, masterWrappingKey);
+  const recoveryCandidate = verifyWrappedKey(config.recovery_wrapped_key, recoveryWrappingKey);
+  const authorized = Boolean(masterCandidate && recoveryCandidate &&
+    timingSafeEqual(masterCandidate, previousKey) && timingSafeEqual(recoveryCandidate, previousKey));
+  if (!authorized) {
+    masterWrappingKey.fill(0);
+    recoveryWrappingKey.fill(0);
+    masterCandidate?.fill(0);
+    recoveryCandidate?.fill(0);
+    recordFailedAttempt();
+    throw new Error('The master password or recovery key is incorrect.');
+  }
+  clearFailedAttempts();
+
+  const nextKey = randomBytes(32);
+  const nextMasterSalt = randomBytes(16);
+  const nextRecoverySalt = randomBytes(16);
+  let nextMasterWrappingKey: Buffer | undefined;
+  let nextRecoveryWrappingKey: Buffer | undefined;
+  try {
+    nextMasterWrappingKey = await deriveScrypt(masterPassword, nextMasterSalt, parameters);
+    nextRecoveryWrappingKey = deriveRecoveryKey(recoveryKey, nextRecoverySalt);
+    const client = getDatabase().sqlite;
+    const credentials = client.prepare('SELECT id, ciphertext FROM vault_credentials ORDER BY id').all() as Array<{ id: string; ciphertext: string }>;
+    const profiles = client.prepare('SELECT account_id, ciphertext, snapshot_bytes FROM browser_profiles ORDER BY account_id').all() as Array<{ account_id: string; ciphertext: string; snapshot_bytes: number }>;
+    const reusableAnswers = client.prepare('SELECT question_key, ciphertext FROM application_answer_library ORDER BY question_key').all() as Array<{ question_key: string; ciphertext: string }>;
+    const applicationAnswers = client.prepare('SELECT application_id, question_key, ciphertext FROM application_answer_drafts ORDER BY application_id, question_key').all() as Array<{ application_id: string; question_key: string; ciphertext: string }>;
+
+    const rotateCiphertext = (ciphertext: string, aad: Buffer, maximumBytes: number): string => {
+      if (ciphertext.length > maximumBytes * 2 + 4096) throw new Error('Encrypted vault data exceeds its rotation safety limit.');
+      const plaintext = unseal(ciphertext, previousKey, aad);
+      try {
+        if (plaintext.length > maximumBytes) throw new Error('Decrypted vault data exceeds its rotation safety limit.');
+        return seal(nextKey, plaintext, aad);
+      } finally {
+        plaintext.fill(0);
+      }
+    };
+
+    const rotatedCredentials = credentials.map((row) => ({
+      id: row.id,
+      ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-credential-v1:' + row.id), 100 * 1024)
+    }));
+    const rotatedProfiles = profiles.map((row) => ({
+      accountId: row.account_id,
+      ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-artifact-v1:browser-profile-v1:' + row.account_id), 50 * 1024 * 1024)
+    }));
+    const rotatedReusable = reusableAnswers.map((row) => ({
+      questionKey: row.question_key,
+      ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-artifact-v1:reusable-application-answer-v1:' + row.question_key), 10 * 1024)
+    }));
+    const rotatedApplications = applicationAnswers.map((row) => ({
+      applicationId: row.application_id,
+      questionKey: row.question_key,
+      ciphertext: rotateCiphertext(
+        row.ciphertext,
+        Buffer.from('maxer-vault-artifact-v1:application-answer-v1:' + row.application_id + ':' + createHash('sha256').update(row.question_key).digest('hex')),
+        100 * 1024
+      )
+    }));
+
+    const timestamp = new Date().toISOString();
+    client.transaction(() => {
+      const credentialUpdate = client.prepare('UPDATE vault_credentials SET ciphertext = ?, updated_at = ? WHERE id = ?');
+      for (const row of rotatedCredentials) credentialUpdate.run(row.ciphertext, timestamp, row.id);
+      const profileUpdate = client.prepare('UPDATE browser_profiles SET ciphertext = ?, updated_at = ? WHERE account_id = ?');
+      for (const row of rotatedProfiles) profileUpdate.run(row.ciphertext, timestamp, row.accountId);
+      const reusableUpdate = client.prepare('UPDATE application_answer_library SET ciphertext = ?, updated_at = ? WHERE question_key = ?');
+      for (const row of rotatedReusable) reusableUpdate.run(row.ciphertext, timestamp, row.questionKey);
+      const applicationUpdate = client.prepare('UPDATE application_answer_drafts SET ciphertext = ?, updated_at = ? WHERE application_id = ? AND question_key = ?');
+      for (const row of rotatedApplications) applicationUpdate.run(row.ciphertext, timestamp, row.applicationId, row.questionKey);
+      client.prepare('UPDATE vault_config SET master_salt = ?, master_wrapped_key = ?, recovery_salt = ?, recovery_wrapped_key = ?, updated_at = ? WHERE id = 1')
+        .run(nextMasterSalt.toString('base64url'), seal(nextMasterWrappingKey!, nextKey, WRAP_AAD),
+          nextRecoverySalt.toString('base64url'), seal(nextRecoveryWrappingKey!, nextKey, WRAP_AAD), timestamp);
+    }).immediate();
+    setUnlockedKey(nextKey);
+    recentAuthUntil = Date.now() + REAUTH_TIMEOUT_MS;
+    audit('vault_data_key_rotated');
+  } finally {
+    masterWrappingKey.fill(0);
+    recoveryWrappingKey.fill(0);
+    masterCandidate!.fill(0);
+    recoveryCandidate!.fill(0);
+    nextMasterWrappingKey?.fill(0);
+    nextRecoveryWrappingKey?.fill(0);
+    nextKey.fill(0);
+  }
 }
 
 export function encryptVaultArtifact(aad: string, bytes: Buffer): string {
