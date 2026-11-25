@@ -113,7 +113,7 @@
     }
   }
 
-  function catalogPageUrl(page: number) {
+  function catalogPageUrl(page: number, includeJobFilters = true) {
     const params = new URLSearchParams();
     const filters = data.catalogFilters;
     if (filters.query) params.set('q', filters.query);
@@ -122,13 +122,15 @@
     if (filters.minimumGrowth !== null) params.set('growth', String(filters.minimumGrowth));
     if (filters.maximumEducation !== null) params.set('education', String(filters.maximumEducation));
     if (filters.sort !== 'title') params.set('sort', filters.sort);
-    const jobs = data.jobFilters;
-    if (jobs.query) params.set('jobQ', jobs.query);
-    if (jobs.location) params.set('jobLocation', jobs.location);
-    if (jobs.employmentType) params.set('jobType', jobs.employmentType);
-    if (jobs.workArrangement) params.set('jobWork', jobs.workArrangement);
-    if (jobs.postedWithinDays !== null) params.set('jobPosted', String(jobs.postedWithinDays));
-    if (jobs.sort !== 'relevance') params.set('jobSort', jobs.sort);
+    if (includeJobFilters) {
+      const jobs = data.jobFilters;
+      if (jobs.query) params.set('jobQ', jobs.query);
+      if (jobs.location) params.set('jobLocation', jobs.location);
+      if (jobs.employmentType) params.set('jobType', jobs.employmentType);
+      if (jobs.workArrangement) params.set('jobWork', jobs.workArrangement);
+      if (jobs.postedWithinDays !== null) params.set('jobPosted', String(jobs.postedWithinDays));
+      if (jobs.sort !== 'relevance') params.set('jobSort', jobs.sort);
+    }
     params.set('page', String(page));
     return '/career-finder?' + params.toString();
   }
@@ -307,7 +309,7 @@
       <label><span>Work arrangement</span><select name="jobWork" value={data.jobFilters.workArrangement}><option value="">Any arrangement</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select></label>
       <label><span>Posted within</span><select name="jobPosted" value={data.jobFilters.postedWithinDays === null ? '' : String(data.jobFilters.postedWithinDays)}><option value="">Any date</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label>
       <label><span>Sort openings</span><select name="jobSort" value={data.jobFilters.sort}><option value="relevance">Best match</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="company">Employer</option><option value="recently_seen">Recently verified</option></select></label>
-      <div class="career-catalog-actions"><button class="primary" type="submit">Search job openings</button><a class="text-link" href={catalogPageUrl(1)}>Clear job filters</a></div>
+      <div class="career-catalog-actions"><button class="primary" type="submit">Search job openings</button><a class="text-link" href={catalogPageUrl(1, false)}>Clear job filters</a></div>
     </form>
     {#if data.jobResults.jobs.length}
       <div class="career-live-job-list">
