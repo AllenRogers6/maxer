@@ -7,6 +7,7 @@ import { findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCa
 import { getDatabase } from './db/index.js';
 import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
 import { PUT as updateCareerAssessment, DELETE as deleteCareerAssessment } from '../../routes/api/career-assessments/[id]/+server.js';
+import { POST as describeCareers } from '../../routes/api/career-search/+server.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -158,6 +159,17 @@ describe('Find My Career data and API', () => {
       assessmentMatch: expect.objectContaining({ matchScore: firstMatch.matchScore })
     });
     expect(detail?.relatedCareers.length).toBeGreaterThan(0);
+  });
+
+  it('matches career descriptions through the authenticated API and rejects anonymous callers', async () => {
+    const description = 'I want work analyzing information, reviewing records, and preparing plans.';
+    expect((await describeCareers(requestEvent('POST', '/api/career-search', { description }, null))).status).toBe(401);
+    const response = await describeCareers(requestEvent('POST', '/api/career-search', { description }));
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { method: string; matches: Array<{ soc: string; matchScore: number }> };
+    expect(['local-ai-reranking', 'local-keyword-and-task-matching']).toContain(payload.method);
+    expect(payload.matches.length).toBeGreaterThan(0);
+    expect(payload.matches.every((match) => match.matchScore >= 0 && match.matchScore <= 100)).toBe(true);
   });
 
   it('searches the occupation library and matches free-text career descriptions against tasks', () => {

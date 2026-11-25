@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CAREER_INTERESTS,
   CAREER_QUESTION_GROUPS,
+  CAREER_TOTAL_QUESTION_COUNT,
+  CAREER_WORK_VALUES,
   calculateCareerRoi,
+  calculateWorkValueFit,
+  normalizeCareerAssessmentAnswers,
   calculateInterestProfile,
   educationRequirementLevel,
   pearsonInterestMatch,
@@ -26,6 +30,8 @@ describe('Find My Career assessment', () => {
     expect(CAREER_QUESTION_GROUPS).toHaveLength(6);
     expect(CAREER_QUESTION_GROUPS.every((group) => group.questions.length === 4)).toBe(true);
     expect(CAREER_INTERESTS.map((interest) => interest.code)).toEqual(['R', 'I', 'A', 'S', 'E', 'C']);
+    expect(CAREER_WORK_VALUES).toHaveLength(6);
+    expect(CAREER_TOTAL_QUESTION_COUNT).toBe(30);
   });
 
   it('validates all ratings and contextual answers', () => {
@@ -34,6 +40,21 @@ describe('Find My Career assessment', () => {
     expect(validateCareerAssessmentAnswers({ ...answers, ratings: { ...answers.ratings, unknown: 5 } })).toBe(false);
     expect(validateCareerAssessmentAnswers({ ...answers, ratings: { ...answers.ratings, i1: 6 } })).toBe(false);
     expect(validateCareerAssessmentAnswers({ ...answers, minimumAnnualPay: 500000 })).toBe(false);
+  });
+
+  it('normalizes legacy assessments and compares stated work values with occupation data', () => {
+    const legacy = completeAnswers();
+    const normalized = normalizeCareerAssessmentAnswers(legacy);
+    expect(CAREER_WORK_VALUES.every((value) => normalized.workValues?.[value.code] === 3)).toBe(true);
+    expect(calculateWorkValueFit(
+      Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, 5])),
+      Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, 7]))
+    )).toBe(100);
+    expect(calculateWorkValueFit(
+      Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, 1])),
+      Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, 7]))
+    )).toBe(0);
+    expect(calculateWorkValueFit(undefined, {})).toBeNull();
   });
 
   it('calculates the mean interest profile for each category', () => {
