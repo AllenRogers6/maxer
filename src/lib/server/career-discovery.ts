@@ -490,18 +490,18 @@ export function findCareersFromDescription(description: string, limit = 12): Car
   const results: CareerDescriptionMatch[] = [];
   for (const profile of profiles) {
     const occupationTasks = tasksByCode.get(profile.code) ?? [];
-    const titleText = careerWord(profile.title);
-    const taskText = careerWord(occupationTasks.join(' '));
-    const descriptionText = careerWord(profile.description);
+    const titleWords = new Set(careerWord(profile.title).split(/\\s+/));
+    const taskWords = new Set(careerWord(occupationTasks.join(' ')).split(/\\s+/));
+    const descriptionWords = new Set(careerWord(profile.description).split(/\\s+/));
     let points = 0;
     const matchedTerms: string[] = [];
     const reasons: string[] = [];
     for (const term of terms) {
       const synonymGroup = CAREER_SYNONYMS.find((group) => group.includes(term)) ?? [];
       const candidates = [term, ...synonymGroup.filter((candidate) => candidate !== term)];
-      const titleMatch = candidates.some((candidate) => titleText.split(' ').includes(candidate));
-      const taskMatch = candidates.some((candidate) => taskText.split(' ').includes(candidate));
-      const detailMatch = candidates.some((candidate) => descriptionText.split(' ').includes(candidate));
+      const titleMatch = candidates.some((candidate) => titleWords.has(candidate));
+      const taskMatch = candidates.some((candidate) => taskWords.has(candidate));
+      const detailMatch = candidates.some((candidate) => descriptionWords.has(candidate));
       if (titleMatch || taskMatch || detailMatch) {
         points += titleMatch ? 3 : taskMatch ? 2 : 1;
         matchedTerms.push(term);

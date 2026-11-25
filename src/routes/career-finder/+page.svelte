@@ -130,6 +130,8 @@
       if (jobs.workArrangement) params.set('jobWork', jobs.workArrangement);
       if (jobs.postedWithinDays !== null) params.set('jobPosted', String(jobs.postedWithinDays));
       if (jobs.sort !== 'relevance') params.set('jobSort', jobs.sort);
+      if (jobs.minScore) params.set('jobScore', String(jobs.minScore));
+      if (jobs.hasDescription) params.set('jobDescription', '1');
     }
     params.set('page', String(page));
     return '/career-finder?' + params.toString();
@@ -151,6 +153,8 @@
     if (jobs.workArrangement) params.set('jobWork', jobs.workArrangement);
     if (jobs.postedWithinDays !== null) params.set('jobPosted', String(jobs.postedWithinDays));
     if (jobs.sort !== 'relevance') params.set('jobSort', jobs.sort);
+    if (jobs.minScore) params.set('jobScore', String(jobs.minScore));
+    if (jobs.hasDescription) params.set('jobDescription', '1');
     params.set('jobPage', String(page));
     return '/career-finder?' + params.toString();
   }
@@ -303,11 +307,15 @@
       <input type="hidden" name="jobWork" value={data.jobFilters.workArrangement} />
       {#if data.jobFilters.postedWithinDays !== null}<input type="hidden" name="jobPosted" value={data.jobFilters.postedWithinDays} />{/if}
       <input type="hidden" name="jobSort" value={data.jobFilters.sort} />
+      {#if data.jobFilters.minScore}<input type="hidden" name="jobScore" value={data.jobFilters.minScore} />{/if}
+      {#if data.jobFilters.hasDescription}<input type="hidden" name="jobDescription" value="1" />{/if}
       <label class="career-catalog-query"><span>Job title, employer, or skills</span><input name="jobQ" value={data.jobFilters.query} maxlength="120" placeholder="e.g. junior IT support, apprentice electrician" /></label>
       <label><span>Location</span><input name="jobLocation" value={data.jobFilters.location} maxlength="100" placeholder="City, state, or remote" /></label>
       <label><span>Employment type</span><select name="jobType" value={data.jobFilters.employmentType}><option value="">Any type</option><option value="fulltime">Full-time</option><option value="parttime">Part-time</option><option value="internship">Internship</option><option value="contract">Contract</option><option value="temporary">Temporary</option></select></label>
       <label><span>Work arrangement</span><select name="jobWork" value={data.jobFilters.workArrangement}><option value="">Any arrangement</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select></label>
       <label><span>Posted within</span><select name="jobPosted" value={data.jobFilters.postedWithinDays === null ? '' : String(data.jobFilters.postedWithinDays)}><option value="">Any date</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label>
+      <label><span>Minimum recommendation score</span><select name="jobScore" value={String(data.jobFilters.minScore ?? 0)}><option value="0">Any score</option><option value="40">40% or higher</option><option value="60">60% or higher</option><option value="75">75% or higher</option><option value="90">90% or higher</option></select></label>
+      <label class="career-job-description-filter"><input type="checkbox" name="jobDescription" value="1" checked={data.jobFilters.hasDescription} /><span>Only listings with descriptions</span></label>
       <label><span>Sort openings</span><select name="jobSort" value={data.jobFilters.sort}><option value="relevance">Best match</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="company">Employer</option><option value="recently_seen">Recently verified</option></select></label>
       <div class="career-catalog-actions"><button class="primary" type="submit">Search job openings</button><a class="text-link" href={catalogPageUrl(1, false)}>Clear job filters</a></div>
     </form>
@@ -624,6 +632,9 @@
   .career-catalog-filters label > span, .career-describe-input > span { color: var(--mx-muted); font-size: .8rem; font-weight: 650; }
   .career-catalog-filters input, .career-catalog-filters select, .career-describe-input textarea { width: 100%; min-width: 0; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
   .career-catalog-query { grid-column: span 2; }
+  .career-job-description-filter { display: flex !important; align-items: center; gap: .55rem !important; align-self: end; min-height: 2.5rem; }
+  .career-job-description-filter input { width: 1rem; min-width: 1rem; height: 1rem; accent-color: var(--mx-accent); }
+  .career-job-description-filter span { color: var(--mx-text) !important; font-weight: 500 !important; }
   .career-catalog-actions { display: flex; align-items: center; gap: 1rem; grid-column: 1/-1; }
   .career-catalog-results, .career-description-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }
   .career-catalog-card, .career-description-card { display: grid; align-content: start; gap: .55rem; min-width: 0; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .85rem; }
