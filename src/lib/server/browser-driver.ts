@@ -12,6 +12,7 @@ import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
 import { isPublicHostname } from './public-address.js';
+import { createBrowserEgressProxy } from './browser-egress-proxy.js';
 import { serializeAdapterSubmissionByProvider } from './application-adapter-contracts.js';
 import {
   compareSubmissionPayloadRequest,
@@ -1177,11 +1178,38 @@ class PlaywrightBrowserDriver implements BrowserDriver {
 
   async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider, expectedHost);
-    if (provider === 'custom' && !(await isPublicHostname(url.hostname))) throw new Error('The employer host does not resolve exclusively to public network addresses.');
     if (this.browser?.isConnected()) throw new Error('A browser session is already active.');
     let browser: Browser | null = null;
+    let egressProxy: Awaited<ReturnType<typeof createBrowserEgressProxy>> | null = null;
     try {
-      browser = await chromium.launch({ headless });
+      egressProxy = await createBrowserEgressProxy({
+        allowHost: (hostname) => {
+          if (isPermittedDriverHost(hostname, provider, expectedHost)) return true;
+          if (provider !== 'greenhouse') return false;
+          return hostname === GREENHOUSE_STATIC_HOST ||
+            hostname === GOOGLE_FONTS_STYLESHEET_HOST ||
+            hostname === GOOGLE_FONTS_ASSET_HOST ||
+            /^grnhse-prod-[a-z0-9-]+\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$/.test(hostname);
+        }
+      });
+      browser = await chromium.launch({
+        headless,
+        proxy: {
+          server: egressProxy.server,
+          username: egressProxy.username,
+          password: egressProxy.password
+        },
+        args: [
+          '--proxy-bypass-list=<-loopback>',
+          '--disable-quic',
+          '--disable-background-networking',
+          '--disable-sync',
+          '--disable-domain-reliability',
+          '--disable-dns-prefetch',
+          '--host-resolver-rules=MAP * ~NOTFOUND',
+          '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'
+        ]
+      });
       const snapshot = profileAccountId ? loadBrowserProfileSnapshot(profileAccountId, 'playwright') : null;
       let storageState: unknown;
       try { storageState = snapshot ? JSON.parse(snapshot.toString('utf8')) as unknown : undefined; }
@@ -1224,8 +1252,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         );
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
           !requestUrl.port && (isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) ||
-            isPermittedBrowserAssetRequest(requestUrl, provider, method, resourceType) || greenhouseUploadStorageAllowed) &&
-          (provider !== 'custom' || await isPublicHostname(requestUrl.hostname));
+            isPermittedBrowserAssetRequest(requestUrl, provider, method, resourceType) || greenhouseUploadStorageAllowed);
         if (!allowed) {
           const blockedHost = incrementBlockedBrowserHostCount(blockedHostCounts, requestUrl.hostname);
           if (blockedHost?.shouldRecord) {
@@ -1506,7 +1533,12 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           this.activeSessionId = null;
           this.browser = null;
         }
-        if (browser?.isConnected()) await browser.close().catch(() => undefined);
+        try {
+          if (browser?.isConnected()) await browser.close().catch(() => undefined);
+        } finally {
+          await egressProxy?.close().catch(() => undefined);
+          egressProxy = null;
+        }
       };
       page.on('close', () => { void close(); });
       browser.on('disconnected', () => {
@@ -1517,6 +1549,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           this.activeSessionId = null;
           this.browser = null;
         }
+        void egressProxy?.close().catch(() => undefined);
+        egressProxy = null;
       });
       const browserPage = new PlaywrightPage(
         page, provider, expectedHost ?? new URL(url.toString()).hostname,
@@ -1546,6 +1580,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       };
     } catch {
       if (browser?.isConnected()) await browser.close().catch(() => undefined);
+      await egressProxy?.close().catch(() => undefined);
+      egressProxy = null;
       throw new Error('A visible Playwright browser could not be started. Install Chromium and use a graphical desktop.');
     }
   }
@@ -2071,6 +2107,9 @@ class NodriverBrowserDriver implements BrowserDriver {
   private activeSessionId: string | null = null;
 
   async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string): Promise<BrowserDriverSession> {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Nodriver is experimental and is not available in production. Use the Playwright driver.');
+    }
     const url = validateTarget(urlValue, provider, expectedHost);
     if (provider === 'custom' && !(await isPublicHostname(url.hostname))) throw new Error('The employer host does not resolve exclusively to public network addresses.');
     if (this.activeSessionId) {

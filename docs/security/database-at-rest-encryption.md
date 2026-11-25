@@ -1,30 +1,30 @@
-# Database at-rest encryption decision
+# Database at-rest encryption
 
-Status: not implemented. Maxer currently uses the standard SQLite build through `better-sqlite3`; the credential vault encrypts selected records, not the entire database.
+Status: implementation and automated test coverage added; native-driver, migration, packaging, backup/restore, and release-matrix verification remain release gates.
 
-## Why SQLCipher is deferred
+Maxer uses `better-sqlite3-multiple-ciphers` with the SQLCipher-compatible AES-256 cipher configuration. Production connections set the cipher and key before accessing the schema. The database, WAL, and rollback journals are encrypted by the database driver. FTS5 remains part of the encrypted database. SQLite temporary storage is configured for memory.
 
-Whole-database encryption is a native-storage change, not a pragma. It must cover the primary database, WAL, shared-memory and journal files, temporary databases, FTS5 virtual tables and shadow tables, migrations, compaction, backup, export, and restore. It also changes the native SQLite binary and has to be validated in both the packaged Electron application and the server/web runtime.
+## Key management
 
-A partial implementation that encrypts only the main database file or stores the key beside the database would create false security. Replacing the native driver without verifying FTS5 behavior, extension availability, SQLite pragmas, integrity checks, and packaged native ABI compatibility would risk data loss.
+- Electron desktop creates a random 256-bit database key and wraps it using Electron's asynchronous `safeStorage` API.
+- The wrapped key is stored as `database-key.enc` in the private Maxer data directory. The clear key is not stored in SQLite or the filesystem.
+- On Linux, desktop startup rejects the `basic_text` and `unknown` safeStorage backends. A working Secret Service or KWallet provider is required.
+- Non-Electron/server deployments must supply `MAXER_DATABASE_KEY` as 64 hexadecimal characters from their deployment secret manager. Production database startup fails closed if the key is absent or malformed.
+- A database whose key file is missing or cannot be decrypted is not automatically re-keyed. Restore the matching wrapped key or a verified database/key backup.
+- The key is held in process memory while the database is open. This does not protect against malware or another process running with the same OS account, privileged administrators, or memory inspection.
 
-## Proposed architecture
+## Migration and backup
 
-1. Add a database-key provider abstraction with a random 256-bit database key and explicit key version metadata.
-2. Electron desktop: wrap the database key using Electron `safeStorage` and store only the wrapped value in an application-private key file. Fail closed when the OS-backed storage provider reports that encryption is unavailable; never silently fall back to plaintext storage.
-3. Non-Electron/server deployment: require a separately provisioned secret from the deployment's secret manager or environment. Do not reuse a user password or store the key in the database.
-4. Use a SQLCipher-compatible native SQLite driver whose FTS5 build and ABI are verified for each supported platform.
-5. Apply the key before schema access, migrations, FTS initialization, or queries. Ensure WAL and temporary files use SQLCipher-supported encryption.
-6. Encrypt database backups through the SQLCipher backup API or an authenticated encrypted export. Restore into a temporary database, run `PRAGMA integrity_check`, verify FTS tables and row counts, then atomically replace the live database.
-7. Provide an explicit migration path from plaintext SQLite: close all connections, take a private encrypted backup of the original, export/import through the SQLCipher API, validate integrity and FTS, then switch only after verification. Keep rollback backup until user-confirmed success.
+When an existing plaintext SQLite database is opened by the desktop with a newly provisioned key, the migration path checkpoints the WAL, verifies integrity, creates an encrypted pre-migration backup, configures the SQLCipher-compatible cipher, and rekeys the existing database. Migration backups are private and retained under the data directory.
 
-## Required compatibility tests
+For server deployments, `npm run db:backup -- /absolute/path/to/backup.sqlite` and `npm run db:restore -- /absolute/path/to/backup.sqlite` require the same `MAXER_DATABASE_KEY` (64 hexadecimal characters) from the deployment secret manager. Backups are created in the destination directory through the SQLite backup API, verified by reopening and running integrity checks, and stored with mode `0600` where POSIX permissions apply. Restore refuses to overwrite a live database and requires a fresh target data directory.
 
-- FTS5 creation, MATCH queries, tokenizer behavior, optimize/rebuild, and shadow-table persistence.
-- WAL checkpoint, process crash/reopen, concurrent readers/writers, and busy timeout.
-- SQLCipher integrity checks, encrypted backup, wrong-key rejection, restore, and key rotation.
-- Schema migrations on encrypted databases and rollback after an injected migration failure.
-- Electron packaging and native module compatibility on Linux, macOS, and Windows.
-- Verification that no plaintext database, WAL, SHM, temporary, or backup copy remains after migration.
+For Electron desktop installations, use `Maxer --db-backup /absolute/path/to/backup.sqlite` and `Maxer --db-restore /absolute/path/to/backup.sqlite`. The desktop main process retrieves the key through OS-backed `safeStorage` and passes it only to the one-shot maintenance process. Desktop backups include a `.key.enc` sidecar containing the OS-wrapped key envelope. That sidecar is bound to the same OS account/keyring; it is not a portable recovery key. Restore the database and sidecar on the same machine and OS account, and use a fresh `MAXER_DATA_DIR` for restore. Moving a desktop backup to another machine requires a separately designed, authenticated key-transfer/recovery mechanism; do not assume the sidecar is portable.
 
-Full-database encryption should not be advertised until this matrix passes on every supported target.
+The application does not put its database key in user exports. Do not send database backups or wrapped key sidecars to third parties. Keep at least one separately protected backup of the deployment key or desktop OS account recovery material.
+
+## Verification gates
+
+The automated suite includes encrypted reopen, wrong-key rejection, FTS5 queries, WAL checkpointing, optimization, and an encrypted backup/restore rehearsal. These tests must pass in CI before the implementation can be considered verified. Release sign-off still requires running the checks on every packaged target (Linux x64/arm64, macOS x64/arm64, Windows x64/arm64), validating the native Electron/Node ABI, injecting interrupted migrations and restores, confirming no plaintext DB/WAL/SHM/temp copies remain, and checking SQLCipher page integrity.
+
+Full-database encryption must not be represented as independently audited. An independent assessment is still outstanding.

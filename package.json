@@ -61,7 +61,7 @@
     "@sveltejs/adapter-node": "6.0.2",
     "@sveltejs/kit": "3.1.1",
     "@tailwindcss/vite": "^4.1.0",
-    "better-sqlite3": "13.0.3",
+    "better-sqlite3": "npm:better-sqlite3-multiple-ciphers@13.2.0",
     "drizzle-orm": "0.45.4",
     "tailwindcss": "^4.1.0",
     "zod": "4.6.7",
@@ -74,7 +74,6 @@
   "devDependencies": {
     "@playwright/test": "^1.56.1",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
-    "@types/better-sqlite3": "9.6.0",
     "@types/node": "^26.0.0",
     "prettier": "^3.6.2",
     "prettier-plugin-svelte": "^3.4.0",
@@ -86,7 +85,6 @@
     "vitest": "5.1.0"
   },
   "allowScripts": {
-    "better-sqlite3@13.0.3": true,
     "esbuild@0.28.2": true
   },
   "main": "desktop/main.mjs",

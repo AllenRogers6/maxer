@@ -10,6 +10,9 @@ files:
   - data/**/*
   - scripts/start.mjs
   - scripts/desktop.mjs
+  - scripts/database-key.mjs
+  - scripts/backup.mjs
+  - scripts/restore.mjs
   - worker.mjs
   - desktop/main.mjs
   - desktop/preload.cjs

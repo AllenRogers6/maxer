@@ -2,7 +2,7 @@ import { getDatabase, removeMigrationBackups } from './db/index.js';
 import { lockVault } from './vault.js';
 import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
 import { resetSourceAccessDefaults } from './source-access.js';
-import { recordLocalJobDeletionTombstones } from './federated-job-tombstones.js';
+import { recordLocalJobDeletionTombstones, recordLocalSourceDeletionTombstones } from './federated-job-tombstones.js';
 
 const EXPORT_TABLES = [
   'preferences',
@@ -36,6 +36,8 @@ const EXPORT_TABLES = [
   'application_answer_drafts',
   'custom_feeds',
   'job_postings',
+  'federated_job_sources',
+  'federated_job_records',
   'job_source_records',
   'custom_feed_job_records',
   'job_matches',
@@ -95,6 +97,8 @@ const DELETE_TABLES = [
   'source_health_events',
   'job_dispositions',
   'job_matches',
+  'federated_job_sources',
+  'federated_job_records',
   'job_source_records',
   'custom_feed_job_records',
   'custom_feeds',
@@ -153,6 +157,7 @@ export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<str
   sqlite.pragma('secure_delete = ON');
   const deletedCounts = sqlite.transaction(() => {
     const counts: Record<string, number> = {};
+    recordLocalSourceDeletionTombstones();
     recordLocalJobDeletionTombstones();
     for (const table of DELETE_TABLES) {
       counts[table] = sqlite.prepare('DELETE FROM "' + table + '"').run().changes;

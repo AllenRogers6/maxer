@@ -5,6 +5,8 @@ import { listStructuredResumeEntries } from './structured-resume.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
+import { clusterSourceKey } from './cluster.js';
+import { recordLocalJobDeletionTombstone, recordLocalSourceDeletionTombstone } from './federated-job-tombstones.js';
 import { distanceFromSearchOrigin, isRemoteLocation, nearbyUsPostalCodes, resolveLocationCoordinates, resolveSearchOrigin } from './geo.js';
 import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 import { fetchSourceJobs } from './source-adapters.js';
@@ -1092,6 +1094,86 @@ export function updateSourceEnabled(id: string, enabled: boolean): boolean {
   return result.changes > 0;
 }
 
+export function deleteSourceConfiguration(id: string): boolean {
+  const client = getDatabase().sqlite;
+  const source = client.prepare(
+    'SELECT kind, identifier FROM source_configurations WHERE id = ?'
+  ).get(id) as { kind: SourceConfig['kind']; identifier: string } | undefined;
+  if (!source) return false;
+
+  const affectedJobs = client.prepare(
+    'SELECT DISTINCT job_posting_id AS jobPostingId FROM job_source_records WHERE source_configuration_id = ?'
+  ).all(id) as Array<{ jobPostingId: string }>;
+  const sourceKey = clusterSourceKey(source.kind, source.identifier, id);
+  const remove = client.transaction(() => {
+    recordLocalSourceDeletionTombstone(sourceKey);
+
+    for (const { jobPostingId } of affectedJobs) {
+      const remainingSource = client.prepare(
+        'SELECT 1 FROM job_source_records WHERE job_posting_id = ? AND source_configuration_id != ? ' +
+        'UNION ALL SELECT 1 FROM custom_feed_job_records WHERE job_posting_id = ? ' +
+        'UNION ALL SELECT 1 FROM federated_job_records WHERE job_posting_id = ? ' +
+        'UNION ALL SELECT 1 FROM job_postings WHERE id = ? AND manual_url IS NOT NULL LIMIT 1'
+      ).get(jobPostingId, id, jobPostingId, jobPostingId, jobPostingId);
+      if (!remainingSource) recordLocalJobDeletionTombstone(jobPostingId);
+    }
+
+    const removed = client.prepare('DELETE FROM source_configurations WHERE id = ?').run(id).changes === 1;
+    if (!removed) return false;
+    const hasSource = client.prepare(
+      'SELECT 1 FROM job_source_records WHERE job_posting_id = ? ' +
+      'UNION ALL SELECT 1 FROM custom_feed_job_records WHERE job_posting_id = ? ' +
+      'UNION ALL SELECT 1 FROM federated_job_records WHERE job_posting_id = ? ' +
+      'UNION ALL SELECT 1 FROM job_postings WHERE id = ? AND manual_url IS NOT NULL LIMIT 1'
+    );
+    const hasRetainedHistory = client.prepare(
+      "SELECT 1 FROM applications WHERE job_posting_id = ? " +
+      "UNION ALL SELECT 1 FROM job_dispositions WHERE job_posting_id = ? AND state IN ('saved','applied') LIMIT 1"
+    );
+    for (const { jobPostingId } of affectedJobs) {
+      if (hasSource.get(jobPostingId, jobPostingId, jobPostingId, jobPostingId)) continue;
+      if (hasRetainedHistory.get(jobPostingId, jobPostingId)) {
+        client.prepare("UPDATE job_postings SET status = 'closed', last_verified_at = ?, likely_stale = 0 WHERE id = ?")
+          .run(nowIso(), jobPostingId);
+      } else {
+        client.prepare('DELETE FROM job_postings WHERE id = ?').run(jobPostingId);
+      }
+    }
+    client.prepare(
+      'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(randomUUID(), 'source_configuration.deleted', 'source_configuration', id, nowIso());
+    return true;
+  }).immediate();
+  if (deleted) invalidateRecommendationCache();
+  return deleted;
+}
+
+export function hardDeleteJobPosting(jobPostingId: string): boolean {
+  if (!jobPostingId.trim() || jobPostingId.length > 128) throw new Error('Invalid job identifier.');
+  const client = getDatabase().sqlite;
+  if (!client.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(jobPostingId)) return false;
+  if (client.prepare('SELECT 1 FROM federated_job_records WHERE job_posting_id = ? LIMIT 1').get(jobPostingId)) {
+    throw new Error('Federated job mirrors cannot be hard-deleted locally. Hide the job instead.');
+  }
+  if (client.prepare('SELECT 1 FROM applications WHERE job_posting_id = ? LIMIT 1').get(jobPostingId) ||
+      client.prepare("SELECT 1 FROM job_dispositions WHERE job_posting_id = ? AND state IN ('saved','applied') LIMIT 1").get(jobPostingId)) {
+    throw new Error('Jobs with application history cannot be hard-deleted.');
+  }
+  const remove = client.transaction(() => {
+    recordLocalJobDeletionTombstone(jobPostingId);
+    const deleted = client.prepare('DELETE FROM job_postings WHERE id = ?').run(jobPostingId).changes === 1;
+    if (deleted) {
+      client.prepare(
+        'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
+      ).run(randomUUID(), 'job_posting.hard_deleted', 'job_posting', jobPostingId, nowIso());
+    }
+    return deleted;
+  });
+  const deleted = remove.immediate();
+  if (deleted) invalidateRecommendationCache();
+  return deleted;
+}
+
 export function listSources(): SourceListItem[] {
   const rows = getDatabase().sqlite.prepare('SELECT id, kind, display_name AS displayName, identifier, enabled, last_success_at AS lastSuccessAt, last_error_at AS lastErrorAt, last_error_code AS lastErrorCode FROM source_configurations ORDER BY display_name').all() as Array<Omit<SourceListItem, 'enabled'> & { enabled: number }>;
   return rows.map((source) => ({ ...source, enabled: source.enabled === 1 }));
@@ -1713,6 +1795,18 @@ export function saveFederatedJobMirror(input: FederatedJobPayload, originNodeId:
   if (!sourceUrl || !isSafeJobUrl(sourceUrl)) return null;
   const applyUrl = input.applyUrl && isSafeJobUrl(input.applyUrl) ? input.applyUrl : null;
   const client = getDatabase().sqlite;
+  const activeJobTombstone = client.prepare(
+    'SELECT 1 FROM federated_job_tombstones WHERE origin_node_id = ? AND remote_job_id = ? AND expires_at > ?'
+  ).get(originNodeId, input.id, nowIso());
+  if (activeJobTombstone) return null;
+  const suppliedSourceKeys = input.sourceKeys === undefined
+    ? undefined
+    : [...new Set(input.sourceKeys.filter((value) => /^[a-f0-9]{64}$/.test(value)))].slice(0, 100);
+  if (suppliedSourceKeys && suppliedSourceKeys.length === 0) return null;
+  const activeSourceKeys = suppliedSourceKeys?.filter((sourceKey) => !client.prepare(
+    'SELECT 1 FROM federated_source_tombstones WHERE origin_node_id = ? AND source_key = ? AND expires_at > ?'
+  ).get(originNodeId, sourceKey, nowIso()));
+  if (suppliedSourceKeys && !activeSourceKeys?.length) return null;
   let key = canonicalJobKey(input.employerName, input.title, input.locationText, input.locationText ? null : sourceUrl);
   const existing = client.prepare('SELECT id, canonical_key AS canonicalKey FROM job_postings WHERE canonical_key = ?')
     .get(key) as { id: string; canonicalKey: string } | undefined
@@ -1778,6 +1872,14 @@ export function saveFederatedJobMirror(input: FederatedJobPayload, originNodeId:
       source_names = excluded.source_names,
       last_synced_at = excluded.last_synced_at
   `).run(originNodeId, input.id, jobId, sourceUrl, applyUrl, (input.sourceNames ?? '').slice(0, 2000), timestamp);
+  if (activeSourceKeys) {
+    client.prepare('DELETE FROM federated_job_sources WHERE origin_node_id = ? AND remote_job_id = ?')
+      .run(originNodeId, input.id);
+    const addSourceKey = client.prepare(
+      'INSERT OR IGNORE INTO federated_job_sources (origin_node_id, remote_job_id, source_key) VALUES (?, ?, ?)'
+    );
+    for (const sourceKey of activeSourceKeys) addSourceKey.run(originNodeId, input.id, sourceKey);
+  }
   persistJobDedupSignature(client, jobId, timestamp);
   const scoringContext = createScoringContext();
   const match = scoreJob({
@@ -1807,7 +1909,7 @@ export type FederatedJobPayload = Pick<JobListItem,
   'id' | 'title' | 'employerName' | 'locationText' | 'employmentType' | 'workArrangement'
   | 'payMinCents' | 'payMaxCents' | 'payPeriod' | 'currency' | 'descriptionText' | 'manualUrl'
   | 'postedAt' | 'status' | 'firstSeenAt' | 'lastSeenAt' | 'lastVerifiedAt' | 'sourceUrl'
-  | 'applyUrl' | 'sourceNames' | 'isGovernment'>;
+  | 'applyUrl' | 'sourceNames' | 'isGovernment'> & { sourceKeys?: string[] };
 
 
 export function listLocalJobsForFederation(
@@ -1883,8 +1985,37 @@ export function listLocalJobsForFederation(
     ORDER BY ${ftsQuery ? 'fts.rank ASC, ' : ''}CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END,
       j.posted_at DESC, j.last_seen_at DESC
     LIMIT ?
-  `).all(...(ftsQuery ? [ftsQuery] : []), ...values, Math.max(1, Math.min(100, Math.floor(limit)))) as Array<FederatedJobPayload>;
-  return rows.map((row) => ({ ...row, isGovernment: Boolean(row.isGovernment), sourceNames: row.sourceNames ?? '' }));
+  `).all(...(ftsQuery ? [ftsQuery] : []), ...values, Math.max(1, Math.min(100, Math.floor(limit)))) as Array<Omit<FederatedJobPayload, 'sourceKeys'>>;
+  if (!rows.length) return [];
+  const placeholders = rows.map(() => '?').join(', ');
+  const sourceRows = client.prepare(`
+    SELECT record.job_posting_id AS jobPostingId, source.id AS sourceId, source.kind AS kind, source.identifier AS identifier
+    FROM job_source_records record
+    JOIN source_configurations source ON source.id = record.source_configuration_id
+    WHERE record.job_posting_id IN (${placeholders})
+    UNION
+    SELECT record.job_posting_id AS jobPostingId, feed.id AS sourceId, 'custom_feed' AS kind, feed.feed_url AS identifier
+    FROM custom_feed_job_records record
+    JOIN custom_feeds feed ON feed.id = record.feed_id
+    WHERE record.job_posting_id IN (${placeholders})
+  `).all(...rows.map((row) => row.id), ...rows.map((row) => row.id)) as Array<{
+    jobPostingId: string;
+    sourceId: string;
+    kind: string;
+    identifier: string;
+  }>;
+  const keysByJob = new Map<string, Set<string>>();
+  for (const source of sourceRows) {
+    const keys = keysByJob.get(source.jobPostingId) ?? new Set<string>();
+    keys.add(clusterSourceKey(source.kind, source.identifier, source.sourceId));
+    keysByJob.set(source.jobPostingId, keys);
+  }
+  return rows.map((row) => ({
+    ...row,
+    isGovernment: Boolean(row.isGovernment),
+    sourceNames: row.sourceNames ?? '',
+    sourceKeys: [...(keysByJob.get(row.id) ?? [])].slice(0, 100)
+  }));
 }
 
 export interface SearchSourceResult {

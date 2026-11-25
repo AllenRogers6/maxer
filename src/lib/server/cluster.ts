@@ -117,7 +117,7 @@ export function isClusterManaged(): boolean {
   return getClusterConfig().enabled;
 }
 
-export function clusterSourceKey(kind: string, identifier: string): string {
+export function clusterSourceKey(kind: string, identifier: string, generation = ''): string {
   let normalized = identifier.trim().toLowerCase();
   try {
     const url = new URL(identifier);
@@ -128,7 +128,9 @@ export function clusterSourceKey(kind: string, identifier: string): string {
   } catch {
     normalized = identifier.trim().toLowerCase().replace(/\s+/g, ' ');
   }
-  return createHash('sha256').update(kind.trim().toLowerCase() + '\0' + normalized).digest('hex');
+  return createHash('sha256')
+    .update(kind.trim().toLowerCase() + '\0' + normalized + (generation ? '\0' + generation.trim() : ''))
+    .digest('hex');
 }
 
 function localSourceAdvertisements(): ClusterSourceAdvertisement[] {

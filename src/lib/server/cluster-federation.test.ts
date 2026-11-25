@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { isFederatedJobTombstone } from './cluster-federation.js';
-import { listLocalJobsForFederation, listJobs, saveFederatedJobMirror, searchJobs } from './jobs.js';
+import { isFederatedJobTombstone, isFederatedSourceTombstone } from './cluster-federation.js';
+import { addManualJob, addSource, listLocalJobsForFederation, listJobs, saveFederatedJobMirror, searchJobs } from './jobs.js';
+import { clusterSourceKey } from './cluster.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -44,7 +45,52 @@ describe('federated tombstone validation', () => {
   });
 });
 
+describe('federated source tombstone validation', () => {
+  it('accepts only current, bounded source tombstones from the authenticated peer origin', () => {
+    const now = Date.now();
+    const tombstone = {
+      originNodeId: 'node-peer',
+      sourceKey: 'a'.repeat(64),
+      removedAt: new Date(now - 1000).toISOString(),
+      expiresAt: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString()
+    };
+    expect(isFederatedSourceTombstone(tombstone, 'node-peer')).toBe(true);
+    expect(isFederatedSourceTombstone(tombstone, 'node-other')).toBe(false);
+    expect(isFederatedSourceTombstone({ ...tombstone, sourceKey: '../private' }, 'node-peer')).toBe(false);
+    expect(isFederatedSourceTombstone({ ...tombstone, extra: true }, 'node-peer')).toBe(false);
+    expect(isFederatedSourceTombstone({
+      ...tombstone,
+      expiresAt: new Date(now + 31 * 24 * 60 * 60 * 1000).toISOString()
+    }, 'node-peer')).toBe(false);
+  });
+});
+
 describe('federated job mirrors', () => {
+  it('exports stable source-generation hashes with each locally source-backed job', () => {
+    const source = addSource({
+      kind: 'greenhouse',
+      displayName: 'Federation test board',
+      identifier: 'federation-test-board'
+    });
+    const job = addManualJob({
+      title: 'Federation source-linked posting',
+      employerName: 'Local employer',
+      locationText: 'Minneapolis, MN',
+      url: 'https://jobs.example.com/federation-linked'
+    });
+    const now = new Date().toISOString();
+    getDatabase().sqlite.prepare('UPDATE job_postings SET manual_url = NULL WHERE id = ?').run(job.id);
+    getDatabase().sqlite.prepare(
+      'INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('federation-source-link', job.id, source.id, 'source-job-1',
+      'https://jobs.example.com/federation-linked', null, now);
+
+    const exported = listLocalJobsForFederation().find((item) => item.id === job.id);
+    expect(exported?.sourceKeys).toEqual([
+      clusterSourceKey('greenhouse', 'federation-test-board', source.id)
+    ]);
+  });
+
   it('deduplicates peer postings and exposes them to normal filtered search', () => {
     const now = new Date().toISOString();
     const posting = {

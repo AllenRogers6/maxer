@@ -291,60 +291,118 @@ export interface LocalAiLaunchSpec {
   networkIsolated: boolean;
 }
 
+function systemdPropertyPath(path: string): string {
+  if (!path.startsWith('/') || path.includes(':') || path.includes('\\') ||
+      path.includes('\r') || path.includes('\n')) {
+    throw new Error('The local inference sandbox paths are invalid.');
+  }
+  return path.replace(/ /g, '\\x20');
+}
+
+function systemdSandboxArguments(unitName: string, filesystemPaths: string[], executable: string, args: string[]): string[] {
+  if (!/^maxer-local-ai-[a-zA-Z0-9-]+\.service$/.test(unitName)) {
+    throw new Error('The local AI systemd service unit name is invalid.');
+  }
+  const uniquePaths = [...new Set(filesystemPaths)];
+  const invalidPaths = uniquePaths.filter((path) => !path.startsWith('/') || path.includes(':') ||
+    path.includes('\\') || path.includes('\r') || path.includes('\n'));
+  if (invalidPaths.length) throw new Error('The local inference sandbox paths are invalid.');
+  return [
+    '--user', '--quiet', '--collect', '--wait', '--unit=' + unitName,
+    '--property=NoNewPrivileges=yes',
+    '--property=ProtectSystem=strict',
+    '--property=ProtectHome=tmpfs',
+    '--property=PrivateTmp=yes',
+    '--property=PrivateUsers=yes',
+    '--property=ProtectProc=invisible',
+    '--property=ProcSubset=pid',
+    '--property=ProtectKernelTunables=yes',
+    '--property=ProtectKernelModules=yes',
+    '--property=ProtectKernelLogs=yes',
+    '--property=ProtectControlGroups=yes',
+    '--property=RestrictSUIDSGID=yes',
+    '--property=LockPersonality=yes',
+    '--property=RestrictRealtime=yes',
+    '--property=CapabilityBoundingSet=',
+    '--property=WorkingDirectory=/',
+    ...(uniquePaths.length
+      ? ['--property=BindReadOnlyPaths=' + uniquePaths.map(systemdPropertyPath).join(' ')]
+      : []),
+    '--property=IPAddressDeny=any',
+    '--property=IPAddressAllow=127.0.0.0/8',
+    '--property=IPAddressAllow=::1/128',
+    '--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
+    '--', '/usr/bin/env', '-i',
+    'PATH=/usr/bin:/bin',
+    'HOME=/tmp',
+    'TMPDIR=/tmp',
+    'TMP=/tmp',
+    'TEMP=/tmp',
+    'LANG=C',
+    'LC_ALL=C',
+    'GGML_LOG_LEVEL=error',
+    executable, ...args
+  ];
+}
+
 export function createLocalAiLaunchSpec(
   executable: string,
   args: string[],
-  options: { platform?: NodeJS.Platform; allowUnsandboxed?: boolean; scopeName?: string } = {}
+  options: {
+    platform?: NodeJS.Platform;
+    allowUnsandboxed?: boolean;
+    requireIsolation?: boolean;
+    scopeName?: string;
+    filesystemPaths?: string[];
+  } = {}
 ): LocalAiLaunchSpec {
   const targetPlatform = options.platform ?? process.platform;
   if (targetPlatform !== 'linux' || options.allowUnsandboxed === true) {
+    if (options.requireIsolation) {
+      throw new Error('Production local inference requires an operating-system sandbox. This platform or configuration does not provide an approved sandbox.');
+    }
     return { command: executable, args: [...args], systemdScope: null, networkIsolated: false };
   }
-  const scopeName = options.scopeName ?? 'maxer-local-ai-' + process.pid + '-' + randomUUID().slice(0, 8) + '.scope';
-  if (!/^maxer-local-ai-[a-zA-Z0-9-]+\.scope$/.test(scopeName)) {
-    throw new Error('The local AI systemd scope name is invalid.');
-  }
+  const unitName = options.scopeName ?? 'maxer-local-ai-' + process.pid + '-' + randomUUID().slice(0, 8) + '.service';
+  const filesystemPaths = options.filesystemPaths ?? [dirname(executable)];
   return {
     command: 'systemd-run',
-    args: [
-      '--user', '--scope', '--quiet', '--collect', '--unit=' + scopeName,
-      '--property=NoNewPrivileges=yes',
-      '--property=IPAddressDeny=any',
-      '--property=IPAddressAllow=127.0.0.0/8',
-      '--property=IPAddressAllow=::1/128',
-      '--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
-      '--', executable, ...args
-    ],
-    systemdScope: scopeName,
+    args: systemdSandboxArguments(unitName, filesystemPaths, executable, args),
+    systemdScope: unitName,
     networkIsolated: true
   };
 }
 
 async function verifyLocalAiLinuxSandbox(): Promise<boolean> {
-  if (process.platform !== 'linux') return false;
+  if (process.platform !== 'linux') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Local inference is disabled in production on this operating system until an approved OS-level sandbox is available.');
+    }
+    return false;
+  }
   if (process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('MAXER_LOCAL_AI_ALLOW_UNSANDBOXED is not permitted in production.');
+    }
     recordDiagnostic({
       scope: 'local-ai',
       level: 'warn',
       event: 'local-ai.runtime.unsandboxed_override',
-      message: 'Local inference was explicitly allowed to run without Linux network isolation.',
+      message: 'Local inference was explicitly allowed to run without Linux network and filesystem isolation.',
       details: { platform: 'linux' }
     });
     return false;
   }
   try {
-    await execFileAsync('systemd-run', [
-      '--user', '--scope', '--quiet',
-      '--property=NoNewPrivileges=yes',
-      '--property=IPAddressDeny=any',
-      '--property=IPAddressAllow=127.0.0.0/8',
-      '--property=IPAddressAllow=::1/128',
-      '--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
-      '--', '/usr/bin/true'
-    ], { timeout: 10000, windowsHide: true, maxBuffer: 1024 * 1024 });
+    const unitName = 'maxer-local-ai-probe-' + process.pid + '-' + randomUUID().slice(0, 8) + '.service';
+    await execFileAsync('systemd-run', systemdSandboxArguments(unitName, ['/usr/bin'], '/usr/bin/true', []), {
+      timeout: 10000,
+      windowsHide: true,
+      maxBuffer: 1024 * 1024
+    });
     return true;
   } catch {
-    throw new Error('Linux local inference requires a user systemd scope with IP filtering. Start a systemd user session or explicitly opt out with MAXER_LOCAL_AI_ALLOW_UNSANDBOXED=1; the opt-out permits external network access.');
+    throw new Error('Linux local inference requires a user systemd transient service with network, filesystem, and process isolation. Start a supported systemd user session; production cannot bypass this isolation.');
   }
 }
 
@@ -942,6 +1000,8 @@ export async function installRecommendationEmbeddingModel(): Promise<string> {
 }
 
 export function isLocalAiReady(): boolean {
+  if (process.env.NODE_ENV === 'production' &&
+      (process.platform !== 'linux' || process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1')) return false;
   const settings = getLocalAiSettings();
   const model = MODELS.find((item) => item.id === settings.modelId);
   return settings.enabled &&
@@ -1693,16 +1753,21 @@ async function startLocalAiServer(): Promise<string> {
   }
   const launch = createLocalAiLaunchSpec(executable, args, {
     platform: process.platform,
-    allowUnsandboxed: process.platform === 'linux' && process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1'
+    allowUnsandboxed: process.env.NODE_ENV !== 'production' &&
+      process.platform === 'linux' && process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1',
+    requireIsolation: process.env.NODE_ENV === 'production',
+    filesystemPaths: [...new Set([dirname(executable), modelPath, ...(adapterPath ? [adapterPath] : [])])]
   });
   if (process.platform === 'linux' && networkIsolated !== launch.networkIsolated) {
     throw new Error('The local inference network-isolation policy changed during startup.');
   }
+  const runtimeEnvironment = { ...process.env, GGML_LOG_LEVEL: 'error' };
+  delete runtimeEnvironment.MAXER_DATABASE_KEY;
   const child = spawn(launch.command, launch.args, {
     cwd: dirname(executable),
     stdio: 'ignore',
     windowsHide: true,
-    env: { ...process.env, GGML_LOG_LEVEL: 'error' }
+    env: runtimeEnvironment
   });
   localSystemdScope = launch.systemdScope;
   localChild = child;

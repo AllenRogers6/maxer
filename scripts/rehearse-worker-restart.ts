@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import Database from 'better-sqlite3';
+import { configureDatabase, readDatabaseKey } from './database-key.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -99,6 +100,7 @@ try {
   await killWorker(first);
   assert.match(first.stdout, /worker started/i);
   const persistedAfterKill = new Database(join(dataDirectory, 'maxer.sqlite'));
+  configureDatabase(persistedAfterKill, readDatabaseKey());
   try {
     const persisted = persistedAfterKill.prepare('SELECT consecutive_failures, lease_owner, next_crawl_at FROM source_crawl_state WHERE source_configuration_id = ?')
       .get(smokeSourceId) as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string };

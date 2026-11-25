@@ -53,18 +53,35 @@ describe('local SearXNG endpoint containment', () => {
 });
 
 describe('local inference operating-system isolation', () => {
-  it('launches Linux inference in a systemd scope with external IP access denied', () => {
+  it('launches Linux inference in a transient systemd service with network and filesystem isolation', () => {
     const launch = createLocalAiLaunchSpec('/opt/maxer/llama-server', ['--host', '127.0.0.1'], {
       platform: 'linux',
-      scopeName: 'maxer-local-ai-test.scope'
+      scopeName: 'maxer-local-ai-test.service',
+      filesystemPaths: ['/opt/maxer/runtime', '/opt/maxer/model.gguf']
     });
     expect(launch).toMatchObject({
       command: 'systemd-run',
-      systemdScope: 'maxer-local-ai-test.scope',
+      systemdScope: 'maxer-local-ai-test.service',
       networkIsolated: true
     });
     expect(launch.args).toEqual(expect.arrayContaining([
       '--property=NoNewPrivileges=yes',
+      '--property=ProtectSystem=strict',
+      '--property=ProtectHome=tmpfs',
+      '--property=PrivateTmp=yes',
+      '--property=PrivateUsers=yes',
+      '--property=ProtectProc=invisible',
+      '--property=ProcSubset=pid',
+      '--property=ProtectKernelTunables=yes',
+      '--property=ProtectKernelModules=yes',
+      '--property=ProtectKernelLogs=yes',
+      '--property=ProtectControlGroups=yes',
+      '--property=RestrictSUIDSGID=yes',
+      '--property=LockPersonality=yes',
+      '--property=RestrictRealtime=yes',
+      '--property=CapabilityBoundingSet=',
+      '--property=WorkingDirectory=/',
+      '--property=BindReadOnlyPaths=/opt/maxer/runtime /opt/maxer/model.gguf',
       '--property=IPAddressDeny=any',
       '--property=IPAddressAllow=127.0.0.0/8',
       '--property=IPAddressAllow=::1/128',
@@ -86,7 +103,18 @@ describe('local inference operating-system isolation', () => {
     });
   });
 
-  it('uses the native executable on non-Linux platforms and documents that it is not isolated', () => {
+  it('refuses production inference on platforms without an approved OS sandbox', () => {
+    expect(() => createLocalAiLaunchSpec('/Applications/Maxer/llama-server', ['--version'], {
+      platform: 'darwin',
+      requireIsolation: true
+    })).toThrow('operating-system sandbox');
+    expect(() => createLocalAiLaunchSpec('C:\\Maxer\\llama-server.exe', ['--version'], {
+      platform: 'win32',
+      requireIsolation: true
+    })).toThrow('operating-system sandbox');
+  });
+
+  it('uses the native executable on non-Linux platforms during development', () => {
     const launch = createLocalAiLaunchSpec('/Applications/Maxer/llama-server', ['--version'], {
       platform: 'darwin'
     });
