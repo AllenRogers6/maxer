@@ -34,9 +34,10 @@
   let descriptionPrompt = '';
   let describeLoading = false;
   let describeError = '';
+  let describeMethod = 'local-keyword-and-task-matching';
   let describedMatches: Array<{
     soc: string; title: string; matchScore: number; description: string;
-    matchedTerms: string[]; reasons: string[]; medianAnnualWage: number | null;
+    matchedTerms: string[]; reasons: string[]; aiReason?: string; medianAnnualWage: number | null;
     growthPercent: number | null; annualOpenings: number | null;
     typicalEducation: string | null; sampleTask: string | null;
   }> = [];
@@ -136,9 +137,10 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ description: descriptionPrompt.trim() })
       });
-      const payload = await response.json() as { matches?: typeof describedMatches; error?: string };
+      const payload = await response.json() as { matches?: typeof describedMatches; method?: string; error?: string };
       if (!response.ok || !payload.matches) throw new Error(payload.error ?? 'Career matching failed.');
       describedMatches = payload.matches;
+      describeMethod = payload.method ?? 'local-keyword-and-task-matching';
       if (!describedMatches.length) describeError = 'No strong matches were found. Try describing the tasks, environment, and impact you want in different words.';
     } catch (error) {
       describeError = error instanceof Error ? error.message : 'Career matching failed.';
@@ -308,12 +310,12 @@
     <div class="career-describe-actions"><span class="fine-print">{descriptionPrompt.length}/1,200 characters · Use at least 20 characters</span><button class="primary" type="button" disabled={descriptionPrompt.trim().length < 20 || describeLoading} onclick={runDescribeSearch}>{describeLoading ? 'Matching occupations…' : 'Find careers from my description'}</button></div>
     {#if describeError}<p class="career-error" role="status">{describeError}</p>{/if}
     {#if describedMatches.length}
-      <p class="fine-print">Built-in lexical and task matching · Scores show text overlap with occupation data, not a probability of job satisfaction or success.</p>
+      <p class="fine-print">{describeMethod === 'local-ai-reranking' ? 'Local AI reranking · Your description stays on this device. Scores are model relevance estimates, not probabilities of job satisfaction or success.' : 'Built-in O*NET title, description, synonym, and task matching · Scores show text overlap, not a probability of job satisfaction or success.'}</p>
       <div class="career-description-results">
         {#each describedMatches as match (match.soc)}
           <article class="career-description-card">
             <div class="career-description-title"><a href={'/career-finder/' + match.soc}>{match.title}</a><Badge>{match.matchScore}% text match</Badge></div>
-            <p>{match.description}</p>
+            <p>{match.aiReason ?? match.description}</p>
             {#if match.sampleTask}<p><strong>Example task:</strong> {match.sampleTask}</p>{/if}
             <div class="career-description-meta"><span>{formatPay(match.medianAnnualWage)} median</span><span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% growth'}</span><span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span></div>
             <div class="career-evidence-tags">{#each match.matchedTerms as term (term)}<span>{term}</span>{/each}</div>
