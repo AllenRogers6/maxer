@@ -1510,7 +1510,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
         setInstallState({ phase: 'embedding', message: 'The recommended language model exceeds this device’s hardware budget. Installing the smaller local embedding model instead…' });
         await installRecommendationEmbeddingModel();
         const timestamp = new Date().toISOString();
-        saveSettings({
+        await saveSettings({
           ...recommendLocalAiSettings(recommendedHardware!),
           provider: 'local',
           enabled: false,
