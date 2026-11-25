@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addConnectedAccount, removeConnectedAccount } from './connected-accounts.js';
+import { addManualJob, createApplication } from './jobs.js';
+import { createHash } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import {
   createVault,
@@ -106,6 +108,25 @@ describe('local credential vault', () => {
       'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
     ).run(questionKey, answerCiphertext, new Date().toISOString(), new Date().toISOString(), new Date().toISOString());
 
+    const job = addManualJob({
+      title: 'Vault rotation application',
+      employerName: 'Vault rotation employer',
+      locationText: 'Minneapolis, MN',
+      url: 'https://jobs.example.test/vault-rotation'
+    });
+    const application = createApplication(job.id);
+    const applicationQuestionKey = 'question-' + 'b'.repeat(20);
+    const applicationAnswerBytes = Buffer.from('Application-specific reviewed answer');
+    const applicationAnswerDigest = createHash('sha256').update(applicationQuestionKey).digest('hex');
+    const applicationAnswerCiphertext = encryptVaultArtifact(
+      'application-answer-v1:' + application.id + ':' + applicationAnswerDigest,
+      applicationAnswerBytes
+    );
+    getDatabase().sqlite.prepare(
+      'INSERT INTO application_answer_drafts (id, application_id, question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('rotation-draft-' + application.id, application.id, applicationQuestionKey, applicationAnswerCiphertext,
+      new Date().toISOString(), new Date().toISOString(), new Date().toISOString());
+
     const before = getDatabase().sqlite.prepare('SELECT kdf_algorithm, kdf_version, scrypt_n, scrypt_r, scrypt_p, scrypt_maxmem FROM vault_config WHERE id = 1').get();
     expect(before).toEqual({
       kdf_algorithm: 'scrypt',
@@ -124,6 +145,9 @@ describe('local credential vault', () => {
     expect(decryptVaultArtifact('reusable-application-answer-v1:' + questionKey,
       (getDatabase().sqlite.prepare('SELECT ciphertext FROM application_answer_library WHERE question_key = ?').get(questionKey) as { ciphertext: string }).ciphertext
     )).toEqual(answerBytes);
+    expect(decryptVaultArtifact('application-answer-v1:' + application.id + ':' + applicationAnswerDigest,
+      (getDatabase().sqlite.prepare('SELECT ciphertext FROM application_answer_drafts WHERE application_id = ? AND question_key = ?').get(application.id, applicationQuestionKey) as { ciphertext: string }).ciphertext
+    )).toEqual(applicationAnswerBytes);
 
     await lockVault();
     expect(await unlockVault(masterPassword)).toBe(true);
