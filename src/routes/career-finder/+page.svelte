@@ -200,7 +200,8 @@
 
   function formatJobPay(job: PageData['jobResults']['jobs'][number]) {
     if (job.payMinCents === null && job.payMaxCents === null) return 'Pay not disclosed';
-    const currency = (job.currency || 'USD').toUpperCase();
+    const candidateCurrency = (job.currency || 'USD').toUpperCase();
+    const currency = /^[A-Z]{3}$/.test(candidateCurrency) ? candidateCurrency : 'USD';
     const format = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(value / 100);
     const low = job.payMinCents === null ? null : format(job.payMinCents);
     const high = job.payMaxCents === null ? null : format(job.payMaxCents);
@@ -468,9 +469,9 @@
       </div>
       <div class="career-value-profile">
         <h3>Your work-value priorities</h3>
-        <p class="fine-print">These are your stated preferences, not an estimate of how happy you will be in a particular job.</p>
+        <p class="fine-print">These are your stated preferences, not an estimate of how happy you will be in a particular job. A dash means this assessment was saved before work-value questions were introduced.</p>
         {#each CAREER_WORK_VALUES as value (value.code)}
-          <div class="career-value-row"><span>{value.label}</span><div class="career-interest-track"><span style={'width:' + ((assessment.answers.workValues?.[value.code] ?? 3) / 5 * 100) + '%'}></span></div><strong>{assessment.answers.workValues?.[value.code] ?? '—'} / 5</strong></div>
+          <div class="career-value-row"><span>{value.label}</span><div class="career-interest-track"><span style={'width:' + ((assessment.answers.workValues?.[value.code] ?? 0) / 5 * 100) + '%'}></span></div><strong>{assessment.answers.workValues?.[value.code] ?? '—'}</strong></div>
         {/each}
       </div>
     </Card>
