@@ -132,6 +132,7 @@ export type { BrowserAssistanceErrorCode } from './browser-assistance-errors.js'
 export { BrowserAssistanceError, BrowserSubmissionPayloadRejectedError } from './browser-assistance-errors.js';
 
 import { getDatabase } from './db/index.js';
+import { BrowserSessionManager } from './browser-session-manager.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
 import { skillEquivalentPhrases } from './resume-matching.js';
 import { getSearchPreferences } from './jobs.js';
@@ -228,12 +229,10 @@ const BROWSER_SESSION_LEASE_MS = 45_000;
 const BROWSER_SESSION_HEARTBEAT_MS = 10_000;
 
 const BROWSER_PROCESS_INSTANCE_ID = randomUUID();
-let activeSession: ActiveBrowserSession | null = null;
-let startingSession: Promise<BrowserAssistanceSession> | null = null;
-let recoveryInitialized = false;
+const sessionManager = new BrowserSessionManager<ActiveBrowserSession, BrowserAssistanceSession>();
 
 function initializeBrowserSessionRecovery(): void {
-  if (recoveryInitialized) return;
+  if (sessionManager.recoveryInitialized) return;
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   const interrupted = client.transaction(() => {
@@ -245,7 +244,7 @@ function initializeBrowserSessionRecovery(): void {
     ).run(timestamp, timestamp, timestamp, timestamp, timestamp);
     return expired;
   }).immediate();
-  recoveryInitialized = true;
+  sessionManager.recoveryInitialized = true;
   for (const applicationId of new Set(interrupted.map((item) => item.applicationId))) {
     pauseApplicationSessionsForInterruption(applicationId, 'The previous browser process ended unexpectedly. Reopen the browser to restore its last encrypted checkpoint, inspect the live employer page, and continue this application.');
   }
@@ -319,7 +318,7 @@ function stopBrowserSessionMonitor(session: ActiveBrowserSession): void {
 }
 
 function scheduleBrowserSessionInspection(session: ActiveBrowserSession): void {
-  if (activeSession !== session) return;
+  if (sessionManager.activeSession !== session) return;
   if (session.monitorTimer) clearTimeout(session.monitorTimer);
   session.monitorTimer = setTimeout(() => {
     session.monitorTimer = null;
@@ -337,8 +336,8 @@ function startBrowserSessionMonitor(session: ActiveBrowserSession): void {
 }
 
 async function handleLostBrowserSessionLease(session: ActiveBrowserSession): Promise<void> {
-  if (activeSession !== session) return;
-  activeSession = null;
+  if (sessionManager.activeSession !== session) return;
+  sessionManager.activeSession = null;
   stopBrowserSessionMonitor(session);
   if (session.leaseHeartbeat) clearInterval(session.leaseHeartbeat);
   session.leaseHeartbeat = null;
@@ -383,7 +382,7 @@ async function markBrowserSessionInterrupted(session: ActiveBrowserSession): Pro
   stopBrowserSessionMonitor(session);
   if (session.leaseHeartbeat) clearInterval(session.leaseHeartbeat);
   session.leaseHeartbeat = null;
-  if (activeSession === session) activeSession = null;
+  if (sessionManager.activeSession === session) sessionManager.activeSession = null;
   session.details.status = 'interrupted';
   session.details.attention = {
     kind: 'session_interrupted',
@@ -395,7 +394,7 @@ async function markBrowserSessionInterrupted(session: ActiveBrowserSession): Pro
 }
 
 async function inspectActiveBrowserSession(session: ActiveBrowserSession): Promise<void> {
-  if (activeSession !== session) return;
+  if (sessionManager.activeSession !== session) return;
   if (!refreshBrowserSessionLease(session)) {
     await handleLostBrowserSessionLease(session);
     return;
@@ -432,7 +431,7 @@ async function requireRunningBrowserSession(session: ActiveBrowserSession): Prom
 }
 
 registerVaultLockHandler(async () => {
-  const current = activeSession;
+  const current = sessionManager.activeSession;
   if (!current?.details.accountId) return;
   try { await stopApplicationBrowserAssistance(current.details.applicationId); }
   catch { /* Driver cleanup still runs; vault lock remains mandatory. */ }
@@ -556,12 +555,12 @@ export function getApplicationBrowserAssistanceState(applicationId: string): {
   provider: BrowserProvider | null;
 } {
   const target = getBrowserTarget(applicationId);
-  const session = activeSession?.details.applicationId === applicationId ? activeSession.details : persistedBrowserSession(applicationId, target);
+  const session = sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession.details : persistedBrowserSession(applicationId, target);
   return { supported: target !== null, session, url: target?.url ?? null, provider: target?.provider ?? session?.provider ?? null };
 }
 
 export async function hasLiveApplicationBrowserAssistanceSession(applicationId: string): Promise<boolean> {
-  const current = activeSession;
+  const current = sessionManager.activeSession;
   if (!current || current.details.applicationId !== applicationId) return false;
   const connected = await current.driverSession.isConnected().catch(() => false);
   const pageOpen = connected && !(await current.page.isClosed().catch(() => true));
@@ -714,7 +713,7 @@ export async function reopenApplicationBrowserAssistanceVisible(
   if (!target) throw new BrowserAssistanceError('Open a direct employer application page before reopening the visible browser.', 422);
   let pageUrl = target.url;
   let state: BrowserHandoffState | null = null;
-  const current = activeSession;
+  const current = sessionManager.activeSession;
   const hadLiveSession = current?.details.applicationId === applicationId;
   if (hadLiveSession && current) {
     try {
@@ -732,7 +731,7 @@ export async function reopenApplicationBrowserAssistanceVisible(
   const session = await startApplicationBrowserAssistance(applicationId, accountId, false, pageUrl);
   let restoredFieldCount = 0;
   if (state && session.status === 'running' && !session.attention) {
-    const handoffSession = activeSession;
+    const handoffSession = sessionManager.activeSession;
     if (handoffSession?.details.applicationId === applicationId) {
       restoredFieldCount = await restoreBrowserHandoffState(handoffSession, state).catch(() => 0);
     }
@@ -757,17 +756,17 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
   try { requireApplicationCapability(applicationId, 'open'); }
   catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Employer browser access is not permitted.', 403); }
 
-  if (activeSession) {
-    if (!(await activeSession.driverSession.isConnected().catch(() => false))) {
-      await markBrowserSessionInterrupted(activeSession);
-    } else if (activeSession.details.applicationId === applicationId && activeSession.details.host === target.host) {
-      await inspectActiveBrowserSession(activeSession);
-      return activeSession.details;
+  if (sessionManager.activeSession) {
+    if (!(await sessionManager.activeSession.driverSession.isConnected().catch(() => false))) {
+      await markBrowserSessionInterrupted(sessionManager.activeSession);
+    } else if (sessionManager.activeSession.details.applicationId === applicationId && sessionManager.activeSession.details.host === target.host) {
+      await inspectActiveBrowserSession(sessionManager.activeSession);
+      return sessionManager.activeSession.details;
     } else {
       throw new BrowserAssistanceError('Another assisted browser session is already open. Stop it before opening another application.', 409);
     }
   }
-  if (startingSession) throw new BrowserAssistanceError('A browser session is already starting. Try again after it opens.', 409);
+  if (sessionManager.startingSession) throw new BrowserAssistanceError('A browser session is already starting. Try again after it opens.', 409);
 
   const launch = (async (): Promise<BrowserAssistanceSession> => {
     const details: BrowserAssistanceSession = {
@@ -803,10 +802,10 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
         details, driverSession, page: driverSession.page, monitorCleanup: [], monitorTimer: null, leaseHeartbeat: null,
         evidenceLedger: [], verifiedAttachments: [], pendingAttachments: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null, questionCache: null
       };
-      activeSession = current;
+      sessionManager.activeSession = current;
       if (!persistBrowserSession(details)) throw new BrowserAssistanceError('The employer browser session lease was lost during startup. Reopen it from this Maxer process.', 409);
       current.leaseHeartbeat = setInterval(() => {
-        if (activeSession !== current) return;
+        if (sessionManager.activeSession !== current) return;
         if (!refreshBrowserSessionLease(current)) {
           void handleLostBrowserSessionLease(current);
           return;
@@ -822,10 +821,10 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
       await inspectActiveBrowserSession(current);
       return details;
     } catch (error) {
-      const failedSession = activeSession?.details.id === details.id ? activeSession : null;
+      const failedSession = sessionManager.activeSession?.details.id === details.id ? sessionManager.activeSession : null;
       if (failedSession) stopBrowserSessionMonitor(failedSession);
       if (failedSession?.leaseHeartbeat) clearInterval(failedSession.leaseHeartbeat);
-      if (failedSession) activeSession = null;
+      if (failedSession) sessionManager.activeSession = null;
       await driverSession?.close().catch(() => undefined);
       details.status = 'interrupted';
       details.attention = {
@@ -841,20 +840,20 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     }
   })();
 
-  startingSession = launch;
+  sessionManager.startingSession = launch;
   try { return await launch; }
-  finally { if (startingSession === launch) startingSession = null; }
+  finally { if (sessionManager.startingSession === launch) sessionManager.startingSession = null; }
 }
 
 export async function inspectApplicationBrowserAssistanceSession(applicationId: string): Promise<BrowserAssistanceSession | null> {
   initializeBrowserSessionRecovery();
-  const current = activeSession;
+  const current = sessionManager.activeSession;
   if (current?.details.applicationId === applicationId && current.monitorCleanup.length === 0) await inspectActiveBrowserSession(current);
   return current?.details.applicationId === applicationId ? current.details : persistedBrowserSession(applicationId);
 }
 
 export async function pauseApplicationBrowserAssistance(applicationId: string): Promise<BrowserAssistanceSession> {
-  const current = activeSession;
+  const current = sessionManager.activeSession;
   if (!current || current.details.applicationId !== applicationId) throw new BrowserAssistanceError('Open the assisted browser before pausing it.', 409);
   if (!(await current.driverSession.isConnected().catch(() => false))) {
     await markBrowserSessionInterrupted(current);
@@ -871,7 +870,7 @@ export async function pauseApplicationBrowserAssistance(applicationId: string): 
 }
 
 export async function resumeApplicationBrowserAssistance(applicationId: string): Promise<BrowserAssistanceSession> {
-  const current = activeSession;
+  const current = sessionManager.activeSession;
   if (!current || current.details.applicationId !== applicationId) throw new BrowserAssistanceError('Reopen the assisted browser before resuming it.', 409);
   if (!(await current.driverSession.isConnected().catch(() => false))) {
     await markBrowserSessionInterrupted(current);
@@ -907,7 +906,7 @@ export async function resumeApplicationBrowserAssistance(applicationId: string):
 
 
 const browserReviewWorkflowRuntime: BrowserReviewWorkflowRuntime = {
-  getSession: (applicationId) => activeSession?.details.applicationId === applicationId ? activeSession : null,
+  getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
   requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
   isPermittedBrowserRequestUrl
 };
@@ -917,7 +916,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
 }
 
 const browserQuestionWorkflowRuntime: BrowserQuestionWorkflowRuntime = {
-  getSession: (applicationId) => activeSession?.details.applicationId === applicationId ? activeSession : null,
+  getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
   requireApplicationCapability: (applicationId, capability) => requireApplicationCapability(applicationId, capability),
   requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
   isVaultUnlocked: () => isVaultUnlocked(),
@@ -934,7 +933,7 @@ export async function getApplicationBrowserQuestions(applicationId: string) {
 }
 
 const browserProgressRuntime: BrowserProgressRuntime = {
-  getSession: (applicationId) => activeSession?.details.applicationId === applicationId ? activeSession : null,
+  getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
   requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
   persistBrowserSession: (details) => persistBrowserSession(details as BrowserAssistanceSession),
   setApplicationBrowserAssistanceUrl: (applicationId, value) => setApplicationBrowserAssistanceUrl(applicationId, value),
@@ -954,7 +953,7 @@ export async function advanceApplicationFormStep(applicationId: string) {
 }
 
 const browserAutofillRuntime: BrowserAutofillRuntime = {
-  getSession: (applicationId) => activeSession?.details.applicationId === applicationId ? activeSession : null,
+  getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
   requireApplicationCapability: (applicationId, capability) => requireApplicationCapability(applicationId, capability),
   requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
   getMappingConfig: (applicationId) => getApplicationAdapterMappingConfig(applicationId),
@@ -962,7 +961,7 @@ const browserAutofillRuntime: BrowserAutofillRuntime = {
 };
 
 const browserSubmissionRuntime: BrowserSubmissionRuntime = {
-  getSession: (applicationId) => activeSession?.details.applicationId === applicationId ? activeSession : null,
+  getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
   requireApplicationCapability: (applicationId, capability) => requireApplicationCapability(applicationId, capability),
   requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as ActiveBrowserSession),
   getBrowserFinalApplicationReview: (applicationId) => getBrowserFinalApplicationReview(applicationId),
@@ -990,7 +989,7 @@ export async function submitReviewedBrowserApplication(
 
 export async function attachSelectedApplicationDocuments(applicationId: string) {
   return attachSelectedApplicationDocumentsForSession(applicationId, {
-    getSession: (id) => activeSession?.details.applicationId === id ? activeSession : null,
+    getSession: (id) => sessionManager.activeSession?.details.applicationId === id ? sessionManager.activeSession : null,
     requireApplicationCapability: (id, capability) => requireApplicationCapability(id, capability),
     requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession)
   });
@@ -1011,7 +1010,7 @@ export async function triggerEmployerResumeAutofill(applicationId: string): Prom
 
 
 const browserCredentialRuntime: BrowserCredentialRuntime = {
-  getSession: () => activeSession,
+  getSession: () => sessionManager.activeSession,
   getTarget: (applicationId) => getBrowserTarget(applicationId),
   requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
   isPermittedBrowserRequestUrl
@@ -1025,15 +1024,15 @@ export async function handoffExternalCredentialToActiveBrowser(
 }
 
 export async function stopBrowserProfileSession(accountId: string): Promise<boolean> {
-  const current = activeSession;
+  const current = sessionManager.activeSession;
   if (!current || current.details.accountId !== accountId) return false;
   return stopApplicationBrowserAssistance(current.details.applicationId);
 }
 
 export async function stopApplicationBrowserAssistance(applicationId: string): Promise<boolean> {
-  if (!activeSession || activeSession.details.applicationId !== applicationId) return false;
-  const current = activeSession;
-  activeSession = null;
+  if (!sessionManager.activeSession || sessionManager.activeSession.details.applicationId !== applicationId) return false;
+  const current = sessionManager.activeSession;
+  sessionManager.activeSession = null;
   stopBrowserSessionMonitor(current);
   if (current.leaseHeartbeat) clearInterval(current.leaseHeartbeat);
   current.leaseHeartbeat = null;
@@ -1046,5 +1045,5 @@ export async function stopApplicationBrowserAssistance(applicationId: string): P
 
 export function getApplicationBrowserAssistanceSession(applicationId: string): BrowserAssistanceSession | null {
   initializeBrowserSessionRecovery();
-  return activeSession?.details.applicationId === applicationId ? activeSession.details : persistedBrowserSession(applicationId);
+  return sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession.details : persistedBrowserSession(applicationId);
 }
