@@ -48,7 +48,7 @@ Production local inference is disabled on macOS and Windows until equivalent OS-
 
 ### Deletion and federation
 
-Job and source-configuration deletion now write origin-scoped tombstones with a 30-day retention window. Peer payloads include generation-specific hashed source identities, and source tombstones remove only the deleted source's mirror association. Workspace erasure publishes source and job tombstones before deleting local records and removes imported mirror tables while preserving the outgoing tombstone ledger. Individual hard deletion refuses federated mirrors and jobs with application history. A rolling upgrade must include all peers; legacy peer mirrors without source-key mappings are removed by job tombstones when the final source is deleted, but cannot be selectively pruned for a source that still has other sources until the mirror has received the new source-key mapping.
+Job and source-configuration deletion now write origin-scoped tombstones with a 30-day retention window. Peer payloads include canonical source-identity hashes shared across nodes, and source tombstones remove only the deleted source's mirror association. Workspace erasure publishes source and job tombstones before deleting local records and removes imported mirror tables while preserving the outgoing tombstone ledger. Individual hard deletion refuses federated mirrors and jobs with application history. A rolling upgrade must include all peers; legacy peer mirrors without source-key mappings are removed by job tombstones when the final source is deleted, but cannot be selectively pruned for a source that still has other sources until the mirror has received the new source-key mapping.
 
 ### Logs and diagnostics
 

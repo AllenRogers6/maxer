@@ -87,7 +87,7 @@ describe('federated job mirrors', () => {
 
     const exported = listLocalJobsForFederation().find((item) => item.id === job.id);
     expect(exported?.sourceKeys).toEqual([
-      clusterSourceKey('greenhouse', 'federation-test-board', source.id)
+      clusterSourceKey('greenhouse', 'federation-test-board')
     ]);
   });
 

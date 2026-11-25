@@ -83,6 +83,9 @@ jobs:
       - name: Run full test suite twice
         run: npm run test:twice
 
+      - name: Verify SQLite hot query plans with EXPLAIN QUERY PLAN
+        run: npx vitest run src/lib/server/db-performance.test.ts
+
       - name: Build production application
         run: npm run build
 

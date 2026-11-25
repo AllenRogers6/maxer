@@ -65,6 +65,12 @@ afterAll(() => {
 });
 
 describe('independent database cluster coordination', () => {
+  it('derives stable source identity hashes from canonical kind and identifier', () => {
+    const firstNodeKey = clusterSourceKey('greenhouse', 'https://boards.greenhouse.io/acme/jobs?b=2&a=1#jobs');
+    const secondNodeKey = clusterSourceKey(' GREENHOUSE ', 'https://boards.greenhouse.io/acme/jobs?a=1&b=2');
+    expect(firstNodeKey).toBe(secondNodeKey);
+  });
+
   it('assigns a replicated source and fences concurrent claims with a renewable lease', () => {
     const now = Date.now();
     const sourceKey = clusterSourceKey('greenhouse', 'shared-retailer-board');

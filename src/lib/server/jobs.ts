@@ -1104,7 +1104,7 @@ export function deleteSourceConfiguration(id: string): boolean {
   const affectedJobs = client.prepare(
     'SELECT DISTINCT job_posting_id AS jobPostingId FROM job_source_records WHERE source_configuration_id = ?'
   ).all(id) as Array<{ jobPostingId: string }>;
-  const sourceKey = clusterSourceKey(source.kind, source.identifier, id);
+  const sourceKey = clusterSourceKey(source.kind, source.identifier);
   const remove = client.transaction(() => {
     recordLocalSourceDeletionTombstone(sourceKey);
 
@@ -2012,7 +2012,7 @@ export function listLocalJobsForFederation(
   const keysByJob = new Map<string, Set<string>>();
   for (const source of sourceRows) {
     const keys = keysByJob.get(source.jobPostingId) ?? new Set<string>();
-    keys.add(clusterSourceKey(source.kind, source.identifier, source.sourceId));
+    keys.add(clusterSourceKey(source.kind, source.identifier));
     keysByJob.set(source.jobPostingId, keys);
   }
   return rows.map((row) => ({

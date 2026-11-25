@@ -144,8 +144,8 @@ export function recordLocalSourceDeletionTombstones(nowMs = Date.now()): number 
     'SELECT id, feed_url AS identifier FROM custom_feeds'
   ).all() as Array<{ id: string; identifier: string }>;
   const sourceKeys = [
-    ...sources.map((source) => clusterSourceKey(source.kind, source.identifier, source.id)),
-    ...feeds.map((feed) => clusterSourceKey('custom_feed', feed.identifier, feed.id))
+    ...sources.map((source) => clusterSourceKey(source.kind, source.identifier)),
+    ...feeds.map((feed) => clusterSourceKey('custom_feed', feed.identifier))
   ];
   return client.transaction(() => {
     for (const sourceKey of sourceKeys) writeSourceTombstone(client, originNodeId, sourceKey, nowMs);

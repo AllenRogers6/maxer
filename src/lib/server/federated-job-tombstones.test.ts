@@ -338,7 +338,7 @@ describe('federated job deletion tombstones', () => {
     expect(getDatabase().sqlite.prepare('SELECT 1 FROM source_configurations WHERE id = ?').get(source.id)).toBeUndefined();
     expect(getDatabase().sqlite.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(job.id)).toBeUndefined();
     expect(listLocalFederatedSourceTombstones().some((item) =>
-      item.sourceKey === clusterSourceKey('greenhouse', 'remove-board', source.id)
+      item.sourceKey === clusterSourceKey('greenhouse', 'remove-board')
     )).toBe(true);
     expect(listLocalFederatedJobTombstones().some((item) => item.remoteJobId === job.id)).toBe(true);
   });

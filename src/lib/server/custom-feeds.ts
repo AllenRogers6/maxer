@@ -409,7 +409,7 @@ export function removeCustomFeed(id: string): boolean {
   const affectedJobs = client.prepare(
     'SELECT DISTINCT job_posting_id AS jobPostingId FROM custom_feed_job_records WHERE feed_id = ?'
   ).all(id) as Array<{ jobPostingId: string }>;
-  const sourceKey = clusterSourceKey('custom_feed', feed.feedUrl, id);
+  const sourceKey = clusterSourceKey('custom_feed', feed.feedUrl);
   const remove = client.transaction(() => {
     recordLocalSourceDeletionTombstone(sourceKey);
     for (const { jobPostingId } of affectedJobs) {
