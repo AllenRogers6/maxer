@@ -251,14 +251,14 @@ export function completeSourceCrawl(
         );
     } catch { /* A damaged cursor is handled by the next source crawl. */ }
   }
-  const retryBaseMinutes = Math.min(15 * (2 ** Math.min(failures - 1, 6)), 1440);
+  const retryBaseMinutes = tier === 'cold' ? 10080 : Math.min(15 * (2 ** Math.min(failures - 1, 6)), 1440);
   const jitteredRetryMinutes = Math.max(1, Math.round(retryBaseMinutes * randomInt(75, 126) / 100));
   const delayMinutes = success
     ? hasContinuation ? 1
       : tier === 'hot' ? Math.max(60, task.intervalMinutes)
         : tier === 'cold' ? Math.max(10080, task.intervalMinutes)
           : Math.max(1440, task.intervalMinutes)
-    : tier === 'cold' ? 10080 : jitteredRetryMinutes;
+    : jitteredRetryMinutes;
   const next = new Date(now.getTime() + delayMinutes * 60000).toISOString();
   client.prepare(`
     UPDATE source_crawl_state SET crawl_tier = ?, next_crawl_at = ?,
