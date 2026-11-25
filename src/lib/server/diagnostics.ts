@@ -462,6 +462,57 @@ export function getDiagnosticSummary(): {
   }
 }
 
+export interface SafeConsoleErrorSummary {
+  name: string;
+  message: string;
+  code: string | null;
+  stack: string | null;
+}
+
+export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErrorSummary {
+  const exception = args.find((item): item is Error => item instanceof Error);
+  if (exception) {
+    const parts = errorParts(exception);
+    return { name: parts.name, message: parts.message, code: parts.code, stack: parts.stack };
+  }
+
+  const text = args.filter((item): item is string => typeof item === 'string').join('\n');
+  const stack = sanitizeDiagnosticStack(text);
+  const codeMatch = /\b(?:ERR_[A-Z0-9_]+|SQLITE_[A-Z_]+|E(?:ACCES|ADDRINUSE|CONNABORTED|CONNREFUSED|CONNRESET|HOSTUNREACH|NETUNREACH|PIPE|TIMEDOUT|ETIMEDOUT|AI_AGAIN))\b/i.exec(text);
+  const code = safeErrorCode(codeMatch?.[0]) ?? null;
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  let name = 'Error';
+  let candidate = '';
+
+  for (const line of lines) {
+    const named = /\b(TypeError|ReferenceError|RangeError|SyntaxError|URIError|AggregateError|AbortError|TimeoutError|NetworkError|Error|DOMException|NotAllowedError|InvalidStateError|NotFoundError|SecurityError|DataCloneError|QuotaExceededError)\s*:\s*(.*)$/i.exec(line);
+    if (named) {
+      name = safeExceptionName(named[1] ?? 'Error');
+      candidate = named[2] ?? '';
+      break;
+    }
+  }
+
+  if (!candidate) {
+    for (const line of [...lines].reverse()) {
+      const stripped = line.replace(/^.*(?:Internal server error|Error when evaluating SSR module)\s*:\s*/i, '');
+      if (SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(stripped))) {
+        candidate = stripped;
+        name = /^Cannot read properties of /i.test(stripped) ? 'TypeError'
+          : /^Maximum call stack size exceeded$/i.test(stripped) ? 'RangeError' : 'Error';
+        break;
+      }
+    }
+  }
+
+  return {
+    name,
+    message: sanitizeDiagnosticExceptionMessage(name, candidate, code),
+    code,
+    stack
+  };
+}
+
 export function installProcessDiagnostics(runtime: string): void {
   if (processHooksInstalled) return;
   processHooksInstalled = true;
@@ -483,18 +534,25 @@ export function installProcessDiagnostics(runtime: string): void {
   });
   const originalConsoleError = console.error.bind(console);
   console.error = (...args: unknown[]) => {
-    const exception = args.find((item): item is Error => item instanceof Error);
-    if (exception) {
-      recordException(exception, { scope: 'system', event: 'process.console_error', level: 'error', details: { runtime, argumentCount: args.length } });
-    } else {
-      recordDiagnostic({
-        scope: 'system',
-        level: 'error',
-        event: 'process.console_error',
-        message: 'Application console.error was called; raw arguments were withheld.',
-        details: { runtime, argumentCount: args.length }
-      });
+    const summary = summarizeConsoleError(args);
+    recordDiagnostic({
+      scope: 'system',
+      level: 'error',
+      event: 'process.console_error',
+      message: summary.name + ': ' + summary.message,
+      stack: summary.stack,
+      details: {
+        runtime,
+        argumentCount: args.length,
+        exceptionName: summary.name,
+        ...(summary.code ? { errorCode: summary.code } : {})
+      }
+    });
+    if (process.env.NODE_ENV === 'production') {
+      originalConsoleError('[Maxer] console.error captured; raw arguments withheld.');
+      return;
     }
-    originalConsoleError('[Maxer] console.error captured; raw arguments withheld.');
+    originalConsoleError('[Maxer] console.error captured:', summary.name + ': ' + summary.message);
+    if (summary.stack) originalConsoleError(summary.stack);
   };
 }

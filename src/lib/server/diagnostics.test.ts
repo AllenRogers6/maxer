@@ -1,7 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeDiagnosticDetails, sanitizeDiagnosticExceptionMessage, sanitizeDiagnosticStack, sanitizeDiagnosticText } from './diagnostics.js';
+import { sanitizeDiagnosticDetails, sanitizeDiagnosticExceptionMessage, sanitizeDiagnosticStack, sanitizeDiagnosticText, summarizeConsoleError } from './diagnostics.js';
 
 describe('diagnostic redaction', () => {
+  it('extracts safe exception details and stack frames from string-based console errors', () => {
+    const summary = summarizeConsoleError([
+      '[vite] Internal server error: Cannot read properties of undefined (reading \'profile\')',
+      '    at load (+page.server.ts:42:9)',
+      '    at processTicksAndRejections (node:internal/process/task_queues:105:5)'
+    ]);
+    expect(summary.name).toBe('TypeError');
+    expect(summary.message).toBe("Cannot read properties of undefined (reading 'profile')");
+    expect(summary.stack).toContain('+page.server.ts:42:9');
+    expect(summary.stack).not.toContain('/home/');
+  });
+
+  it('withholds arbitrary string-based console errors while retaining safe system codes', () => {
+    const summary = summarizeConsoleError(['Database failure for applicant Morgan Smith', 'SQLITE_BUSY']);
+    expect(summary.name).toBe('Error');
+    expect(summary.message).toBe('Error (SQLITE_BUSY)');
+    expect(summary.code).toBe('SQLITE_BUSY');
+    expect(JSON.stringify(summary)).not.toContain('Morgan Smith');
+  });
+
   it('removes email addresses, phone numbers, bearer tokens, URLs and local paths', () => {
     const input = [
       'login failed for alex@example.com',
