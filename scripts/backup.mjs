@@ -93,8 +93,20 @@ async function main() {
   const source = new Database(sourcePath, { readonly: true, fileMustExist: true });
   try {
     configureDatabase(source, key);
-    await source.backup(temporary);
-    encryptPlaintextDatabase(temporary, Database, key, hasPlaintextHeader);
+    const rawKey = key.toString('hex');
+    source.prepare(`ATTACH DATABASE ? AS backup KEY "x'${rawKey}'"`).run(temporary);
+    try {
+      source.exec('BEGIN');
+      try {
+        source.prepare("SELECT sqlcipher_export('backup')").get();
+        source.exec('COMMIT');
+      } catch (error) {
+        source.exec('ROLLBACK');
+        throw error;
+      }
+    } finally {
+      source.exec('DETACH DATABASE backup');
+    }
     validateDatabase(temporary, key);
     chmodSync(temporary, 0o600);
     linkSync(temporary, destination);
