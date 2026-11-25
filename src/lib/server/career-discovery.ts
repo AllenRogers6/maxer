@@ -200,7 +200,7 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): Career
     const fit = educationFit(answers, occupationMarket?.typicalEducation);
     const priority = priorityScore(answers, occupationMarket, maximumOpenings);
     const workValueFit = calculateWorkValueFit(answers.workValues, profile.workValues);
-    const workValueWeight = workValueFit === null ? 0 : 0.15;
+    const workValueWeight = workValueFit === null ? 0 : 0.1;
     const interestWeight = answers.priority === 'interest' ? 0.68 : answers.priority === 'shorter-training' ? 0.5 : 0.58;
     const educationWeight = answers.priority === 'shorter-training' ? 0.2 : 0.1;
     const priorityWeight = 1 - interestWeight - educationWeight - workValueWeight;

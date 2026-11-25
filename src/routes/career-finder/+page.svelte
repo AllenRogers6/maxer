@@ -531,7 +531,7 @@
       </div>
       <div class="career-value-profile">
         <h3>Your work-value priorities</h3>
-        <p class="fine-print">These are your stated preferences, not an estimate of how happy you will be in a particular job. O*NET last published these occupational value ratings in its 30.2 release; treat them as a broad guide rather than a current measure of every workplace. A dash means this assessment was saved before work-value questions were introduced.</p>
+        <p class="fine-print">These are your stated preferences, not an estimate of how happy you will be in a particular job. O*NET no longer updates this dataset; the archived ratings date from 2008–2020. Treat them as broad historical context, not a current measure of a specific employer or workplace. A dash means this assessment was saved before work-value questions were introduced.</p>
         {#each CAREER_WORK_VALUES as value (value.code)}
           <div class="career-value-row"><span>{value.label}</span><div class="career-interest-track"><span style={'width:' + ((assessment.answers.workValues?.[value.code] ?? 0) / 5 * 100) + '%'}></span></div><strong>{assessment.answers.workValues?.[value.code] ?? '—'}</strong></div>
         {/each}
