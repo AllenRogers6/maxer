@@ -12,7 +12,7 @@ FIRST RUN
 1. Create a local owner password.
 2. Sign in.
 3. Add job sources and configure your search preferences.
-4. Maxer stores its database on this device.
+4. Maxer stores its database on this device. The portable production build requires a separately generated 256-bit MAXER_DATABASE_KEY; keep it in a secure secret store and set it in the launch environment before starting Maxer. Electron desktop builds provision and protect this key through the OS keychain.
 
 LOCAL DATA
 Windows: %LOCALAPPDATA%\Maxer
@@ -32,4 +32,4 @@ TROUBLESHOOTING
 - If port 4173 is already in use, close the other local Maxer process and start again.
 - Extract the full archive before launching; do not run the launcher from inside the ZIP preview.
 - Keep the app folder intact because it contains the bundled runtime and production dependencies.
-- The release archive includes its own Node runtime, Chromium, production dependencies, and scheduled-search worker. You do not need to install Node.js or run npm commands.
+- The release archive includes its own Node runtime, Chromium, production dependencies, encrypted database backup/restore scripts, and scheduled-search worker. You do not need to install Node.js or run npm commands.

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, ipcMain, safeStorage } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, linkSync, unlinkSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, linkSync, renameSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -84,16 +84,26 @@ async function loadDatabaseEncryptionKey(options = {}) {
 
   if (existsSync(envelopePath)) {
     const info = lstatSync(envelopePath);
-    if (!info.isFile() || info.isSymbolicLink()) throw new Error('The database key file must be a regular file.');
+    if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > 8192) {
+      throw new Error('The database key envelope must be a small regular file.');
+    }
+    try { chmodSync(envelopePath, 0o600); } catch {}
     const encoded = readFileSync(envelopePath, 'utf8').trim();
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('The stored database key envelope is malformed.');
+    const encryptedEnvelope = Buffer.from(encoded, 'base64');
     let decrypted;
+    let rewrap = false;
     try {
-      decrypted = await safeStorage.decryptStringAsync(Buffer.from(encoded, 'base64'));
+      decrypted = await safeStorage.decryptStringAsync(encryptedEnvelope);
+      if (decrypted.shouldReEncrypt) {
+        decrypted = await safeStorage.decryptStringAsync(encryptedEnvelope);
+        if (decrypted.shouldReEncrypt) throw new Error('OS key migration did not complete.');
+        rewrap = true;
+      }
     } catch { throw new Error('Maxer could not decrypt or rotate the database key using the OS keychain.'); }
     const key = decrypted.result;
     if (!/^[a-f0-9]{64}$/i.test(key)) throw new Error('The stored database key has an invalid format.');
-    if (decrypted.shouldReEncrypt && envelopePath === keyPath) await persistWrappedKey(key, envelopePath);
+    if (rewrap && envelopePath === keyPath) await persistWrappedKey(key, envelopePath);
     return key.toLowerCase();
   }
 
@@ -350,7 +360,8 @@ function stopServer() {
   }
 }
 
-const gotLock = app.requestSingleInstanceLock();
+const maintenanceRequest = databaseMaintenanceRequest();
+const gotLock = maintenanceRequest ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
@@ -365,9 +376,8 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.maxer.desktop');
     try {
-      const maintenance = databaseMaintenanceRequest();
-      if (maintenance) {
-        await runDatabaseMaintenance(maintenance);
+      if (maintenanceRequest) {
+        await runDatabaseMaintenance(maintenanceRequest);
         app.quit();
         return;
       }

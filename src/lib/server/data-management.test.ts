@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOwner, createSession, ownerExists } from './auth.js';
 import { getDatabase } from './db/index.js';
+import { clusterSourceKey } from './cluster.js';
 import { addManualJob, addSource, createApplication, updateApplication } from './jobs.js';
 import { deleteWorkspaceData, exportWorkspaceData } from './data-management.js';
 import { saveResumeDocument } from './resumes.js';
@@ -186,9 +187,22 @@ describe('workspace data management', () => {
     expect(JSON.stringify(result)).not.toContain('private-session-hash');
   });
 
-  it('publishes 30-day federation tombstones before erasing local job records', async () => {
+  it('publishes job and source tombstones and erases imported mirrors while preserving the tombstone ledger', async () => {
     seedWorkspace();
-    const job = getDatabase().sqlite.prepare('SELECT id FROM job_postings LIMIT 1').get() as { id: string };
+    const client = getDatabase().sqlite;
+    const job = client.prepare('SELECT id FROM job_postings LIMIT 1').get() as { id: string };
+    const source = client.prepare('SELECT id, kind, identifier FROM source_configurations LIMIT 1')
+      .get() as { id: string; kind: string; identifier: string };
+    const feed = client.prepare('SELECT id, feed_url AS feedUrl FROM custom_feeds LIMIT 1')
+      .get() as { id: string; feedUrl: string };
+    client.prepare(
+      'INSERT INTO federated_job_records (origin_node_id, remote_job_id, job_posting_id, source_url, apply_url, source_names, last_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('peer-node', 'peer-mirror-id', job.id, 'https://peer.example.test/job', null, 'Peer source', new Date().toISOString());
+    client.prepare(
+      'INSERT INTO federated_job_sources (origin_node_id, remote_job_id, source_key) VALUES (?, ?, ?)'
+    ).run('peer-node', 'peer-mirror-id', 'a'.repeat(64));
+    const sourceKey = clusterSourceKey(source.kind, source.identifier, source.id);
+    const feedKey = clusterSourceKey('custom_feed', feed.feedUrl, feed.id);
     const result = await deleteWorkspaceData();
     expect(result.deletedCounts.job_postings).toBe(1);
     expect(getDatabase().sqlite.prepare(
@@ -201,6 +215,18 @@ describe('workspace data management', () => {
       'SELECT removed_at AS removedAt, expires_at AS expiresAt FROM federated_job_tombstones WHERE origin_node_id = ? AND remote_job_id = ?'
     ).get('data-management-test-node', job.id) as { removedAt: string; expiresAt: string };
     expect(Date.parse(tombstone.expiresAt) - Date.parse(tombstone.removedAt)).toBe(30 * 24 * 60 * 60 * 1000);
+    expect(result.deletedCounts.federated_job_sources).toBe(1);
+    expect(result.deletedCounts.federated_job_records).toBe(1);
+    expect(client.prepare('SELECT COUNT(*) AS count FROM federated_job_sources').get())
+      .toMatchObject({ count: 0 });
+    expect(client.prepare('SELECT COUNT(*) AS count FROM federated_job_records').get())
+      .toMatchObject({ count: 0 });
+    const sourceTombstones = client.prepare(
+      'SELECT source_key AS sourceKey FROM federated_source_tombstones WHERE origin_node_id = ?'
+    ).all('data-management-test-node') as Array<{ sourceKey: string }>;
+    expect(sourceTombstones.map((item) => item.sourceKey)).toEqual(
+      expect.arrayContaining([sourceKey, feedKey])
+    );
   });
 
   it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {

@@ -1143,7 +1143,8 @@ export function deleteSourceConfiguration(id: string): boolean {
       'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
     ).run(randomUUID(), 'source_configuration.deleted', 'source_configuration', id, nowIso());
     return true;
-  }).immediate();
+  });
+  const deleted = remove.immediate();
   if (deleted) invalidateRecommendationCache();
   return deleted;
 }

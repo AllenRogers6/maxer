@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { getSourceAccessDefaults, saveSourceAccessDefaults } from './source-access.js';
+import { addManualJob } from './jobs.js';
+import { clusterSourceKey } from './cluster.js';
+import { listLocalFederatedSourceTombstones } from './federated-job-tombstones.js';
 import {
   addCustomFeed,
   fetchCustomFeedJobs,
@@ -16,11 +19,13 @@ import {
 } from './custom-feeds.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalClusterNodeId = process.env.MAXER_CLUSTER_NODE_ID;
 let testDirectory: string | undefined;
 
 beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-custom-feeds-'));
   process.env.MAXER_DATA_DIR = testDirectory;
+  process.env.MAXER_CLUSTER_NODE_ID = 'custom-feeds-test-node';
   getDatabase();
 });
 
@@ -28,6 +33,8 @@ afterAll(() => {
   getDatabase().sqlite.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalClusterNodeId === undefined) delete process.env.MAXER_CLUSTER_NODE_ID;
+  else process.env.MAXER_CLUSTER_NODE_ID = originalClusterNodeId;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
@@ -148,6 +155,37 @@ describe('custom feed configuration', () => {
     expect(listCustomFeeds()[0]?.enabled).toBe(true);
     expect(removeCustomFeed(feed.id)).toBe(true);
     expect(listCustomFeeds()).toHaveLength(0);
+  });
+
+  it('publishes a source tombstone and removes orphaned postings when a custom feed is deleted', () => {
+    const feedUrl = 'https://feeds.example.net/deleted-source.xml';
+    const feed = addCustomFeed({
+      displayName: 'Deleted Source Feed',
+      feedUrl,
+      feedFormat: 'rss',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const job = addManualJob({
+      title: 'Feed-owned job',
+      employerName: 'Feed employer',
+      locationText: 'Minneapolis, MN',
+      url: 'https://jobs.example.net/feed-owned'
+    });
+    const now = new Date().toISOString();
+    getDatabase().sqlite.prepare('UPDATE job_postings SET manual_url = NULL WHERE id = ?').run(job.id);
+    getDatabase().sqlite.prepare(
+      'INSERT INTO custom_feed_job_records (id, feed_id, job_posting_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('feed-delete-record', feed.id, job.id, 'feed-job-1',
+      'https://jobs.example.net/feed-owned', null, now);
+
+    expect(removeCustomFeed(feed.id)).toBe(true);
+    expect(getDatabase().sqlite.prepare('SELECT 1 FROM custom_feeds WHERE id = ?').get(feed.id)).toBeUndefined();
+    expect(getDatabase().sqlite.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(job.id)).toBeUndefined();
+    expect(listLocalFederatedSourceTombstones().some((item) =>
+      item.sourceKey === clusterSourceKey('custom_feed', feedUrl, feed.id)
+    )).toBe(true);
   });
 
   it('inherits workspace source defaults and supports custom per-feed overrides', async () => {
