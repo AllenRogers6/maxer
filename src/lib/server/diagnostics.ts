@@ -157,7 +157,7 @@ export function sanitizeDiagnosticStack(stack: string | null | undefined): strin
       const fn = (js[1] ?? '').replace(/[^a-zA-Z0-9_$./<>:-]/g, '').slice(0, 100);
       const file = (js[2] ?? '').replace(/\\/g, '/').split('/').at(-1) ?? 'unknown';
       const row = Number(js[3]), column = Number(js[4]);
-      if (/^[a-zA-Z0-9_.-]{1,160}$/.test(file) && Number.isSafeInteger(row) && row > 0 && Number.isSafeInteger(column) && column > 0) {
+      if (/^[a-zA-Z0-9_+.-]{1,160}$/.test(file) && Number.isSafeInteger(row) && row > 0 && Number.isSafeInteger(column) && column > 0) {
         output.push('    at ' + (fn ? fn + ' (' : '') + file + ':' + row + ':' + column + (fn ? ')' : ''));
       }
       continue;
