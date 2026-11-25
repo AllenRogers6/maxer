@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { chmodSync, closeSync, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -34,6 +34,7 @@ export interface LocalAiSettings {
   customModelPath: string;
   customModelName: string;
   runtimePath: string;
+  runtimeSha256: string;
   performanceMode: LocalAiPerformanceMode;
   contextTokens: number;
   threads: number | null;
@@ -115,6 +116,7 @@ interface LocalAiSettingsRow {
   custom_model_path: string | null;
   custom_model_name: string | null;
   runtime_path: string | null;
+  runtime_sha256: string | null;
   performance_mode: string;
   context_tokens: number;
   threads: number | null;
@@ -302,6 +304,7 @@ export function getLocalAiSettings(): LocalAiSettings {
     customModelPath: row.custom_model_path ?? '',
     customModelName: row.custom_model_name ?? '',
     runtimePath: row.runtime_path ?? '',
+    runtimeSha256: row.runtime_sha256 ?? '',
     performanceMode: row.performance_mode as LocalAiPerformanceMode,
     contextTokens: row.context_tokens,
     threads: row.threads,
@@ -735,6 +738,32 @@ function modelAdapterFilePath(modelId: string): string | null {
   } catch { return null; }
 }
 
+function hashLocalExecutable(file: string): string {
+  const descriptor = openSync(file, 'r');
+  try {
+    const info = fstatSync(descriptor);
+    if (!info.isFile() || info.size < 1 || info.size > MAX_RUNTIME_BYTES) {
+      throw new Error('The custom runtime executable must be a regular file no larger than 650 MB.');
+    }
+    const hash = createHash('sha256');
+    const chunk = Buffer.allocUnsafe(1024 * 1024);
+    let bytesRead = 0;
+    while ((bytesRead = readSync(descriptor, chunk, 0, chunk.length, null)) > 0) {
+      hash.update(chunk.subarray(0, bytesRead));
+    }
+    return hash.digest('hex');
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function isManagedRuntimePath(file: string): boolean {
+  const root = resolve(getDataDirectory(), 'local-ai', 'runtime');
+  const relativePath = relative(root, resolve(file));
+  return Boolean(relativePath) && relativePath !== '..' &&
+    !relativePath.startsWith('../') && !relativePath.startsWith('..\\') && !isAbsolute(relativePath);
+}
+
 function runtimeFilePath(settings = getLocalAiSettings()): string | null {
   const configured = settings.runtimePath.trim();
   if (configured) {
@@ -831,6 +860,21 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The llama-server executable could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink()) throw new Error('The runtime path must point to a regular executable file.');
+    const actualHash = hashLocalExecutable(file);
+    if (isManagedRuntimePath(file)) {
+      next.runtimeSha256 = actualHash;
+    } else {
+      const approvedHash = next.runtimeSha256.trim().toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(approvedHash)) {
+        throw new Error('Enter the executable SHA-256 checksum to explicitly approve this custom runtime.');
+      }
+      if (actualHash !== approvedHash) {
+        throw new Error('The custom runtime SHA-256 does not match the executable. Verify the download and approve its exact hash.');
+      }
+      next.runtimeSha256 = approvedHash;
+    }
+  } else {
+    next.runtimeSha256 = '';
   }
   if (!['low-memory', 'balanced', 'full-power'].includes(next.performanceMode)) throw new Error('Choose a supported performance mode.');
   if (![2048, 4096, 8192, 16384, 32768].includes(next.contextTokens)) throw new Error('Choose a supported context length.');
@@ -850,9 +894,9 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
 
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, runtime_path = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
+    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, runtime_path = ?, runtime_sha256 = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
   ).run(next.provider, Number(next.enabled), next.modelId, next.customModelPath || null, next.customModelName.trim().slice(0, 80) || null,
-    next.runtimePath || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
+    next.runtimePath || null, next.runtimeSha256 || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
     next.reasoningEffort, next.maxOutputTokens, next.temperature, next.topP, next.repeatPenalty,
     Number(next.includeJobDescription), Number(next.includeExperience), Number(next.includeSkills), Number(next.includeEducation),
     Number(next.includeCertifications), Number(next.includeProjects), Number(next.includeVolunteerExperience), Number(next.includeAwards),
@@ -1149,7 +1193,7 @@ async function installRuntime(): Promise<void> {
     const installedExecutable = findRuntimeExecutable(finalDirectory);
     if (!installedExecutable) throw new Error('The installed runtime executable could not be located.');
     if (process.platform !== 'win32') chmodSync(installedExecutable, 0o700);
-    saveSettings({ runtimePath: installedExecutable });
+    saveSettings({ runtimePath: installedExecutable, runtimeSha256: hashLocalExecutable(installedExecutable) });
     setInstallState({ message: 'Runtime installed and verified (' + release.tag_name + ').' });
   } finally {
     rmSync(archive, { force: true });
@@ -1476,6 +1520,10 @@ async function startLocalAiServer(): Promise<string> {
   if (model?.adapterFilename && !adapterPath) throw new Error('The selected writing adapter is missing. Reinstall the selected model in Settings.');
   const executable = runtimeFilePath(settings);
   if (!executable) throw new Error('llama.cpp is not installed. Install the recommended runtime in Settings.');
+  const executableHash = hashLocalExecutable(executable);
+  if (!settings.runtimeSha256 || executableHash !== settings.runtimeSha256.toLowerCase()) {
+    throw new Error('The llama.cpp executable no longer matches its approved SHA-256. Reinstall the managed runtime or re-verify and approve the custom executable.');
+  }
   const hardware = await detectLocalAiHardware();
   const port = await freePort();
   const key = randomUUID().replace(/-/g, '');
