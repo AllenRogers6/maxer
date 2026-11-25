@@ -1,0 +1,74 @@
+# Security threat model
+
+Status: engineering threat model, not an independent audit.
+
+## Security objectives
+
+Maxer is a local-first job-search and application workspace. The primary objectives are to keep credentials and saved browser sessions confidential at rest, prevent a plugin or employer-controlled page from obtaining unrelated workspace capabilities, avoid sending outbound HTTP requests to private networks, preserve workspace data across migrations, and keep application submission under explicit user approval.
+
+## Assets
+
+- Credential usernames and passwords in the vault.
+- Persistent browser profiles and reviewed application answers encrypted by the vault data key.
+- Resume, cover-letter, application, search, and workspace records in SQLite.
+- Local inference model files and the `llama-server` executable.
+- Plugin source, declared permissions, and data returned through plugin capabilities.
+- Employer URLs, ATS form content, request metadata, and local diagnostic records.
+- Migration snapshots and exported database/vault backups.
+
+## Trust boundaries and controls
+
+### Local process and filesystem
+
+The main Maxer process runs as the logged-in OS user. SQLite WAL mode, a 5-second busy timeout, private data-directory permissions, migration snapshots, copy-based migration rehearsals, and full integrity checks protect against routine corruption and migration failure. These controls do not protect against malware or another process already running as the same user, root/administrator access, malicious filesystem drivers, or physical attacks against an unlocked device.
+
+The vault uses AES-256-GCM envelopes with a random data key. The data key is wrapped separately by the master password and recovery key. Unlock attempts are limited, inactivity locking is configurable, scrypt parameters are versioned in the database, and explicit data-key rotation re-encrypts vault credentials, browser profiles, and saved application answers in one transaction. Rotation and password recovery depend on protecting both the device and recovery key.
+
+The rest of the workspace database is not encrypted by the vault. Full-disk encryption remains recommended. Migration backups are local SQLite snapshots with restrictive filesystem permissions; they are not independently encrypted.
+
+### Plugins
+
+Plugin iframes run with `sandbox="allow-scripts"`, without `allow-same-origin`, and with a restrictive CSP including `connect-src 'none'`. The host validates the source frame, message envelope, method, arguments, and the plugin's current capability grants before forwarding a request. Updating capabilities disables an enabled plugin until it is explicitly re-enabled.
+
+This is defense in depth, not a separate security principal. The iframe and host share a browser renderer and rely on the renderer's sandbox implementation and the host proxy. Do not expose secrets or unrestricted filesystem, network, shell, or submission APIs as plugin capabilities.
+
+### Outbound network
+
+The shared public HTTPS transport resolves DNS before connection, rejects non-public address ranges, pins the selected IP for the TLS connection while preserving the hostname for SNI and certificate checks, and manually validates each redirect destination before resolving and pinning the next hop. It is wired into source ingestion and verified model downloads.
+
+This does not prove every outbound path in the application uses the shared transport. Browser-driven navigation uses the browser's own network stack and needs separate redirect, DNS, and browser-process containment review. DNS pinning cannot protect against a compromised trusted public service or a malicious public server response.
+
+### Local inference
+
+Managed models and llama.cpp release archives are checked against publisher-provided SHA-256 values before installation. A custom `llama-server` executable requires a user-supplied SHA-256 that matches the file when settings are saved and is checked again immediately before execution. Custom GGUF model files are still validated for path, type, format, and size but do not yet have a user-approved checksum control.
+
+The inference process currently runs with the same OS user permissions as Maxer. It is not yet placed in a network namespace, bubblewrap, or a platform sandbox. The loopback API is authenticated with a per-process key, but this is not equivalent to OS process isolation. Do not use untrusted custom binaries. Linux systemd network restriction and macOS/Windows sandbox options remain follow-up work.
+
+### Logs and diagnostics
+
+Diagnostic detail keys and values are filtered to avoid storing field values, document contents, credentials, authorization headers, cookies, tokens, or secrets. Regression tests cover representative resume, form-answer, and cover-letter fields. Logs may still contain operational metadata such as event types, counts, status codes, and sanitized exception categories.
+
+## Residual risks
+
+- No independent security assessment or penetration test has been completed.
+- SQLCipher-style full-database encryption is not implemented. WAL, shared-memory, FTS, snapshots, and ordinary database backups are therefore outside vault encryption.
+- Local inference is not OS-sandboxed.
+- Browser-driven employer navigation is not routed through the pinned HTTPS transport.
+- The Nodriver browser worker does not yet expose navigation/response push events to the TypeScript process; it retains explicit inspection and lease-health checks.
+- The browser-assistance orchestrator is still a module-level session coordinator; the proposed `SessionManager` class extraction is not complete.
+- Distributed rendezvous assignment remains centrally reconciled; lease conflict arbitration is enforced, but node-local assignment calculation and deletion tombstones are incomplete.
+- Plugin capability changes force disablement, but a dedicated interactive re-consent dialog for each changed capability set is not yet provided.
+- A local ATS fixture/HAR test server is not yet complete.
+
+## Required pre-production review
+
+Do not describe the vault or plugin system as production-audited. Before production use, an independent reviewer should assess:
+
+1. Vault key lifecycle, memory handling, backup/restore, rate limiting, KDF parameters, key rotation, and account-deletion paths.
+2. Plugin iframe sandbox, message schema validation, capability downgrade/upgrade behavior, storage isolation, and renderer escape resistance.
+3. SSRF coverage across every fetch, redirect, browser navigation, DNS resolution, and proxy path.
+4. Local inference executable/model provenance, process isolation, loopback exposure, and update behavior.
+5. Migration rehearsal, backup confidentiality, and restore behavior under interruption.
+6. Sensitive-data redaction through both application and desktop worker logs.
+
+Record findings, severity, mitigations, and retest evidence before removing this gate.
