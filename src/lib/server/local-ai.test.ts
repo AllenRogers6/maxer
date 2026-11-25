@@ -241,7 +241,7 @@ describe('Hugging Face model discovery', () => {
     });
 
     writeFileSync(runtimePath, 'changed executable');
-    await expect(updateLocalAiSettings({ runtimePath })).rejects.toThrow(/does not match/i);
+    await expect(updateLocalAiSettings({ runtimePath, runtimeSha256: 'f'.repeat(64) })).rejects.toThrow(/does not match/i);
   });
 
   it('requires a matching SHA-256 approval for custom GGUF model files', async () => {
@@ -261,7 +261,7 @@ describe('Hugging Face model discovery', () => {
     })).toMatchObject({ modelId: 'custom', customModelSha256: checksum });
 
     writeFileSync(modelPath, Buffer.alloc(1024 * 1024, 0x48));
-    await expect(updateLocalAiSettings({ customModelPath: modelPath })).rejects.toThrow(/does not match/i);
+    await expect(updateLocalAiSettings({ customModelPath: modelPath, customModelSha256: 'f'.repeat(64) })).rejects.toThrow(/does not match/i);
     await updateLocalAiSettings({
       modelId: 'qwen35-writing-4b',
       customModelPath: '',
