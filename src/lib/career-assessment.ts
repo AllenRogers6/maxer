@@ -92,6 +92,7 @@ export const CAREER_QUESTION_GROUPS = [
 export const CAREER_QUESTION_COUNT = CAREER_QUESTION_GROUPS.reduce((total, group) => total + group.questions.length, 0);
 export const CAREER_TOTAL_QUESTION_COUNT = CAREER_QUESTION_COUNT + CAREER_WORK_VALUES.length;
 export const CAREER_RATING_LABELS = ['Not at all', 'A little', 'Not sure', 'Interested', 'Very interested'] as const;
+export const CAREER_IMPORTANCE_LABELS = ['Not important', 'Slightly important', 'Moderately important', 'Very important', 'Essential'] as const;
 export const CAREER_EDUCATION_OPTIONS: Array<{ value: CareerEducationLevel; label: string }> = [
   { value: 'no-credential', label: 'No diploma or credential yet' },
   { value: 'high-school', label: 'High school diploma or GED' },
