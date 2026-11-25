@@ -52,9 +52,10 @@
     "desktop:dist": "npm run build && npm run desktop:bundle-worker && npm run desktop:runtime && npx --yes electron-builder@26.18.1 --config desktop/electron-builder.yml",
     "test:desktop": "node --test desktop/*.test.mjs",
     "desktop:bundle-worker": "node_modules/esbuild/bin/esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs",
-    "test:ats-hermetic": "svelte-kit sync && vitest run src/lib/application-adapters.test.ts src/lib/application-adapter-config.test.ts src/lib/server/application-form-model.test.ts src/lib/server/application-field-evidence.test.ts src/lib/server/application-adapter-contracts.test.ts src/lib/server/application-submission-payload.test.ts src/lib/server/browser-driver.test.ts src/lib/server/browser-assistance.test.ts src/lib/international-profile.test.ts",
+    "test:ats-hermetic": "svelte-kit sync && vitest run src/lib/application-adapters.test.ts src/lib/application-adapter-config.test.ts src/lib/server/application-form-model.test.ts src/lib/server/application-field-evidence.test.ts src/lib/server/application-adapter-contracts.test.ts src/lib/server/application-submission-payload.test.ts src/lib/server/browser-driver.test.ts src/lib/server/browser-assistance.test.ts src/lib/international-profile.test.ts && npm run test:ats-browser-fixtures",
     "test:mutation": "stryker run",
-    "verify": "npm run check && npm run test:twice && npm run build && npm run test:ats-hermetic && npm run test:backup-restore && npm run test:browser-worker && npm run test:desktop"
+    "verify": "npm run check && npm run test:twice && npm run build && npm run test:ats-hermetic && npm run test:backup-restore && npm run test:browser-worker && npm run test:desktop",
+    "test:ats-browser-fixtures": "playwright test --config=playwright.ats.config.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
