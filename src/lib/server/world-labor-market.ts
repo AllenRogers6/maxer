@@ -1,3 +1,5 @@
+import { fetchPinnedPublic } from './secure-public-fetch.js';
+
 const WORLD_BANK_API = 'https://api.worldbank.org/v2';
 const MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
 const COUNTRY_CACHE_MS = 24 * 60 * 60 * 1000;
@@ -71,7 +73,7 @@ const FALLBACK_COUNTRIES: WorldBankCountryOption[] = [
 ];
 
 async function fetchJson(url: string): Promise<unknown> {
-  const response = await fetch(url, {
+  const response = await fetchPinnedPublic(url, {
     headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (public labor-market statistics)' },
     signal: AbortSignal.timeout(15000),
     redirect: 'error'
