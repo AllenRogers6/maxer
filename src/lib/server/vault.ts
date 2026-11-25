@@ -193,14 +193,19 @@ function clearUnlockedKey(): void {
   recentAuthUntil = 0;
 }
 
-function setUnlockedKey(key: Buffer): void {
+function nextVaultConfigTimestamp(previous?: string | null): string {
+  const previousMs = previous ? Date.parse(previous) : 0;
+  return new Date(Math.max(Date.now(), Number.isFinite(previousMs) ? previousMs + 1 : 0)).toISOString();
+}
+
+function setUnlockedKey(key: Buffer, expectedUpdatedAt: string): void {
   clearUnlockedKey();
-  dataKey = Buffer.from(key);
-  unlockedConfigUpdatedAt = readConfig()?.updated_at ?? null;
-  if (!unlockedConfigUpdatedAt) {
-    clearUnlockedKey();
-    throw new Error('Vault configuration changed before the key could be unlocked.');
+  const currentUpdatedAt = readConfig()?.updated_at ?? null;
+  if (!currentUpdatedAt || currentUpdatedAt !== expectedUpdatedAt) {
+    throw new Error('Vault configuration changed during unlock. Unlock it again.');
   }
+  dataKey = Buffer.from(key);
+  unlockedConfigUpdatedAt = currentUpdatedAt;
   lastActivity = Date.now();
   recentAuthUntil = Date.now() + REAUTH_TIMEOUT_MS;
   armAutoLock();
@@ -215,7 +220,8 @@ function isUnlockedKeyCurrent(): boolean {
 }
 
 function activeKey(): Buffer {
-  if (!dataKey || !isUnlockedKeyCurrent()) throw new Error('The vault was changed in another Maxer process. Unlock it again.');
+  if (!dataKey) throw new Error('Vault is locked.');
+  if (!isUnlockedKeyCurrent()) throw new Error('The vault was changed in another Maxer process. Unlock it again.');
   const timeoutMs = getVaultIdleTimeoutMs();
   if (timeoutMs > 0 && Date.now() - lastActivity >= timeoutMs) {
     lastActivity = Date.now();
@@ -314,7 +320,7 @@ export async function createVault(masterPassword: string): Promise<string> {
     masterWrappingKey.fill(0);
     recoveryWrappingKey.fill(0);
   }
-  setUnlockedKey(key);
+  setUnlockedKey(key, now);
   key.fill(0);
   audit('vault_initialized');
   return recoveryKey;
@@ -332,7 +338,7 @@ export async function unlockVault(masterPassword: string): Promise<boolean> {
     return false;
   }
   clearFailedAttempts();
-  setUnlockedKey(key);
+  setUnlockedKey(key, config.updated_at);
   key.fill(0);
   audit('vault_unlocked');
   return true;
@@ -354,7 +360,7 @@ export function unlockVaultWithRecovery(recoveryKey: string): boolean {
     return false;
   }
   clearFailedAttempts();
-  setUnlockedKey(key);
+  setUnlockedKey(key, config.updated_at);
   key.fill(0);
   audit('vault_recovered');
   return true;
@@ -390,11 +396,12 @@ export async function changeVaultMasterPassword(masterPassword: string): Promise
   const config = readConfig();
   if (!config) throw new Error('Vault has not been initialized.');
   const salt = randomBytes(16);
-  const updatedAt = new Date().toISOString();
+  const updatedAt = nextVaultConfigTimestamp(config.updated_at);
   const wrappingKey = await deriveScrypt(masterPassword, salt, getVaultKdfParameters(config));
   try {
-    getDatabase().sqlite.prepare('UPDATE vault_config SET master_salt = ?, master_wrapped_key = ?, updated_at = ? WHERE id = 1')
-      .run(salt.toString('base64url'), seal(wrappingKey, key, WRAP_AAD), updatedAt);
+    const changed = getDatabase().sqlite.prepare('UPDATE vault_config SET master_salt = ?, master_wrapped_key = ?, updated_at = ? WHERE id = 1 AND updated_at = ?')
+      .run(salt.toString('base64url'), seal(wrappingKey, key, WRAP_AAD), updatedAt, config.updated_at).changes;
+    if (changed !== 1) throw new Error('Vault configuration changed in another Maxer process. Unlock and retry.');
   } finally {
     wrappingKey.fill(0);
   }
@@ -660,6 +667,7 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
     }
   }
   const now = new Date().toISOString();
+  const restoredUpdatedAt = nextVaultConfigTimestamp(config.updated_at ?? now);
   try {
     client.transaction(() => {
       for (const account of payload.accounts) {
@@ -671,7 +679,7 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
       client.prepare('INSERT INTO vault_config (id, version, master_salt, master_wrapped_key, recovery_salt, recovery_wrapped_key, kdf_algorithm, kdf_version, scrypt_n, scrypt_r, scrypt_p, scrypt_maxmem, created_at, updated_at) VALUES (1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(config.master_salt, config.master_wrapped_key, config.recovery_salt, config.recovery_wrapped_key,
           config.kdf_algorithm ?? 'scrypt', config.kdf_version ?? 1, config.scrypt_n ?? KDF.N, config.scrypt_r ?? KDF.r,
-          config.scrypt_p ?? KDF.p, config.scrypt_maxmem ?? KDF.maxmem, config.created_at ?? now, config.updated_at ?? now);
+          config.scrypt_p ?? KDF.p, config.scrypt_maxmem ?? KDF.maxmem, config.created_at ?? now, restoredUpdatedAt);
       for (const credential of payload.credentials) {
         client.prepare('INSERT INTO vault_credentials (id, account_id, ciphertext, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
           .run(credential.id, credential.account_id, credential.ciphertext, credential.created_at ?? now, credential.updated_at ?? now);
@@ -685,7 +693,7 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
     restoredDataKey.fill(0);
     throw error;
   }
-  setUnlockedKey(restoredDataKey);
+  setUnlockedKey(restoredDataKey, restoredUpdatedAt);
   restoredDataKey.fill(0);
   audit('vault_backup_restored');
 }
@@ -731,7 +739,12 @@ export async function rotateVaultDataKey(masterPassword: string, recoveryKey: st
     nextMasterWrappingKey = await deriveScrypt(masterPassword, nextMasterSalt, parameters);
     nextRecoveryWrappingKey = deriveRecoveryKey(recoveryKey, nextRecoverySalt);
     const client = getDatabase().sqlite;
+    const timestamp = nextVaultConfigTimestamp(config.updated_at);
     client.transaction(() => {
+      const currentConfig = client.prepare('SELECT updated_at AS updatedAt FROM vault_config WHERE id = 1').get() as { updatedAt: string } | undefined;
+      if (currentConfig?.updatedAt !== config.updated_at || unlockedConfigUpdatedAt !== config.updated_at) {
+        throw new Error('Vault configuration changed in another Maxer process. Unlock and retry.');
+      }
       const credentials = client.prepare('SELECT id, ciphertext FROM vault_credentials ORDER BY id').all() as Array<{ id: string; ciphertext: string }>;
       const profiles = client.prepare('SELECT account_id, ciphertext, snapshot_bytes FROM browser_profiles ORDER BY account_id').all() as Array<{ account_id: string; ciphertext: string; snapshot_bytes: number }>;
       const reusableAnswers = client.prepare('SELECT question_key, ciphertext FROM application_answer_library ORDER BY question_key').all() as Array<{ question_key: string; ciphertext: string }>;
@@ -770,7 +783,6 @@ export async function rotateVaultDataKey(masterPassword: string, recoveryKey: st
         )
       }));
 
-      const timestamp = new Date().toISOString();
       const credentialUpdate = client.prepare('UPDATE vault_credentials SET ciphertext = ?, updated_at = ? WHERE id = ?');
       for (const row of rotatedCredentials) credentialUpdate.run(row.ciphertext, timestamp, row.id);
       const profileUpdate = client.prepare('UPDATE browser_profiles SET ciphertext = ?, updated_at = ? WHERE account_id = ?');
@@ -779,11 +791,12 @@ export async function rotateVaultDataKey(masterPassword: string, recoveryKey: st
       for (const row of rotatedReusable) reusableUpdate.run(row.ciphertext, timestamp, row.questionKey);
       const applicationUpdate = client.prepare('UPDATE application_answer_drafts SET ciphertext = ?, updated_at = ? WHERE application_id = ? AND question_key = ?');
       for (const row of rotatedApplications) applicationUpdate.run(row.ciphertext, timestamp, row.applicationId, row.questionKey);
-      client.prepare('UPDATE vault_config SET master_salt = ?, master_wrapped_key = ?, recovery_salt = ?, recovery_wrapped_key = ?, updated_at = ? WHERE id = 1')
+      const configChanged = client.prepare('UPDATE vault_config SET master_salt = ?, master_wrapped_key = ?, recovery_salt = ?, recovery_wrapped_key = ?, updated_at = ? WHERE id = 1 AND updated_at = ?')
         .run(nextMasterSalt.toString('base64url'), seal(nextMasterWrappingKey!, nextKey, WRAP_AAD),
-          nextRecoverySalt.toString('base64url'), seal(nextRecoveryWrappingKey!, nextKey, WRAP_AAD), timestamp);
+          nextRecoverySalt.toString('base64url'), seal(nextRecoveryWrappingKey!, nextKey, WRAP_AAD), timestamp, config.updated_at).changes;
+      if (configChanged !== 1) throw new Error('Vault configuration changed in another Maxer process. Unlock and retry.');
     }).immediate();
-    setUnlockedKey(nextKey);
+    setUnlockedKey(nextKey, timestamp);
     recentAuthUntil = Date.now() + REAUTH_TIMEOUT_MS;
     audit('vault_data_key_rotated');
   } finally {
