@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { getDataDirectory, getDatabase } from './db/index.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
-import { fetchPinnedPublicWithRedirects } from './secure-public-fetch.js';
+import { fetchPinnedPublic, fetchPinnedPublicWithRedirects } from './secure-public-fetch.js';
 
 const execFileAsync = promisify(execFile);
 const GIB = 1024 ** 3;
@@ -426,7 +426,7 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
   url.searchParams.set('full', 'true');
   let response: Response;
   try {
-    response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000), redirect: 'error' });
+    response = await fetchPinnedPublic(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
   } catch {
     throw new Error('Hugging Face model search could not be reached.');
   }
