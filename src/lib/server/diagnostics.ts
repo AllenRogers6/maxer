@@ -200,10 +200,10 @@ const SAFE_EXCEPTION_MESSAGES = [
 export function sanitizeDiagnosticExceptionMessage(name: string, message: string, code?: string | null): string {
   const safeCode = safeErrorCode(code);
   if (safeCode) return safeExceptionName(name) + ' (' + safeCode + ')';
-  const safe = sanitizeDiagnosticText(message, MAX_MESSAGE_LENGTH);
-  return SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(safe))
-    ? safe
-    : 'Exception message withheld to protect personal data.';
+  if (SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(message))) {
+    return message.slice(0, MAX_MESSAGE_LENGTH);
+  }
+  return 'Exception message withheld to protect personal data.';
 }
 
 function safeExceptionName(value: string): string {
