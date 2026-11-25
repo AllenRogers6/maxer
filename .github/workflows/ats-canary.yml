@@ -22,6 +22,13 @@ on:
       - 'src/lib/server/application-submission-payload.test.ts'
       - 'src/lib/server/browser-driver.ts'
       - 'src/lib/server/browser-driver.test.ts'
+      - 'src/lib/server/browser-worker-events.ts'
+      - 'src/lib/server/browser-worker-events.test.ts'
+      - 'python/browser_worker.py'
+      - 'e2e/ats-fixtures.spec.ts'
+      - 'e2e/fixtures/ats-composite.html'
+      - 'e2e/fixtures/ats-submit.har'
+      - 'playwright.ats.config.ts'
       - 'src/lib/server/browser-assistance.test.ts'
       - 'src/lib/server/application-field-evidence.test.ts'
       - 'src/lib/international-profile.test.ts'
@@ -54,6 +61,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Generate SvelteKit types
         run: npx svelte-kit sync
+      - name: Install Playwright Chromium and operating-system dependencies
+        run: npx playwright install --with-deps chromium
       - name: Run hermetic ATS golden suite
         run: npm run test:ats-hermetic
       - name: Install pinned mutation-test runner without changing lockfile
