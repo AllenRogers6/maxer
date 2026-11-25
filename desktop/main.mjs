@@ -7,8 +7,11 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isAllowedExternalUrl } from './url-policy.mjs';
 import { getQueueAttentionChanges } from './queue-status.mjs';
+import { getLinuxKeyringBackend } from './linux-keyring.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
+const linuxKeyringBackend = getLinuxKeyringBackend();
+if (linuxKeyringBackend) app.commandLine.appendSwitch('password-store', linuxKeyringBackend);
 const DEV_URL = process.env.MAXER_DEV_SERVER_URL;
 let serverProcess;
 let workerProcess;
@@ -39,12 +42,12 @@ function readDatabaseHeader(path) {
 
 async function loadDatabaseEncryptionKey(options = {}) {
   if (!await safeStorage.isAsyncEncryptionAvailable()) {
-    throw new Error('Maxer cannot start because OS-backed database key storage is unavailable.');
+    throw new Error('Maxer cannot access an OS-backed key store. On Arch Linux with Hyprland, install gnome-keyring and libsecret, start the gnome-keyring-daemon user service, and restart Maxer.');
   }
   if (process.platform === 'linux') {
     const backend = safeStorage.getSelectedStorageBackend();
     if (!backend || backend === 'basic_text' || backend === 'unknown') {
-      throw new Error('Maxer requires a Linux Secret Service or KWallet backend. Configure an OS keyring before starting the encrypted workspace.');
+      throw new Error('Maxer selected an unsupported Linux key store. Configure GNOME Keyring/Secret Service or KWallet; basic_text is deliberately rejected because it does not protect the database key.');
     }
   }
 
