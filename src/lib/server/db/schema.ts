@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { desc, sql } from 'drizzle-orm';
 import { blob, check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const owners = sqliteTable('owners', {
@@ -430,7 +430,7 @@ export const jobSourceRecords = sqliteTable('job_source_records', {
   sourceUrl: text('source_url'),
   applyUrl: text('apply_url'),
   retrievedAt: text('retrieved_at').notNull()
-}, (table) => [uniqueIndex('job_source_external_unique').on(table.sourceConfigurationId, table.sourceJobId), index('job_source_job_idx').on(table.jobPostingId)]);
+}, (table) => [uniqueIndex('job_source_external_unique').on(table.sourceConfigurationId, table.sourceJobId), index('job_source_job_idx').on(table.jobPostingId), index('job_source_job_recent_idx').on(table.jobPostingId, desc(table.retrievedAt), desc(table.id))]);
 
 export const jobRepostEvents = sqliteTable('job_repost_events', {
   id: text('id').primaryKey(),
@@ -470,7 +470,8 @@ export const customFeedJobRecords = sqliteTable('custom_feed_job_records', {
   retrievedAt: text('retrieved_at').notNull()
 }, (table) => [
   uniqueIndex('custom_feed_external_unique').on(table.feedId, table.sourceJobId),
-  index('custom_feed_job_records_job_idx').on(table.jobPostingId)
+  index('custom_feed_job_records_job_idx').on(table.jobPostingId),
+  index('custom_feed_job_recent_idx').on(table.jobPostingId, desc(table.retrievedAt), desc(table.id))
 ]);
 
 export const jobMatches = sqliteTable('job_matches', {
@@ -1420,6 +1421,7 @@ export const federatedJobRecords = sqliteTable('federated_job_records', {
 }, (table) => [
   primaryKey({ columns: [table.originNodeId, table.remoteJobId] }),
   index('federated_job_records_posting_idx').on(table.jobPostingId, table.lastSyncedAt),
+  index('federated_job_records_posting_recent_idx').on(table.jobPostingId, desc(table.lastSyncedAt), table.originNodeId, table.remoteJobId),
   index('federated_job_records_synced_idx').on(table.lastSyncedAt)
 ]);
 
