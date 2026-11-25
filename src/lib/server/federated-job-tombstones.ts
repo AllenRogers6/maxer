@@ -25,8 +25,9 @@ export function recordLocalJobDeletionTombstones(nowMs = Date.now()): number {
   const expiresAt = new Date(nowMs + TOMBSTONE_TTL_MS).toISOString();
   return client.transaction(() => {
     const localJobs = client.prepare(
-      'SELECT job.id FROM job_postings job WHERE NOT EXISTS ' +
-      '(SELECT 1 FROM federated_job_records mirror WHERE mirror.job_posting_id = job.id)'
+      'SELECT DISTINCT job.id FROM job_postings job WHERE ' +
+      'EXISTS (SELECT 1 FROM job_source_records source WHERE source.job_posting_id = job.id) ' +
+      'OR EXISTS (SELECT 1 FROM custom_feed_job_records feed WHERE feed.job_posting_id = job.id)'
     ).all() as Array<{ id: string }>;
     const insert = client.prepare(
       'INSERT INTO federated_job_tombstones (origin_node_id, remote_job_id, removed_at, expires_at) ' +
