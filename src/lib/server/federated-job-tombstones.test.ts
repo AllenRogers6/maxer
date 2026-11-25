@@ -158,7 +158,13 @@ describe('federated job deletion tombstones', () => {
 
   it('prunes expired tombstones on read', () => {
     const now = Date.now();
-    recordLocalJobDeletionTombstones(now);
+    const removedAt = new Date(now).toISOString();
+    const expiresAt = new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString();
+    getDatabase().sqlite.prepare(
+      'INSERT INTO federated_job_tombstones (origin_node_id, remote_job_id, removed_at, expires_at) VALUES (?, ?, ?, ?)'
+    ).run('node-origin', 'expired-remote-job', removedAt, expiresAt);
     expect(listLocalFederatedJobTombstones(100, now + 31 * 24 * 60 * 60 * 1000)).toHaveLength(0);
+    expect(getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM federated_job_tombstones').get())
+      .toMatchObject({ count: 0 });
   });
 });
