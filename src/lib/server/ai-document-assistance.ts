@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getDatabase } from './db/index.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
 import { completeLocalAi, getLocalAiSettings, localAiProviderInfo, searchLocalSearxng, type LocalAiSettings } from './local-ai.js';
+import { fetchPinnedPublic } from './secure-public-fetch.js';
 
 const resumeSchema = z.object({
   fullName: z.string().max(90), email: z.string().max(254), phone: z.string().max(40),
@@ -207,7 +208,7 @@ async function requestOpenAiResponse(apiKey: string, body: string): Promise<Resp
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const response = await fetch('https://api.openai.com/v1/responses', {
+      const response = await fetchPinnedPublic('https://api.openai.com/v1/responses', {
         method: 'POST',
         headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
         signal: AbortSignal.timeout(45000),
