@@ -69,10 +69,28 @@ function numericValue(value:string):number|null{
 function normalizeTitle(value:string):string{
   return value.normalize('NFKC').toLocaleLowerCase('en-US').replace(/&/g,'and').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 }
+
+export function buildBlsRequestHeaders(contactEmail = process.env.MAXER_BLS_CONTACT_EMAIL): Record<string,string> {
+  const email = contactEmail?.trim() ?? '';
+  const [local, domain, ...extra] = email.split('@');
+  const invalidCharacters = [' ', '\\t', '\\r', '\\n', '<', '>'];
+  if (email.length > 254 || !local || !domain || extra.length > 0 ||
+      !domain.includes('.') || domain.startsWith('.') || domain.endsWith('.') ||
+      invalidCharacters.some((character) => email.includes(character))) {
+    throw new Error('MAXER_BLS_CONTACT_EMAIL must contain a valid operator contact email before fetching BLS data.');
+  }
+  return {
+    accept: 'text/html,application/xhtml+xml',
+    from: email,
+    'user-agent': 'Maxer/0.1 (+https://github.com/AllenRogers6/maxer; contact: mailto:' + email + ')'
+  };
+}
+
 export function classifyBlsRefreshError(error:unknown):string{
   const message=error instanceof Error?error.message:String(error??'');
   const code=error&&typeof error==='object'&&'code' in error?String((error as {code?:unknown}).code??''):'';
   const status=/BLS returned HTTP (\d{3})/i.exec(message);
+  if(/MAXER_BLS_CONTACT_EMAIL/.test(message))return 'BLS_CONTACT_EMAIL_NOT_CONFIGURED';
   if(status?.[1])return 'BLS_HTTP_'+status[1];
   if(/occupational projections did not contain|parseable detailed occupation rows/i.test(message))return 'BLS_PROJECTION_FORMAT';
   if(/fewer than 100 detailed occupations|incomplete occupation ranking/i.test(message))return 'BLS_PROJECTION_INCOMPLETE';
@@ -145,8 +163,9 @@ export function parseBlsOewsEmployment(html:string,projections:ProjectedOccupati
 }
 
 async function fetchBlsHtml(url:string):Promise<string>{
+  const headers=buildBlsRequestHeaders();
   await waitForSourceHttpHost('www.bls.gov');
-  const response=await fetchPinnedPublic(url,{headers:{accept:'text/html,application/xhtml+xml','user-agent':'Maxer/0.1 (national labor-market statistics)'},signal:AbortSignal.timeout(15000),redirect:'error'});
+  const response=await fetchPinnedPublic(url,{headers,signal:AbortSignal.timeout(15000),redirect:'error'});
   recordSourceHttpHostResponse('www.bls.gov',response.status,response.headers.get('retry-after'));
   if(!response.ok)throw new Error('BLS returned HTTP '+response.status+'.');
   if(Number(response.headers.get('content-length')??0)>MAX_RESPONSE_BYTES)throw new Error('BLS response exceeded the 3 MB size limit.');

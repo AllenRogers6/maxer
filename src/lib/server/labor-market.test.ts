@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLS_OCCUPATIONAL_PROJECTIONS_URL, buildBlsLaborMarketSnapshot, parseBlsOccupationalProjections, parseBlsOewsEmployment, selectUnderRadarOccupations, type MarketOccupation } from './labor-market.js';
+import { BLS_OCCUPATIONAL_PROJECTIONS_URL, buildBlsRequestHeaders, buildBlsLaborMarketSnapshot, parseBlsOccupationalProjections, parseBlsOewsEmployment, selectUnderRadarOccupations, type MarketOccupation } from './labor-market.js';
 
 const projectionsPage = [
   '<table><thead><tr>',
@@ -24,6 +24,18 @@ const oewsPage = [
 ].join('\n');
 
 describe('BLS national labor-market feeds',()=>{
+  it('identifies Maxer and supplies the configured operator contact to BLS',()=>{
+    expect(buildBlsRequestHeaders('operator@example.com')).toEqual({
+      accept:'text/html,application/xhtml+xml',
+      from:'operator@example.com',
+      'user-agent':'Maxer/0.1 (+https://github.com/AllenRogers6/maxer; contact: mailto:operator@example.com)'
+    });
+  });
+  it('rejects missing or malformed BLS operator contact information',()=>{
+    expect(()=>buildBlsRequestHeaders('')).toThrow('MAXER_BLS_CONTACT_EMAIL');
+    expect(()=>buildBlsRequestHeaders('not-an-email')).toThrow('MAXER_BLS_CONTACT_EMAIL');
+    expect(()=>buildBlsRequestHeaders('operator@example.com\\r\\nX-Test: yes')).toThrow('MAXER_BLS_CONTACT_EMAIL');
+  });
   it('uses the canonical BLS projections URL without a redirect',()=>{
     expect(BLS_OCCUPATIONAL_PROJECTIONS_URL).toBe('https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.Htm');
   });
