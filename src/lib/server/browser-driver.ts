@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, type Socket } from 'node:net';
+import { BrowserWorkerEventChannel, type BrowserWorkerEventHandlers } from './browser-worker-events.js';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Browser, type Dialog, type Locator, type Page } from 'playwright';
@@ -1571,6 +1572,7 @@ const WORKER_REQUEST_TIMEOUT_MS = 15_000;
 const MAX_WORKER_RESTARTS = 3;
 
 class NodriverWorkerSupervisor {
+  private readonly events = new BrowserWorkerEventChannel();
   private child: ChildProcess | null = null;
   private privateDirectory = '';
   private socketPath = '';
@@ -1642,7 +1644,15 @@ class NodriverWorkerSupervisor {
       while (newline >= 0) {
         const line = diagnosticBuffer.slice(0, newline).trim();
         diagnosticBuffer = diagnosticBuffer.slice(newline + 1);
-        if (line.startsWith('MAXER_DIAGNOSTIC ')) {
+        if (line.startsWith('MAXER_EVENT ')) {
+          try {
+            if (!this.events.dispatch(JSON.parse(line.slice('MAXER_EVENT '.length)))) {
+              recordDiagnostic({ scope: 'browser-worker', level: 'warn', event: 'browser.worker.event_rejected' });
+            }
+          } catch {
+            recordDiagnostic({ scope: 'browser-worker', level: 'warn', event: 'browser.worker.event_parse_failed' });
+          }
+        } else if (line.startsWith('MAXER_DIAGNOSTIC ')) {
           try {
             const payload = JSON.parse(line.slice('MAXER_DIAGNOSTIC '.length)) as {
               event?: unknown; exceptionType?: unknown; traceback?: unknown;
@@ -1793,6 +1803,10 @@ class NodriverWorkerSupervisor {
       });
       socket.once('connect', () => socket.write(body));
     });
+  }
+
+  subscribeEvents(sessionId: string, handlers: BrowserWorkerEventHandlers): () => void {
+    return this.events.subscribe(sessionId, handlers);
   }
 
   async request<T>(op: string, payload: Record<string, unknown> = {}, timeoutMs = WORKER_REQUEST_TIMEOUT_MS, profileAccountId?: string): Promise<T> {
@@ -1993,6 +2007,12 @@ class NodriverPage implements BrowserPage {
     const result = await supervisor.request<{ active: boolean; url: string }>('status', { sessionId: this.sessionId });
     if (!result.active) throw new Error('The browser session is closed.');
     return result.url;
+  }
+  onNavigation(listener: () => void): () => void {
+    return supervisor.subscribeEvents(this.sessionId, { onNavigation: listener });
+  }
+  onRelevantResponse(listener: (status: number) => void): () => void {
+    return supervisor.subscribeEvents(this.sessionId, { onRelevantResponse: listener });
   }
   startUploadDiagnostics(): void {}
   stopUploadDiagnostics(): BrowserUploadNetworkDiagnostic[] { return []; }
