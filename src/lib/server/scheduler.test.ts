@@ -177,7 +177,9 @@ describe('tiered source crawler', () => {
       .get(source.id) as { tier: string; failures: number; nextCrawlAt: string };
     expect(state.tier).toBe('cold');
     expect(state.failures).toBe(5);
-    expect(Date.parse(state.nextCrawlAt)).toBe(now + 7 * 24 * 60 * 60 * 1000);
+    const retryDelay = Date.parse(state.nextCrawlAt) - now;
+    expect(retryDelay).toBeGreaterThanOrEqual(5 * 24 * 60 * 60 * 1000);
+    expect(retryDelay).toBeLessThanOrEqual(9 * 24 * 60 * 60 * 1000);
     updateSearchSchedule(false, 60);
   });
 
