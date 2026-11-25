@@ -259,6 +259,14 @@
       <span class="career-hub-count">{data.catalog.total.toLocaleString()} occupations</span>
     </div>
     <form class="career-catalog-filters" method="GET" action="/career-finder">
+      <input type="hidden" name="jobQ" value={data.jobFilters.query} />
+      <input type="hidden" name="jobLocation" value={data.jobFilters.location} />
+      <input type="hidden" name="jobType" value={data.jobFilters.employmentType} />
+      <input type="hidden" name="jobWork" value={data.jobFilters.workArrangement} />
+      {#if data.jobFilters.postedWithinDays !== null}<input type="hidden" name="jobPosted" value={data.jobFilters.postedWithinDays} />{/if}
+      {#if data.jobFilters.sort !== 'relevance'}<input type="hidden" name="jobSort" value={data.jobFilters.sort} />{/if}
+      {#if data.jobFilters.minScore}<input type="hidden" name="jobScore" value={data.jobFilters.minScore} />{/if}
+      {#if data.jobFilters.hasDescription}<input type="hidden" name="jobDescription" value="1" />{/if}
       <label class="career-catalog-query"><span>Search job titles and duties</span><input name="q" value={data.catalogFilters.query} maxlength="100" placeholder="e.g. repair equipment, analyze data, help patients" /></label>
       <label><span>Career area</span><select name="group" value={data.catalogFilters.category}><option value="">All career areas</option>{#each data.careerCategories as category (category.value)}<option value={category.value}>{category.label}</option>{/each}</select></label>
       <label><span>Minimum median pay</span><select name="pay" value={String(data.catalogFilters.minimumAnnualPay)}><option value="0">Any pay</option><option value="30000">$30,000+</option><option value="40000">$40,000+</option><option value="50000">$50,000+</option><option value="60000">$60,000+</option><option value="75000">$75,000+</option><option value="100000">$100,000+</option></select></label>
@@ -301,14 +309,6 @@
       {#if data.catalogFilters.minimumGrowth !== null}<input type="hidden" name="growth" value={data.catalogFilters.minimumGrowth} />{/if}
       {#if data.catalogFilters.maximumEducation !== null}<input type="hidden" name="education" value={data.catalogFilters.maximumEducation} />{/if}
       <input type="hidden" name="sort" value={data.catalogFilters.sort} />
-      <input type="hidden" name="jobQ" value={data.jobFilters.query} />
-      <input type="hidden" name="jobLocation" value={data.jobFilters.location} />
-      <input type="hidden" name="jobType" value={data.jobFilters.employmentType} />
-      <input type="hidden" name="jobWork" value={data.jobFilters.workArrangement} />
-      {#if data.jobFilters.postedWithinDays !== null}<input type="hidden" name="jobPosted" value={data.jobFilters.postedWithinDays} />{/if}
-      <input type="hidden" name="jobSort" value={data.jobFilters.sort} />
-      {#if data.jobFilters.minScore}<input type="hidden" name="jobScore" value={data.jobFilters.minScore} />{/if}
-      {#if data.jobFilters.hasDescription}<input type="hidden" name="jobDescription" value="1" />{/if}
       <label class="career-catalog-query"><span>Job title, employer, or skills</span><input name="jobQ" value={data.jobFilters.query} maxlength="120" placeholder="e.g. junior IT support, apprentice electrician" /></label>
       <label><span>Location</span><input name="jobLocation" value={data.jobFilters.location} maxlength="100" placeholder="City, state, or remote" /></label>
       <label><span>Employment type</span><select name="jobType" value={data.jobFilters.employmentType}><option value="">Any type</option><option value="fulltime">Full-time</option><option value="parttime">Part-time</option><option value="internship">Internship</option><option value="contract">Contract</option><option value="temporary">Temporary</option></select></label>
