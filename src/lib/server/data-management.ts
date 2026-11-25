@@ -1,4 +1,4 @@
-import { getDatabase } from './db/index.js';
+import { getDatabase, removeMigrationBackups } from './db/index.js';
 import { lockVault } from './vault.js';
 import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
 import { resetSourceAccessDefaults } from './source-access.js';
@@ -171,6 +171,7 @@ export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<str
   } finally {
     sqlite.pragma('secure_delete = OFF');
   }
+  removeMigrationBackups();
 
   return { deletedCounts, storageCompacted };
 }
