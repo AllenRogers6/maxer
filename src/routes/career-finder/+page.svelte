@@ -7,7 +7,10 @@
     CAREER_INTERESTS,
     CAREER_PRIORITY_OPTIONS,
     CAREER_QUESTION_COUNT,
+    CAREER_TOTAL_QUESTION_COUNT,
     CAREER_QUESTION_GROUPS,
+    CAREER_VALUE_QUESTIONS,
+    CAREER_WORK_VALUES,
     CAREER_RATING_LABELS,
     CAREER_TRAINING_OPTIONS,
     type CareerAssessmentAnswers,
@@ -20,9 +23,22 @@
   export let data: PageData;
 
   let assessment = data.assessment;
+  let assessments = data.assessments;
   let started = false;
   let step = 0;
+  let editingAssessmentId: string | null = null;
   let ratings: Record<string, number> = {};
+  let workValueRatings: Record<string, number> = {};
+  let historyNotice = '';
+  let descriptionPrompt = '';
+  let describeLoading = false;
+  let describeError = '';
+  let describedMatches: Array<{
+    soc: string; title: string; matchScore: number; description: string;
+    matchedTerms: string[]; reasons: string[]; medianAnnualWage: number | null;
+    growthPercent: number | null; annualOpenings: number | null;
+    typicalEducation: string | null; sampleTask: string | null;
+  }> = [];
   let educationLevel: CareerEducationLevel = 'high-school';
   let trainingCommitment: CareerTrainingCommitment = 'open';
   let minimumAnnualPay = 0;
@@ -31,26 +47,103 @@
   let errorMessage = '';
   $: currentGroup = CAREER_QUESTION_GROUPS[Math.min(step, CAREER_QUESTION_GROUPS.length - 1)]!;
   $: answeredCount = Object.keys(ratings).length;
+  $: answeredValueCount = Object.keys(workValueRatings).length;
+  $: answeredTotal = answeredCount + answeredValueCount;
   $: payTargetValid = priority !== 'pay' || (Number.isFinite(Number(minimumAnnualPay)) && Number(minimumAnnualPay) > 0);
-  $: currentStepComplete = step < CAREER_QUESTION_GROUPS.length
+  $: currentStepComplete = step < 6
     ? currentGroup.questions.every((question) => ratings[question.id] !== undefined)
-    : answeredCount === CAREER_QUESTION_COUNT;
+    : step === 6
+      ? CAREER_WORK_VALUES.every((value) => workValueRatings[value.code] !== undefined)
+      : answeredCount === CAREER_QUESTION_COUNT && answeredValueCount === CAREER_WORK_VALUES.length;
 
   function chooseRating(questionId: string, rating: number) {
     ratings = { ...ratings, [questionId]: rating };
   }
 
-  function beginAssessment() {
-    ratings = assessment ? { ...assessment.answers.ratings } : {};
-    if (assessment) {
-      educationLevel = assessment.answers.educationLevel;
-      trainingCommitment = assessment.answers.trainingCommitment;
-      minimumAnnualPay = assessment.answers.minimumAnnualPay;
-      priority = assessment.answers.priority;
+  function chooseWorkValue(code: string, rating: number) {
+    workValueRatings = { ...workValueRatings, [code]: rating };
+  }
+
+  function beginAssessment(source: typeof assessment = assessment, editing = false) {
+    ratings = source ? { ...source.answers.ratings } : {};
+    workValueRatings = source?.answers.workValues ? { ...source.answers.workValues } : {};
+    if (source) {
+      educationLevel = source.answers.educationLevel;
+      trainingCommitment = source.answers.trainingCommitment;
+      minimumAnnualPay = source.answers.minimumAnnualPay;
+      priority = source.answers.priority;
+    } else {
+      educationLevel = 'high-school';
+      trainingCommitment = 'open';
+      minimumAnnualPay = 0;
+      priority = 'interest';
     }
+    editingAssessmentId = editing && source ? source.id : null;
     step = 0;
     started = true;
     errorMessage = '';
+  }
+
+  function viewAssessment(item: typeof assessment) {
+    if (!item) return;
+    assessment = item;
+    started = false;
+    editingAssessmentId = null;
+    historyNotice = 'Viewing assessment from ' + new Date(item.createdAt).toLocaleString() + '.';
+  }
+
+  async function deleteAssessment(id: string) {
+    if (!window.confirm('Delete this career assessment and its saved results? This cannot be undone.')) return;
+    historyNotice = '';
+    try {
+      const response = await fetch('/api/career-assessments/' + encodeURIComponent(id), { method: 'DELETE' });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Assessment could not be deleted.');
+      assessments = assessments.filter((item) => item.id !== id);
+      if (assessment?.id === id) assessment = assessments[0] ?? null;
+      if (editingAssessmentId === id) {
+        editingAssessmentId = null;
+        started = false;
+      }
+      historyNotice = 'Assessment deleted.';
+    } catch (error) {
+      historyNotice = error instanceof Error ? error.message : 'Assessment could not be deleted.';
+    }
+  }
+
+  function catalogPageUrl(page: number) {
+    const params = new URLSearchParams();
+    const filters = data.catalogFilters;
+    if (filters.query) params.set('q', filters.query);
+    if (filters.category) params.set('group', filters.category);
+    if (filters.minimumAnnualPay) params.set('pay', String(filters.minimumAnnualPay));
+    if (filters.minimumGrowth !== null) params.set('growth', String(filters.minimumGrowth));
+    if (filters.maximumEducation !== null) params.set('education', String(filters.maximumEducation));
+    if (filters.sort !== 'title') params.set('sort', filters.sort);
+    params.set('page', String(page));
+    return '/career-finder?' + params.toString();
+  }
+
+  async function runDescribeSearch() {
+    if (descriptionPrompt.trim().length < 20 || describeLoading) return;
+    describeLoading = true;
+    describeError = '';
+    describedMatches = [];
+    try {
+      const response = await fetch('/api/career-search', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ description: descriptionPrompt.trim() })
+      });
+      const payload = await response.json() as { matches?: typeof describedMatches; error?: string };
+      if (!response.ok || !payload.matches) throw new Error(payload.error ?? 'Career matching failed.');
+      describedMatches = payload.matches;
+      if (!describedMatches.length) describeError = 'No strong matches were found. Try describing the tasks, environment, and impact you want in different words.';
+    } catch (error) {
+      describeError = error instanceof Error ? error.message : 'Career matching failed.';
+    } finally {
+      describeLoading = false;
+    }
   }
 
   function nextStep() {
@@ -65,9 +158,10 @@
   }
 
   async function submitAssessment() {
-    if (answeredCount !== CAREER_QUESTION_COUNT || saving) return;
+    if (answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || saving) return;
     const answers: CareerAssessmentAnswers = {
       ratings,
+      workValues: Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, workValueRatings[value.code]!])),
       educationLevel,
       trainingCommitment,
       minimumAnnualPay: Math.max(0, Math.min(400000, Math.round(Number(minimumAnnualPay) || 0))),
@@ -76,16 +170,22 @@
     saving = true;
     errorMessage = '';
     try {
-      const response = await fetch('/api/career-assessments', {
-        method: 'POST',
+      const response = await fetch(editingAssessmentId
+        ? '/api/career-assessments/' + encodeURIComponent(editingAssessmentId)
+        : '/api/career-assessments', {
+        method: editingAssessmentId ? 'PUT' : 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(answers)
       });
       const payload = await response.json() as { assessment?: typeof assessment; error?: string };
       if (!response.ok || !payload.assessment) throw new Error(payload.error ?? 'Your assessment could not be saved.');
       assessment = payload.assessment;
+      assessments = [payload.assessment, ...assessments.filter((item) => item.id !== payload.assessment!.id)]
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+      editingAssessmentId = null;
       started = false;
       step = 0;
+      historyNotice = 'Assessment saved to your history.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Your assessment could not be saved.';
     } finally {
@@ -104,7 +204,82 @@
 </svelte:head>
 
 <main class="content standalone career-finder-page">
-  <PageHeader eyebrow="CAREER DISCOVERY" title="Find My Career" description="A practical career assessment that turns your interests and real-world priorities into career paths worth exploring." />
+  <PageHeader eyebrow="CAREER DISCOVERY" title="Find My Career" description="Explore occupations, compare real job requirements and market data, and find paths that fit your interests and work values." />
+
+  <section class="career-hub-panel">
+    <div class="career-hub-heading">
+      <div><Badge tone="info">Career library</Badge><h2>Explore occupations</h2><p>Search the occupation database and compare real work, national pay, education, training, and projected demand.</p></div>
+      <span class="career-hub-count">{data.catalog.total.toLocaleString()} occupations</span>
+    </div>
+    <form class="career-catalog-filters" method="GET" action="/career-finder">
+      <label class="career-catalog-query"><span>Search job titles and duties</span><input name="q" value={data.catalogFilters.query} maxlength="100" placeholder="e.g. repair equipment, analyze data, help patients" /></label>
+      <label><span>Career area</span><select name="group" value={data.catalogFilters.category}><option value="">All career areas</option>{#each data.careerCategories as category (category.value)}<option value={category.value}>{category.label}</option>{/each}</select></label>
+      <label><span>Minimum median pay</span><select name="pay" value={String(data.catalogFilters.minimumAnnualPay)}><option value="0">Any pay</option><option value="30000">$30,000+</option><option value="40000">$40,000+</option><option value="50000">$50,000+</option><option value="60000">$60,000+</option><option value="75000">$75,000+</option><option value="100000">$100,000+</option></select></label>
+      <label><span>Minimum projected growth</span><select name="growth" value={data.catalogFilters.minimumGrowth === null ? '' : String(data.catalogFilters.minimumGrowth)}><option value="">Any outlook</option><option value="0">0% or higher</option><option value="5">5% or higher</option><option value="10">10% or higher</option><option value="20">20% or higher</option></select></label>
+      <label><span>Typical education</span><select name="education" value={data.catalogFilters.maximumEducation === null ? '' : String(data.catalogFilters.maximumEducation)}><option value="">Any education level</option><option value="0">No formal credential</option><option value="1">High school / GED or below</option><option value="2">Certificate / nondegree or below</option><option value="3">Associate degree or below</option><option value="4">Bachelor’s degree or below</option><option value="5">Master’s degree or below</option><option value="6">Doctoral / professional degree</option></select></label>
+      <label><span>Sort by</span><select name="sort" value={data.catalogFilters.sort}><option value="title">Occupation name</option><option value="pay">Highest median pay</option><option value="growth">Highest projected growth</option><option value="openings">Most annual openings</option></select></label>
+      <div class="career-catalog-actions"><button class="primary" type="submit">Search careers</button><a class="text-link" href="/career-finder">Clear filters</a></div>
+    </form>
+    <div class="career-catalog-results">
+      {#each data.catalog.careers as career (career.soc)}
+        <article class="career-catalog-card">
+          <div class="career-catalog-card-top"><Badge>{career.category}</Badge><span class="career-soc">{career.soc}</span></div>
+          <a class="career-catalog-title" href={'/career-finder/' + career.soc}>{career.title}</a>
+          <p>{career.description || 'Explore the occupation guide for typical duties and entry paths.'}</p>
+          {#if career.sampleTask}<p class="career-sample-task"><strong>Example work:</strong> {career.sampleTask}</p>{/if}
+          <div class="career-catalog-metrics">
+            <span><strong>{formatPay(career.medianAnnualWage)}</strong><small>Median annual pay</small></span>
+            <span><strong>{career.annualMeanWage === null ? '—' : formatPay(career.annualMeanWage)}</strong><small>Average annual pay</small></span>
+            <span><strong>{career.growthPercent === null ? '—' : (career.growthPercent > 0 ? '+' : '') + career.growthPercent.toFixed(1) + '%'}</strong><small>Projected growth</small></span>
+            <span><strong>{career.annualOpenings === null ? '—' : career.annualOpenings.toLocaleString()}</strong><small>Annual openings</small></span>
+            <span class="career-catalog-education"><strong>{career.typicalEducation ?? 'Not available'}</strong><small>Typical entry education</small></span>
+          </div>
+          <div class="career-catalog-links"><a href={'/career-finder/' + career.soc}>Career guide</a><a href={'/?q=' + encodeURIComponent(career.title)}>Search current jobs</a></div>
+        </article>
+      {/each}
+      {#if !data.catalog.careers.length}<p class="career-empty">No occupations match these filters. Broaden the pay, growth, or education requirements.</p>{/if}
+    </div>
+    <div class="career-catalog-pagination"><span>Page {data.catalog.page} of {data.catalog.pageCount} · {data.catalog.total.toLocaleString()} results</span><div>{#if data.catalog.page > 1}<a href={catalogPageUrl(data.catalog.page - 1)}>Previous</a>{/if}{#if data.catalog.page < data.catalog.pageCount}<a href={catalogPageUrl(data.catalog.page + 1)}>Next</a>{/if}</div></div>
+  </section>
+
+  <section class="career-hub-panel">
+    <div class="career-hub-heading"><div><Badge tone="info">Describe mode · built in</Badge><h2>Describe the work you want</h2><p>Explain the tasks, environment, people, and outcomes you want. Maxer compares your description with O*NET occupation titles, summaries, and real task statements. Matching runs locally without a cloud AI service.</p></div></div>
+    <label class="career-describe-input"><span>What would a good workday look like for you?</span><textarea bind:value={descriptionPrompt} maxlength="1200" rows="4" placeholder="Example: I want hands-on technical work where I solve problems, repair or configure equipment, work with a small team, and keep learning. I would rather not spend all day selling or doing repetitive paperwork."></textarea></label>
+    <div class="career-describe-actions"><span class="fine-print">{descriptionPrompt.length}/1,200 characters · Use at least 20 characters</span><button class="primary" type="button" disabled={descriptionPrompt.trim().length < 20 || describeLoading} onclick={runDescribeSearch}>{describeLoading ? 'Matching occupations…' : 'Find careers from my description'}</button></div>
+    {#if describeError}<p class="career-error" role="status">{describeError}</p>{/if}
+    {#if describedMatches.length}
+      <p class="fine-print">Built-in lexical and task matching · Scores show text overlap with occupation data, not a probability of job satisfaction or success.</p>
+      <div class="career-description-results">
+        {#each describedMatches as match (match.soc)}
+          <article class="career-description-card">
+            <div class="career-description-title"><a href={'/career-finder/' + match.soc}>{match.title}</a><Badge>{match.matchScore}% text match</Badge></div>
+            <p>{match.description}</p>
+            {#if match.sampleTask}<p><strong>Example task:</strong> {match.sampleTask}</p>{/if}
+            <div class="career-description-meta"><span>{formatPay(match.medianAnnualWage)} median</span><span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% growth'}</span><span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span></div>
+            <div class="career-evidence-tags">{#each match.matchedTerms as term (term)}<span>{term}</span>{/each}</div>
+            <a class="text-link" href={'/?q=' + encodeURIComponent(match.title)}>Search current openings for this career</a>
+          </article>
+        {/each}
+      </div>
+    {/if}
+  </section>
+
+  <section class="career-history-panel">
+    <div class="career-hub-heading"><div><h2>Assessment history</h2><p>Each completed test is saved separately. Open older results, edit answers and recalculate, or delete an entry.</p></div><span class="career-hub-count">{assessments.length} saved</span></div>
+    {#if historyNotice}<p class="career-history-notice" role="status">{historyNotice}</p>{/if}
+    {#if assessments.length}
+      <div class="career-history-list">
+        {#each assessments as item (item.id)}
+          <article class:active={assessment?.id === item.id} class="career-history-item">
+            <div><strong>{new Date(item.createdAt).toLocaleString()}</strong><small>{item.matches.length} ranked careers · {item.answers.priority.replace('-', ' ')} priority{item.updatedAt !== item.createdAt ? ' · edited ' + new Date(item.updatedAt).toLocaleDateString() : ''}</small></div>
+            <div class="career-history-actions"><button type="button" class="secondary" onclick={() => viewAssessment(item)}>View</button><button type="button" class="secondary" onclick={() => beginAssessment(item, true)}>Edit answers</button><button type="button" class="danger-quiet" onclick={() => deleteAssessment(item.id)}>Delete</button></div>
+          </article>
+        {/each}
+      </div>
+    {:else}
+      <p class="career-empty">No assessments saved yet. Take the questionnaire to create your first result.</p>
+    {/if}
+  </section>
 
   {#if !data.dataStatus.ready}
     <Card padding="lg">
@@ -113,7 +288,7 @@
           <Badge tone="warning">Career data syncing</Badge>
           <h2>Preparing career profiles</h2>
           <p>Maxer is importing official occupation-interest profiles and task descriptions. Start the Maxer worker and return when the data sync is complete.</p>
-          <p class="fine-print">{data.dataStatus.occupations.toLocaleString()} occupations · {data.dataStatus.interestProfiles.toLocaleString()} interest ratings · {data.dataStatus.tasks.toLocaleString()} task statements</p>
+          <p class="fine-print">{data.dataStatus.occupations.toLocaleString()} occupations · {data.dataStatus.interestProfiles.toLocaleString()} interest ratings · {data.dataStatus.tasks.toLocaleString()} task statements · {data.dataStatus.workValueRows.toLocaleString()} work-value ratings</p>
         </div>
       </div>
     </Card>
@@ -121,14 +296,14 @@
     <Card padding="lg">
       <div class="career-assessment-heading">
         <div>
-          <p class="eyebrow">STEP {step + 1} OF 7</p>
-          <h2>{step < 6 ? currentGroup.title : 'Your education and priorities'}</h2>
-          <p>{step < 6 ? 'Rate how appealing each activity sounds. Think about the work itself, not whether you already have the skills.' : 'These details help separate interesting careers from paths that fit your current plans.'}</p>
+          <p class="eyebrow">STEP {step + 1} OF 8</p>
+          <h2>{step < 6 ? currentGroup.title : step === 6 ? 'What matters in your work?' : 'Your education and priorities'}</h2>
+          <p>{step < 6 ? 'Rate how appealing each activity sounds. Think about the work itself, not whether you already have the skills.' : step === 6 ? 'Rate how important each work value is to you. These preferences are compared with O*NET occupational work-value profiles.' : 'These details help separate interesting careers from paths that fit your current plans.'}</p>
         </div>
-        <strong class="career-progress-count">{Math.min(answeredCount, CAREER_QUESTION_COUNT)}/{CAREER_QUESTION_COUNT}</strong>
+        <strong class="career-progress-count">{Math.min(answeredTotal, CAREER_TOTAL_QUESTION_COUNT)}/{CAREER_TOTAL_QUESTION_COUNT}</strong>
       </div>
-      <div class="career-progress-track" role="progressbar" aria-label="Assessment progress" aria-valuemin="0" aria-valuemax="7" aria-valuenow={step + 1}>
-        <span style={'width:' + ((step + 1) / 7 * 100) + '%'}></span>
+      <div class="career-progress-track" role="progressbar" aria-label="Assessment progress" aria-valuemin="0" aria-valuemax="8" aria-valuenow={step + 1}>
+        <span style={'width:' + ((step + 1) / 8 * 100) + '%'}></span>
       </div>
 
       {#if step < 6}
@@ -142,6 +317,22 @@
                   <button type="button" class:chosen={ratings[question.id] === index + 1} aria-pressed={ratings[question.id] === index + 1} aria-label={label + ', ' + (index + 1) + ' out of 5'} onclick={() => chooseRating(question.id, index + 1)}>
                     <span class="rating-value">{index + 1}</span>
                     <span>{label}</span>
+                  </button>
+                {/each}
+              </div>
+            </fieldset>
+          {/each}
+        </div>
+      {:else if step === 6}
+        <p class="career-scale-hint">1 = Not important · 3 = Somewhat important · 5 = Essential to me</p>
+        <div class="career-question-list">
+          {#each CAREER_VALUE_QUESTIONS as question (question.id)}
+            <fieldset class="career-question">
+              <legend>{CAREER_WORK_VALUES.find((value) => value.code === question.code)?.label}: {question.text}</legend>
+              <div class="career-rating-options">
+                {#each CAREER_RATING_LABELS as label, index (label)}
+                  <button type="button" class:chosen={workValueRatings[question.id] === index + 1} aria-pressed={workValueRatings[question.id] === index + 1} aria-label={label + ', ' + (index + 1) + ' out of 5'} onclick={() => chooseWorkValue(question.id, index + 1)}>
+                    <span class="rating-value">{index + 1}</span><span>{label}</span>
                   </button>
                 {/each}
               </div>
@@ -185,13 +376,13 @@
       {#if errorMessage}<p class="career-error" role="alert">{errorMessage}</p>{/if}
       <div class="career-step-actions">
         <button class="secondary" type="button" onclick={step === 0 ? () => started = false : previousStep}>Back</button>
-        {#if step < 6}
+        {#if step < 7}
           <button class="primary" type="button" disabled={!currentStepComplete} onclick={nextStep}>Continue</button>
         {:else}
-          <button class="primary" type="button" disabled={answeredCount !== CAREER_QUESTION_COUNT || !payTargetValid || saving} onclick={submitAssessment}>{saving ? 'Finding career matches…' : 'Find my careers'}</button>
+          <button class="primary" type="button" disabled={answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || !payTargetValid || saving} onclick={submitAssessment}>{saving ? 'Finding career matches…' : editingAssessmentId ? 'Update saved assessment' : 'Find my careers'}</button>
         {/if}
       </div>
-      <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. The questionnaire takes about 4–6 minutes, and you can retake it whenever your priorities change.</p>
+      <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. This assessment includes 24 interest ratings and 6 work-value ratings. {editingAssessmentId ? 'Saving updates this history entry without changing its original date.' : 'Each completed assessment is saved as a separate history entry.'}</p>
     </Card>
   {:else if assessment}
     <section class="career-results-heading">
@@ -201,7 +392,7 @@
         <p>Based on {CAREER_QUESTION_COUNT} interest ratings, your education plans, and the priority you selected.</p>
         <p class="fine-print">Completed {new Date(assessment.createdAt).toLocaleString()}</p>
       </div>
-      <button class="secondary" type="button" onclick={beginAssessment}>Retake assessment</button>
+      <button class="secondary" type="button" onclick={() => beginAssessment(assessment, false)}>Retake as a new assessment</button>
     </section>
 
     <Card padding="lg">
@@ -214,6 +405,13 @@
             <div class="career-interest-track"><span style={'width:' + (assessment.interests[interest.code] / 5 * 100) + '%'}></span></div>
             <small>{interest.description}</small>
           </div>
+        {/each}
+      </div>
+      <div class="career-value-profile">
+        <h3>Your work-value priorities</h3>
+        <p class="fine-print">These are your stated preferences, not an estimate of how happy you will be in a particular job.</p>
+        {#each CAREER_WORK_VALUES as value (value.code)}
+          <div class="career-value-row"><span>{value.label}</span><div class="career-interest-track"><span style={'width:' + ((assessment.answers.workValues?.[value.code] ?? 3) / 5 * 100) + '%'}></span></div><strong>{assessment.answers.workValues?.[value.code] ?? '—'} / 5</strong></div>
         {/each}
       </div>
     </Card>
@@ -239,7 +437,11 @@
             <div class="career-match-metrics">
               <span>{formatPay(match.medianAnnualWage)} median pay</span>
               <span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% projected growth'}</span>
+              <span>{match.annualMeanWage === null ? 'Average pay unavailable' : formatPay(match.annualMeanWage) + ' average'}</span>
+              <span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span>
               <span>{match.typicalEducation ?? 'Education data unavailable'}</span>
+              <span>{match.typicalOnTheJobTraining ?? match.relatedWorkExperience ?? 'Training detail unavailable'}</span>
+              {#if match.workValueFit !== null}<span>{match.workValueFit}% work-value alignment</span>{/if}
             </div>
             <p>{match.highlights[0] ?? 'Explore this occupation profile to learn what the work involves and how to enter the field.'}</p>
           </div>
@@ -250,22 +452,23 @@
 
     <Card padding="lg">
       <h3>How to interpret your matches</h3>
-      <p>Match scores compare the pattern of your stated interests with O*NET occupation-interest profiles. Education and your selected priority also influence the ranking. A score is not a probability of getting hired, an aptitude test, or a guarantee that you will enjoy the job.</p>
-      <p class="fine-print">Career data is based on O*NET occupational profiles and U.S. Bureau of Labor Statistics projections. Pay is a national median for the occupation, not an entry-level offer or a local salary guarantee. Some careers have very different specializations and licensing requirements.</p>
+      <p>Your overall match weighs your RIASEC interest pattern, typical education and training, the priority you selected, and your work-value preferences when O*NET data is available. It is a comparison aid, not a probability of getting hired or a prediction that you will enjoy the job.</p>
+      <p class="fine-print">Work-value alignment compares what you said matters with occupational values reported by O*NET. It is not a satisfaction or happiness score. BLS wages and growth are national occupation-level estimates, not starting pay or year-by-year salary progression. Wages vary by employer, location, experience, and specialization.</p>
     </Card>
   {:else}
     <div class="career-intro-grid">
       <Card padding="lg">
-        <Badge tone="info">7 short steps</Badge>
-        <h2>Find work you may actually enjoy</h2>
-        <p>Answer 24 short questions about the activities you like, then tell Maxer what education and training paths you would consider and what you value most.</p>
+        <Badge tone="info">8 short steps · 30 ratings</Badge>
+        <h2>Find work that fits how you want to live</h2>
+        <p>Answer 24 questions about activities you enjoy and 6 about the work values that matter to you, then share your education, training, pay, and career priorities.</p>
         <ul class="career-feature-list">
           <li>Discover careers beyond the job titles you already know.</li>
-          <li>Compare interest alignment with education, pay, and projected demand.</li>
-          <li>Open detailed career guides with tasks, qualifications, and a personal ROI calculator.</li>
+          <li>Compare interest and work-value alignment with education, pay, and projected demand.</li>
+          <li>Browse hundreds of occupation guides, example tasks, qualifications, and national market data.</li>
+          <li>Save multiple assessments, revisit older results, or edit a previous answer set.</li>
         </ul>
         <button class="primary" type="button" disabled={!data.dataStatus.ready} onclick={beginAssessment}>Start career assessment</button>
-        <p class="fine-print">Usually 4–6 minutes · No right or wrong answers · Retake at any time</p>
+        <p class="fine-print">Usually 6–8 minutes · No right or wrong answers · History is saved locally</p>
       </Card>
       <Card padding="lg">
         <h3>What Maxer evaluates</h3>
@@ -279,13 +482,61 @@
     <Card padding="lg">
       <h3>What happens after the assessment?</h3>
       <p>Your results include ranked career directions, plain-language job descriptions, common duties, typical entry education, related experience and on-the-job training, national pay, projected growth, and average annual openings. You can estimate whether a specific training investment could pay off using your own cost and income figures.</p>
-      <p class="fine-print">The assessment is a guided exploration tool, not a clinical or validated psychometric instrument. Use the results as a starting point for research, informational interviews, job shadowing, and checking local licensing requirements.</p>
+      <p class="fine-print">The assessment is an exploratory tool, not a validated psychometric test, aptitude test, clinical assessment, or prediction of job satisfaction. Use results as a starting point for research, informational interviews, job shadowing, and checking local licensing requirements.</p>
     </Card>
   {/if}
 </main>
 
 <style>
   .career-finder-page { display: grid; gap: 1.25rem; }
+  .career-hub-panel, .career-history-panel { display: grid; gap: 1rem; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: 1rem; background: var(--mx-surface); }
+  .career-hub-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+  .career-hub-heading h2 { margin: .5rem 0; }
+  .career-hub-heading p { margin: 0; color: var(--mx-muted); max-width: 58rem; }
+  .career-hub-count { color: var(--mx-muted); font-size: .85rem; white-space: nowrap; }
+  .career-catalog-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .8rem; padding: 1rem; border-radius: .8rem; background: var(--mx-surface-muted); }
+  .career-catalog-filters label, .career-describe-input { display: grid; gap: .35rem; min-width: 0; }
+  .career-catalog-filters label > span, .career-describe-input > span { color: var(--mx-muted); font-size: .8rem; font-weight: 650; }
+  .career-catalog-filters input, .career-catalog-filters select, .career-describe-input textarea { width: 100%; min-width: 0; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
+  .career-catalog-query { grid-column: span 2; }
+  .career-catalog-actions { display: flex; align-items: center; gap: 1rem; grid-column: 1/-1; }
+  .career-catalog-results, .career-description-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }
+  .career-catalog-card, .career-description-card { display: grid; align-content: start; gap: .55rem; min-width: 0; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .85rem; }
+  .career-catalog-card-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+  .career-soc { color: var(--mx-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+  .career-catalog-title { color: var(--mx-text); font-weight: 750; text-decoration: none; }
+  .career-catalog-title:hover, .career-description-title a:hover { color: var(--mx-accent); }
+  .career-catalog-card > p, .career-description-card > p { margin: 0; color: var(--mx-muted); font-size: .86rem; line-height: 1.5; }
+  .career-catalog-card .career-sample-task { color: var(--mx-text); }
+  .career-catalog-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; margin-top: .35rem; }
+  .career-catalog-metrics > span { display: grid; gap: .15rem; min-width: 0; }
+  .career-catalog-metrics strong { font-size: .9rem; overflow-wrap: anywhere; }
+  .career-catalog-metrics small { color: var(--mx-muted); font-size: .72rem; }
+  .career-catalog-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: .35rem; font-size: .85rem; }
+  .career-catalog-pagination { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: var(--mx-muted); font-size: .83rem; }
+  .career-catalog-pagination > div { display: flex; gap: .5rem; }
+  .career-catalog-pagination a { padding: .5rem .75rem; border: 1px solid var(--mx-border); border-radius: .6rem; color: var(--mx-text); text-decoration: none; }
+  .career-describe-input textarea { resize: vertical; line-height: 1.55; }
+  .career-describe-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .career-description-title { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
+  .career-description-title a { color: var(--mx-text); font-weight: 750; text-decoration: none; }
+  .career-description-meta { display: flex; flex-wrap: wrap; gap: .5rem .9rem; color: var(--mx-muted); font-size: .78rem; }
+  .career-evidence-tags { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .career-evidence-tags span { border-radius: 999px; padding: .2rem .55rem; color: var(--mx-muted); background: var(--mx-surface-muted); font-size: .72rem; }
+  .career-history-list { display: grid; gap: .55rem; }
+  .career-history-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .75rem; }
+  .career-history-item.active { border-color: var(--mx-accent); }
+  .career-history-item > div:first-child { display: grid; gap: .2rem; min-width: 0; }
+  .career-history-item small { color: var(--mx-muted); }
+  .career-history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+  .career-history-actions button { padding: .5rem .65rem; }
+  .danger-quiet { border: 1px solid var(--mx-border); background: transparent; color: var(--mx-danger); border-radius: .6rem; cursor: pointer; }
+  .career-history-notice, .career-empty { color: var(--mx-muted); margin: 0; }
+  .career-value-profile { display: grid; gap: .6rem; border-top: 1px solid var(--mx-border); padding-top: 1rem; margin-top: 1.3rem; }
+  .career-value-profile h3 { margin: 0; }
+  .career-value-profile > p { margin: 0; }
+  .career-value-row { display: grid; grid-template-columns: minmax(8rem,1fr) minmax(8rem,2fr) 3.5rem; align-items: center; gap: .8rem; font-size: .85rem; }
+  .career-value-row strong { text-align: right; font-variant-numeric: tabular-nums; }
   .career-intro-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 1rem; align-items: stretch; }
   .career-intro-grid h2, .career-assessment-heading h2, .career-results-heading h2 { margin: .6rem 0; }
   .career-feature-list { display: grid; gap: .6rem; padding-left: 1.2rem; margin: 1.2rem 0; }
@@ -332,7 +583,12 @@
   .career-match-arrow { color: var(--mx-muted); font-size: 1.2rem; padding-top: .2rem; }
   .career-results-heading > button { flex: 0 0 auto; }
   @media (max-width: 760px) {
-    .career-intro-grid, .career-context-grid, .career-interest-bars { grid-template-columns: 1fr; }
+    .career-intro-grid, .career-context-grid, .career-interest-bars, .career-catalog-results, .career-description-results { grid-template-columns: 1fr; }
+    .career-catalog-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .career-history-item, .career-describe-actions, .career-hub-heading { align-items: flex-start; flex-direction: column; }
+    .career-catalog-query { grid-column: 1/-1; }
+    .career-value-row { grid-template-columns: minmax(6rem,1fr) minmax(5rem,1fr) 3rem; gap: .45rem; }
+    .career-catalog-pagination { align-items: flex-start; flex-direction: column; }
     .career-rating-options { gap: .25rem; }
     .career-rating-options button { font-size: .67rem; }
     .career-match-card { grid-template-columns: 2rem minmax(0,1fr); }
