@@ -18,7 +18,7 @@ function requestEvent(method: string, path: string, body?: unknown, ownerId: num
     method,
     ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   });
-  return { locals: { ownerId }, request, url } as never;
+  return { locals: { ownerId }, request, url } as unknown as Parameters<typeof getCareerAssessment>[0];
 }
 
 function answers(): CareerAssessmentAnswers {

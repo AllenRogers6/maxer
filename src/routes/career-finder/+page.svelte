@@ -197,7 +197,7 @@
     if (answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || saving) return;
     const answers: CareerAssessmentAnswers = {
       ratings,
-      workValues: Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, workValueRatings[value.code]!])),
+      workValues: Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, workValueRatings[value.code]!])) as NonNullable<CareerAssessmentAnswers['workValues']>,
       educationLevel,
       trainingCommitment,
       minimumAnnualPay: Math.max(0, Math.min(400000, Math.round(Number(minimumAnnualPay) || 0))),

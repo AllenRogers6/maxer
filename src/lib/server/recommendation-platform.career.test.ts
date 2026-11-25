@@ -41,7 +41,8 @@ describe('O*NET career discovery data', () => {
       ['15-1252.00','1.B.2.a','Achievement','EX','5.12','06/2008','Analyst'].join('\t'),
       ['15-1252.00','1.B.2.b','Working Conditions','EX','4.7','06/2008','Analyst'].join('\t'),
       ['15-1252.00','1.B.2.c','Independence','EX','6.21','06/2008','Analyst'].join('\t'),
-      ['15-1252.00','1.B.2.d','Recognition','VH','1','06/2008','Analyst'].join('\t'),
+      ['15-1252.00','1.B.2.d','Recognition','EX','5.6','06/2008','Analyst'].join('\t'),
+      ['15-1252.00','1.B.2.g','Recognition','VH','1','06/2008','Analyst'].join('\t'),
       ['15-1252.00','1.B.2.e','Relationships','EX','4.25','06/2008','Analyst'].join('\t'),
       ['15-1252.00','1.B.2.f','Support','EX','4.8','06/2008','Analyst'].join('\t')
     ].join('\n');
