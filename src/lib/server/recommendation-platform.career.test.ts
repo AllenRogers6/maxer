@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseOnetCareerInterestRows, parseOnetTaskRows } from './recommendation-platform.js';
+import { parseOnetCareerInterestRows, parseOnetTaskRows, parseOnetWorkValueRows } from './recommendation-platform.js';
 
 describe('O*NET career discovery data', () => {
   it('imports the six Occupational Interest profile scores and ignores high-point labels', () => {
@@ -33,6 +33,24 @@ describe('O*NET career discovery data', () => {
     expect(parseOnetTaskRows(csv)).toEqual([
       { code: '29-1141.00', id: '1', text: 'Administer medications, treatments, and immunizations.', type: 'Core' },
       { code: '29-1141.00', id: '2', text: 'Maintain patient records.', type: 'Supplemental' }
+    ]);
+  });
+  it('imports only O*NET mean-extent work values and maps the six value dimensions', () => {
+    const csv = [
+      '"O*NET-SOC Code","Title","Element ID","Element Name","Scale ID","Scale Name","Category","Data Value","N","Standard Error","Lower CI Bound","Upper CI Bound","Recommend Suppress","Not Relevant","Date","Domain Source"',
+      '"15-1252.00","Software Developers","1.A.1.a","Achievement","EX","Extent","", "5.12","", "", "", "", "", "", "2026-08","Incumbent"',
+      '"15-1252.00","Software Developers","1.A.1.b","Independence","EX","Extent","","6.21","","","","","","","2026-08","Incumbent"',
+      '"15-1252.00","Software Developers","1.A.1.c","Working Conditions","EX","Extent","","4.7","","","","","","","2026-08","Incumbent"',
+      '"15-1252.00","Software Developers","1.A.1.d","Recognition","VH","High Point","","1","","","","","","","2026-08","Incumbent"',
+      '"15-1252.00","Software Developers","1.A.1.e","Relationships","EX","Extent","","4.25","","","","","","","2026-08","Incumbent"',
+      '"15-1252.00","Software Developers","1.A.1.f","Support","EX","Extent","","4.8","","","","","","","2026-08","Incumbent"'
+    ].join('\\n');
+    expect(parseOnetWorkValueRows(csv)).toEqual([
+      { code: '15-1252.00', value: 'achievement', score: 5.12 },
+      { code: '15-1252.00', value: 'independence', score: 6.21 },
+      { code: '15-1252.00', value: 'workingConditions', score: 4.7 },
+      { code: '15-1252.00', value: 'relationships', score: 4.25 },
+      { code: '15-1252.00', value: 'support', score: 4.8 }
     ]);
   });
 });

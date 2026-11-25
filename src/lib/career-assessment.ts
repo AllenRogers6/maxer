@@ -8,6 +8,21 @@ export const CAREER_INTERESTS = [
 ] as const;
 
 export type CareerInterestCode = typeof CAREER_INTERESTS[number]['code'];
+export const CAREER_WORK_VALUES = [
+  { code: 'achievement', label: 'Achievement', description: 'Doing meaningful work and seeing the results of your effort.' },
+  { code: 'independence', label: 'Independence', description: 'Having autonomy, responsibility, and room to make decisions.' },
+  { code: 'recognition', label: 'Recognition', description: 'Advancement, recognition, status, and opportunities to lead.' },
+  { code: 'relationships', label: 'Relationships', description: 'Helpful coworkers, service to others, and positive interactions.' },
+  { code: 'support', label: 'Support', description: 'Fair management, dependable policies, and supportive leadership.' },
+  { code: 'workingConditions', label: 'Working conditions', description: 'Security, compensation, schedule, and a comfortable work environment.' }
+] as const;
+export type CareerWorkValueCode = typeof CAREER_WORK_VALUES[number]['code'];
+export const CAREER_VALUE_QUESTIONS = CAREER_WORK_VALUES.map((value) => ({
+  id: value.code,
+  code: value.code,
+  text: 'How important is ' + value.description.charAt(0).toLowerCase() + value.description.slice(1)
+}));
+export const CAREER_TOTAL_QUESTION_COUNT = CAREER_QUESTION_COUNT + CAREER_WORK_VALUES.length;
 export type CareerPriority = 'interest' | 'pay' | 'growth' | 'openings' | 'shorter-training';
 export type CareerEducationLevel = 'no-credential' | 'high-school' | 'some-college' | 'certificate' | 'associate' | 'bachelor' | 'graduate';
 export type CareerTrainingCommitment = 'none' | 'under-year' | 'one-two-years' | 'four-years' | 'graduate' | 'open';
@@ -104,6 +119,7 @@ export const CAREER_PRIORITY_OPTIONS: Array<{ value: CareerPriority; label: stri
 
 export interface CareerAssessmentAnswers {
   ratings: Record<string, number>;
+  workValues?: Record<CareerWorkValueCode, number>;
   educationLevel: CareerEducationLevel;
   trainingCommitment: CareerTrainingCommitment;
   minimumAnnualPay: number;
@@ -123,14 +139,43 @@ export function validateCareerAssessmentAnswers(value: unknown): value is Career
   if (!input.ratings || typeof input.ratings !== 'object' || Array.isArray(input.ratings)) return false;
   const ratings = input.ratings as Record<string, unknown>;
   if (Object.keys(ratings).length !== questionIds.length || questionIds.some((id) => typeof ratings[id] !== 'number' || !Number.isInteger(ratings[id]) || Number(ratings[id]) < 1 || Number(ratings[id]) > 5)) return false;
-  return validEducation.has(input.educationLevel as CareerEducationLevel) &&
+  const workValues = input.workValues;
+  const validWorkValues = workValues === undefined || Boolean(workValues && typeof workValues === 'object' &&
+    !Array.isArray(workValues) && Object.keys(workValues).length === CAREER_WORK_VALUES.length &&
+    CAREER_WORK_VALUES.every((value) => Number.isInteger((workValues as Record<string, unknown>)[value.code]) &&
+      Number((workValues as Record<string, unknown>)[value.code]) >= 1 &&
+      Number((workValues as Record<string, unknown>)[value.code]) <= 5));
+  return validWorkValues &&
+    validEducation.has(input.educationLevel as CareerEducationLevel) &&
     validTraining.has(input.trainingCommitment as CareerTrainingCommitment) &&
     validPriorities.has(input.priority as CareerPriority) &&
     typeof input.minimumAnnualPay === 'number' &&
     Number.isInteger(input.minimumAnnualPay) &&
     input.minimumAnnualPay >= 0 &&
     input.minimumAnnualPay <= 400000 &&
-    Object.keys(input).every((key) => ['ratings', 'educationLevel', 'trainingCommitment', 'minimumAnnualPay', 'priority'].includes(key));
+    Object.keys(input).every((key) => ['ratings', 'workValues', 'educationLevel', 'trainingCommitment', 'minimumAnnualPay', 'priority'].includes(key));
+}
+
+export function normalizeCareerAssessmentAnswers(answers: CareerAssessmentAnswers): CareerAssessmentAnswers {
+  const workValues = Object.fromEntries(CAREER_WORK_VALUES.map((value) => [
+    value.code,
+    answers.workValues?.[value.code] ?? 3
+  ])) as Record<CareerWorkValueCode, number>;
+  return { ...answers, workValues };
+}
+
+export function calculateWorkValueFit(
+  preferences: Partial<Record<CareerWorkValueCode, number>> | undefined,
+  occupation: Partial<Record<CareerWorkValueCode, number>>
+): number | null {
+  if (!preferences || CAREER_WORK_VALUES.some((value) => !Number.isFinite(preferences[value.code]))) return null;
+  if (CAREER_WORK_VALUES.some((value) => !Number.isFinite(occupation[value.code]))) return null;
+  const difference = CAREER_WORK_VALUES.reduce((sum, value) => {
+    const preferred = (Number(preferences[value.code]) - 1) / 4;
+    const occupational = (Number(occupation[value.code]) - 1) / 6;
+    return sum + Math.abs(preferred - occupational);
+  }, 0) / CAREER_WORK_VALUES.length;
+  return Math.round((1 - difference) * 100);
 }
 
 export function calculateInterestProfile(ratings: Record<string, number>): CareerInterestProfile {
