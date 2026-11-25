@@ -244,6 +244,26 @@ describe('Hugging Face model discovery', () => {
     expect(() => updateLocalAiSettings({ runtimePath })).toThrow(/does not match/i);
   });
 
+  it('requires a matching SHA-256 approval for custom GGUF model files', () => {
+    const modelPath = join(testDirectory!, 'custom-model.gguf');
+    const modelBytes = Buffer.alloc(1024 * 1024, 0x47);
+    writeFileSync(modelPath, modelBytes);
+    const checksum = createHash('sha256').update(modelBytes).digest('hex');
+
+    expect(() => updateLocalAiSettings({
+      modelId: 'custom', customModelPath: modelPath, customModelSha256: ''
+    })).toThrow(/GGUF SHA-256/i);
+    expect(() => updateLocalAiSettings({
+      modelId: 'custom', customModelPath: modelPath, customModelSha256: '0'.repeat(64)
+    })).toThrow(/does not match/i);
+    expect(updateLocalAiSettings({
+      modelId: 'custom', customModelPath: modelPath, customModelSha256: checksum
+    })).toMatchObject({ modelId: 'custom', customModelSha256: checksum });
+
+    writeFileSync(modelPath, Buffer.alloc(1024 * 1024, 0x48));
+    expect(() => updateLocalAiSettings({ customModelPath: modelPath })).toThrow(/does not match/i);
+  });
+
   it('requires a useful query unless abliterated discovery is explicitly requested', async () => {
     await expect(searchHuggingFaceModels('')).rejects.toThrow('Enter at least two search characters');
   });
