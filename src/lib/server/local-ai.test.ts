@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -21,6 +21,35 @@ afterAll(() => {
   if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = previousDataDirectory;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('local SearXNG endpoint containment', () => {
+  it('supports loopback HTTPS and refuses redirects', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(
+      JSON.stringify({ results: [] }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    ));
+    try {
+      await updateLocalAiSettings({
+        searchEnabled: true,
+        searchEndpoint: 'https://localhost:8080'
+      });
+      expect(await searchLocalSearxng('office jobs')).toEqual([]);
+      const [requestUrl, requestOptions] = fetchMock.mock.calls[0]!;
+      expect(String(requestUrl)).toBe('https://localhost:8080/search?format=json&q=office+jobs');
+      expect(requestOptions).toMatchObject({ redirect: 'error' });
+      await expect(updateLocalAiSettings({
+        searchEnabled: true,
+        searchEndpoint: 'https://searx.example.test'
+      })).rejects.toThrow(/loopback/i);
+    } finally {
+      fetchMock.mockRestore();
+      await updateLocalAiSettings({
+        searchEnabled: false,
+        searchEndpoint: 'http://127.0.0.1:8080'
+      });
+    }
+  });
 });
 
 describe('local inference operating-system isolation', () => {
