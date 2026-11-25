@@ -28,7 +28,7 @@ The rest of the workspace database is not encrypted by the vault. Full-disk encr
 
 ### Plugins
 
-Plugin iframes run with `sandbox="allow-scripts"`, without `allow-same-origin`, and with a restrictive CSP including `connect-src 'none'`. The host validates the source frame, message envelope, method, arguments, and the plugin's current capability grants before forwarding a request. Updating capabilities disables an enabled plugin until it is explicitly re-enabled.
+Plugin iframes run with `sandbox="allow-scripts"`, without `allow-same-origin`, and with a restrictive CSP including `connect-src 'none'`. The host validates the source frame and parses every inbound message through a strict Zod discriminated-union schema before checking method-specific arguments and the plugin's current capability grants. Updating capabilities disables an enabled plugin until it is explicitly re-enabled.
 
 This is defense in depth, not a separate security principal. The iframe and host share a browser renderer and rely on the renderer's sandbox implementation and the host proxy. Do not expose secrets or unrestricted filesystem, network, shell, or submission APIs as plugin capabilities.
 
@@ -42,7 +42,7 @@ This does not prove every outbound path in the application uses the shared trans
 
 Managed models and llama.cpp release archives are checked against publisher-provided SHA-256 values before installation. A custom `llama-server` executable requires a user-supplied SHA-256 that matches the file when settings are saved and is checked again immediately before execution. Custom GGUF model files are still validated for path, type, format, and size but do not yet have a user-approved checksum control.
 
-The inference process currently runs with the same OS user permissions as Maxer. It is not yet placed in a network namespace, bubblewrap, or a platform sandbox. The loopback API is authenticated with a per-process key, but this is not equivalent to OS process isolation. Do not use untrusted custom binaries. Linux systemd network restriction and macOS/Windows sandbox options remain follow-up work.
+On Linux, inference is launched in a user systemd scope with external IP traffic denied, loopback explicitly allowed, `NoNewPrivileges=yes`, and restricted address families. Startup fails closed unless systemd IP filtering is available or the operator explicitly sets `MAXER_LOCAL_AI_ALLOW_UNSANDBOXED=1`. This contains network egress, but the runtime still has the same filesystem and user permissions as Maxer; it is not a complete process sandbox. macOS and Windows currently run the child with the same OS user permissions and do not receive equivalent OS-level isolation. The loopback API uses a per-process key. Do not use untrusted custom binaries.
 
 ### Logs and diagnostics
 
@@ -52,13 +52,13 @@ Diagnostic detail keys and values are filtered to avoid storing field values, do
 
 - No independent security assessment or penetration test has been completed.
 - SQLCipher-style full-database encryption is not implemented. WAL, shared-memory, FTS, snapshots, and ordinary database backups are therefore outside vault encryption.
-- Local inference is not OS-sandboxed.
+- Local inference is not filesystem-isolated from the Maxer user. Linux egress is blocked by a systemd scope, while macOS and Windows lack equivalent OS-level restrictions.
 - Browser-driven employer navigation is not routed through the pinned HTTPS transport.
 - The Nodriver browser worker does not yet expose navigation/response push events to the TypeScript process; it retains explicit inspection and lease-health checks.
 - The browser-assistance orchestrator is still a module-level session coordinator; the proposed `SessionManager` class extraction is not complete.
 - Distributed rendezvous assignment remains centrally reconciled; lease conflict arbitration is enforced, but node-local assignment calculation and deletion tombstones are incomplete.
 - Plugin capability changes force disablement, but a dedicated interactive re-consent dialog for each changed capability set is not yet provided.
-- A local ATS fixture/HAR test server is not yet complete.
+- The new local ATS browser fixture covers one composite react-select/phone/file-upload flow and HAR replay; it is not exhaustive coverage for every commercial ATS widget or workflow.
 
 ## Required pre-production review
 
