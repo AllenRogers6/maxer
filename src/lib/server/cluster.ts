@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { fetchClusterPeer, readClusterPeerResponseText } from './cluster-peer-fetch.js';
 
 const HEARTBEAT_INTERVAL_MS = 15000;
 const NODE_TTL_MS = 75000;
@@ -87,6 +88,8 @@ function safeBaseUrl(value: string | undefined, allowLocalHttp: boolean): string
     const url = new URL(value.trim());
     const localHttp = allowLocalHttp && url.protocol === 'http:' && isLoopback(url.hostname);
     if (url.protocol !== 'https:' && !localHttp) return null;
+    const defaultPort = url.protocol === 'https:' ? '443' : '80';
+    if (url.port && url.port !== defaultPort) return null;
     if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) return null;
     return url.origin;
   } catch {
@@ -416,15 +419,14 @@ async function coordinatorPost(path: string, payload: unknown): Promise<unknown>
   const body = JSON.stringify(payload);
   const endpoint = coordinatorEndpoint(path);
   const headers = makeClusterAuthHeaders(body, endpoint);
-  const response = await fetch(endpoint, {
+  const response = await fetchClusterPeer(endpoint, {
     method: 'POST',
     headers,
     body,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   });
   if (!response.ok) throw new Error('Cluster coordinator returned HTTP ' + response.status + '.');
-  const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > 8 * 1024 * 1024) throw new Error('Cluster coordinator response exceeded the configured limit.');
+  const text = await readClusterPeerResponseText(response, 8 * 1024 * 1024);
   return JSON.parse(text) as unknown;
 }
 

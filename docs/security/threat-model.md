@@ -38,7 +38,7 @@ Playwright browser navigation is now configured to use an authenticated loopback
 
 This containment must still be verified with packaged browser integration tests on each target OS. It does not make a compromised browser renderer a separate OS principal and does not block a malicious public server from returning malicious content.
 
-Cluster peers use configured peer URLs with cluster authentication; private peer networks are intentionally supported and are separate from public-only source-fetch policy. Operators must trust and protect cluster configuration and peer keys.
+Cluster peers use configured peer URLs with cluster authentication and a dedicated pinned transport. Each hostname is resolved once per process; all returned addresses are checked, then the chosen address is pinned for subsequent requests while TLS hostname verification/SNI remains bound to the configured hostname. Loopback and link-local destinations are rejected in production, metadata and reserved ranges are blocked, and non-standard ports are rejected. RFC1918 and IPv6 unique-local addresses remain supported because private cluster networks are intentional. A DNS change requires a reviewed process restart; operators must still treat peer URL configuration, private network routing, and peer keys as trusted administration boundaries.
 
 ### Local inference
 

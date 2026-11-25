@@ -1,4 +1,5 @@
 import { getHealthyClusterPeers, isClusterManaged, makeClusterAuthHeaders, refreshClusterMembership } from './cluster.js';
+import { fetchClusterPeer, readClusterPeerResponseText } from './cluster-peer-fetch.js';
 import { classifyStoredJobs } from './categories.js';
 import { invalidateRecommendationCache } from './jobs.js';
 import { listJobs, listLocalJobsForFederation, saveFederatedJobMirror, type FederatedJobPayload, type JobListItem, type JobSearchFilters } from './jobs.js';
@@ -106,15 +107,14 @@ async function fetchPeerJobs(nodeId: string, nodeUrl: string, filters: Partial<J
     }
   });
   const endpoint = new URL('/api/cluster/jobs', nodeUrl);
-  const response = await fetch(endpoint, {
+  const response = await fetchClusterPeer(endpoint, {
     method: 'POST',
     headers: makeClusterAuthHeaders(body, endpoint),
     body,
     signal: AbortSignal.timeout(3000)
   });
   if (!response.ok) throw new Error('Peer returned HTTP ' + response.status + '.');
-  const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > RESPONSE_LIMIT_BYTES) throw new Error('Peer job response exceeded the size limit.');
+  const text = await readClusterPeerResponseText(response, RESPONSE_LIMIT_BYTES);
   const payload = JSON.parse(text) as { jobs?: unknown; tombstones?: unknown; sourceTombstones?: unknown };
   const jobs = Array.isArray(payload.jobs) ? payload.jobs.filter(isFederatedJobPayload).slice(0, PEER_JOB_LIMIT) : [];
   const tombstones = Array.isArray(payload.tombstones)
