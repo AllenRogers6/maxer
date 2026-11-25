@@ -1796,6 +1796,7 @@ export function saveFederatedJobMirror(input: FederatedJobPayload, originNodeId:
   if (!sourceUrl || !isSafeJobUrl(sourceUrl)) return null;
   const applyUrl = input.applyUrl && isSafeJobUrl(input.applyUrl) ? input.applyUrl : null;
   const client = getDatabase().sqlite;
+  const save = client.transaction(() => {
   const activeJobTombstone = client.prepare(
     'SELECT 1 FROM federated_job_tombstones WHERE origin_node_id = ? AND remote_job_id = ? AND expires_at > ?'
   ).get(originNodeId, input.id, nowIso());
@@ -1902,8 +1903,11 @@ export function saveFederatedJobMirror(input: FederatedJobPayload, originNodeId:
       exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at
   `).run(randomUUID(), jobId, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons),
     JSON.stringify(match.requirementMatches), match.excluded ? 1 : 0, match.exclusionReason, timestamp);
-  invalidateRecommendationCache();
   return jobId;
+  });
+  const savedId = save.immediate();
+  if (savedId) invalidateRecommendationCache();
+  return savedId;
 }
 
 export type FederatedJobPayload = Pick<JobListItem,

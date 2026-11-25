@@ -230,6 +230,54 @@ describe('federated job deletion tombstones', () => {
       .toEqual(expect.arrayContaining([sourceA, sourceB]));
   });
 
+  it('rolls back a peer import if its source-key mapping cannot be stored', () => {
+    const now = new Date().toISOString();
+    const sourceKey = 'd'.repeat(64);
+    const client = getDatabase().sqlite;
+    client.exec(`
+      CREATE TRIGGER fail_federated_source_mapping
+      BEFORE INSERT ON federated_job_sources
+      BEGIN
+        SELECT RAISE(ABORT, 'forced source mapping failure');
+      END;
+    `);
+    try {
+      expect(() => saveFederatedJobMirror({
+        id: 'atomic-peer-import',
+        title: 'Atomic import rollback role',
+        employerName: 'Atomic rollback employer',
+        locationText: 'Minneapolis, MN',
+        employmentType: null,
+        workArrangement: null,
+        payMinCents: null,
+        payMaxCents: null,
+        payPeriod: null,
+        currency: null,
+        descriptionText: 'An import used to verify transaction rollback.',
+        manualUrl: null,
+        postedAt: null,
+        status: 'active',
+        firstSeenAt: now,
+        lastSeenAt: now,
+        lastVerifiedAt: null,
+        sourceUrl: 'https://peer.example.test/atomic-import',
+        applyUrl: null,
+        sourceNames: 'Peer source',
+        sourceKeys: [sourceKey],
+        isGovernment: false
+      }, 'node-peer')).toThrow('forced source mapping failure');
+
+      expect(client.prepare(
+        'SELECT 1 FROM job_postings WHERE title = ? AND employer_name = ? LIMIT 1'
+      ).get('Atomic import rollback role', 'Atomic rollback employer')).toBeUndefined();
+      expect(client.prepare(
+        'SELECT 1 FROM federated_job_records WHERE origin_node_id = ? AND remote_job_id = ?'
+      ).get('node-peer', 'atomic-peer-import')).toBeUndefined();
+    } finally {
+      client.exec('DROP TRIGGER IF EXISTS fail_federated_source_mapping');
+    }
+  });
+
   it('stores a source tombstone before mirrors exist and refuses replayed jobs', () => {
     const sourceKey = 'c'.repeat(64);
     const now = Date.now();

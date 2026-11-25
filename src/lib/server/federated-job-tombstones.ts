@@ -44,7 +44,9 @@ function writeSourceTombstone(client: ReturnType<typeof getDatabase>['sqlite'], 
   const { removedAt, expiresAt } = expiryFor(nowMs);
   client.prepare(
     'INSERT INTO federated_source_tombstones (origin_node_id, source_key, removed_at, expires_at) VALUES (?, ?, ?, ?) ' +
-    'ON CONFLICT(origin_node_id, source_key) DO UPDATE SET removed_at = excluded.removed_at, expires_at = excluded.expires_at'
+    'ON CONFLICT(origin_node_id, source_key) DO UPDATE SET
+      removed_at = MAX(federated_source_tombstones.removed_at, excluded.removed_at),
+      expires_at = MAX(federated_source_tombstones.expires_at, excluded.expires_at)'
   ).run(originNodeId, sourceKey, removedAt, expiresAt);
 }
 
@@ -176,7 +178,9 @@ export function applyFederatedSourceTombstone(tombstone: FederatedSourceTombston
   return client.transaction(() => {
     client.prepare(
       'INSERT INTO federated_source_tombstones (origin_node_id, source_key, removed_at, expires_at) VALUES (?, ?, ?, ?) ' +
-      'ON CONFLICT(origin_node_id, source_key) DO UPDATE SET removed_at = excluded.removed_at, expires_at = excluded.expires_at'
+      'ON CONFLICT(origin_node_id, source_key) DO UPDATE SET
+      removed_at = MAX(federated_source_tombstones.removed_at, excluded.removed_at),
+      expires_at = MAX(federated_source_tombstones.expires_at, excluded.expires_at)'
     ).run(originNodeId, sourceKey, removedAt, expiresAt);
 
     const affected = client.prepare(
