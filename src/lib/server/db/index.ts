@@ -48,6 +48,19 @@ function removeMigrationTemporaryFiles(path: string): void {
   }
 }
 
+function pruneMigrationBackups(directory: string, maximum = 10): void {
+  const retained = readdirSync(directory).flatMap((name) => {
+    if (!name.startsWith('pre-migration-') || !name.endsWith('.sqlite')) return [];
+    const path = join(directory, name);
+    try {
+      const info = lstatSync(path);
+      if (!info.isFile() || info.isSymbolicLink()) return [];
+      return [{ path, modifiedAt: info.mtimeMs }];
+    } catch { return []; }
+  }).sort((left, right) => right.modifiedAt - left.modifiedAt);
+  for (const item of retained.slice(Math.max(0, maximum))) rmSync(item.path, { force: true });
+}
+
 function applyMigrations(client: Database.Database, pending: string[]): void {
   for (const name of pending) {
     const migration = readFileSync(resolve(process.cwd(), 'drizzle', name), 'utf8');
@@ -115,6 +128,8 @@ function runMigrations(client: Database.Database): void {
   preflightMigrations(client, pending);
   applyMigrations(client, pending);
   assertDatabaseIntegrity(client, 'after migration');
+  const backupDirectory = join(getDataDirectory(), 'migration-backups');
+  if (existsSync(backupDirectory)) pruneMigrationBackups(backupDirectory);
 }
 
 function seedApplicationPlatforms(client: Database.Database): void {
