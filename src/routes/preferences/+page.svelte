@@ -1344,7 +1344,11 @@
       <label>Custom llama.cpp runtime path (optional)
         <input bind:value={localAiSettings.runtimePath} maxlength="4096" placeholder="Use Maxer's managed runtime" />
       </label>
+      <label>Approved executable SHA-256
+        <input bind:value={localAiSettings.runtimeSha256} maxlength="64" pattern="[a-fA-F0-9]{64}" placeholder="64-character SHA-256" disabled={!localAiSettings.runtimePath || localAiSettings.runtimePath.startsWith(localAiOverview.storage.path + '/local-ai/runtime/')} />
+      </label>
       <div>
+        <p class="fine-print">Custom executables are not launched until this hash matches the file. Linux/macOS: <code>sha256sum</code> or <code>shasum -a 256</code>. Windows: <code>Get-FileHash -Algorithm SHA256</code>. Maxer checks the hash again immediately before launch.</p>
         <p class="fine-print">Managed runtime: {localAiOverview.runtimeInstalled ? localAiOverview.runtimePath : 'Not installed'}</p>
         {#if !localAiOverview.runtimeInstalled}
           <button class="quiet-button" type="button" onclick={() => startLocalAiInstall('runtime')} disabled={localAiInstallRunning || localAiSettings.provider !== 'local'}>Install runtime only</button>
