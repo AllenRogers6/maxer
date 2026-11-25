@@ -228,41 +228,41 @@ describe('Hugging Face model discovery', () => {
     }
   });
 
-  it('requires and verifies an approved SHA-256 before accepting a custom runtime', () => {
+  it('requires and verifies an approved SHA-256 before accepting a custom runtime', async () => {
     const runtimePath = join(testDirectory!, 'custom-llama-server');
     writeFileSync(runtimePath, 'custom runtime executable');
     const checksum = createHash('sha256').update('custom runtime executable').digest('hex');
 
-    expect(() => updateLocalAiSettings({ runtimePath })).toThrow(/SHA-256/i);
-    expect(() => updateLocalAiSettings({ runtimePath, runtimeSha256: '0'.repeat(64) })).toThrow(/does not match/i);
-    expect(updateLocalAiSettings({ runtimePath, runtimeSha256: checksum })).toMatchObject({
+    await expect(updateLocalAiSettings({ runtimePath })).rejects.toThrow(/SHA-256/i);
+    await expect(updateLocalAiSettings({ runtimePath, runtimeSha256: '0'.repeat(64) })).rejects.toThrow(/does not match/i);
+    expect(await updateLocalAiSettings({ runtimePath, runtimeSha256: checksum })).toMatchObject({
       runtimePath,
       runtimeSha256: checksum
     });
 
     writeFileSync(runtimePath, 'changed executable');
-    expect(() => updateLocalAiSettings({ runtimePath })).toThrow(/does not match/i);
+    await expect(updateLocalAiSettings({ runtimePath })).rejects.toThrow(/does not match/i);
   });
 
-  it('requires a matching SHA-256 approval for custom GGUF model files', () => {
+  it('requires a matching SHA-256 approval for custom GGUF model files', async () => {
     const modelPath = join(testDirectory!, 'custom-model.gguf');
     const modelBytes = Buffer.alloc(1024 * 1024, 0x47);
     writeFileSync(modelPath, modelBytes);
     const checksum = createHash('sha256').update(modelBytes).digest('hex');
 
-    expect(() => updateLocalAiSettings({
+    await expect(updateLocalAiSettings({
       modelId: 'custom', customModelPath: modelPath, customModelSha256: ''
-    })).toThrow(/GGUF SHA-256/i);
-    expect(() => updateLocalAiSettings({
+    })).rejects.toThrow(/GGUF SHA-256/i);
+    await expect(updateLocalAiSettings({
       modelId: 'custom', customModelPath: modelPath, customModelSha256: '0'.repeat(64)
-    })).toThrow(/does not match/i);
-    expect(updateLocalAiSettings({
+    })).rejects.toThrow(/does not match/i);
+    expect(await updateLocalAiSettings({
       modelId: 'custom', customModelPath: modelPath, customModelSha256: checksum
     })).toMatchObject({ modelId: 'custom', customModelSha256: checksum });
 
     writeFileSync(modelPath, Buffer.alloc(1024 * 1024, 0x48));
-    expect(() => updateLocalAiSettings({ customModelPath: modelPath })).toThrow(/does not match/i);
-    updateLocalAiSettings({
+    await expect(updateLocalAiSettings({ customModelPath: modelPath })).rejects.toThrow(/does not match/i);
+    await updateLocalAiSettings({
       modelId: 'qwen35-writing-4b',
       customModelPath: '',
       customModelName: '',
@@ -288,7 +288,7 @@ describe('local AI managed file cleanup', () => {
     writeFileSync(modelPath, 'base-model');
     writeFileSync(adapterPath, 'writing-adapter');
     writeFileSync(runtimePath, 'runtime');
-    updateLocalAiSettings({ provider: 'local', enabled: true, modelId: 'qwen35-writing-4b', runtimePath });
+    await updateLocalAiSettings({ provider: 'local', enabled: true, modelId: 'qwen35-writing-4b', runtimePath });
 
     expect(isLocalAiReady()).toBe(true);
     rmSync(adapterPath);
@@ -301,8 +301,8 @@ describe('local AI managed file cleanup', () => {
     expect(getLocalAiModels().find((model) => model.id === 'qwen35-general-27b')).toMatchObject({ minimumMemoryBytes: 48 * GIB, recommendedGpuMemoryBytes: 20 * GIB, quantization: 'Q4_K_M' });
   });
 
-  it('persists reasoning, sampling, privacy, and discovery settings', () => {
-    expect(updateLocalAiSettings({
+  it('persists reasoning, sampling, privacy, and discovery settings', async () => {
+    expect(await updateLocalAiSettings({
       reasoningEffort: 'deep', maxOutputTokens: 8192, temperature: 0.35, topP: 0.85, repeatPenalty: 1.1,
       includeJobDescription: false, includeExperience: false, includeSkills: true, includeEducation: false,
       includeCertifications: true, includeProjects: false, includeVolunteerExperience: false,
@@ -328,7 +328,7 @@ describe('local AI managed file cleanup', () => {
     });
   });
 
-  it('removes downloaded models and runtime without deleting a custom model', () => {
+  it('removes downloaded models and runtime without deleting a custom model', async () => {
     const root = join(getDataDirectory(), 'local-ai');
     const modelDirectory = join(root, 'models', 'qwen35-writing-4b');
     const runtimeDirectory = join(root, 'runtime', 'linux', 'x64');
@@ -341,7 +341,7 @@ describe('local AI managed file cleanup', () => {
     writeFileSync(runtime, 'managed-runtime');
     writeFileSync(customModel, Buffer.alloc(1024 * 1024));
 
-    updateLocalAiSettings({
+    await updateLocalAiSettings({
       provider: 'local',
       enabled: true,
       customModelPath: customModel,
