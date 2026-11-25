@@ -13,6 +13,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   const rawPage = Number(url.searchParams.get('page') ?? 1);
   const sort = url.searchParams.get('sort') ?? 'title';
   const jobPosted = Number(url.searchParams.get('jobPosted') ?? 0);
+  const rawJobPage = Number(url.searchParams.get('jobPage') ?? 1);
   const jobSort = url.searchParams.get('jobSort') ?? 'relevance';
   const jobFilters: JobSearchFilters = {
     query: (url.searchParams.get('jobQ') ?? '').trim().slice(0, 120),
@@ -22,7 +23,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     sourceId: '',
     postedWithinDays: [7,14,30,90].includes(jobPosted) ? jobPosted : null,
     sort: ['relevance','newest','oldest','company','recently_seen'].includes(jobSort) ? jobSort as JobSearchFilters['sort'] : 'relevance',
-    page: 1,
+    page: Number.isSafeInteger(rawJobPage) && rawJobPage > 0 ? Math.min(rawJobPage, 10000) : 1,
     pageSize: 10,
     minScore: 0,
     hasDescription: false,

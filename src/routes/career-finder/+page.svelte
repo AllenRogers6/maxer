@@ -126,6 +126,26 @@
     return '/career-finder?' + params.toString();
   }
 
+  function jobPageUrl(page: number) {
+    const params = new URLSearchParams();
+    const catalog = data.catalogFilters;
+    if (catalog.query) params.set('q', catalog.query);
+    if (catalog.category) params.set('group', catalog.category);
+    if (catalog.minimumAnnualPay) params.set('pay', String(catalog.minimumAnnualPay));
+    if (catalog.minimumGrowth !== null) params.set('growth', String(catalog.minimumGrowth));
+    if (catalog.maximumEducation !== null) params.set('education', String(catalog.maximumEducation));
+    if (catalog.sort !== 'title') params.set('sort', catalog.sort);
+    const jobs = data.jobFilters;
+    if (jobs.query) params.set('jobQ', jobs.query);
+    if (jobs.location) params.set('jobLocation', jobs.location);
+    if (jobs.employmentType) params.set('jobType', jobs.employmentType);
+    if (jobs.workArrangement) params.set('jobWork', jobs.workArrangement);
+    if (jobs.postedWithinDays !== null) params.set('jobPosted', String(jobs.postedWithinDays));
+    if (jobs.sort !== 'relevance') params.set('jobSort', jobs.sort);
+    params.set('jobPage', String(page));
+    return '/career-finder?' + params.toString();
+  }
+
   async function runDescribeSearch() {
     if (descriptionPrompt.trim().length < 20 || describeLoading) return;
     describeLoading = true;
@@ -301,6 +321,15 @@
       </div>
     {:else}
       <p class="career-empty">No indexed postings match those filters. Check that job sources are configured and the worker has run, or broaden the search.</p>
+    {/if}
+    {#if data.jobResults.total > data.jobResults.pageSize}
+      <div class="career-catalog-pagination">
+        <span>Page {data.jobResults.page} of {data.jobResults.pageCount} · {data.jobResults.total.toLocaleString()} openings</span>
+        <div>
+          {#if data.jobResults.page > 1}<a href={jobPageUrl(data.jobResults.page - 1)}>Previous</a>{/if}
+          {#if data.jobResults.page < data.jobResults.pageCount}<a href={jobPageUrl(data.jobResults.page + 1)}>Next</a>{/if}
+        </div>
+      </div>
     {/if}
   </section>
 
