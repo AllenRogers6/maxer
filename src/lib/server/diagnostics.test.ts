@@ -51,6 +51,10 @@ describe('diagnostic redaction', () => {
     expect(JSON.stringify(summary)).not.toContain('Morgan Smith');
   });
 
+  it('removes ANSI terminal formatting from diagnostic excerpts', () => {
+    expect(sanitizeDiagnosticText('\u001b[1m\u001b[31m500\u001b[39m\u001b[22m GET /')).toBe('500 GET /');
+  });
+
   it('removes email addresses, phone numbers, bearer tokens, URLs and local paths', () => {
     const input = [
       'login failed for alex@example.com',

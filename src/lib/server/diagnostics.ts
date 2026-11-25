@@ -55,6 +55,7 @@ const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g;
 const PHONE_RE = /(?<![\p{L}\p{N}])\+?\d[\d\s().-]{7,}\d(?![\p{L}\p{N}])/gu;
+const ANSI_ESCAPE_RE = /\u001B\[[0-?]*[ -/]*[@-~]/g;
 const PERSONAL_NAME_LABEL_RE = /\b(?:applicant|candidate|user|owner|contact|customer|person|employee|student)(?:\s+name)?\s*(?:is|was|[:=])?\s+([A-Z][\p{L}'’’-]{1,40}(?:\s+[A-Z][\p{L}'’’-]{1,40}){0,2})\b/gu;
 const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|request[_-]?id|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn|name|first[_-]?name|last[_-]?name|full[_-]?name|candidate|applicant|employer|company|organization|school|address|city|state|country|postal[_-]?code|zip[_-]?code|date[_-]?of[_-]?birth|salary|compensation|wage)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 const URL_RE = /\bhttps?:\/\/[^\s"'<>]+/gi;
@@ -67,7 +68,7 @@ let cleanupCounter = 0;
 let processHooksInstalled = false;
 
 export function sanitizeDiagnosticText(input: string, maximum = MAX_MESSAGE_LENGTH): string {
-  let value = String(input ?? '').slice(0, Math.max(0, maximum * 4));
+  let value = String(input ?? '').replace(ANSI_ESCAPE_RE, '').slice(0, Math.max(0, maximum * 4));
   value = value.replace(BEARER_RE, 'Bearer [redacted]');
   value = value.replace(JWT_RE, '[redacted-token]');
   value = value.replace(SECRET_ASSIGNMENT_RE, '$1$2[redacted]');

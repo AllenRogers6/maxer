@@ -12,14 +12,14 @@ installProcessDiagnostics('web');
 
 function reportServerException(
   exception: unknown,
-  context: { event: string; requestId: string; method: string; details?: Record<string, unknown> }
+  context: { event: string; requestId: string; method: string; details?: Record<string, unknown>; level?: 'error' | 'warn' }
 ): ReturnType<typeof recordException> {
   const diagnostic = recordException(exception, {
     scope: 'server',
     event: context.event,
     requestId: context.requestId,
     traceId: context.requestId,
-    level: 'error',
+    level: context.level ?? 'error',
     details: { method: context.method, ...context.details }
   });
   if (process.env.NODE_ENV !== 'production') {
@@ -167,7 +167,8 @@ export const handleError: HandleServerError = ({ error: thrown, event, kind }) =
       event: 'sveltekit.unhandled_error',
       requestId: event.locals.requestId ?? randomUUID(),
       method: event.request.method,
-      details: { status, kind }
+      details: { status, kind },
+      level: status >= 500 ? 'error' : 'warn'
     });
     return { message: safeMessage, diagnosticId: diagnostic.id };
   } catch {
