@@ -18,7 +18,7 @@ describe('diagnostic redaction', () => {
     const summary = summarizeConsoleError([{
       name: 'Error',
       message: 'Private employer applicant data',
-      stack: 'Error: private data\\n    at load (+page.server.ts:85:11)',
+      stack: 'Error: private data\n    at load (+page.server.ts:85:11)',
       cause: { name: 'Error', message: 'Internal database failure', code: 'SQLITE_BUSY' }
     }]);
     expect(summary.name).toBe('Error');
