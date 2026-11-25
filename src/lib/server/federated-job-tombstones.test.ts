@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,13 @@ beforeAll(() => {
   process.env.MAXER_DATA_DIR = testDirectory;
   process.env.MAXER_CLUSTER_NODE_ID = 'node-origin';
   getDatabase();
+});
+
+afterEach(() => {
+  const client = getDatabase().sqlite;
+  client.prepare('DELETE FROM federated_job_tombstones').run();
+  client.prepare('DELETE FROM job_postings').run();
+  client.prepare('DELETE FROM source_configurations').run();
 });
 
 afterAll(() => {
