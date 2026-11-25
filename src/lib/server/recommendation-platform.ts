@@ -123,7 +123,7 @@ function parseCsv(text: string, delimiter = ','): string[][] {
       else if (ch === '"') quoted = false;
       else field += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === ',') { row.push(field); field = ''; }
+    else if (ch === delimiter) { row.push(field); field = ''; }
     else if (ch === '\n') { row.push(field.replace(/\r$/, '')); if (row.some((v) => v.trim())) rows.push(row); row = []; field = ''; }
     else field += ch;
   }
@@ -133,7 +133,7 @@ function parseCsv(text: string, delimiter = ','): string[][] {
 }
 
 function records(text: string, delimiter = ','): Array<Record<string, string>> {
-  const rows = parseCsv(text, delimiter), headers = (rows.shift() ?? []).map((value) => value.replace(/^\\uFEFF/, '').trim().toLowerCase());
+  const rows = parseCsv(text, delimiter), headers = (rows.shift() ?? []).map((value) => value.replace(/^\uFEFF/, '').trim().toLowerCase());
   if (!headers.length) throw new Error('O*NET CSV has no headers.');
   return rows.map((row) => Object.fromEntries(headers.map((key, index) => [key, row[index] ?? ''])));
 }
@@ -159,7 +159,7 @@ const ONET_WORK_VALUE_CODE_MAP: Record<string, string> = {
 };
 
 export function parseOnetWorkValueRows(csv: string): Array<{ code: string; value: string; score: number }> {
-  return records(csv, '\\t').filter((row) => getField(row, ['scale id']).toUpperCase() === 'EX').map((row) => ({
+  return records(csv, '\t').filter((row) => getField(row, ['scale id']).toUpperCase() === 'EX').map((row) => ({
     code: getField(row, ['o*net-soc code', 'onet-soc code']),
     value: ONET_WORK_VALUE_CODE_MAP[getField(row, ['element name']).toLowerCase()] ?? '',
     score: Number(getField(row, ['data value']))
