@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addManualJob, saveFederatedJobMirror } from './jobs.js';
+import { addManualJob, addSource, saveFederatedJobMirror } from './jobs.js';
 import {
   applyFederatedJobTombstone,
   listLocalFederatedJobTombstones,
@@ -38,7 +38,11 @@ describe('federated job deletion tombstones', () => {
       locationText: 'Minneapolis, MN',
       url: 'https://jobs.example.test/local-to-remove'
     });
+    const source = addSource({ kind: 'greenhouse', displayName: 'Tombstone test source', identifier: 'tombstone-test-board' });
     const now = new Date().toISOString();
+    getDatabase().sqlite.prepare(
+      'INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('tombstone-local-source', local.id, source.id, 'local-tombstone-job', 'https://jobs.example.test/local-to-remove', 'https://jobs.example.test/local-to-remove/apply', now);
     saveFederatedJobMirror({
       id: 'remote-posting-1',
       title: 'Remote peer job',
@@ -68,6 +72,17 @@ describe('federated job deletion tombstones', () => {
     expect(tombstones.some((item) => item.remoteJobId === local.id)).toBe(true);
     expect(tombstones.some((item) => item.remoteJobId === 'remote-posting-1')).toBe(false);
     expect(Date.parse(tombstones[0]!.expiresAt) - Date.parse(tombstones[0]!.removedAt)).toBe(30 * 24 * 60 * 60 * 1000);
+  });
+
+  it('does not publish manual-only postings because peers never receive them', () => {
+    addManualJob({
+      title: 'Manual-only local job',
+      employerName: 'Manual employer',
+      locationText: 'Minneapolis, MN',
+      url: 'https://jobs.example.test/manual-only'
+    });
+    expect(recordLocalJobDeletionTombstones(2_000_000)).toBe(0);
+    expect(listLocalFederatedJobTombstones(100, 2_000_001)).toHaveLength(0);
   });
 
   it('removes only the authenticated origin mirror and closes the posting when no other source remains', () => {
