@@ -210,7 +210,7 @@
   function taskReactionText(ratings: CareerTaskRatings) {
     const summary = summarizeCareerTaskRatings(ratings);
     return summary.rated
-      ? summary.appealing + ' appealing · ' + summary.unsure + ' unsure · ' + summary.notForMe + ' not for me'
+      ? summary.appealing + ' appealing · ' + summary.unsure + ' unsure · ' + summary.notForMe + ' not for me (' + summary.rated + ' rated)'
       : 'Not rated yet';
   }
 
