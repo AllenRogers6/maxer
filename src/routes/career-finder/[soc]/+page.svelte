@@ -328,7 +328,7 @@
   {#if data.career.assessmentMatch}
     <Card padding="lg">
       <div class="career-fit-heading">
-        <div><h2>Why this career appeared in your results</h2><p class="fine-print">The current O*NET Short Form fit category is based only on Pearson correlation between your six-area interest profile and this occupation’s profile. Other career-planning factors are separate.</p></div>
+        <div><h2>Why this career appeared in your results</h2><p class="fine-print">{data.career.assessmentMatch.interestCorrelation !== undefined && data.career.assessmentMatch.interestCorrelation !== null ? 'The O*NET Short Form fit category is based only on Pearson correlation between your six-area interest profile and this occupation’s profile. Other career-planning factors are separate.' : 'This match comes from an earlier Maxer assessment format and is not an O*NET Short Form fit category. Retake the upgraded assessment to calculate the current profile correlation.'}</p></div>
         <Badge tone={data.career.assessmentMatch.interestFit === 'Best Fit' ? 'success' : 'info'}>{data.career.assessmentMatch.interestFit ?? 'Earlier Maxer result'}</Badge>
       </div>
       <ul class="career-highlight-list">
@@ -340,7 +340,7 @@
   {:else}
     <Card padding="lg">
       <h2>See how this career aligns with your interests</h2>
-      <p>Complete the Find My Career questionnaire to receive a personalized interest-alignment score and explanations for this occupation.</p>
+      <p>Complete the O*NET Interest Profiler Short Form to compare your six-area interest profile with this occupation’s profile and receive an official fit category.</p>
       <a class="primary" href="/career-finder">Take the career assessment</a>
     </Card>
   {/if}

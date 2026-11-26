@@ -376,7 +376,7 @@
   </section>
 
   <section class="career-history-panel">
-    <div class="career-hub-heading"><div><h2>Assessment history</h2><p>Each completed test is saved separately. Open older results, edit answers and recalculate, or delete an entry.</p></div><div class="career-history-heading-actions"><span class="career-hub-count">{assessments.length} saved</span><button type="button" class="secondary" onclick={() => beginAssessment(null, false)}>New assessment</button></div></div>
+    <div class="career-hub-heading"><div><h2>Assessment history</h2><p>Each completed test is saved separately. Open older results, edit current-version answers, retake earlier versions with the upgraded instrument, or delete an entry.</p></div><div class="career-history-heading-actions"><span class="career-hub-count">{assessments.length} saved</span><button type="button" class="secondary" onclick={() => beginAssessment(null, false)}>New assessment</button></div></div>
     {#if historyNotice}<p class="career-history-notice" role="status">{historyNotice}</p>{/if}
     {#if assessments.length}
       <div class="career-history-list">
@@ -471,7 +471,7 @@
           <label>
             <strong>What annual pay would you ideally like to reach?</strong>
             <span class="career-input-prefix"><span>$</span><input type="number" min="0" max="400000" step="1000" bind:value={minimumAnnualPay} /></span>
-            <small>{priority === 'pay' ? 'Enter the annual amount you hope to reach so pay can influence the ranking.' : 'Enter 0 if you do not have a salary target yet. This is a preference, not a promise.'}</small>
+            <small>{priority === 'pay' ? 'This target is a separate planning preference. It does not change your O*NET interest-fit category or match order.' : 'Enter 0 if you do not have a salary target yet. This preference does not change your interest-fit category or match order.'}</small>
           </label>
           <label>
             <strong>What matters most in your next career?</strong>
@@ -503,6 +503,7 @@
         <h2>Your career matches</h2>
         <p>{assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Based on the verbatim 60-item O*NET Interest Profiler Short Form. Maxer planning preferences are displayed separately.' : 'This saved result was produced by an earlier Maxer RIASEC survey and is retained for history.'}</p>
         <p class="fine-print">Completed {new Date(assessment.createdAt).toLocaleString()}</p>
+        <p class="fine-print">Separate planning preferences: {CAREER_PRIORITY_OPTIONS.find((option) => option.value === assessment.answers.priority)?.label ?? 'Not specified'} · {assessment.answers.educationLevel.replaceAll('-', ' ')} · {assessment.answers.trainingCommitment.replaceAll('-', ' ')} · {assessment.answers.minimumAnnualPay > 0 ? formatPay(assessment.answers.minimumAnnualPay) + ' target pay' : 'No pay target'}. These preferences do not change the O*NET interest-fit categories or their order.</p>
       </div>
       <button class="secondary" type="button" onclick={() => beginAssessment(assessment, false)}>Retake as a new assessment</button>
     </section>
