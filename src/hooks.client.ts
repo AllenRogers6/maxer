@@ -1,6 +1,8 @@
+import { dev } from '$app/environment';
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 
 export const handleError: HandleClientError = ({ error, kind }) => {
+  if (dev) console.error('[Maxer client exception]', kind, error);
   const exception = error instanceof Error ? error : null;
   const details = error && typeof error === 'object'
     ? error as { name?: unknown; message?: unknown; stack?: unknown; status?: unknown }
