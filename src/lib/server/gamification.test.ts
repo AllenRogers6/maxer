@@ -58,6 +58,35 @@ describe('job-search progression', () => {
     expect(snapshot.achievements.find(item => item.id === 'first_save')?.unlockedAt).not.toBeNull();
   });
 
+  it('rotates daily and weekly quests and awards a quest bonus only once', () => {
+    const initial = getProgressSnapshot();
+    expect(initial.dailyQuests).toHaveLength(3);
+    expect(initial.weeklyQuests).toHaveLength(3);
+    expect(new Set(initial.dailyQuests.map(quest => quest.id)).size).toBe(3);
+    expect(new Set(initial.weeklyQuests.map(quest => quest.id)).size).toBe(3);
+
+    const quest = initial.dailyQuests[0]!;
+    const eventType = quest.eventTypes[0]!;
+    for (let index = 0; index < quest.target; index++) {
+      expect(recordProgressEvent(eventType, 'quest-fixture:' + quest.id + ':' + index)).toBe(true);
+    }
+    const completed = getProgressSnapshot();
+    expect(completed.dailyQuests.find(item => item.id === quest.id)).toMatchObject({
+      progress: quest.target,
+      percent: 100,
+      completedAt: expect.any(String)
+    });
+    const bonus = getDatabase().sqlite.prepare(
+      "SELECT COUNT(*) AS count, COALESCE(SUM(points),0) AS points FROM progress_events WHERE event_type='quest_bonus' AND event_key LIKE ?"
+    ).get('quest:daily:%:' + quest.id) as { count: number; points: number };
+    expect(bonus).toEqual({ count: 1, points: quest.rewardXp });
+    expect(completed.questsCompleted).toBe(1);
+
+    const replay = getProgressSnapshot();
+    expect(replay.questsCompleted).toBe(1);
+    expect(getDatabase().sqlite.prepare("SELECT COUNT(*) AS count FROM progress_events WHERE event_type='quest_bonus'").get()).toMatchObject({ count: 1 });
+  });
+
   it('tracks configurable period goals and awards a one-time completion bonus', () => {
     const goals = defaultGoals.map(goal => goal.period === 'weekly' && goal.metric === 'saved_jobs'
       ? { ...goal, target: 1 }
