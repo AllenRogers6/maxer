@@ -58,10 +58,18 @@ describe('job-search progression', () => {
     expect(snapshot.unlockedAchievements).toBe(1);
     expect(snapshot.achievements.find(item => item.id === 'first_save')?.unlockedAt).not.toBeNull();
     expect(snapshot.journeyStats.discovery).toBe(1);
+    expect(snapshot.journeyMastery.find(item => item.domain === 'discovery')).toMatchObject({ title: 'Getting started', actions: 1, nextTitle: 'Explorer', percent: 20 });
     expect(snapshot.lifetimeActions).toBe(1);
     expect(snapshot.activityCalendar.at(-1)?.count).toBe(1);
     expect(snapshot.bestStreakDays).toBeGreaterThanOrEqual(1);
     expect(snapshot.nextRank?.xp).toBeGreaterThan(snapshot.totalXp);
+  });
+
+  it('advances domain mastery from meaningful career actions without granting extra XP', () => {
+    for (let index = 0; index < 5; index++) recordProgressEvent('job_saved', 'mastery-save-' + index);
+    const snapshot = getProgressSnapshot();
+    expect(snapshot.journeyMastery.find(item => item.domain === 'discovery')).toMatchObject({ title: 'Explorer', actions: 5, nextTitle: 'Builder', percent: 0 });
+    expect(snapshot.journeyMastery).toHaveLength(4);
   });
 
   it('rotates daily and weekly quests and awards a quest bonus only once', () => {
