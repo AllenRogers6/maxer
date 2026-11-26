@@ -16,7 +16,17 @@
   let learningResourceError = '';
   let learningResourceNotice = '';
   let learningResources = data.learningResources;
+  let learningResourcesCareerCode = data.career.onetCode;
   let jobMarketFilter = 'all';
+  $: if (learningResourcesCareerCode !== data.career.onetCode) {
+    learningResourcesCareerCode = data.career.onetCode;
+    learningResources = data.learningResources;
+    learningResourceTitle = '';
+    learningResourceUrl = '';
+    learningResourceNotes = '';
+    learningResourceError = '';
+    learningResourceNotice = '';
+  }
   $: visibleCareerJobSources = jobMarketFilter === 'all'
     ? data.careerJobSources
     : data.careerJobSources.filter((source) => source.market === jobMarketFilter);
