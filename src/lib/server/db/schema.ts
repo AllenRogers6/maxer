@@ -1200,6 +1200,11 @@ export const careerLearningResources = sqliteTable('career_learning_resources', 
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
+  check('career_learning_resource_occupation_code_check', sql`length(${table.occupationCode}) = 10`),
+  check('career_learning_resource_title_check', sql`length(trim(${table.title})) between 1 and 120`),
+  check('career_learning_resource_url_check', sql`length(${table.url}) between 9 and 2048 and substr(${table.url}, 1, 8) = 'https://'`),
+  check('career_learning_resource_category_check', sql`${table.category} in ('course','official','practice','community','reference','other')`),
+  check('career_learning_resource_notes_check', sql`length(${table.notes}) <= 500`),
   uniqueIndex('career_learning_resources_owner_occupation_url_idx').on(table.ownerId, table.occupationCode, table.url),
   index('career_learning_resources_owner_occupation_idx').on(table.ownerId, table.occupationCode, table.createdAt)
 ]);

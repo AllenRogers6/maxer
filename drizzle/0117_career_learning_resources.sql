@@ -7,8 +7,9 @@ CREATE TABLE career_learning_resources (
   category TEXT NOT NULL CHECK(category IN ('course','official','practice','community','reference','other')),
   notes TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 500),
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  UNIQUE(owner_id, occupation_code, url)
+  updated_at TEXT NOT NULL
 );
+CREATE UNIQUE INDEX career_learning_resources_owner_occupation_url_idx
+  ON career_learning_resources(owner_id, occupation_code, url);
 CREATE INDEX career_learning_resources_owner_occupation_idx
   ON career_learning_resources(owner_id, occupation_code, created_at DESC);

@@ -239,6 +239,13 @@ describe('Find My Career data and API', () => {
     const resourceForeignKeys = getDatabase().sqlite.prepare("PRAGMA foreign_key_list('career_learning_resources')").all() as Array<{ from: string }>;
     expect(resourceForeignKeys.map((item) => item.from)).not.toContain('occupation_code');
     expect(listCareerLearningResources(2, '10-1000.01')).toHaveLength(0);
+    expect(() => addCareerLearningResource(1, {
+      occupationCode: '10-1000.01',
+      title: 'Duplicate link',
+      url: 'https://example.org/lab-notes',
+      category: 'practice',
+      notes: ''
+    })).toThrow(/already saved/i);
     expect(deleteCareerLearningResource(2, resource.id)).toBe(false);
     expect(() => addCareerLearningResource(1, {
       occupationCode: '10-1000.01',
