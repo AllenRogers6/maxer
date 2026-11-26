@@ -1150,7 +1150,7 @@ export const onetRelatedOccupations = sqliteTable('onet_related_occupations', {
 ]);
 
 export const onetCareerInterests = sqliteTable('onet_career_interests', {
-  occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' }),
+  occupationCode: text('occupation_code').notNull(),
   interestCode: text('interest_code').notNull(),
   interestScore: real('interest_score').notNull()
 }, (table) => [

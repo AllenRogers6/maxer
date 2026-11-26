@@ -11,7 +11,7 @@
   let learningResourceTitle = '';
   let learningResourceUrl = '';
   let learningResourceCategory = 'course';
-  let learningResourceAccess = 'free';
+  let learningResourceAccess = 'unknown';
   let learningResourceNotes = '';
   let learningResourceSaving = false;
   let learningResourceError = '';
@@ -32,7 +32,7 @@
     learningResourceSearch = '';
     learningResourceAccessFilter = 'free';
     learningResourceCategoryFilter = 'all';
-    learningResourceAccess = 'free';
+    learningResourceAccess = 'unknown';
     learningResourceTitle = '';
     learningResourceUrl = '';
     learningResourceNotes = '';
@@ -51,6 +51,16 @@
     return matchesSearch && matchesAccess && matchesCategory;
   });
   $: hiddenCareerGuideResources = data.learningGuide.resources.filter((resource) => hiddenCareerRecommendationUrls.includes(resource.url));
+  $: visiblePersonalLearningResources = learningResources.filter((resource) => {
+    const query = learningResourceSearch.trim().toLowerCase();
+    const searchable = [resource.title, resource.url, resource.category, resource.notes].join(' ').toLowerCase();
+    const matchesSearch = !query || searchable.includes(query);
+    const matchesAccess = learningResourceAccessFilter === 'all' ||
+      (learningResourceAccessFilter === 'free' && resource.access === 'free') ||
+      (learningResourceAccessFilter === 'free-or-freemium' && resource.access === 'freemium');
+    const matchesCategory = learningResourceCategoryFilter === 'all' || resource.category.includes(learningResourceCategoryFilter);
+    return matchesSearch && matchesAccess && matchesCategory;
+  });
   $: visibleCareerJobSources = jobMarketFilter === 'all'
     ? data.careerJobSources
     : data.careerJobSources.filter((source) => source.market === jobMarketFilter);
@@ -296,8 +306,8 @@
       <h2>Learning resources for {data.career.title}</h2>
       <p class="fine-print">Recommendations are matched to this occupation or its specialist area. Free materials are prioritized. Any free tier, paid extras, or paid access are labelled; verify the price and credential recognition with the provider before enrolling.</p>
       <div class="career-resource-filters">
-        <label>Search this career’s resources
-          <input type="search" bind:value={learningResourceSearch} placeholder="Search skills, courses, communities, tools…" />
+        <label>Search all resources for this career
+          <input type="search" bind:value={learningResourceSearch} placeholder="Search course names, skills, communities, saved links…" />
         </label>
         <label>Access cost
           <select bind:value={learningResourceAccessFilter}>
@@ -411,9 +421,9 @@
     </form>
     {#if learningResourceError}<p class="career-resource-error" role="alert">{learningResourceError}</p>{/if}
     {#if learningResourceNotice}<p class="career-resource-notice" role="status">{learningResourceNotice}</p>{/if}
-    {#if learningResources.length}
+    {#if visiblePersonalLearningResources.length}
       <div class="career-resource-list career-user-resource-list">
-        {#each learningResources as resource (resource.id)}
+        {#each visiblePersonalLearningResources as resource (resource.id)}
           <div class="career-user-resource">
             <a href={resource.url} target="_blank" rel="noopener noreferrer"><strong>{resource.title}</strong><small>{resource.category.replaceAll('_',' ')} · {resource.url}</small></a>
             <span class="career-resource-access cost-{resource.access}">{accessLabel(resource.access)}</span>
@@ -422,6 +432,8 @@
           </div>
         {/each}
       </div>
+    {:else if learningResources.length}
+      <p class="fine-print">No saved resources match the current search and filters.</p>
     {:else}
       <p class="fine-print">No personal resources saved for this occupation yet.</p>
     {/if}
@@ -533,10 +545,10 @@
   .career-resource-error { color: var(--mx-danger, #b42318); }
   .career-resource-notice { color: var(--mx-success, #16803c); }
   .career-user-resource-list { margin-top: 1rem; }
-  .career-user-resource { grid-template-columns: minmax(0,1fr) auto; align-items: start; }
+  .career-user-resource { grid-template-columns: minmax(0,1fr) auto auto; align-items: start; }
   .career-user-resource a { display: grid; gap: .25rem; min-width: 0; color: inherit; overflow-wrap: anywhere; }
   .career-user-resource p { margin: .25rem 0 0; color: var(--mx-muted); grid-column: 1/-1; }
-  .career-user-resource button { grid-column: 2; grid-row: 1; }
+  .career-user-resource button { grid-column: 3; grid-row: 1; }
   .career-detail-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
   .career-metric-number { display: block; margin: .45rem 0 .25rem; font-size: clamp(1.45rem, 2.3vw, 2rem); line-height: 1.15; font-variant-numeric: tabular-nums; }
   .career-fit-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
@@ -567,5 +579,5 @@
   .career-related-metrics { color: var(--mx-muted); text-align: right; font-size: .85rem; white-space: nowrap; }
   .career-data-notice { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
   @media (max-width: 850px) { .career-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .career-detail-grid { grid-template-columns: 1fr; } .career-market-source-grid { grid-template-columns: 1fr; } }
-  @media (max-width: 600px) { .career-resource-form, .career-resource-filters { grid-template-columns: 1fr; } .career-resource-card { grid-template-columns: 1fr; } .career-resource-card > button { grid-column: 1; grid-row: auto; } .career-resource-form { grid-template-columns: 1fr; } .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
+  @media (max-width: 600px) { .career-resource-form, .career-resource-filters { grid-template-columns: 1fr; } .career-resource-card { grid-template-columns: 1fr; } .career-resource-card > button { grid-column: 1; grid-row: auto; } .career-user-resource { grid-template-columns: minmax(0,1fr) auto; } .career-user-resource button { grid-column: 2; grid-row: 2; } .career-resource-form { grid-template-columns: 1fr; } .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
 </style>

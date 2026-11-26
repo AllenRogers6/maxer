@@ -72,17 +72,12 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
     freeResource('OpenStax business textbooks', 'https://openstax.org/subjects/business', 'Open textbooks', 'Free textbooks for business, management, economics, and related foundations.', ['business', 'management', 'economics'])
   ],
   '13': [
-    freemiumResource('AccountingCoach free materials', 'https://www.accountingcoach.com/materials', 'Accounting practice', 'Use plain-language explanations, practice quizzes, Q&A, and the accounting dictionary.', 'The linked free materials are no-cost; PRO videos, downloads, and certificates require payment.', ['accounting', 'bookkeeping', 'financial statements', 'audit']),
-    freeResource('OpenStax Principles of Accounting', 'https://openstax.org/subjects/business', 'Open accounting textbooks', 'Study free accounting and business textbooks before choosing a credential or paid exam-prep course.', ['accounting', 'bookkeeping', 'finance']),
-    freeResource('Accounting Stack Exchange', 'https://accounting.stackexchange.com/', 'Community Q&A', 'Read and ask focused accounting questions; use answers as peer discussion, not as audit or tax advice.', ['accounting', 'bookkeeping', 'tax', 'community'])
+    freeResource('OpenStax business and finance textbooks', 'https://openstax.org/subjects/business', 'Open textbooks', 'Study free, peer-reviewed foundations in business, economics, finance, and management.', ['business', 'finance', 'economics', 'management'])
   ],
   '15': [
-    freeResource('CS50 by Harvard', 'https://cs50.harvard.edu/x/', 'Computer science course', 'Work through a structured introduction to computer science, programming, and problem solving.', ['programming', 'computer science', 'software']),
-    freeResource('freeCodeCamp curriculum and forum', 'https://www.freecodecamp.org/learn/', 'Community curriculum', 'Build skills through free projects and exercises, then use its learner forum to ask questions and get peer feedback.', ['coding', 'web', 'projects', 'community']),
-    freeResource('GitHub Skills', 'https://skills.github.com/', 'Collaborative development', 'Practice GitHub workflows through interactive, repository-based lessons.', ['git', 'github', 'collaboration', 'open source']),
-    freeResource('MDN Web Docs', 'https://developer.mozilla.org/', 'Technical reference', 'Learn and reference HTML, CSS, JavaScript, browser APIs, and web accessibility.', ['web', 'javascript', 'html', 'css']),
-    freeResource('Exercism practice and mentoring', 'https://exercism.org/community/', 'Community practice', 'Practice programming in many languages and ask volunteer mentors and peers for feedback; the platform states its learning is free.', ['programming', 'practice', 'mentoring', 'community']),
-    freeResource('The Odin Project', 'https://www.theodinproject.com/', 'Open community curriculum', 'Follow a free project-based web-development curriculum supported by an open community and Discord.', ['web development', 'full stack', 'projects', 'discord'])
+    freeResource('CS50 by Harvard', 'https://cs50.harvard.edu/x/', 'Computer science foundations', 'Work through a structured introduction to computer science and problem solving; it is a foundation, not a substitute for specialist practice.', ['programming', 'computer science', 'IT']),
+    freeResource('GitHub Skills', 'https://skills.github.com/', 'Collaborative development', 'Practice version control, repository workflows, and collaboration through interactive lessons.', ['git', 'github', 'collaboration', 'open source']),
+    freeResource('Microsoft Learn', 'https://learn.microsoft.com/training/', 'Free IT and cloud training', 'Use free self-paced modules for cloud, identity, security, data, and developer tooling. Certification exams may cost extra.', ['IT', 'cloud', 'security', 'Microsoft'])
   ],
   '17': [
     freeResource('MIT OpenCourseWare engineering', 'https://ocw.mit.edu/', 'Engineering course materials', 'Study free engineering, mathematics, and physical-science course material, including notes and assignments.', ['engineering', 'math', 'mechanical', 'civil']),
@@ -112,21 +107,15 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
     freeResource('r/Teachers community', 'https://www.reddit.com/r/Teachers/', 'Educator community', 'Read peer discussions about classroom practice and teaching careers; check advice against district and licensing requirements.', ['teachers', 'community', 'classroom'])
   ],
   '27': [
-    freeResource('Blender tutorials', 'https://www.blender.org/support/tutorials/', 'Creative software training', 'Learn 3D modeling, animation, and visual production using free Blender software and tutorials.', ['3d', 'animation', 'visual design']),
-    freeResource('Blender Artists community', 'https://blenderartists.org/', 'Creative practitioner forum', 'Share work, ask workflow questions, and learn from an active community of Blender artists.', ['3d', 'animation', 'community', 'portfolio']),
-    freeResource('Krita documentation', 'https://docs.krita.org/', 'Digital art reference', 'Learn digital painting workflows using free, open-source illustration software.', ['illustration', 'digital art', 'painting']),
-    freeResource('Figma Community', 'https://www.figma.com/community', 'Design community', 'Browse community-created design files, UI examples, and reusable learning material; individual files may have their own license terms.', ['ux', 'ui', 'product design', 'community'])
+    freeResource('National Endowment for the Arts', 'https://www.arts.gov/', 'Arts-sector information', 'Explore public arts research, grant information, and sector resources; this is background guidance rather than role-specific technical training.', ['arts', 'creative careers', 'arts administration'])
   ],
   '29': [
-    freeResource('Open RN nursing textbooks', 'https://www.ncbi.nlm.nih.gov/books/NBK590025/', 'Open nursing curriculum', 'Use peer-reviewed, openly licensed nursing textbooks and virtual learning materials developed by nursing faculty.', ['nursing', 'clinical skills', 'pharmacology', 'NCLEX']),
-    freeResource('TheNewRN free nursing learning center', 'https://thenewrn.com/nurse-learning-center/', 'Free nursing practice', 'Access free nursing lessons, quizzes, self-assessments, apps, and learning games without a paid subscription.', ['nursing', 'nursing assistant', 'practice', 'clinical']),
-    freeResource('AllNurses community', 'https://allnurses.com/', 'Nursing practitioner community', 'Read specialty forums and peer discussions about nursing careers, education, and the transition into practice.', ['nursing', 'community', 'career advice']),
-    freeResource('NCSBN nursing regulation', 'https://www.ncsbn.org/', 'Official licensing reference', 'Verify nursing regulatory information and jurisdiction-specific licensure requirements.', ['nursing', 'licensing', 'NCLEX'])
+    freeResource('NCBI Bookshelf', 'https://www.ncbi.nlm.nih.gov/books/', 'Open health and medical references', 'Read free biomedical books and reports for background study; use current clinical guidelines and supervised training for care decisions.', ['healthcare', 'medicine', 'clinical reference', 'biomedical']),
+    freeResource('Stanford Digital Medic Health Education Library', 'https://digitalmedic.stanford.edu/health-education-library-audiences', 'Open clinical education', 'Use open-access health education materials for clinical staff and community health workers; content is supplementary to approved clinical training.', ['healthcare', 'clinical staff', 'community health worker', 'patient education'])
   ],
   '31': [
-    freeResource('Open RN Nursing Assistant textbook', 'https://www.ncbi.nlm.nih.gov/books/NBK599385/', 'Open healthcare learning', 'Study openly available nursing-assistant concepts and foundational patient-care material.', ['nursing assistant', 'patient care', 'healthcare']),
-    freeResource('TheNewRN free nursing learning center', 'https://thenewrn.com/nurse-learning-center/', 'Free nursing practice', 'Use free learning nuggets, quizzes, apps, and self-assessments for foundational nursing knowledge.', ['nursing assistant', 'patient care', 'practice']),
-    freeResource('AllNurses community', 'https://allnurses.com/', 'Healthcare worker community', 'Read nursing and support-role discussions about work, education, and patient-care practice.', ['nursing assistant', 'healthcare', 'community'])
+    freeResource('Stanford Digital Medic Health Education Library', 'https://digitalmedic.stanford.edu/health-education-library-audiences', 'Open health education', 'Find free patient-education and community-health-worker learning materials. Use role-specific approved training for clinical duties.', ['healthcare support', 'patient education', 'community health']),
+    freeResource('SkillsCommons healthcare learning library', 'https://www.skillscommons.org/', 'Open workforce education', 'Search free community-college workforce materials; check the topic and learning objectives because the collection spans multiple fields.', ['healthcare support', 'healthcare', 'workforce education'])
   ],
   '33': [
     freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Take self-paced FEMA Independent Study courses offered free to the public; some advanced or classroom programs have separate eligibility.', ['emergency management', 'public safety', 'incident command']),
@@ -157,23 +146,18 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
     freeResource('USDA NRCS Conservation Practice Standards', 'https://www.nrcs.usda.gov/resources/guides-and-instructions', 'Official agricultural reference', 'Study conservation planning and land-management standards relevant to agricultural and natural-resource roles.', ['conservation', 'soil', 'land management'])
   ],
   '47': [
-    freeResource('SkillsCommons trades learning library', 'https://www.skillscommons.org/', 'Open trades training', 'Search free open workforce materials in electrical, HVAC, carpentry, welding, and other technical fields.', ['electrical', 'HVAC', 'carpentry', 'construction']),
-    freeResource('Explore The Trades career resources', 'https://explorethetrades.org/resources/', 'Trades career guidance', 'Use free career kits, classroom activities, and introductory materials for plumbing, HVAC, and electrical careers.', ['trades', 'electrical', 'plumbing', 'HVAC']),
-    freeResource('Empower Trade free training and mentorship', 'https://empowertrade.org/apply/', 'Community trades training', 'Apply for no-cost introductory electrical, plumbing, HVAC, and carpentry training plus mentorship; sessions have limited capacity.', ['trades', 'apprenticeship', 'electrician', 'plumber', 'HVAC'], 'The organization advertises free nationwide programs; cohort dates, capacity, and acceptance vary.'),
-    freeResource('ElectricianTalk forums', 'https://www.electriciantalk.com/', 'Electrician community', 'Read trade discussions about installations, code questions, tools, estimating, and contracting.', ['electrician', 'electrical', 'community'])
+    freeResource('SkillsCommons trades learning library', 'https://www.skillscommons.org/', 'Open trades training', 'Search free open workforce materials in construction and the skilled trades; narrow the collection to the relevant craft before using a learning plan.', ['construction', 'trades', 'electrical', 'HVAC', 'carpentry']),
+    freeResource('Explore The Trades career resources', 'https://explorethetrades.org/resources/', 'Trades career guidance', 'Use free career kits and introductory materials for plumbing, HVAC, and electrical careers; it is most relevant to those trades.', ['trades', 'electrical', 'plumbing', 'HVAC'])
   ],
   '49': [
-    freeResource('SkillsCommons technical training library', 'https://www.skillscommons.org/', 'Open technical training', 'Search free workforce learning materials for HVAC, electrical, maintenance, and repair-related subjects.', ['HVAC', 'repair', 'maintenance', 'electrical']),
-    freeResource('Empower Trade free training and mentorship', 'https://empowertrade.org/apply/', 'Community trades training', 'Apply for free introductory HVAC, plumbing, electrical, and carpentry learning with mentorship; enrollment is capacity-limited.', ['HVAC', 'plumbing', 'electrical', 'repair'], 'The organization advertises free nationwide programs; cohort dates, capacity, and acceptance vary.')
+    freeResource('SkillsCommons technical training library', 'https://www.skillscommons.org/', 'Open technical training', 'Search free workforce learning materials for installation, maintenance, repair, HVAC, and electrical subjects; verify that an item matches the specific equipment or trade.', ['repair', 'maintenance', 'technical training', 'HVAC', 'electrical'])
   ],
   '51': [
-    freeResource('SkillsCommons manufacturing learning library', 'https://www.skillscommons.org/', 'Open manufacturing training', 'Search free open technical-education materials in industrial technology, welding, manufacturing, and related areas.', ['manufacturing', 'welding', 'production', 'industrial']),
-    freeResource('WeldingWeb community', 'https://weldingweb.com/', 'Welding practitioner forum', 'Discuss welding processes, shop practice, equipment, and troubleshooting with other welders.', ['welding', 'fabrication', 'community']),
+    freeResource('SkillsCommons manufacturing learning library', 'https://www.skillscommons.org/', 'Open manufacturing training', 'Search free open technical-education materials in industrial technology, manufacturing, and related areas; narrow the collection to the exact production process.', ['manufacturing', 'production', 'industrial', 'quality']),
     freeResource('OSHA safety and health topics', 'https://www.osha.gov/safety-management', 'Workplace safety reference', 'Review free safety guidance; required jobsite training and certifications may have separate costs.', ['manufacturing', 'safety', 'shop'])
   ],
   '53': [
-    freeResource('FMCSA commercial driver guidance', 'https://www.fmcsa.dot.gov/registration/commercial-drivers-license', 'Official transportation reference', 'Review federal commercial-driver licensing information; state testing, training, and license fees may still apply.', ['CDL', 'truck driver', 'transportation']),
-    freeResource('FAA Safety Team', 'https://www.faa.gov/faasteam', 'Free aviation safety learning', 'Find FAA safety education, online training, and proficiency resources for aviation participants.', ['pilot', 'aviation', 'flight safety'])
+    freeResource('SkillsCommons transportation learning library', 'https://www.skillscommons.org/', 'Open transportation training', 'Search free workforce training materials and open learning resources; narrow the collection to the exact transportation occupation.', ['transportation', 'logistics', 'commercial driving', 'operations'])
   ]
 };
 
@@ -187,7 +171,8 @@ const SPECIALTY_RESOURCE_RULES: Array<{
       freeResource('PortSwigger Web Security Academy', 'https://portswigger.net/web-security', 'Free security labs', 'Learn web-security concepts through free guided lessons and hands-on labs.', ['cybersecurity', 'web security', 'penetration testing']),
       freeResource('picoCTF by Carnegie Mellon', 'https://picoctf.org/', 'Community security challenges', 'Practice security fundamentals through free, gamified capture-the-flag challenges.', ['cybersecurity', 'CTF', 'practice', 'community']),
       freeResource('CyberDefenders', 'https://cyberdefenders.org/', 'Blue-team practice labs', 'Practice SOC analysis, threat hunting, and digital-forensics workflows with community-oriented labs.', ['SOC', 'DFIR', 'blue team', 'cybersecurity']),
-      freeResource('NIST NICE cybersecurity learning directory', 'https://www.nist.gov/itl/applied-cybersecurity/nice/resources', 'Official cybersecurity career framework', 'Use the NICE framework to map cybersecurity work roles to tasks, knowledge, and skills; check each linked course for its own cost.', ['cybersecurity', 'NICE', 'career pathway'])
+      freeResource('The Cyber Pantry', 'https://cyberpantry.org/', 'Free community-curated cyber library', 'Follow a curated beginner-to-advanced learning sequence across foundations, hands-on labs, blue team, red team, OSINT, reverse engineering, and communities.', ['cybersecurity', 'learning roadmap', 'community', 'CTF']),
+      freeResource('NIST NICE cybersecurity learning directory', 'https://www.nist.gov/itl/applied-cybersecurity/nice/free-and-low-cost-online-cybersecurity-learning-content', 'Official cybersecurity learning directory', 'Search NIST-curated free and low-cost cyber learning; the directory is free to use, but individual courses and certifications vary in price.', ['cybersecurity', 'NICE', 'career pathway', 'free training'])
     ]
   },
   {
@@ -195,7 +180,9 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     resources: [
       freeResource('Exercism language tracks and mentoring', 'https://exercism.org/tracks', 'Free practice and peer mentoring', 'Build fluency through language-specific exercises, community discussion, and volunteer mentoring.', ['software', 'programming', 'practice', 'mentor']),
       freeResource('The Odin Project', 'https://www.theodinproject.com/paths', 'Free full-stack curriculum', 'Follow a sequenced, project-based path with peer support and an open curriculum.', ['software', 'web development', 'portfolio']),
-      freeResource('GitHub open-source contribution guide', 'https://opensource.guide/how-to-contribute/', 'Community project experience', 'Learn how to find projects, make contributions, and collaborate through pull requests.', ['software', 'open source', 'github', 'portfolio'])
+      freeResource('GitHub open-source contribution guide', 'https://opensource.guide/how-to-contribute/', 'Community project experience', 'Learn how to find projects, make contributions, and collaborate through pull requests.', ['software', 'open source', 'github', 'portfolio']),
+      freeResource('freeCodeCamp curriculum and forum', 'https://www.freecodecamp.org/learn/', 'Free community curriculum', 'Build programming skills through free projects and exercises, then use the learner forum for peer help.', ['software', 'coding', 'web', 'projects', 'community']),
+      freeResource('MDN Web Docs', 'https://developer.mozilla.org/', 'Open technical reference', 'Learn and reference HTML, CSS, JavaScript, browser APIs, and web accessibility.', ['web', 'javascript', 'html', 'css'])
     ]
   },
   {
@@ -217,7 +204,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
   {
     matches: (soc, title) => soc.startsWith('15-1255') || /user experience|UX designer|user interface|UI designer|product designer|graphic designer/.test(title),
     resources: [
-      freeResource('Figma Community', 'https://www.figma.com/community', 'Design practitioner community', 'Study community files and design patterns; review individual file licenses before reuse.', ['UX', 'UI', 'design system', 'portfolio']),
+      freemiumResource('Figma Community', 'https://www.figma.com/community', 'Design practitioner community', 'Study community files and design patterns; review individual file licenses before reuse.', 'Community browsing is free; some community creators may offer paid assets or templates.', ['UX', 'UI', 'design system', 'portfolio']),
       freeResource('W3C Web Accessibility Initiative', 'https://www.w3.org/WAI/fundamentals/', 'Free accessibility guidance', 'Learn web accessibility principles and practical guidance for inclusive digital products.', ['accessibility', 'UX', 'UI', 'design']),
       freeResource('Laws of UX', 'https://lawsofux.com/', 'Free design reference', 'Review concise explanations of cognitive principles that influence product and interface design.', ['UX', 'human factors', 'design'])
     ]
@@ -233,7 +220,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
   {
     matches: (soc, title) => soc.startsWith('13-2011') || soc.startsWith('43-3031') || /accountant|auditor|bookkeeper|accounting clerk/.test(title),
     resources: [
-      freeResource('AccountingCoach free materials', 'https://www.accountingcoach.com/materials', 'Accounting lessons and quizzes', 'Access free explanations, practice quizzes, Q&A, and a dictionary.', ['accounting', 'bookkeeping', 'audit'], 'The free materials are no-cost; PRO videos, downloads, and certificates are paid extras.'),
+      freemiumResource('AccountingCoach free materials', 'https://www.accountingcoach.com/materials', 'Accounting lessons and quizzes', 'Access free explanations, practice quizzes, Q&A, and a dictionary.', 'The linked free materials are no-cost; PRO videos, downloads, and certificates require payment.', ['accounting', 'bookkeeping', 'audit']),
       freeResource('Accounting Stack Exchange', 'https://accounting.stackexchange.com/', 'Community Q&A', 'Use peer discussions to deepen accounting concepts; verify tax and audit matters with authoritative standards.', ['accounting', 'audit', 'community'])
     ]
   },
@@ -302,6 +289,133 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     resources: [
       freeResource('Engineering LibreTexts', 'https://eng.libretexts.org/', 'Open civil engineering material', 'Study openly available engineering textbooks and foundational technical concepts.', ['civil engineering', 'structures', 'engineering']),
       freeResource('Engineering Stack Exchange', 'https://engineering.stackexchange.com/', 'Engineering community Q&A', 'Read peer discussion of engineering concepts; verify designs against codes and licensed professional review.', ['civil engineering', 'design', 'community'])
+    ]
+  }
+  {
+    matches: (soc, title) => soc.startsWith('23-2011') || /paralegal|legal assistant|law clerk/.test(title),
+    resources: [
+      freeResource('NALA Paralegal Resource Navigator', 'https://nala.org/resourcenavigator/', 'Free paralegal professional resources', 'Use free downloadable career, education, and profession resources from the paralegal association; check any linked external event or program separately.', ['paralegal', 'legal assistant', 'legal research', 'community']),
+      freeResource('Law Stack Exchange', 'https://law.stackexchange.com/', 'Legal community Q&A', 'Explore community discussions about legal concepts; it is educational discussion, not legal advice.', ['law', 'legal assistant', 'community'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('23-1011') || /lawyer|attorney|judge/.test(title),
+    resources: [
+      freeResource('Cornell Legal Information Institute', 'https://www.law.cornell.edu/', 'Free legal reference', 'Read free legal information and primary-law references for study and research.', ['law', 'legal research', 'statutes']),
+      freeResource('CourtListener', 'https://www.courtlistener.com/', 'Open legal research', 'Search free opinions, dockets, and legal-research materials to learn how legal sources are organized.', ['law', 'court opinions', 'research'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('21-102') || /social worker|case worker|community service specialist|mental health counselor|substance abuse counselor|marriage and family therapist/.test(title),
+    resources: [
+      freeResource('INASW National Social Worker Community Resource Directory', 'https://ineedasocialworker.com/community/resources', 'Free social-work community library', 'Find no-cost community resource listings and materials useful for learning referral networks and local support systems.', ['social work', 'case management', 'community resources']),
+      freemiumResource('Mind Remake Project clinical resource library', 'https://mindremakeproject.org/free-clinical-resource-library/', 'Behavioral-health professional resource library', 'Explore a large collection of evidence-informed resources for counselors, therapists, social workers, and students.', 'Most articles, worksheets, and references are free; some recommended books, courses, and interactive tools are paid.', ['counseling', 'therapy', 'social work', 'clinical practice'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('29-') || /physician|surgeon|pharmacist|dentist|medical laboratory|radiologic technologist|respiratory therapist|physical therapist|occupational therapist/.test(title),
+    resources: [
+      freeResource('NCBI Bookshelf', 'https://www.ncbi.nlm.nih.gov/books/', 'Open health and medical references', 'Read free biomedical books and reports for background study; use current clinical guidelines and supervised training for care decisions.', ['healthcare', 'medicine', 'clinical reference', 'biomedical']),
+      freeResource('Stanford Digital Medic Health Education Library', 'https://digitalmedic.stanford.edu/health-education-library-audiences', 'Open clinical education', 'Use free open-access resources for clinical staff and community health workers; materials supplement approved education and supervised practice.', ['healthcare', 'clinical', 'patient education'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('31-1131') || /nursing assistant|nurse aide|certified nursing assistant|\bCNA\b/.test(title),
+    resources: [
+      freeResource('Open RN Nursing Assistant textbook', 'https://www.ncbi.nlm.nih.gov/books/NBK599385/', 'Open nursing-assistant curriculum', 'Study openly available nursing-assistant concepts and foundational patient-care material.', ['CNA', 'nursing assistant', 'patient care']),
+      freeResource('TheNewRN free nursing learning center', 'https://thenewrn.com/nurse-learning-center/', 'Free nursing practice', 'Use free lessons, quizzes, and self-assessments as supplementary study; not a substitute for a state-approved CNA program or skills evaluation.', ['CNA', 'patient care', 'practice']),
+      freeResource('AllNurses community', 'https://allnurses.com/', 'Nursing and care community', 'Read peer discussions about patient care, education, and the transition into healthcare work.', ['CNA', 'nursing assistant', 'community'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('31-9092') || /medical assistant/.test(title),
+    resources: [
+      freeResource('Stanford Digital Medic Health Education Library', 'https://digitalmedic.stanford.edu/health-education-library-audiences', 'Open clinical education', 'Use open-access patient-education and clinical learning materials as supplementary study.', ['medical assistant', 'clinical support', 'patient education']),
+      freeResource('NCBI Bookshelf', 'https://www.ncbi.nlm.nih.gov/books/', 'Open medical references', 'Read free biomedical books and reports to strengthen medical terminology and foundational knowledge.', ['medical assistant', 'medical terminology', 'healthcare'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('33-2011') || /firefighter|fire inspector|fire investigator/.test(title),
+    resources: [
+      freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Take self-paced FEMA Independent Study courses offered free to the public; verify prerequisites and job-specific credential requirements with the local authority.', ['firefighter', 'emergency response', 'incident command']),
+      freeResource('Fire Engineering community and learning', 'https://www.fireengineering.com/', 'Fire-service practitioner resources', 'Read free fire-service articles and practitioner discussion; some premium training and events may be paid.', ['firefighter', 'fire service', 'community'], 'Free articles are available; premium training, conferences, and some products are paid.')
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('29-2042') || /EMT|paramedic|emergency medical technician/.test(title),
+    resources: [
+      freeResource('r/EMS community', 'https://www.reddit.com/r/EMS/', 'Emergency medical services community', 'Read EMS practitioner discussions about education, field practice, and career paths; follow medical direction and local protocols.', ['EMS', 'paramedic', 'EMT', 'community']),
+      freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Study free self-paced incident-management topics; these do not replace EMS education, state authorization, or clinical competency checks.', ['EMS', 'incident command', 'emergency response'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('13-1071') || /human resources specialist|HR specialist|recruiter|talent acquisition/.test(title),
+    resources: [
+      freeResource('SHRM free HR resources', 'https://www.shrm.org/topics-tools', 'HR professional reference', 'Browse free public HR articles, workplace resources, and topic guides; membership products, events, and certifications may cost extra.', ['human resources', 'recruiting', 'talent acquisition'], 'Public articles and topic guides are free; membership, paid events, and certification products are separate.'),
+      freeResource('r/humanresources community', 'https://www.reddit.com/r/humanresources/', 'HR practitioner community', 'Read peer discussion about recruiting, employee relations, HR operations, and workplace policies; verify advice against applicable law and employer policy.', ['HR', 'recruiting', 'employee relations', 'community'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('13-1081') || /logistician|logistics analyst|supply chain analyst|supply chain manager/.test(title),
+    resources: [
+      freeResource('MIT Center for Transportation and Logistics open learning', 'https://ctl.mit.edu/', 'Supply-chain research and education', 'Explore open research, articles, and supply-chain learning material; check separately before enrolling in any paid MIT program.', ['logistics', 'supply chain', 'operations']),
+      freeResource('ASCM free supply-chain resources', 'https://www.ascm.org/learning-development/', 'Supply-chain professional resources', 'Use publicly available articles and resources to learn supply-chain terminology and processes; certifications and membership materials may be paid.', ['supply chain', 'inventory', 'procurement', 'logistics'], 'Public resources are free; ASCM courses, membership, and certifications may be paid.')
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('13-2051') || /financial analyst|investment analyst|budget analyst/.test(title),
+    resources: [
+      freeResource('OpenStax finance and economics textbooks', 'https://openstax.org/subjects/business', 'Open finance textbooks', 'Build a free foundation in economics, business, and finance using peer-reviewed textbooks.', ['finance', 'financial analysis', 'economics']),
+      freeResource('Financial Modeling Prep community discussions', 'https://www.reddit.com/r/FinancialCareers/', 'Finance career community', 'Read peer discussions about analyst recruiting, financial modeling, and early-career preparation; independently verify advice.', ['financial analyst', 'finance', 'career community'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('27-101') || /animator|multimedia artist|3D artist|motion graphics/.test(title),
+    resources: [
+      freeResource('Blender tutorials', 'https://www.blender.org/support/tutorials/', 'Free 3D and animation training', 'Learn 3D modeling, animation, and visual production using free Blender software and tutorials.', ['3d', 'animation', 'visual design']),
+      freeResource('Blender Artists community', 'https://blenderartists.org/', 'Creative practitioner forum', 'Share work, ask workflow questions, and learn from an active community of Blender artists.', ['3d', 'animation', 'community', 'portfolio'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('27-1024') || /graphic designer|illustrator|digital artist/.test(title),
+    resources: [
+      freeResource('Krita documentation', 'https://docs.krita.org/', 'Free digital-art reference', 'Learn digital painting workflows using free, open-source illustration software.', ['illustration', 'digital art', 'painting']),
+      freeResource('Blender Artists community', 'https://blenderartists.org/', 'Creative practitioner forum', 'Use the community to request critique and learn portfolio workflows; its focus is 3D and Blender rather than general graphic design.', ['digital art', 'portfolio', 'community'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('53-303') || /truck driver|heavy truck driver|delivery driver|commercial driver/.test(title),
+    resources: [
+      freeResource('FMCSA commercial driver guidance', 'https://www.fmcsa.dot.gov/registration/commercial-drivers-license', 'Official CDL reference', 'Review federal commercial-driver licensing information; state testing, training, and license fees may still apply.', ['CDL', 'truck driver', 'transportation']),
+      freeResource('Minnesota State Transportation Center of Excellence', 'https://minntran.org/educator-resources/', 'Open truck-driving education resources', 'Find links to free and open truck-driving workforce materials and program-support resources; Minnesota-specific training routes may not apply elsewhere.', ['truck driver', 'CDL', 'Minnesota', 'transportation'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('53-201') || /pilot|aircraft pilot|commercial pilot|flight instructor/.test(title),
+    resources: [
+      freeResource('FAA Safety Team', 'https://www.faa.gov/faasteam', 'Free aviation safety learning', 'Find FAA safety education, online training, and proficiency resources for aviation participants.', ['pilot', 'aviation', 'flight safety']),
+      freeResource('FAA Pilot Training and Testing', 'https://www.faa.gov/training_testing', 'Official pilot training reference', 'Review FAA pilot training and testing information; flight hours, instructors, medical certification, and practical tests can involve substantial costs.', ['pilot', 'flight training', 'aviation'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('47-2031') || /carpenter|carpentry/.test(title),
+    resources: [
+      freeResource('Empower Trade free carpentry training', 'https://empowertrade.org/apply/', 'Free trades training and mentorship', 'Apply for no-cost introductory carpentry training and mentorship; cohorts have limited availability.', ['carpentry', 'construction', 'mentorship'], 'Free introductory program advertised by the nonprofit; acceptance and session availability vary.'),
+      freeResource('SkillsCommons carpentry materials', 'https://www.skillscommons.org/', 'Open carpentry training', 'Search free open workforce education materials for carpentry and construction skills.', ['carpentry', 'construction', 'framing'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('51-4121') || /welder|welding|solderer|fabricator/.test(title),
+    resources: [
+      freeResource('WeldingWeb community', 'https://weldingweb.com/', 'Welding practitioner forum', 'Discuss welding processes, shop practice, equipment selection, and troubleshooting with other welders.', ['welding', 'fabrication', 'community']),
+      freeResource('SkillsCommons welding materials', 'https://www.skillscommons.org/', 'Open welding training', 'Search free open workforce education materials for welding and industrial technology.', ['welding', 'fabrication', 'manufacturing'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('15-1212') || /cybersecurity|information security|penetration tester|security analyst|security engineer|digital forensics/.test(title),
+    resources: [
+      freeResource('NIST Cybersecurity Framework', 'https://www.nist.gov/cyberframework', 'Official cybersecurity framework', 'Learn the NIST CSF outcomes and terminology used to organize cybersecurity risk-management work.', ['cybersecurity', 'risk management', 'GRC']),
+      freeResource('Hopper’s Roppers Security Training', 'https://www.hoppersroppers.org/', 'Free community-built security curriculum', 'Follow a community-maintained set of free courses for beginners entering security roles.', ['cybersecurity', 'community', 'networking', 'Linux'])
     ]
   }
 ];
