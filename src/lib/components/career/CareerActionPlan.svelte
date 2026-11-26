@@ -22,13 +22,29 @@
   let saving = false;
   let errorMessage = '';
   let notice = '';
+  let similarCareerLoading = false;
+  let similarCareerError = '';
+  let similarCareers: Array<{
+    onetCode: string;
+    soc: string;
+    title: string;
+    matchScore: number;
+    description: string;
+    reasons: string[];
+    medianAnnualWage: number | null;
+    growthPercent: number | null;
+    aiReason?: string;
+  }> = [];
 
+  $: appealingTasks = career.tasks.filter((task) => taskRatings[task.text] === 'appealing');
   $: if (loadedCareerCode !== career.onetCode) {
     loadedCareerCode = career.onetCode;
     currentWorkspace = workspace;
     completedTaskIds = workspace?.completedTaskIds ?? [];
     taskRatings = workspace?.taskRatings ?? {};
     notes = workspace?.notes ?? '';
+    similarCareers = [];
+    similarCareerError = '';
   }
   $: tasks = buildCareerActionPlan(career, firstFreeResource);
   $: taskRatingSummary = summarizeCareerTaskRatings(taskRatings);
@@ -106,6 +122,35 @@
     } else {
       taskRatings = next;
       notice = 'Task reactions are ready. Save this career to keep them and compare later.';
+    }
+  }
+
+  async function findSimilarCareers() {
+    if (similarCareerLoading || appealingTasks.length === 0) return;
+    similarCareerLoading = true;
+    similarCareerError = '';
+    similarCareers = [];
+    try {
+      const description = appealingTasks.map((task) => task.text).join(' ').slice(0, 1200);
+      if (description.trim().length < 20) throw new Error('Select a longer sample responsibility to search for similar work.');
+      const response = await fetch('/api/career-search', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ description })
+      });
+      const payload = await response.json() as {
+        matches?: typeof similarCareers;
+        error?: string;
+      };
+      if (!response.ok || !payload.matches) throw new Error(payload.error ?? 'Similar careers could not be found.');
+      similarCareers = payload.matches.filter((match) =>
+        match.onetCode !== career.onetCode && match.soc !== career.soc
+      ).slice(0, 6);
+      if (!similarCareers.length) similarCareerError = 'No other occupations matched those sample responsibilities. Try rating another task as appealing.';
+    } catch (error) {
+      similarCareerError = error instanceof Error ? error.message : 'Similar careers could not be found.';
+    } finally {
+      similarCareerLoading = false;
     }
   }
 
@@ -205,6 +250,25 @@
           </article>
         {/each}
       </div>
+      <div class="career-similar-search">
+        <button type="button" class="secondary" disabled={!appealingTasks.length || similarCareerLoading} onclick={findSimilarCareers}>
+          {similarCareerLoading ? 'Finding similar careers…' : 'Find careers with similar work'}
+        </button>
+        <span class="fine-print">Uses the tasks you marked as appealing and Maxer’s local O*NET matching. It does not change your assessment score.</span>
+      </div>
+      {#if similarCareerError}<p class="career-error" role="status">{similarCareerError}</p>{/if}
+      {#if similarCareers.length}
+        <div class="career-similar-results">
+          <h4>Other occupations with overlapping tasks</h4>
+          {#each similarCareers as match (match.onetCode)}
+            <a href={'/career-finder/' + match.onetCode} class="career-similar-result">
+              <span><strong>{match.title}</strong><small>{match.aiReason ?? match.description}</small></span>
+              <span class="career-similar-result-score">{match.matchScore}% text match</span>
+            </a>
+          {/each}
+          <p class="fine-print">These are text-overlap suggestions, not a prediction of fit, qualifications, or job satisfaction.</p>
+        </div>
+      {/if}
       {#if currentWorkspace}
         <p class="fine-print">Your reactions are saved with this career and appear in your comparison table.</p>
       {:else}
@@ -271,7 +335,18 @@
   .career-task-reaction-options button { border: 1px solid var(--mx-border); border-radius: 999px; background: var(--mx-surface); color: var(--mx-text); padding: .45rem .7rem; font-size: .78rem; cursor: pointer; }
   .career-task-reaction-options button.chosen { border-color: var(--mx-accent); background: color-mix(in srgb, var(--mx-accent) 12%, var(--mx-surface)); font-weight: 700; }
   .career-task-reaction-options button:disabled { cursor: wait; opacity: .65; }
-  @media (max-width: 600px) { .career-task-preview-heading { flex-direction: column; } .career-task-reaction-options button { flex: 1 1 auto; } }
+  .career-similar-search { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; }
+  .career-similar-results { display: grid; gap: .6rem; }
+  .career-similar-results h4 { margin: .25rem 0; }
+  .career-similar-result { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; padding: .75rem; border: 1px solid var(--mx-border); border-radius: .7rem; color: inherit; text-decoration: none; background: var(--mx-surface); }
+  .career-similar-result > span:first-child { display: grid; gap: .25rem; }
+  .career-similar-result small { color: var(--mx-muted); line-height: 1.45; }
+  .career-similar-result-score { color: var(--mx-muted); font-size: .78rem; white-space: nowrap; }
+  @media (max-width: 600px) {
+    .career-task-preview-heading { flex-direction: column; }
+    .career-task-reaction-options button { flex: 1 1 auto; }
+    .career-similar-result { flex-direction: column; }
+  }
   .career-plan-resource, .career-plan-notes { margin: 0; }
   .career-plan-notes { display: grid; gap: .4rem; }
   .career-plan-notes > span { font-size: .85rem; font-weight: 650; }
