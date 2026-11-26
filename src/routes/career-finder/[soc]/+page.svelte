@@ -524,7 +524,7 @@
             {#each hiddenCareerGuideResources as resource (resource.url)}
               <article class="career-resource-card">
                 <a href={resource.url} target="_blank" rel="noopener noreferrer">
-                  <span><strong>{resource.title}</strong><small>{resource.category}</small></span>
+                  <span><strong>{resource.title}</strong><small>{resourceTypeLabel(resource.type)} · {resource.category}</small></span>
                   <span>{resource.description}</span>
                 </a>
                 <div class="career-resource-meta"><span class="career-resource-access cost-{resource.access}">{accessLabel(resource.access)}</span><small>{resource.accessNote}</small></div>
