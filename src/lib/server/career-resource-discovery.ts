@@ -121,6 +121,33 @@ export function parseCareerResourceDiscoveryInput(input: unknown): DiscoveryInpu
   return { ...parsed.data, query: parsed.data.query.trim() };
 }
 
+async function readLimitedResponseText(response: Response, limit: number): Promise<string> {
+  const declaredLength = Number(response.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > limit) {
+    throw new Error('The search provider response exceeded the size limit.');
+  }
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let content = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        await reader.cancel();
+        throw new Error('The search provider response exceeded the size limit.');
+      }
+      content += decoder.decode(value, { stream: true });
+    }
+    return content + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function checkSearchRateLimit(ownerId: number): void {
   const now = Date.now();
   const recent = (rateLimit.get(ownerId) ?? []).filter((timestamp) => now - timestamp < SEARCH_WINDOW_MS);
@@ -174,8 +201,7 @@ async function searchTavily(query: string): Promise<SearchResult[]> {
     body: JSON.stringify({ query, search_depth: 'basic', topic: 'general', max_results: 10, include_answer: false, include_raw_content: false })
   });
   if (!response.ok) throw new Error('Tavily returned HTTP ' + response.status + '. Check its API key, plan, and usage limits.');
-  const raw = await response.text();
-  if (raw.length > 1_000_000) throw new Error('The search provider response exceeded the size limit.');
+  const raw = await readLimitedResponseText(response, 1_000_000);
   const payload = JSON.parse(raw) as { results?: Array<{ title?: unknown; url?: unknown; content?: unknown }> };
   return normalizeSearchResults((payload.results ?? []).flatMap((item) =>
     typeof item.title === 'string' && typeof item.url === 'string'
@@ -255,8 +281,7 @@ async function classifyWithOpenAi(results: SearchResult[], careerTitle: string, 
     })
   });
   if (!response.ok) throw new Error('OpenAI returned HTTP ' + response.status + '. Check the configured model, API key, and usage limits.');
-  const raw = await response.text();
-  if (raw.length > 500_000) throw new Error('The AI provider response exceeded the size limit.');
+  const raw = await readLimitedResponseText(response, 500_000);
   const payload = JSON.parse(raw) as { output?: Array<{ content?: Array<{ type?: string; text?: string }> }> };
   const output = payload.output?.flatMap((part) => part.content ?? []).find((part) => part.type === 'output_text')?.text;
   if (!output) throw new Error('The AI provider returned no resource classifications.');
