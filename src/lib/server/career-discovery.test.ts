@@ -10,6 +10,8 @@ import { getDatabase } from './db/index.js';
 import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
 import { PUT as updateCareerAssessment, DELETE as deleteCareerAssessment } from '../../routes/api/career-assessments/[id]/+server.js';
 import { POST as describeCareers } from '../../routes/api/career-search/+server.js';
+import { GET as listCareerWorkspaceApi, POST as createCareerWorkspaceApi, PUT as updateCareerWorkspaceApi } from '../../routes/api/career-workspace/+server.js';
+import { DELETE as deleteCareerWorkspaceApi } from '../../routes/api/career-workspace/[code]/+server.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -386,6 +388,38 @@ describe('Find My Career data and API', () => {
     expect(deleteCareerFromWorkspace(2, occupationCode)).toBe(false);
     expect(deleteCareerFromWorkspace(1, occupationCode)).toBe(true);
     expect(getCareerWorkspace(1, occupationCode)).toBeNull();
+  });
+
+  it('protects career workspace endpoints and scopes saved plans to the authenticated owner', async () => {
+    const occupationCode = '10-1000.01';
+    expect((await listCareerWorkspaceApi(requestEvent('GET', '/api/career-workspace', undefined, null) as never)).status).toBe(401);
+    expect((await createCareerWorkspaceApi(requestEvent('POST', '/api/career-workspace', { occupationCode }, null) as never)).status).toBe(401);
+
+    const created = await createCareerWorkspaceApi(requestEvent('POST', '/api/career-workspace', { occupationCode }) as never);
+    expect(created.status).toBe(200);
+    const createdPayload = await created.json() as { workspace: { occupationCode: string } };
+    expect(createdPayload.workspace.occupationCode).toBe(occupationCode);
+
+    const updated = await updateCareerWorkspaceApi(requestEvent('PUT', '/api/career-workspace', {
+      occupationCode,
+      completedTaskIds: ['requirements'],
+      notes: 'Verify local licensing rules.'
+    }) as never);
+    expect(updated.status).toBe(200);
+    const updatedPayload = await updated.json() as { workspace: { completedTaskIds: string[]; notes: string } };
+    expect(updatedPayload.workspace.completedTaskIds).toEqual(['requirements']);
+    expect(updatedPayload.workspace.notes).toBe('Verify local licensing rules.');
+
+    const foreignDelete = {
+      ...requestEvent('DELETE', '/api/career-workspace/' + occupationCode, undefined, 2),
+      params: { code: occupationCode }
+    } as never;
+    expect((await deleteCareerWorkspaceApi(foreignDelete)).status).toBe(404);
+    const ownerDelete = {
+      ...requestEvent('DELETE', '/api/career-workspace/' + occupationCode),
+      params: { code: occupationCode }
+    } as never;
+    expect((await deleteCareerWorkspaceApi(ownerDelete)).status).toBe(200);
   });
 
   it('limits the career comparison list to twelve saved occupations', () => {
