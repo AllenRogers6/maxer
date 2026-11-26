@@ -382,7 +382,7 @@ export const EXPANDED_SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
-    matches: (soc, title) => soc.startsWith('31-113') || /nursing assistant|nurse aide|certified nursing assistant|\\bCNA\\b/.test(title),
+    matches: (soc, title) => soc.startsWith('31-113') || /nursing assistant|nurse aide|certified nursing assistant|\bcna\b/.test(title),
     resources: [
       item('Nursing Assistant open textbook (WisTech Open)', 'https://wtcs.pressbooks.pub/nurseassist/', 'course', 'Free open nursing-assistant curriculum', 'Study nursing-assistant foundations, patient-care skills, client rights, scope of practice, and job-seeking skills using a CC BY open textbook. It supports, but does not replace, a state-approved CNA program or competency evaluation.', ['CNA', 'nursing assistant', 'patient care', 'healthcare support'])
     ]
