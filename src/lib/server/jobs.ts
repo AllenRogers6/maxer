@@ -953,7 +953,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const sessionIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(input.sessionIdleTimeoutMinutes ?? -1) ? input.sessionIdleTimeoutMinutes! : Number(storedPreferences?.session_idle_timeout_minutes ?? 30);
   const vaultIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(input.vaultIdleTimeoutMinutes ?? -1) ? input.vaultIdleTimeoutMinutes! : Number(storedPreferences?.vault_idle_timeout_minutes ?? 5);
   const browserHeadless = input.browserHeadless === undefined ? Number(storedPreferences?.browser_headless ?? 0) : input.browserHeadless ? 1 : 0;
-  const browserChannel = isBrowserChannel(input.browserChannel) ? input.browserChannel : isBrowserChannel(storedPreferences?.browser_channel) ? storedPreferences!.browser_channel : 'chromium';
+  const browserChannel = isBrowserChannel(storedPreferences?.browser_channel) ? storedPreferences!.browser_channel : 'chromium';
   const autoUseReviewedApplicationAnswers = input.autoUseReviewedApplicationAnswers === undefined ? Number(storedPreferences?.auto_use_reviewed_application_answers ?? 0) : input.autoUseReviewedApplicationAnswers ? 1 : 0;
   const browserDebugEnabled = input.browserDebugEnabled === undefined ? Number(storedPreferences?.browser_debug_enabled ?? 0) : input.browserDebugEnabled ? 1 : 0;
   const previousMarketDataProvider = storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';

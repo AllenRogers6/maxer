@@ -233,6 +233,7 @@ describe('authenticated API contracts and persistence', () => {
     const defaultPreferences = (await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences as Record<string, unknown>;
     expect(defaultPreferences.autoTailorApplications).toBe(false);
     expect(defaultPreferences.browserHeadless).toBe(false);
+    expect(defaultPreferences.browserChannel).toBe('chromium');
     expect(defaultPreferences.autoUseReviewedApplicationAnswers).toBe(false);
     expect(defaultPreferences.sessionIdleTimeoutMinutes).toBe(30);
     expect(defaultPreferences.vaultIdleTimeoutMinutes).toBe(5);
@@ -270,12 +271,13 @@ describe('authenticated API contracts and persistence', () => {
       summary: '', skills: '', experience: '', education: '', certifications: ''
     });
     const saveAutoTailoringPreference = await saveApplicationPreparationPreferences(requestEvent('PUT', '/api/preferences/application-preparation', {
-      body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true }
+      body: { autoTailorApplications: true, browserHeadless: true, browserChannel: 'chrome', autoUseReviewedApplicationAnswers: true }
     }).event);
     expect(saveAutoTailoringPreference.status).toBe(200);
     expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({
       autoTailorApplications: true,
       browserHeadless: true,
+      browserChannel: 'chrome',
       autoUseReviewedApplicationAnswers: true,
       browserDebugEnabled: false
     });
@@ -289,6 +291,7 @@ describe('authenticated API contracts and persistence', () => {
     }).event);
     expect(legacyApplicationPreparationPreference.status).toBe(200);
     expect(((await readJson(legacyApplicationPreparationPreference)).preferences as Record<string, unknown>).browserDebugEnabled).toBe(true);
+    expect(((await readJson(legacyApplicationPreparationPreference)).preferences as Record<string, unknown>).browserChannel).toBe('chrome');
     const reloadedApplicationPreparationPreferences = await getApplicationPreparationPreferences(
       requestEvent('GET', '/api/preferences/application-preparation').event
     );
@@ -296,6 +299,7 @@ describe('authenticated API contracts and persistence', () => {
     expect((await readJson(reloadedApplicationPreparationPreferences)).preferences).toMatchObject({
       autoTailorApplications: true,
       browserHeadless: true,
+      browserChannel: 'chrome',
       autoUseReviewedApplicationAnswers: true,
       browserDebugEnabled: true
     });
@@ -306,6 +310,7 @@ describe('authenticated API contracts and persistence', () => {
     expect((await readJson(saveIdleTimeoutPreferences)).preferences).toMatchObject({
       autoTailorApplications: true,
       browserHeadless: true,
+      browserChannel: 'chrome',
       autoUseReviewedApplicationAnswers: true,
       sessionIdleTimeoutMinutes: 0,
       vaultIdleTimeoutMinutes: 10

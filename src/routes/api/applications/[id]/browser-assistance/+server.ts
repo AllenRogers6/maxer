@@ -55,8 +55,14 @@ export const DELETE: RequestHandler = async ({ locals, params }) => {
   try {
     const stopped = await stopApplicationBrowserAssistance(params.id);
     return json({ stopped });
-  } catch {
-    return json({ error: 'The assisted browser could not be closed.' }, { status: 503 });
+  } catch (error) {
+    if (error instanceof BrowserAssistanceError) {
+      return json({ error: error.message, code: error.code }, { status: error.status });
+    }
+    return json({
+      error: 'Maxer could not confirm that the browser process exited. Close any remaining Maxer-managed browser window before starting another session.',
+      code: 'BROWSER_SHUTDOWN_FAILED'
+    }, { status: 503 });
   }
 };
 

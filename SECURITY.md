@@ -79,6 +79,7 @@ Sources may be unavailable, compromised, rate-limited, or restricted. A custom U
 - Require HTTPS for custom source fetches unless a separately reviewed provider agreement requires otherwise.
 - Validate MIME type and payload schema; preserve source attribution.
 - Stop on 401, 403, 429, CAPTCHA, bot challenge, access denial, or explicit restriction. Respect Retry-After; do not use proxy rotation or other techniques to regain denied access.
+- Do not route ATS/application automation through Tor. Maxer does not offer Tor routing for employer application sessions; use the normal user network path and stop when a destination restricts automated access.
 - Never use undocumented private endpoints, login-only page crawling, or access-control bypass.
 
 ### 4.4 SSRF and unsafe URL handling

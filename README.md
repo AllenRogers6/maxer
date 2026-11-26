@@ -135,7 +135,7 @@ Auto Apply starts from the job card, selects the confirmed profile's source resu
 
 ### Browser drivers and optional nodriver worker
 
-The application uses a platform-independent browser-driver interface. Playwright remains the default driver. An optional Python/nodriver driver is available for compatibility testing and is disabled unless `MAXER_BROWSER_DRIVER=nodriver` is explicitly set.
+The application uses a platform-independent browser-driver interface. Playwright remains the default driver, with user-selectable Playwright-managed Chromium, installed Google Chrome, or installed Microsoft Edge channels. Firefox and WebKit are not exposed because the current application workflow depends on Chromium-specific request and submission controls. An optional Python/nodriver driver is available for compatibility testing and is disabled unless `MAXER_BROWSER_DRIVER=nodriver` is explicitly set.
 
 Nodriver 0.50.99 is pinned in `python/requirements-browser.txt`; install it in a dedicated virtual environment and point Maxer at that interpreter:
 
