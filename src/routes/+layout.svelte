@@ -291,6 +291,7 @@
           <a class:active={page.url.pathname.startsWith('/diagnostics')} href="/diagnostics">System diagnostics</a>
           <a class:active={page.url.pathname.startsWith('/categories')} href="/categories">Categories</a>
           <a class:active={page.url.pathname.startsWith('/plugins')} href="/plugins">Plugins</a>
+          <a class:active={page.url.pathname.startsWith('/extension')} href="/extension">Browser extension</a>
           {#each $pluginPages.filter((item) => data.plugins.some((plugin) => plugin.id === item.pluginId && plugin.permissions.includes('ui.navigation'))) as pluginPage (pluginPage.pluginId + ':' + pluginPage.id)}
             <a class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id} href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)}>{pluginPage.title}</a>
           {/each}

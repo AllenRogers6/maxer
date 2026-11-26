@@ -1,23 +1,45 @@
 import { redirect } from '@sveltejs/kit';
-import { listSources, listSourceHealthHistory, getSourceIngestionStats } from '#lib/server/jobs.js';
+import { listEnabledPublicPageSourceIds, listSourcesPage, listSourceHealthHistory, getSourceIngestionStats } from '#lib/server/jobs.js';
 import { listCustomBoards } from '#lib/server/custom-boards.js';
 import { listCustomFeeds } from '#lib/server/custom-feeds.js';
-import { getSourceAccessDefaults, getSourceAccessPolicy, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
+import { getSourceAccessDefaults, getSourceAccessPolicy, listPendingSourceAccessPolicyCandidates, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
 import { searchEmployerBoardDirectory } from '#lib/server/employer-boards.js';
 import { EMPLOYER_BOARD_DIRECTORY_AS_OF, EMPLOYER_BOARD_DIRECTORY_NAMES_URL, EMPLOYER_BOARD_DIRECTORY_SOURCE_URL, EMPLOYER_BOARD_DIRECTORY_LICENSE_URL, EMPLOYER_BOARD_DIRECTORY_LIVE_COUNT, EMPLOYER_BOARD_DIRECTORY_EMPTY_COUNT, EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT } from '#lib/employer-board-directory.js';
 import type { PageServerLoad } from './$types.js';
 
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = ({ locals, url }) => {
   if (!locals.ownerId) throw redirect(303, '/');
+  const sourceQuery = (url.searchParams.get('q') ?? '').trim().slice(0, 200);
+  const requestedStatus = url.searchParams.get('status');
+  const sourceStatus = requestedStatus === 'enabled' || requestedStatus === 'disabled' ? requestedStatus : 'all';
+  const requestedPageSize = Number(url.searchParams.get('pageSize'));
+  const sourcePageSize = [10, 20, 50].includes(requestedPageSize) ? requestedPageSize : 10;
+  const requestedPage = Number(url.searchParams.get('page'));
+  const sourcePageResult = listSourcesPage({
+    query: sourceQuery,
+    status: sourceStatus,
+    page: Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
+    pageSize: sourcePageSize
+  });
   const employerBoardDirectory = searchEmployerBoardDirectory({ page: 1, pageSize: 30 });
   return {
-    sources: listSources().map((source) => ({
+    sources: sourcePageResult.sources.map((source) => ({
       ...source,
       healthHistory: listSourceHealthHistory(source.id, 5),
       ingestionStats: getSourceIngestionStats(source.id, 30),
       accessPolicy: getSourceAccessPolicy(source.id),
       requiresAccessReview: requiresSourceAccessPolicy(source.kind)
     })),
+    sourceTotal: sourcePageResult.total,
+    sourceConfiguredTotal: sourcePageResult.configuredTotal,
+    sourceEnabledTotal: sourcePageResult.enabledTotal,
+    sourcePage: sourcePageResult.page,
+    sourcePageCount: sourcePageResult.pageCount,
+    sourcePageSize: sourcePageResult.pageSize,
+    sourceQuery,
+    sourceStatus,
+    enabledPublicPageSourceIds: listEnabledPublicPageSourceIds(),
+    bulkPolicyCandidates: listPendingSourceAccessPolicyCandidates(),
     sourceAccessDefaults: getSourceAccessDefaults(),
     employerBoards: employerBoardDirectory.boards,
     employerBoardTotal: employerBoardDirectory.total,

@@ -20,7 +20,7 @@ Maxer is a local-first job-search and application workspace. The security object
 
 ### Local process and database
 
-Production SQLite uses the SQLCipher-compatible cipher in `better-sqlite3-multiple-ciphers`. Electron wraps a random database key using OS-backed asynchronous safe storage; server deployments require a deployment-managed 256-bit key. Missing keys fail closed. WAL is enabled, temporary storage is configured for memory, and encrypted migration/backup paths are implemented. Native runtime compatibility, cross-platform migration/restore, and crash-injection tests remain release gates.
+The SQLite workspace supports optional SQLCipher encryption through `better-sqlite3-multiple-ciphers`. When enabled in the desktop app, Electron wraps the database key using OS-backed asynchronous safe storage; production server deployments require a deployment-managed 256-bit key. Missing or incorrect keys fail closed. Users can explicitly disable database encryption; the desktop utility checks integrity, checkpoints WAL, retains a verified encrypted recovery copy, and only then re-keys the active database to plaintext. The encryption preference is applied on restart. WAL is enabled, temporary storage is configured for memory, and encrypted migration/backup paths are implemented. Native runtime compatibility, cross-platform migration/restore, and crash-injection tests remain release gates.
 
 The vault continues to encrypt selected credentials and browser data independently. Database encryption does not protect against a compromised Maxer process, another process running as the same OS user, root/administrator access, physical attacks against an unlocked device, or data already decrypted in memory.
 
@@ -44,7 +44,7 @@ Cluster peers use configured peer URLs with cluster authentication and a dedicat
 
 On Linux, production inference is launched as a transient systemd service with external IP egress denied, loopback explicitly allowed, strict read-only filesystem policy, hidden home, private temporary storage, private user namespace, restricted `/proc`, no new privileges, empty capability set, and only the runtime directory/model/adapter bind-mounted read-only. The service is started only after a runtime probe accepts the policy.
 
-Production local inference is disabled on macOS and Windows until equivalent OS-level isolation is implemented and tested. Linux support requires a functioning user systemd session and kernel/cgroup support. The development-only unsandboxed override is rejected in production.
+Production local inference is disabled on macOS and Windows until equivalent OS-level isolation is implemented and tested. Linux support requires a functioning user systemd session and kernel/cgroup support. The development-only unsandboxed override is rejected in production. Model and runtime discovery checks file metadata, GGUF magic bytes, regular-file status, size limits, executable permissions, and SHA-256 when a file is adopted; discovery does not execute candidates. Maxer no longer downloads or installs model or runtime binaries.
 
 ### Deletion and federation
 

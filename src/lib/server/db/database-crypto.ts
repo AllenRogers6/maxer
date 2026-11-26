@@ -1,11 +1,28 @@
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { homedir, platform } from 'node:os';
 
 const SQLITE_HEADER = Buffer.from('SQLite format 3\0', 'binary');
 const TEST_DATABASE_KEY = createHash('sha256').update('maxer:test-only:database-key:v1').digest();
 
+function getEncryptionDataDirectory(): string {
+  const configured = process.env.MAXER_DATA_DIR?.trim();
+  if (configured) return resolve(configured);
+  if (platform() === 'win32') return resolve(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Maxer');
+  if (platform() === 'darwin') return resolve(homedir(), 'Library', 'Application Support', 'Maxer');
+  return resolve(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'maxer');
+}
+
+function encryptionExplicitlyDisabled(): boolean {
+  try {
+    const value = JSON.parse(readFileSync(join(getEncryptionDataDirectory(), 'database-encryption.json'), 'utf8')) as { enabled?: unknown };
+    return value.enabled === false;
+  } catch { return false; }
+}
+
 export function getDatabaseEncryptionKey(): Buffer | null {
+  if (encryptionExplicitlyDisabled()) { delete process.env.MAXER_DATABASE_KEY; return null; }
   const value = process.env.MAXER_DATABASE_KEY?.trim();
   if (!value) {
     if (process.env.NODE_ENV === 'production') {

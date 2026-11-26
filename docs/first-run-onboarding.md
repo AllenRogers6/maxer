@@ -1,16 +1,36 @@
-# First-run onboarding
+# First-run setup and profile onboarding
 
-New local owners must finish onboarding before entering the job-search workspace. The root layout redirects authenticated users with an incomplete setup to `/onboarding`; API endpoints remain available to the wizard, and completed users are redirected away from the setup page.
+A fresh Maxer installation opens an optional pre-account workspace setup at `/welcome`. Users can continue directly to local account creation or skip the setup entirely. These choices are stored in browser-local setup draft state until the account is created.
 
-The four-step wizard collects:
+## Before account creation
+
+The optional setup includes:
+
+- Appearance: system/light/dark mode, built-in accent palettes, a custom accent color, simple/advanced interface mode, and motion preference.
+- Local AI: select an existing GGUF model and an existing `llama-server` executable discovered in common model folders and executable search paths, or enter their absolute paths. Maxer verifies the selected files after account creation; it does not download, copy, or install them.
+- Job sources: add supported Greenhouse, Lever, Ashby, or SmartRecruiters employer boards by name and public board identifier. Additional providers, custom feeds, and permission-reviewed sources can be configured later from Sources.
+
+Automatic updates are opt-in. The setting is disabled when the installed platform or build does not have a supported HTTPS update feed. Linux package installations continue to use their system package manager.
+
+## Local account and guest mode
+
+The local owner account is created after the optional setup. Account creation requires a password of at least 12 characters and a matching confirmation. Both fields can be revealed while typing. Maxer does not create an online account.
+
+Guest mode is a temporary, isolated, read-only preview. It displays illustrative sample opportunities, application stages, career progress, and document cards. It does not use the owner ID, read the owner's database records, or grant access to owner-only APIs. Guest changes are not saved; leave guest mode to create a local account or unlock an existing account.
+
+## Profile onboarding after account creation
+
+After creating an owner account, the four-step profile wizard collects:
 
 - Contact and location details used when preparing applications.
 - Professional summary, skills, work history, education, certifications, projects, links, and other profile evidence.
 - Target roles, industries, employment types, work arrangement, remote preference, compensation floor, search radius, commute preference, shifts, and keyword filters.
-- A final review and explicit confirmation before the information is saved as the confirmed profile.
+- A final review and explicit confirmation before information is saved as the confirmed profile.
 
-Users may upload a PDF or DOCX resume, or choose one already stored in Maxer. The wizard reuses the existing local resume extraction endpoint; extracted values populate editable profile fields and are not confirmed until the user reviews and completes setup. Resume upload and parsing failures do not prevent manual profile entry. Additional resumes can be managed later from Documents.
+Users can upload a PDF or DOCX resume, or choose one already stored in Maxer. Local extraction fills editable fields; nothing is confirmed until the user reviews and completes the wizard. Resume upload and parsing failures do not prevent manual profile entry.
 
-On completion, the API validates the full profile and supported search-preference values, stores the confirmed profile and matching preferences, then writes `preferences.onboarding_completed_at`. The completion timestamp is nullable for new installs. Migration 0076 backfills it for already-initialized owners so an application update does not interrupt existing workspaces.
+The profile wizard can be skipped at any point. Skipping marks profile onboarding as deferred rather than preventing use of the workspace. It can be reopened later from Preferences → Setup wizard. Users can also edit their confirmed details from the Documents profile area.
 
-Profile and resume data remain in Maxer's private local data directory. Resume extraction is local. Any AI document assistance remains a separate, action-specific consent flow; onboarding does not send resume content to an AI provider.
+On completion, the API validates the full profile and supported search-preference values, stores the confirmed profile and matching preferences, then writes `preferences.onboarding_completed_at`. Migration 0076 backfills this for already-initialized owners so application updates do not force existing workspaces through a new profile flow.
+
+Profile and resume data remain in Maxer's private local data directory. Resume extraction is local. AI document assistance remains a separate, action-specific consent flow; onboarding does not send resume content to an AI provider.

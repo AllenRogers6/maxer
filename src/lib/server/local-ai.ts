@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants as fsConstants, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
-import { cpus, freemem, platform, totalmem, arch } from 'node:os';
+import { constants as fsConstants, accessSync, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { cpus, freemem, platform, totalmem, arch, homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -835,6 +835,132 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
   return value;
 }
 
+export interface DiscoveredLocalAiFiles {
+  models: Array<{ path: string; filename: string; sizeBytes: number }>;
+  runtimes: Array<{ path: string; filename: string; sizeBytes: number }>;
+}
+
+export function discoverLocalAiFiles(): DiscoveredLocalAiFiles {
+  const home = homedir();
+  const pathRoots = (process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':').filter(Boolean);
+  const configuredRoots = process.env.MAXER_LOCAL_MODELS_DIR?.split(process.platform === 'win32' ? ';' : ':').filter(Boolean) ?? [];
+  const modelRoots = [
+    ...configuredRoots,
+    join(home, 'Models'), join(home, 'models'), join(home, 'Downloads'),
+    join(home, 'llama.cpp', 'models'), join(home, '.cache', 'llama.cpp'),
+    join(home, '.cache', 'huggingface', 'hub'), join(home, '.local', 'share', 'llama.cpp')
+  ].filter((value, index, all) => value && all.indexOf(value) === index);
+  const executableRoots = [
+    join(home, '.local', 'bin'), ...pathRoots, '/usr/local/bin', '/usr/bin'
+  ].filter((value, index, all) => value && all.indexOf(value) === index);
+  const models: DiscoveredLocalAiFiles['models'] = [];
+  const runtimes: DiscoveredLocalAiFiles['runtimes'] = [];
+  const visited = new Set<string>();
+  let visitedDirectories = 0;
+  const addFile = (path: string, name: string): void => {
+    try {
+      const info = lstatSync(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size < 1024) return;
+      if (/\.gguf$/i.test(name) && info.size >= 1024 * 1024 && info.size <= MAX_MODEL_BYTES && models.length < 50) {
+        const descriptor = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+        try {
+          const magic = Buffer.alloc(4);
+          if (readSync(descriptor, magic, 0, 4, 0) === 4 && magic.toString('ascii') === 'GGUF') {
+            models.push({ path, filename: name, sizeBytes: info.size });
+          }
+        } finally { closeSync(descriptor); }
+      }
+      if (/^llama-server(?:\.exe)?$/i.test(name) && info.size <= MAX_RUNTIME_BYTES && runtimes.length < 20) {
+        if (process.platform === 'win32') runtimes.push({ path, filename: name, sizeBytes: info.size });
+        else {
+          try { accessSync(path, fsConstants.X_OK); runtimes.push({ path, filename: name, sizeBytes: info.size }); } catch {}
+        }
+      }
+    } catch { /* Unreadable or disappearing files are not candidates. */ }
+  };
+  const walk = (directory: string, depth: number): void => {
+    if (depth < 0 || visitedDirectories >= 500 || visited.has(directory) ||
+        (models.length >= 50 && runtimes.length >= 20)) return;
+    try {
+      const directoryInfo = lstatSync(directory);
+      if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) return;
+    } catch { return; }
+    visited.add(directory);
+    visitedDirectories += 1;
+    let entries;
+    try { entries = readdirSync(directory, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const path = join(directory, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isFile()) addFile(path, entry.name);
+      else if (entry.isDirectory() && !['node_modules', '.git', 'proc', 'sys', 'dev', 'tmp'].includes(entry.name)) {
+        walk(path, depth - 1);
+      }
+    }
+  };
+  for (const root of modelRoots) walk(resolve(root), 5);
+  for (const root of executableRoots) {
+    if (runtimes.length >= 20) break;
+    let entries;
+    try {
+      const directoryInfo = lstatSync(resolve(root));
+      if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) continue;
+      entries = readdirSync(resolve(root), { withFileTypes: true });
+    } catch { continue; }
+    for (const entry of entries) {
+      if (entry.isFile() && !entry.isSymbolicLink()) addFile(join(resolve(root), entry.name), entry.name);
+      if (runtimes.length >= 20) break;
+    }
+  }
+  return {
+    models: models.sort((left, right) => left.filename.localeCompare(right.filename)).slice(0, 50),
+    runtimes: runtimes.sort((left, right) => left.path.localeCompare(right.path)).slice(0, 20)
+  };
+}
+
+export async function adoptLocalAiFiles(input: { modelPath?: string; runtimePath?: string }): Promise<LocalAiSettings> {
+  const patch: Partial<LocalAiSettings> = {};
+  if (input.modelPath !== undefined) {
+    const file = resolve(input.modelPath);
+    const info = lstatSync(file);
+    if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf') ||
+        info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) {
+      throw new Error('Choose a regular GGUF file between 1 MiB and 24 GiB. Symbolic links are not accepted.');
+    }
+    const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+    try {
+      const magic = Buffer.alloc(4);
+      if (readSync(descriptor, magic, 0, 4, 0) !== 4 || magic.toString('ascii') !== 'GGUF') {
+        throw new Error('The selected model does not have a valid GGUF header.');
+      }
+    } finally { closeSync(descriptor); }
+    patch.modelId = 'custom';
+    patch.customModelPath = file;
+    patch.customModelName = basename(file);
+    patch.customModelSha256 = await hashCustomModel(file);
+  }
+  if (input.runtimePath !== undefined) {
+    const file = resolve(input.runtimePath);
+    const info = lstatSync(file);
+    if (!info.isFile() || info.isSymbolicLink() || info.size < 1024 || info.size > MAX_RUNTIME_BYTES) {
+      throw new Error('Choose a regular llama-server executable no larger than 650 MiB.');
+    }
+    if (process.platform !== 'win32') accessSync(file, fsConstants.X_OK);
+    patch.runtimePath = file;
+    patch.runtimeSha256 = await hashLocalExecutable(file);
+  }
+  if (!Object.keys(patch).length) throw new Error('Select a discovered model or llama-server executable.');
+  const current = getLocalAiSettings();
+  const hasModel = input.modelPath !== undefined || current.modelId === 'custom' && Boolean(current.customModelPath);
+  const hasRuntime = input.runtimePath !== undefined || Boolean(current.runtimePath);
+  if (hasModel && hasRuntime) {
+    patch.provider = 'local';
+    patch.enabled = true;
+    patch.setupCompletedAt = new Date().toISOString();
+  }
+  return saveSettings(patch);
+}
+
 function modelFilePath(modelId: string, customPath = getLocalAiSettings().customModelPath): string | null {
   if (modelId === 'custom') {
     if (!customPath) return null;
@@ -972,32 +1098,19 @@ export function getLocalAiRuntimePath(): string | null {
 }
 
 export function getRecommendationEmbeddingModelPath(): string | null {
-  const path = join(getDataDirectory(), 'local-ai', 'models', 'recommendation-embeddings', RECOMMENDATION_EMBEDDING_MODEL.filename);
+  const discovered = discoverLocalAiFiles().models.find((item) => /nomic.*embed.*text.*v?1[._-]?5/i.test(item.filename));
+  if (discovered) return discovered.path;
+  const fallback = join(getDataDirectory(), 'local-ai', 'models', 'recommendation-embeddings', RECOMMENDATION_EMBEDDING_MODEL.filename);
   try {
-    const info = lstatSync(path);
-    return info.isFile() && !info.isSymbolicLink() ? path : null;
+    const info = lstatSync(fallback);
+    return info.isFile() && !info.isSymbolicLink() ? fallback : null;
   } catch { return null; }
 }
 
 export async function installRecommendationEmbeddingModel(): Promise<string> {
   const existing = getRecommendationEmbeddingModelPath();
   if (existing) return existing;
-  const resolved = await resolveModelFile(RECOMMENDATION_EMBEDDING_MODEL);
-  assertDiskSpace(getModelDiskRequirement(resolved.size), 'the recommendation embedding model');
-  const directory = privateDirectory('models', 'recommendation-embeddings');
-  const destination = join(directory, resolved.filename);
-  const temporary = join(directory, randomUUID() + '.download');
-  try {
-    await downloadVerified(resolved.url, temporary, resolved.sha256, MAX_MODEL_BYTES, () => undefined);
-    const header = await import('node:fs/promises').then((fs) => fs.open(temporary, 'r'));
-    try {
-      const magic = Buffer.alloc(4);
-      await header.read(magic, 0, 4, 0);
-      if (magic.toString('ascii') !== 'GGUF') throw new Error('The embedding model download is not a valid GGUF file.');
-    } finally { await header.close(); }
-    renameSync(temporary, destination);
-    return destination;
-  } finally { rmSync(temporary, { force: true }); }
+  throw new Error('Maxer does not download embedding models. Place the existing Nomic Embed Text v1.5 GGUF file in a scanned model directory, then rescan in Preferences.');
 }
 
 export function isLocalAiReady(): boolean {
@@ -1226,6 +1339,7 @@ export async function getLocalAiOverview() {
     ready: isLocalAiReady(),
     providerInfo: { ...localAiProviderInfo(), available: localAiProviderInfo().available && (settings.provider !== 'local' || generativeModelFits) },
     running: Boolean(localChild && localChild.exitCode === null),
+    discoveredFiles: discoverLocalAiFiles(),
     install: installState
   };
 }
@@ -1514,6 +1628,7 @@ async function installModel(modelId: string, preResolved?: Array<{ revision: str
 }
 
 export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'model', modelId?: string): Promise<InstallState> {
+  if (process.env.NODE_ENV !== 'test') throw new Error('Maxer no longer downloads local AI models or llama.cpp binaries. Select files that already exist on this computer.');
   if (installState?.status === 'running') throw new Error('A local AI installation is already running.');
   const firstRun = getLocalAiSettings().setupCompletedAt === null;
   const recommendedHardware = kind === 'recommended' ? await detectLocalAiHardware(true) : null;

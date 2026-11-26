@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
+import { listSourcesPage } from './jobs.js';
 import { confirmResumeProfile, saveResumeDocument } from './resumes.js';
 import { ownerExists, getSessionOwner, createSession } from './auth.js';
 import { GET as authStatus } from '../../routes/api/auth/status/+server.js';
@@ -11,6 +12,7 @@ import { POST as setupOwner } from '../../routes/api/auth/setup/+server.js';
 import { POST as loginOwner } from '../../routes/api/auth/login/+server.js';
 import { POST as logoutOwner } from '../../routes/api/auth/logout/+server.js';
 import { GET as listSources, POST as createSource } from '../../routes/api/sources/+server.js';
+import { POST as bulkUpdateSources } from '../../routes/api/sources/bulk/+server.js';
 import { PATCH as updateSource } from '../../routes/api/sources/[id]/+server.js';
 import { GET as sourceHistory } from '../../routes/api/sources/[id]/history/+server.js';
 import { GET as getSourcePolicy, PUT as updateSourcePolicy } from '../../routes/api/sources/[id]/policy/+server.js';
@@ -84,7 +86,7 @@ describe('authenticated API contracts and persistence', () => {
     const invalid = await setupOwner(requestEvent('POST', '/api/auth/setup', { ownerId: null, body: { password: 'short' } }).event);
     expect(invalid.status).toBe(400);
 
-    const cookieContext = requestEvent('POST', '/api/auth/setup', { ownerId: null, body: { password: testPassword } });
+    const cookieContext = requestEvent('POST', '/api/auth/setup', { ownerId: null, body: { password: testPassword, confirmPassword: testPassword } });
     const created = await setupOwner(cookieContext.event);
     expect(created.status).toBe(200);
     expect(cookieContext.cookies.get('maxer_session')).toBeTruthy();
@@ -125,11 +127,24 @@ describe('authenticated API contracts and persistence', () => {
     const sourceList = await listSources(requestEvent('GET', '/api/sources').event);
     const initialSources = (await readJson(sourceList)).sources as Array<{ id: string; kind: string }>;
     expect(initialSources.map((source) => source.kind).sort()).toEqual(['jobicy', 'remoteok']);
+
+    const firstSourcePage = listSourcesPage({ page: 1, pageSize: 1 });
+    const secondSourcePage = listSourcesPage({ page: 2, pageSize: 1 });
+    expect(firstSourcePage).toMatchObject({ total: 2, configuredTotal: 2, page: 1, pageSize: 1, pageCount: 2 });
+    expect(secondSourcePage).toMatchObject({ total: 2, configuredTotal: 2, page: 2, pageSize: 1, pageCount: 2 });
+    expect(firstSourcePage.sources).toHaveLength(1);
+    expect(secondSourcePage.sources).toHaveLength(1);
+    expect(firstSourcePage.sources[0]?.id).not.toBe(secondSourcePage.sources[0]?.id);
     for (const source of initialSources) {
       expect((await updateSource(requestEvent('PATCH', '/api/sources/' + source.id, {
         body: { enabled: false }, params: { id: source.id }
       }).event)).status).toBe(200);
     }
+
+    const disabledRemoteOk = listSourcesPage({ query: 'remoteok', status: 'disabled', page: 1, pageSize: 10 });
+    expect(disabledRemoteOk.total).toBe(1);
+    expect(disabledRemoteOk.sources[0]?.kind).toBe('remoteok');
+    expect(disabledRemoteOk.enabledTotal).toBe(0);
     const invalidSource = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'unsupported', displayName: '', identifier: 'bad id' } }).event);
     expect(invalidSource.status).toBe(400);
     const sourceResponse = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'greenhouse', displayName: 'API Test Employer', identifier: 'api-test-employer' } }).event);
@@ -167,6 +182,19 @@ describe('authenticated API contracts and persistence', () => {
       status: 'approved',
       capabilities: initialPolicy.capabilities.map((item) => expect.objectContaining({ capability: item.capability, allowed: true }))
     });
+
+    const bulkEnabled = await bulkUpdateSources(requestEvent('POST', '/api/sources/bulk', { body: { enabled: true } }).event);
+    expect(bulkEnabled.status).toBe(200);
+    expect(await readJson(bulkEnabled)).toMatchObject({ enabled: true, total: 3 });
+    const afterBulkEnable = (await readJson(await listSources(requestEvent('GET', '/api/sources').event))).sources as Array<{ id: string; enabled: boolean }>;
+    expect(afterBulkEnable).toHaveLength(3);
+    expect(afterBulkEnable.find((source) => source.id === sourceId)?.enabled).toBe(true);
+
+    const bulkDisabled = await bulkUpdateSources(requestEvent('POST', '/api/sources/bulk', { body: { enabled: false } }).event);
+    expect(bulkDisabled.status).toBe(200);
+    expect(await readJson(bulkDisabled)).toMatchObject({ enabled: false, total: 3 });
+    const afterBulkDisable = (await readJson(await listSources(requestEvent('GET', '/api/sources').event))).sources as Array<{ enabled: boolean }>;
+    expect(afterBulkDisable.every((source) => !source.enabled)).toBe(true);
     const adapterCreated = await createApplicationAdapter(requestEvent('POST', '/api/application-adapters', { body: {
       platformId: 'greenhouse', employerName: 'API Permission Employer', host: 'job-boards.greenhouse.io',
       evidenceUrl: 'https://example.com/terms', permissionNotes: 'Written permission to test employer application assistance.',

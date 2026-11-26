@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -21,6 +21,77 @@ afterAll(() => {
   if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = previousDataDirectory;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('existing local AI file discovery', () => {
+  it('detects valid GGUF files and executable llama-server files without executing them', () => {
+    const root = join(testDirectory!, 'existing-local-ai');
+    mkdirSync(root, { recursive: true });
+    const modelPath = join(root, 'qwen-local.gguf');
+    const runtimePath = join(root, 'llama-server');
+    const model = Buffer.alloc(1024 * 1024);
+    model.write('GGUF', 0, 'ascii');
+    writeFileSync(modelPath, model);
+    const runtimeBytes = Buffer.alloc(1024, 0x20);
+    runtimeBytes.write('#!/bin/sh\nexit 0\n', 0, 'ascii');
+    writeFileSync(runtimePath, runtimeBytes);
+    chmodSync(runtimePath, 0o755);
+    const previous = process.env.MAXER_LOCAL_MODELS_DIR;
+    process.env.MAXER_LOCAL_MODELS_DIR = root;
+    try {
+      const discovered = discoverLocalAiFiles();
+      expect(discovered.models).toContainEqual({ path: modelPath, filename: 'qwen-local.gguf', sizeBytes: model.length });
+      expect(discovered.runtimes).toContainEqual(expect.objectContaining({ path: runtimePath, filename: 'llama-server' }));
+    } finally {
+      if (previous === undefined) delete process.env.MAXER_LOCAL_MODELS_DIR;
+      else process.env.MAXER_LOCAL_MODELS_DIR = previous;
+    }
+  });
+
+  it('adopts existing model and runtime files and enables local AI only when both exist', async () => {
+    const root = join(testDirectory!, 'adopt-local-ai');
+    mkdirSync(root, { recursive: true });
+    const modelPath = join(root, 'selected.gguf');
+    const runtimePath = join(root, 'llama-server');
+    const model = Buffer.alloc(1024 * 1024);
+    model.write('GGUF', 0, 'ascii');
+    writeFileSync(modelPath, model);
+    const runtimeBytes = Buffer.alloc(1024, 0x20);
+    runtimeBytes.write('#!/bin/sh\nexit 0\n', 0, 'ascii');
+    writeFileSync(runtimePath, runtimeBytes);
+    chmodSync(runtimePath, 0o755);
+
+    const previous = getLocalAiSettings();
+    try {
+      const settings = await adoptLocalAiFiles({ modelPath, runtimePath });
+      expect(settings).toMatchObject({
+        provider: 'local',
+        enabled: true,
+        modelId: 'custom',
+        customModelPath: modelPath,
+        customModelName: 'selected.gguf',
+        runtimePath
+      });
+      expect(settings.customModelSha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(settings.runtimeSha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(settings.setupCompletedAt).toBeTruthy();
+      expect(isLocalAiReady()).toBe(true);
+    } finally {
+      await updateLocalAiSettings(previous);
+    }
+  });
+
+  it('does not allow model or runtime downloads outside hermetic tests', async () => {
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      await expect(startLocalAiInstall('runtime')).rejects.toThrow(/no longer downloads/i);
+      await expect(startLocalAiInstall('model', 'qwen35-general-2b')).rejects.toThrow(/no longer downloads/i);
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous;
+    }
+  });
 });
 
 describe('local SearXNG endpoint containment', () => {

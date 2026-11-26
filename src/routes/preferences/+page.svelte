@@ -584,7 +584,7 @@
       recommendationSemanticStatus = result.semantic;
       recommendationSemanticEnabled = true;
       recommendationSemanticNotice = action === 'install'
-        ? 'The local embedding model is installed. Indexing and profile embedding are queued for the background worker.'
+        ? 'The existing local embedding model is selected. Indexing and profile embedding are queued for the background worker.'
         : 'Semantic indexing has been queued for the background worker.';
       await refreshRecommendationSemanticStatus();
     } catch (error) {
@@ -666,6 +666,16 @@
   let notificationError = '';
   let notificationSaving = false;
 
+  let autoUpdatesEnabled = data.desktopSettings.autoUpdatesEnabled;
+  let desktopSettingsBusy = false;
+  let desktopSettingsNotice = '';
+  let desktopSettingsError = '';
+  let automaticUpdatesAvailability = data.automaticUpdatesAvailability;
+  let databaseEncrypted = data.databaseEncrypted;
+  let databaseEncryptionBusy = false;
+  let databaseEncryptionNotice = '';
+  let databaseEncryptionError = '';
+
   let localAiOverview = data.localAi;
   let recommendationEmbeddingDimensions: 256 | 768 = data.localAi.retrievalPreferences.embeddingDimensions;
   let recommendationRerankerEnabled = data.localAi.retrievalPreferences.rerankerEnabled;
@@ -673,19 +683,10 @@
   let localRetrievalError = '';
   let localRetrievalNotice = '';
   let localAiSettings = { ...data.localAi.settings };
+  let discoveredModelPath = data.localAi.discoveredFiles.models[0]?.path ?? '';
+  let discoveredRuntimePath = data.localAi.discoveredFiles.runtimes[0]?.path ?? '';
   $: selectedLocalAiModel = localAiOverview.models.find((model) => model.id === localAiSettings.modelId);
   $: selectedLocalAiModelInstalled = Boolean(selectedLocalAiModel?.installed);
-  $: selectedModelDownloadBytes = selectedLocalAiModel
-    ? selectedLocalAiModel.sizeBytes + (selectedLocalAiModel.adapterFilename ? 1_000_000_000 : 0)
-    : null;
-  $: selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null
-    ? null
-    : Math.ceil(selectedModelDownloadBytes + Math.max(512 * 1024 * 1024, selectedModelDownloadBytes * 0.08));
-  $: selectedModelDiskEnough = selectedModelDiskRequiredBytes === null
-    ? null
-    : localAiOverview.storage.availableBytes === null
-      ? null
-      : localAiOverview.storage.availableBytes >= selectedModelDiskRequiredBytes;
   let localAiNotice = '';
   let localAiError = '';
   let localAiSaving = false;
@@ -727,7 +728,7 @@
       const result = await response.json() as { models?: LocalAiCatalogResult[]; error?: string };
       if (!response.ok || !result.models) throw new Error(result.error ?? 'Model search could not be completed.');
       modelSearchResults = result.models;
-      modelSearchNotice = result.models.length ? result.models.length + ' model repository/repositories found. Review licenses and model cards before downloading.' : 'No matching GGUF model repositories were found.';
+      modelSearchNotice = result.models.length ? result.models.length + ' model repository/repositories found. Review the model cards and licenses before choosing an existing file.' : 'No matching GGUF model repositories were found.';
     } catch (error) {
       modelSearchError = error instanceof Error ? error.message : 'Model search could not be completed.';
     } finally {
@@ -866,39 +867,20 @@
     }
   }
 
-  async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'model', modelId?: string) {
-    localAiError = '';
-    localAiNotice = '';
+  async function adoptDiscoveredLocalAiFiles() {
+    localAiSaving = true; localAiError = ''; localAiNotice = '';
     try {
-      const response = await fetch('/api/local-ai/install', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind, modelId })
+      const response = await fetch('/api/local-ai/discover', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...(discoveredModelPath ? { modelPath: discoveredModelPath } : {}), ...(discoveredRuntimePath ? { runtimePath: discoveredRuntimePath } : {}) })
       });
-      const result = await response.json() as { error?: string; install?: PageData['localAi']['install'] };
-      if (!response.ok || !result.install) throw new Error(result.error ?? 'Local AI installation could not start.');
-      localAiOverview = { ...localAiOverview, install: result.install };
-      stopLocalAiPolling();
-      localAiTimer = setInterval(() => void refreshLocalAi(), 1000);
-    } catch (error) {
-      localAiError = error instanceof Error ? error.message : 'Local AI installation could not start.';
-    }
-  }
-
-  async function installSelectedLocalAiModel() {
-    if (localAiSettings.modelId === 'custom') {
-      localAiError = 'Custom GGUF files are selected by path and do not need a Maxer download.';
-      return;
-    }
-    if (selectedLocalAiModelInstalled) {
-      if (!localAiOverview.runtimeInstalled) {
-        await startLocalAiInstall('runtime');
-        return;
-      }
-      if (await saveLocalAiSettings()) localAiNotice = 'Selected installed model is now configured.';
-      return;
-    }
-    await startLocalAiInstall(localAiOverview.runtimeInstalled ? 'model' : 'recommended', localAiSettings.modelId);
+      const result = await response.json() as { settings?: typeof localAiSettings; error?: string };
+      if (!response.ok || !result.settings) throw new Error(result.error ?? 'Selected local files could not be verified.');
+      localAiSettings = { ...localAiSettings, ...result.settings };
+      await refreshLocalAi();
+      localAiNotice = 'Existing local files were verified and added. Nothing was copied or downloaded.';
+    } catch (error) { localAiError = error instanceof Error ? error.message : 'Selected local files could not be verified.'; }
+    finally { localAiSaving = false; }
   }
 
   async function testLocalAi() {
@@ -919,7 +901,7 @@
   }
 
   async function removeManagedLocalAi() {
-    if (!window.confirm('Remove Maxer-managed local AI models and runtime downloads? Custom model files are not deleted.')) return;
+    if (!window.confirm('Remove legacy Maxer-managed local AI files from earlier versions? Custom model files are not deleted.')) return;
     localAiError = '';
     localAiNotice = '';
     try {
@@ -930,7 +912,7 @@
         localAiOverview = result.overview;
         localAiSettings = { ...result.overview.settings };
       } else await refreshLocalAi();
-      localAiNotice = 'Downloaded Maxer-managed AI files were removed. Your custom model files were left untouched.';
+      localAiNotice = 'Legacy Maxer-managed AI files were removed. Your selected custom model files were left untouched.';
     } catch (error) {
       localAiError = error instanceof Error ? error.message : 'Managed AI files could not be removed.';
     }
@@ -1030,6 +1012,35 @@
   let deletePassword = '';
   let deleteConfirmation = '';
 
+  async function saveAutomaticUpdates(enabled: boolean) {
+    desktopSettingsBusy = true; desktopSettingsNotice = ''; desktopSettingsError = '';
+    try {
+      const response = await fetch('/api/desktop/preferences', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ autoUpdatesEnabled: enabled }) });
+      const result = await response.json() as { settings?: { autoUpdatesEnabled: boolean }; availability?: typeof automaticUpdatesAvailability; error?: string };
+      if (!response.ok || !result.settings) throw new Error(result.error ?? 'Automatic update preferences could not be saved.');
+      autoUpdatesEnabled = result.settings.autoUpdatesEnabled;
+      automaticUpdatesAvailability = result.availability ?? automaticUpdatesAvailability;
+      desktopSettingsNotice = autoUpdatesEnabled
+        ? 'Automatic update checks are enabled and will begin the next time the desktop app launches.'
+        : 'Automatic update checks are disabled and will stop on the next desktop app launch.';
+    } catch (error) { desktopSettingsError = error instanceof Error ? error.message : 'Automatic update preferences could not be saved.'; autoUpdatesEnabled = !enabled; }
+    finally { desktopSettingsBusy = false; }
+  }
+
+  async function setDatabaseEncryption(enabled: boolean) {
+    databaseEncryptionError = ''; databaseEncryptionNotice = '';
+    const bridge = (window as Window & { maxerDesktop?: { configureDatabaseEncryption?: (next: boolean) => Promise<{ restartScheduled: boolean }> } }).maxerDesktop;
+    if (!bridge?.configureDatabaseEncryption) { databaseEncryptionError = 'Use the packaged Maxer desktop app to change database encryption. Browser mode cannot access the OS key store or safely re-key the live database.'; return; }
+    if (!confirm(enabled
+      ? 'Enable database encryption? Maxer will use the OS key store, encrypt the SQLite database, and restart.'
+      : 'Disable database encryption? Maxer will retain a verified encrypted recovery copy, decrypt the SQLite database, and restart. Other files are not encrypted by this setting.')) return;
+    databaseEncryptionBusy = true;
+    try {
+      await bridge.configureDatabaseEncryption(enabled);
+      databaseEncryptionNotice = 'Encryption preference saved. Maxer is restarting to apply the change.';
+    } catch (error) { databaseEncryptionError = error instanceof Error ? error.message : 'Database encryption could not be changed.'; databaseEncryptionBusy = false; }
+  }
+
   async function deleteWorkspace(event: SubmitEvent) {
     event.preventDefault();
     accountNotice = '';
@@ -1065,7 +1076,29 @@
   <p class="muted">Manage how Maxer finds jobs, organizes results, displays information, and protects your local workspace.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  <section class="panel security-settings-panel" id="database-encryption">
+    <div class="section-heading"><div><p class="eyebrow">LOCAL DATA SECURITY</p><h2>Database encryption at rest</h2><p class="muted">Current database: <strong>{databaseEncrypted ? "Encrypted" : "Not encrypted"}</strong></p></div></div>
+    <p class="fine-print">This setting encrypts Maxer’s SQLite database using SQLCipher and an OS-protected key. It does not encrypt uploaded resumes, downloads, exports, or every browser-profile file; use full-disk encryption for those files. Disabling database encryption retains an encrypted recovery copy before decrypting the active database.</p>
+    <div class="job-actions">
+      {#if databaseEncrypted}
+        <button class="secondary" type="button" onclick={() => setDatabaseEncryption(false)} disabled={databaseEncryptionBusy}>{databaseEncryptionBusy ? "Preparing restart…" : "Disable database encryption"}</button>
+      {:else}
+        <button class="primary" type="button" onclick={() => setDatabaseEncryption(true)} disabled={databaseEncryptionBusy}>{databaseEncryptionBusy ? "Preparing restart…" : "Enable database encryption"}</button>
+      {/if}
+    </div>
+    {#if databaseEncryptionNotice}<p class="notice" role="status">{databaseEncryptionNotice}</p>{/if}
+    {#if databaseEncryptionError}<p class="error" role="alert">{databaseEncryptionError}</p>{/if}
+  </section>
+  <section class="panel desktop-settings" id="desktop-updates">
+    <div class="section-heading"><div><p class="eyebrow">DESKTOP APP</p><h2>Automatic updates</h2><p class="muted">Choose whether Maxer checks the configured desktop release feed automatically.</p></div></div>
+    <label class="check-option"><input type="checkbox" checked={autoUpdatesEnabled} onchange={(event) => saveAutomaticUpdates(event.currentTarget.checked)} disabled={desktopSettingsBusy || (!automaticUpdatesAvailability.supported && !autoUpdatesEnabled)} /> Enable automatic update checks</label>
+    <p class="fine-print">{automaticUpdatesAvailability.reason}</p>
+    {#if desktopSettingsNotice}<p class="notice" role="status">{desktopSettingsNotice}</p>{/if}
+    {#if desktopSettingsError}<p class="error" role="alert">{desktopSettingsError}</p>{/if}
+  </section>
   <section class="settings-overview" aria-label="Settings shortcuts">
+    <a href="/onboarding?edit=1"><strong>Setup wizard</strong><span>Review your profile and job preferences, or complete onboarding later.</span></a>
+    <a href="/extension"><strong>Browser extension</strong><span>Create and revoke extension connections with scoped permissions.</span></a>
     <a href="/resumes#profile"><strong>Local profile</strong><span>Edit your confirmed candidate details and resume facts.</span></a>
     <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access and collection.</span></a>
     <a href="/categories"><strong>Job categories</strong><span>Browse the expanded taxonomy and manage custom labels.</span></a>
@@ -1160,20 +1193,45 @@
       <p class="fine-print">Loading appearance preferences…</p>
     {/if}
   </section>
-    <DisclosureSection id="settings-local-ai" title="Advanced AI settings" summary={localAiSettings.provider === 'local' ? 'Local model · ' + (localAiOverview.recommendation.name || localAiSettings.modelId) + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled') : 'External provider · ' + localAiSettings.provider + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled')} tier="advanced" description="Choose a model, resource limits, or external provider. Downloads use disk space and local inference uses RAM/CPU/GPU. External providers receive the text described in their data-handling terms.">
+    <DisclosureSection id="settings-local-ai" title="Advanced AI settings" summary={localAiSettings.provider === 'local' ? 'Local model · ' + (localAiOverview.recommendation.name || localAiSettings.modelId) + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled') : 'External provider · ' + localAiSettings.provider + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled')} tier="advanced" description="Select existing model files, resource limits, or an external provider. Local inference uses RAM/CPU/GPU. External providers receive the text described in their data-handling terms.">
 <section class="panel" id="local-ai">
     <div class="section-heading">
       <div><p class="eyebrow">PRIVATE INFERENCE</p><h2>Local AI and model management</h2></div>
       <span class="application-stage">{localAiOverview.providerInfo.available ? 'Ready' : 'Not ready'}</span>
     </div>
-    <p class="muted">Maxer can run language models on this computer for resume tailoring and cover letters. The runtime starts only when needed and unloads after two minutes without a request. No local model is enabled until you install it and turn it on.</p>
+    <p class="muted">Maxer uses GGUF models and llama.cpp files already installed on this computer. It scans common model folders and system executable paths; it never downloads or installs model or runtime binaries. The runtime starts only when needed and unloads after two minutes without a request.</p>
+    <div class="local-ai-discovery">
+      <h3>Detected files on this computer</h3>
+      <div class="form-grid">
+        <label>GGUF model
+          <select bind:value={discoveredModelPath}><option value="">Do not change model</option>{#each localAiOverview.discoveredFiles.models as model}<option value={model.path}>{model.filename} · {formatLocalAiBytes(model.sizeBytes)}</option>{/each}</select>
+        </label>
+        <label>llama.cpp server executable
+          <select bind:value={discoveredRuntimePath}><option value="">Do not change runtime</option>{#each localAiOverview.discoveredFiles.runtimes as runtime}<option value={runtime.path}>{runtime.path}</option>{/each}</select>
+        </label>
+      </div>
+      <button class="secondary" type="button" onclick={adoptDiscoveredLocalAiFiles} disabled={localAiSaving || (!discoveredModelPath && !discoveredRuntimePath)}>{localAiSaving ? "Verifying…" : "Use selected existing files"}</button>
+      <div class="form-grid">
+        <label>Enter an existing GGUF path
+          <input bind:value={discoveredModelPath} maxlength="4096" placeholder="/home/user/Models/model.gguf" />
+        </label>
+        <label>Enter an existing llama-server path
+          <input bind:value={discoveredRuntimePath} maxlength="4096" placeholder="/usr/bin/llama-server" />
+        </label>
+      </div>
+      <button class="secondary" type="button" onclick={refreshLocalAi} disabled={localAiSaving}>Rescan model folders and executable paths</button>
+      <p class="fine-print">Discovery does not execute files. When selected, Maxer validates file type, calculates SHA-256, and checks it again before model launch.</p>
+      {#if !localAiOverview.discoveredFiles.models.length || !localAiOverview.discoveredFiles.runtimes.length}
+        <p class="fine-print">No files were found in common folders. Set their paths manually below or install them yourself and scan again.</p>
+      {/if}
+    </div>
     <div class="preparation-list">
       <p><strong>CPU:</strong> {localAiOverview.hardware.cpuModel} · {localAiOverview.hardware.cpuPhysicalCores ?? 'Unknown'} physical cores · {localAiOverview.hardware.cpuThreads} logical threads</p>
       <p><strong>CPU features:</strong> {localAiOverview.hardware.cpuFeatures?.length ? localAiOverview.hardware.cpuFeatures.join(', ').toUpperCase() : 'Not reported by this operating system'}</p>
       <p><strong>Memory:</strong> {formatLocalAiBytes(localAiOverview.hardware.totalMemoryBytes)} total · {formatLocalAiBytes(localAiOverview.hardware.availableMemoryBytes)} available to Maxer</p>
       <p><strong>GPU:</strong> {localAiOverview.hardware.gpu.length ? localAiOverview.hardware.gpu.map((item) => item.name + ' · ' + item.backend + ' · ' + formatLocalAiBytes(item.memoryBytes) + (item.memoryKind === 'shared' ? ' shared' : item.memoryKind === 'unified' ? ' unified' : item.memoryKind === 'dedicated' ? ' dedicated' : '') + (item.memoryFreeBytes !== undefined && item.memoryFreeBytes !== null ? ' · ' + formatLocalAiBytes(item.memoryFreeBytes) + ' free' : '') + (item.driverVersion ? ' · driver ' + item.driverVersion : '')).join('; ') : 'No supported accelerator detected; CPU inference will be used.'}</p>
       <p><strong>Model storage:</strong> {formatLocalAiBytes(localAiOverview.storage.availableBytes)} free of {formatLocalAiBytes(localAiOverview.storage.totalBytes)} · {localAiOverview.storage.path}</p>
-      <p><strong>Suggested generation model:</strong> {localAiOverview.recommendation.name} · {formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} download · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime memory · {localAiOverview.recommendation.license}</p>
+      <p><strong>Suggested generation model:</strong> {localAiOverview.recommendation.name} · {formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} file size · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime memory · {localAiOverview.recommendation.license}</p>
       {#if localAiOverview.executionRecommendation.mode === "generation-and-embeddings"}
         <p class="fine-print"><strong>Recommended mode: generation and embeddings.</strong> {localAiOverview.executionRecommendation.reason}</p>
       {:else if localAiOverview.executionRecommendation.mode === "embeddings-only"}
@@ -1185,24 +1243,18 @@
       {#if localAiOverview.executionRecommendation.mode === "generation-and-embeddings" && localAiOverview.runtimeBenchmark}
         <p class="fine-print">Local inference benchmark: {localAiOverview.runtimeBenchmark.elapsedMs.toFixed(0)} ms · {localAiOverview.runtimeBenchmark.modelId} · {new Date(localAiOverview.runtimeBenchmark.benchmarkedAt).toLocaleString()}.</p>
       {:else if localAiOverview.executionRecommendation.mode === "generation-and-embeddings"}
-        <p class="fine-print">The recommended first-run installation benchmarks its local language model once for this hardware/model pair when possible. You can rerun the test after changing models or runtime settings.</p>
+        <p class="fine-print">The first successful local-model test records a benchmark for this hardware/model pair. Rerun the test after changing the model or runtime settings.</p>
       {:else if localAiOverview.executionRecommendation.mode === "embeddings-only"}
-        <p class="fine-print">Generation is skipped on this device. The Nomic embedding runtime can support semantic retrieval without installing a language model.</p>
+        <p class="fine-print">Generation is skipped on this device. An existing Nomic embedding GGUF file can support semantic retrieval without a separate generation model.</p>
       {:else}
         <p class="fine-print">No local inference benchmark is run because neither the generation model nor the embedding model fits the detected resource budget.</p>
       {/if}
-      {#if localAiOverview.recommendationDiskEnough === false}
-        <p class="error" role="alert">Not enough disk space for the recommended setup assets. Maxer needs about {formatLocalAiBytes(localAiOverview.recommendationDiskRequiredBytes)} free, including a temporary-download safety margin, but only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. Free space or change MAXER_DATA_DIR before installing.</p>
-      {:else if localAiOverview.recommendationDiskEnough === true}
-        <p class="fine-print">The recommended setup assets fit the detected storage capacity. Maxer rechecks disk space immediately before downloading.</p>
-      {:else}
-        <p class="fine-print">Free disk space could not be measured. Maxer will refuse managed downloads until storage capacity can be verified.</p>
-      {/if}
+      <p class="fine-print">Maxer will not download model or runtime binaries. Confirm that the selected files and your operating system have sufficient free storage.</p>
     </div>
     <div class="form-grid">
       <label>AI provider
         <select bind:value={localAiSettings.provider}>
-          <option value="local">Local AI (private, offline after download)</option>
+          <option value="local">Local AI (private, no network required after setup)</option>
           <option value="openai">OpenAI API (external processing)</option>
         </select>
       </label>
@@ -1227,7 +1279,7 @@
         <p class="fine-print">{selectedLocalAiModel.description}</p>
         <p class="fine-print">Download: {formatLocalAiBytes(selectedLocalAiModel.sizeBytes)} · Estimated runtime memory: {formatLocalAiBytes(selectedLocalAiModel.estimatedRuntimeMemoryBytes)} · Minimum system RAM: {formatLocalAiBytes(selectedLocalAiModel.minimumMemoryBytes)} · CPU threads: {selectedLocalAiModel.minimumCpuThreads ?? '2+'} · Recommended dedicated GPU memory: {formatLocalAiBytes(selectedLocalAiModel.recommendedGpuMemoryBytes ?? null)} · Quantization: {selectedLocalAiModel.quantization ?? 'model-specific'}</p>
         {#if selectedLocalAiModel.id === 'apex-resume-qwen25-3b'}
-          <p class="fine-print">This community fine-tune is focused on resume tailoring. Review the <a href="https://huggingface.co/ahmadd46/apex-resume-qwen-3b" target="_blank" rel="noreferrer">model card</a> before installing it; Maxer has not independently benchmarked it.</p>
+          <p class="fine-print">This community fine-tune is focused on resume tailoring. Review the <a href="https://huggingface.co/ahmadd46/apex-resume-qwen-3b" target="_blank" rel="noreferrer">model card</a> before using it; Maxer has not independently benchmarked it.</p>
         {/if}
       {/if}
       <label>Performance profile
@@ -1315,47 +1367,35 @@
     </section>
     {#if localAiSettings.modelId === 'custom'}
       <div class="form-grid">
-        <label>Custom GGUF model file path
+        <label>Existing GGUF model file path
           <input bind:value={localAiSettings.customModelPath} maxlength="4096" placeholder="/absolute/path/to/model.gguf" />
         </label>
         <label>Approved GGUF SHA-256
           <input bind:value={localAiSettings.customModelSha256} maxlength="64" pattern="[a-fA-F0-9]{64}" placeholder="64-character SHA-256" />
         </label>
-        <label>Custom model display name
+        <label>Model display name
           <input bind:value={localAiSettings.customModelName} maxlength="80" placeholder="My local model" />
         </label>
       </div>
       <p class="fine-print">Custom models must be regular GGUF files accessible to the Maxer process. Enter the SHA-256 from a trusted source; Maxer checks it when saving and again before launch. The file is not copied or deleted by Maxer.</p>
     {:else}
       {#if selectedLocalAiModelInstalled}
-        <p class="notice" role="status">Selected model is already installed. Save it as the active model without downloading it again.</p>
+        <p class="notice" role="status">This catalog model already exists in Maxer's legacy model directory and will be used in place.</p>
       {:else}
-        <p class="fine-print">Selected model is not installed. Maxer verifies its Apache 2.0 license, immutable repository revision, file checksum, and GGUF signature before enabling it.</p>
-        {#if selectedModelDiskEnough === false}
-          <p class="error" role="alert">Not enough disk space for this model. Need approximately {formatLocalAiBytes(selectedModelDiskRequiredBytes)} free; only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. The installer will not start the download.</p>
-        {:else if selectedModelDiskEnough === null}
-          <p class="fine-print">Free disk space could not be verified; installation will be blocked until Maxer can measure it.</p>
-        {:else}
-          <p class="fine-print">Estimated free space required: {formatLocalAiBytes(selectedModelDiskRequiredBytes)}.</p>
-        {/if}
+        <p class="fine-print">Catalog entries are hardware and quantization guidance only. Maxer does not download them. Choose an existing GGUF file from the detector above, or enter its path below.</p>
       {/if}
-      <button class="secondary" type="button" onclick={installSelectedLocalAiModel} disabled={localAiInstallRunning || !['local'].includes(localAiSettings.provider) || (!selectedLocalAiModelInstalled && selectedModelDiskEnough !== true)}>
-        {localAiInstallRunning ? 'Installing…' : selectedLocalAiModelInstalled && !localAiOverview.runtimeInstalled ? 'Install runtime for selected model' : selectedLocalAiModelInstalled ? 'Use selected installed model' : localAiOverview.runtimeInstalled ? 'Download selected model' : 'Install runtime and selected model'}
-      </button>
+      <p class="fine-print">The model file is read from its original location; Maxer does not create a second copy.</p>
     {/if}
     <div class="form-grid">
-      <label>Custom llama.cpp runtime path (optional)
-        <input bind:value={localAiSettings.runtimePath} maxlength="4096" placeholder="Use Maxer's managed runtime" />
+      <label>Existing llama.cpp runtime path
+        <input bind:value={localAiSettings.runtimePath} maxlength="4096" placeholder="/usr/bin/llama-server or another existing executable" />
       </label>
       <label>Approved executable SHA-256
         <input bind:value={localAiSettings.runtimeSha256} maxlength="64" pattern="[a-fA-F0-9]{64}" placeholder="64-character SHA-256" disabled={!localAiSettings.runtimePath || localAiSettings.runtimePath.startsWith(localAiOverview.storage.path + '/local-ai/runtime/')} />
       </label>
       <div>
         <p class="fine-print">Custom executables are not launched until this hash matches the file. Linux/macOS: <code>sha256sum</code> or <code>shasum -a 256</code>. Windows: <code>Get-FileHash -Algorithm SHA256</code>. Maxer checks the hash again immediately before launch.</p>
-        <p class="fine-print">Managed runtime: {localAiOverview.runtimeInstalled ? localAiOverview.runtimePath : 'Not installed'}</p>
-        {#if !localAiOverview.runtimeInstalled}
-          <button class="quiet-button" type="button" onclick={() => startLocalAiInstall('runtime')} disabled={localAiInstallRunning || localAiSettings.provider !== 'local'}>Install runtime only</button>
-        {/if}
+        <p class="fine-print">Selected runtime: {localAiOverview.runtimeInstalled ? localAiOverview.runtimePath : 'No executable selected'}</p>
       </div>
     </div>
     <section class="application-preparation">
@@ -1878,8 +1918,8 @@
         <p class="fine-print">Checking local semantic-search readiness…</p>
       {/if}
       <div class="job-actions">
-        <button class="secondary" type="button" onclick={() => configureRecommendationSemantic('install')} disabled={recommendationSemanticBusy}>
-          {recommendationSemanticBusy ? 'Setting up…' : 'Install local embedding model'}
+        <button class="secondary" type="button" onclick={() => configureRecommendationSemantic('install')} disabled={recommendationSemanticBusy || !recommendationSemanticStatus?.modelInstalled}>
+          {recommendationSemanticBusy ? 'Setting up…' : 'Use existing embedding model'}
         </button>
         <button class="secondary" type="button" onclick={() => configureRecommendationSemantic('index')} disabled={recommendationSemanticBusy || !recommendationSemanticStatus?.modelInstalled}>
           Queue indexing

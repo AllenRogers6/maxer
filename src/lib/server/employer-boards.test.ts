@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { addSource } from './jobs.js';
-import { searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
+import { listEmployerBoardDirectory, searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 
@@ -174,6 +174,23 @@ describe('searchable employer board directory', () => {
     expect(enabled).toMatchObject({ sourceId: source.id, configured: true, enabled: true });
     const disabled = setEmployerBoardEnabled('source:' + source.id, false);
     expect(disabled).toMatchObject({ sourceId: source.id, configured: true, enabled: false });
+  });
+
+  it('does not enable an unreviewed career page when selected', () => {
+    const entry = EMPLOYER_BOARD_DIRECTORY.find((item) =>
+      item.kind === 'career_page' && !getDatabase().sqlite.prepare(
+        'SELECT 1 FROM source_configurations WHERE kind = ? AND lower(identifier) = lower(?)'
+      ).get('public_page', item.careersUrl)
+    );
+    expect(entry).toBeTruthy();
+    if (!entry) return;
+
+    const result = setEmployerBoardEnabled(entry.id, true);
+    expect(result).toMatchObject({
+      configured: true,
+      enabled: false,
+      permissionStatus: 'unreviewed'
+    });
   });
 
   it('does not misclassify shared ATS or job aggregator hosts as employers', () => {

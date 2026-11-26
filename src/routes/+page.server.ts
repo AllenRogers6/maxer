@@ -70,6 +70,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   return {
     initialized: ownerExists(),
     authenticated,
+    guest: locals.guest,
     sources,
     searchSources,
     preferences,

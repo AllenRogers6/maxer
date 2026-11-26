@@ -11,6 +11,9 @@
   import type { PageData } from './$types.js';
   export let data: PageData;
   let password = '';
+  let confirmPassword = '';
+  let showPassword = false;
+  let guestPreviewTab: 'jobs' | 'applications' | 'career' | 'documents' = 'jobs';
   let authError = '';
   let working = false;
   let notice = '';
@@ -621,9 +624,77 @@
     return new Date(time).toLocaleDateString();
   }
 
+  async function applyFirstRunSetup() {
+    let raw: string | null = null;
+    try { raw = window.localStorage.getItem('maxer-first-run-setup-v1'); } catch { return; }
+    if (!raw) return;
+    let draft: {
+      modelPath?: string; runtimePath?: string; enableLocalAi?: boolean; autoUpdatesEnabled?: boolean;
+      sources?: Array<{ kind: 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters'; displayName: string; identifier: string }>;
+    };
+    try { draft = JSON.parse(raw) as typeof draft; } catch { return; }
+    const failures: string[] = [];
+    if (Array.isArray(draft.sources)) {
+      for (const source of draft.sources.slice(0, 30)) {
+        try {
+          const response = await fetch('/api/sources', {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(source)
+          });
+          if (!response.ok) {
+            const result = await response.json() as { error?: string };
+            throw new Error(result.error ?? 'Source rejected');
+          }
+        } catch { failures.push(source.displayName); }
+      }
+    }
+    if (draft.enableLocalAi && draft.modelPath && draft.runtimePath) {
+      try {
+        const response = await fetch('/api/local-ai/discover', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ modelPath: draft.modelPath, runtimePath: draft.runtimePath })
+        });
+        if (!response.ok) {
+          const result = await response.json() as { error?: string };
+          throw new Error(result.error ?? 'Local AI files could not be adopted');
+        }
+      } catch { failures.push('local AI files'); }
+    }
+    if (typeof draft.autoUpdatesEnabled === 'boolean') {
+      try {
+        const response = await fetch('/api/desktop/preferences', {
+          method: 'PUT', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ autoUpdatesEnabled: draft.autoUpdatesEnabled })
+        });
+        if (!response.ok) failures.push('automatic updates');
+      } catch { failures.push('automatic updates'); }
+    }
+    try { window.localStorage.removeItem('maxer-first-run-setup-v1'); } catch {}
+    if (failures.length) notice = 'Account created. Some setup items need attention: ' + failures.join(', ') + '. Finish them later in Preferences and Sources.';
+    else notice = 'Account created. Your first-run workspace choices have been applied.';
+  }
+
+  async function startGuest() {
+    authError = '';
+    working = true;
+    try {
+      const response = await fetch('/api/auth/guest', { method: 'POST', credentials: 'same-origin' });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Guest mode could not be started.');
+      location.assign('/');
+    } catch (error) {
+      authError = error instanceof Error ? error.message : 'Guest mode could not be started.';
+    } finally { working = false; }
+  }
+
+  async function leaveGuest() {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    location.assign('/?setup=account');
+  }
+
   async function submitAuth(event: SubmitEvent) {
     event.preventDefault();
     authError = '';
+    if (!data.initialized && password !== confirmPassword) { authError = 'Passwords do not match.'; return; }
     working = true;
     try {
       const response = await fetch(data.initialized ? '/api/auth/login' : '/api/auth/setup', {
@@ -631,7 +702,7 @@
         credentials: 'same-origin',
         cache: 'no-store',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ password })
+        body: JSON.stringify({ password, ...(!data.initialized ? { confirmPassword } : {}) })
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Authentication failed.');
@@ -643,6 +714,8 @@
       }
 
       password = '';
+      confirmPassword = '';
+      if (!data.initialized) await applyFirstRunSetup();
       await invalidateAll();
       if (!data.authenticated) throw new Error('The session was created, but the workspace did not unlock. Refresh Maxer and try again.');
     } catch (error) {
@@ -894,18 +967,92 @@
 {#if !data.authenticated}
   <main class="auth-shell">
     <section class="auth-card">
-      <div class="brand-mark">M</div>
-      <p class="eyebrow">PRIVATE JOB SEARCH WORKSPACE</p>
-      <h1>{data.initialized ? 'Welcome back' : 'Set up Maxer'}</h1>
-      <p class="muted">{data.initialized ? 'Unlock your local job-search workspace.' : 'Create the local owner password. Maxer does not create an online account.'}</p>
-      <form onsubmit={submitAuth}>
-        <label for="password">{data.initialized ? 'Password' : 'Create a password'}</label>
-        <input id="password" type="password" bind:value={password} minlength={data.initialized ? 1 : 12} maxlength="1024" autocomplete={data.initialized ? 'current-password' : 'new-password'} required />
-        {#if !data.initialized}<small>Use at least 12 characters.</small>{/if}
-        {#if authError}<p class="error" role="alert">{authError}</p>{/if}
-        <button class="primary full" type="submit" disabled={working}>{working ? 'Please wait…' : data.initialized ? 'Unlock Maxer' : 'Create local account'}</button>
-      </form>
-      <p class="fine-print">Your data stays in your local Maxer data directory unless you explicitly use an external service.</p>
+      {#if data.guest}
+        <div class="guest-intro">
+          <div class="brand-mark">M</div>
+          <p class="eyebrow">TEMPORARY GUEST SESSION · READ-ONLY PREVIEW</p>
+          <h1>Explore Maxer.</h1>
+          <p class="muted">This preview uses sample information only. It cannot read, modify, or reveal another person's local workspace. Guest changes are not saved.</p>
+          <div class="guest-actions">
+            {#if data.initialized}
+              <button class="primary" type="button" onclick={leaveGuest}>Sign in to existing account</button>
+            {:else}
+              <button class="primary" type="button" onclick={leaveGuest}>Create local account</button>
+              <button class="secondary" type="button" onclick={leaveGuest}>Leave guest mode</button>
+            {/if}
+          </div>
+        </div>
+        <section class="guest-demo" aria-label="Sample Maxer workspace">
+          <div class="guest-demo-heading">
+            <div><p class="eyebrow">SAMPLE WORKSPACE</p><h2>Today at a glance</h2></div>
+            <span class="guest-sample-label">Example data</span>
+          </div>
+          <div class="guest-stats">
+            <article><strong>12</strong><span>Sample opportunities</span></article>
+            <article><strong>3</strong><span>Applications tracked</span></article>
+            <article><strong>2</strong><span>Documents prepared</span></article>
+            <article><strong>4</strong><span>Career milestones</span></article>
+          </div>
+          <nav class="guest-tabs" aria-label="Guest preview sections">
+            <button type="button" class:active={guestPreviewTab === 'jobs'} onclick={() => guestPreviewTab = 'jobs'}>Jobs</button>
+            <button type="button" class:active={guestPreviewTab === 'applications'} onclick={() => guestPreviewTab = 'applications'}>Applications</button>
+            <button type="button" class:active={guestPreviewTab === 'career'} onclick={() => guestPreviewTab = 'career'}>Career path</button>
+            <button type="button" class:active={guestPreviewTab === 'documents'} onclick={() => guestPreviewTab = 'documents'}>Documents</button>
+          </nav>
+          {#if guestPreviewTab === 'jobs'}
+            <div class="guest-demo-list">
+              <article><div><strong>Junior Software Developer</strong><span>Northstar Example Labs · Minneapolis, MN · Hybrid</span></div><b>82% match</b></article>
+              <article><div><strong>IT Support Specialist</strong><span>Lakeview Sample Systems · Bloomington, MN · On-site</span></div><b>76% match</b></article>
+              <article><div><strong>Security Operations Analyst</strong><span>Example Signal Group · Remote · United States</span></div><b>71% match</b></article>
+            </div>
+          {:else if guestPreviewTab === 'applications'}
+            <div class="guest-demo-list">
+              <article><div><strong>Junior Developer</strong><span>Example Labs · Interview scheduled</span></div><b>Interview</b></article>
+              <article><div><strong>Help Desk Technician</strong><span>Sample Support Co. · Application submitted</span></div><b>Submitted</b></article>
+              <article><div><strong>Security Analyst Intern</strong><span>Mock Security Group · Draft in progress</span></div><b>Draft</b></article>
+            </div>
+          {:else if guestPreviewTab === 'career'}
+            <div class="guest-career">
+              <strong>Technology and cybersecurity pathway</strong>
+              <p>Explore entry-level roles, compare training requirements, and build evidence through practical projects.</p>
+              <div class="guest-progress"><span></span></div>
+              <small>Example progress · 3 of 5 milestones</small>
+            </div>
+          {:else}
+            <div class="guest-demo-list">
+              <article><div><strong>General resume</strong><span>Last edited · Sample date</span></div><b>Resume</b></article>
+              <article><div><strong>Junior Developer cover letter</strong><span>Draft · Example employer</span></div><b>Draft</b></article>
+            </div>
+          {/if}
+          <p class="fine-print">All names, match scores, and activity shown here are illustrative, not live job data.</p>
+        </section>
+      {:else}
+        <div class="brand-mark">M</div>
+        <p class="eyebrow">PRIVATE JOB SEARCH WORKSPACE</p>
+        <h1>{data.initialized ? 'Welcome back' : 'Set up Maxer'}</h1>
+        <p class="muted">{data.initialized ? 'Unlock your local job-search workspace.' : 'Create the local owner password. Maxer does not create an online account.'}</p>
+        <form onsubmit={submitAuth}>
+          <label for="password">{data.initialized ? 'Password' : 'Create a password'}</label>
+          <div class="password-input-row">
+            <input id="password" type={showPassword ? 'text' : 'password'} bind:value={password} minlength={data.initialized ? 1 : 12} maxlength="1024" autocomplete={data.initialized ? 'current-password' : 'new-password'} required />
+            <button class="password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onclick={() => showPassword = !showPassword}><Icon name={showPassword ? 'visibility_off' : 'visibility'} size={18} /><span class="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span></button>
+          </div>
+          {#if !data.initialized}
+            <label for="confirm-password">Confirm password</label>
+            <div class="password-input-row">
+              <input id="confirm-password" type={showPassword ? 'text' : 'password'} bind:value={confirmPassword} minlength="12" maxlength="1024" autocomplete="new-password" required />
+              <button class="password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onclick={() => showPassword = !showPassword}><Icon name={showPassword ? 'visibility_off' : 'visibility'} size={18} /><span class="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span></button>
+            </div>
+            <small>Use at least 12 characters. The confirmation is checked before account creation.</small>
+          {/if}
+          {#if authError}<p class="error" role="alert">{authError}</p>{/if}
+          {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+          <button class="primary full" type="submit" disabled={working}>{working ? 'Please wait…' : data.initialized ? 'Unlock Maxer' : 'Create local account'}</button>
+        </form>
+        {#if !data.initialized}<a class="setup-link" href="/welcome">Run optional workspace setup first</a>{/if}
+        <button class="secondary full" type="button" onclick={startGuest} disabled={working}>Continue as guest</button>
+        <p class="fine-print">Your data stays in your local Maxer data directory unless you explicitly use an external service.</p>
+      {/if}
     </section>
   </main>
 {:else}
@@ -1592,3 +1739,27 @@
 {/if}
 
 
+
+<style>
+  .guest-intro{max-width:560px;margin:0 auto;text-align:center}
+  .guest-intro h1{margin:.35rem 0}
+  .guest-actions{display:flex;justify-content:center;gap:.65rem;flex-wrap:wrap;margin-top:1rem}
+  .guest-demo{width:min(900px,calc(100vw - 2rem));margin:1.25rem auto 0;padding:1.15rem;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);text-align:left}
+  .guest-demo-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+  .guest-demo-heading h2{margin:.1rem 0 .8rem}
+  .guest-sample-label{border:1px solid var(--border);border-radius:999px;padding:.3rem .6rem;font-size:.75rem;color:var(--muted)}
+  .guest-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}
+  .guest-stats article{display:grid;gap:.15rem;padding:.8rem;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted)}
+  .guest-stats strong{font-size:1.45rem}.guest-stats span,.guest-demo-list span,.guest-career small{font-size:.8rem;color:var(--muted)}
+  .guest-tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin:1rem 0;padding-bottom:.6rem;border-bottom:1px solid var(--border)}
+  .guest-tabs button{padding:.45rem .7rem;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text)}
+  .guest-tabs button.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-strong)}
+  .guest-demo-list{display:grid;gap:.5rem}
+  .guest-demo-list article{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.7rem;border:1px solid var(--border);border-radius:10px}
+  .guest-demo-list article div{display:grid;gap:.2rem;min-width:0}.guest-demo-list b{white-space:nowrap;font-size:.8rem}
+  .guest-career{display:grid;gap:.5rem;padding:.85rem;border:1px solid var(--border);border-radius:10px}
+  .guest-career p{margin:0;color:var(--muted)}
+  .guest-progress{height:9px;background:var(--surface-muted);border-radius:99px;overflow:hidden}
+  .guest-progress span{display:block;width:62%;height:100%;background:var(--accent);border-radius:99px}
+  @media(max-width:620px){.guest-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.guest-demo-list article{align-items:flex-start;flex-direction:column}}
+</style>

@@ -235,6 +235,20 @@
     }
   }
 
+  async function skipOnboarding() {
+    if (!confirm('Skip profile and job-preference onboarding? You can finish it later from Preferences.')) return;
+    busy = true;
+    errorMessage = '';
+    try {
+      const response = await fetch('/api/onboarding/skip', { method: 'POST' });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Onboarding could not be skipped.');
+      location.assign('/');
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Onboarding could not be skipped.';
+    } finally { busy = false; }
+  }
+
   async function finishOnboarding() {
     errorMessage = '';
     notice = '';
@@ -461,6 +475,7 @@
   {/if}
 
   <div class="wizard-actions">
+    <button class="text-button" type="button" onclick={skipOnboarding} disabled={busy}>Skip for now</button>
     {#if step > 1}<button class="secondary" type="button" onclick={previousStep} disabled={busy}>Back</button>{:else}<span></span>{/if}
     {#if step < 4}
       <button class="primary" type="button" onclick={nextStep} disabled={busy}>Continue</button>
