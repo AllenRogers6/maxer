@@ -582,7 +582,7 @@
 
     <Card padding="lg">
       <h3>How to interpret your matches</h3>
-      <p>The O*NET Interest Profiler Short Form compares the shape of your six-area interest profile with O*NET occupation-interest profiles using Pearson correlation. Its published bands are Best Fit (r ≥ 0.729), Great Fit (0.608 ≤ r < 0.729), and Good Fit (0 ≤ r < 0.608). Negative correlations are not shown as matches. These labels describe profile similarity, not a percentage, probability of hiring, aptitude, or predicted job satisfaction.</p>
+      <p>The O*NET Interest Profiler Short Form compares the shape of your six-area interest profile with O*NET occupation-interest profiles using Pearson correlation. Its published bands are Best Fit (r ≥ 0.729), Great Fit (0.608 ≤ r &lt; 0.729), and Good Fit (0 ≤ r &lt; 0.608). Negative correlations are not shown as matches. These labels describe profile similarity, not a percentage, probability of hiring, aptitude, or predicted job satisfaction.</p>
       <p class="fine-print">Education, training, pay, projected growth, annual openings, and your Maxer planning preferences remain separate decision factors; they do not change the interest correlation. The education-path estimate is a heuristic. Any work-value comparison uses archived O*NET data from 2008–2020. BLS wages and projections are national occupation-level estimates, not starting pay or guaranteed outcomes.</p>
     </Card>
   {:else}

@@ -161,7 +161,7 @@ describe('Find My Career data and API', () => {
     expect((await getCareerAssessment(requestEvent('GET', '/api/career-assessments', undefined, null))).status).toBe(401);
     expect((await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers(), null))).status).toBe(401);
     const complete = answers();
-    const incomplete = { ...complete, ratings: Object.fromEntries(Object.entries(complete.ratings).filter(([id]) => id !== 'i1')) };
+    const incomplete = { ...complete, ratings: Object.fromEntries(Object.entries(complete.ratings).filter(([id]) => id !== CAREER_QUESTION_GROUPS[0]!.questions[0]!.id)) };
     expect((await createCareerAssessment(requestEvent('POST', '/api/career-assessments', incomplete))).status).toBe(400);
   });
 
