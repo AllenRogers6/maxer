@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CAREER_QUESTION_COUNT, CAREER_TOTAL_QUESTION_COUNT, CAREER_QUESTION_GROUPS, CAREER_WORK_VALUES, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
-import { addCareerLearningResource, buildCareerLearningGuide, deleteCareerLearningResource, listCareerLearningResources } from './career-learning.js';
+import { addCareerLearningResource, buildCareerLearningGuide, deleteCareerLearningResource, getCareerJobSources, listCareerLearningResources } from './career-learning.js';
 import { findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCareerAssessmentHistory, searchCareerCatalog } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
 import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
@@ -220,6 +220,9 @@ describe('Find My Career data and API', () => {
     });
     expect(guide.steps).toHaveLength(5);
     expect(guide.resources.some((item) => item.title === 'GitHub Skills')).toBe(true);
+    const sources = getCareerJobSources('Software Developers');
+    expect(new Set(sources.map((item) => item.market))).toEqual(new Set(['local', 'government', 'international', 'private', 'apprenticeship']));
+    expect(sources.some((item) => item.title === 'City of Minneapolis jobs')).toBe(true);
 
     const resource = addCareerLearningResource(1, {
       occupationCode: '10-1000.01',

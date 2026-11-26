@@ -608,7 +608,7 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
   const snapshot = readMarketSnapshot();
   const occupationMarket = marketBySoc(snapshot).get(soc);
   const assessment = getLatestCareerAssessment();
-  const assessmentMatch = assessment?.matches.find((item) => item.onetCode === profile.code);
+  const assessmentMatch = assessment?.matches.find((item) => item.onetCode === profile.code) ?? assessment?.matches.find((item) => item.soc === soc && !item.onetCode);
   const relatedRows = client.prepare(`
     SELECT related_code AS code,related_title AS title,relatedness_tier AS tier,position
     FROM onet_related_occupations WHERE occupation_code=?
