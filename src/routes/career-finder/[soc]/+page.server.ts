@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { getCareerDetail } from '#lib/server/career-discovery.js';
 import { getNationalLaborMarketData } from '#lib/server/labor-market.js';
 import { buildCareerLearningGuide, getCareerJobSources, listCareerLearningResources, listHiddenCareerRecommendationUrls } from '#lib/server/career-learning.js';
+import { getCareerResourceDiscoveryOptions } from '#lib/server/career-resource-discovery.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -14,6 +15,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
     learningGuide: buildCareerLearningGuide(career),
     learningResources: listCareerLearningResources(locals.ownerId, career.onetCode),
     hiddenCareerRecommendationUrls: listHiddenCareerRecommendationUrls(locals.ownerId, career.onetCode),
-    careerJobSources: getCareerJobSources(career.title)
+    careerJobSources: getCareerJobSources(career.title),
+    careerResourceDiscoveryOptions: getCareerResourceDiscoveryOptions()
   };
 };
