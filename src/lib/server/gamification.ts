@@ -11,7 +11,10 @@ export type ProgressActivityType =
   | 'interview'
   | 'offer'
   | 'resume_tailored'
-  | 'cover_letter_created';
+  | 'cover_letter_created'
+  | 'career_assessment_completed'
+  | 'career_saved'
+  | 'career_plan_step_completed';
 
 export interface ProgressGoal {
   period: ProgressPeriod;
@@ -42,14 +45,55 @@ export interface ProgressConfigurationInput {
   reminders: ProgressReminderSettings;
 }
 
+export type ProgressQuestPeriod = 'daily' | 'weekly';
+export type ProgressQuestMetric = 'saved_jobs' | 'applications' | 'documents_created' | 'career_plan_steps' | 'careers_saved' | 'career_assessments';
+export type ProgressQuestCategory = 'discovery' | 'preparation' | 'applications' | 'career-path';
+export type ProgressAchievementCategory = 'discovery' | 'preparation' | 'applications' | 'outcomes' | 'consistency' | 'quests' | 'career-path';
+export type ProgressAchievementRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+
+export interface ProgressQuest {
+  id: string;
+  title: string;
+  description: string;
+  period: ProgressQuestPeriod;
+  metric: ProgressQuestMetric;
+  category: ProgressQuestCategory;
+  progress: number;
+  target: number;
+  percent: number;
+  rewardXp: number;
+  completedAt: string | null;
+  periodEndsAt: string;
+}
+
+export interface ProgressRank {
+  xp: number;
+  title: string;
+}
+
+export interface ProgressJourneyStats {
+  discovery: number;
+  preparation: number;
+  applications: number;
+  outcomes: number;
+}
+
 export interface ProgressSnapshot {
   totalXp: number;
   level: number;
   rankTitle: string;
+  nextRank: ProgressRank | null;
   xpIntoLevel: number;
   xpForNextLevel: number;
   streakDays: number;
+  bestStreakDays: number;
   activeDays30: number;
+  lifetimeActions: number;
+  questsCompleted: number;
+  xpThisWeek: number;
+  journeyStats: ProgressJourneyStats;
+  dailyQuests: ProgressQuest[];
+  weeklyQuests: ProgressQuest[];
   activityCalendar: Array<{ date: string; count: number }>;
   goals: ProgressGoal[];
   achievements: ProgressAchievement[];
@@ -63,12 +107,15 @@ export interface ProgressAchievement {
   title: string;
   description: string;
   icon: string;
+  category: ProgressAchievementCategory;
+  rarity: ProgressAchievementRarity;
+  rewardXp: number;
   unlockedAt: string | null;
 }
 
 const DAY_MS = 86400000;
 const LEVEL_XP = 250;
-const EVENT_POINTS: Record<ProgressActivityType | 'achievement_bonus' | 'goal_bonus', number> = {
+const EVENT_POINTS: Record<ProgressActivityType | 'achievement_bonus' | 'goal_bonus' | 'quest_bonus', number> = {
   job_saved: 8,
   application_created: 10,
   application_applied: 50,
@@ -76,8 +123,12 @@ const EVENT_POINTS: Record<ProgressActivityType | 'achievement_bonus' | 'goal_bo
   offer: 200,
   resume_tailored: 15,
   cover_letter_created: 10,
+  career_assessment_completed: 25,
+  career_saved: 15,
+  career_plan_step_completed: 15,
   achievement_bonus: 25,
-  goal_bonus: 25
+  goal_bonus: 25,
+  quest_bonus: 0
 };
 
 const GOAL_DEFAULTS: ProgressGoalInput[] = [
@@ -106,8 +157,12 @@ const EVENT_LABELS: Record<string, string> = {
   offer: 'Received an offer',
   resume_tailored: 'Tailored a resume',
   cover_letter_created: 'Created a cover letter',
+  career_assessment_completed: 'Completed a career assessment',
+  career_saved: 'Saved a career path',
+  career_plan_step_completed: 'Completed a career plan step',
   achievement_bonus: 'Achievement unlocked',
-  goal_bonus: 'Goal completed'
+  goal_bonus: 'Goal completed',
+  quest_bonus: 'Quest completed'
 };
 
 const ACHIEVEMENT_RULES: Array<{
@@ -132,8 +187,182 @@ const ACHIEVEMENT_RULES: Array<{
   { id: 'documents_5', title: 'Custom Fit', description: 'Create five tailored resumes or cover letters.', icon: '▤', reached: c => (c.resume_tailored ?? 0) + (c.cover_letter_created ?? 0) >= 5 },
   { id: 'streak_3', title: 'Three-Day Streak', description: 'Take a meaningful job-search action three days in a row.', icon: '☼', reached: (_c, streak) => streak >= 3 },
   { id: 'streak_7', title: 'One-Week Streak', description: 'Keep your momentum for seven consecutive days.', icon: '✧', reached: (_c, streak) => streak >= 7 },
-  { id: 'streak_30', title: 'Unstoppable', description: 'Build a 30-day activity streak.', icon: '♛', reached: (_c, streak) => streak >= 30 }
+  { id: 'streak_30', title: 'Unstoppable', description: 'Build a 30-day activity streak.', icon: '♛', reached: (_c, streak) => streak >= 30 },
+  { id: 'streak_60', title: 'Force of Habit', description: 'Keep a 60-day activity streak.', icon: '✺', reached: (_c, streak) => streak >= 60 },
+  { id: 'saved_5', title: 'Opportunity Curator', description: 'Save five jobs to review carefully.', icon: '▧', reached: c => (c.job_saved ?? 0) >= 5 },
+  { id: 'saved_100', title: 'Talent Scout', description: 'Save 100 opportunities.', icon: '⌕', reached: c => (c.job_saved ?? 0) >= 100 },
+  { id: 'submitted_5', title: 'Application Rhythm', description: 'Submit five applications.', icon: '➶', reached: c => (c.application_applied ?? 0) >= 5 },
+  { id: 'submitted_250', title: 'Quarter Century Plus', description: 'Submit 250 applications.', icon: '✪', reached: c => (c.application_applied ?? 0) >= 250 },
+  { id: 'interviews_10', title: 'Interview Regular', description: 'Reach ten interview stages.', icon: '◌', reached: c => (c.interview ?? 0) >= 10 },
+  { id: 'offers_3', title: 'Offer Momentum', description: 'Record three job offers.', icon: '♢', reached: c => (c.offer ?? 0) >= 3 },
+  { id: 'documents_1', title: 'First Draft', description: 'Create your first tailored resume or cover letter.', icon: '▤', reached: c => (c.resume_tailored ?? 0) + (c.cover_letter_created ?? 0) >= 1 },
+  { id: 'documents_10', title: 'Document Workshop', description: 'Create ten tailored job-search documents.', icon: '▥', reached: c => (c.resume_tailored ?? 0) + (c.cover_letter_created ?? 0) >= 10 },
+  { id: 'career_assessment', title: 'Know Your Direction', description: 'Complete a career discovery assessment.', icon: '⌖', reached: c => (c.career_assessment_completed ?? 0) >= 1 },
+  { id: 'careers_saved_3', title: 'Path Collector', description: 'Save three careers to your private workspace.', icon: '⌘', reached: c => (c.career_saved ?? 0) >= 3 },
+  { id: 'careers_saved_10', title: 'Career Cartographer', description: 'Save ten different career paths.', icon: '⌗', reached: c => (c.career_saved ?? 0) >= 10 },
+  { id: 'plan_steps_3', title: 'First Steps', description: 'Complete three career action-plan steps.', icon: '☷', reached: c => (c.career_plan_step_completed ?? 0) >= 3 },
+  { id: 'plan_steps_10', title: 'Plan in Motion', description: 'Complete ten career action-plan steps.', icon: '☑', reached: c => (c.career_plan_step_completed ?? 0) >= 10 },
+  { id: 'plan_steps_25', title: 'Builder', description: 'Complete 25 career action-plan steps.', icon: '⌑', reached: c => (c.career_plan_step_completed ?? 0) >= 25 },
+  { id: 'quest_1', title: 'Quest Accepted', description: 'Complete your first daily or weekly quest.', icon: '⚑', reached: c => (c.quest_bonus ?? 0) >= 1 },
+  { id: 'quest_10', title: 'Quest Runner', description: 'Complete ten quests.', icon: '⚐', reached: c => (c.quest_bonus ?? 0) >= 10 },
+  { id: 'quest_25', title: 'Quest Veteran', description: 'Complete 25 quests.', icon: '⚜', reached: c => (c.quest_bonus ?? 0) >= 25 },
+  { id: 'quest_50', title: 'Quest Legend', description: 'Complete 50 quests.', icon: '✥', reached: c => (c.quest_bonus ?? 0) >= 50 },
+  { id: 'active_days_10', title: 'Steady Presence', description: 'Be active on ten different days in the last 30 days.', icon: '▦', reached: (_c, _streak, activeDays) => activeDays >= 10 },
+  { id: 'well_rounded', title: 'Well Rounded', description: 'Make progress across discovery, preparation, and applications.', icon: '◈', reached: c => ['job_saved', 'career_saved', 'resume_tailored', 'cover_letter_created', 'application_applied'].filter(key => (c[key] ?? 0) > 0).length >= 5 }
 ];
+
+const RANK_TIERS: ProgressRank[] = [
+  { xp: 0, title: 'Career Starter' },
+  { xp: 75, title: 'Job Scout' },
+  { xp: 250, title: 'Momentum Builder' },
+  { xp: 750, title: 'Application Ace' },
+  { xp: 1500, title: 'Interview Contender' },
+  { xp: 3000, title: 'Offer Magnet' },
+  { xp: 5000, title: 'Career Champion' },
+  { xp: 7500, title: 'Career Strategist' },
+  { xp: 10000, title: 'Career Legend' },
+  { xp: 15000, title: 'Market Master' },
+  { xp: 25000, title: 'Career Vanguard' }
+];
+
+interface ProgressQuestDefinition {
+  id: string;
+  title: string;
+  description: string;
+  metric: ProgressQuestMetric;
+  category: ProgressQuestCategory;
+  target: number;
+  rewardXp: number;
+}
+
+const QUEST_POOLS: Record<ProgressQuestPeriod, ProgressQuestDefinition[]> = {
+  daily: [
+    { id: 'daily_scout', title: 'Scout opportunities', description: 'Save two jobs worth reviewing.', metric: 'saved_jobs', category: 'discovery', target: 2, rewardXp: 30 },
+    { id: 'daily_tailor', title: 'Make it relevant', description: 'Create one tailored resume or cover letter.', metric: 'documents_created', category: 'preparation', target: 1, rewardXp: 35 },
+    { id: 'daily_plan', title: 'Move a career plan forward', description: 'Complete one step in a saved career action plan.', metric: 'career_plan_steps', category: 'career-path', target: 1, rewardXp: 30 },
+    { id: 'daily_apply', title: 'Take the next step', description: 'Submit one application you have reviewed.', metric: 'applications', category: 'applications', target: 1, rewardXp: 40 },
+    { id: 'daily_explore', title: 'Explore a direction', description: 'Save one career to your private career workspace.', metric: 'careers_saved', category: 'career-path', target: 1, rewardXp: 25 },
+    { id: 'daily_assess', title: 'Check your direction', description: 'Complete a career discovery assessment.', metric: 'career_assessments', category: 'career-path', target: 1, rewardXp: 30 }
+  ],
+  weekly: [
+    { id: 'weekly_shortlist', title: 'Build a shortlist', description: 'Save five useful job opportunities.', metric: 'saved_jobs', category: 'discovery', target: 5, rewardXp: 80 },
+    { id: 'weekly_apply', title: 'Build application momentum', description: 'Submit three applications.', metric: 'applications', category: 'applications', target: 3, rewardXp: 120 },
+    { id: 'weekly_documents', title: 'Prepare with purpose', description: 'Create two tailored job-search documents.', metric: 'documents_created', category: 'preparation', target: 2, rewardXp: 90 },
+    { id: 'weekly_plan', title: 'Build your next path', description: 'Complete four career action-plan steps.', metric: 'career_plan_steps', category: 'career-path', target: 4, rewardXp: 100 },
+    { id: 'weekly_explore', title: 'Compare possibilities', description: 'Save two distinct careers to your workspace.', metric: 'careers_saved', category: 'career-path', target: 2, rewardXp: 75 },
+    { id: 'weekly_assess', title: 'Revisit your direction', description: 'Complete a career discovery assessment.', metric: 'career_assessments', category: 'career-path', target: 1, rewardXp: 60 }
+  ]
+};
+
+const QUEST_EVENT_TYPES: Record<ProgressQuestMetric, ProgressActivityType[]> = {
+  saved_jobs: ['job_saved'],
+  applications: ['application_applied'],
+  documents_created: ['resume_tailored', 'cover_letter_created'],
+  career_plan_steps: ['career_plan_step_completed'],
+  careers_saved: ['career_saved'],
+  career_assessments: ['career_assessment_completed']
+};
+
+function achievementCategory(id: string): ProgressAchievementCategory {
+  if (id.startsWith('streak_') || id.startsWith('active_days_')) return 'consistency';
+  if (id.startsWith('quest_')) return 'quests';
+  if (id.startsWith('career_') || id.startsWith('careers_') || id.startsWith('plan_steps_')) return 'career-path';
+  if (id.startsWith('documents_')) return 'preparation';
+  if (id.startsWith('first_interview') || id.startsWith('interviews_') || id.startsWith('first_offer') || id.startsWith('offers_')) return 'outcomes';
+  if (id.startsWith('first_application') || id.startsWith('first_submission') || id.startsWith('submitted_')) return 'applications';
+  return 'discovery';
+}
+
+function achievementRarity(id: string): ProgressAchievementRarity {
+  if (id.endsWith('_250') || id.endsWith('_100') || id.endsWith('_60') || id.endsWith('_50')) return 'legendary';
+  if (id.endsWith('_25') || id.endsWith('_30') || id.endsWith('_10')) return 'epic';
+  if (id.endsWith('_5') || id.endsWith('_3') || id.startsWith('well_rounded')) return 'rare';
+  if (id.startsWith('streak_7') || id.startsWith('active_days_')) return 'uncommon';
+  return 'common';
+}
+
+function dailyBounds(nowMs: number, timezone: string): { start: string; end: string } {
+  const today = localDate(nowMs, timezone);
+  const [year, month, day] = today.split('-').map(Number);
+  const next = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + 1)).toISOString().slice(0, 10);
+  return {
+    start: dateKeyToUtc(today, timezone).toISOString(),
+    end: dateKeyToUtc(next, timezone).toISOString()
+  };
+}
+
+function questPeriodBounds(period: ProgressQuestPeriod, nowMs: number, timezone: string): { start: string; end: string } {
+  return period === 'daily' ? dailyBounds(nowMs, timezone) : periodBounds('weekly', nowMs, timezone);
+}
+
+function activeQuestDefinitions(period: ProgressQuestPeriod, nowMs: number, timezone: string): {
+  bounds: { start: string; end: string };
+  periodKey: string;
+  quests: ProgressQuestDefinition[];
+} {
+  const bounds = questPeriodBounds(period, nowMs, timezone);
+  const periodKey = localDate(Date.parse(bounds.start), timezone);
+  const dayNumber = Math.floor(Date.parse(periodKey + 'T00:00:00.000Z') / DAY_MS);
+  const pool = QUEST_POOLS[period];
+  const rotation = period === 'daily' ? dayNumber : Math.floor(dayNumber / 7);
+  const start = ((rotation % pool.length) + pool.length) % pool.length;
+  return {
+    bounds,
+    periodKey,
+    quests: Array.from({ length: 3 }, (_, index) => pool[(start + index * 2) % pool.length]!)
+  };
+}
+
+function questProgress(metric: ProgressQuestMetric, bounds: { start: string; end: string }): number {
+  const eventTypes = QUEST_EVENT_TYPES[metric];
+  const placeholders = eventTypes.map(() => '?').join(',');
+  const row = getDatabase().sqlite.prepare(
+    'SELECT COUNT(*) AS count FROM progress_events WHERE created_at >= ? AND created_at < ? AND event_type IN (' + placeholders + ')'
+  ).get(bounds.start, bounds.end, ...eventTypes) as { count: number };
+  return Number(row.count);
+}
+
+function progressQuests(period: ProgressQuestPeriod, nowMs: number, timezone: string): ProgressQuest[] {
+  const { bounds, periodKey, quests } = activeQuestDefinitions(period, nowMs, timezone);
+  return quests.map(quest => {
+    const eventKey = 'quest:' + period + ':' + periodKey + ':' + quest.id;
+    const completed = getDatabase().sqlite.prepare(
+      "SELECT created_at AS createdAt FROM progress_events WHERE event_key=? AND event_type='quest_bonus'"
+    ).get(eventKey) as { createdAt: string } | undefined;
+    const progress = questProgress(quest.metric, bounds);
+    return {
+      ...quest,
+      period,
+      progress,
+      percent: Math.min(100, Math.round(progress / quest.target * 100)),
+      completedAt: completed?.createdAt ?? null,
+      periodEndsAt: bounds.end,
+      eventTypes: QUEST_EVENT_TYPES[quest.metric]
+    };
+  });
+}
+
+function syncQuests(notify: boolean, nowMs: number, timezone: string): void {
+  for (const period of ['daily', 'weekly'] as const) {
+    for (const quest of progressQuests(period, nowMs, timezone)) {
+      if (quest.progress < quest.target || quest.completedAt) continue;
+      const info = activeQuestDefinitions(period, nowMs, timezone);
+      const key = 'quest:' + period + ':' + info.periodKey + ':' + quest.id;
+      const createdAt = nowIso(nowMs);
+      if (!insertBonus(key, 'quest_bonus', createdAt, quest.rewardXp)) continue;
+      if (notify) {
+        createUserNotification({
+          kind: 'system',
+          title: (period === 'daily' ? 'Daily quest completed: ' : 'Weekly quest completed: ') + quest.title,
+          body: quest.description + ' +' + quest.rewardXp + ' XP',
+          href: '/progress',
+          dedupeKey: 'progress-quest:' + key
+        });
+      }
+    }
+  }
+}
+
 
 function nowIso(nowMs = Date.now()): string {
   return new Date(nowMs).toISOString();
@@ -222,8 +451,23 @@ function eventCount(metric: ProgressMetric, start: string, end: string): number 
 
 function getActivityRows(start: string): Array<{ createdAt: string; eventType: string }> {
   return getDatabase().sqlite.prepare(
-    "SELECT created_at AS createdAt, event_type AS eventType FROM progress_events WHERE event_type NOT IN ('achievement_bonus','goal_bonus') AND created_at >= ? ORDER BY created_at DESC"
+    "SELECT created_at AS createdAt, event_type AS eventType FROM progress_events WHERE event_type NOT IN ('achievement_bonus','goal_bonus','quest_bonus') AND created_at >= ? ORDER BY created_at DESC"
   ).all(start) as Array<{ createdAt: string; eventType: string }>;
+}
+
+function bestStreakFromActivity(nowMs: number, timezone: string): number {
+  const days = [...new Set(getActivityRows(new Date(0).toISOString())
+    .map(row => localDate(Date.parse(row.createdAt), timezone)))].sort();
+  let best = 0;
+  let current = 0;
+  let previous = '';
+  for (const day of days) {
+    const prior = previous ? new Date(dateKeyToUtc(previous, 'UTC').getTime() + DAY_MS).toISOString().slice(0, 10) : '';
+    current = day === prior ? current + 1 : 1;
+    best = Math.max(best, current);
+    previous = day;
+  }
+  return Math.max(best, streakFromActivityDays(activityDays(nowMs, timezone), localDate(nowMs, timezone)));
 }
 
 function streakFromActivityDays(days: string[], today: string): number {
@@ -245,10 +489,15 @@ function activityDays(nowMs: number, timezone: string): string[] {
   return [...new Set(rows.map(row => localDate(Date.parse(row.createdAt), timezone)))].sort().reverse();
 }
 
-function insertBonus(eventKey: string, eventType: 'achievement_bonus' | 'goal_bonus', createdAt: string): void {
-  getDatabase().sqlite.prepare(
+function insertBonus(
+  eventKey: string,
+  eventType: 'achievement_bonus' | 'goal_bonus' | 'quest_bonus',
+  createdAt: string,
+  points = EVENT_POINTS[eventType]
+): boolean {
+  return getDatabase().sqlite.prepare(
     'INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at) VALUES (?, ?, ?, ?, ?)'
-  ).run(randomUUID(), eventKey, eventType, EVENT_POINTS[eventType], createdAt);
+  ).run(randomUUID(), eventKey, eventType, points, createdAt).changes === 1;
 }
 
 function syncAchievements(notify: boolean, nowMs: number, timezone: string): void {
@@ -258,20 +507,24 @@ function syncAchievements(notify: boolean, nowMs: number, timezone: string): voi
   ).all() as Array<{ eventType: string; count: number }>;
   const counts = Object.fromEntries(rows.map(row => [row.eventType, Number(row.count)]));
   const today = localDate(nowMs, timezone);
-  const streak = streakFromActivityDays(activityDays(nowMs, timezone), today);
+  const days = activityDays(nowMs, timezone);
+  const streak = streakFromActivityDays(days, today);
+  const activeDays = days.filter(day => day >= localDate(nowMs - 29 * DAY_MS, timezone) && day <= today).length;
   for (const achievement of ACHIEVEMENT_RULES) {
-    if (!achievement.reached(counts, streak)) continue;
+    if (!achievement.reached(counts, streak, activeDays)) continue;
     const unlockedAt = nowIso(nowMs);
     const unlocked = client.prepare(
       'INSERT OR IGNORE INTO progress_achievements (achievement_id, unlocked_at) VALUES (?, ?)'
     ).run(achievement.id, unlockedAt);
     if (unlocked.changes !== 1) continue;
-    insertBonus('achievement:' + achievement.id, 'achievement_bonus', unlockedAt);
+    const rarity = achievementRarity(achievement.id);
+    const rewardXp = rarity === 'legendary' ? 150 : rarity === 'epic' ? 75 : rarity === 'rare' ? 50 : rarity === 'uncommon' ? 35 : 25;
+    insertBonus('achievement:' + achievement.id, 'achievement_bonus', unlockedAt, rewardXp);
     if (notify) {
       createUserNotification({
         kind: 'system',
         title: 'Achievement unlocked: ' + achievement.title,
-        body: achievement.description + ' +' + EVENT_POINTS.achievement_bonus + ' XP',
+        body: achievement.description + ' +' + rewardXp + ' XP',
         href: '/progress',
         dedupeKey: 'achievement-unlocked:' + achievement.id
       });
@@ -323,13 +576,16 @@ export function recordProgressEvent(type: ProgressActivityType, eventKey: string
   if (!points || !eventKey.trim() || eventKey.length > 240) return false;
   ensureProgressDefaults();
   const settings = reminderSettings();
-  syncAchievements(false, Date.now(), settings.timezone);
-  syncCompletedGoals(false, Date.now(), settings.timezone);
+  const beforeEventMs = Date.now();
+  syncQuests(false, beforeEventMs, settings.timezone);
+  syncAchievements(false, beforeEventMs, settings.timezone);
+  syncCompletedGoals(false, beforeEventMs, settings.timezone);
   const result = getDatabase().sqlite.prepare(
     'INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at) VALUES (?, ?, ?, ?, ?)'
   ).run(randomUUID(), eventKey, type, points, nowIso());
   if (result.changes !== 1) return false;
   const nowMs = Date.now();
+  syncQuests(true, nowMs, settings.timezone);
   syncAchievements(true, nowMs, settings.timezone);
   syncCompletedGoals(true, nowMs, settings.timezone);
   return true;
@@ -338,6 +594,7 @@ export function recordProgressEvent(type: ProgressActivityType, eventKey: string
 export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
   ensureProgressDefaults();
   const settings = reminderSettings();
+  syncQuests(false, nowMs, settings.timezone);
   syncAchievements(false, nowMs, settings.timezone);
   syncCompletedGoals(false, nowMs, settings.timezone);
   const client = getDatabase().sqlite;
@@ -347,9 +604,15 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
   const days = activityDays(nowMs, settings.timezone);
   const today = localDate(nowMs, settings.timezone);
   const calendarAnchor = new Date(today + 'T00:00:00.000Z').getTime();
+  const recentActivity = getActivityRows(new Date(nowMs - 31 * DAY_MS).toISOString());
+  const activityCounts = new Map<string, number>();
+  for (const event of recentActivity) {
+    const date = localDate(Date.parse(event.createdAt), settings.timezone);
+    activityCounts.set(date, (activityCounts.get(date) ?? 0) + 1);
+  }
   const calendar = Array.from({ length: 28 }, (_, index) => {
     const date = new Date(calendarAnchor - (27 - index) * DAY_MS).toISOString().slice(0, 10);
-    return { date, count: days.includes(date) ? 1 : 0 };
+    return { date, count: activityCounts.get(date) ?? 0 };
   });
   const goals = (client.prepare(
     "SELECT period, metric, target FROM progress_goals ORDER BY CASE period WHEN 'weekly' THEN 0 WHEN 'monthly' THEN 1 ELSE 2 END, CASE metric WHEN 'applications' THEN 0 WHEN 'saved_jobs' THEN 1 ELSE 2 END"
@@ -369,13 +632,19 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
     'SELECT achievement_id AS id, unlocked_at AS unlockedAt FROM progress_achievements'
   ).all() as Array<{ id: string; unlockedAt: string }>;
   const unlockedAt = new Map(achievementRows.map(row => [row.id, row.unlockedAt]));
-  const achievements = ACHIEVEMENT_RULES.map(achievement => ({
-    id: achievement.id,
-    title: achievement.title,
-    description: achievement.description,
-    icon: achievement.icon,
-    unlockedAt: unlockedAt.get(achievement.id) ?? null
-  }));
+  const achievements = ACHIEVEMENT_RULES.map(achievement => {
+    const rarity = achievementRarity(achievement.id);
+    return {
+      id: achievement.id,
+      title: achievement.title,
+      description: achievement.description,
+      icon: achievement.icon,
+      category: achievementCategory(achievement.id),
+      rarity,
+      rewardXp: rarity === 'legendary' ? 150 : rarity === 'epic' ? 75 : rarity === 'rare' ? 50 : rarity === 'uncommon' ? 35 : 25,
+      unlockedAt: unlockedAt.get(achievement.id) ?? null
+    };
+  });
   const recentRows = client.prepare(
     'SELECT id, event_type AS eventType, points, created_at AS createdAt FROM progress_events ORDER BY created_at DESC LIMIT 12'
   ).all() as Array<{ id: string; eventType: string; points: number; createdAt: string }>;
@@ -385,20 +654,41 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
     points: Number(row.points),
     createdAt: row.createdAt
   }));
-  const rankTitle = totalXp >= 5000 ? 'Career Champion'
-    : totalXp >= 3000 ? 'Offer Magnet'
-      : totalXp >= 1500 ? 'Interview Contender'
-        : totalXp >= 750 ? 'Application Ace'
-          : totalXp >= 250 ? 'Momentum Builder'
-            : totalXp >= 75 ? 'Job Scout' : 'Career Starter';
+  const rank = [...RANK_TIERS].reverse().find(item => totalXp >= item.xp) ?? RANK_TIERS[0]!;
+  const nextRank = RANK_TIERS.find(item => item.xp > totalXp) ?? null;
+  const lifetimeEventRows = client.prepare(
+    "SELECT event_type AS eventType, COUNT(*) AS count FROM progress_events WHERE event_type NOT IN ('achievement_bonus','goal_bonus') GROUP BY event_type"
+  ).all() as Array<{ eventType: string; count: number }>;
+  const lifetimeCounts = Object.fromEntries(lifetimeEventRows.map(row => [row.eventType, Number(row.count)]));
+  const lifetimeActions = Object.entries(lifetimeCounts).filter(([type]) => type !== 'quest_bonus')
+    .reduce((sum, [, count]) => sum + count, 0);
+  const questsCompleted = Number((client.prepare("SELECT COUNT(*) AS count FROM progress_events WHERE event_type='quest_bonus'").get() as { count: number }).count);
+  const week = periodBounds('weekly', nowMs, settings.timezone);
+  const xpThisWeek = Number((client.prepare(
+    'SELECT COALESCE(SUM(points),0) AS total FROM progress_events WHERE created_at >= ? AND created_at < ?'
+  ).get(week.start, week.end) as { total: number }).total);
+  const journeyStats: ProgressJourneyStats = {
+    discovery: (lifetimeCounts.job_saved ?? 0) + (lifetimeCounts.career_saved ?? 0) + (lifetimeCounts.career_assessment_completed ?? 0),
+    preparation: (lifetimeCounts.resume_tailored ?? 0) + (lifetimeCounts.cover_letter_created ?? 0) + (lifetimeCounts.career_plan_step_completed ?? 0),
+    applications: (lifetimeCounts.application_created ?? 0) + (lifetimeCounts.application_applied ?? 0),
+    outcomes: (lifetimeCounts.interview ?? 0) + (lifetimeCounts.offer ?? 0)
+  };
   return {
     totalXp,
     level,
-    rankTitle,
+    rankTitle: rank.title,
+    nextRank,
     xpIntoLevel: totalXp - (level - 1) * LEVEL_XP,
     xpForNextLevel,
     streakDays: streakFromActivityDays(days, today),
+    bestStreakDays: bestStreakFromActivity(nowMs, settings.timezone),
     activeDays30: days.filter(day => day >= new Date(calendarAnchor - 29 * DAY_MS).toISOString().slice(0, 10) && day <= today).length,
+    lifetimeActions,
+    questsCompleted,
+    xpThisWeek,
+    journeyStats,
+    dailyQuests: progressQuests('daily', nowMs, settings.timezone),
+    weeklyQuests: progressQuests('weekly', nowMs, settings.timezone),
     activityCalendar: calendar,
     goals,
     achievements,
