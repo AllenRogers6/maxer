@@ -151,7 +151,7 @@ describe('job-search progression', () => {
     const initial = getProgressSnapshot();
     expect(initial.cosmetics.equippedTitleId).toBeNull();
     expect(initial.cosmetics.equippedFrameId).toBe('standard');
-    expect(() => updateProgressCosmetics({ titleId: 'first_save', frameId: 'bronze' }))
+    expect(() => updateProgressCosmetics({ titleId: null, frameId: 'bronze' }))
       .toThrow(/250 XP/i);
     expect(() => updateProgressCosmetics({ titleId: 'first_offer', frameId: 'standard' }))
       .toThrow(/not been unlocked/i);
