@@ -1,22 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { parseOnetCareerInterestRows, parseOnetJobZoneRows, parseOnetTaskRows, parseOnetWorkValueRows } from './recommendation-platform.js';
+import { parseOnetCareerInterestRows, parseOnetJobZoneRows, parseOnetSoftwareSkillRows, parseOnetTaskRows, parseOnetTransferableSkillRows, parseOnetWorkValueRows } from './recommendation-platform.js';
 
 describe('O*NET career discovery data', () => {
   it('imports the current four-level O*NET 31.0 Job Zone mapping and rejects invalid zones', () => {
     const csv = [
       'O*NET-SOC Code,Title,Job Zone,Date,Domain Source',
-      '15-1252.00,Software Developers,4,2026-01,Analyst',
+      '15-1252.00,Software Developers,5,2026-01,Analyst',
       '43-4051.00,Customer Service Representatives,2,2026-01,Analyst',
       '47-2111.00,Electricians,3,2026-01,Analyst',
-      '35-2011.00,Cooks,1,2026-01,Analyst',
-      '99-9999.00,Invalid,5,2026-01,Analyst',
-      '99-9998.00,Invalid,0,2026-01,Analyst'
+      '35-2011.00,Cooks,4,2026-01,Analyst',
+      '99-9999.00,Invalid,1,2026-01,Analyst',
+      '99-9998.00,Invalid,6,2026-01,Analyst'
     ].join('\n');
     expect(parseOnetJobZoneRows(csv)).toEqual([
-      { code: '15-1252.00', jobZone: 4 },
+      { code: '15-1252.00', jobZone: 5 },
       { code: '43-4051.00', jobZone: 2 },
       { code: '47-2111.00', jobZone: 3 },
-      { code: '35-2011.00', jobZone: 1 }
+      { code: '35-2011.00', jobZone: 4 }
     ]);
   });
 
@@ -53,6 +53,36 @@ describe('O*NET career discovery data', () => {
       { code: '29-1141.00', id: '2', text: 'Maintain patient records.', type: 'Supplemental' }
     ]);
   });
+  it('combines O*NET transferable skill importance and level ratings by occupation and skill', () => {
+    const csv = [
+      'O*NET-SOC Code,Title,Element ID,Element Name,Scale ID,Scale Name,Data Value,Recommend Suppress,Not Relevant',
+      '15-1252.00,Software Developers,1.A.1.a,Problem Solving,IM,Importance,4.5,N,N',
+      '15-1252.00,Software Developers,1.A.1.a,Problem Solving,LV,Level,5.8,N,N',
+      '15-1252.00,Software Developers,1.A.1.b,Programming,IM,Importance,4.2,N,N',
+      '15-1252.00,Software Developers,1.A.1.c,Suppressed,IM,Importance,4.9,Y,N',
+      '15-1252.00,Software Developers,1.A.1.c,Suppressed,LV,Level,6.0,Y,N',
+      '15-1252.00,Software Developers,1.A.1.d,Not relevant,IM,Importance,4.9,N,Y',
+      '15-1252.00,Software Developers,1.A.1.d,Not relevant,LV,Level,6.0,N,Y'
+    ].join('\n');
+    expect(parseOnetTransferableSkillRows(csv)).toEqual([
+      { code: '15-1252.00', elementId: '1.A.1.a', name: 'Problem Solving', importanceScore: 4.5, levelScore: 5.8 }
+    ]);
+  });
+
+  it('imports software skills and preserves O*NET hot-technology and in-demand flags', () => {
+    const csv = [
+      'O*NET-SOC Code,Title,Workplace Example,Element ID,Element Name,Hot Technology,In Demand',
+      '15-1252.00,Software Developers,Python,1.A.1.a,Application Development,Y,Y',
+      '15-1252.00,Software Developers,Git,1.A.1.b,Version Control,N,Y',
+      '15-1252.00,Software Developers,,,Fallback software name,Y,N',
+      ',Invalid,,1.A.1.c,Invalid,Y,Y'
+    ].join('\n');
+    expect(parseOnetSoftwareSkillRows(csv)).toEqual([
+      { code: '15-1252.00', elementId: '1.A.1.a', name: 'Python', hotTechnology: true, inDemand: true },
+      { code: '15-1252.00', elementId: '1.A.1.b', name: 'Git', hotTechnology: false, inDemand: true }
+    ]);
+  });
+
   it('imports only O*NET mean-extent work values from the archived tab-delimited release', () => {
     const tsv = [
       ['O*NET-SOC Code','Element ID','Element Name','Scale ID','Data Value','Date','Domain Source'].join('\t'),

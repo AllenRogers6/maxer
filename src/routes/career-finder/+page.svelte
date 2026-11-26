@@ -6,7 +6,10 @@
     CAREER_EDUCATION_OPTIONS,
     CAREER_INTERESTS,
     CAREER_ASSESSMENT_INSTRUMENT_VERSION,
-    CAREER_PRIORITY_OPTIONS,
+    CAREER_RANKING_FACTORS,
+    CAREER_RANKING_IMPORTANCE_LABELS,
+    DEFAULT_CAREER_RANKING_WEIGHTS,
+    normalizeCareerRankingWeights,
     CAREER_QUESTION_COUNT,
     CAREER_TOTAL_QUESTION_COUNT,
     CAREER_QUESTION_GROUPS,
@@ -17,7 +20,8 @@
     CAREER_TRAINING_OPTIONS,
     type CareerAssessmentAnswers,
     type CareerEducationLevel,
-    type CareerPriority,
+    type CareerRankingFactor,
+    type CareerRankingWeights,
     type CareerTrainingCommitment
   } from '#lib/career-assessment.js';
   import type { PageData } from './$types.js';
@@ -50,7 +54,7 @@
   let educationLevel: CareerEducationLevel = 'high-school';
   let trainingCommitment: CareerTrainingCommitment = 'open';
   let minimumAnnualPay = 0;
-  let priority: CareerPriority = 'interest';
+  let rankingWeights: CareerRankingWeights = { ...DEFAULT_CAREER_RANKING_WEIGHTS };
   let saving = false;
   let errorMessage = '';
   $: assessmentStepCount = CAREER_QUESTION_GROUPS.length + 2;
@@ -64,7 +68,7 @@
       .sort((left, right) => right.score - left.score)
       .filter((interest, index, ranked) => index < 3 || interest.score === ranked[2]?.score)
     : [];
-  $: payTargetValid = priority !== 'pay' || (Number.isFinite(Number(minimumAnnualPay)) && Number(minimumAnnualPay) > 0);
+  $: rankingWeightTotal = CAREER_RANKING_FACTORS.reduce((total, factor) => total + rankingWeights[factor.code], 0);
   $: currentStepComplete = step < CAREER_QUESTION_GROUPS.length
     ? currentGroup.questions.every((question) => ratings[question.id] !== undefined)
     : step === CAREER_QUESTION_GROUPS.length
@@ -79,6 +83,45 @@
     workValueRatings = { ...workValueRatings, [code]: rating };
   }
 
+  function setRankingWeight(code: CareerRankingFactor, value: number) {
+    rankingWeights = { ...rankingWeights, [code]: Math.max(0, Math.min(5, Math.round(value))) };
+  }
+
+  function rankingPriorityText(answers: CareerAssessmentAnswers | undefined) {
+    if (!answers) return '';
+    const weights = normalizeCareerRankingWeights(answers.rankingWeights, answers.priority ?? 'interest');
+    const highest = Math.max(...Object.values(weights));
+    return CAREER_RANKING_FACTORS.filter((factor) => weights[factor.code] === highest && highest > 0)
+      .map((factor) => factor.label.toLowerCase())
+      .join(' and ');
+  }
+
+  function rankingWeightsText(answers: CareerAssessmentAnswers) {
+    const weights = normalizeCareerRankingWeights(answers.rankingWeights, answers.priority ?? 'interest');
+    return CAREER_RANKING_FACTORS.filter((factor) => weights[factor.code] > 0)
+      .map((factor) => factor.label + ' ' + weights[factor.code] + '/5')
+      .join(' · ');
+  }
+
+  function editRankingPreferences(source: typeof assessment = assessment) {
+    if (!source) return;
+    if (source.answers.instrumentVersion !== CAREER_ASSESSMENT_INSTRUMENT_VERSION) {
+      beginAssessment(source, false);
+      return;
+    }
+    ratings = { ...source.answers.ratings };
+    workValueRatings = { ...(source.answers.workValues ?? {}) };
+    educationLevel = source.answers.educationLevel;
+    trainingCommitment = source.answers.trainingCommitment;
+    minimumAnnualPay = source.answers.minimumAnnualPay;
+    rankingWeights = normalizeCareerRankingWeights(source.answers.rankingWeights, source.answers.priority ?? 'interest');
+    editingAssessmentId = source.id;
+    step = CAREER_QUESTION_GROUPS.length + 1;
+    started = true;
+    errorMessage = '';
+    historyNotice = 'Adjust your recommendation priorities without changing your O*NET interest or workplace-preference answers.';
+  }
+
   function beginAssessment(source: typeof assessment = assessment, editing = false) {
     const hasCurrentInstrument = source?.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION;
     ratings = source && hasCurrentInstrument ? { ...source.answers.ratings } : {};
@@ -87,12 +130,15 @@
       educationLevel = source.answers.educationLevel;
       trainingCommitment = source.answers.trainingCommitment;
       minimumAnnualPay = source.answers.minimumAnnualPay;
-      priority = source.answers.priority;
+      rankingWeights = normalizeCareerRankingWeights(source.answers.rankingWeights, source.answers.priority ?? 'interest');
     } else {
       educationLevel = 'high-school';
       trainingCommitment = 'open';
       minimumAnnualPay = 0;
-      priority = 'interest';
+      const previousAssessment = assessments[0];
+      rankingWeights = previousAssessment
+        ? normalizeCareerRankingWeights(previousAssessment.answers.rankingWeights, previousAssessment.answers.priority ?? 'interest')
+        : { ...DEFAULT_CAREER_RANKING_WEIGHTS };
     }
     editingAssessmentId = editing && source && hasCurrentInstrument ? source.id : null;
     if (source && !hasCurrentInstrument) historyNotice = 'This result used the earlier Maxer survey. Its history is preserved; retaking now starts the 60-item O*NET Short Form as a new entry.';
@@ -177,7 +223,7 @@
   }
 
   async function submitAssessment() {
-    if (answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || saving) return;
+    if (answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || rankingWeightTotal === 0 || saving) return;
     if (Object.values(ratings).length === CAREER_QUESTION_COUNT && Object.values(ratings).every((rating) => rating === 1)) {
       errorMessage = 'O*NET guidance flags a profile with every activity marked Strongly dislike as potentially invalid. Review your answers before continuing.';
       return;
@@ -189,7 +235,7 @@
       educationLevel,
       trainingCommitment,
       minimumAnnualPay: Math.max(0, Math.min(400000, Math.round(Number(minimumAnnualPay) || 0))),
-      priority
+      rankingWeights: { ...rankingWeights }
     };
     saving = true;
     errorMessage = '';
@@ -300,7 +346,7 @@
           </thead>
           <tbody>
             <tr><th scope="row">Interest-profile fit</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.assessmentMatch?.interestFit ?? (item.career.assessmentMatch ? 'Earlier Maxer result' : 'Not assessed')}</td>{/each}</tr>
-            <tr><th scope="row">O*NET Job Zone</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.jobZone ? 'Job Zone ' + item.career.jobZone : 'Not available'}</td>{/each}</tr>
+            <tr><th scope="row">O*NET Job Zone</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.jobZone ? (item.career.jobZone === 2 ? 'Job Zone 1–2' : 'Job Zone ' + item.career.jobZone) : 'Not available'}</td>{/each}</tr>
             <tr><th scope="row">Median annual pay</th>{#each savedCareers as item (item.occupationCode)}<td>{formatPay(item.career.medianAnnualWage)}</td>{/each}</tr>
             <tr><th scope="row">Mean annual pay</th>{#each savedCareers as item (item.occupationCode)}<td>{formatPay(item.career.annualMeanWage)}</td>{/each}</tr>
             <tr><th scope="row">Projected growth</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.growthPercent === null ? 'Not available' : (item.career.growthPercent > 0 ? '+' : '') + item.career.growthPercent.toFixed(1) + '%'}</td>{/each}</tr>
@@ -388,7 +434,7 @@
       <div class="career-history-list">
         {#each assessments as item (item.id)}
           <article class:active={assessment?.id === item.id} class="career-history-item">
-            <div><strong>{new Date(item.createdAt).toLocaleString()}</strong><small>{item.matches.length} ranked careers · {item.answers.priority.replace('-', ' ')} priority{item.updatedAt !== item.createdAt ? ' · edited ' + new Date(item.updatedAt).toLocaleDateString() : ''}</small></div>
+            <div><strong>{new Date(item.createdAt).toLocaleString()}</strong><small>{item.matches.length} ranked careers · {item.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'top priority: ' + (rankingPriorityText(item.answers) || 'not set') : 'earlier priority: ' + (item.answers.priority?.replace('-', ' ') ?? 'not set')}{item.updatedAt !== item.createdAt ? ' · edited ' + new Date(item.updatedAt).toLocaleDateString() : ''}</small></div>
             <div class="career-history-actions"><button type="button" class="secondary" onclick={() => viewAssessment(item)}>View</button><button type="button" class="secondary" onclick={() => beginAssessment(item, true)}>{item.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Edit answers' : 'Retake upgraded assessment'}</button><button type="button" class="danger-quiet" onclick={() => deleteAssessment(item.id)}>Delete</button></div>
           </article>
         {/each}
@@ -477,17 +523,30 @@
           <label>
             <strong>What annual pay would you ideally like to reach?</strong>
             <span class="career-input-prefix"><span>$</span><input type="number" min="0" max="400000" step="1000" bind:value={minimumAnnualPay} /></span>
-            <small>{priority === 'pay' ? 'This target is a separate planning preference. It does not change your O*NET interest-fit category or match order.' : 'Enter 0 if you do not have a salary target yet. This preference does not change your interest-fit category or match order.'}</small>
-          </label>
-          <label>
-            <strong>What matters most in your next career?</strong>
-            <select bind:value={priority}>
-              {#each CAREER_PRIORITY_OPTIONS as option (option.value)}
-                <option value={option.value}>{option.label}</option>
-              {/each}
-            </select>
+            <small>Optional target used when earning potential has a nonzero ranking weight. Without a target, Maxer uses relative national median-wage position.</small>
           </label>
         </div>
+        <section class="career-ranking-controls" aria-labelledby="career-ranking-heading">
+          <div>
+            <h3 id="career-ranking-heading">Control how Maxer ranks your suggestions</h3>
+            <p>Set each factor’s importance from Ignore to Top priority. Maxer converts your choices into relative weights; the selected factors are normalized automatically. A factor is left out when its source data is unavailable. These controls change Maxer’s recommendation order, not the official O*NET interest-fit bands.</p>
+          </div>
+          <div class="career-ranking-list">
+            {#each CAREER_RANKING_FACTORS as factor (factor.code)}
+              <label class="career-ranking-row">
+                <span><strong>{factor.label}</strong><small>{factor.description}</small></span>
+                <span class="career-ranking-control">
+                  <input type="range" min="0" max="5" step="1" value={rankingWeights[factor.code]} aria-label={factor.label + ' priority'} oninput={(event) => setRankingWeight(factor.code, Number(event.currentTarget.value))} />
+                  <strong>{CAREER_RANKING_IMPORTANCE_LABELS[rankingWeights[factor.code]]}</strong>
+                </span>
+              </label>
+            {/each}
+          </div>
+          <div class="career-ranking-footer">
+            <span>{rankingWeightTotal > 0 ? 'Top priorities: ' + rankingPriorityText({ rankingWeights, educationLevel, trainingCommitment, minimumAnnualPay, ratings, priority: 'interest' } as CareerAssessmentAnswers) : 'Choose at least one factor to rank your careers.'}</span>
+            <button class="secondary" type="button" onclick={() => rankingWeights = { ...DEFAULT_CAREER_RANKING_WEIGHTS }}>Reset recommended defaults</button>
+          </div>
+        </section>
       {/if}
 
       {#if errorMessage}<p class="career-error" role="alert">{errorMessage}</p>{/if}
@@ -496,7 +555,7 @@
         {#if step < assessmentStepCount - 1}
           <button class="primary" type="button" disabled={!currentStepComplete} onclick={nextStep}>Continue</button>
         {:else}
-          <button class="primary" type="button" disabled={answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || !payTargetValid || saving} onclick={submitAssessment}>{saving ? 'Finding career matches…' : editingAssessmentId ? 'Update saved assessment' : 'Find my careers'}</button>
+          <button class="primary" type="button" disabled={answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || rankingWeightTotal === 0 || saving} onclick={submitAssessment}>{saving ? 'Finding career matches…' : editingAssessmentId ? 'Update saved assessment' : 'Find my careers'}</button>
         {/if}
       </div>
       <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. This assessment includes the 60-item O*NET Interest Profiler Short Form. The O*NET Career Exploration Tools are sponsored by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA), and developed by the National Center for O*NET Development. Maxer’s extended workflow is used under the <a href="https://www.onetcenter.org/license_tools.html" target="_blank" rel="noopener noreferrer">O*NET Tools Developer License</a>. O*NET® is a trademark of USDOL/ETA. USDOL/ETA has not approved, endorsed, or tested Maxer’s additional planning questions or presentation.</p>
@@ -507,11 +566,18 @@
       <div>
         <Badge tone="success">Assessment complete</Badge>
         <h2>Your career matches</h2>
-        <p>{assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Based on the verbatim 60-item O*NET Interest Profiler Short Form. Maxer planning preferences are displayed separately.' : 'This saved result was produced by an earlier Maxer RIASEC survey and is retained for history.'}</p>
+        <p>{assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Uses the verbatim 60-item O*NET Interest Profiler Short Form plus your selected Maxer ranking priorities. Official O*NET fit bands remain separate from the personalized recommendation score.' : 'This saved result was produced by an earlier Maxer RIASEC survey and is retained for history.'}</p>
         <p class="fine-print">Completed {new Date(assessment.createdAt).toLocaleString()}</p>
-        <p class="fine-print">Separate planning preferences: {CAREER_PRIORITY_OPTIONS.find((option) => option.value === assessment?.answers.priority)?.label ?? 'Not specified'} · {assessment.answers.educationLevel.replaceAll('-', ' ')} · {assessment.answers.trainingCommitment.replaceAll('-', ' ')} · {assessment.answers.minimumAnnualPay > 0 ? formatPay(assessment.answers.minimumAnnualPay) + ' target pay' : 'No pay target'}. These preferences do not change the O*NET interest-fit categories or their order.</p>
+        {#if assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION}
+          <p class="fine-print">Your ranking weights: {rankingWeightsText(assessment.answers)} · {assessment.answers.educationLevel.replaceAll('-', ' ')} · training: {assessment.answers.trainingCommitment.replaceAll('-', ' ')} · {assessment.answers.minimumAnnualPay > 0 ? formatPay(assessment.answers.minimumAnnualPay) + ' target pay' : 'No pay target'}. Your selected weights determine Maxer’s recommendation order; official O*NET fit labels remain unchanged.</p>
+        {:else}
+          <p class="fine-print">Earlier Maxer priority: {assessment.answers.priority?.replace('-', ' ') ?? 'not specified'}. This historical result uses the earlier Maxer scoring method; retake using the current assessment to apply personalized ranking weights.</p>
+        {/if}
       </div>
-      <button class="secondary" type="button" onclick={() => beginAssessment(assessment, false)}>Retake as a new assessment</button>
+      <div class="career-results-actions">
+        <button class="secondary" type="button" onclick={() => editRankingPreferences(assessment)}>Adjust recommendation priorities</button>
+        <button class="secondary" type="button" onclick={() => beginAssessment(assessment, false)}>Retake as a new assessment</button>
+      </div>
     </section>
 
     <Card padding="lg">
@@ -529,40 +595,55 @@
       </div>
       <div class="career-value-profile">
         <h3>Your work-value priorities</h3>
-        <p class="fine-print">These six Maxer preferences are separate from the O*NET Interest Profiler score and do not affect its fit categories. Any comparison with O*NET work-value profiles uses an archived dataset from 2008–2020; treat it only as historical context, not a current measure of an employer or a prediction of satisfaction. A dash means this assessment predates work-value questions.</p>
+        <p class="fine-print">These six Maxer preferences do not change the official O*NET interest score or fit bands. When Workplace values has a nonzero ranking weight, the preferences also contribute to Maxer’s separate recommendation score through an archived O*NET dataset from 2008–2020; treat that comparison only as historical context, not a current measure of an employer or a prediction of satisfaction. A dash means this assessment predates work-value questions.</p>
         {#each CAREER_WORK_VALUES as value (value.code)}
           <div class="career-value-row"><span>{value.label}</span><div class="career-interest-track"><span style={'width:' + ((assessment.answers.workValues?.[value.code] ?? 0) / 5 * 100) + '%'}></span></div><strong>{assessment.answers.workValues?.[value.code] ?? '—'}</strong></div>
         {/each}
       </div>
     </Card>
 
-    {#if !data.dataStatus.marketDataAvailable}<p class="fine-print">National BLS labor-market data is not available in the current data cache. Interest-based matches are still available; pay and outlook details will appear after the BLS data refresh.</p>{/if}
+    {#if !data.dataStatus.marketDataAvailable}<p class="fine-print">National BLS labor-market data is not available in the current data cache. Interest-based matches are still available; pay and outlook details will appear after the BLS data refresh.</p>{:else if data.dataStatus.marketDataStale}<p class="fine-print">The cached BLS wage and employment projections are marked stale. Pay, growth, and annual-opening scores may lag the latest estimates; treat those factors as provisional until the data refresh completes.</p>{/if}
     {#if !data.dataStatus.workValueDataAvailable}<p class="fine-print">O*NET work-value data is still syncing. Your work preferences are saved, and work-value match scores will appear after the Maxer worker finishes importing that dataset.</p>{/if}
+    {#if (assessment.answers.rankingWeights?.taskPreferences ?? 0) > 0 && !assessment.matches.some((match) => match.rankingFactors?.taskPreferences !== null && match.rankingFactors?.taskPreferences !== undefined)}
+      <p class="fine-print">Task-preference ranking is enabled but not active yet. Rate at least three real O*NET responsibilities as appealing or not for me across your saved career guides. Maxer will then use those reactions in future recommendations.</p>
+    {/if}
+    {#if !data.dataStatus.careerSkillDataAvailable}
+      <p class="fine-print">O*NET transferable and software skill data is still syncing. Resume-skill overlap will become available when the Maxer worker finishes importing those datasets.</p>
+    {:else if (assessment.answers.rankingWeights?.resumeSkills ?? 0) > 0 && data.dataStatus.confirmedResumeSkillCount === 0}
+      <p class="fine-print">Resume-skill overlap is enabled, but Maxer has no confirmed resume skills to compare. Add and confirm your skills in the resume profile to use this factor.</p>
+    {:else if (assessment.answers.rankingWeights?.resumeSkills ?? 0) > 0 && !assessment.matches.some((match) => match.rankingFactors?.resumeSkills !== null && match.rankingFactors?.resumeSkills !== undefined)}
+      <p class="fine-print">No confirmed resume skill labels matched the current O*NET skill taxonomy. Check the skills listed in your confirmed resume profile; no missing skill or proficiency is inferred.</p>
+    {/if}
     <div class="career-match-section-heading">
       <div>
         <h3>Recommended career paths</h3>
-        <p class="fine-print">Results are grouped by O*NET Job Zone (preparation level). Each zone shows up to 10 positive-correlation matches, prioritizing Best and Great fits and then the strongest Good fits.</p>
+        <p class="fine-print">Results are ranked globally by your personalized score, with no more than ten suggestions from each O*NET Job Zone group to preserve variety. Negative interest correlations are labelled as a mismatch and appear only when another selected factor can also rank the occupation.</p>
       </div>
       <Badge>{assessment.matches.length} matches</Badge>
     </div>
     <div class="career-match-list">
-      {#if !assessment.matches.length}<p class="career-empty">No nonnegative interest-profile correlations were available. Your six area scores may be too similar to calculate a meaningful profile correlation. Review your responses or retake the questionnaire before relying on career matches.</p>{/if}
+      {#if !assessment.matches.length}<p class="career-empty">No occupations could be scored from your selected priorities and the currently available data. Check the data availability notes above, enable another ranking factor, or review your interest responses.</p>{/if}
       {#each assessment.matches as match, index (match.soc)}
-        {#if match.jobZone !== null && match.jobZone !== undefined && (index === 0 || assessment.matches[index - 1]?.jobZone !== match.jobZone)}
-          <h4 class="career-zone-heading">O*NET Job Zone {match.jobZone}</h4>
-        {/if}
         <a class="career-match-card" href={'/career-finder/' + match.soc}>
           <div class="career-match-rank">{String(index + 1).padStart(2, '0')}</div>
           <div class="career-match-main">
             <div class="career-match-title-row">
               <h4>{match.title}</h4>
-              <Badge tone={match.interestFit === 'Best Fit' ? 'success' : 'info'}>{match.interestFit ?? 'Earlier Maxer result'}</Badge>
+              <Badge tone={match.interestFit === 'Best Fit' ? 'success' : 'info'}>{match.interestFit ?? (match.interestCorrelation !== undefined && match.interestCorrelation !== null ? 'Interest mismatch' : match.interestCorrelation === null ? 'No interest correlation' : 'Earlier Maxer result')}</Badge>
             </div>
             {#if match.interestCorrelation !== undefined && match.interestCorrelation !== null}
-              <p class="fine-print">O*NET profile correlation: r = {match.interestCorrelation.toFixed(2)} · Job Zone {match.jobZone}</p>
+              <p class="fine-print">Maxer priority score: {match.matchScore}/100 · O*NET profile correlation: r = {match.interestCorrelation.toFixed(2)} · {match.jobZone === 2 ? 'Job Zone 1–2' : 'Job Zone ' + match.jobZone}</p>
             {:else}
-              <p class="fine-print">Earlier Maxer alignment index: {match.matchScore}/100 · not comparable with the current O*NET fit bands</p>
+              <p class="fine-print">{match.interestCorrelation !== undefined ? 'Maxer priority score: ' + match.matchScore + '/100 · interest correlation unavailable · ' + (match.jobZone === 2 ? 'Job Zone 1–2' : 'Job Zone ' + match.jobZone) : 'Earlier Maxer alignment index: ' + match.matchScore + '/100 · not comparable with the current O*NET fit bands'}</p>
             {/if}
+            <div class="career-match-factor-list">
+              {#if match.rankingCoverage !== undefined}<span>Evidence coverage: {match.rankingCoverage}%</span>{/if}
+              {#each CAREER_RANKING_FACTORS as factor (factor.code)}
+                {#if (assessment.answers.rankingWeights?.[factor.code] ?? 0) > 0 && match.rankingFactors && match.rankingFactors[factor.code] !== null && match.rankingFactors[factor.code] !== undefined}
+                  <span>{factor.label}: {Math.round(match.rankingFactors[factor.code]!)}/100</span>
+                {/if}
+              {/each}
+            </div>
             <div class="career-match-metrics">
               <span>{formatPay(match.medianAnnualWage)} median pay</span>
               <span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% projected growth'}</span>
@@ -582,8 +663,8 @@
 
     <Card padding="lg">
       <h3>How to interpret your matches</h3>
-      <p>The O*NET Interest Profiler Short Form compares the shape of your six-area interest profile with O*NET occupation-interest profiles using Pearson correlation. Its published bands are Best Fit (r ≥ 0.729), Great Fit (0.608 ≤ r &lt; 0.729), and Good Fit (0 ≤ r &lt; 0.608). Negative correlations are not shown as matches. These labels describe profile similarity, not a percentage, probability of hiring, aptitude, or predicted job satisfaction.</p>
-      <p class="fine-print">Education, training, pay, projected growth, annual openings, and your Maxer planning preferences remain separate decision factors; they do not change the interest correlation. The education-path estimate is a heuristic. Any work-value comparison uses archived O*NET data from 2008–2020. BLS wages and projections are national occupation-level estimates, not starting pay or guaranteed outcomes.</p>
+      <p>The O*NET Interest Profiler Short Form compares the shape of your six-area interest profile with O*NET occupation-interest profiles using Pearson correlation. Its published bands are Best Fit (r ≥ 0.729), Great Fit (0.608 ≤ r &lt; 0.729), and Good Fit (0 ≤ r &lt; 0.608). Negative correlations are not labelled as an O*NET fit. When you prioritize other factors, an occupation with a negative interest correlation can still appear, clearly marked as an interest mismatch.</p>
+      <p class="fine-print">Maxer combines your selected weights for interest similarity, pay, projected growth, annual openings, preparation-path fit, workplace values, task preferences, and resume-skill overlap into a separate 0–100 recommendation score. Missing data is excluded from the calculation rather than treated as a low score. Each result also shows evidence coverage: the share of your selected ranking weight backed by available data. A score with lower coverage relies on fewer of your selected factors. Resume-skill overlap compares only labels in your confirmed resume with O*NET transferable and software skill records; a skill not listed in the resume is not treated as proof that you lack it, and this score does not verify proficiency. Task preferences are text-similarity signals from your explicit reactions to real O*NET tasks, not job-satisfaction predictions. Changing your weights changes the recommendation order, never the underlying O*NET correlation or fit band. The education-path estimate is a heuristic. Any work-value comparison uses archived O*NET data from 2008–2020. BLS wages and projections are national occupation-level estimates, not starting pay or guaranteed outcomes.</p>
     </Card>
   {:else}
     <div class="career-intro-grid">
@@ -593,7 +674,8 @@
         <p>Complete the 60-item Short Form (10 activities per RIASEC area), then add six separate Maxer workplace preferences and your education, training, pay, and planning priorities.</p>
         <ul class="career-feature-list">
           <li>Discover careers beyond the job titles you already know.</li>
-          <li>See official O*NET profile-fit bands separately from education, pay, outlook, and archived work-value context.</li>
+          <li>Choose which factors matter most and control how Maxer ranks your suggestions.</li>
+          <li>See official O*NET profile-fit bands separately from Maxer’s personalized ranking score.</li>
           <li>Browse hundreds of occupation guides, example tasks, qualifications, and national market data.</li>
           <li>Save multiple assessments, revisit older results, or edit a previous answer set.</li>
         </ul>
@@ -695,6 +777,19 @@
   .career-context-grid label { display: grid; gap: .5rem; font-weight: 600; }
   .career-context-grid select, .career-context-grid input { width: 100%; border: 1px solid var(--mx-border); border-radius: .65rem; background: var(--mx-surface); color: var(--mx-text); padding: .75rem; }
   .career-context-grid small { color: var(--mx-muted); font-weight: 400; }
+  .career-ranking-controls { display: grid; gap: .85rem; margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px solid var(--mx-border); }
+  .career-ranking-controls h3 { margin: 0 0 .3rem; }
+  .career-ranking-controls p { margin: 0; color: var(--mx-muted); font-size: .85rem; line-height: 1.5; }
+  .career-ranking-list { display: grid; gap: .4rem; }
+  .career-ranking-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(11rem,.9fr); gap: 1rem; align-items: center; padding: .75rem 0; border-bottom: 1px solid var(--mx-border); }
+  .career-ranking-row > span:first-child { display: grid; gap: .2rem; }
+  .career-ranking-row small { color: var(--mx-muted); font-weight: 400; line-height: 1.4; }
+  .career-ranking-control { display: grid; grid-template-columns: minmax(4rem,1fr) minmax(6.5rem,auto); align-items: center; gap: .65rem; }
+  .career-ranking-control input { width: 100%; accent-color: var(--mx-accent); }
+  .career-ranking-control strong { font-size: .78rem; text-align: right; }
+  .career-ranking-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: var(--mx-muted); font-size: .8rem; }
+  .career-match-factor-list { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
+  .career-match-factor-list span { border-radius: 999px; padding: .25rem .55rem; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: .72rem; }
   .career-input-prefix { position: relative; display: flex; align-items: center; }
   .career-input-prefix > span { position: absolute; left: .8rem; color: var(--mx-muted); }
   .career-input-prefix input { padding-left: 1.7rem; }
@@ -702,6 +797,7 @@
   .career-privacy-note { margin: 1rem 0 0; }
   .career-error { color: var(--mx-danger); font-weight: 600; }
   .career-results-heading { align-items: end; }
+  .career-results-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; }
   .career-interest-bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; margin-top: 1rem; }
   .career-interest-row > div:first-child { display: flex; justify-content: space-between; gap: .8rem; margin-bottom: .4rem; }
   .career-interest-row > div:first-child span { font-variant-numeric: tabular-nums; color: var(--mx-muted); }
@@ -715,11 +811,12 @@
   .career-match-metrics { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin-top: .6rem; color: var(--mx-muted); font-size: .8rem; }
   .career-match-main p { color: var(--mx-muted); margin: .5rem 0 0; font-size: .88rem; }
   .career-match-arrow { color: var(--mx-muted); font-size: 1.2rem; padding-top: .2rem; }
-  .career-results-heading > button { flex: 0 0 auto; }
   @media (max-width: 760px) {
     .career-intro-grid, .career-context-grid, .career-interest-bars, .career-catalog-results, .career-description-results { grid-template-columns: 1fr; }
     .career-catalog-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .career-history-item, .career-describe-actions, .career-hub-heading { align-items: flex-start; flex-direction: column; }
+    .career-history-item, .career-describe-actions, .career-hub-heading, .career-ranking-footer { align-items: flex-start; flex-direction: column; }
+    .career-ranking-row { grid-template-columns: 1fr; gap: .5rem; }
+    .career-ranking-control { grid-template-columns: minmax(0,1fr) 7rem; }
 .career-catalog-query { grid-column: 1/-1; }
     .career-value-row { grid-template-columns: minmax(6rem,1fr) minmax(5rem,1fr) 3rem; gap: .45rem; }
     .career-catalog-pagination { align-items: flex-start; flex-direction: column; }
@@ -727,7 +824,7 @@
     .career-rating-options button { font-size: .67rem; }
     .career-match-card { grid-template-columns: 2rem minmax(0,1fr); }
     .career-match-arrow { display: none; }
-    .career-match-title-row, .career-results-heading { flex-direction: column; align-items: flex-start; }
+    .career-match-title-row, .career-results-heading, .career-results-actions { flex-direction: column; align-items: flex-start; }
   }
 
   .career-shortlist-panel { min-width: 0; }
@@ -744,5 +841,4 @@
   .career-catalog-links button { padding: .5rem .65rem; white-space: nowrap; }
 
 
-  .career-zone-heading { grid-column: 1 / -1; margin: 1.25rem 0 0; padding-bottom: .5rem; border-bottom: 1px solid var(--mx-border); }
 </style>

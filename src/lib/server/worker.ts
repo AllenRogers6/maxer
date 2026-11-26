@@ -292,9 +292,11 @@ async function main(): Promise<void> {
     const careerTaskCount = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_tasks').get() as { count: number }).count;
     const careerWorkValueCount = (client.prepare('SELECT COUNT(*) AS count FROM onet_work_values').get() as { count: number }).count;
     const careerJobZoneCount = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_job_zones').get() as { count: number }).count;
+    const transferableSkillCount = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_transferable_skills').get() as { count: number }).count;
+    const softwareSkillCount = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_software_skills').get() as { count: number }).count;
     const qualityCount = (client.prepare('SELECT COUNT(*) AS count FROM recommendation_job_quality').get() as { count: number }).count;
     const jobCount = (client.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number }).count;
-    if (onetCount < 800 || careerInterestCount < 4000 || careerTaskCount < 15000 || careerWorkValueCount < 4000 || careerJobZoneCount < 800) enqueueRecommendationTask('onet_sync', 'onet-sync:31.0-job-zones+30.2-work-values:career-data', {}, 5);
+    if (onetCount < 800 || careerInterestCount < 4000 || careerTaskCount < 15000 || careerWorkValueCount < 4000 || careerJobZoneCount < 800 || transferableSkillCount < 15000 || softwareSkillCount < 20000) enqueueRecommendationTask('onet_sync', 'onet-sync:31.0-zones+transferable+software+30.2-work-values:career-data', {}, 5);
     if (qualityCount < jobCount) enqueueRecommendationTask('quality_batch', 'quality-bootstrap:' + new Date().toISOString().slice(0,10), {}, 3);
     const semantic = getRecommendationEmbeddingStatus();
     if (semantic.enabled && semantic.modelInstalled && semantic.runtimeInstalled) {

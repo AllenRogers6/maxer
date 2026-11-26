@@ -23,6 +23,53 @@ export const CAREER_VALUE_QUESTIONS = CAREER_WORK_VALUES.map((value) => ({
   text: 'How important is ' + value.description.charAt(0).toLowerCase() + value.description.slice(1)
 }));
 export type CareerPriority = 'interest' | 'pay' | 'growth' | 'openings' | 'shorter-training';
+export const CAREER_RANKING_FACTORS = [
+  { code: 'interest', label: 'Interest-profile similarity', description: 'How closely the occupation’s six O*NET interest areas resemble your profile.' },
+  { code: 'pay', label: 'Earning potential', description: 'Higher national median pay, with extra weight for meeting your pay target.' },
+  { code: 'growth', label: 'Projected job growth', description: 'Occupations with stronger projected employment growth.' },
+  { code: 'openings', label: 'Annual job openings', description: 'Occupations with more expected openings, including replacement demand.' },
+  { code: 'training', label: 'Training and education path', description: 'How well the typical preparation requirements fit your education and training plans.' },
+  { code: 'workValues', label: 'Workplace values', description: 'Similarity to the workplace qualities you marked as important, using historical O*NET data.' },
+  { code: 'taskPreferences', label: 'Tasks you actually enjoy', description: 'Similarity to real O*NET responsibilities you have marked appealing or not for me in saved career guides.' },
+  { code: 'resumeSkills', label: 'Resume skill overlap', description: 'Matches skills you explicitly listed in your confirmed resume profile to O*NET transferable and software skill lists. This is not a proficiency or qualification verification.' }
+] as const;
+export type CareerRankingFactor = typeof CAREER_RANKING_FACTORS[number]['code'];
+export type CareerRankingWeights = Record<CareerRankingFactor, number>;
+export const CAREER_RANKING_IMPORTANCE_LABELS = ['Ignore', 'Low', 'Some', 'Important', 'Very important', 'Top priority'] as const;
+export const DEFAULT_CAREER_RANKING_WEIGHTS: CareerRankingWeights = {
+  interest: 5,
+  pay: 3,
+  growth: 2,
+  openings: 2,
+  training: 3,
+  workValues: 2,
+  taskPreferences: 2,
+  resumeSkills: 2
+};
+
+export function defaultCareerRankingWeights(priority: CareerPriority = 'interest'): CareerRankingWeights {
+  const weights = { ...DEFAULT_CAREER_RANKING_WEIGHTS };
+  if (priority === 'pay') weights.pay = 5;
+  else if (priority === 'growth') weights.growth = 5;
+  else if (priority === 'openings') weights.openings = 5;
+  else if (priority === 'shorter-training') weights.training = 5;
+  else weights.interest = 5;
+  return weights;
+}
+
+export function normalizeCareerRankingWeights(
+  weights?: Partial<CareerRankingWeights>,
+  priority: CareerPriority = 'interest'
+): CareerRankingWeights {
+  const defaults = defaultCareerRankingWeights(priority);
+  if (!weights) return defaults;
+  return Object.fromEntries(CAREER_RANKING_FACTORS.map(({ code }) => [
+    code,
+    Number.isInteger(weights[code]) && Number(weights[code]) >= 0 && Number(weights[code]) <= 5
+      ? Number(weights[code])
+      : defaults[code]
+  ])) as CareerRankingWeights;
+}
 export type CareerEducationLevel = 'no-credential' | 'high-school' | 'some-college' | 'certificate' | 'associate' | 'bachelor' | 'graduate';
 export type CareerTrainingCommitment = 'none' | 'under-year' | 'one-two-years' | 'four-years' | 'graduate' | 'open';
 
@@ -348,7 +395,8 @@ export interface CareerAssessmentAnswers {
   educationLevel: CareerEducationLevel;
   trainingCommitment: CareerTrainingCommitment;
   minimumAnnualPay: number;
-  priority: CareerPriority;
+  priority?: CareerPriority;
+  rankingWeights?: CareerRankingWeights;
 }
 
 export type CareerInterestProfile = Record<CareerInterestCode, number>;
@@ -376,15 +424,28 @@ export function validateCareerAssessmentAnswers(value: unknown): value is Career
     CAREER_WORK_VALUES.every((item) => Number.isInteger((workValues as Record<string, unknown>)[item.code]) &&
       Number((workValues as Record<string, unknown>)[item.code]) >= 1 &&
       Number((workValues as Record<string, unknown>)[item.code]) <= 5));
+  const rankingWeights = input.rankingWeights;
+  const validRankingWeights = rankingWeights === undefined || Boolean(rankingWeights &&
+    typeof rankingWeights === 'object' && !Array.isArray(rankingWeights) &&
+    CAREER_RANKING_FACTORS.every(({ code }) =>
+      (code === 'taskPreferences' || code === 'resumeSkills') && !Object.hasOwn(rankingWeights, code) ||
+      Object.hasOwn(rankingWeights, code) &&
+        Number.isInteger((rankingWeights as Record<string, unknown>)[code]) &&
+        Number((rankingWeights as Record<string, unknown>)[code]) >= 0 &&
+        Number((rankingWeights as Record<string, unknown>)[code]) <= 5
+    ) &&
+    Object.keys(rankingWeights).every((code) => CAREER_RANKING_FACTORS.some((factor) => factor.code === code)) &&
+    CAREER_RANKING_FACTORS.some(({ code }) => Number((rankingWeights as Record<string, unknown>)[code] ?? 0) > 0));
   return validWorkValues &&
+    validRankingWeights &&
     validEducation.has(input.educationLevel as CareerEducationLevel) &&
     validTraining.has(input.trainingCommitment as CareerTrainingCommitment) &&
-    validPriorities.has(input.priority as CareerPriority) &&
+    (input.priority === undefined || validPriorities.has(input.priority as CareerPriority)) &&
     typeof input.minimumAnnualPay === 'number' &&
     Number.isInteger(input.minimumAnnualPay) &&
     input.minimumAnnualPay >= 0 &&
     input.minimumAnnualPay <= 400000 &&
-    Object.keys(input).every((key) => ['instrumentVersion', 'ratings', 'workValues', 'educationLevel', 'trainingCommitment', 'minimumAnnualPay', 'priority'].includes(key));
+    Object.keys(input).every((key) => ['instrumentVersion', 'ratings', 'workValues', 'educationLevel', 'trainingCommitment', 'minimumAnnualPay', 'priority', 'rankingWeights'].includes(key));
 }
 
 export function normalizeCareerAssessmentAnswers(answers: CareerAssessmentAnswers): CareerAssessmentAnswers {
@@ -392,7 +453,13 @@ export function normalizeCareerAssessmentAnswers(answers: CareerAssessmentAnswer
     value.code,
     answers.workValues?.[value.code] ?? 3
   ])) as Record<CareerWorkValueCode, number>;
-  return { ...answers, instrumentVersion: answers.instrumentVersion ?? 1, workValues };
+  return {
+    ...answers,
+    instrumentVersion: answers.instrumentVersion ?? 1,
+    workValues,
+    priority: answers.priority ?? 'interest',
+    rankingWeights: normalizeCareerRankingWeights(answers.rankingWeights, answers.priority ?? 'interest')
+  };
 }
 
 export function calculateWorkValueFit(
@@ -407,6 +474,22 @@ export function calculateWorkValueFit(
     return sum + Math.abs(preferred - occupational);
   }, 0) / CAREER_WORK_VALUES.length;
   return Math.round((1 - difference) * 100);
+}
+
+export function calculatePrioritizedWorkValueFit(
+  preferences: Partial<Record<CareerWorkValueCode, number>> | undefined,
+  occupation: Partial<Record<CareerWorkValueCode, number>>
+): number | null {
+  if (!preferences || CAREER_WORK_VALUES.some((value) => !Number.isFinite(preferences[value.code]))) return null;
+  if (CAREER_WORK_VALUES.some((value) => !Number.isFinite(occupation[value.code]))) return null;
+  const comparisons = CAREER_WORK_VALUES.map((value) => ({
+    weight: Math.max(0, Number(preferences[value.code]) - 1),
+    difference: Math.abs((Number(preferences[value.code]) - 1) / 4 - (Number(occupation[value.code]) - 1) / 6)
+  })).filter((item) => item.weight > 0);
+  const totalWeight = comparisons.reduce((sum, item) => sum + item.weight, 0);
+  if (totalWeight === 0) return null;
+  const weightedDifference = comparisons.reduce((sum, item) => sum + item.difference * item.weight, 0) / totalWeight;
+  return Math.round((1 - weightedDifference) * 100);
 }
 
 export function calculateInterestProfile(
