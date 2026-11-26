@@ -20,7 +20,7 @@
     type CareerTrainingCommitment
   } from '#lib/career-assessment.js';
   import type { PageData } from './$types.js';
-  import { CAREER_PLAN_TASK_IDS } from '#lib/career-workspace.js';
+  import { CAREER_PLAN_TASK_IDS, summarizeCareerTaskRatings } from '#lib/career-workspace.js';
 
   export let data: PageData;
 
@@ -207,6 +207,13 @@
     return value === null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
   }
 
+  function taskReactionText(ratings: typeof savedCareers[number]['taskRatings']) {
+    const summary = summarizeCareerTaskRatings(ratings);
+    return summary.rated
+      ? summary.appealing + ' appealing · ' + summary.unsure + ' unsure · ' + summary.notForMe + ' not for me'
+      : 'Not rated yet';
+  }
+
   async function saveCareerToCompare(occupationCode: string) {
     if (careerWorkspaceSavingCodes.includes(occupationCode) || savedCareers.some((item) => item.occupationCode === occupationCode)) return;
     careerWorkspaceSavingCodes = [...careerWorkspaceSavingCodes, occupationCode];
@@ -286,6 +293,7 @@
             <tr><th scope="row">Typical entry education</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.typicalEducation ?? 'Not available'}</td>{/each}</tr>
             <tr><th scope="row">Related experience</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.relatedWorkExperience ?? 'Not available'}</td>{/each}</tr>
             <tr><th scope="row">On-the-job training</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.typicalOnTheJobTraining ?? 'Not available'}</td>{/each}</tr>
+            <tr><th scope="row">Your reaction to sample tasks</th>{#each savedCareers as item (item.occupationCode)}<td>{taskReactionText(item.taskRatings)}</td>{/each}</tr>
           </tbody>
         </table>
       </div>
