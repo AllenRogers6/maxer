@@ -20,7 +20,7 @@
     type CareerTrainingCommitment
   } from '#lib/career-assessment.js';
   import type { PageData } from './$types.js';
-  import { CAREER_PLAN_TASK_IDS, summarizeCareerTaskRatings } from '#lib/career-workspace.js';
+  import { CAREER_PLAN_TASK_IDS, summarizeCareerTaskRatings, type CareerTaskRatings } from '#lib/career-workspace.js';
 
   export let data: PageData;
 
@@ -207,7 +207,7 @@
     return value === null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
   }
 
-  function taskReactionText(ratings: typeof savedCareers[number]['taskRatings']) {
+  function taskReactionText(ratings: CareerTaskRatings) {
     const summary = summarizeCareerTaskRatings(ratings);
     return summary.rated
       ? summary.appealing + ' appealing · ' + summary.unsure + ' unsure · ' + summary.notForMe + ' not for me'
