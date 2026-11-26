@@ -811,7 +811,6 @@
   .career-match-metrics { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin-top: .6rem; color: var(--mx-muted); font-size: .8rem; }
   .career-match-main p { color: var(--mx-muted); margin: .5rem 0 0; font-size: .88rem; }
   .career-match-arrow { color: var(--mx-muted); font-size: 1.2rem; padding-top: .2rem; }
-  .career-results-heading > button { flex: 0 0 auto; }
   @media (max-width: 760px) {
     .career-intro-grid, .career-context-grid, .career-interest-bars, .career-catalog-results, .career-description-results { grid-template-columns: 1fr; }
     .career-catalog-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
