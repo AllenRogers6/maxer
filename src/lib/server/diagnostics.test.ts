@@ -1,7 +1,60 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeDiagnosticDetails, sanitizeDiagnosticExceptionMessage, sanitizeDiagnosticStack, sanitizeDiagnosticText } from './diagnostics.js';
+import { sanitizeDiagnosticDetails, sanitizeDiagnosticExceptionMessage, sanitizeDiagnosticStack, sanitizeDiagnosticText, summarizeConsoleError } from './diagnostics.js';
 
 describe('diagnostic redaction', () => {
+  it('extracts safe exception details and stack frames from string-based console errors', () => {
+    const summary = summarizeConsoleError([
+      '[vite] Internal server error: Cannot read properties of undefined (reading \'profile\')',
+      '    at load (+page.server.ts:42:9)',
+      '    at processTicksAndRejections (node:internal/process/task_queues:105:5)'
+    ]);
+    expect(summary.name).toBe('TypeError');
+    expect(summary.message).toBe("Cannot read properties of undefined (reading 'profile')");
+    expect(summary.stack).toContain('+page.server.ts:42:9');
+    expect(summary.stack).not.toContain('/home/');
+  });
+
+  it('summarizes Error-like objects and nested causes without emitting their raw messages', () => {
+    const summary = summarizeConsoleError([{
+      name: 'Error',
+      message: 'Private employer applicant data',
+      stack: 'Error: private data\n    at load (+page.server.ts:85:11)',
+      cause: { name: 'Error', message: 'Internal database failure', code: 'SQLITE_BUSY' }
+    }]);
+    expect(summary.name).toBe('Error');
+    expect(summary.message).toBe('Error (SQLITE_BUSY)');
+    expect(summary.code).toBe('SQLITE_BUSY');
+    expect(summary.stack).toContain('+page.server.ts:85:11');
+    expect(summary.causes).toEqual(['Error']);
+    expect(summary.argumentShapes).toEqual(['Object<name,message,stack,cause>']);
+    expect(JSON.stringify(summary)).not.toContain('Private employer');
+  });
+
+  it('prints only sanitized excerpts from string-based console errors', () => {
+    const summary = summarizeConsoleError([
+      'Failed for "Morgan Lee" at /home/morgan/maxer/src/private.ts; contact alex@example.com',
+      'token=secret-value'
+    ]);
+    expect(summary.sanitizedText).not.toContain('Morgan Lee');
+    expect(summary.sanitizedText).not.toContain('/home/morgan');
+    expect(summary.sanitizedText).not.toContain('alex@example.com');
+    expect(summary.sanitizedText).not.toContain('secret-value');
+    expect(summary.sanitizedText).toContain('[redacted-email]');
+  });
+
+  it('withholds arbitrary string-based console errors while retaining safe system codes', () => {
+    const summary = summarizeConsoleError(['Database failure for applicant Morgan Smith', 'SQLITE_BUSY']);
+    expect(summary.sanitizedText).not.toContain('Morgan Smith');
+    expect(summary.name).toBe('Error');
+    expect(summary.message).toBe('Error (SQLITE_BUSY)');
+    expect(summary.code).toBe('SQLITE_BUSY');
+    expect(JSON.stringify(summary)).not.toContain('Morgan Smith');
+  });
+
+  it('removes ANSI terminal formatting from diagnostic excerpts', () => {
+    expect(sanitizeDiagnosticText('\u001b[1m\u001b[31m500\u001b[39m\u001b[22m GET /')).toBe('500 GET /');
+  });
+
   it('removes email addresses, phone numbers, bearer tokens, URLs and local paths', () => {
     const input = [
       'login failed for alex@example.com',
@@ -55,6 +108,14 @@ describe('diagnostic redaction', () => {
     const output = sanitizeDiagnosticText('authorization=Bearer abcdefghijklmnopqrstuv access_token=anothersecret');
     expect(output).not.toContain('abcdefghijklmnopqrstuv');
     expect(output).not.toContain('anothersecret');
+  });
+
+  it('redacts personal names following identity labels in free-form diagnostic text', () => {
+    const output = sanitizeDiagnosticText('Failure for applicant Morgan Smith; user is Alex Morgan; contact: Riley Chen');
+    expect(output).not.toContain('Morgan Smith');
+    expect(output).not.toContain('Alex Morgan');
+    expect(output).not.toContain('Riley Chen');
+    expect(output.match(/\[redacted-name\]/g)).toHaveLength(3);
   });
 
   it('removes personal-name fields from nested diagnostic metadata', () => {

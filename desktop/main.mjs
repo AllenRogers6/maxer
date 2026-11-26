@@ -1,16 +1,20 @@
 import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, ipcMain, safeStorage } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, linkSync, renameSync, unlinkSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync, linkSync, renameSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isAllowedExternalUrl } from './url-policy.mjs';
 import { getQueueAttentionChanges } from './queue-status.mjs';
+import { getLinuxKeyringBackend } from './linux-keyring.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
+const linuxKeyringBackend = getLinuxKeyringBackend();
+if (linuxKeyringBackend) app.commandLine.appendSwitch('password-store', linuxKeyringBackend);
 const DEV_URL = process.env.MAXER_DEV_SERVER_URL;
 let serverProcess;
+let workerProcess;
 let mainWindow;
 let appOrigin;
 let quitting = false;
@@ -38,12 +42,12 @@ function readDatabaseHeader(path) {
 
 async function loadDatabaseEncryptionKey(options = {}) {
   if (!await safeStorage.isAsyncEncryptionAvailable()) {
-    throw new Error('Maxer cannot start because OS-backed database key storage is unavailable.');
+    throw new Error('Maxer cannot access an OS-backed key store. On Arch Linux with Hyprland, install gnome-keyring and libsecret, start the gnome-keyring-daemon user service, and restart Maxer.');
   }
   if (process.platform === 'linux') {
     const backend = safeStorage.getSelectedStorageBackend();
     if (!backend || backend === 'basic_text' || backend === 'unknown') {
-      throw new Error('Maxer requires a Linux Secret Service or KWallet backend. Configure an OS keyring before starting the encrypted workspace.');
+      throw new Error('Maxer selected an unsupported Linux key store. Configure GNOME Keyring/Secret Service or KWallet; basic_text is deliberately rejected because it does not protect the database key.');
     }
   }
 
@@ -193,19 +197,25 @@ async function waitForServer(url, child) {
 async function startServer() {
   if (appOrigin) return appOrigin;
   if (DEV_URL) {
+    if (!process.env.MAXER_DATABASE_KEY?.trim()) {
+      throw new Error('An external development server must use the matching MAXER_DATABASE_KEY. Run npm run desktop:dev to load the key from the OS keychain.');
+    }
     await waitForServer(DEV_URL);
     appOrigin = DEV_URL;
     return appOrigin;
   }
 
-  const port = await reservePort();
+  const port = await reservePort(app.isPackaged ? 4173 : 5173);
   const origin = `http://127.0.0.1:${port}`;
   const nodePath = app.isPackaged
     ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
     : process.env.MAXER_NODE_PATH;
 
   if (!nodePath) throw new Error('Set MAXER_NODE_PATH to a Node.js 26.13+ executable.');
-  const databaseKey = await loadDatabaseEncryptionKey();
+  const databaseKey = process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey();
+  if (!/^[a-f0-9]{64}$/i.test(databaseKey)) {
+    throw new Error('The Maxer database encryption key must be exactly 64 hexadecimal characters.');
+  }
   delete process.env.MAXER_DATABASE_KEY;
   const env = {
     ...process.env,
@@ -215,12 +225,24 @@ async function startServer() {
     MAXER_DATA_DIR: getDataDirectory(),
     MAXER_DATABASE_KEY: databaseKey,
     MAXER_BROWSER_DRIVER: 'playwright',
-    PLAYWRIGHT_BROWSERS_PATH: join(process.resourcesPath, 'runtime', 'browsers'),
     BODY_SIZE_LIMIT: '110M',
-    NODE_ENV: 'production'
+    NODE_ENV: app.isPackaged ? 'production' : 'development',
+    ...(app.isPackaged
+      ? { PLAYWRIGHT_BROWSERS_PATH: join(process.resourcesPath, 'runtime', 'browsers') }
+      : {})
   };
+  const serverArgs = app.isPackaged
+    ? ['scripts/desktop.mjs']
+    : [
+        '--env-file-if-exists=.env',
+        resolve(APP_ROOT, 'node_modules', 'vite', 'bin', 'vite.js'),
+        'dev',
+        '--host', '127.0.0.1',
+        '--port', String(port),
+        '--strictPort'
+      ];
 
-  serverProcess = spawn(nodePath, ['scripts/desktop.mjs'], {
+  serverProcess = spawn(nodePath, serverArgs, {
     cwd: APP_ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -231,6 +253,24 @@ async function startServer() {
   serverProcess.once('error', (error) => console.error('Maxer server failed to start:', error));
 
   await waitForServer(origin, serverProcess);
+
+  if (!app.isPackaged) {
+    workerProcess = spawn(nodePath, [
+      '--env-file-if-exists=.env',
+      resolve(APP_ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+      resolve(APP_ROOT, 'src', 'lib', 'server', 'worker.ts')
+    ], {
+      cwd: APP_ROOT,
+      env,
+      stdio: 'inherit',
+      windowsHide: true
+    });
+    workerProcess.once('error', (error) => console.error('Maxer scheduler failed to start:', error));
+    workerProcess.once('exit', (code) => {
+      if (code && !quitting) console.error(`Maxer scheduler exited with code ${code}.`);
+    });
+  }
+
   appOrigin = origin;
   return appOrigin;
 }
@@ -349,9 +389,9 @@ ipcMain.on('maxer:open-needs-you', (event) => {
 });
 
 function stopServer() {
-  if (serverProcess && serverProcess.exitCode === null) {
-    serverProcess.kill('SIGTERM');
-    const child = serverProcess;
+  for (const child of [serverProcess, workerProcess]) {
+    if (!child || child.exitCode !== null) continue;
+    child.kill('SIGTERM');
     const forceStop = setTimeout(() => {
       if (child.exitCode === null) child.kill('SIGKILL');
     }, 10000);
@@ -385,6 +425,7 @@ if (!gotLock) {
       createWindow(origin);
     } catch (error) {
       console.error(error);
+      stopServer();
       app.exit(1);
     }
   });

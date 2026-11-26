@@ -55,6 +55,8 @@ const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g;
 const PHONE_RE = /(?<![\p{L}\p{N}])\+?\d[\d\s().-]{7,}\d(?![\p{L}\p{N}])/gu;
+const ANSI_ESCAPE_RE = /\u001B\[[0-?]*[ -/]*[@-~]/g;
+const PERSONAL_NAME_LABEL_RE = /\b(?:applicant|candidate|user|owner|contact|customer|person|employee|student)(?:\s+name)?\s*(?:is|was|[:=])?\s+([A-Z][\p{L}'’’-]{1,40}(?:\s+[A-Z][\p{L}'’’-]{1,40}){0,2})\b/gu;
 const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|request[_-]?id|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn|name|first[_-]?name|last[_-]?name|full[_-]?name|candidate|applicant|employer|company|organization|school|address|city|state|country|postal[_-]?code|zip[_-]?code|date[_-]?of[_-]?birth|salary|compensation|wage)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 const URL_RE = /\bhttps?:\/\/[^\s"'<>]+/gi;
 const LOCAL_PATH_RE = /(?:\/(?:home|Users|private|tmp|var|mnt|etc|opt|root|run|workspace|workspaces|app|data)\/|[A-Z]:\\(?:Users|ProgramData)\\)[^\s"'<>),;]*/gi;
@@ -66,12 +68,13 @@ let cleanupCounter = 0;
 let processHooksInstalled = false;
 
 export function sanitizeDiagnosticText(input: string, maximum = MAX_MESSAGE_LENGTH): string {
-  let value = String(input ?? '').slice(0, Math.max(0, maximum * 4));
+  let value = String(input ?? '').replace(ANSI_ESCAPE_RE, '').slice(0, Math.max(0, maximum * 4));
   value = value.replace(BEARER_RE, 'Bearer [redacted]');
   value = value.replace(JWT_RE, '[redacted-token]');
   value = value.replace(SECRET_ASSIGNMENT_RE, '$1$2[redacted]');
   value = value.replace(EMAIL_RE, '[redacted-email]');
   value = value.replace(PHONE_RE, '[redacted-phone]');
+  value = value.replace(PERSONAL_NAME_LABEL_RE, (_match, name: string) => _match.replace(name, '[redacted-name]'));
   value = value.replace(URL_RE, (url) => {
     try {
       const parsed = new URL(url.replace(/[),.;]+$/, ''));
@@ -157,7 +160,7 @@ export function sanitizeDiagnosticStack(stack: string | null | undefined): strin
       const fn = (js[1] ?? '').replace(/[^a-zA-Z0-9_$./<>:-]/g, '').slice(0, 100);
       const file = (js[2] ?? '').replace(/\\/g, '/').split('/').at(-1) ?? 'unknown';
       const row = Number(js[3]), column = Number(js[4]);
-      if (/^[a-zA-Z0-9_.-]{1,160}$/.test(file) && Number.isSafeInteger(row) && row > 0 && Number.isSafeInteger(column) && column > 0) {
+      if (/^[a-zA-Z0-9_+.-]{1,160}$/.test(file) && Number.isSafeInteger(row) && row > 0 && Number.isSafeInteger(column) && column > 0) {
         output.push('    at ' + (fn ? fn + ' (' : '') + file + ':' + row + ':' + column + (fn ? ')' : ''));
       }
       continue;
@@ -200,10 +203,10 @@ const SAFE_EXCEPTION_MESSAGES = [
 export function sanitizeDiagnosticExceptionMessage(name: string, message: string, code?: string | null): string {
   const safeCode = safeErrorCode(code);
   if (safeCode) return safeExceptionName(name) + ' (' + safeCode + ')';
-  const safe = sanitizeDiagnosticText(message, MAX_MESSAGE_LENGTH);
-  return SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(safe))
-    ? safe
-    : 'Exception message withheld to protect personal data.';
+  if (SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(message))) {
+    return message.slice(0, MAX_MESSAGE_LENGTH);
+  }
+  return 'Exception message withheld to protect personal data.';
 }
 
 function safeExceptionName(value: string): string {
@@ -462,6 +465,140 @@ export function getDiagnosticSummary(): {
   }
 }
 
+export interface SafeConsoleErrorSummary {
+  name: string;
+  message: string;
+  code: string | null;
+  stack: string | null;
+  argumentShapes: string[];
+  causes: string[];
+  sanitizedText: string;
+}
+
+function safeErrorLike(value: unknown): {
+  name: string;
+  message: string;
+  code: string | null;
+  stack: string | null;
+  cause: unknown;
+} | null {
+  if (!value || typeof value !== 'object') return null;
+  const item = value as { name?: unknown; message?: unknown; code?: unknown; stack?: unknown; cause?: unknown };
+  if (typeof item.message !== 'string' && typeof item.stack !== 'string' && typeof item.name !== 'string') return null;
+  const name = safeExceptionName(typeof item.name === 'string' ? item.name : 'Error');
+  return {
+    name,
+    message: typeof item.message === 'string'
+      ? sanitizeDiagnosticExceptionMessage(name, item.message, typeof item.code === 'string' ? item.code : null)
+      : 'Exception message withheld to protect personal data.',
+    code: safeErrorCode(item.code),
+    stack: typeof item.stack === 'string' ? sanitizeDiagnosticStack(item.stack) : null,
+    cause: item.cause
+  };
+}
+
+function consoleArgumentShape(value: unknown): string {
+  if (value === null) return 'null';
+  if (value instanceof Error) return 'Error<' + safeExceptionName(value.name) + '>';
+  if (typeof value !== 'object') return typeof value;
+  const keys = ['name', 'message', 'stack', 'code', 'cause'].filter((key) => {
+    try { return key in (value as object); } catch { return false; }
+  });
+  const constructorName = (() => {
+    try {
+      const name = (value as { constructor?: { name?: unknown } }).constructor?.name;
+      return typeof name === 'string' && /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(name) ? name : 'Object';
+    } catch { return 'Object'; }
+  })();
+  return constructorName + (keys.length ? '<' + keys.join(',') + '>' : '<no-error-fields>');
+}
+
+export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErrorSummary {
+  const argumentShapes = args.slice(0, 12).map(consoleArgumentShape);
+  const text = args.filter((item): item is string => typeof item === 'string').join('\n');
+  const sanitizedText = sanitizeDiagnosticText(text, 1800);
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const seen = new Set<unknown>();
+  const causes: string[] = [];
+  const causeCodes: string[] = [];
+  let selected: ReturnType<typeof safeErrorLike> = null;
+  let current = args.find((item) => item instanceof Error) ?? args.find((item) => safeErrorLike(item) !== null);
+
+  for (let depth = 0; current && depth < 6 && !seen.has(current); depth += 1) {
+    if (typeof current === 'object') seen.add(current);
+    const part = safeErrorLike(current);
+    if (!part) break;
+    if (!selected) selected = part;
+    else causes.push(part.name);
+    if (part.code) causeCodes.push(part.code);
+    current = part.cause;
+  }
+
+  const codeCandidates = [
+    ...(selected?.code ? [selected.code] : []),
+    ...causeCodes,
+    ...args.flatMap((item) => {
+      if (item && typeof item === 'object' && 'code' in item) {
+        const value = (item as { code?: unknown }).code;
+        return typeof value === 'string' ? [value] : [];
+      }
+      return [];
+    }),
+    ...(text.match(/\b(?:ERR_[A-Z0-9_]+|SQLITE_[A-Z_]+|E[A-Z0-9_]+)\b/gi) ?? [])
+  ];
+  const code = codeCandidates.map(safeErrorCode).find((value) => value !== null) ?? null;
+
+  if (selected) {
+    return {
+      name: selected.name,
+      message: code && !selected.code ? sanitizeDiagnosticExceptionMessage(selected.name, selected.message, code) : selected.message,
+      code,
+      stack: selected.stack ?? sanitizeDiagnosticStack(text),
+      argumentShapes,
+      causes,
+      sanitizedText
+    };
+  }
+
+  const stack = sanitizeDiagnosticStack(text);
+  let name = 'Error';
+  let candidate = '';
+
+  for (const line of lines) {
+    const normalizedLine = line
+      .replace(/^.*(?:Internal server error|Error when evaluating SSR module)\s*:\s*/i, '')
+      .replace(/^\[[^\]]+\]\s*/, '');
+    const named = /^(TypeError|ReferenceError|RangeError|SyntaxError|URIError|AggregateError|AbortError|TimeoutError|NetworkError|Error|DOMException|NotAllowedError|InvalidStateError|NotFoundError|SecurityError|DataCloneError|QuotaExceededError)\s*:\s*(.*)$/i.exec(normalizedLine);
+    if (named) {
+      name = safeExceptionName(named[1] ?? 'Error');
+      candidate = named[2] ?? '';
+      break;
+    }
+  }
+
+  if (!candidate) {
+    for (const line of [...lines].reverse()) {
+      const stripped = line.replace(/^.*(?:Internal server error|Error when evaluating SSR module)\s*:\s*/i, '');
+      if (SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(stripped))) {
+        candidate = stripped;
+        name = /^Cannot read properties of /i.test(stripped) ? 'TypeError'
+          : /^Maximum call stack size exceeded$/i.test(stripped) ? 'RangeError' : 'Error';
+        break;
+      }
+    }
+  }
+
+  return {
+    name,
+    message: sanitizeDiagnosticExceptionMessage(name, candidate, code),
+    code,
+    stack,
+    argumentShapes,
+    causes,
+    sanitizedText
+  };
+}
+
 export function installProcessDiagnostics(runtime: string): void {
   if (processHooksInstalled) return;
   processHooksInstalled = true;
@@ -483,18 +620,28 @@ export function installProcessDiagnostics(runtime: string): void {
   });
   const originalConsoleError = console.error.bind(console);
   console.error = (...args: unknown[]) => {
-    const exception = args.find((item): item is Error => item instanceof Error);
-    if (exception) {
-      recordException(exception, { scope: 'system', event: 'process.console_error', level: 'error', details: { runtime, argumentCount: args.length } });
-    } else {
-      recordDiagnostic({
-        scope: 'system',
-        level: 'error',
-        event: 'process.console_error',
-        message: 'Application console.error was called; raw arguments were withheld.',
-        details: { runtime, argumentCount: args.length }
-      });
+    const summary = summarizeConsoleError(args);
+    recordDiagnostic({
+      scope: 'system',
+      level: 'error',
+      event: 'process.console_error',
+      message: summary.name + ': ' + summary.message,
+      stack: summary.stack,
+      details: {
+        runtime,
+        argumentCount: args.length,
+        exceptionName: summary.name,
+        causes: summary.causes,
+        ...(summary.code ? { errorCode: summary.code } : {})
+      }
+    });
+    if (process.env.NODE_ENV === 'production') {
+      originalConsoleError('[Maxer] console.error captured; raw arguments withheld.');
+      return;
     }
-    originalConsoleError('[Maxer] console.error captured; raw arguments withheld.');
+    originalConsoleError('[Maxer] console.error captured:', summary.name + ': ' + summary.message);
+    originalConsoleError('[Maxer] console.error argument shapes:', summary.argumentShapes.join(', ') || 'none');
+    if (summary.sanitizedText) originalConsoleError('[Maxer] console.error sanitized details:', summary.sanitizedText);
+    if (summary.stack) originalConsoleError(summary.stack);
   };
 }

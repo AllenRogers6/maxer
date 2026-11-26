@@ -1,7 +1,7 @@
 # Maxer — Product and Technical Specification
 
 **Version:** 3.0  
-**Last updated:** 2026-11-20  
+**Last updated:** 2026-11-25  
 **Product:** Local-first, unified job discovery and application automation platform  
 **Initial deployment:** Single-user local application  
 **Initial search region:** Minneapolis–Saint Paul, Minnesota metro; configurable
@@ -56,6 +56,14 @@ The discovery interface also includes a curated employer switchboard for common 
 - Keep an accurate, privacy-conscious application and session history.
 - Make the job search motivating with verified-action achievements, activity streaks, configurable weekly/monthly/yearly goals, opt-in reminders, and private shareable progression cards.
 - Support user-authored, permission-scoped plugins that add custom pages, react to application/job lifecycle events, decorate existing UI, and invoke a small set of approved existing app actions.
+
+### 3.1 Find My Career and learning resources
+
+Career assessment results open occupation guides with O*NET duties, skills, tasks, related roles, and BLS education, wage, and outlook context. Each guide combines a general career-learning library with SOC major-group and occupation-specialty recommendations. Resource types are standardized as courses/training, official/licensing guidance, practice/projects, communities/mentors, references, and other. Resource labels retain a more specific description, and access is explicitly marked free, freemium, paid, or unverified. Free resources are prioritized; paid-only recommendations must never be presented as free.
+
+Users can search their guide's resources, filter by type and access cost, hide or restore default recommendations, and save or remove their own HTTPS links. Saved links are scoped to the authenticated owner and occupation. Removing a default recommendation changes only that user's preference; it does not delete the shared catalog entry.
+
+Optional AI resource discovery can query a user-configured local SearXNG instance or a server-configured Tavily or Brave Search API. The AI model configured in Maxer AI Settings classifies and ranks the returned search results into the same resource categories. Search is per-request opt-in: send only the selected occupation title, user query, and public search-result snippets; never include resume, profile, contact, or application data. Keep API keys server-side. Accept only validated HTTPS public result links, retain the title and URL supplied by the search provider, and do not fetch or endorse linked content. The model may categorize and rank existing result IDs but must not create resources or alter their links. Determine cost labels from available search evidence and leave them unverified when evidence is insufficient. Results require user review and an explicit save action; never add them automatically. Clearly disclose that third-party API usage can be limited or billed by its provider.
 
 ## 4. Boundaries and prohibited behavior
 
