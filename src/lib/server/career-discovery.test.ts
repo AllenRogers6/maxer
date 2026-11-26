@@ -227,6 +227,18 @@ describe('Find My Career data and API', () => {
     expect(new Set(guide.resources.map((item) => item.url)).size).toBe(guide.resources.length);
     expect(guide.resources.every((item) => ['free', 'freemium', 'paid'].includes(item.access))).toBe(true);
     expect(guide.resources.filter((item) => item.access === 'paid')).toHaveLength(0);
+    expect(guide.resources.length).toBeGreaterThan(35);
+    expect(guide.resources.map((item) => item.title)).toEqual(expect.arrayContaining([
+      'OpenLearn by The Open University',
+      'HP LIFE free business courses',
+      'NonprofitReady',
+      'Google Applied Digital Skills',
+      'Apprenticeship.gov'
+    ]));
+    expect(new Set(guide.resources.map((item) => item.type))).toEqual(new Set([
+      'course', 'official', 'practice', 'community', 'reference', 'other'
+    ]));
+    expect(guide.resources.every((item) => item.type && item.category && item.accessNote)).toBe(true);
 
     const cyberGuide = buildCareerLearningGuide({ soc: '15-1212', onetCode: '15-1212.00', title: 'Information Security Analysts', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(cyberGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['PortSwigger Web Security Academy', 'picoCTF by Carnegie Mellon', 'CyberDefenders community labs']));
@@ -237,6 +249,12 @@ describe('Find My Career data and API', () => {
     expect(networkGuide.resources.find((item) => item.title === 'Microsoft Learn')).toEqual(expect.objectContaining({ access: 'freemium' }));
     const dataGuide = buildCareerLearningGuide({ soc: '15-2051', onetCode: '15-2051.00', title: 'Data Scientists', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(dataGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['DataTalks.Club free courses and community', 'Kaggle Learn']));
+    const animalCareGuide = buildCareerLearningGuide({ soc: '39-2011', onetCode: '39-2011.00', title: 'Animal Care and Service Workers', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Short-term on-the-job training' });
+    expect(animalCareGuide.resources.map((item) => item.title)).toContain('ASPCA Pro');
+    const projectGuide = buildCareerLearningGuide({ soc: '13-1082', onetCode: '13-1082.00', title: 'Project Management Specialists', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(projectGuide.resources.map((item) => item.title)).toContain('PMI KICKOFF');
+    const militaryGuide = buildCareerLearningGuide({ soc: '55-3011', onetCode: '55-3011.00', title: 'Military Enlisted Tactical Operations', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Varies' });
+    expect(militaryGuide.resources.map((item) => item.title)).toContain('Today’s Military');
     const nurseGuide = buildCareerLearningGuide({ soc: '29-1141', onetCode: '29-1141.00', title: 'Registered Nurses', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(nurseGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['Open RN nursing textbooks', 'AllNurses specialty forums']));
     const electricianGuide = buildCareerLearningGuide({ soc: '47-2111', onetCode: '47-2111.00', title: 'Electricians', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Apprenticeship' });
