@@ -233,7 +233,7 @@
         <p>React to real sample responsibilities from O*NET. This is a personal preference check, not a skill test or a prediction of job satisfaction.</p>
       </div>
       <span class="career-task-reaction-summary">
-        {taskRatingSummary.appealing} appealing · {taskRatingSummary.unsure} unsure · {taskRatingSummary.notForMe} not for me
+        {taskRatingSummary.appealing} appealing · {taskRatingSummary.unsure} unsure · {taskRatingSummary.notForMe} not for me · {taskRatingSummary.rated}/{career.tasks.length} rated
       </span>
     </div>
     {#if career.tasks.length}
