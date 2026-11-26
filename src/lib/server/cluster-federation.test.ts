@@ -91,6 +91,45 @@ describe('federated job mirrors', () => {
     ]);
   });
 
+  it('keeps Himalayas jobs local to Maxer and excludes expired postings from search and federation', () => {
+    const source = addSource({
+      kind: 'himalayas',
+      displayName: 'Himalayas Remote Jobs API',
+      identifier: 'US'
+    });
+    const job = addManualJob({
+      title: 'Himalayas Remote Support Specialist',
+      employerName: 'Example Remote',
+      locationText: 'Remote · US eligible',
+      url: 'https://himalayas.app'
+    });
+    const now = new Date().toISOString();
+    getDatabase().sqlite.prepare(
+      'UPDATE job_postings SET manual_url = NULL, valid_through = ? WHERE id = ?'
+    ).run(new Date(Date.now() - 60000).toISOString(), job.id);
+    getDatabase().sqlite.prepare(
+      'INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('himalayas-source-record', job.id, source.id, 'himalayas-job-1',
+      'https://himalayas.app', 'https://apply.example.com/job/1', now);
+
+    expect(listLocalJobsForFederation().some((item) => item.id === job.id)).toBe(false);
+    expect(listJobs(100).some((item) => item.id === job.id)).toBe(false);
+    const results = searchJobs({
+      query: 'Himalayas Remote Support Specialist',
+      location: '',
+      employmentType: '',
+      workArrangement: '',
+      sourceId: '',
+      postedWithinDays: null,
+      sort: 'relevance',
+      page: 1,
+      pageSize: 10,
+      minScore: 0,
+      hasDescription: false
+    });
+    expect(results.jobs.some((item) => item.id === job.id)).toBe(false);
+  });
+
   it('deduplicates peer postings and exposes them to normal filtered search', () => {
     const now = new Date().toISOString();
     const posting = {

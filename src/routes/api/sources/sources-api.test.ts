@@ -61,6 +61,19 @@ describe('source configuration API', () => {
     expect(source.enabled).toBe(0);
   });
 
+  it('accepts a Himalayas country feed source', async () => {
+    const response = await POST(request('POST', 1, {
+      kind: 'himalayas',
+      displayName: 'Himalayas US Remote Jobs',
+      identifier: 'US'
+    }));
+    expect(response.status).toBe(201);
+    const source = getDatabase().sqlite.prepare(
+      "SELECT kind, identifier, enabled FROM source_configurations WHERE kind = 'himalayas' AND identifier = 'US'"
+    ).get();
+    expect(source).toMatchObject({ kind: 'himalayas', identifier: 'US', enabled: 1 });
+  });
+
   it('rejects unsupported and non-HTTPS careers URLs', async () => {
     const unsupported = await POST(request('POST', 1, {
       kind: 'detect_url',

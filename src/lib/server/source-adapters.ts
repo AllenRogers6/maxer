@@ -7,7 +7,7 @@ import {
   type SourceKind,
   type SourceSearchOptions
 } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchPersonio, fetchWorkday } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchHimalayas, fetchJooble, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchPersonio, fetchWorkday } from './sources-additional.js';
 import type { SourceAdapter } from './source-adapter.js';
 import { fetchPublicPageJobs } from './public-pages.js';
 import { fetchBambooHR, fetchJazzHR, fetchRippling, fetchPaylocity, fetchUKG, fetchOracleRecruiting, fetchSuccessFactors, fetchICIMS, fetchNEOGOV } from './sources-enterprise.js';
@@ -74,6 +74,17 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     defaultRequestsPerMinute: 6,
     maxPages: 1,
     fetch: (config, options) => fetchJobicy(config, options)
+  },
+  himalayas: {
+    kind: 'himalayas',
+    label: 'Himalayas Remote Jobs API',
+    accessType: 'official_api',
+    endpointHost: 'himalayas.app',
+    documentationUrl: 'https://himalayas.app/api',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 3,
+    maxPages: 6,
+    fetch: (config, options, diagnostics) => fetchHimalayas(config, options, diagnostics)
   },
   remoteok: {
     kind: 'remoteok',

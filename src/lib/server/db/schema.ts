@@ -287,7 +287,7 @@ export const sourceConfigurations = sqliteTable('source_configurations', {
   lastErrorCode: text('last_error_code'),
   lastTestedAt: text('last_tested_at'),
   lastTestError: text('last_test_error')
-}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','bamboohr','jazzhr','rippling','paylocity','ukg','oracle_recruiting','successfactors','icims','neogov','public_page')`)]);
+}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','bamboohr','jazzhr','rippling','paylocity','ukg','oracle_recruiting','successfactors','icims','neogov','himalayas','public_page')`)]);
 
 export const sourceHttpHostLimits = sqliteTable('source_http_host_limits', {
   host: text('host').primaryKey(),

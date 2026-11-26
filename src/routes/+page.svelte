@@ -1264,6 +1264,9 @@
                         </div>
                       {/if}
                     </button>
+                    {#if job.sourceDetails.some((source) => source.name.toLowerCase().includes('himalayas'))}
+                      <p class="fine-print">Listing source: <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a></p>
+                    {/if}
                     <div class="job-select-actions">
                       <button type="button" class="quiet-button icon-only-action" aria-label="Save job" title="Save job" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/></button>
 <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto apply</button>
@@ -1305,6 +1308,9 @@
                   {#if formatHourlyPay(selectedJob)}<span>{formatHourlyPay(selectedJob)}</span>{/if}
                   <span class={'job-status status-' + selectedJob.status}>{selectedJob.status}</span>
                 </div>
+                {#if selectedJob.sourceDetails.some((source) => source.name.toLowerCase().includes('himalayas'))}
+                  <p class="fine-print">Listing source: <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a></p>
+                {/if}
                 <section class="job-safety-check" aria-labelledby="job-safety-heading">
                   <div class="job-safety-heading">
                     <h3 id="job-safety-heading">Listing signals</h3>

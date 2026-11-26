@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchHimalayas, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
 import { countUkgSearchRows, mergeRipplingJobRows, parsePaylocityJobFeed, parseUkgSearchResults } from './sources-enterprise.js';
 import { parseJazzHrXmlFeed, parseNeogovRssFeed } from './enterprise-feed-adapters.js';
 
@@ -536,6 +536,66 @@ describe('additional job feed adapters', () => {
       sourceUrl: 'https://jobicy.com/jobs/901',
       hourlyPayRange: { minCents: 2000, maxCents: 2400 }
     });
+  });
+
+  it('paginates and deduplicates Himalayas remote jobs, preserves application URLs, and caches feed pages', async () => {
+    vi.stubEnv('HIMALAYAS_API_KEY', '');
+    const now = Math.floor(Date.now() / 1000);
+    const firstJob = {
+      guid: 'himalayas-remote-support-1',
+      title: 'Remote Support Specialist',
+      companyName: 'Example Remote',
+      employmentType: 'Full Time',
+      locationRestrictions: [],
+      description: '<p>Support customers remotely.</p>',
+      pubDate: now - 3600,
+      expiryDate: now + 86400,
+      applicationLink: 'https://apply.example.com/form?id=1&utm_source=himalayas',
+      minSalary: 23,
+      maxSalary: 28,
+      salaryPeriod: 'hourly',
+      currency: 'USD'
+    };
+    const secondJob = {
+      guid: 'himalayas-remote-operations-2',
+      title: 'Remote Operations Coordinator',
+      companyName: 'Example Operations',
+      employmentType: 'Contractor',
+      locationRestrictions: ['US'],
+      description: 'Coordinate service delivery.',
+      pubDate: now - 7200,
+      expiryDate: now + 172800,
+      applicationLink: 'https://apply.example.com/roles/2'
+    };
+    const request = vi.fn((input: string | URL | Request) => {
+      const page = new URL(String(input)).searchParams.get('page');
+      const jobs = page === '1' ? [firstJob]
+        : page === '2' ? [firstJob, secondJob] : [];
+      return Promise.resolve(jsonResponse({ jobs }));
+    });
+    vi.stubGlobal('fetch', request);
+    const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
+    const config = { ...greenhouse, kind: 'himalayas' as const, identifier: 'US' };
+    const options = { searchQuery: 'support', targetTitles: [], locationLabel: 'Minneapolis, MN' };
+    const jobs = await fetchHimalayas(config, options, diagnostics);
+    expect(request.mock.calls.map(([input]) => new URL(String(input)).searchParams.get('page'))).toEqual(['1', '2', '3']);
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'himalayas-remote-support-1',
+      title: 'Remote Support Specialist',
+      employerName: 'Example Remote',
+      locationText: 'Remote · US eligible',
+      workArrangement: 'remote',
+      employmentType: 'fulltime',
+      sourceUrl: 'https://himalayas.app',
+      applyUrl: 'https://apply.example.com/form?id=1&utm_source=himalayas',
+      hourlyPayRange: { minCents: 2300, maxCents: 2800 }
+    });
+    expect(jobs[0]?.validThrough).toBe(new Date((now + 86400) * 1000).toISOString());
+    expect(jobs[1]?.employmentType).toBe('contract');
+    expect(diagnostics).toEqual({ recordsSeen: 3, recordsRejected: 0, recordsDeduplicated: 1 });
+    await fetchHimalayas(config, options);
+    expect(request).toHaveBeenCalledTimes(3);
   });
 
   it('normalizes Remote OK entries and marks them as remote', async () => {

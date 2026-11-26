@@ -19,6 +19,14 @@ function safeUrl(value: unknown): string | null {
     return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
   } catch { return null; }
 }
+function safeOriginalHttpsUrl(value: unknown): string | null {
+  const input = stringValue(value);
+  if (!input) return null;
+  try {
+    const url = new URL(input);
+    return url.protocol === 'https:' && !url.username && !url.password ? input : null;
+  } catch { return null; }
+}
 function textValue(value: unknown): string | null {
   return normalizeJobDescription(stringValue(value));
 }
@@ -40,12 +48,14 @@ function relationship(value: string | null): string | null {
   if (text.includes('permanent') || text.includes('regular')) return 'permanent';
   return null;
 }
-async function fetchJson(url: URL, headers: Record<string, string> = {}, init: Pick<RequestInit, 'method' | 'body'> = {}): Promise<unknown> {
+async function fetchJson(url: URL, headers: Record<string, string> = {}, init: Pick<RequestInit, 'method' | 'body'> & { maxAgeMs?: number; maxResponseBytes?: number } = {}): Promise<unknown> {
   return fetchJsonWithCache(url, {
     headers,
     method: init.method ?? 'GET',
     body: typeof init.body === 'string' ? init.body : null,
-    errorLabel: 'provider'
+    errorLabel: 'provider',
+    maxAgeMs: init.maxAgeMs,
+    maxResponseBytes: init.maxResponseBytes
   });
 }
 
@@ -291,6 +301,93 @@ function isGovernmentEmployer(value: string): boolean {
   return /\b(?:united states|u\.?s\.? (?:department|government|army|navy|air force|marine corps)|federal government|department of|state of|city of|county of|town of|village of|tribal government|school district|public schools|public library|municipal(?:ity| government)?|transit authority|port authority)\b|\b(?:[\w'’.-]+\s+){1,3}(?:county|city|township|borough)\b/i.test(value);
 }
 
+
+export async function fetchHimalayas(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  const country = config.identifier.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(country)) throw new Error('Himalayas requires a two-letter country code.');
+  const apiKey = process.env.HIMALAYAS_API_KEY?.trim();
+  if (apiKey && apiKey.length > 300) throw new Error('HIMALAYAS_API_KEY is invalid.');
+  const jobs = new Map<string, RemoteJob>();
+  const pageLimit = apiKey ? 6 : 3;
+  for (let page = 1; page <= pageLimit; page++) {
+    const url = new URL('https://himalayas.app/jobs/api/search');
+    url.searchParams.set('country', country);
+    url.searchParams.set('sort', 'recent');
+    url.searchParams.set('page', String(page));
+    const response = await fetchJson(
+      url,
+      apiKey ? { authorization: 'Bearer ' + apiKey } : {},
+      { maxAgeMs: 60 * 60 * 1000, maxResponseBytes: 3 * 1024 * 1024 }
+    );
+    const payload = z.object({ jobs: z.array(z.unknown()).max(20) }).passthrough().safeParse(response);
+    if (!payload.success) throw new Error('Himalayas response did not match the expected remote-jobs format.');
+    if (payload.data.jobs.length === 0) break;
+    for (const item of payload.data.jobs) {
+      if (diagnostics) diagnostics.recordsSeen++;
+      const job = record(item);
+      const guid = stringValue(job?.guid);
+      const title = stringValue(job?.title);
+      const company = stringValue(job?.companyName);
+      const expirySeconds = typeof job?.expiryDate === 'number' ? job.expiryDate : Number(job?.expiryDate);
+      const validThrough = Number.isFinite(expirySeconds) && expirySeconds > 0 && expirySeconds < 253402300800
+        ? new Date(expirySeconds * 1000).toISOString()
+        : null;
+      if (!guid || guid.length > 1024 || !title || !company || !validThrough || Date.parse(validThrough) <= Date.now()) {
+        if (diagnostics) diagnostics.recordsRejected++;
+        continue;
+      }
+      if (jobs.has(guid)) {
+        if (diagnostics) diagnostics.recordsDeduplicated++;
+        continue;
+      }
+      const restrictions = Array.isArray(job?.locationRestrictions)
+        ? job.locationRestrictions.filter((value): value is string => typeof value === 'string').map((value) => value.toUpperCase())
+        : [];
+      if (restrictions.length > 0 && !restrictions.includes(country)) {
+        if (diagnostics) diagnostics.recordsRejected++;
+        continue;
+      }
+      const min = typeof job?.minSalary === 'number' ? job.minSalary : Number(job?.minSalary);
+      const max = typeof job?.maxSalary === 'number' ? job.maxSalary : Number(job?.maxSalary);
+      const currency = stringValue(job?.currency)?.toUpperCase();
+      const hasSalary = (typeof job?.minSalary === 'number' || typeof job?.minSalary === 'string' && job.minSalary.trim() !== '')
+        && (typeof job?.maxSalary === 'number' || typeof job?.maxSalary === 'string' && job.maxSalary.trim() !== '');
+      const hourlyPayRange = String(job?.salaryPeriod ?? 'annual').toLowerCase() === 'hourly'
+        && currency === 'USD' && hasSalary && Number.isFinite(min) && Number.isFinite(max) && min >= 0 && max >= min
+        ? { minCents: Math.round(min * 100), maxCents: Math.round(max * 100) }
+        : null;
+      const applicationLink = safeOriginalHttpsUrl(job?.applicationLink);
+      if (!applicationLink) {
+        if (diagnostics) diagnostics.recordsRejected++;
+        continue;
+      }
+      const guidUrl = safeOriginalHttpsUrl(guid);
+      const sourceUrl = guidUrl && new URL(guidUrl).hostname.toLowerCase() === 'himalayas.app'
+        ? guidUrl
+        : 'https://himalayas.app';
+      const publishedSeconds = typeof job?.pubDate === 'number' ? job.pubDate : Number(job?.pubDate);
+      const postedAt = Number.isFinite(publishedSeconds) && publishedSeconds > 0 && publishedSeconds < 253402300800
+        ? new Date(publishedSeconds * 1000).toISOString()
+        : null;
+      jobs.set(guid, {
+        sourceJobId: guid,
+        title,
+        employerName: company,
+        locationText: 'Remote · ' + country + ' eligible',
+        employmentType: employmentType(stringValue(job?.employmentType)),
+        employmentRelationship: relationship(stringValue(job?.employmentType)),
+        workArrangement: 'remote',
+        descriptionText: textValue(job?.description) ?? textValue(job?.excerpt),
+        postedAt,
+        sourceUrl,
+        applyUrl: applicationLink,
+        hourlyPayRange,
+        validThrough
+      });
+    }
+  }
+  return [...jobs.values()];
+}
 
 export async function fetchJooble(_config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const apiKey = process.env.JOOBLE_API_KEY?.trim();
