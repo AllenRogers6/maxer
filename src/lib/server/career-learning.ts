@@ -384,7 +384,7 @@ export function getCareerJobSources(title: string): CareerJobSource[] {
 const RESOURCE_CATEGORIES = new Set<CareerLearningResourceCategory>(['course', 'official', 'practice', 'community', 'reference', 'other']);
 
 function validateCareerResource(input: unknown): {
-  occupationCode: string; title: string; url: string; category: CareerLearningResourceCategory; notes: string;
+  occupationCode: string; title: string; url: string; category: CareerLearningResourceCategory; access: CareerLearningResourceAccess; notes: string;
 } {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Provide a valid learning resource.');
   const value = input as Record<string, unknown>;
@@ -392,22 +392,24 @@ function validateCareerResource(input: unknown): {
   const title = typeof value.title === 'string' ? value.title.trim() : '';
   const rawUrl = typeof value.url === 'string' ? value.url.trim() : '';
   const category = value.category as CareerLearningResourceCategory;
+  const access = value.access === undefined ? 'unknown' : value.access as CareerLearningResourceAccess;
   const notes = typeof value.notes === 'string' ? value.notes.trim() : '';
   if (!/^\d{2}-\d{4}\.\d{2}$/.test(occupationCode)) throw new Error('Select a valid occupation profile.');
   if (!title || title.length > 120) throw new Error('Resource title must be between 1 and 120 characters.');
   if (!RESOURCE_CATEGORIES.has(category)) throw new Error('Select a valid resource type.');
+  if (!['free', 'freemium', 'paid', 'unknown'].includes(access)) throw new Error('Select a valid access-cost label.');
   if (notes.length > 500) throw new Error('Resource notes cannot exceed 500 characters.');
   let parsed: URL;
   try { parsed = new URL(rawUrl); } catch { throw new Error('Enter a valid HTTPS URL.'); }
   if (rawUrl.length > 2048 || parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) {
     throw new Error('Learning resource links must use a valid HTTPS address.');
   }
-  return { occupationCode, title, url: parsed.toString(), category, notes };
+  return { occupationCode, title, url: parsed.toString(), category, access, notes };
 }
 
 export function listCareerLearningResources(ownerId: number, occupationCode: string): CareerLearningResource[] {
   return getDatabase().sqlite.prepare(
-    'SELECT id,title,url,category,notes,created_at AS createdAt FROM career_learning_resources WHERE owner_id=? AND occupation_code=? ORDER BY created_at DESC,id DESC'
+    'SELECT id,title,url,category,access,notes,created_at AS createdAt FROM career_learning_resources WHERE owner_id=? AND occupation_code=? ORDER BY created_at DESC,id DESC'
   ).all(ownerId, occupationCode) as CareerLearningResource[];
 }
 
@@ -422,16 +424,42 @@ export function addCareerLearningResource(ownerId: number, input: unknown): Care
   const id = randomUUID();
   const now = new Date().toISOString();
   try {
-    client.prepare('INSERT INTO career_learning_resources(id,owner_id,occupation_code,title,url,category,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
-      .run(id, ownerId, resource.occupationCode, resource.title, resource.url, resource.category, resource.notes, now, now);
+    client.prepare('INSERT INTO career_learning_resources(id,owner_id,occupation_code,title,url,category,access,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(id, ownerId, resource.occupationCode, resource.title, resource.url, resource.category, resource.access, resource.notes, now, now);
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This URL is already saved for this career.');
     throw error;
   }
-  return { id, title: resource.title, url: resource.url, category: resource.category, notes: resource.notes, createdAt: now };
+  return { id, title: resource.title, url: resource.url, category: resource.category, access: resource.access, notes: resource.notes, createdAt: now };
 }
 
 export function deleteCareerLearningResource(ownerId: number, id: string): boolean {
   if (!Number.isSafeInteger(ownerId) || ownerId < 1 || !/^[0-9a-f-]{36}$/i.test(id)) return false;
   return getDatabase().sqlite.prepare('DELETE FROM career_learning_resources WHERE id=? AND owner_id=?').run(id, ownerId).changes === 1;
+}
+
+
+export function listHiddenCareerRecommendationUrls(ownerId: number, occupationCode: string): string[] {
+  if (!Number.isSafeInteger(ownerId) || ownerId < 1 || !/^\d{2}-\d{4}\.\d{2}$/.test(occupationCode)) return [];
+  return (getDatabase().sqlite.prepare(
+    'SELECT resource_url AS resourceUrl FROM career_learning_recommendation_preferences WHERE owner_id=? AND occupation_code=? ORDER BY hidden_at DESC'
+  ).all(ownerId, occupationCode) as Array<{ resourceUrl: string }>).map((row) => row.resourceUrl);
+}
+
+export function setCareerRecommendationHidden(ownerId: number, occupationCode: string, resourceUrl: string, hidden: boolean): boolean {
+  if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Authentication required.');
+  if (!/^\d{2}-\d{4}\.\d{2}$/.test(occupationCode)) throw new Error('Select a valid occupation profile.');
+  if (typeof hidden !== 'boolean' || typeof resourceUrl !== 'string' || resourceUrl.length > 2048) throw new Error('Provide a valid recommendation preference.');
+  const career = getCareerDetail(occupationCode);
+  if (!career) throw new Error('The selected occupation profile was not found.');
+  if (!buildCareerLearningGuide(career).resources.some((resource) => resource.url === resourceUrl)) throw new Error('Only Maxer recommendations for this occupation can be hidden.');
+  const client = getDatabase().sqlite;
+  if (!hidden) {
+    client.prepare('DELETE FROM career_learning_recommendation_preferences WHERE owner_id=? AND occupation_code=? AND resource_url=?').run(ownerId, occupationCode, resourceUrl);
+    return false;
+  }
+  const count = (client.prepare('SELECT COUNT(*) AS count FROM career_learning_recommendation_preferences WHERE owner_id=? AND occupation_code=?').get(ownerId, occupationCode) as { count: number }).count;
+  if (count >= 300) throw new Error('You can hide up to 300 recommendations for each career.');
+  client.prepare('INSERT OR IGNORE INTO career_learning_recommendation_preferences(owner_id,occupation_code,resource_url,hidden_at) VALUES(?,?,?,?)').run(ownerId, occupationCode, resourceUrl, new Date().toISOString());
+  return true;
 }
