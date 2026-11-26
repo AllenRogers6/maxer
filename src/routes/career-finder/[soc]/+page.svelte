@@ -55,11 +55,8 @@
     const query = learningResourceSearch.trim().toLowerCase();
     const searchable = [resource.title, resource.url, resource.category, resource.notes].join(' ').toLowerCase();
     const matchesSearch = !query || searchable.includes(query);
-    const matchesAccess = learningResourceAccessFilter === 'all' ||
-      (learningResourceAccessFilter === 'free' && resource.access === 'free') ||
-      (learningResourceAccessFilter === 'free-or-freemium' && resource.access === 'freemium');
     const matchesCategory = learningResourceCategoryFilter === 'all' || resource.category.includes(learningResourceCategoryFilter);
-    return matchesSearch && matchesAccess && matchesCategory;
+    return matchesSearch && matchesCategory;
   });
   $: visibleCareerJobSources = jobMarketFilter === 'all'
     ? data.careerJobSources
@@ -309,7 +306,7 @@
         <label>Search all resources for this career
           <input type="search" bind:value={learningResourceSearch} placeholder="Search course names, skills, communities, saved links…" />
         </label>
-        <label>Access cost
+        <label>Recommended resource cost
           <select bind:value={learningResourceAccessFilter}>
             <option value="free">Fully free only</option>
             <option value="free-or-freemium">Free and free-tier resources</option>
@@ -394,7 +391,7 @@
 
   <Card padding="lg">
     <h2>Your learning resources</h2>
-    <p>Add your own courses, documentation, local programs, GitHub repositories, mentors, or other links. Saved resources stay in your Maxer database and are attached to this occupation profile.</p>
+    <p>Add your own courses, documentation, local programs, GitHub repositories, mentors, or other links. Saved links remain visible with their own cost label and are searched alongside Maxer recommendations.</p>
     <form class="career-resource-form" onsubmit={addLearningResource}>
       <label>Resource name<input bind:value={learningResourceTitle} maxlength="120" required placeholder="e.g. FreeCodeCamp JavaScript curriculum" /></label>
       <label>URL<input bind:value={learningResourceUrl} type="url" maxlength="2048" required placeholder="https://…" /></label>

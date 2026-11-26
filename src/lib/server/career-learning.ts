@@ -170,7 +170,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     resources: [
       freeResource('PortSwigger Web Security Academy', 'https://portswigger.net/web-security', 'Free security labs', 'Learn web-security concepts through free guided lessons and hands-on labs.', ['cybersecurity', 'web security', 'penetration testing']),
       freeResource('picoCTF by Carnegie Mellon', 'https://picoctf.org/', 'Community security challenges', 'Practice security fundamentals through free, gamified capture-the-flag challenges.', ['cybersecurity', 'CTF', 'practice', 'community']),
-      freeResource('CyberDefenders', 'https://cyberdefenders.org/', 'Blue-team practice labs', 'Practice SOC analysis, threat hunting, and digital-forensics workflows with community-oriented labs.', ['SOC', 'DFIR', 'blue team', 'cybersecurity']),
+      freemiumResource('CyberDefenders community labs', 'https://cyberdefenders.org/blueteam-ctf-challenges/', 'Blue-team practice community', 'Practice SOC analysis, threat hunting, and digital-forensics workflows using community labs and shared writeups.', 'Community labs are free; premium labs and unlimited CyberRange access are paid. Free trial lab time is limited.', ['SOC', 'DFIR', 'blue team', 'cybersecurity', 'community']),
       freeResource('The Cyber Pantry', 'https://cyberpantry.org/', 'Free community-curated cyber library', 'Follow a curated beginner-to-advanced learning sequence across foundations, hands-on labs, blue team, red team, OSINT, reverse engineering, and communities.', ['cybersecurity', 'learning roadmap', 'community', 'CTF']),
       freeResource('NIST Cybersecurity Framework', 'https://www.nist.gov/cyberframework', 'Official cybersecurity framework', 'Learn the NIST CSF outcomes and terminology used to organize cybersecurity risk-management work.', ['cybersecurity', 'risk management', 'GRC']),
       freeResource('Hopper’s Roppers Security Training', 'https://www.hoppersroppers.org/', 'Free community-built security curriculum', 'Follow a community-maintained set of free courses for beginners entering security roles.', ['cybersecurity', 'community', 'networking', 'Linux']),
@@ -180,7 +180,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
   {
     matches: (soc, title) => soc.startsWith('15-1252') || /software developer|software engineer|programmer|application developer/.test(title),
     resources: [
-      freeResource('Exercism language tracks and mentoring', 'https://exercism.org/tracks', 'Free practice and peer mentoring', 'Build fluency through language-specific exercises, community discussion, and volunteer mentoring.', ['software', 'programming', 'practice', 'mentor']),
+      freeResource('Exercism language tracks and mentoring', 'https://exercism.org/tracks', 'Free community practice and peer mentoring', 'Build fluency through language-specific exercises, community discussion, and volunteer mentoring.', ['software', 'programming', 'practice', 'mentor']),
       freeResource('The Odin Project', 'https://www.theodinproject.com/paths', 'Free full-stack curriculum', 'Follow a sequenced, project-based path with peer support and an open curriculum.', ['software', 'web development', 'portfolio']),
       freeResource('GitHub open-source contribution guide', 'https://opensource.guide/how-to-contribute/', 'Community project experience', 'Learn how to find projects, make contributions, and collaborate through pull requests.', ['software', 'open source', 'github', 'portfolio']),
       freeResource('freeCodeCamp curriculum and forum', 'https://www.freecodecamp.org/learn/', 'Free community curriculum', 'Build programming skills through free projects and exercises, then use the learner forum for peer help.', ['software', 'coding', 'web', 'projects', 'community']),
@@ -204,7 +204,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
-    matches: (soc, title) => soc.startsWith('15-1255') || /user experience|UX designer|user interface|UI designer|product designer|graphic designer/.test(title),
+    matches: (soc, title) => soc.startsWith('15-1255') || /user experience|ux designer|user interface|ui designer|product designer|graphic designer/.test(title),
     resources: [
       freemiumResource('Figma Community', 'https://www.figma.com/community', 'Design practitioner community', 'Study community files and design patterns; review individual file licenses before reuse.', 'Community browsing is free; some community creators may offer paid assets or templates.', ['UX', 'UI', 'design system', 'portfolio']),
       freeResource('W3C Web Accessibility Initiative', 'https://www.w3.org/WAI/fundamentals/', 'Free accessibility guidance', 'Learn web accessibility principles and practical guidance for inclusive digital products.', ['accessibility', 'UX', 'UI', 'design']),
@@ -250,7 +250,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
-    matches: (soc, title) => soc.startsWith('49-9021') || /HVAC|heating|air conditioning|refrigeration mechanic/.test(title),
+    matches: (soc, title) => soc.startsWith('49-9021') || /hvac|heating|air conditioning|refrigeration mechanic/.test(title),
     resources: [
       freeResource('Empower Trade free HVAC training', 'https://empowertrade.org/apply/', 'Free trades training and mentorship', 'Apply for free introductory HVAC learning and mentorship; availability and acceptance vary.', ['HVAC', 'heating', 'refrigeration', 'mentorship'], 'Free introductory program advertised by the nonprofit; acceptance and session availability vary.'),
       freeResource('SkillsCommons HVAC learning materials', 'https://www.skillscommons.org/', 'Open technical training', 'Search community-college resources for HVAC fundamentals and applied technical training.', ['HVAC', 'heating', 'refrigeration']),
@@ -322,7 +322,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
-    matches: (soc, title) => soc.startsWith('31-1131') || /nursing assistant|nurse aide|certified nursing assistant|\bCNA\b/.test(title),
+    matches: (soc, title) => soc.startsWith('31-1131') || /nursing assistant|nurse aide|certified nursing assistant|\bcna\b/.test(title),
     resources: [
       freeResource('Open RN Nursing Assistant textbook', 'https://www.ncbi.nlm.nih.gov/books/NBK599385/', 'Open nursing-assistant curriculum', 'Study openly available nursing-assistant concepts and foundational patient-care material.', ['CNA', 'nursing assistant', 'patient care']),
       freeResource('TheNewRN free nursing learning center', 'https://thenewrn.com/nurse-learning-center/', 'Free nursing practice', 'Use free lessons, quizzes, and self-assessments as supplementary study; not a substitute for a state-approved CNA program or skills evaluation.', ['CNA', 'patient care', 'practice']),
@@ -360,8 +360,8 @@ const SPECIALTY_RESOURCE_RULES: Array<{
   {
     matches: (soc, title) => soc.startsWith('13-1081') || /logistician|logistics analyst|supply chain analyst|supply chain manager/.test(title),
     resources: [
-      freeResource('MIT Center for Transportation and Logistics open learning', 'https://ctl.mit.edu/', 'Supply-chain research and education', 'Explore open research, articles, and supply-chain learning material; check separately before enrolling in any paid MIT program.', ['logistics', 'supply chain', 'operations']),
-      freemiumResource('ASCM free supply-chain resources', 'https://www.ascm.org/learning-development/', 'Supply-chain professional resources', 'Use publicly available articles and resources to learn supply-chain terminology and processes.', 'Public resources are free; ASCM courses, membership, and certifications may be paid.', ['supply chain', 'inventory', 'procurement', 'logistics'])
+      freeResource('MIT OpenCourseWare: logistics and supply chains', 'https://ocw.mit.edu/course-lists/transportation-logistics-and-supply-chains/', 'Free supply-chain course materials', 'Study free open course materials on logistics, inventory, transportation planning, and supply-chain management; no MIT credit or certificate is included.', ['logistics', 'supply chain', 'operations', 'inventory']),
+      freeResource('r/supplychain community', 'https://www.reddit.com/r/supplychain/', 'Supply-chain practitioner community', 'Read peer discussions about procurement, inventory, logistics, and operations; verify advice against employer processes and professional standards.', ['supply chain', 'inventory', 'procurement', 'logistics', 'community'])
     ]
   },
   {
@@ -372,7 +372,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
-    matches: (soc, title) => soc.startsWith('27-101') || /animator|multimedia artist|3D artist|motion graphics/.test(title),
+    matches: (soc, title) => soc.startsWith('27-101') || /animator|multimedia artist|3d artist|motion graphics/.test(title),
     resources: [
       freeResource('Blender tutorials', 'https://www.blender.org/support/tutorials/', 'Free 3D and animation training', 'Learn 3D modeling, animation, and visual production using free Blender software and tutorials.', ['3d', 'animation', 'visual design']),
       freeResource('Blender Artists community', 'https://blenderartists.org/', 'Creative practitioner forum', 'Share work, ask workflow questions, and learn from an active community of Blender artists.', ['3d', 'animation', 'community', 'portfolio'])
@@ -383,6 +383,13 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     resources: [
       freeResource('Krita documentation', 'https://docs.krita.org/', 'Free digital-art reference', 'Learn digital painting workflows using free, open-source illustration software.', ['illustration', 'digital art', 'painting']),
       freeResource('Blender Artists community', 'https://blenderartists.org/', 'Creative practitioner forum', 'Use the community to request critique and learn portfolio workflows; its focus is 3D and Blender rather than general graphic design.', ['digital art', 'portfolio', 'community'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('27-4021') || /photographer|photography|photographic/.test(title),
+    resources: [
+      freeResource('PIXLS.US photography community', 'https://discuss.pixls.us/', 'Photography practitioner community', 'Ask questions and share workflows around open-source photography, RAW processing, and image editing.', ['photography', 'RAW processing', 'darktable', 'community']),
+      freeResource('darktable documentation', 'https://docs.darktable.org/', 'Free photography workflow reference', 'Learn non-destructive RAW photo processing with the open-source darktable workflow.', ['photography', 'RAW', 'photo editing'])
     ]
   },
   {
@@ -419,14 +426,26 @@ export function buildCareerLearningGuide(career: Pick<CareerDetail, 'soc' | 'tit
   const group = career.soc.slice(0, 2);
   const title = career.title.toLowerCase();
   const isRegulated = ['21', '23', '25', '29', '31', '33'].includes(group) ||
-    /nurse|teacher|social worker|counselor|attorney|lawyer|police|firefighter|EMT|paramedic/.test(title);
+    /nurse|teacher|social worker|counselor|attorney|lawyer|police|firefighter|emt|paramedic/.test(title);
   const isHandsOn = ['17', '47', '49', '51', '53'].includes(group) ||
-    /electrician|plumber|welder|mechanic|technician|carpenter|HVAC|chef|cook/.test(title);
+    /electrician|plumber|welder|mechanic|technician|carpenter|hvac|chef|cook/.test(title);
   const isSoftware = career.soc.startsWith('15-1252') || /software developer|software engineer|programmer/.test(title);
   const isData = career.soc.startsWith('15-2051') || /data scientist|data analyst|data engineer|statistician/.test(title);
-  const isHealthcare = group === '29' || group === '31' || /nurse|medical assistant|health technologist/.test(title);
+  const isCyber = career.soc.startsWith('15-1212') || /cybersecurity|information security|security analyst|penetration tester/.test(title);
+  const isNetwork = career.soc.startsWith('15-1241') || career.soc.startsWith('15-1242') || /network administrator|systems administrator|network engineer|cloud administrator/.test(title);
+  const isHealthcare = group === '29' || group === '31' || /nurse|medical assistant|health technologist|physician|pharmacist|therapist/.test(title);
   const isTeaching = group === '25' || /teacher|educator|instructional coordinator/.test(title);
-  const isTrades = ['47', '49', '51'].includes(group) || /electrician|plumber|welder|HVAC|carpenter|mechanic/.test(title);
+  const isTrades = ['47', '49', '51'].includes(group) || /electrician|plumber|welder|hvac|carpenter|mechanic/.test(title);
+  const isAccounting = career.soc.startsWith('13-2011') || career.soc.startsWith('43-3031') || /accountant|bookkeeper|auditor|accounting clerk/.test(title);
+  const isFinance = career.soc.startsWith('13-2051') || /financial analyst|investment analyst|budget analyst/.test(title);
+  const isHumanResources = career.soc.startsWith('13-1071') || /human resources specialist|hr specialist|recruiter|talent acquisition/.test(title);
+  const isLogistics = career.soc.startsWith('13-1081') || /logistician|logistics analyst|supply chain/.test(title);
+  const isLegal = group === '23' || /paralegal|legal assistant|law clerk|attorney|lawyer/.test(title);
+  const isSocialServices = group === '21' || /social worker|case worker|community service|mental health counselor|substance abuse counselor/.test(title);
+  const isCreative = group === '27' || /designer|artist|animator|photographer/.test(title);
+  const isSalesMarketing = group === '41' || /marketing|sales representative|market research/.test(title);
+  const isTransportation = career.soc.startsWith('53-') || /truck driver|commercial driver|pilot|flight instructor|delivery driver/.test(title);
+  const isPublicSafety = group === '33' || /firefighter|police officer|emt|paramedic/.test(title);
   const learningApproach = isTrades
     ? 'Use a supervised, hands-on route: learn safety and tool fundamentals, compare registered apprenticeships and employer training, then build verified task experience under qualified supervision. Do not treat videos or informal advice as authorization to perform regulated work.'
     : isHealthcare
@@ -435,15 +454,33 @@ export function buildCareerLearningGuide(career: Pick<CareerDetail, 'soc' | 'tit
         ? 'Check the state licensure route and grade or subject requirements first. Build subject knowledge, instructional practice, accessible lesson plans, and supervised classroom experience; requirements differ by state and role.'
         : isSoftware
           ? 'Follow a structured sequence: programming fundamentals, version control, testing, databases and APIs, then a specialization. Build and publish small working projects, request code review, and contribute to an established open-source project.'
-          : isData
-            ? 'Learn spreadsheet and SQL foundations, statistics, then Python or R and visualization. Practice on public datasets, explain your decisions, and publish reproducible projects with clear business or research questions.'
-            : group === '13' || /accountant|bookkeeper|auditor|financial analyst/.test(title)
-              ? 'Build accounting or finance fundamentals, spreadsheet fluency, and the software used in the target role. Practice reconciliations, statements, and documented analysis; verify credential and exam requirements before paying for preparation.'
-              : group === '27' || /designer|artist|animator|photographer/.test(title)
-                ? 'Learn the core tools and visual principles, then develop a focused portfolio of realistic briefs. Seek critique from practitioners and explain your process, constraints, accessibility choices, and revisions.'
-                : group === '41' || /marketing|sales representative|market research/.test(title)
-                  ? 'Learn the audience, product, and measurement foundations first. Create a small campaign or sales case study with a clear goal, ethical data use, measurable results, and a reflection on what you would improve.'
-                  : 'Combine a recognized foundation with realistic practice, feedback from working people in the field, and evidence of applied skill. Compare the exact requirements in several current job postings before buying training.';
+          : isCyber
+            ? 'Start with networking, Linux, operating-system and scripting fundamentals. Then follow a defensive or offensive track, practice only in authorized labs, document investigations or findings, and build a small portfolio of reproducible security work. Treat certifications as optional until local job postings show which ones employers require.'
+            : isNetwork
+              ? 'Learn networking fundamentals, routing, DNS, Linux and Windows administration, identity, and troubleshooting. Build a small lab, document network diagrams and change procedures, and practice cloud or infrastructure automation before specializing.'
+              : isData
+                ? 'Learn spreadsheet and SQL foundations, statistics, then Python or R and visualization. Practice on public datasets, explain your decisions, and publish reproducible projects with clear business or research questions.'
+                : isAccounting
+                  ? 'Build accounting fundamentals, spreadsheet fluency, reconciliations, journal entries, and financial-statement analysis. Practice with realistic examples and verify employer expectations for accounting software and credentials before paying for exam preparation.'
+                  : isFinance
+                    ? 'Strengthen financial statement analysis, corporate finance, economics, spreadsheet modeling, and data interpretation. Create documented valuation, budgeting, or forecasting case studies using public data, and distinguish investment credentials from employer preferences.'
+                    : isHumanResources
+                      ? 'Learn recruiting workflows, employment documentation, employee relations, HR information systems, compensation basics, and the employment laws relevant to your jurisdiction. Practice structured interview plans and policy writing; use practitioner communities for perspective, not legal advice.'
+                      : isLogistics
+                        ? 'Learn inventory control, procurement, demand planning, warehouse and transport operations, spreadsheets, SQL, and supply-chain metrics. Build a small case study that explains a bottleneck, service-level measure, or inventory decision.'
+                        : isLegal
+                          ? 'Build legal research, citation, document preparation, confidentiality, and jurisdiction-specific procedure skills. Practice with public opinions and statutes under supervision; paralegal work does not authorize independent legal advice or representation.'
+                          : isSocialServices
+                            ? 'Build interviewing, case documentation, referral, ethics, trauma-informed practice, and evidence-informed service skills. Learn local service networks and practice under qualified supervision; verify licensing and scope-of-practice requirements for the exact role.'
+                            : isCreative
+                              ? 'Learn the tools and principles used in the specific creative discipline, then develop a focused portfolio of realistic briefs or commissions. Seek critique from working practitioners and explain your process, constraints, accessibility choices, and revisions.'
+                              : isSalesMarketing
+                                ? 'Learn customer research, product knowledge, outreach, CRM, communication, and performance measurement. Build a small ethical sales or campaign case study with a clear goal, measurable results, and a reflection on what you would improve.'
+                                : isTransportation
+                                  ? 'Start with the safety rules, operational procedures, and licensing path for the exact vehicle or transport role. Use official manuals and free theory materials first, then plan the practical hours, supervised instruction, medical checks, and exams that may carry costs.'
+                                  : isPublicSafety
+                                    ? 'Learn the incident-command framework, local protocols, public-safety law, communication, and required physical or technical skills. Use official free study materials, then complete approved academy, clinical, or supervised field training for the exact role.'
+                                    : 'Combine a recognized foundation with realistic practice, feedback from working people in the field, and evidence of applied skill. Compare the exact requirements in several current job postings before buying training.';
   const steps = [
     { title: 'Verify the real entry requirements', description: 'Use the occupation-specific official references and several current employer postings. Separate legally required licenses, accredited education, supervised hours, and exams from preferences that can be met with experience or a portfolio.' },
     { title: 'Choose a credible low-cost route', description: 'Compare free public learning, open textbooks, libraries, community programs, public workforce services, apprenticeships, and employer training before considering paid courses. Check total cost, prerequisites, completion expectations, and employer recognition.' },
