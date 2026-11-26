@@ -105,6 +105,18 @@
     return 'Cost not verified';
   }
 
+  function resourceTypeLabel(type: string) {
+    const labels: Record<string, string> = {
+      course: 'Courses and training',
+      official: 'Official and licensing guidance',
+      practice: 'Practice and projects',
+      community: 'Communities and mentors',
+      reference: 'References and documentation',
+      other: 'Other resources'
+    };
+    return labels[type] ?? labels.other;
+  }
+
   async function setRecommendationHidden(resourceUrl: string, hidden: boolean) {
     if (recommendationSavingUrls.includes(resourceUrl)) return;
     recommendationSavingUrls = [...recommendationSavingUrls, resourceUrl];
@@ -489,7 +501,7 @@
           {#each visibleCareerGuideResources as resource (resource.url)}
             <article class="career-resource-card">
               <a href={resource.url} target="_blank" rel="noopener noreferrer">
-                <span><strong>{resource.title}</strong><small>{resource.category}</small></span>
+                <span><strong>{resource.title}</strong><small>{resourceTypeLabel(resource.type)} · {resource.category}</small></span>
                 <span>{resource.description}</span>
               </a>
               <div class="career-resource-meta">
@@ -582,7 +594,7 @@
       <div class="career-resource-list career-user-resource-list">
         {#each visiblePersonalLearningResources as resource (resource.id)}
           <div class="career-user-resource">
-            <a href={resource.url} target="_blank" rel="noopener noreferrer"><strong>{resource.title}</strong><small>{resource.category.replaceAll('_',' ')} · {resource.url}</small></a>
+            <a href={resource.url} target="_blank" rel="noopener noreferrer"><strong>{resource.title}</strong><small>{resourceTypeLabel(resource.category)} · {resource.url}</small></a>
             <span class="career-resource-access cost-{resource.access}">{accessLabel(resource.access)}</span>
             {#if resource.notes}<p>{resource.notes}</p>{/if}
             <button type="button" class="secondary" onclick={() => deleteLearningResource(resource.id)}>Remove</button>
