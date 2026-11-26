@@ -20,10 +20,15 @@
     type CareerTrainingCommitment
   } from '#lib/career-assessment.js';
   import type { PageData } from './$types.js';
+  import { CAREER_PLAN_TASK_IDS } from '#lib/career-workspace.js';
 
   export let data: PageData;
 
   let assessment = data.assessment;
+  let savedCareers = data.savedCareers;
+  let careerWorkspaceSavingCodes: string[] = [];
+  let careerWorkspaceNotice = '';
+
   let assessments = data.assessments;
   let started = false;
   let step = 0;
@@ -202,6 +207,46 @@
     return value === null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
   }
 
+  async function saveCareerToCompare(occupationCode: string) {
+    if (careerWorkspaceSavingCodes.includes(occupationCode) || savedCareers.some((item) => item.occupationCode === occupationCode)) return;
+    careerWorkspaceSavingCodes = [...careerWorkspaceSavingCodes, occupationCode];
+    careerWorkspaceNotice = '';
+    try {
+      const response = await fetch('/api/career-workspace', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ occupationCode })
+      });
+      const payload = await response.json() as { workspace?: typeof savedCareers[number]; error?: string };
+      if (!response.ok || !payload.workspace) throw new Error(payload.error ?? 'Career could not be saved.');
+      savedCareers = [payload.workspace, ...savedCareers.filter((item) => item.occupationCode !== occupationCode)];
+      careerWorkspaceNotice = 'Career saved to your comparison list.';
+    } catch (error) {
+      careerWorkspaceNotice = error instanceof Error ? error.message : 'Career could not be saved.';
+    } finally {
+      careerWorkspaceSavingCodes = careerWorkspaceSavingCodes.filter((code) => code !== occupationCode);
+    }
+  }
+
+  async function removeCareerFromCompare(occupationCode: string) {
+    const saved = savedCareers.find((item) => item.occupationCode === occupationCode);
+    if (!saved || careerWorkspaceSavingCodes.includes(occupationCode)) return;
+    if (!window.confirm('Remove ' + saved.career.title + ' from comparison? Its saved action-plan progress and notes will also be deleted.')) return;
+    careerWorkspaceSavingCodes = [...careerWorkspaceSavingCodes, occupationCode];
+    careerWorkspaceNotice = '';
+    try {
+      const response = await fetch('/api/career-workspace/' + encodeURIComponent(occupationCode), { method: 'DELETE' });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Career could not be removed.');
+      savedCareers = savedCareers.filter((item) => item.occupationCode !== occupationCode);
+      careerWorkspaceNotice = 'Career and its saved plan were removed.';
+    } catch (error) {
+      careerWorkspaceNotice = error instanceof Error ? error.message : 'Career could not be removed.';
+    } finally {
+      careerWorkspaceSavingCodes = careerWorkspaceSavingCodes.filter((code) => code !== occupationCode);
+    }
+  }
+
 </script>
 
 <svelte:head>
@@ -211,6 +256,43 @@
 
 <main class="content standalone career-finder-page">
   <PageHeader eyebrow="CAREER DISCOVERY" title="Find My Career" description="Explore occupations, compare real job requirements and market data, and find paths that fit your interests and work values." />
+  <section class="career-hub-panel career-shortlist-panel">
+    <div class="career-hub-heading">
+      <div><Badge tone="info">Your career workspace</Badge><h2>Saved careers and comparison</h2><p>Keep up to 12 options in one private shortlist. Compare pay, outlook, entry education, and your assessment match before choosing a path.</p></div>
+      <span class="career-hub-count">{savedCareers.length}/12 saved</span>
+    </div>
+    {#if careerWorkspaceNotice}<p class="career-history-notice" role="status">{careerWorkspaceNotice}</p>{/if}
+    {#if savedCareers.length}
+      <div class="career-compare-scroll">
+        <table class="career-compare-table">
+          <thead>
+            <tr>
+              <th scope="col">Compare</th>
+              {#each savedCareers as item (item.occupationCode)}
+                <th scope="col">
+                  <a href={'/career-finder/' + item.career.onetCode}>{item.career.title}</a>
+                  <small>{item.completedTaskIds.length}/{CAREER_PLAN_TASK_IDS.length} plan steps complete</small>
+                  <button type="button" class="danger-quiet" disabled={careerWorkspaceSavingCodes.includes(item.occupationCode)} onclick={() => removeCareerFromCompare(item.occupationCode)}>Remove</button>
+                </th>
+              {/each}
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Assessment match</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.assessmentMatch ? item.career.assessmentMatch.matchScore + '%' : 'Not assessed'}</td>{/each}</tr>
+            <tr><th scope="row">Median annual pay</th>{#each savedCareers as item (item.occupationCode)}<td>{formatPay(item.career.medianAnnualWage)}</td>{/each}</tr>
+            <tr><th scope="row">Projected growth</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.growthPercent === null ? 'Not available' : (item.career.growthPercent > 0 ? '+' : '') + item.career.growthPercent.toFixed(1) + '%'}</td>{/each}</tr>
+            <tr><th scope="row">Annual openings</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.annualOpenings === null ? 'Not available' : item.career.annualOpenings.toLocaleString()}</td>{/each}</tr>
+            <tr><th scope="row">Typical entry education</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.typicalEducation ?? 'Not available'}</td>{/each}</tr>
+            <tr><th scope="row">Related experience</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.relatedWorkExperience ?? 'Not available'}</td>{/each}</tr>
+            <tr><th scope="row">On-the-job training</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.typicalOnTheJobTraining ?? 'Not available'}</td>{/each}</tr>
+          </tbody>
+        </table>
+      </div>
+    {:else}
+      <p class="career-empty">Save careers from the occupation library or description matches to compare them here. Your shortlist and action-plan progress sync with your Maxer workspace.</p>
+    {/if}
+  </section>
+
 
   <section class="career-hub-panel">
     <div class="career-hub-heading">
@@ -241,7 +323,7 @@
             <span><strong>{career.annualOpenings === null ? '—' : career.annualOpenings.toLocaleString()}</strong><small>Annual openings</small></span>
             <span class="career-catalog-education"><strong>{career.typicalEducation ?? 'Not available'}</strong><small>Typical entry education</small></span>
           </div>
-          <div class="career-catalog-links"><a href={'/career-finder/' + career.soc}>Career guide</a><a href={'/?q=' + encodeURIComponent(career.title)}>Search current jobs</a></div>
+          <div class="career-catalog-links"><a href={'/career-finder/' + career.soc}>Career guide</a><a href={'/?q=' + encodeURIComponent(career.title)}>Search current jobs</a><button type="button" class="secondary" disabled={careerWorkspaceSavingCodes.includes(career.onetCode) || savedCareers.some((item) => item.occupationCode === career.onetCode)} onclick={() => saveCareerToCompare(career.onetCode)}>{savedCareers.some((item) => item.occupationCode === career.onetCode) ? 'Saved to compare' : careerWorkspaceSavingCodes.includes(career.onetCode) ? 'Saving…' : 'Save to compare'}</button></div>
         </article>
       {/each}
       {#if !data.catalog.careers.length}<p class="career-empty">No occupations match these filters. Broaden the pay, growth, or education requirements.</p>{/if}
@@ -268,7 +350,7 @@
             {#if match.reasons.length}<ul class="career-description-reasons">{#each match.reasons as reason (reason)}<li>{reason}</li>{/each}</ul>{/if}
             {#if match.avoidConflicts.length}<p class="career-avoid-conflict"><strong>Possible mismatch:</strong> {match.avoidConflicts.join('; ')}</p>{/if}
             <div class="career-evidence-tags">{#each match.matchedTerms as term (term)}<span>{term}</span>{/each}</div>
-            <a class="text-link" href={'/?q=' + encodeURIComponent(match.title)}>Search current openings for this career</a>
+            <div class="career-catalog-links"><a class="text-link" href={'/?q=' + encodeURIComponent(match.title)}>Search current openings</a><button type="button" class="secondary" disabled={careerWorkspaceSavingCodes.includes(match.onetCode) || savedCareers.some((item) => item.occupationCode === match.onetCode)} onclick={() => saveCareerToCompare(match.onetCode)}>{savedCareers.some((item) => item.occupationCode === match.onetCode) ? 'Saved to compare' : careerWorkspaceSavingCodes.includes(match.onetCode) ? 'Saving…' : 'Save to compare'}</button></div>
           </article>
         {/each}
       </div>
@@ -613,4 +695,18 @@
     .career-match-arrow { display: none; }
     .career-match-title-row, .career-results-heading { flex-direction: column; align-items: flex-start; }
   }
+
+  .career-shortlist-panel { min-width: 0; }
+  .career-compare-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--mx-border); border-radius: .75rem; }
+  .career-compare-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: .85rem; }
+  .career-compare-table th, .career-compare-table td { min-width: 8.5rem; padding: .75rem; border-bottom: 1px solid var(--mx-border); text-align: left; vertical-align: top; }
+  .career-compare-table thead th { background: var(--mx-surface-muted); }
+  .career-compare-table thead th:first-child, .career-compare-table tbody th { position: sticky; left: 0; z-index: 1; background: var(--mx-surface); }
+  .career-compare-table thead th:first-child { background: var(--mx-surface-muted); }
+  .career-compare-table thead th a { display: block; color: var(--mx-text); text-decoration: none; font-weight: 700; }
+  .career-compare-table thead th small { display: block; margin: .3rem 0 .55rem; color: var(--mx-muted); font-weight: 400; }
+  .career-compare-table tbody th { font-weight: 650; }
+  .career-compare-table tbody tr:last-child th, .career-compare-table tbody tr:last-child td { border-bottom: 0; }
+  .career-catalog-links button { padding: .5rem .65rem; white-space: nowrap; }
+
 </style>
