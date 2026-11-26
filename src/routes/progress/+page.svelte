@@ -12,6 +12,7 @@
   let sharing = false;
   let shareNotice = '';
   let achievementFilter = 'all';
+  let visibleAchievements = data.progress.achievements;
   const achievementFilters = [
     { value: 'all', label: 'All' },
     { value: 'discovery', label: 'Discovery' },
