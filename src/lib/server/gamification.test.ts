@@ -130,12 +130,9 @@ describe('job-search progression', () => {
     expect(firstChapter.currentChapterId).toBe('prepare');
 
     recordProgressEvent('resume_tailored', 'campaign-resume-1');
-    const partialPreparation = getProgressSnapshot().careerCampaign;
-    expect(partialPreparation.chapters[1]?.progress).toBe(1);
-    expect(partialPreparation.chapters[1]?.completedAt).toBeNull();
-
-    recordProgressEvent('cover_letter_created', 'campaign-cover-1');
     const completed = getProgressSnapshot().careerCampaign;
+    expect(completed.chapters[1]?.completedAt).toEqual(expect.any(String));
+    expect(completed.chapters[1]?.progress).toBe(1);
     expect(completed.completedChapters).toBe(2);
     expect(completed.chapters[2]?.locked).toBe(false);
     expect(completed.currentChapterId).toBe('apply');
