@@ -549,7 +549,6 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, ownerId: number): C
         ? resumeSkillOverlapScore(profile, resumeSkillContext)
         : null
     };
-    const rankingCoverage = isOfficialShortForm ? recommendationCoverage(rankingFactors, weights) : undefined;
     const legacyInterestWeight = answers.priority === 'interest' ? 0.68 : answers.priority === 'shorter-training' ? 0.5 : 0.58;
     const legacyEducationWeight = answers.priority === 'shorter-training' ? 0.2 : 0.1;
     const legacyWorkValueWeight = workValueFit === null ? 0 : 0.1;
@@ -569,7 +568,12 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, ownerId: number): C
       title: profile.title,
       matchScore,
       interestScore,
-      ...(isOfficialShortForm ? { interestCorrelation, interestFit, rankingFactors, rankingCoverage } : {}),
+      ...(isOfficialShortForm ? {
+        interestCorrelation,
+        interestFit,
+        rankingFactors,
+        rankingCoverage: recommendationCoverage(rankingFactors, weights)
+      } : {}),
       jobZone: profile.jobZone,
       educationFit: fit,
       medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
