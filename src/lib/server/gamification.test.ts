@@ -56,6 +56,11 @@ describe('job-search progression', () => {
     expect(snapshot.totalXp).toBe(33);
     expect(snapshot.unlockedAchievements).toBe(1);
     expect(snapshot.achievements.find(item => item.id === 'first_save')?.unlockedAt).not.toBeNull();
+    expect(snapshot.journeyStats.discovery).toBe(1);
+    expect(snapshot.lifetimeActions).toBe(1);
+    expect(snapshot.activityCalendar.at(-1)?.count).toBe(1);
+    expect(snapshot.bestStreakDays).toBeGreaterThanOrEqual(1);
+    expect(snapshot.nextRank?.xp).toBeGreaterThan(snapshot.totalXp);
   });
 
   it('rotates daily and weekly quests and awards a quest bonus only once', () => {
