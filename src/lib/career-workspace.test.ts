@@ -17,6 +17,7 @@ describe('career action planning', () => {
     expect(tasks.find((task) => task.id === 'requirements')?.description).toContain('state licensing');
     expect(tasks.find((task) => task.id === 'foundation')?.description).toContain('Open RN nursing textbooks');
     expect(tasks.find((task) => task.id === 'practice')?.description).toContain('Monitor, record, and report symptoms');
+    expect(tasks.find((task) => task.id === 'practice')?.description).toContain('required training and supervision');
     expect(tasks.find((task) => task.id === 'evidence')?.title).toBe('Build evidence of your skills');
   });
 
