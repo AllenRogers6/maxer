@@ -1020,7 +1020,9 @@
       if (!response.ok || !result.settings) throw new Error(result.error ?? 'Automatic update preferences could not be saved.');
       autoUpdatesEnabled = result.settings.autoUpdatesEnabled;
       automaticUpdatesAvailability = result.availability ?? automaticUpdatesAvailability;
-      desktopSettingsNotice = autoUpdatesEnabled ? 'Automatic update checks enabled.' : 'Automatic update checks disabled.';
+      desktopSettingsNotice = autoUpdatesEnabled
+        ? 'Automatic update checks are enabled and will begin the next time the desktop app launches.'
+        : 'Automatic update checks are disabled and will stop on the next desktop app launch.';
     } catch (error) { desktopSettingsError = error instanceof Error ? error.message : 'Automatic update preferences could not be saved.'; autoUpdatesEnabled = !enabled; }
     finally { desktopSettingsBusy = false; }
   }

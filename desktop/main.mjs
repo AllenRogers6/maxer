@@ -141,7 +141,9 @@ function databaseMaintenanceRequest() {
 }
 
 async function runDatabaseMaintenance(request) {
-  const key = process.env.MAXER_DATABASE_KEY?.trim() ||
+  let encryptionDisabled = false;
+  try { encryptionDisabled = JSON.parse(readFileSync(join(getDataDirectory(), 'database-encryption.json'), 'utf8')).enabled === false; } catch {}
+  const key = encryptionDisabled ? null : process.env.MAXER_DATABASE_KEY?.trim() ||
     await loadDatabaseEncryptionKey(request.command === 'restore'
       ? { envelopePath: request.target + '.key.enc' }
       : {});
