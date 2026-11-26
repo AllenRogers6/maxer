@@ -6,7 +6,15 @@ import { recordLocalJobDeletionTombstones, recordLocalSourceDeletionTombstones }
 
 const EXPORT_TABLES = [
   'preferences',
-  'career_assessments',
+import { getDatabase, removeMigrationBackups } from './db/index.js';
+import { lockVault } from './vault.js';
+import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
+import { resetSourceAccessDefaults } from './source-access.js';
+import { recordLocalJobDeletionTombstones, recordLocalSourceDeletionTombstones } from './federated-job-tombstones.js';
+
+const EXPORT_TABLES = [
+  'preferences',
+
   'user_plugins',
   'user_plugin_storage',
   'search_presets',
@@ -89,6 +97,7 @@ const DELETE_TABLES = [
   'vault_unlock_attempts',
   'ai_consent_events',
   'career_assessments',
+  'career_workspaces',
   'worker_heartbeats',
   'scheduled_tasks',
   'application_document_exports',
