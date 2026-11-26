@@ -218,8 +218,8 @@ async function searchCareerResources(provider: DiscoveryInput['provider'], query
 
 export function accessFromEvidence(title: string, content: string): { access: DiscoveredCareerResource['access']; accessNote: string } {
   const text = (title + ' ' + content).toLowerCase();
-  const hasFree = /\\bfree\\b|no cost|open access|open educational resource|creative commons/.test(text);
-  const hasPaid = /\\bpaid\\b|\\btuition\\b|\\bfee required\\b|\\bsubscription required\\b|\\bpurchase required\\b|premium|pricing plans/.test(text);
+  const hasFree = /\bfree\b|no cost|open access|open educational resource|creative commons/.test(text);
+  const hasPaid = /\bpaid\b|\btuition\b|\bfee required\b|\bsubscription required\b|\bpurchase required\b|premium|pricing plans/.test(text);
   if (/free trial|trial period|paid membership|paid course|subscription fee|paid certificate/.test(text) || (hasFree && hasPaid)) {
     return { access: 'freemium', accessNote: 'Search results indicate a free tier or a mix of free and paid options. Confirm the price and what is included with the provider.' };
   }
