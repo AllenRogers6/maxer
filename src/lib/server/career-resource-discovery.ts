@@ -148,7 +148,7 @@ function safeSearchUrl(value: string): string | null {
   }
 }
 
-function normalizeSearchResults(results: Array<{ title: string; url: string; content: string }>): SearchResult[] {
+export function normalizeSearchResults(results: Array<{ title: string; url: string; content: string }>): SearchResult[] {
   const seen = new Set<string>();
   return results.flatMap((item, index) => {
     const url = safeSearchUrl(item.url);
@@ -215,17 +215,15 @@ async function searchCareerResources(provider: DiscoveryInput['provider'], query
   return searchBrave(query);
 }
 
-function accessFromEvidence(title: string, content: string): { access: DiscoveredCareerResource['access']; accessNote: string } {
+export function accessFromEvidence(title: string, content: string): { access: DiscoveredCareerResource['access']; accessNote: string } {
   const text = (title + ' ' + content).toLowerCase();
-  if (/free trial|trial period|premium|paid membership|paid course|subscription fee|pricing plans|paid certificate/.test(text)) {
+  const hasFree = /\\bfree\\b|no cost|open access|open educational resource|creative commons/.test(text);
+  const hasPaid = /\\bpaid\\b|\\btuition\\b|\\bfee required\\b|\\bsubscription required\\b|\\bpurchase required\\b|premium|pricing plans/.test(text);
+  if (/free trial|trial period|paid membership|paid course|subscription fee|paid certificate/.test(text) || (hasFree && hasPaid)) {
     return { access: 'freemium', accessNote: 'Search results indicate a free tier or a mix of free and paid options. Confirm the price and what is included with the provider.' };
   }
-  if (/\bpaid\b|\btuition\b|\bfee required\b|\bsubscription required\b|\bpurchase required\b/.test(text) && !/free access|free course|free resource/.test(text)) {
-    return { access: 'paid', accessNote: 'Search results indicate paid access or a required fee. Confirm the full cost before enrolling.' };
-  }
-  if (/\bfree\b|no cost|open access|open educational resource|creative commons/.test(text)) {
-    return { access: 'free', accessNote: 'Search results indicate free access to at least some material. Confirm whether registration, advanced content, or credentials cost extra.' };
-  }
+  if (hasPaid) return { access: 'paid', accessNote: 'Search results indicate paid access or a required fee. Confirm the full cost before enrolling.' };
+  if (hasFree) return { access: 'free', accessNote: 'Search results indicate free access to at least some material. Confirm whether registration, advanced content, or credentials cost extra.' };
   return { access: 'unknown', accessNote: 'Pricing could not be verified from the search result. Check the provider page before registering or paying.' };
 }
 
@@ -263,7 +261,7 @@ async function classifyWithOpenAi(results: SearchResult[], careerTitle: string, 
   return output;
 }
 
-function buildDiscoveredResources(results: SearchResult[], classificationText: string, careerTitle: string, query: string): DiscoveredCareerResource[] {
+export function buildDiscoveredResources(results: SearchResult[], classificationText: string, careerTitle: string, query: string): DiscoveredCareerResource[] {
   let parsed: unknown;
   try { parsed = JSON.parse(classificationText) as unknown; } catch { throw new Error('The AI provider returned an invalid resource classification.'); }
   const schema = z.object({
