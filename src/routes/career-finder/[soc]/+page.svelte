@@ -8,6 +8,18 @@
   export let data: PageData;
   let annualIncomeInput: string | number = '';
   let trainingCostInput: string | number = '';
+  let learningResourceTitle = '';
+  let learningResourceUrl = '';
+  let learningResourceCategory = 'course';
+  let learningResourceNotes = '';
+  let learningResourceSaving = false;
+  let learningResourceError = '';
+  let learningResourceNotice = '';
+  let learningResources = data.learningResources;
+  let jobMarketFilter = 'all';
+  $: visibleCareerJobSources = jobMarketFilter === 'all'
+    ? data.careerJobSources
+    : data.careerJobSources.filter((source) => source.market === jobMarketFilter);
   $: incomeText = String(annualIncomeInput ?? '').trim();
   $: trainingCostText = String(trainingCostInput ?? '').trim();
   $: incomeValue = incomeText === '' ? Number.NaN : Number(incomeText);
@@ -32,6 +44,53 @@
   function years(value: number | null) {
     return value === null ? 'No positive pay premium at these inputs' : value === 0 ? 'Immediate, based on $0 training cost' : value.toFixed(1) + ' years';
   }
+  async function addLearningResource(event: SubmitEvent) {
+    event.preventDefault();
+    if (learningResourceSaving) return;
+    learningResourceSaving = true;
+    learningResourceError = '';
+    learningResourceNotice = '';
+    try {
+      const response = await fetch('/api/career-learning-resources', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          occupationCode: data.career.onetCode,
+          title: learningResourceTitle,
+          url: learningResourceUrl,
+          category: learningResourceCategory,
+          notes: learningResourceNotes
+        })
+      });
+      const payload = await response.json() as { resource?: typeof learningResources[number]; error?: string };
+      if (!response.ok || !payload.resource) throw new Error(payload.error ?? 'The resource could not be saved.');
+      learningResources = [payload.resource, ...learningResources.filter((item) => item.id !== payload.resource!.id)];
+      learningResourceTitle = '';
+      learningResourceUrl = '';
+      learningResourceNotes = '';
+      learningResourceNotice = 'Resource saved to this career guide.';
+    } catch (error) {
+      learningResourceError = error instanceof Error ? error.message : 'The resource could not be saved.';
+    } finally {
+      learningResourceSaving = false;
+    }
+  }
+
+  async function deleteLearningResource(id: string) {
+    if (!window.confirm('Remove this saved learning resource?')) return;
+    learningResourceError = '';
+    learningResourceNotice = '';
+    try {
+      const response = await fetch('/api/career-learning-resources/' + encodeURIComponent(id), { method: 'DELETE' });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'The resource could not be removed.');
+      learningResources = learningResources.filter((item) => item.id !== id);
+      learningResourceNotice = 'Resource removed.';
+    } catch (error) {
+      learningResourceError = error instanceof Error ? error.message : 'The resource could not be removed.';
+    }
+  }
+
 </script>
 
 <svelte:head>
@@ -157,6 +216,89 @@
 
   <section class="career-detail-grid">
     <Card padding="lg">
+      <h2>Learn this career efficiently</h2>
+      <p>{data.learningGuide.introduction}</p>
+      <ol class="career-learning-steps">
+        {#each data.learningGuide.steps as item, index (item.title)}
+          <li><span class="career-learning-step-number">{index + 1}</span><div><strong>{item.title}</strong><p>{item.description}</p></div></li>
+        {/each}
+      </ol>
+      <p class="fine-print">{data.learningGuide.caution}</p>
+    </Card>
+    <Card padding="lg">
+      <h2>Learning resources</h2>
+      <p class="fine-print">Curated starting points for this occupation family. Check current requirements with the relevant employer, licensing body, or training provider before paying for a course.</p>
+      <div class="career-resource-list">
+        {#each data.learningGuide.resources as resource (resource.url)}
+          <a href={resource.url} target="_blank" rel="noopener noreferrer">
+            <span><strong>{resource.title}</strong><small>{resource.category}</small></span>
+            <span>{resource.description}</span>
+          </a>
+        {/each}
+      </div>
+    </Card>
+  </section>
+
+  <Card padding="lg">
+    <h2>Find openings by market</h2>
+    <p>These links search external job sources or open official career portals. Maxer does not import or verify postings from these external links.</p>
+    <label class="career-market-filter">Filter job sources
+      <select bind:value={jobMarketFilter}>
+        <option value="all">All markets and sectors</option>
+        <option value="local">Local and regional</option>
+        <option value="government">Government and public service</option>
+        <option value="international">International</option>
+        <option value="private">Private and nonprofit</option>
+        <option value="apprenticeship">Apprenticeships and training</option>
+      </select>
+    </label>
+    <div class="career-market-source-grid">
+      {#each visibleCareerJobSources as source (source.url)}
+        <a href={source.url} target={source.external ? '_blank' : undefined} rel={source.external ? 'noopener noreferrer' : undefined}>
+          <strong>{source.title}</strong><span>{source.description}</span><small>{source.marketLabel}</small>
+        </a>
+      {/each}
+    </div>
+  </Card>
+
+  <Card padding="lg">
+    <h2>Your learning resources</h2>
+    <p>Add your own courses, documentation, local programs, GitHub repositories, mentors, or other links. Saved resources stay in your Maxer database and are attached to this occupation profile.</p>
+    <form class="career-resource-form" onsubmit={addLearningResource}>
+      <label>Resource name<input bind:value={learningResourceTitle} maxlength="120" required placeholder="e.g. FreeCodeCamp JavaScript curriculum" /></label>
+      <label>URL<input bind:value={learningResourceUrl} type="url" maxlength="2048" required placeholder="https://…" /></label>
+      <label>Resource type
+        <select bind:value={learningResourceCategory}>
+          <option value="course">Course or training</option>
+          <option value="official">Official / licensing</option>
+          <option value="practice">Practice or project</option>
+          <option value="community">Community or mentor</option>
+          <option value="reference">Documentation or reference</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      <label>Notes<textarea bind:value={learningResourceNotes} maxlength="500" rows="2" placeholder="Why this resource is useful, prerequisites, cost, or local details"></textarea></label>
+      <div class="career-resource-form-actions"><button class="primary" type="submit" disabled={learningResourceSaving || !learningResourceTitle.trim() || !learningResourceUrl.trim()}>{learningResourceSaving ? 'Saving…' : 'Save resource'}</button></div>
+    </form>
+    {#if learningResourceError}<p class="career-resource-error" role="alert">{learningResourceError}</p>{/if}
+    {#if learningResourceNotice}<p class="career-resource-notice" role="status">{learningResourceNotice}</p>{/if}
+    {#if learningResources.length}
+      <div class="career-resource-list career-user-resource-list">
+        {#each learningResources as resource (resource.id)}
+          <div class="career-user-resource">
+            <a href={resource.url} target="_blank" rel="noopener noreferrer"><strong>{resource.title}</strong><small>{resource.category.replaceAll('_',' ')} · {resource.url}</small></a>
+            {#if resource.notes}<p>{resource.notes}</p>{/if}
+            <button type="button" class="secondary" onclick={() => deleteLearningResource(resource.id)}>Remove</button>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <p class="fine-print">No personal resources saved for this occupation yet.</p>
+    {/if}
+  </Card>
+
+  <section class="career-detail-grid">
+    <Card padding="lg">
       <h2>Pay and job outlook</h2>
       <div class="career-outlook-list">
         <div><span>National median annual wage</span><strong>{money(data.career.medianAnnualWage)}</strong></div>
@@ -229,6 +371,28 @@
 
 <style>
   .career-detail-page { display: grid; gap: 1.2rem; }
+  .career-learning-steps { display: grid; gap: .85rem; list-style: none; padding: 0; }
+  .career-learning-steps li { display: grid; grid-template-columns: 2rem minmax(0,1fr); gap: .75rem; align-items: start; }
+  .career-learning-step-number { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--mx-surface-muted); color: var(--mx-accent); font-weight: 750; }
+  .career-learning-steps p { margin: .25rem 0 0; color: var(--mx-muted); line-height: 1.55; }
+  .career-resource-list, .career-market-source-grid { display: grid; gap: .6rem; }
+  .career-resource-list > a, .career-market-source-grid > a, .career-user-resource { display: grid; gap: .3rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; color: inherit; text-decoration: none; }
+  .career-resource-list > a:hover, .career-market-source-grid > a:hover { border-color: var(--mx-accent); }
+  .career-resource-list small, .career-resource-list > a > span:last-child, .career-market-source-grid span, .career-market-source-grid small, .career-user-resource small { color: var(--mx-muted); font-size: .82rem; line-height: 1.45; }
+  .career-market-filter { display: grid; gap: .35rem; max-width: 24rem; color: var(--mx-muted); font-size: .85rem; }
+  .career-market-filter select, .career-resource-form input, .career-resource-form select, .career-resource-form textarea { width: 100%; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
+  .career-market-source-grid { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: .8rem; }
+  .career-resource-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; margin: 1rem 0; }
+  .career-resource-form label { display: grid; gap: .35rem; color: var(--mx-muted); font-size: .85rem; }
+  .career-resource-form label:last-of-type { grid-column: 1/-1; }
+  .career-resource-form-actions { grid-column: 1/-1; }
+  .career-resource-error { color: var(--mx-danger, #b42318); }
+  .career-resource-notice { color: var(--mx-success, #16803c); }
+  .career-user-resource-list { margin-top: 1rem; }
+  .career-user-resource { grid-template-columns: minmax(0,1fr) auto; align-items: start; }
+  .career-user-resource a { display: grid; gap: .25rem; min-width: 0; color: inherit; overflow-wrap: anywhere; }
+  .career-user-resource p { margin: .25rem 0 0; color: var(--mx-muted); grid-column: 1/-1; }
+  .career-user-resource button { grid-column: 2; grid-row: 1; }
   .career-detail-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
   .career-metric-number { display: block; margin: .45rem 0 .25rem; font-size: clamp(1.45rem, 2.3vw, 2rem); line-height: 1.15; font-variant-numeric: tabular-nums; }
   .career-fit-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
@@ -258,6 +422,6 @@
   .career-related-list small { display: block; margin-top: .15rem; color: var(--mx-muted); }
   .career-related-metrics { color: var(--mx-muted); text-align: right; font-size: .85rem; white-space: nowrap; }
   .career-data-notice { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
-  @media (max-width: 850px) { .career-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .career-detail-grid { grid-template-columns: 1fr; } }
-  @media (max-width: 600px) { .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
+  @media (max-width: 850px) { .career-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .career-detail-grid { grid-template-columns: 1fr; } .career-market-source-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) { .career-resource-form { grid-template-columns: 1fr; } .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
 </style>
