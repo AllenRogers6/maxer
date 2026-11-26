@@ -24,6 +24,23 @@
     return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
+  function questResetTime(value: string): string {
+    return new Date(value).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+
+  function achievementCategoryTitle(category: string): string {
+    const titles: Record<string, string> = {
+      discovery: 'Discovery',
+      preparation: 'Preparation',
+      applications: 'Applications',
+      outcomes: 'Outcomes',
+      consistency: 'Consistency',
+      quests: 'Quests',
+      'career-path': 'Career path'
+    };
+    return titles[category] ?? 'Progress';
+  }
+
   async function saveProgressSettings() {
     saving = true;
     notice = '';
@@ -134,21 +151,88 @@
 
   {#if shareNotice}<p class="notice" role="status">{shareNotice}</p>{/if}
 
+  <section class="progress-section quest-board-section">
+    <div class="progress-section-heading">
+      <div><p class="eyebrow">CHALLENGE BOARD</p><h2>Daily & weekly quests</h2></div>
+      <p class="muted">Complete real job-search actions to earn bonus XP. Each quest can be rewarded once during its active period.</p>
+    </div>
+    <div class="quest-period-block">
+      <div class="quest-period-heading"><h3>Daily quests</h3><small>Resets {questResetTime(progress.dailyQuests[0]?.periodEndsAt ?? '')}</small></div>
+      <div class="quest-grid">
+        {#each progress.dailyQuests as quest (quest.id)}
+          <article class:completed={quest.completedAt !== null} class={'quest-card panel quest-' + quest.category}>
+            <div class="quest-card-heading">
+              <span class="quest-category">{quest.category.replace('-', ' ')}</span>
+              <span class="quest-reward">+{quest.rewardXp} XP</span>
+            </div>
+            <h4>{quest.title}</h4>
+            <p>{quest.description}</p>
+            <div class="quest-progress-heading"><strong>{quest.progress} / {quest.target}</strong><span>{quest.percent}%</span></div>
+            <div class="quest-track" role="progressbar" aria-label={quest.title} aria-valuemin="0" aria-valuemax={quest.target} aria-valuenow={Math.min(quest.progress, quest.target)}>
+              <span style={'width:' + quest.percent + '%'}></span>
+            </div>
+            <small>{quest.completedAt ? 'Completed ' + shortDate(quest.completedAt) : 'In progress'}</small>
+          </article>
+        {/each}
+      </div>
+    </div>
+    <div class="quest-period-block">
+      <div class="quest-period-heading"><h3>Weekly quests</h3><small>Resets {questResetTime(progress.weeklyQuests[0]?.periodEndsAt ?? '')}</small></div>
+      <div class="quest-grid">
+        {#each progress.weeklyQuests as quest (quest.id)}
+          <article class:completed={quest.completedAt !== null} class={'quest-card panel quest-' + quest.category}>
+            <div class="quest-card-heading">
+              <span class="quest-category">{quest.category.replace('-', ' ')}</span>
+              <span class="quest-reward">+{quest.rewardXp} XP</span>
+            </div>
+            <h4>{quest.title}</h4>
+            <p>{quest.description}</p>
+            <div class="quest-progress-heading"><strong>{quest.progress} / {quest.target}</strong><span>{quest.percent}%</span></div>
+            <div class="quest-track" role="progressbar" aria-label={quest.title} aria-valuemin="0" aria-valuemax={quest.target} aria-valuenow={Math.min(quest.progress, quest.target)}>
+              <span style={'width:' + quest.percent + '%'}></span>
+            </div>
+            <small>{quest.completedAt ? 'Completed ' + shortDate(quest.completedAt) : 'In progress'}</small>
+          </article>
+        {/each}
+      </div>
+    </div>
+  </section>
+
   <section class="progress-hero panel">
     <div class="progress-rank-mark" aria-hidden="true">M</div>
     <div class="progress-rank-copy">
       <p class="eyebrow">LEVEL {progress.level}</p>
       <h2>{progress.rankTitle}</h2>
       <p class="muted">{progress.totalXp.toLocaleString()} total XP · {progress.xpForNextLevel - progress.totalXp} XP to level {progress.level + 1}</p>
+      <p class="rank-next">{progress.nextRank ? progress.nextRank.xp - progress.totalXp + ' XP to unlock ' + progress.nextRank.title : 'Highest rank unlocked'}</p>
       <div class="progress-track" role="progressbar" aria-label="Progress to next level" aria-valuemin="0" aria-valuemax="250" aria-valuenow={progress.xpIntoLevel}>
         <span style={'width:' + Math.min(100, progress.xpIntoLevel / 250 * 100) + '%'}></span>
       </div>
       <small>{progress.xpIntoLevel} / 250 XP this level</small>
     </div>
     <div class="progress-stats">
-      <div><strong>{progress.streakDays}</strong><span>Day streak</span></div>
+      <div><strong>{progress.streakDays}</strong><span>Current streak</span></div>
+      <div><strong>{progress.bestStreakDays}</strong><span>Best streak</span></div>
       <div><strong>{progress.unlockedAchievements}/{progress.achievements.length}</strong><span>Achievements</span></div>
       <div><strong>{progress.activeDays30}</strong><span>Active days · 30d</span></div>
+    </div>
+  </section>
+
+  <section class="progress-section">
+    <div class="progress-section-heading">
+      <div><p class="eyebrow">CAREER JOURNEY</p><h2>How you are progressing</h2></div>
+      <p class="muted">Your activity across the full job-search journey, not just application volume.</p>
+    </div>
+    <div class="journey-stat-grid">
+      <article class="journey-stat panel"><span>Discovery</span><strong>{progress.journeyStats.discovery}</strong><small>Jobs saved and careers explored</small></article>
+      <article class="journey-stat panel"><span>Preparation</span><strong>{progress.journeyStats.preparation}</strong><small>Documents and career-plan steps</small></article>
+      <article class="journey-stat panel"><span>Applications</span><strong>{progress.journeyStats.applications}</strong><small>Applications created and submitted</small></article>
+      <article class="journey-stat panel"><span>Outcomes</span><strong>{progress.journeyStats.outcomes}</strong><small>Interviews and offers recorded</small></article>
+    </div>
+    <div class="momentum-stats panel">
+      <div><strong>{progress.lifetimeActions.toLocaleString()}</strong><span>Meaningful actions</span></div>
+      <div><strong>{progress.questsCompleted}</strong><span>Quests completed</span></div>
+      <div><strong>{progress.xpThisWeek.toLocaleString()}</strong><span>XP earned this week</span></div>
     </div>
   </section>
 
@@ -181,10 +265,14 @@
       <p class="muted">Unlock milestones by saving jobs, submitting applications, reaching interviews, and creating tailored documents.</p>
     </div>
     <div class="achievement-grid">
-      {#each progress.achievements as achievement}
-        <article class:unlocked={achievement.unlockedAt !== null} class="achievement-card panel">
+      {#each progress.achievements as achievement (achievement.id)}
+        <article class:unlocked={achievement.unlockedAt !== null} class={'achievement-card panel rarity-' + achievement.rarity}>
           <span class="achievement-icon" aria-hidden="true">{achievement.unlockedAt ? achievement.icon : '· · ·'}</span>
-          <div><strong>{achievement.title}</strong><p>{achievement.description}</p></div>
+          <div>
+            <div class="achievement-title-row"><strong>{achievement.title}</strong><span class="achievement-rarity">{achievement.rarity}</span></div>
+            <p>{achievement.description}</p>
+            <small>{achievementCategoryTitle(achievement.category)} · +{achievement.rewardXp} XP</small>
+          </div>
           <small>{achievement.unlockedAt ? 'Unlocked ' + shortDate(achievement.unlockedAt) : 'Locked'}</small>
         </article>
       {/each}
@@ -197,10 +285,18 @@
       <p class="muted">One or more meaningful job-search actions count as an active day.</p>
     </div>
     <div class="activity-calendar" aria-label="Activity over the last 28 days">
-      {#each progress.activityCalendar as day}
-        <span class:active={day.count > 0} title={day.date + (day.count ? ' · Active' : ' · No activity')} aria-label={day.date + (day.count ? ', active' : ', no activity')}></span>
+      {#each progress.activityCalendar as day (day.date)}
+        <span
+          class:active={day.count > 0}
+          class:activity-1={day.count > 0 && day.count < 3}
+          class:activity-2={day.count >= 3 && day.count < 6}
+          class:activity-3={day.count >= 6}
+          title={day.date + ' · ' + day.count + (day.count === 1 ? ' action' : ' actions')}
+          aria-label={day.date + ', ' + day.count + (day.count === 1 ? ' action' : ' actions')}>
+        </span>
       {/each}
     </div>
+    <div class="activity-legend"><span>Less activity</span><i></i><i></i><i></i><span>More activity</span></div>
   </section>
 
   <section class="progress-section">
@@ -271,6 +367,35 @@
 
 <style>
   .progress-page { display: grid; gap: 30px; }
+  .quest-board-section { gap: 20px; }
+  .quest-period-block { display: grid; gap: 12px; }
+  .quest-period-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .quest-period-heading h3 { margin: 0; }
+  .quest-period-heading small { color: var(--mx-muted); }
+  .quest-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .quest-card { display: grid; align-content: start; gap: 9px; padding: 17px; }
+  .quest-card.completed { border-color: color-mix(in srgb, var(--mx-accent-strong) 50%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 92%, var(--mx-accent-soft)); }
+  .quest-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .quest-category { color: var(--mx-muted); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .quest-reward { color: var(--mx-accent-strong); font-size: 11px; font-weight: 800; white-space: nowrap; }
+  .quest-card h4 { margin: 0; font-size: 15px; }
+  .quest-card p { min-height: 38px; margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.5; }
+  .quest-progress-heading { display: flex; justify-content: space-between; color: var(--mx-muted); font-size: 11px; }
+  .quest-progress-heading strong { color: var(--mx-text); font-variant-numeric: tabular-nums; }
+  .quest-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
+  .quest-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
+  .quest-card.completed .quest-track span { background: #14966e; }
+  .quest-card > small { color: var(--mx-muted); font-size: 10px; }
+  .rank-next { margin: 0 0 10px; color: #a9ead8; font-size: 12px; font-weight: 700; }
+  .journey-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .journey-stat { display: grid; gap: 5px; padding: 17px; }
+  .journey-stat span { color: var(--mx-muted); font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
+  .journey-stat strong { font-size: 29px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .journey-stat small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .momentum-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px; }
+  .momentum-stats div { display: grid; gap: 3px; text-align: center; }
+  .momentum-stats strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .momentum-stats span { color: var(--mx-muted); font-size: 11px; }
   .progress-page .page-heading { align-items: center; }
   .progress-page .page-heading .muted { max-width: 680px; margin-bottom: 0; }
   .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
@@ -305,12 +430,25 @@
   .achievement-card.unlocked { opacity: 1; border-color: color-mix(in srgb, var(--mx-accent-strong) 45%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 88%, var(--mx-accent-soft)); }
   .achievement-icon { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 14px; background: var(--mx-surface-muted); color: var(--mx-accent-strong); font-size: 22px; font-weight: 800; }
   .achievement-card.unlocked .achievement-icon { background: var(--mx-accent-soft); }
+  .achievement-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; }
   .achievement-card strong { font-size: 13px; }
+  .achievement-rarity { padding: 2px 6px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+  .rarity-uncommon .achievement-rarity { color: #347b64; }
+  .rarity-rare .achievement-rarity { color: #3174a5; }
+  .rarity-epic .achievement-rarity { color: #8551a8; }
+  .rarity-legendary .achievement-rarity { color: #a56e25; }
+  .achievement-card div > small { display: block; margin-top: 5px; color: var(--mx-muted); font-size: 10px; }
   .achievement-card p { margin: 3px 0 0; color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
   .achievement-card > small { grid-column: 2; color: var(--mx-muted); }
   .activity-calendar { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px; padding: 17px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); }
   .activity-calendar span { aspect-ratio: 1; border-radius: 5px; background: var(--mx-surface-muted); }
-  .activity-calendar span.active { background: var(--mx-accent-strong); }
+  .activity-calendar span.active { background: color-mix(in srgb, var(--mx-accent-strong) 35%, var(--mx-surface-muted)); }
+  .activity-calendar span.activity-2 { background: color-mix(in srgb, var(--mx-accent-strong) 65%, var(--mx-surface-muted)); }
+  .activity-calendar span.activity-3 { background: var(--mx-accent-strong); }
+  .activity-legend { display: flex; align-items: center; justify-content: flex-end; gap: 5px; color: var(--mx-muted); font-size: 10px; }
+  .activity-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--mx-surface-muted); }
+  .activity-legend i:nth-of-type(2) { background: color-mix(in srgb, var(--mx-accent-strong) 65%, var(--mx-surface-muted)); }
+  .activity-legend i:nth-of-type(3) { background: var(--mx-accent-strong); }
   .progress-settings { padding: 22px; }
   .progress-settings h3 { margin-bottom: 14px; }
   .goal-editor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
@@ -333,6 +471,8 @@
   .recent-progress-row > strong { color: var(--mx-accent-strong); white-space: nowrap; }
   .progress-disclaimer { margin: -10px 0 0; }
   @media (max-width: 900px) {
+    .quest-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .journey-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .progress-hero { grid-template-columns: auto minmax(0, 1fr); }
     .progress-stats { grid-column: 1 / -1; justify-content: space-between; padding-top: 10px; }
     .achievement-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -340,7 +480,10 @@
   @media (max-width: 650px) {
     .progress-page .page-heading, .progress-section-heading { align-items: start; flex-direction: column; }
     .progress-section-heading .muted { text-align: left; }
-    .goal-period-grid, .goal-editor-grid, .reminder-fields, .achievement-grid { grid-template-columns: minmax(0, 1fr); }
+    .goal-period-grid, .goal-editor-grid, .reminder-fields, .achievement-grid, .quest-grid, .journey-stat-grid { grid-template-columns: minmax(0, 1fr); }
+    .momentum-stats { padding: 12px 7px; gap: 4px; }
+    .momentum-stats strong { font-size: 18px; }
+    .quest-period-heading { align-items: flex-start; flex-direction: column; }
     .progress-hero { grid-template-columns: minmax(0, 1fr); padding: 20px; gap: 17px; }
     .progress-rank-mark { width: 64px; height: 64px; font-size: 34px; border-radius: 18px; }
     .progress-stats { grid-column: auto; gap: 10px; }
