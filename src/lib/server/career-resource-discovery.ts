@@ -88,8 +88,9 @@ const SEARCH_LIMIT = 8;
 export function getCareerResourceDiscoveryOptions(): CareerResourceDiscoveryOptions {
   const ai = localAiProviderInfo();
   const settings = getLocalAiSettings();
+  const openAiConfigured = Boolean(process.env.MAXER_OPENAI_API_KEY?.trim() && process.env.MAXER_OPENAI_MODEL?.trim());
   return {
-    aiAvailable: ai.available,
+    aiAvailable: ai.available && (settings.provider !== 'openai' || openAiConfigured),
     aiProvider: ai.label,
     providers: [
       {
