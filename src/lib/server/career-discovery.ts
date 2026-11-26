@@ -318,7 +318,7 @@ export function getLatestCareerAssessment(): SavedCareerAssessment | null {
 
 export function saveCareerAssessment(input: CareerAssessmentAnswers): SavedCareerAssessment {
   const answers = normalizeCareerAssessmentAnswers(input);
-  const interests = calculateInterestProfile(answers.ratings);
+  const interests = calculateInterestProfile(answers.ratings, answers.instrumentVersion);
   const matches = rankCareerMatches(answers);
   const id = randomUUID();
   const createdAt = new Date().toISOString();
@@ -333,7 +333,7 @@ export function updateCareerAssessment(id: string, input: CareerAssessmentAnswer
   const existing = getCareerAssessment(id);
   if (!existing) return null;
   const answers = normalizeCareerAssessmentAnswers(input);
-  const interests = calculateInterestProfile(answers.ratings);
+  const interests = calculateInterestProfile(answers.ratings, answers.instrumentVersion);
   const matches = rankCareerMatches(answers);
   const previousTimestamp = Date.parse(existing.updatedAt);
   const updatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousTimestamp) ? previousTimestamp + 1 : 0)).toISOString();
