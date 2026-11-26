@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { CAREER_QUESTION_COUNT, CAREER_TOTAL_QUESTION_COUNT, CAREER_QUESTION_GROUPS, CAREER_WORK_VALUES, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
 import { addCareerLearningResource, buildCareerLearningGuide, deleteCareerLearningResource, getCareerJobSources, listCareerLearningResources, listHiddenCareerRecommendationUrls, setCareerRecommendationHidden } from './career-learning.js';
 import { deleteCareerFromWorkspace, getCareerWorkspace, listCareerWorkspaces, saveCareerToWorkspace, updateCareerWorkspace } from './career-workspace.js';
-import { deleteCareerAssessment, findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCareerAssessmentHistory, searchCareerCatalog } from './career-discovery.js';
+import { deleteCareerAssessment as removeSavedCareerAssessment, findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCareerAssessmentHistory, searchCareerCatalog } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
 import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
 import { PUT as updateCareerAssessment, DELETE as deleteCareerAssessment } from '../../routes/api/career-assessments/[id]/+server.js';
@@ -223,8 +223,8 @@ describe('Find My Career data and API', () => {
     expect(payPayload.assessment.matches[0]?.rankingFactors.pay).toBe(100);
     expect(payPayload.assessment.matches.some((match) => match.interestCorrelation !== null && match.interestCorrelation < 0 && match.interestFit === null)).toBe(true);
     expect(interestPayload.assessment.matches[0]?.rankingFactors.pay).toBeGreaterThanOrEqual(0);
-    deleteCareerAssessment(interestPayload.assessment.id);
-    deleteCareerAssessment(payPayload.assessment.id);
+    removeSavedCareerAssessment(interestPayload.assessment.id);
+    removeSavedCareerAssessment(payPayload.assessment.id);
   });
 
   it('lists O*NET specialty profiles individually while retaining parent-SOC market data', () => {

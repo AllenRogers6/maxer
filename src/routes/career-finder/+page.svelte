@@ -434,7 +434,7 @@
       <div class="career-history-list">
         {#each assessments as item (item.id)}
           <article class:active={assessment?.id === item.id} class="career-history-item">
-            <div><strong>{new Date(item.createdAt).toLocaleString()}</strong><small>{item.matches.length} ranked careers · top priority: {rankingPriorityText(item.answers) || 'not set'}{item.updatedAt !== item.createdAt ? ' · edited ' + new Date(item.updatedAt).toLocaleDateString() : ''}</small></div>
+            <div><strong>{new Date(item.createdAt).toLocaleString()}</strong><small>{item.matches.length} ranked careers · {item.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'top priority: ' + (rankingPriorityText(item.answers) || 'not set') : 'earlier priority: ' + (item.answers.priority?.replace('-', ' ') ?? 'not set')}{item.updatedAt !== item.createdAt ? ' · edited ' + new Date(item.updatedAt).toLocaleDateString() : ''}</small></div>
             <div class="career-history-actions"><button type="button" class="secondary" onclick={() => viewAssessment(item)}>View</button><button type="button" class="secondary" onclick={() => beginAssessment(item, true)}>{item.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Edit answers' : 'Retake upgraded assessment'}</button><button type="button" class="danger-quiet" onclick={() => deleteAssessment(item.id)}>Delete</button></div>
           </article>
         {/each}
@@ -568,7 +568,11 @@
         <h2>Your career matches</h2>
         <p>{assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Uses the verbatim 60-item O*NET Interest Profiler Short Form plus your selected Maxer ranking priorities. Official O*NET fit bands remain separate from the personalized recommendation score.' : 'This saved result was produced by an earlier Maxer RIASEC survey and is retained for history.'}</p>
         <p class="fine-print">Completed {new Date(assessment.createdAt).toLocaleString()}</p>
-        <p class="fine-print">Your ranking weights: {rankingWeightsText(assessment.answers)} · {assessment.answers.educationLevel.replaceAll('-', ' ')} · training: {assessment.answers.trainingCommitment.replaceAll('-', ' ')} · {assessment.answers.minimumAnnualPay > 0 ? formatPay(assessment.answers.minimumAnnualPay) + ' target pay' : 'No pay target'}. Your selected weights determine Maxer’s recommendation order; official O*NET fit labels remain unchanged.</p>
+        {#if assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION}
+          <p class="fine-print">Your ranking weights: {rankingWeightsText(assessment.answers)} · {assessment.answers.educationLevel.replaceAll('-', ' ')} · training: {assessment.answers.trainingCommitment.replaceAll('-', ' ')} · {assessment.answers.minimumAnnualPay > 0 ? formatPay(assessment.answers.minimumAnnualPay) + ' target pay' : 'No pay target'}. Your selected weights determine Maxer’s recommendation order; official O*NET fit labels remain unchanged.</p>
+        {:else}
+          <p class="fine-print">Earlier Maxer priority: {assessment.answers.priority?.replace('-', ' ') ?? 'not specified'}. This historical result uses the earlier Maxer scoring method; retake using the current assessment to apply personalized ranking weights.</p>
+        {/if}
       </div>
       <div class="career-results-actions">
         <button class="secondary" type="button" onclick={() => editRankingPreferences(assessment)}>Adjust recommendation priorities</button>
