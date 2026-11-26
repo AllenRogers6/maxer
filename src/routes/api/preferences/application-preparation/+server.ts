@@ -36,10 +36,20 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Choose valid Auto Apply settings.' }, { status: 400 });
   try {
-    const { browserDebugEnabled, ...basePreferences } = parsed.data;
-    const preferences = updateApplicationPreparationPreferences(
-      browserDebugEnabled === undefined ? basePreferences : { ...basePreferences, browserDebugEnabled }
-    );
+    const {
+      browserDebugEnabled,
+      browserChannel,
+      browserTorEnabled,
+      browserTorPort,
+      ...basePreferences
+    } = parsed.data;
+    const preferences = updateApplicationPreparationPreferences({
+      ...basePreferences,
+      ...(browserChannel === undefined ? {} : { browserChannel }),
+      ...(browserTorEnabled === undefined ? {} : { browserTorEnabled }),
+      ...(browserTorPort === undefined ? {} : { browserTorPort }),
+      ...(browserDebugEnabled === undefined ? {} : { browserDebugEnabled })
+    });
     return json({ ok: true, preferences });
   } catch {
     return json({ error: 'Application preparation settings could not be saved.' }, { status: 500 });

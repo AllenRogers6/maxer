@@ -106,7 +106,7 @@ describe('browser egress proxy', () => {
       let stage = 0;
       let buffer = Buffer.alloc(0);
       socket.on('data', (chunk) => {
-        buffer = Buffer.concat([buffer, chunk]);
+        buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
         if (stage === 0 && buffer.length >= 3) {
           expect([...buffer.subarray(0, 3)]).toEqual([5, 1, 0]);
           buffer = buffer.subarray(3);
@@ -166,7 +166,7 @@ describe('browser egress proxy', () => {
       let stage = 0;
       let buffer = Buffer.alloc(0);
       socket.on('data', (chunk) => {
-        buffer = Buffer.concat([buffer, chunk]);
+        buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
         if (stage === 0 && buffer.length >= 3) {
           buffer = buffer.subarray(3);
           stage = 1;
@@ -204,7 +204,7 @@ describe('browser egress proxy', () => {
       let stage = 0;
       let buffer = Buffer.alloc(0);
       socket.on('data', (chunk) => {
-        buffer = Buffer.concat([buffer, chunk]);
+        buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
         if (stage === 0 && buffer.length >= 3) {
           buffer = buffer.subarray(3);
           stage = 1;
@@ -252,14 +252,15 @@ describe('browser egress proxy', () => {
     });
     await resolveRequestReceived;
     await proxy.close();
-    await expect(response).rejects.toBeDefined();
+    await expect(response).resolves.not.toContain('200 Connection Established');
     expect(connectionCount).toBe(1);
     client.destroy();
   });
 
   it('probes only the configured loopback SOCKS5 listener', async () => {
     const tor = createServer((socket) => {
-      socket.once('data', (buffer) => {
+      socket.once('data', (chunk) => {
+        const buffer = Buffer.from(chunk);
         expect([...buffer.subarray(0, 3)]).toEqual([5, 1, 0]);
         socket.write(Buffer.from([5, 0]));
       });
@@ -290,8 +291,8 @@ describe('browser egress proxy', () => {
     });
     proxies.push(proxy);
     const result = await requestProxy(proxy,
-      'CONNECT blocked.example:443 HTTP/1.1\\r\\nHost: blocked.example:443\\r\\nProxy-Authorization: ' +
-      authorization(proxy) + '\\r\\n\\r\\n');
+      'CONNECT blocked.example:443 HTTP/1.1\r\\nHost: blocked.example:443\r\\nProxy-Authorization: ' +
+      authorization(proxy) + '\r\\n\r\\n');
     expect(result).toContain('403 Forbidden');
     expect(resolved).toBe(false);
   });
