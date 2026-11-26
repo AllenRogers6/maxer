@@ -228,8 +228,15 @@ describe('browser egress proxy', () => {
     const client = createConnection({ host: target.hostname, port: Number(target.port) });
     const response = new Promise<string>((resolve, reject) => {
       let value = '';
+      let ended = false;
       client.on('data', (chunk) => { value += chunk.toString('latin1'); });
-      client.once('end', () => resolve(value));
+      client.once('end', () => {
+        ended = true;
+        resolve(value);
+      });
+      client.once('close', () => {
+        if (!ended) reject(new Error('The browser egress proxy closed the cancelled request.'));
+      });
       client.once('error', reject);
     });
     await new Promise<void>((resolve, reject) => {
