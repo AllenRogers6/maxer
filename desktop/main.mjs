@@ -43,7 +43,9 @@ function readDatabaseHeader(path) {
 
 async function loadDatabaseEncryptionKey(options = {}) {
   const encryptionModePath = join(getDataDirectory(), 'database-encryption.json');
-  try { if (JSON.parse(readFileSync(encryptionModePath, 'utf8')).enabled === false) return null; } catch {}
+  if (options.force !== true) {
+    try { if (JSON.parse(readFileSync(encryptionModePath, 'utf8')).enabled === false) return null; } catch {}
+  }
   if (!await safeStorage.isAsyncEncryptionAvailable()) {
     throw new Error('Maxer cannot access an OS-backed key store. On Arch Linux with Hyprland, install gnome-keyring and libsecret, start the gnome-keyring-daemon user service, and restart Maxer.');
   }
@@ -425,6 +427,9 @@ ipcMain.on('maxer:open-needs-you', (event) => {
 ipcMain.handle('maxer:configure-database-encryption', async (event, enabled) => {
   if (!isTrustedDesktopFrame(event) || typeof enabled !== 'boolean') throw new Error('Invalid desktop encryption request.');
   if (DEV_URL) throw new Error('Database encryption changes are disabled while using an externally managed development server. Use the packaged desktop app or Maxer desktop:dev.');
+  if (enabled && !databaseKey) {
+    databaseKey = await loadDatabaseEncryptionKey({ force: true });
+  }
   const nodePath = app.isPackaged
     ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
     : process.env.MAXER_NODE_PATH;
