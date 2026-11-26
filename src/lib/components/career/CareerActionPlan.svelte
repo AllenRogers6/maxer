@@ -164,7 +164,7 @@
 
   <label class="career-plan-notes">
     <span>Private career research notes</span>
-    <textarea bind:value={notes} maxlength="2000" rows="3" placeholder="Record questions, people to contact, local programs, costs, or what you learn from a job shadow." onblur={saveNotes}></textarea>
+    <textarea bind:value={notes} maxlength="2000" rows="3" disabled={saving} placeholder="Record questions, people to contact, local programs, costs, or what you learn from a job shadow." onblur={saveNotes}></textarea>
     <small>{notes.length}/2,000 characters · Saved to this Maxer workspace when you leave the field</small>
   </label>
 
