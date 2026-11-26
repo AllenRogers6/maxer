@@ -20,7 +20,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Select a discovered GGUF model or llama-server executable.' }, { status: 400 });
   try {
-    const settings = await adoptLocalAiFiles(parsed.data);
+    const settings = await adoptLocalAiFiles({
+      ...(parsed.data.modelPath ? { modelPath: parsed.data.modelPath } : {}),
+      ...(parsed.data.runtimePath ? { runtimePath: parsed.data.runtimePath } : {})
+    });
     return json({ ok: true, settings });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Local AI files could not be adopted.' }, { status: 400 });

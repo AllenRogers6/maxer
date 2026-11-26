@@ -1385,7 +1385,6 @@
         <p class="fine-print">Catalog entries are hardware and quantization guidance only. Maxer does not download them. Choose an existing GGUF file from the detector above, or enter its path below.</p>
       {/if}
       <p class="fine-print">The model file is read from its original location; Maxer does not create a second copy.</p>
-    </div>
     <div class="form-grid">
       <label>Existing llama.cpp runtime path
         <input bind:value={localAiSettings.runtimePath} maxlength="4096" placeholder="/usr/bin/llama-server or another existing executable" />
