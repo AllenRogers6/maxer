@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCareerActionPlan, CAREER_INTERVIEW_QUESTIONS, CAREER_PLAN_TASK_IDS } from './career-workspace.js';
+import { buildCareerActionPlan, CAREER_INTERVIEW_QUESTIONS, CAREER_PLAN_TASK_IDS, summarizeCareerTaskRatings } from './career-workspace.js';
 
 describe('career action planning', () => {
   it('builds a complete checklist and uses occupation-specific evidence', () => {
@@ -19,6 +19,15 @@ describe('career action planning', () => {
     expect(tasks.find((task) => task.id === 'practice')?.description).toContain('Monitor, record, and report symptoms');
     expect(tasks.find((task) => task.id === 'practice')?.description).toContain('required training and supervision');
     expect(tasks.find((task) => task.id === 'evidence')?.title).toBe('Build evidence of your skills');
+  });
+
+  it('summarizes personal reactions without turning them into a job-fit score', () => {
+    expect(summarizeCareerTaskRatings({
+      'Review reports': 'appealing',
+      'Speak to clients': 'unsure',
+      'Lift heavy objects': 'not-for-me'
+    })).toEqual({ appealing: 1, unsure: 1, notForMe: 1, rated: 3 });
+    expect(summarizeCareerTaskRatings({})).toEqual({ appealing: 0, unsure: 0, notForMe: 0, rated: 0 });
   });
 
   it('adds supervision cautions for hands-on occupations and provides interview prompts', () => {
