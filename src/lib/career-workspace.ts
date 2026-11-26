@@ -9,6 +9,27 @@ export const CAREER_PLAN_TASK_IDS = [
 ] as const;
 
 export type CareerPlanTaskId = typeof CAREER_PLAN_TASK_IDS[number];
+export const CAREER_TASK_RATINGS = ['appealing', 'unsure', 'not-for-me'] as const;
+export type CareerTaskRating = typeof CAREER_TASK_RATINGS[number];
+export type CareerTaskRatings = Record<string, CareerTaskRating>;
+
+export interface CareerTaskRatingSummary {
+  appealing: number;
+  unsure: number;
+  notForMe: number;
+  rated: number;
+}
+
+export function summarizeCareerTaskRatings(ratings: CareerTaskRatings): CareerTaskRatingSummary {
+  const values = Object.values(ratings);
+  return {
+    appealing: values.filter((value) => value === 'appealing').length,
+    unsure: values.filter((value) => value === 'unsure').length,
+    notForMe: values.filter((value) => value === 'not-for-me').length,
+    rated: values.length
+  };
+}
+
 
 export interface CareerPlanTask {
   id: CareerPlanTaskId;
