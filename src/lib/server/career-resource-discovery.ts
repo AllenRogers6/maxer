@@ -97,7 +97,7 @@ export function getCareerResourceDiscoveryOptions(): CareerResourceDiscoveryOpti
         id: 'searxng',
         label: 'Local SearXNG',
         available: settings.searchEnabled,
-        detail: settings.searchEnabled ? 'Uses your configured local SearXNG instance.' : 'Enable local search in AI Settings and configure a loopback SearXNG endpoint.'
+        detail: settings.searchEnabled ? 'Uses your configured local SearXNG instance.' : 'Enable local search in Preferences and configure a loopback SearXNG endpoint.'
       },
       {
         id: 'tavily',
@@ -337,7 +337,7 @@ export async function discoverCareerLearningResources(ownerId: number, input: un
   const options = getCareerResourceDiscoveryOptions();
   const selected = options.providers.find((option) => option.id === request.provider);
   if (!selected?.available) throw new Error(selected?.detail ?? 'The selected search provider is not configured.');
-  if (!options.aiAvailable) throw new Error('Enable a supported AI model or configure the selected AI provider in Maxer AI Settings first.');
+  if (!options.aiAvailable) throw new Error('Enable a supported AI model or configure the selected AI provider in Maxer Preferences first.');
   checkSearchRateLimit(ownerId);
   const searchTerms = [career.title, request.query, 'career learning resources'].filter(Boolean).join(' ').slice(0, 240);
   const results = await searchCareerResources(request.provider, searchTerms);
