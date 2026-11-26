@@ -64,7 +64,6 @@ export const EXPANDED_GROUP_RESOURCES: Record<string, CareerGuideResource[]> = {
   ],
   '15': [
     item('The Missing Semester of Your CS Education', 'https://missing.csail.mit.edu/', 'course', 'Practical computing foundations', 'Learn command-line tools, shell scripting, editors, version control, debugging, and developer workflows through a free MIT course.', ['software', 'Linux', 'terminal', 'developer tools']),
-    item('OWASP learning and project library', 'https://owasp.org/', 'reference', 'Application-security standards and projects', 'Study application-security guidance, testing projects, secure development practices, and community-maintained security references.', ['cybersecurity', 'application security', 'secure coding', 'OWASP']),
     item('roadmap.sh', 'https://roadmap.sh/', 'practice', 'Community-maintained technical learning roadmaps', 'Follow visual roadmaps for software development, DevOps, cybersecurity, data, AI, and IT roles; use the roadmap as a guide rather than a hiring guarantee.', ['software', 'IT', 'data', 'DevOps', 'roadmaps']),
     item('Stack Overflow', 'https://stackoverflow.com/', 'community', 'Developer peer Q&A', 'Search focused technical questions and explanations from working developers. Check answer dates and reproduce solutions before relying on them.', ['programming', 'software', 'debugging', 'community'])
   ],
@@ -103,17 +102,14 @@ export const EXPANDED_GROUP_RESOURCES: Record<string, CareerGuideResource[]> = {
     item('MedlinePlus', 'https://medlineplus.gov/', 'reference', 'Public medical and health reference', 'Read evidence-based health information and medical terminology from the U.S. National Library of Medicine.', ['healthcare', 'medicine', 'patient education', 'medical terminology']),
     item('CDC TRAIN', 'https://www.train.org/cdctrain/welcome', 'course', 'Public-health training directory', 'Find public-health and healthcare courses, including free learning. Availability and fees depend on the individual course and partner.', ['public health', 'healthcare', 'infection control', 'training'], 'freemium', 'The directory is free; individual courses may be free, restricted, or paid.'),
     item('AHRQ Patient Safety Network', 'https://psnet.ahrq.gov/', 'reference', 'Patient-safety research and case studies', 'Study free patient-safety articles, case studies, evidence, and learning resources. Apply content within approved clinical training and scope of practice.', ['nursing', 'patient safety', 'clinical quality', 'healthcare']),
-    item('Open RN textbooks', 'https://www.ncbi.nlm.nih.gov/books/NBK590025/', 'course', 'Open nursing textbooks and learning materials', 'Use openly available nursing textbooks and virtual learning resources to reinforce nursing theory and fundamentals.', ['nursing', 'clinical skills', 'open textbooks'])
   ],
   '31': [
-    item('Nursing Assistant open textbook (WisTech Open)', 'https://wtcs.pressbooks.pub/nurseassist/', 'course', 'Free open nursing-assistant curriculum', 'Study nursing-assistant foundations, patient-care skills, client rights, scope of practice, and job-seeking skills using a CC BY open textbook. It supports, but does not replace, a state-approved CNA program or competency evaluation.', ['CNA', 'nursing assistant', 'patient care', 'healthcare support']),
     item('CDC Project Firstline', 'https://www.cdc.gov/project-firstline/', 'course', 'Infection-prevention learning', 'Use free infection-prevention training and resources designed for frontline healthcare workers.', ['CNA', 'medical assistant', 'infection prevention', 'healthcare']),
     item('MedlinePlus medical dictionary', 'https://medlineplus.gov/medicaldictionary.html', 'reference', 'Medical terminology reference', 'Look up health and clinical terms using a public National Library of Medicine resource.', ['medical assistant', 'patient care', 'medical terminology'])
   ],
   '33': [
     item('FEMA Emergency Management Institute', 'https://training.fema.gov/', 'course', 'Public emergency-management training', 'Find FEMA independent-study courses and emergency-management learning materials. Some advanced programs have eligibility or enrollment requirements.', ['public safety', 'emergency management', 'incident command']),
     item('National Incident Management System', 'https://www.fema.gov/emergency-managers/nims', 'official', 'Incident command and response framework', 'Learn the NIMS framework and terminology used in coordinated emergency response.', ['fire', 'police', 'EMS', 'incident command']),
-    item('COPS Training Portal', 'https://copstrainingportal.org/', 'course', 'Free law-enforcement training library', 'Use the public COPS Office training portal for on-demand law-enforcement courses, eGuides, toolkits, and training videos.', ['police', 'law enforcement', 'community policing'])
   ],
   '35': [
     item('USDA Food Safety and Inspection Service', 'https://www.fsis.usda.gov/food-safety', 'official', 'Food handling and safety guidance', 'Review federal guidance on safe food handling, preparation, storage, and foodborne illness prevention.', ['food service', 'cook', 'restaurant', 'food safety']),
@@ -146,7 +142,6 @@ export const EXPANDED_GROUP_RESOURCES: Record<string, CareerGuideResource[]> = {
   '47': [
     item('Explore The Trades', 'https://explorethetrades.org/', 'course', 'Skilled-trades career and learning guidance', 'Explore plumbing, HVAC, and electrical career information, introductory materials, and pathways into the trades.', ['construction', 'plumbing', 'HVAC', 'electrical', 'apprenticeship']),
     item('OSHA construction safety topics', 'https://www.osha.gov/construction', 'official', 'Construction safety and health reference', 'Study public construction-safety requirements and hazard guidance; online reading does not replace employer-required training or site authorization.', ['construction', 'safety', 'carpentry', 'electrical']),
-    item('TechForce Foundation', 'https://techforce.org/workingtechs/', 'community', 'Free technician network and career support', 'Connect working technicians with students, instructors, industry professionals, training, career information, and practitioner events. Availability varies by program.', ['trades', 'automotive', 'diesel', 'HVAC', 'welding', 'technician'])
   ],
   '49': [
     item('HVAC School', 'https://www.hvacrschool.com/', 'course', 'Free HVAC and refrigeration learning', 'Study HVAC and refrigeration concepts through free articles, podcasts, videos, and practical field discussions. Follow manufacturer instructions and qualified supervision for hands-on tasks.', ['HVAC', 'refrigeration', 'maintenance', 'troubleshooting']),
@@ -157,11 +152,6 @@ export const EXPANDED_GROUP_RESOURCES: Record<string, CareerGuideResource[]> = {
     item('NIST Manufacturing Extension Partnership', 'https://www.nist.gov/mep', 'official', 'Manufacturing improvement network', 'Find regional centers and public manufacturing resources for process improvement, quality, workforce development, and small manufacturers. Specific services may have fees.', ['manufacturing', 'quality', 'lean', 'process improvement'], 'freemium', 'Public information is free; some center services, consulting, or training may be paid.'),
     item('OSHA manufacturing safety topics', 'https://www.osha.gov/manufacturing', 'official', 'Manufacturing workplace safety', 'Review official hazard and safety guidance for manufacturing work. Required training and employer procedures still apply.', ['manufacturing', 'safety', 'production', 'shop']),
     item('SkillsCommons industrial maintenance materials', 'https://www.skillscommons.org/', 'practice', 'Open industrial and technical training', 'Search free open technical training materials for manufacturing, industrial maintenance, quality, and production processes.', ['manufacturing', 'industrial maintenance', 'quality', 'production'])
-  ],
-  '53': [
-    item('FMCSA commercial driver resources', 'https://www.fmcsa.dot.gov/registration/commercial-drivers-license', 'official', 'Commercial driver licensing reference', 'Review federal CDL requirements and links to state licensing information. Training, testing, medical exams, and license fees may still apply.', ['CDL', 'truck driver', 'transportation', 'licensing']),
-    item('FAA Safety Team', 'https://www.faa.gov/faasteam', 'course', 'Free aviation safety education', 'Find aviation safety education, online courses, and proficiency resources for pilots and aviation participants.', ['pilot', 'aviation', 'flight safety']),
-    item('Federal Transit Administration training center', 'https://www.transit.dot.gov/regulations-and-guidance/safety/public-transportation-agency-safety-plan-ptasp', 'official', 'Public transportation safety reference', 'Use federal public-transportation safety guidance for transit operations and safety planning.', ['transit', 'bus operator', 'transportation', 'safety'])
   ],
   '55': [
     item('Today’s Military career exploration', 'https://www.todaysmilitary.com/', 'official', 'Military occupation and training information', 'Explore military career fields, role descriptions, and general entry information. Verify all eligibility and service commitments with official recruiting sources.', ['military', 'service careers', 'occupation', 'training']),
@@ -186,6 +176,7 @@ export const EXPANDED_SPECIALTY_RESOURCE_RULES: Array<{
   {
     matches: (soc, title) => soc.startsWith('15-121') || /cybersecurity|information security|security analyst|penetration tester|digital forensics|incident responder/.test(title),
     resources: [
+      item('OWASP learning and project library', 'https://owasp.org/', 'reference', 'Application-security standards and projects', 'Study application-security guidance, testing projects, secure development practices, and community-maintained security references.', ['cybersecurity', 'application security', 'secure coding', 'OWASP']),
       item('PortSwigger Web Security Academy', 'https://portswigger.net/web-security', 'practice', 'Free web-security labs', 'Learn web-security concepts through guided material and hands-on labs; use only authorized targets.', ['cybersecurity', 'web security', 'penetration testing']),
       item('picoCTF', 'https://picoctf.org/', 'practice', 'Free security challenges', 'Practice security fundamentals through educational capture-the-flag challenges.', ['cybersecurity', 'CTF', 'practice']),
       item('CyberDefenders', 'https://cyberdefenders.org/blueteam-ctf-challenges/', 'practice', 'Blue-team and DFIR community labs', 'Practice SOC analysis, threat hunting, and digital-forensics workflows with community challenges and writeups.', ['SOC', 'DFIR', 'blue team', 'incident response'], 'freemium', 'Selected community labs are free; premium CyberRange labs and extended access are paid.'),
@@ -388,6 +379,30 @@ export const EXPANDED_SPECIALTY_RESOURCE_RULES: Array<{
       item('National Highway Traffic Safety Administration EMS', 'https://www.ems.gov/', 'official', 'National EMS guidance and resources', 'Find federal EMS system information, education resources, and national guidance. State certification and approved education requirements still apply.', ['EMS', 'paramedic', 'EMT', 'emergency response']),
       item('r/EMS', 'https://www.reddit.com/r/EMS/', 'community', 'EMS practitioner discussions', 'Read EMS practitioner discussions about education, field practice, and career paths; follow medical direction and local protocols.', ['EMS', 'paramedic', 'EMT', 'community']),
       item('FEMA Independent Study Program', 'https://training.fema.gov/is/', 'course', 'Free incident-management courses', 'Study free incident-management topics as a supplement; these do not replace EMS education, state authorization, or clinical competency assessment.', ['EMS', 'incident command', 'emergency response'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('31-113') || /nursing assistant|nurse aide|certified nursing assistant|\\bCNA\\b/.test(title),
+    resources: [
+      item('Nursing Assistant open textbook (WisTech Open)', 'https://wtcs.pressbooks.pub/nurseassist/', 'course', 'Free open nursing-assistant curriculum', 'Study nursing-assistant foundations, patient-care skills, client rights, scope of practice, and job-seeking skills using a CC BY open textbook. It supports, but does not replace, a state-approved CNA program or competency evaluation.', ['CNA', 'nursing assistant', 'patient care', 'healthcare support'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('53-303') || /truck driver|commercial driver|CDL/.test(title),
+    resources: [
+      item('FMCSA commercial driver resources', 'https://www.fmcsa.dot.gov/registration/commercial-drivers-license', 'official', 'Commercial driver licensing reference', 'Review federal CDL requirements and links to state licensing information. Training, testing, medical exams, and license fees may still apply.', ['CDL', 'truck driver', 'transportation', 'licensing'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('53-201') || /pilot|flight instructor|airline pilot/.test(title),
+    resources: [
+      item('FAA Safety Team', 'https://www.faa.gov/faasteam', 'course', 'Free aviation safety education', 'Find aviation safety education, online courses, and proficiency resources for pilots and aviation participants.', ['pilot', 'aviation', 'flight safety'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('53-305') || /bus driver|transit operator|shuttle driver/.test(title),
+    resources: [
+      item('Federal Transit Administration public transportation safety', 'https://www.transit.dot.gov/regulations-and-guidance/safety/public-transportation-agency-safety-plan-ptasp', 'official', 'Public transportation safety reference', 'Use federal public-transportation safety guidance for transit operations and safety planning.', ['transit', 'bus operator', 'transportation', 'safety'])
     ]
   },
   {
