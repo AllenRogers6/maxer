@@ -134,7 +134,21 @@
     busy = true;
     errorMessage = '';
     if (skip) {
-      draft = { ...draft, sources: [], modelPath: '', runtimePath: '', enableLocalAi: false };
+      draft = {
+        ...draft,
+        themeMode: 'system',
+        themePreset: 'teal',
+        customAccent: '#0D9488',
+        interfaceMode: 'simple',
+        animationsEnabled: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        sources: [],
+        modelPath: '',
+        runtimePath: '',
+        enableLocalAi: false,
+        autoUpdatesEnabled: false
+      };
+      applyTheme();
+      applyInterfaceSettings();
       persist();
     } else {
       if (draft.enableLocalAi && (!draft.modelPath || !draft.runtimePath)) {
@@ -162,7 +176,7 @@
     <p class="eyebrow">MAXER FIRST-RUN SETUP</p>
     <h1>Set up your workspace before creating an account.</h1>
     <p class="muted">Choose your appearance, connect files you already have, and add job sources. This setup is optional; every choice can be changed later.</p>
-    <a class="skip-link" href="/?setup=account">Skip setup and create an account</a>
+    <button class="skip-link" type="button" onclick={() => finish(true)} disabled={busy}>Skip setup and create an account</button>
   </header>
 
   <nav class="steps" aria-label="Setup steps">
@@ -283,7 +297,7 @@
   .welcome{max-width:880px;margin:auto;padding:2rem 1rem 4rem;display:grid;gap:1rem}
   .intro{text-align:center;max-width:680px;margin:1rem auto}
   .intro h1{font-size:clamp(2rem,5vw,3rem);line-height:1.1;margin:.4rem 0 .8rem}
-  .skip-link{display:inline-block;margin-top:.5rem;color:var(--accent);font-weight:650}
+  .skip-link{display:inline-block;margin-top:.5rem;padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}
   .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
   .steps button{display:flex;align-items:center;gap:.6rem;padding:.8rem;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:inherit}
   .steps button span{display:grid;place-items:center;width:1.8rem;height:1.8rem;border-radius:50%;background:var(--surface-muted)}

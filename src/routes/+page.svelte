@@ -1041,7 +1041,7 @@
             <label for="confirm-password">Confirm password</label>
             <div class="password-input-row">
               <input id="confirm-password" type={showPassword ? 'text' : 'password'} bind:value={confirmPassword} minlength="12" maxlength="1024" autocomplete="new-password" required />
-              <button class="password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onclick={() => showPassword = !showPassword}>{showPassword ? 'Hide' : 'Show'}</button>
+              <button class="password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onclick={() => showPassword = !showPassword}><Icon name={showPassword ? 'visibility_off' : 'visibility'} size={18} /><span class="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span></button>
             </div>
             <small>Use at least 12 characters. The confirmation is checked before account creation.</small>
           {/if}
