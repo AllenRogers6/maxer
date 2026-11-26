@@ -23,7 +23,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = answerSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Complete all interest ratings, work-value ratings, and career preferences.' }, { status: 400 });
   try {
-    return json({ assessment: saveCareerAssessment(parsed.data) }, { headers: { 'cache-control': 'no-store' } });
+    return json({ assessment: saveCareerAssessment(parsed.data, locals.ownerId!) }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Career assessment could not be saved.';
     if (message.startsWith('Career interest data is still being prepared')) {

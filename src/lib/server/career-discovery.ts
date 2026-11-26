@@ -50,6 +50,9 @@ interface OccupationProfile {
   interests: CareerInterestProfile;
   jobZone: number | null;
   workValues: Partial<Record<(typeof CAREER_WORK_VALUES)[number]['code'], number>>;
+  tasks: Array<{ text: string; type: string }>;
+  transferableSkills: Array<{ name: string; importanceScore: number; levelScore: number }>;
+  softwareSkills: Array<{ name: string; hotTechnology: boolean; inDemand: boolean }>;
 }
 export interface CareerMatch {
   soc: string;
@@ -71,6 +74,7 @@ export interface CareerMatch {
   typicalOnTheJobTraining: string | null;
   highlights: string[];
   rankingFactors?: Record<CareerRankingFactor, number | null>;
+  rankingCoverage?: number;
 }
 export interface SavedCareerAssessment {
   id: string;
@@ -87,6 +91,10 @@ export interface CareerDataStatus {
   tasks: number;
   workValueRows: number;
   jobZoneRows: number;
+  transferableSkillRows: number;
+  softwareSkillRows: number;
+  careerSkillDataAvailable: boolean;
+  confirmedResumeSkillCount: number;
   workValueDataAvailable: boolean;
   marketDataAvailable: boolean;
   marketDataStale: boolean;
@@ -119,7 +127,7 @@ function marketBySoc(snapshot: MarketSnapshot | null): Map<string, MarketOccupat
   return new Map((snapshot?.occupations ?? []).map((item) => [item.soc, item]));
 }
 
-function readOccupationProfiles(): OccupationProfile[] {
+function readOccupationProfiles(includeMatchingEvidence = false): OccupationProfile[] {
   const rows = getDatabase().sqlite.prepare(`
     SELECT o.code,o.title,o.description,i.interest_code AS interestCode,i.interest_score AS interestScore,j.job_zone AS jobZone
     FROM onet_occupations o
@@ -129,10 +137,37 @@ function readOccupationProfiles(): OccupationProfile[] {
     ORDER BY o.code
   `).all() as Array<{ code: string; title: string; description: string; interestCode: string; interestScore: number; jobZone: number | null }>;
   const grouped = new Map<string, OccupationProfile>();
-  const workValueRows = getDatabase().sqlite.prepare(
+  const workValueRows = includeMatchingEvidence ? getDatabase().sqlite.prepare(
     'SELECT occupation_code AS occupationCode,value_code AS valueCode,value_score AS valueScore FROM onet_work_values'
-  ).all() as Array<{ occupationCode: string; valueCode: string; valueScore: number }>;
+  ).all() as Array<{ occupationCode: string; valueCode: string; valueScore: number }> : [];
   const workValuesByCode = new Map<string, OccupationProfile['workValues']>();
+  const tasksByCode = new Map<string, OccupationProfile['tasks']>();
+  const taskRows = includeMatchingEvidence ? getDatabase().sqlite.prepare(
+    'SELECT occupation_code AS occupationCode,task_text AS taskText,task_type AS taskType FROM onet_occupation_tasks ORDER BY occupation_code,task_type,task_id'
+  ).all() as Array<{ occupationCode: string; taskText: string; taskType: string }> : [];
+  for (const row of taskRows) {
+    const tasks = tasksByCode.get(row.occupationCode) ?? [];
+    tasks.push({ text: row.taskText, type: row.taskType });
+    tasksByCode.set(row.occupationCode, tasks);
+  }
+  const transferableSkillRows = includeMatchingEvidence ? getDatabase().sqlite.prepare(
+    'SELECT occupation_code AS occupationCode,skill_name AS name,importance_score AS importanceScore,level_score AS levelScore FROM onet_occupation_transferable_skills ORDER BY occupation_code,element_id'
+  ).all() as Array<{ occupationCode: string; name: string; importanceScore: number; levelScore: number }> : [];
+  const transferableSkillsByCode = new Map<string, OccupationProfile['transferableSkills']>();
+  for (const row of transferableSkillRows) {
+    const skills = transferableSkillsByCode.get(row.occupationCode) ?? [];
+    skills.push({ name: row.name, importanceScore: Number(row.importanceScore), levelScore: Number(row.levelScore) });
+    transferableSkillsByCode.set(row.occupationCode, skills);
+  }
+  const softwareSkillRows = includeMatchingEvidence ? getDatabase().sqlite.prepare(
+    'SELECT occupation_code AS occupationCode,software_skill AS name,hot_technology AS hotTechnology,in_demand AS inDemand FROM onet_occupation_software_skills ORDER BY occupation_code,software_skill'
+  ).all() as Array<{ occupationCode: string; name: string; hotTechnology: number; inDemand: number }> : [];
+  const softwareSkillsByCode = new Map<string, OccupationProfile['softwareSkills']>();
+  for (const row of softwareSkillRows) {
+    const skills = softwareSkillsByCode.get(row.occupationCode) ?? [];
+    skills.push({ name: row.name, hotTechnology: row.hotTechnology === 1, inDemand: row.inDemand === 1 });
+    softwareSkillsByCode.set(row.occupationCode, skills);
+  }
   for (const row of workValueRows) {
     const values = workValuesByCode.get(row.occupationCode) ?? {};
     values[row.valueCode as keyof typeof values] = Number(row.valueScore);
@@ -143,12 +178,203 @@ function readOccupationProfiles(): OccupationProfile[] {
     if (!/^\d{2}-\d{4}$/.test(soc) || !/^\d{2}-\d{4}\.\d{2}$/.test(row.code) || !interestCodes.includes(row.interestCode as typeof interestCodes[number])) continue;
     let occupation = grouped.get(row.code);
     if (!occupation) {
-      occupation = { code: row.code, soc, title: row.title, description: row.description, interests: {} as CareerInterestProfile, jobZone: row.jobZone === null ? null : Number(row.jobZone), workValues: workValuesByCode.get(row.code) ?? {} };
+      occupation = {
+        code: row.code, soc, title: row.title, description: row.description,
+        interests: {} as CareerInterestProfile,
+        jobZone: row.jobZone === null ? null : Number(row.jobZone),
+        workValues: workValuesByCode.get(row.code) ?? {},
+        tasks: tasksByCode.get(row.code) ?? [],
+        transferableSkills: transferableSkillsByCode.get(row.code) ?? [],
+        softwareSkills: softwareSkillsByCode.get(row.code) ?? []
+      };
       grouped.set(row.code, occupation);
     }
     occupation.interests[row.interestCode as typeof interestCodes[number]] = Number(row.interestScore);
   }
   return [...grouped.values()].filter((item) => interestCodes.every((code) => Number.isFinite(item.interests[code])));
+}
+
+type TaskPreferenceRating = 'appealing' | 'unsure' | 'not-for-me';
+interface TaskPreferenceEvidence {
+  text: string;
+  rating: Exclude<TaskPreferenceRating, 'unsure'>;
+}
+
+const TASK_PREFERENCE_STOPWORDS = new Set([
+  'a','an','and','are','as','at','be','by','for','from','in','into','is','it','of','on','or','that','the','their','to','with',
+  'using','use','work','working','perform','performing','provide','providing','various','other','related','including','such'
+]);
+
+function taskTokens(value: string): Set<string> {
+  return new Set(value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(/\s+/)
+    .map((token) => token.length > 6 && token.endsWith('ing') ? token.slice(0, -3)
+      : token.length > 5 && token.endsWith('ed') ? token.slice(0, -2)
+      : token.length > 4 && token.endsWith('s') ? token.slice(0, -1) : token)
+    .filter((token) => token.length >= 3 && !TASK_PREFERENCE_STOPWORDS.has(token)));
+}
+
+function readTaskPreferences(ownerId: number): TaskPreferenceEvidence[] {
+  if (!Number.isSafeInteger(ownerId) || ownerId < 1) return [];
+  const rows = getDatabase().sqlite.prepare(
+    'SELECT task_ratings_json AS taskRatings FROM career_workspaces WHERE owner_id=? ORDER BY updated_at DESC'
+  ).all(ownerId) as Array<{ taskRatings: string }>;
+  const seen = new Set<string>();
+  const preferences: TaskPreferenceEvidence[] = [];
+  for (const row of rows) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(row.taskRatings); } catch { continue; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+    for (const [text, rating] of Object.entries(parsed)) {
+      const normalized = text.trim().toLowerCase();
+      if (normalized.length < 12 || normalized.length > 1000 || seen.has(normalized)) continue;
+      seen.add(normalized);
+      if (rating === 'appealing' || rating === 'not-for-me') preferences.push({ text, rating });
+    }
+  }
+  return preferences;
+}
+
+function taskSimilarity(left: Set<string>, right: Set<string>, idf: Map<string, number>): number {
+  if (!left.size || !right.size) return 0;
+  const weight = (tokens: Set<string>) => [...tokens].reduce((sum, token) => sum + (idf.get(token) ?? 1), 0);
+  const intersection = [...left].filter((token) => right.has(token));
+  if (!intersection.length) return 0;
+  const overlapWeight = intersection.reduce((sum, token) => sum + (idf.get(token) ?? 1), 0);
+  return 2 * overlapWeight / (weight(left) + weight(right));
+}
+
+function buildTaskIdf(profiles: OccupationProfile[], preferences: TaskPreferenceEvidence[]): Map<string, number> {
+  const documents = [
+    ...profiles.flatMap((profile) => profile.tasks.map((task) => task.text)),
+    ...preferences.map((preference) => preference.text)
+  ].map(taskTokens).filter((tokens) => tokens.size > 0);
+  const frequency = new Map<string, number>();
+  for (const tokens of documents) for (const token of tokens) frequency.set(token, (frequency.get(token) ?? 0) + 1);
+  return new Map([...frequency].map(([token, count]) => [token, Math.log(1 + documents.length / (1 + count)) + 1]));
+}
+
+function taskPreferenceScore(
+  tasks: OccupationProfile['tasks'],
+  preferences: TaskPreferenceEvidence[],
+  idf: Map<string, number>
+): number | null {
+  if (tasks.length === 0 || preferences.length < 3) return null;
+  const candidateTasks = tasks.map((task) => ({
+    tokens: taskTokens(task.text),
+    weight: task.type.toLowerCase() === 'core' ? 1 : 0.7
+  })).filter((task) => task.tokens.size > 0);
+  if (!candidateTasks.length) return null;
+  const similarities = preferences.map((preference) => {
+    const tokens = taskTokens(preference.text);
+    const best = candidateTasks.reduce((maximum, candidate) =>
+      Math.max(maximum, taskSimilarity(tokens, candidate.tokens, idf) * candidate.weight), 0);
+    return { rating: preference.rating, similarity: best };
+  });
+  const appealing = similarities.filter((item) => item.rating === 'appealing');
+  const notForMe = similarities.filter((item) => item.rating === 'not-for-me');
+  const appealingAverage = appealing.length
+    ? appealing.reduce((sum, item) => sum + item.similarity, 0) / appealing.length
+    : 0;
+  const notForMeAverage = notForMe.length
+    ? notForMe.reduce((sum, item) => sum + item.similarity, 0) / notForMe.length
+    : 0;
+  const confidence = Math.min(1, preferences.length / 6);
+  return Math.max(0, Math.min(100, Math.round(50 + (appealingAverage - notForMeAverage) * 50 * confidence)));
+}
+
+const SKILL_EQUIVALENCES = [
+  ['customer service', 'customer support', 'service orientation'],
+  ['problem solving', 'complex problem solving'],
+  ['teamwork', 'team work', 'collaboration', 'coordination'],
+  ['written communication', 'writing'],
+  ['oral communication', 'verbal communication', 'speaking'],
+  ['decision making', 'judgment and decision making'],
+  ['mathematics', 'math'],
+  ['data analysis', 'data analytics', 'analyzing data'],
+  ['microsoft excel', 'excel'],
+  ['microsoft powerpoint', 'powerpoint'],
+  ['microsoft word', 'ms word'],
+  ['sql', 'structured query language'],
+  ['javascript', 'javascript programming'],
+  ['python', 'python programming language'],
+  ['project management', 'project coordination']
+] as const;
+
+function normalizeSkillLabel(value: string): string {
+  return value.normalize('NFKC').toLowerCase()
+    .replace(/[^a-z0-9+#.]+/g, ' ')
+    .replace(/ +/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+function skillLabelVariants(value: string): Set<string> {
+  const normalized = normalizeSkillLabel(value);
+  const group = SKILL_EQUIVALENCES.find((items) => items.some((item) => item === normalized));
+  return new Set(group ? [...group] : [normalized]);
+}
+
+function skillLabelsMatch(left: string, right: Set<string>): boolean {
+  return [...skillLabelVariants(left)].some((value) => right.has(value));
+}
+
+function readConfirmedResumeSkills(ownerId: number): string[] {
+  if (!Number.isSafeInteger(ownerId) || ownerId !== 1) return [];
+  const rows = getDatabase().sqlite.prepare(
+    "SELECT e.value FROM resume_profile_entries e INNER JOIN resume_profiles p ON p.id=e.profile_id WHERE p.id=1 AND p.confirmed_at IS NOT NULL AND e.section='skills' AND e.entry_type='skill' ORDER BY e.sort_order,e.id LIMIT 120"
+  ).all() as Array<{ value: string }>;
+  return [...new Set(rows.map((row) => row.value.trim()).filter((value) => value.length >= 2 && value.length <= 120))];
+}
+
+interface ResumeSkillContext {
+  normalizedSkills: Set<string>;
+  hasTransferableEvidence: boolean;
+  hasSoftwareEvidence: boolean;
+}
+
+function createResumeSkillContext(profiles: OccupationProfile[], skills: string[]): ResumeSkillContext | null {
+  const normalizedSkills = new Set(skills.flatMap((skill) => [...skillLabelVariants(skill)]));
+  if (!normalizedSkills.size) return null;
+  const hasTransferableEvidence = profiles.some((profile) =>
+    profile.transferableSkills.some((skill) => skillLabelsMatch(skill.name, normalizedSkills))
+  );
+  const hasSoftwareEvidence = profiles.some((profile) =>
+    profile.softwareSkills.some((skill) => skillLabelsMatch(skill.name, normalizedSkills))
+  );
+  return hasTransferableEvidence || hasSoftwareEvidence
+    ? { normalizedSkills, hasTransferableEvidence, hasSoftwareEvidence }
+    : null;
+}
+
+function resumeSkillOverlapScore(profile: OccupationProfile, context: ResumeSkillContext | null): number | null {
+  if (!context) return null;
+  const components: Array<{ score: number; weight: number }> = [];
+  if (context.hasTransferableEvidence && profile.transferableSkills.length) {
+    const weighted = profile.transferableSkills.map((skill) => ({
+      weight: skill.importanceScore * (0.7 + 0.3 * skill.levelScore / 7),
+      matched: skillLabelsMatch(skill.name, context.normalizedSkills)
+    }));
+    const total = weighted.reduce((sum, item) => sum + item.weight, 0);
+    if (total > 0) {
+      const matched = weighted.reduce((sum, item) => sum + (item.matched ? item.weight : 0), 0);
+      components.push({ score: matched / total * 100, weight: 0.65 });
+    }
+  }
+  if (context.hasSoftwareEvidence && profile.softwareSkills.length) {
+    const weighted = profile.softwareSkills.map((skill) => ({
+      weight: 1 + (skill.hotTechnology ? 0.5 : 0) + (skill.inDemand ? 1 : 0),
+      matched: skillLabelsMatch(skill.name, context.normalizedSkills)
+    }));
+    const total = weighted.reduce((sum, item) => sum + item.weight, 0);
+    if (total > 0) {
+      const matched = weighted.reduce((sum, item) => sum + (item.matched ? item.weight : 0), 0);
+      components.push({ score: matched / total * 100, weight: 0.35 });
+    }
+  }
+  const totalWeight = components.reduce((sum, item) => sum + item.weight, 0);
+  return totalWeight
+    ? Math.round(components.reduce((sum, item) => sum + item.score * item.weight, 0) / totalWeight)
+    : null;
 }
 
 function educationFit(answers: CareerAssessmentAnswers, requirement: string | null | undefined): number {
@@ -232,6 +458,17 @@ function rankPercentile(values: number[], value: number | null | undefined): num
   return percentileScore(values, value);
 }
 
+function recommendationCoverage(
+  factors: Record<CareerRankingFactor, number | null>,
+  weights: ReturnType<typeof normalizeCareerRankingWeights>
+): number {
+  const selectedWeight = CAREER_RANKING_FACTORS.reduce((sum, factor) => sum + weights[factor.code], 0);
+  if (!selectedWeight) return 0;
+  const availableWeight = CAREER_RANKING_FACTORS.reduce((sum, factor) =>
+    sum + (weights[factor.code] > 0 && factors[factor.code] !== null ? weights[factor.code] : 0), 0);
+  return Math.round(availableWeight / selectedWeight * 100);
+}
+
 function recommendationScore(
   factors: Record<CareerRankingFactor, number | null>,
   weights: ReturnType<typeof normalizeCareerRankingWeights>,
@@ -266,11 +503,11 @@ function highlightsFor(
   return highlights.slice(0, 5);
 }
 
-function rankCareerMatches(answers: CareerAssessmentAnswers): CareerMatch[] {
+function rankCareerMatches(answers: CareerAssessmentAnswers, ownerId: number): CareerMatch[] {
   const instrumentVersion = answers.instrumentVersion ?? 1;
   const isOfficialShortForm = instrumentVersion === 2;
   const person = calculateInterestProfile(answers.ratings, instrumentVersion);
-  const profiles = readOccupationProfiles();
+  const profiles = readOccupationProfiles(true);
   if (profiles.length < 300) throw new Error('Career interest data is still being prepared. Start the Maxer worker and try again after the O*NET career data sync finishes.');
   const snapshot = readMarketSnapshot();
   const market = marketBySoc(snapshot);
@@ -280,6 +517,10 @@ function rankCareerMatches(answers: CareerAssessmentAnswers): CareerMatch[] {
   const growthValues = marketValues.flatMap((item) => item.growthPercent !== null && Number.isFinite(item.growthPercent) ? [item.growthPercent] : []);
   const openingValues = marketValues.flatMap((item) => Number.isFinite(item.annualOpenings) && item.annualOpenings >= 0 ? [Math.log1p(item.annualOpenings)] : []);
   const weights = normalizeCareerRankingWeights(answers.rankingWeights, answers.priority ?? 'interest');
+  const taskPreferences = isOfficialShortForm && weights.taskPreferences > 0 ? readTaskPreferences(ownerId) : [];
+  const taskIdf = taskPreferences.length >= 3 ? buildTaskIdf(profiles, taskPreferences) : new Map<string, number>();
+  const resumeSkillNames = isOfficialShortForm && weights.resumeSkills > 0 ? readConfirmedResumeSkills(ownerId) : [];
+  const resumeSkillContext = resumeSkillNames.length ? createResumeSkillContext(profiles, resumeSkillNames) : null;
   const matches = profiles.map((profile) => {
     const occupationMarket = market.get(profile.soc);
     const interestCorrelation = pearsonInterestCorrelation(person, profile.interests);
@@ -300,8 +541,15 @@ function rankCareerMatches(answers: CareerAssessmentAnswers): CareerMatch[] {
         ? null
         : rankPercentile(openingValues, Math.log1p(Math.max(0, occupationMarket.annualOpenings))),
       training: trainingPathScore(answers, profile, occupationMarket),
-      workValues: calculatePrioritizedWorkValueFit(answers.workValues, profile.workValues)
+      workValues: calculatePrioritizedWorkValueFit(answers.workValues, profile.workValues),
+      taskPreferences: weights.taskPreferences > 0 && taskPreferences.length >= 3
+        ? taskPreferenceScore(profile.tasks, taskPreferences, taskIdf)
+        : null,
+      resumeSkills: weights.resumeSkills > 0
+        ? resumeSkillOverlapScore(profile, resumeSkillContext)
+        : null
     };
+    const rankingCoverage = isOfficialShortForm ? recommendationCoverage(rankingFactors, weights) : undefined;
     const legacyInterestWeight = answers.priority === 'interest' ? 0.68 : answers.priority === 'shorter-training' ? 0.5 : 0.58;
     const legacyEducationWeight = answers.priority === 'shorter-training' ? 0.2 : 0.1;
     const legacyWorkValueWeight = workValueFit === null ? 0 : 0.1;
@@ -321,7 +569,7 @@ function rankCareerMatches(answers: CareerAssessmentAnswers): CareerMatch[] {
       title: profile.title,
       matchScore,
       interestScore,
-      ...(isOfficialShortForm ? { interestCorrelation, interestFit, rankingFactors } : {}),
+      ...(isOfficialShortForm ? { interestCorrelation, interestFit, rankingFactors, rankingCoverage } : {}),
       jobZone: profile.jobZone,
       educationFit: fit,
       medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
@@ -375,10 +623,15 @@ export function getCareerDataStatus(): CareerDataStatus {
   const tasks = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_tasks').get() as { count: number }).count;
   const workValueRows = (client.prepare('SELECT COUNT(*) AS count FROM onet_work_values').get() as { count: number }).count;
   const jobZoneRows = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_job_zones').get() as { count: number }).count;
+  const transferableSkillRows = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_transferable_skills').get() as { count: number }).count;
+  const softwareSkillRows = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_software_skills').get() as { count: number }).count;
+  const confirmedResumeSkillCount = (client.prepare("SELECT COUNT(*) AS count FROM resume_profile_entries e INNER JOIN resume_profiles p ON p.id=e.profile_id WHERE p.id=1 AND p.confirmed_at IS NOT NULL AND e.section='skills' AND e.entry_type='skill'").get() as { count: number }).count;
   const market = readMarketSnapshot();
   return {
     ready: occupations >= 800 && interestProfiles >= 4000 && jobZoneRows >= 800,
-    occupations, interestProfiles, tasks, workValueRows, jobZoneRows,
+    occupations, interestProfiles, tasks, workValueRows, jobZoneRows, transferableSkillRows, softwareSkillRows,
+    careerSkillDataAvailable: transferableSkillRows >= 15000 && softwareSkillRows >= 20000,
+    confirmedResumeSkillCount,
     workValueDataAvailable: workValueRows >= 4000,
     marketDataAvailable: Boolean(market?.occupations?.length),
     marketDataStale: market?.stale ?? true
@@ -432,10 +685,10 @@ export function getLatestCareerAssessment(): SavedCareerAssessment | null {
   return getCareerAssessmentHistory(1)[0] ?? null;
 }
 
-export function saveCareerAssessment(input: CareerAssessmentAnswers): SavedCareerAssessment {
+export function saveCareerAssessment(input: CareerAssessmentAnswers, ownerId: number): SavedCareerAssessment {
   const answers = normalizeCareerAssessmentAnswers(input);
   const interests = calculateInterestProfile(answers.ratings, answers.instrumentVersion);
-  const matches = rankCareerMatches(answers);
+  const matches = rankCareerMatches(answers, ownerId);
   const id = randomUUID();
   const createdAt = new Date().toISOString();
   const client = getDatabase().sqlite;
@@ -444,13 +697,13 @@ export function saveCareerAssessment(input: CareerAssessmentAnswers): SavedCaree
   return { id, createdAt, updatedAt: createdAt, answers, interests, matches };
 }
 
-export function updateCareerAssessment(id: string, input: CareerAssessmentAnswers): SavedCareerAssessment | null {
+export function updateCareerAssessment(id: string, input: CareerAssessmentAnswers, ownerId: number): SavedCareerAssessment | null {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const existing = getCareerAssessment(id);
   if (!existing) return null;
   const answers = normalizeCareerAssessmentAnswers(input);
   const interests = calculateInterestProfile(answers.ratings, answers.instrumentVersion);
-  const matches = rankCareerMatches(answers);
+  const matches = rankCareerMatches(answers, ownerId);
   const previousTimestamp = Date.parse(existing.updatedAt);
   const updatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousTimestamp) ? previousTimestamp + 1 : 0)).toISOString();
   getDatabase().sqlite.prepare(

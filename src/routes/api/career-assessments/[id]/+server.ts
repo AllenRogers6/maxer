@@ -25,7 +25,7 @@ export const PUT: RequestHandler = async ({ locals, params, request }) => {
   const answers = await readAnswers(request);
   if (answers instanceof Response) return answers;
   try {
-    const assessment = updateCareerAssessment(params.id, answers);
+    const assessment = updateCareerAssessment(params.id, answers, locals.ownerId!);
     return assessment ? json({ assessment }, { headers: { 'cache-control': 'no-store' } }) : json({ error: 'Assessment not found.' }, { status: 404 });
   } catch {
     return json({ error: 'Assessment could not be updated.' }, { status: 500 });

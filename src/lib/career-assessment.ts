@@ -29,7 +29,9 @@ export const CAREER_RANKING_FACTORS = [
   { code: 'growth', label: 'Projected job growth', description: 'Occupations with stronger projected employment growth.' },
   { code: 'openings', label: 'Annual job openings', description: 'Occupations with more expected openings, including replacement demand.' },
   { code: 'training', label: 'Training and education path', description: 'How well the typical preparation requirements fit your education and training plans.' },
-  { code: 'workValues', label: 'Workplace values', description: 'Similarity to the workplace qualities you marked as important, using historical O*NET data.' }
+  { code: 'workValues', label: 'Workplace values', description: 'Similarity to the workplace qualities you marked as important, using historical O*NET data.' },
+  { code: 'taskPreferences', label: 'Tasks you actually enjoy', description: 'Similarity to real O*NET responsibilities you have marked appealing or not for me in saved career guides.' },
+  { code: 'resumeSkills', label: 'Resume skill overlap', description: 'Matches skills you explicitly listed in your confirmed resume profile to O*NET transferable and software skill lists. This is not a proficiency or qualification verification.' }
 ] as const;
 export type CareerRankingFactor = typeof CAREER_RANKING_FACTORS[number]['code'];
 export type CareerRankingWeights = Record<CareerRankingFactor, number>;
@@ -40,7 +42,9 @@ export const DEFAULT_CAREER_RANKING_WEIGHTS: CareerRankingWeights = {
   growth: 2,
   openings: 2,
   training: 3,
-  workValues: 2
+  workValues: 2,
+  taskPreferences: 2,
+  resumeSkills: 2
 };
 
 export function defaultCareerRankingWeights(priority: CareerPriority = 'interest'): CareerRankingWeights {
@@ -423,11 +427,15 @@ export function validateCareerAssessmentAnswers(value: unknown): value is Career
   const rankingWeights = input.rankingWeights;
   const validRankingWeights = rankingWeights === undefined || Boolean(rankingWeights &&
     typeof rankingWeights === 'object' && !Array.isArray(rankingWeights) &&
-    Object.keys(rankingWeights).length === CAREER_RANKING_FACTORS.length &&
-    CAREER_RANKING_FACTORS.every(({ code }) => Number.isInteger((rankingWeights as Record<string, unknown>)[code]) &&
-      Number((rankingWeights as Record<string, unknown>)[code]) >= 0 &&
-      Number((rankingWeights as Record<string, unknown>)[code]) <= 5) &&
-    CAREER_RANKING_FACTORS.some(({ code }) => Number((rankingWeights as Record<string, unknown>)[code]) > 0));
+    CAREER_RANKING_FACTORS.every(({ code }) =>
+      (code === 'taskPreferences' || code === 'resumeSkills') && !Object.hasOwn(rankingWeights, code) ||
+      Object.hasOwn(rankingWeights, code) &&
+        Number.isInteger((rankingWeights as Record<string, unknown>)[code]) &&
+        Number((rankingWeights as Record<string, unknown>)[code]) >= 0 &&
+        Number((rankingWeights as Record<string, unknown>)[code]) <= 5
+    ) &&
+    Object.keys(rankingWeights).every((code) => CAREER_RANKING_FACTORS.some((factor) => factor.code === code)) &&
+    CAREER_RANKING_FACTORS.some(({ code }) => Number((rankingWeights as Record<string, unknown>)[code] ?? 0) > 0));
   return validWorkValues &&
     validRankingWeights &&
     validEducation.has(input.educationLevel as CareerEducationLevel) &&

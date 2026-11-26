@@ -111,6 +111,8 @@ const ONET_FILES = [
   'https://www.onetcenter.org/dl_files/database/db_31_0_csv/related_occupations.csv',
   'https://www.onetcenter.org/dl_files/database/db_31_0_csv/career_interest_types.csv',
   'https://www.onetcenter.org/dl_files/database/db_31_0_csv/job_zones.csv',
+  'https://www.onetcenter.org/dl_files/database/db_31_0_csv/transferable_skills.csv',
+  'https://www.onetcenter.org/dl_files/database/db_31_0_csv/software_skills.csv',
   'https://www.onetcenter.org/dl_files/database/db_31_0_csv/task_statements.csv',
   'https://www.onetcenter.org/dl_files/database/db_30_2_text/Work%20Values.txt'
 ] as const;
@@ -157,6 +159,58 @@ export function parseOnetJobZoneRows(csv: string): Array<{ code: string; jobZone
   })).filter((row) => row.code && [2, 3, 4, 5].includes(row.jobZone));
 }
 
+export interface OnetTransferableSkillRow {
+  code: string;
+  elementId: string;
+  name: string;
+  importanceScore: number;
+  levelScore: number;
+}
+
+export function parseOnetTransferableSkillRows(csv: string): OnetTransferableSkillRow[] {
+  const grouped = new Map<string, OnetTransferableSkillRow>();
+  for (const row of records(csv)) {
+    const code = getField(row, ['o*net-soc code', 'onet-soc code']);
+    const elementId = getField(row, ['element id']);
+    const name = getField(row, ['element name']);
+    const scaleId = getField(row, ['scale id']).toUpperCase();
+    const score = Number(getField(row, ['data value']));
+    if (!code || !elementId || !name ||
+      getField(row, ['recommend suppress']).toUpperCase() === 'Y' ||
+      getField(row, ['not relevant']).toUpperCase() === 'Y' ||
+      !Number.isFinite(score)) continue;
+    const key = code + '\u0000' + elementId;
+    const entry = grouped.get(key) ?? {
+      code, elementId, name, importanceScore: Number.NaN, levelScore: Number.NaN
+    };
+    if (entry.name !== name) continue;
+    if (scaleId === 'IM' && score >= 1 && score <= 5) entry.importanceScore = score;
+    if (scaleId === 'LV' && score >= 0 && score <= 7) entry.levelScore = score;
+    grouped.set(key, entry);
+  }
+  return [...grouped.values()].filter((item) =>
+    Number.isFinite(item.importanceScore) && Number.isFinite(item.levelScore)
+  );
+}
+
+export interface OnetSoftwareSkillRow {
+  code: string;
+  elementId: string;
+  name: string;
+  hotTechnology: boolean;
+  inDemand: boolean;
+}
+
+export function parseOnetSoftwareSkillRows(csv: string): OnetSoftwareSkillRow[] {
+  return records(csv).map((row) => ({
+    code: getField(row, ['o*net-soc code', 'onet-soc code']),
+    elementId: getField(row, ['element id']),
+    name: getField(row, ['workplace example']) || getField(row, ['element name']),
+    hotTechnology: getField(row, ['hot technology']).toUpperCase() === 'Y',
+    inDemand: getField(row, ['in demand']).toUpperCase() === 'Y'
+  })).filter((item) => item.code && item.elementId && item.name);
+}
+
 const ONET_WORK_VALUE_CODE_MAP: Record<string, string> = {
   achievement: 'achievement',
   independence: 'independence',
@@ -194,32 +248,40 @@ async function downloadOnet(url: string): Promise<string> {
   return value;
 }
 
-export async function syncOnetDatabase(): Promise<{ occupations: number; titles: number; related: number; interests: number; jobZones: number; tasks: number; workValues: number }> {
-  const [occupationCsv, titleCsv, relatedCsv, interestCsv, jobZoneCsv, taskCsv, workValueCsv] = await Promise.all(ONET_FILES.map(downloadOnet));
-  if (!occupationCsv || !titleCsv || !relatedCsv || !interestCsv || !jobZoneCsv || !taskCsv || !workValueCsv) throw new Error('O*NET data download returned an incomplete file set.');
+export async function syncOnetDatabase(): Promise<{ occupations: number; titles: number; related: number; interests: number; jobZones: number; transferableSkills: number; softwareSkills: number; tasks: number; workValues: number }> {
+  const [occupationCsv, titleCsv, relatedCsv, interestCsv, jobZoneCsv, transferableSkillCsv, softwareSkillCsv, taskCsv, workValueCsv] = await Promise.all(ONET_FILES.map(downloadOnet));
+  if (!occupationCsv || !titleCsv || !relatedCsv || !interestCsv || !jobZoneCsv || !transferableSkillCsv || !softwareSkillCsv || !taskCsv || !workValueCsv) throw new Error('O*NET data download returned an incomplete file set.');
   const occupations = records(occupationCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), title: getField(row, ['title']), description: getField(row, ['description']) })).filter((row) => row.code && row.title);
   const titles = records(titleCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), title: getField(row, ['job title', 'title']), primary: getField(row, ['title']), short: getField(row, ['short title']) })).filter((row) => row.code && row.title);
   const related = records(relatedCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), related: getField(row, ['related o*net-soc code', 'related onet-soc code']), relatedTitle: getField(row, ['related title']), tier: getField(row, ['relatedness tier']).toLowerCase(), position: Number(getField(row, ['index'])) })).filter((row) => row.code && row.related);
   const interestRows = parseOnetCareerInterestRows(interestCsv);
   const jobZoneRows = parseOnetJobZoneRows(jobZoneCsv);
+  const transferableSkillRows = parseOnetTransferableSkillRows(transferableSkillCsv);
+  const softwareSkillRows = parseOnetSoftwareSkillRows(softwareSkillCsv);
   const tasks = parseOnetTaskRows(taskCsv);
   const workValueRows = parseOnetWorkValueRows(workValueCsv);
-  if (occupations.length < 800 || titles.length < 10000 || related.length < 5000 || interestRows.length < 4000 || jobZoneRows.length < 800 || tasks.length < 15000 || workValueRows.length < 4000) {
+  if (occupations.length < 800 || titles.length < 10000 || related.length < 5000 || interestRows.length < 4000 || jobZoneRows.length < 800 || transferableSkillRows.length < 15000 || softwareSkillRows.length < 20000 || tasks.length < 15000 || workValueRows.length < 4000) {
     throw new Error('O*NET row-count validation failed; existing taxonomy and career data were not changed.');
   }
   const codes = new Set(occupations.map((item) => item.code));
   const validRelated = related.filter((item) => codes.has(item.code) && codes.has(item.related));
   const validInterests = interestRows.filter((item) => codes.has(item.code));
   const validJobZones = jobZoneRows.filter((item) => codes.has(item.code));
+  const validTransferableSkills = transferableSkillRows.filter((item) => codes.has(item.code));
+  const validSoftwareSkills = softwareSkillRows.filter((item) => codes.has(item.code));
   const validTasks = tasks.filter((item) => codes.has(item.code));
   const validWorkValues = workValueRows.filter((item) => codes.has(item.code));
-  if (validInterests.length < 4000 || validJobZones.length < 800 || validTasks.length < 15000 || validWorkValues.length < 4000) throw new Error('O*NET career data did not match enough occupation records; existing data was not changed.');
+  if (validInterests.length < 4000 || validJobZones.length < 800 ||
+    validTransferableSkills.length < 15000 || validSoftwareSkills.length < 20000 ||
+    validTasks.length < 15000 || validWorkValues.length < 4000) throw new Error('O*NET career data did not match enough occupation records; existing data was not changed.');
   const client = getDatabase().sqlite;
   client.transaction(() => {
     client.prepare('DELETE FROM onet_related_occupations').run();
     client.prepare('DELETE FROM onet_job_titles').run();
     client.prepare('DELETE FROM onet_occupation_tasks').run();
     client.prepare('DELETE FROM onet_occupation_job_zones').run();
+    client.prepare('DELETE FROM onet_occupation_transferable_skills').run();
+    client.prepare('DELETE FROM onet_occupation_software_skills').run();
     client.prepare('DELETE FROM onet_work_values').run();
     client.prepare('DELETE FROM onet_career_interests').run();
     client.prepare('DELETE FROM onet_occupations').run();
@@ -243,6 +305,10 @@ export async function syncOnetDatabase(): Promise<{ occupations: number; titles:
     for (const item of validInterests) addInterest.run(item.code, item.interest, item.score);
     const addJobZone = client.prepare('INSERT INTO onet_occupation_job_zones(occupation_code,job_zone) VALUES(?,?)');
     for (const item of validJobZones) addJobZone.run(item.code, item.jobZone);
+    const addTransferableSkill = client.prepare('INSERT OR REPLACE INTO onet_occupation_transferable_skills(occupation_code,element_id,skill_name,importance_score,level_score) VALUES(?,?,?,?,?)');
+    for (const item of validTransferableSkills) addTransferableSkill.run(item.code, item.elementId, item.name, item.importanceScore, item.levelScore);
+    const addSoftwareSkill = client.prepare('INSERT OR IGNORE INTO onet_occupation_software_skills(occupation_code,element_id,software_skill,hot_technology,in_demand) VALUES(?,?,?,?,?)');
+    for (const item of validSoftwareSkills) addSoftwareSkill.run(item.code, item.elementId, item.name, item.hotTechnology ? 1 : 0, item.inDemand ? 1 : 0);
     const addTask = client.prepare('INSERT OR IGNORE INTO onet_occupation_tasks(occupation_code,task_id,task_text,task_type) VALUES(?,?,?,?)');
     for (const item of validTasks) addTask.run(item.code, item.id, item.text.slice(0, 2000), item.type.slice(0, 40));
     const addWorkValue = client.prepare('INSERT INTO onet_work_values(occupation_code,value_code,value_score) VALUES(?,?,?)');
@@ -250,7 +316,7 @@ export async function syncOnetDatabase(): Promise<{ occupations: number; titles:
   })();
   client.prepare('DELETE FROM recommendation_cache').run();
   enqueueRecommendationTask('recommendation_precompute','recommendation-precompute:onet-sync:' + randomUUID(),{},6);
-  return { occupations: occupations.length, titles: titles.length, related: validRelated.length, interests: validInterests.length, jobZones: validJobZones.length, tasks: validTasks.length, workValues: validWorkValues.length };
+  return { occupations: occupations.length, titles: titles.length, related: validRelated.length, interests: validInterests.length, jobZones: validJobZones.length, transferableSkills: validTransferableSkills.length, softwareSkills: validSoftwareSkills.length, tasks: validTasks.length, workValues: validWorkValues.length };
 }
 
 export function getOnetOccupation(title: string): { code: string; title: string } | null {
