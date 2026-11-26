@@ -38,6 +38,7 @@ export interface CareerWorkspaceSummary {
 }
 
 export interface CareerPlanCareer {
+  onetCode: string;
   soc: string;
   title: string;
   typicalEducation: string | null;
