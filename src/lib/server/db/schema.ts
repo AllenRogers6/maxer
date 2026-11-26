@@ -1227,6 +1227,7 @@ export const careerWorkspaces = sqliteTable('career_workspaces', {
   ownerId: integer('owner_id').notNull().references(() => owners.id, { onDelete: 'cascade' }),
   occupationCode: text('occupation_code').notNull(),
   completedTaskIdsJson: text('completed_task_ids_json').notNull().default('[]'),
+  taskRatingsJson: text('task_ratings_json').notNull().default('{}'),
   notes: text('notes').notNull().default(''),
   savedAt: text('saved_at').notNull(),
   updatedAt: text('updated_at').notNull()
@@ -1234,6 +1235,7 @@ export const careerWorkspaces = sqliteTable('career_workspaces', {
   primaryKey({ columns: [table.ownerId, table.occupationCode] }),
   check('career_workspace_occupation_check', sql`length(${table.occupationCode}) = 10`),
   check('career_workspace_tasks_check', sql`length(${table.completedTaskIdsJson}) <= 4096`),
+  check('career_workspace_task_ratings_check', sql`length(${table.taskRatingsJson}) <= 16384`),
   check('career_workspace_notes_check', sql`length(${table.notes}) <= 2000`),
   index('career_workspaces_owner_saved_idx').on(table.ownerId, desc(table.savedAt), table.occupationCode)
 ]);
