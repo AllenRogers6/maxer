@@ -407,10 +407,11 @@
   <CareerActionPlan
     career={data.career}
     workspace={data.workspace}
-    firstFreeResource={data.learningGuide.resources.find((resource) => resource.access === 'free') ? {
-      title: data.learningGuide.resources.find((resource) => resource.access === 'free')!.title,
-      url: data.learningGuide.resources.find((resource) => resource.access === 'free')!.url
-    } : null}
+    firstFreeResource={
+      data.learningGuide.resources.find((resource) => resource.access === 'free' && ['course', 'practice'].includes(resource.type)) ??
+      data.learningGuide.resources.find((resource) => resource.access === 'free') ??
+      null
+    }
   />
 
   <section class="career-detail-grid">
