@@ -279,7 +279,7 @@ export function setEmployerBoardsEnabled(
           if (skipped.length < 100) skipped.push({
             name: entry.name,
             reason: current.permissionStatus !== 'approved'
-              ? 'Source access requires review and approval before it can be enabled.'
+              ? 'Source permission review and approval are required before it can be enabled.'
               : 'Current source permissions or a required successful test prevent enabling this source.'
           });
         }
