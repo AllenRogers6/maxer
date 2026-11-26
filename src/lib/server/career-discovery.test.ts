@@ -233,14 +233,18 @@ describe('Find My Career data and API', () => {
     expect(cyberGuide.resources.find((item) => item.title === 'CyberDefenders community labs')).toEqual(expect.objectContaining({ access: 'freemium', accessNote: expect.stringContaining('paid') }));
     expect(cyberGuide.resources.find((item) => item.title === 'The Plug: free and free-tier cyber learning index')).toEqual(expect.objectContaining({ access: 'freemium' }));
     expect(cyberGuide.resources.find((item) => item.title === 'NIST NICE cybersecurity learning directory')).toEqual(expect.objectContaining({ access: 'freemium' }));
+    const networkGuide = buildCareerLearningGuide({ soc: '15-1242', onetCode: '15-1242.00', title: 'Network and Computer Systems Administrators', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(networkGuide.resources.find((item) => item.title === 'Microsoft Learn')).toEqual(expect.objectContaining({ access: 'freemium' }));
     const dataGuide = buildCareerLearningGuide({ soc: '15-2051', onetCode: '15-2051.00', title: 'Data Scientists', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(dataGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['DataTalks.Club free courses and community', 'Kaggle Learn']));
     const nurseGuide = buildCareerLearningGuide({ soc: '29-1141', onetCode: '29-1141.00', title: 'Registered Nurses', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(nurseGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['Open RN nursing textbooks', 'AllNurses community']));
     const electricianGuide = buildCareerLearningGuide({ soc: '47-2111', onetCode: '47-2111.00', title: 'Electricians', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Apprenticeship' });
     expect(electricianGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['ElectricianTalk forums', 'Empower Trade free electrical training']));
+    expect(electricianGuide.resources.find((item) => item.title === 'Mike Holt free electrical articles')).toEqual(expect.objectContaining({ access: 'freemium' }));
     const paralegalGuide = buildCareerLearningGuide({ soc: '23-2011', onetCode: '23-2011.00', title: 'Paralegals and Legal Assistants', typicalEducation: 'Associate degree', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(paralegalGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['NALA Paralegal Resource Navigator', 'Perfectly Paralegal resource library', 'r/paralegal community']));
+    expect(new Set(paralegalGuide.resources.map((item) => item.url)).size).toBe(paralegalGuide.resources.length);
     const socialWorkGuide = buildCareerLearningGuide({ soc: '21-1022', onetCode: '21-1022.00', title: 'Healthcare Social Workers', typicalEducation: "Master's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(socialWorkGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['INASW National Social Worker Community Resource Directory', 'SocialWorkersToolbox free practice library', 'NASW Social Work Talks podcast']));
     expect(socialWorkGuide.resources.some((item) => item.title === 'Open RN nursing textbooks')).toBe(false);
