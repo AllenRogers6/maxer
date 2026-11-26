@@ -206,6 +206,7 @@
       return;
     }
     resourceDiscoveryRunning = true;
+    resourceSearchConsent = false;
     resourceDiscoveryError = '';
     resourceDiscoveryNotice = '';
     discoveredCareerResources = [];
