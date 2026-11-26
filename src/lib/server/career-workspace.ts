@@ -73,14 +73,15 @@ export function saveCareerToWorkspace(ownerId: number, occupationCode: string): 
   validateOccupationCode(occupationCode);
   if (!getCareerDetail(occupationCode)) throw new Error('Career not found.');
   const client = getDatabase().sqlite;
-  const existing = client.prepare('SELECT 1 FROM career_workspaces WHERE owner_id=? AND occupation_code=?').get(ownerId, occupationCode);
-  if (!existing) {
+  client.transaction(() => {
+    const existing = client.prepare('SELECT 1 FROM career_workspaces WHERE owner_id=? AND occupation_code=?').get(ownerId, occupationCode);
+    if (existing) return;
     const count = (client.prepare('SELECT COUNT(*) AS count FROM career_workspaces WHERE owner_id=?').get(ownerId) as { count: number }).count;
     if (count >= MAX_SAVED_CAREERS) throw new Error('You can save up to 12 careers for comparison. Remove one before adding another.');
     const now = new Date().toISOString();
     client.prepare('INSERT INTO career_workspaces(owner_id,occupation_code,completed_task_ids_json,notes,saved_at,updated_at) VALUES(?,?,\'[]\',\'\',?,?)')
       .run(ownerId, occupationCode, now, now);
-  }
+  }).immediate();
   const saved = getCareerWorkspace(ownerId, occupationCode);
   if (!saved) throw new Error('The career could not be saved.');
   return saved;
