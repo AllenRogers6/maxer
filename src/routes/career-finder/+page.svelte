@@ -5,6 +5,7 @@
   import {
     CAREER_EDUCATION_OPTIONS,
     CAREER_INTERESTS,
+    CAREER_ASSESSMENT_INSTRUMENT_VERSION,
     CAREER_PRIORITY_OPTIONS,
     CAREER_QUESTION_COUNT,
     CAREER_TOTAL_QUESTION_COUNT,
@@ -57,6 +58,7 @@
   $: answeredCount = Object.keys(ratings).length;
   $: answeredValueCount = Object.keys(workValueRatings).length;
   $: answeredTotal = answeredCount + answeredValueCount;
+  $: interestScaleMax = assessment?.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 40 : 5;
   $: payTargetValid = priority !== 'pay' || (Number.isFinite(Number(minimumAnnualPay)) && Number(minimumAnnualPay) > 0);
   $: currentStepComplete = step < CAREER_QUESTION_GROUPS.length
     ? currentGroup.questions.every((question) => ratings[question.id] !== undefined)
@@ -73,7 +75,8 @@
   }
 
   function beginAssessment(source: typeof assessment = assessment, editing = false) {
-    ratings = source ? { ...source.answers.ratings } : {};
+    const hasCurrentInstrument = source?.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION;
+    ratings = source && hasCurrentInstrument ? { ...source.answers.ratings } : {};
     workValueRatings = source?.answers.workValues ? { ...source.answers.workValues } : {};
     if (source) {
       educationLevel = source.answers.educationLevel;
@@ -86,7 +89,8 @@
       minimumAnnualPay = 0;
       priority = 'interest';
     }
-    editingAssessmentId = editing && source ? source.id : null;
+    editingAssessmentId = editing && source && hasCurrentInstrument ? source.id : null;
+    if (source && !hasCurrentInstrument) historyNotice = 'This result used the earlier Maxer survey. Its history is preserved; retaking now starts the 60-item O*NET Short Form as a new entry.';
     step = 0;
     started = true;
     errorMessage = '';
@@ -169,7 +173,12 @@
 
   async function submitAssessment() {
     if (answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || saving) return;
+    if (Object.values(ratings).length === CAREER_QUESTION_COUNT && Object.values(ratings).every((rating) => rating === 1)) {
+      errorMessage = 'O*NET guidance flags a profile with every activity marked Strongly dislike as potentially invalid. Review your answers before continuing.';
+      return;
+    }
     const answers: CareerAssessmentAnswers = {
+      instrumentVersion: CAREER_ASSESSMENT_INSTRUMENT_VERSION,
       ratings,
       workValues: Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, workValueRatings[value.code]!])) as NonNullable<CareerAssessmentAnswers['workValues']>,
       educationLevel,
@@ -285,7 +294,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr><th scope="row">Assessment match</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.assessmentMatch ? item.career.assessmentMatch.matchScore + '%' : 'Not assessed'}</td>{/each}</tr>
+            <tr><th scope="row">Interest-profile fit</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.assessmentMatch?.interestFit ?? (item.career.assessmentMatch ? 'Earlier Maxer result' : 'Not assessed')}</td>{/each}</tr>
             <tr><th scope="row">Median annual pay</th>{#each savedCareers as item (item.occupationCode)}<td>{formatPay(item.career.medianAnnualWage)}</td>{/each}</tr>
             <tr><th scope="row">Mean annual pay</th>{#each savedCareers as item (item.occupationCode)}<td>{formatPay(item.career.annualMeanWage)}</td>{/each}</tr>
             <tr><th scope="row">Projected growth</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.growthPercent === null ? 'Not available' : (item.career.growthPercent > 0 ? '+' : '') + item.career.growthPercent.toFixed(1) + '%'}</td>{/each}</tr>
@@ -374,7 +383,7 @@
         {#each assessments as item (item.id)}
           <article class:active={assessment?.id === item.id} class="career-history-item">
             <div><strong>{new Date(item.createdAt).toLocaleString()}</strong><small>{item.matches.length} ranked careers · {item.answers.priority.replace('-', ' ')} priority{item.updatedAt !== item.createdAt ? ' · edited ' + new Date(item.updatedAt).toLocaleDateString() : ''}</small></div>
-            <div class="career-history-actions"><button type="button" class="secondary" onclick={() => viewAssessment(item)}>View</button><button type="button" class="secondary" onclick={() => beginAssessment(item, true)}>Edit answers</button><button type="button" class="danger-quiet" onclick={() => deleteAssessment(item.id)}>Delete</button></div>
+            <div class="career-history-actions"><button type="button" class="secondary" onclick={() => viewAssessment(item)}>View</button><button type="button" class="secondary" onclick={() => beginAssessment(item, true)}>{item.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Edit answers' : 'Retake upgraded assessment'}</button><button type="button" class="danger-quiet" onclick={() => deleteAssessment(item.id)}>Delete</button></div>
           </article>
         {/each}
       </div>
@@ -399,8 +408,8 @@
       <div class="career-assessment-heading">
         <div>
           <p class="eyebrow">STEP {step + 1} OF {assessmentStepCount}</p>
-          <h2>{step < CAREER_QUESTION_GROUPS.length ? currentGroup.title : step === CAREER_QUESTION_GROUPS.length ? 'What matters in your work?' : 'Your education and priorities'}</h2>
-          <p>{step < CAREER_QUESTION_GROUPS.length ? 'Rate how appealing each activity sounds. Think about the work itself, not whether you already have the skills.' : step === CAREER_QUESTION_GROUPS.length ? 'Rate how important each work value is to you. These preferences are compared with O*NET occupational work-value profiles.' : 'These details help separate interesting careers from paths that fit your current plans.'}</p>
+          <h2>{step < CAREER_QUESTION_GROUPS.length ? currentGroup.title : step === CAREER_QUESTION_GROUPS.length ? 'Your workplace preferences' : 'Your career-planning priorities'}</h2>
+          <p>{step < CAREER_QUESTION_GROUPS.length ? 'Use the official response scale to show how you would feel about doing each activity. Do not rate your ability, experience, education, or pay.' : step === CAREER_QUESTION_GROUPS.length ? 'These separate Maxer preferences do not change your O*NET interest scores or fit categories.' : 'These planning details are shown separately from your interest-profile result.'}</p>
         </div>
         <strong class="career-progress-count">{Math.min(answeredTotal, CAREER_TOTAL_QUESTION_COUNT)}/{CAREER_TOTAL_QUESTION_COUNT}</strong>
       </div>
@@ -409,7 +418,7 @@
       </div>
 
       {#if step < CAREER_QUESTION_GROUPS.length}
-        <p class="career-scale-hint">1 = Not at all · 3 = Not sure · 5 = Very interested</p>
+        <p class="career-scale-hint">1 = Strongly dislike · 2 = Dislike · 3 = Unsure · 4 = Like · 5 = Strongly like</p>
         <div class="career-question-list">
           {#each currentGroup.questions as question (question.id)}
             <fieldset class="career-question">
@@ -426,7 +435,7 @@
           {/each}
         </div>
       {:else if step === CAREER_QUESTION_GROUPS.length}
-        <p class="career-scale-hint">1 = Not important · 3 = Somewhat important · 5 = Essential to me</p>
+        <p class="career-scale-hint">1 = Not important · 3 = Moderately important · 5 = Essential to me</p>
         <div class="career-question-list">
           {#each CAREER_VALUE_QUESTIONS as question (question.id)}
             <fieldset class="career-question">
@@ -484,14 +493,15 @@
           <button class="primary" type="button" disabled={answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || !payTargetValid || saving} onclick={submitAssessment}>{saving ? 'Finding career matches…' : editingAssessmentId ? 'Update saved assessment' : 'Find my careers'}</button>
         {/if}
       </div>
-      <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. This assessment includes {CAREER_QUESTION_COUNT} interest ratings and 6 work-value ratings. {editingAssessmentId ? 'Saving updates this history entry without changing its original date.' : 'Each completed assessment is saved as a separate history entry.'}</p>
+      <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. The 60 activity statements and five response options reproduce the O*NET Interest Profiler Short Form verbatim. O*NET Career Exploration Tools content is used under <a href="https://creativecommons.org/licenses/by-nd/4.0/" target="_blank" rel="noopener noreferrer">CC BY-ND 4.0</a>; see the <a href="https://www.onetcenter.org/license_tools.html" target="_blank" rel="noopener noreferrer">O*NET tools license</a>. O*NET® is a trademark of USDOL/ETA. The six workplace and career-planning questions that follow are separate Maxer preferences.</p>
+      <p class="fine-print">{editingAssessmentId ? 'Saving updates this history entry without changing its original date.' : 'Each completed assessment is saved as a separate history entry.'}</p>
     </Card>
   {:else if assessment}
     <section class="career-results-heading">
       <div>
         <Badge tone="success">Assessment complete</Badge>
         <h2>Your career matches</h2>
-        <p>Based on {CAREER_QUESTION_COUNT} interest ratings, 6 work-value preferences, your education plans, and the priority you selected.</p>
+        <p>{assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Based on the verbatim 60-item O*NET Interest Profiler Short Form. Maxer planning preferences are displayed separately.' : 'This saved result was produced by an earlier Maxer RIASEC survey and is retained for history.'}</p>
         <p class="fine-print">Completed {new Date(assessment.createdAt).toLocaleString()}</p>
       </div>
       <button class="secondary" type="button" onclick={() => beginAssessment(assessment, false)}>Retake as a new assessment</button>
@@ -499,19 +509,19 @@
 
     <Card padding="lg">
       <h3>Your interest profile</h3>
-      <p class="fine-print">These are the average ratings you gave to activities in each interest area.</p>
+      <p class="fine-print">{assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Official O*NET Short Form raw scores: the ten activity responses in each area are converted to 0–4 and summed for a 0–40 score.' : 'Average ratings from the earlier Maxer RIASEC survey.'}</p>
       <div class="career-interest-bars">
         {#each CAREER_INTERESTS as interest (interest.code)}
           <div class="career-interest-row">
-            <div><strong>{interest.label}</strong><span>{assessment.interests[interest.code].toFixed(1)} / 5</span></div>
-            <div class="career-interest-track"><span style={'width:' + (assessment.interests[interest.code] / 5 * 100) + '%'}></span></div>
+            <div><strong>{interest.label}</strong><span>{assessment.interests[interest.code].toFixed(interestScaleMax === 40 ? 0 : 1)} / {interestScaleMax}</span></div>
+            <div class="career-interest-track"><span style={'width:' + (assessment.interests[interest.code] / interestScaleMax * 100) + '%'}></span></div>
             <small>{interest.description}</small>
           </div>
         {/each}
       </div>
       <div class="career-value-profile">
         <h3>Your work-value priorities</h3>
-        <p class="fine-print">These are your stated preferences, not an estimate of how happy you will be in a particular job. O*NET no longer updates this dataset; the archived ratings date from 2008–2020. Treat them as broad historical context, not a current measure of a specific employer or workplace. A dash means this assessment was saved before work-value questions were introduced.</p>
+        <p class="fine-print">These six Maxer preferences are separate from the O*NET Interest Profiler score and do not affect its fit categories. Any comparison with O*NET work-value profiles uses an archived dataset from 2008–2020; treat it only as historical context, not a current measure of an employer or a prediction of satisfaction. A dash means this assessment predates work-value questions.</p>
         {#each CAREER_WORK_VALUES as value (value.code)}
           <div class="career-value-row"><span>{value.label}</span><div class="career-interest-track"><span style={'width:' + ((assessment.answers.workValues?.[value.code] ?? 0) / 5 * 100) + '%'}></span></div><strong>{assessment.answers.workValues?.[value.code] ?? '—'}</strong></div>
         {/each}
@@ -528,15 +538,20 @@
       <Badge>{assessment.matches.length} matches</Badge>
     </div>
     <div class="career-match-list">
+      {#if !assessment.matches.length}<p class="career-empty">No nonnegative interest-profile correlations were available. Your six area scores may be too similar to calculate a meaningful profile correlation. Review your responses or retake the questionnaire before relying on career matches.</p>{/if}
       {#each assessment.matches as match, index (match.soc)}
         <a class="career-match-card" href={'/career-finder/' + match.soc}>
           <div class="career-match-rank">{String(index + 1).padStart(2, '0')}</div>
           <div class="career-match-main">
             <div class="career-match-title-row">
               <h4>{match.title}</h4>
-              <Badge tone={match.matchScore >= 80 ? 'success' : 'info'}>{match.matchScore}% match</Badge>
+              <Badge tone={match.interestFit === 'Best Fit' ? 'success' : 'info'}>{match.interestFit ?? 'Earlier Maxer result'}</Badge>
             </div>
-            <div class="career-score-track"><span style={'width:' + match.matchScore + '%'}></span></div>
+            {#if match.interestCorrelation !== undefined && match.interestCorrelation !== null}
+              <p class="fine-print">O*NET profile correlation: r = {match.interestCorrelation.toFixed(2)}</p>
+            {:else}
+              <p class="fine-print">Earlier Maxer alignment index: {match.matchScore}/100 · not comparable with the current O*NET fit bands</p>
+            {/if}
             <div class="career-match-metrics">
               <span>{formatPay(match.medianAnnualWage)} median pay</span>
               <span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% projected growth'}</span>
@@ -544,9 +559,8 @@
               <span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span>
               <span>{match.typicalEducation ?? 'Education data unavailable'}</span>
               <span>{match.typicalOnTheJobTraining ?? match.relatedWorkExperience ?? 'Training detail unavailable'}</span>
-              <span>{match.interestScore}% interest alignment</span>
-              <span>{match.educationFit}% education-path fit</span>
-              {#if match.workValueFit !== null}<span>{match.workValueFit}% work-value alignment</span>{/if}
+              <span>Education-path planning estimate: {match.educationFit}/100</span>
+              {#if match.workValueFit !== null}<span>Historical work-value similarity: {match.workValueFit}/100</span>{/if}
             </div>
             <p>{match.highlights[0] ?? 'Explore this occupation profile to learn what the work involves and how to enter the field.'}</p>
           </div>
@@ -557,23 +571,23 @@
 
     <Card padding="lg">
       <h3>How to interpret your matches</h3>
-      <p>Your overall match weighs your RIASEC interest pattern, typical education and training, the priority you selected, and your work-value preferences when O*NET data is available. It is a comparison aid, not a probability of getting hired or a prediction that you will enjoy the job.</p>
-      <p class="fine-print">Work-value alignment compares what you said matters with occupational values reported by O*NET. It is not a satisfaction or happiness score. BLS wages and growth are national occupation-level estimates, not starting pay or year-by-year salary progression. Wages vary by employer, location, experience, and specialization.</p>
+      <p>The O*NET Interest Profiler Short Form compares the shape of your six-area interest profile with O*NET occupation-interest profiles using Pearson correlation. Its published bands are Best Fit (r ≥ 0.729), Great Fit (0.608 ≤ r < 0.729), and Good Fit (0 ≤ r < 0.608). Negative correlations are not shown as matches. These labels describe profile similarity, not a percentage, probability of hiring, aptitude, or predicted job satisfaction.</p>
+      <p class="fine-print">Education, training, pay, projected growth, annual openings, and your Maxer planning preferences remain separate decision factors; they do not change the interest correlation. The education-path estimate is a heuristic. Any work-value comparison uses archived O*NET data from 2008–2020. BLS wages and projections are national occupation-level estimates, not starting pay or guaranteed outcomes.</p>
     </Card>
   {:else}
     <div class="career-intro-grid">
       <Card padding="lg">
-        <Badge tone="info">8 short steps · {CAREER_TOTAL_QUESTION_COUNT} ratings</Badge>
-        <h2>Find work that fits how you want to live</h2>
-        <p>Answer 36 behavior-based questions across six interest areas and 6 about your work values, then share your education, training, pay, and career priorities.</p>
+        <Badge tone="info">O*NET Interest Profiler Short Form · 60 activities</Badge>
+        <h2>Explore careers through your work interests</h2>
+        <p>Complete the 60-item Short Form (10 activities per RIASEC area), then add six separate Maxer workplace preferences and your education, training, pay, and planning priorities.</p>
         <ul class="career-feature-list">
           <li>Discover careers beyond the job titles you already know.</li>
-          <li>Compare interest and work-value alignment with education, pay, and projected demand.</li>
+          <li>See official O*NET profile-fit bands separately from education, pay, outlook, and archived work-value context.</li>
           <li>Browse hundreds of occupation guides, example tasks, qualifications, and national market data.</li>
           <li>Save multiple assessments, revisit older results, or edit a previous answer set.</li>
         </ul>
         <button class="primary" type="button" disabled={!data.dataStatus.ready} onclick={() => beginAssessment(null, false)}>Start career assessment</button>
-        <p class="fine-print">Usually 6–8 minutes · No right or wrong answers · History is saved locally</p>
+        <p class="fine-print">Usually 8–12 minutes · No right or wrong answers · History is saved locally</p>
       </Card>
       <Card padding="lg">
         <h3>What Maxer evaluates</h3>
@@ -587,7 +601,7 @@
     <Card padding="lg">
       <h3>What happens after the assessment?</h3>
       <p>Your results include ranked career directions, plain-language job descriptions, common duties, typical entry education, related experience and on-the-job training, national pay, projected growth, and average annual openings. You can estimate whether a specific training investment could pay off using your own cost and income figures.</p>
-      <p class="fine-print">The assessment is an exploratory tool, not a validated psychometric test, aptitude test, clinical assessment, or prediction of job satisfaction. Use results as a starting point for research, informational interviews, job shadowing, and checking local licensing requirements.</p>
+      <p class="fine-print">The O*NET Interest Profiler Short Form is a published vocational-interest instrument. Maxer’s surrounding planning questions and career-planning experience have not been independently psychometrically validated or endorsed by USDOL/ETA. Results are for exploration, not an aptitude test, clinical assessment, or prediction of hiring or job satisfaction.</p>
     </Card>
   {/if}
 </main>

@@ -44,6 +44,7 @@ function requestEvent(
 
 function answers(): CareerAssessmentAnswers {
   return {
+    instrumentVersion: 2,
     ratings: Object.fromEntries(CAREER_QUESTION_GROUPS.flatMap((group) =>
       group.questions.map((question) => [question.id, group.code === 'R' || group.code === 'I' ? 5 : 2])
     )),
@@ -128,8 +129,8 @@ afterAll(() => {
 
 describe('Find My Career data and API', () => {
   it('waits for complete occupation-interest data before enabling the assessment', () => {
-    expect(CAREER_QUESTION_COUNT).toBe(36);
-    expect(CAREER_TOTAL_QUESTION_COUNT).toBe(42);
+    expect(CAREER_QUESTION_COUNT).toBe(60);
+    expect(CAREER_TOTAL_QUESTION_COUNT).toBe(66);
     expect(getCareerDataStatus()).toMatchObject({
       ready: true,
       occupations: 802,
@@ -167,6 +168,8 @@ describe('Find My Career data and API', () => {
     expect(payload.assessment.id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(payload.assessment.matches).toHaveLength(20);
     expect(payload.assessment.matches.every((match) => match.matchScore >= 0 && match.matchScore <= 100)).toBe(true);
+    expect(payload.assessment.matches.every((match) => ['Best Fit', 'Great Fit', 'Good Fit'].includes(match.interestFit ?? ''))).toBe(true);
+    expect(payload.assessment.matches.every((match) => typeof match.interestCorrelation === 'number' && match.interestCorrelation >= 0)).toBe(true);
     expect(payload.assessment.matches.every((match) => match.medianAnnualWage !== null)).toBe(true);
 
     const stored = await getCareerAssessment(requestEvent('GET', '/api/career-assessments'));

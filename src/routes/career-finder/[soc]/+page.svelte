@@ -315,9 +315,9 @@
       <span class="fine-print">BLS OEWS average · U.S.</span>
     </Card>
     <Card padding="md">
-      <span class="metric-label">Your overall fit</span>
-      <strong class="career-metric-number">{data.career.assessmentMatch ? data.career.assessmentMatch.matchScore + '%' : 'Not assessed'}</strong>
-      <span class="fine-print">{data.career.assessmentMatch ? 'Interests, priorities and work values' : 'Take the assessment to compare fit'}</span>
+      <span class="metric-label">Your interest-profile fit</span>
+      <strong class="career-metric-number">{data.career.assessmentMatch ? data.career.assessmentMatch.interestFit ?? 'Earlier result' : 'Not assessed'}</strong>
+      <span class="fine-print">{data.career.assessmentMatch?.interestCorrelation === undefined || data.career.assessmentMatch?.interestCorrelation === null ? 'Take the current O*NET Short Form to calculate a fit band' : 'Pearson profile correlation r = ' + data.career.assessmentMatch.interestCorrelation.toFixed(2)}</span>
     </Card>
   </section>
 
@@ -328,8 +328,8 @@
   {#if data.career.assessmentMatch}
     <Card padding="lg">
       <div class="career-fit-heading">
-        <div><h2>Why this career appeared in your results</h2><p class="fine-print">Your score reflects interest-pattern similarity plus your stated training and career priorities. It is not a probability of success.</p></div>
-        <Badge tone="success">{data.career.assessmentMatch.matchScore}% match</Badge>
+        <div><h2>Why this career appeared in your results</h2><p class="fine-print">The current O*NET Short Form fit category is based only on Pearson correlation between your six-area interest profile and this occupation’s profile. Other career-planning factors are separate.</p></div>
+        <Badge tone={data.career.assessmentMatch.interestFit === 'Best Fit' ? 'success' : 'info'}>{data.career.assessmentMatch.interestFit ?? 'Earlier Maxer result'}</Badge>
       </div>
       <ul class="career-highlight-list">
         {#each data.career.assessmentMatch.highlights as highlight (highlight)}
@@ -369,14 +369,14 @@
 
   {#if data.career.assessmentMatch}
     <Card padding="lg">
-      <h2>Your fit with this career</h2>
+      <h2>Your career-planning signals</h2>
       <div class="career-outlook-list">
-        <div><span>Overall match</span><strong>{data.career.assessmentMatch.matchScore}%</strong></div>
-        <div><span>Interest alignment</span><strong>{data.career.assessmentMatch.interestScore}%</strong></div>
-        <div><span>Education and training fit</span><strong>{data.career.assessmentMatch.educationFit}%</strong></div>
-        <div><span>Work-value alignment</span><strong>{data.career.assessmentMatch.workValueFit === null ? 'Not available' : data.career.assessmentMatch.workValueFit + '%'}</strong></div>
+        <div><span>O*NET profile correlation</span><strong>{data.career.assessmentMatch.interestCorrelation === undefined || data.career.assessmentMatch.interestCorrelation === null ? 'Not available' : 'r = ' + data.career.assessmentMatch.interestCorrelation.toFixed(2)}</strong></div>
+        <div><span>O*NET interest-fit category</span><strong>{data.career.assessmentMatch.interestFit ?? 'Earlier Maxer result'}</strong></div>
+        <div><span>Education-path planning estimate</span><strong>{data.career.assessmentMatch.educationFit}/100</strong></div>
+        <div><span>Historical work-value similarity</span><strong>{data.career.assessmentMatch.workValueFit === null ? 'Not available' : data.career.assessmentMatch.workValueFit + '/100'}</strong></div>
       </div>
-      <p class="fine-print">Work-value alignment compares your stated priorities with O*NET occupational values. It is not a happiness, wellbeing, or job-satisfaction prediction.</p>
+      <p class="fine-print">The education-path estimate is a heuristic, not a probability. Any work-value comparison uses archived O*NET data from 2008–2020 and is not a current measure of a specific employer or a job-satisfaction prediction.</p>
       {#each data.career.assessmentMatch.highlights as highlight}<p>{highlight}</p>{/each}
     </Card>
   {/if}

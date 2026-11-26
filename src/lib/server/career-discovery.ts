@@ -8,6 +8,9 @@ import {
   educationRequirementLevel,
   maximumEducationForTraining,
   pearsonInterestMatch,
+  pearsonInterestCorrelation,
+  careerInterestFitForCorrelation,
+  type CareerInterestFit,
   type CareerAssessmentAnswers,
   type CareerInterestProfile
 } from '#lib/career-assessment.js';
@@ -49,6 +52,8 @@ export interface CareerMatch {
   title: string;
   matchScore: number;
   interestScore: number;
+  interestCorrelation?: number | null;
+  interestFit?: CareerInterestFit | null;
   educationFit: number;
   medianAnnualWage: number | null;
   annualMeanWage: number | null;
@@ -185,20 +190,25 @@ function highlightsFor(
   if (market?.medianAnnualWage) highlights.push('National median pay is $' + Math.round(market.medianAnnualWage).toLocaleString('en-US') + ' a year.');
   if (market?.growthPercent !== null && market?.growthPercent !== undefined) highlights.push('Employment is projected to change by ' + market.growthPercent.toFixed(1) + '% from 2025 to 2035.');
   if (education >= 85) highlights.push('The typical education entry point is compatible with your current education or stated training plans.');
-  if (workValueFit !== null) highlights.push('Your stated work values align ' + workValueFit + '% with this occupation’s O*NET work-value profile.');
+  if (workValueFit !== null) highlights.push('Your stated preferences show ' + workValueFit + '/100 similarity to archived O*NET work-value data.');
   return highlights.slice(0, 5);
 }
 
 function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): CareerMatch[] {
-  const person = calculateInterestProfile(answers.ratings);
+  const instrumentVersion = answers.instrumentVersion ?? 1;
+  const isOfficialShortForm = instrumentVersion === 2;
+  const person = calculateInterestProfile(answers.ratings, instrumentVersion);
   const profiles = readOccupationProfiles();
   if (profiles.length < 300) throw new Error('Career interest data is still being prepared. Start the Maxer worker and try again after the O*NET career data sync finishes.');
   const snapshot = readMarketSnapshot();
   const market = marketBySoc(snapshot);
   const maximumOpenings = Math.max(1, ...[...market.values()].map((item) => item.annualOpenings));
-  return profiles.map((profile) => {
+  const matches = profiles.map((profile) => {
     const occupationMarket = market.get(profile.soc);
-    const interestScore = pearsonInterestMatch(person, profile.interests);
+    const interestCorrelation = pearsonInterestCorrelation(person, profile.interests);
+    const interestScore = isOfficialShortForm
+      ? interestCorrelation === null ? 0 : Math.round((interestCorrelation + 1) * 50)
+      : pearsonInterestMatch(person, profile.interests);
     const fit = educationFit(answers, occupationMarket?.typicalEducation);
     const priority = priorityScore(answers, occupationMarket, maximumOpenings);
     const workValueFit = calculateWorkValueFit(answers.workValues, profile.workValues);
@@ -206,13 +216,16 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): Career
     const interestWeight = answers.priority === 'interest' ? 0.68 : answers.priority === 'shorter-training' ? 0.5 : 0.58;
     const educationWeight = answers.priority === 'shorter-training' ? 0.2 : 0.1;
     const priorityWeight = 1 - interestWeight - educationWeight - workValueWeight;
-    const matchScore = Math.round(interestScore * interestWeight + fit * educationWeight + priority * priorityWeight + (workValueFit ?? 0) * workValueWeight);
+    const legacyComposite = Math.round(interestScore * interestWeight + fit * educationWeight + priority * priorityWeight + (workValueFit ?? 0) * workValueWeight);
+    const matchScore = isOfficialShortForm ? interestScore : legacyComposite;
+    const interestFit = isOfficialShortForm ? careerInterestFitForCorrelation(interestCorrelation) : null;
     return {
       soc: profile.soc,
       onetCode: profile.code,
       title: profile.title,
       matchScore,
       interestScore,
+      ...(isOfficialShortForm ? { interestCorrelation, interestFit } : {}),
       educationFit: fit,
       medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
       annualMeanWage: occupationMarket?.annualMeanWage ?? null,
@@ -224,7 +237,20 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): Career
       typicalOnTheJobTraining: occupationMarket?.typicalOnTheJobTraining ?? null,
       highlights: highlightsFor(profile, person, occupationMarket, fit, workValueFit)
     };
-  }).sort((a, b) => b.matchScore - a.matchScore || b.interestScore - a.interestScore || a.title.localeCompare(b.title)).slice(0, limit);
+  });
+  if (isOfficialShortForm) {
+    const fitOrder: Record<CareerInterestFit, number> = { 'Best Fit': 3, 'Great Fit': 2, 'Good Fit': 1 };
+    return matches
+      .filter((match) => match.interestCorrelation !== null && match.interestCorrelation !== undefined && match.interestCorrelation >= 0)
+      .sort((left, right) =>
+        fitOrder[right.interestFit ?? 'Good Fit'] - fitOrder[left.interestFit ?? 'Good Fit'] ||
+        left.title.localeCompare(right.title)
+      )
+      .slice(0, limit);
+  }
+  return matches
+    .sort((left, right) => right.matchScore - left.matchScore || right.interestScore - left.interestScore || left.title.localeCompare(right.title))
+    .slice(0, limit);
 }
 
 export function getCareerDataStatus(): CareerDataStatus {
@@ -581,7 +607,7 @@ export interface CareerDetail extends CareerMatch {
   description: string;
   tasks: Array<{ text: string; type: string }>;
   relatedCareers: RelatedCareer[];
-  assessmentMatch: Pick<CareerMatch, 'matchScore' | 'interestScore' | 'educationFit' | 'workValueFit' | 'highlights'> | null;
+  assessmentMatch: Pick<CareerMatch, 'matchScore' | 'interestScore' | 'interestCorrelation' | 'interestFit' | 'educationFit' | 'workValueFit' | 'highlights'> | null;
   marketReferencePeriod: string | null;
   marketPublishedAt: string | null;
   marketFetchedAt: string | null;
@@ -624,6 +650,8 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
     soc, onetCode: profile.code, title: profile.title,
     matchScore: assessmentMatch?.matchScore ?? 0,
     interestScore: assessmentMatch?.interestScore ?? 0,
+    interestCorrelation: assessmentMatch?.interestCorrelation ?? null,
+    interestFit: assessmentMatch?.interestFit ?? null,
     educationFit: assessmentMatch?.educationFit ?? 0,
     medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
     annualMeanWage: occupationMarket?.annualMeanWage ?? null,
@@ -640,7 +668,7 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
     description: profile.description,
     tasks,
     relatedCareers,
-    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, educationFit: assessmentMatch.educationFit, workValueFit: assessmentMatch.workValueFit, highlights: assessmentMatch.highlights } : null,
+    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, interestCorrelation: assessmentMatch.interestCorrelation ?? null, interestFit: assessmentMatch.interestFit ?? null, educationFit: assessmentMatch.educationFit, workValueFit: assessmentMatch.workValueFit, highlights: assessmentMatch.highlights } : null,
     marketReferencePeriod: snapshot?.employmentReferencePeriod ?? null,
     marketPublishedAt: snapshot?.projectionsPublishedAt ?? null,
     marketFetchedAt: snapshot?.fetchedAt ?? null,

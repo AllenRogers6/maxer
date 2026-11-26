@@ -26,84 +26,292 @@ export type CareerPriority = 'interest' | 'pay' | 'growth' | 'openings' | 'short
 export type CareerEducationLevel = 'no-credential' | 'high-school' | 'some-college' | 'certificate' | 'associate' | 'bachelor' | 'graduate';
 export type CareerTrainingCommitment = 'none' | 'under-year' | 'one-two-years' | 'four-years' | 'graduate' | 'open';
 
+export const CAREER_ASSESSMENT_INSTRUMENT_VERSION = 2 as const;
+
 export const CAREER_QUESTION_GROUPS = [
   {
-    code: 'R',
-    title: 'Practical and hands-on',
-    questions: [
-      { id: 'r1', text: 'Building, repairing, or assembling physical things sounds satisfying.' },
-      { id: 'r2', text: 'I would enjoy using tools, machines, or technical equipment.' },
-      { id: 'r3', text: 'I like work that involves moving around or being outdoors.' },
-      { id: 'r4', text: 'I would rather make, fix, or operate something than only talk about it.' },
-      { id: 'r5', text: 'I would enjoy troubleshooting equipment and finding the cause of a mechanical problem.' },
-      { id: 'r6', text: 'I like working with physical materials where safety and precision matter.' }
+    "code": "R",
+    "title": "Realistic",
+    "questions": [
+      {
+        "id": "ip-01",
+        "text": "Build kitchen cabinets"
+      },
+      {
+        "id": "ip-02",
+        "text": "Lay brick or tile"
+      },
+      {
+        "id": "ip-03",
+        "text": "Repair household appliances"
+      },
+      {
+        "id": "ip-04",
+        "text": "Raise fish in a fish hatchery"
+      },
+      {
+        "id": "ip-05",
+        "text": "Assemble electronic parts"
+      },
+      {
+        "id": "ip-06",
+        "text": "Drive a truck to deliver packages to offices and homes"
+      },
+      {
+        "id": "ip-07",
+        "text": "Test the quality of parts before shipment"
+      },
+      {
+        "id": "ip-08",
+        "text": "Repair and install locks"
+      },
+      {
+        "id": "ip-09",
+        "text": "Set up and operate machines to make products"
+      },
+      {
+        "id": "ip-10",
+        "text": "Put out forest fires"
+      }
     ]
   },
   {
-    code: 'I',
-    title: 'Research and problem-solving',
-    questions: [
-      { id: 'i1', text: 'I enjoy investigating why something happens and finding evidence.' },
-      { id: 'i2', text: 'Working with data, patterns, numbers, or detailed information interests me.' },
-      { id: 'i3', text: 'I like diagnosing difficult problems and figuring out how systems work.' },
-      { id: 'i4', text: 'I would enjoy learning deeply about scientific, technical, or complex subjects.' },
-      { id: 'i5', text: 'I enjoy comparing several explanations before deciding which is best supported.' },
-      { id: 'i6', text: 'I would enjoy learning specialized tools or methods to answer difficult questions.' }
+    "code": "I",
+    "title": "Investigative",
+    "questions": [
+      {
+        "id": "ip-11",
+        "text": "Develop a new medicine"
+      },
+      {
+        "id": "ip-12",
+        "text": "Study ways to reduce water pollution"
+      },
+      {
+        "id": "ip-13",
+        "text": "Conduct chemical experiments"
+      },
+      {
+        "id": "ip-14",
+        "text": "Study the movement of planets"
+      },
+      {
+        "id": "ip-15",
+        "text": "Examine blood samples using a microscope"
+      },
+      {
+        "id": "ip-16",
+        "text": "Investigate the cause of a fire"
+      },
+      {
+        "id": "ip-17",
+        "text": "Develop a way to better predict the weather"
+      },
+      {
+        "id": "ip-18",
+        "text": "Work in a biology lab"
+      },
+      {
+        "id": "ip-19",
+        "text": "Invent a replacement for sugar"
+      },
+      {
+        "id": "ip-20",
+        "text": "Do laboratory tests to identify diseases"
+      }
     ]
   },
   {
-    code: 'A',
-    title: 'Creative and expressive',
-    questions: [
-      { id: 'a1', text: 'I enjoy designing visuals, products, spaces, or experiences.' },
-      { id: 'a2', text: 'Writing, storytelling, or communicating ideas creatively appeals to me.' },
-      { id: 'a3', text: 'I like making things that are original, expressive, or visually interesting.' },
-      { id: 'a4', text: 'I prefer having room to experiment instead of following one fixed method.' },
-      { id: 'a5', text: 'I like revising creative work based on feedback until it communicates clearly.' },
-      { id: 'a6', text: 'I enjoy presenting or performing creative work for an audience.' }
+    "code": "A",
+    "title": "Artistic",
+    "questions": [
+      {
+        "id": "ip-21",
+        "text": "Write books or plays"
+      },
+      {
+        "id": "ip-22",
+        "text": "Play a musical instrument"
+      },
+      {
+        "id": "ip-23",
+        "text": "Compose or arrange music"
+      },
+      {
+        "id": "ip-24",
+        "text": "Draw pictures"
+      },
+      {
+        "id": "ip-25",
+        "text": "Create special effects for movies"
+      },
+      {
+        "id": "ip-26",
+        "text": "Paint sets for plays"
+      },
+      {
+        "id": "ip-27",
+        "text": "Write scripts for movies or television shows"
+      },
+      {
+        "id": "ip-28",
+        "text": "Perform jazz or tap dance"
+      },
+      {
+        "id": "ip-29",
+        "text": "Sing in a band"
+      },
+      {
+        "id": "ip-30",
+        "text": "Edit movies"
+      }
     ]
   },
   {
-    code: 'S',
-    title: 'People and helping',
-    questions: [
-      { id: 's1', text: 'I enjoy teaching, explaining, or helping someone learn a new skill.' },
-      { id: 's2', text: 'Supporting people through a difficult situation feels meaningful.' },
-      { id: 's3', text: 'I would enjoy work involving care, service, coaching, or guidance.' },
-      { id: 's4', text: 'I like listening, communicating, and working through problems with others.' },
-      { id: 's5', text: 'I can stay patient when someone needs repeated explanations or support.' },
-      { id: 's6', text: 'I would enjoy adapting my communication to people with different needs.' }
+    "code": "S",
+    "title": "Social",
+    "questions": [
+      {
+        "id": "ip-31",
+        "text": "Teach an individual an exercise routine"
+      },
+      {
+        "id": "ip-32",
+        "text": "Help people with personal or emotional problems"
+      },
+      {
+        "id": "ip-33",
+        "text": "Give career guidance to people"
+      },
+      {
+        "id": "ip-34",
+        "text": "Perform rehabilitation therapy"
+      },
+      {
+        "id": "ip-35",
+        "text": "Do volunteer work at a non-profit organization"
+      },
+      {
+        "id": "ip-36",
+        "text": "Teach children how to play sports"
+      },
+      {
+        "id": "ip-37",
+        "text": "Teach sign language to people who are deaf or hard of hearing"
+      },
+      {
+        "id": "ip-38",
+        "text": "Help conduct a group therapy session"
+      },
+      {
+        "id": "ip-39",
+        "text": "Take care of children at a day-care center"
+      },
+      {
+        "id": "ip-40",
+        "text": "Teach a high-school class"
+      }
     ]
   },
   {
-    code: 'E',
-    title: 'Leadership and influence',
-    questions: [
-      { id: 'e1', text: 'I enjoy taking the lead and helping a group reach a goal.' },
-      { id: 'e2', text: 'Presenting ideas, persuading, negotiating, or selling appeals to me.' },
-      { id: 'e3', text: 'I like starting projects, businesses, or initiatives and making them happen.' },
-      { id: 'e4', text: 'I am comfortable making decisions, setting direction, and taking responsibility.' },
-      { id: 'e5', text: 'I enjoy setting measurable goals and tracking progress toward them.' },
-      { id: 'e6', text: 'I am comfortable building relationships and persuading others to support an idea.' }
+    "code": "E",
+    "title": "Enterprising",
+    "questions": [
+      {
+        "id": "ip-41",
+        "text": "Buy and sell stocks and bonds"
+      },
+      {
+        "id": "ip-42",
+        "text": "Manage a retail store"
+      },
+      {
+        "id": "ip-43",
+        "text": "Operate a beauty salon or barber shop"
+      },
+      {
+        "id": "ip-44",
+        "text": "Manage a department within a large company"
+      },
+      {
+        "id": "ip-45",
+        "text": "Start your own business"
+      },
+      {
+        "id": "ip-46",
+        "text": "Negotiate business contracts"
+      },
+      {
+        "id": "ip-47",
+        "text": "Represent a client in a lawsuit"
+      },
+      {
+        "id": "ip-48",
+        "text": "Market a new line of clothing"
+      },
+      {
+        "id": "ip-49",
+        "text": "Sell merchandise at a department store"
+      },
+      {
+        "id": "ip-50",
+        "text": "Manage a clothing store"
+      }
     ]
   },
   {
-    code: 'C',
-    title: 'Structure and organization',
-    questions: [
-      { id: 'c1', text: 'I enjoy keeping records, schedules, files, or information organized.' },
-      { id: 'c2', text: 'I like careful work where accuracy and attention to detail matter.' },
-      { id: 'c3', text: 'Following clear processes and making them more efficient appeals to me.' },
-      { id: 'c4', text: 'I would enjoy working with budgets, measurements, lists, or structured data.' },
-      { id: 'c5', text: 'I like finding errors and checking information against clear standards.' },
-      { id: 'c6', text: 'I enjoy learning structured systems and following procedures accurately.' }
+    "code": "C",
+    "title": "Conventional",
+    "questions": [
+      {
+        "id": "ip-51",
+        "text": "Develop a spreadsheet using computer software"
+      },
+      {
+        "id": "ip-52",
+        "text": "Proofread records or forms"
+      },
+      {
+        "id": "ip-53",
+        "text": "Install software across computers on a large network"
+      },
+      {
+        "id": "ip-54",
+        "text": "Operate a calculator"
+      },
+      {
+        "id": "ip-55",
+        "text": "Keep shipping and receiving records"
+      },
+      {
+        "id": "ip-56",
+        "text": "Calculate the wages of employees"
+      },
+      {
+        "id": "ip-57",
+        "text": "Inventory supplies using a hand-held computer"
+      },
+      {
+        "id": "ip-58",
+        "text": "Record rent payments"
+      },
+      {
+        "id": "ip-59",
+        "text": "Keep inventory records"
+      },
+      {
+        "id": "ip-60",
+        "text": "Stamp, sort, and distribute mail for an organization"
+      }
     ]
   }
 ] as const;
 
+const LEGACY_QUESTION_IDS = ["r1","r2","r3","r4","r5","r6","i1","i2","i3","i4","i5","i6","a1","a2","a3","a4","a5","a6","s1","s2","s3","s4","s5","s6","e1","e2","e3","e4","e5","e6","c1","c2","c3","c4","c5","c6"];
+
 export const CAREER_QUESTION_COUNT = CAREER_QUESTION_GROUPS.reduce((total, group) => total + group.questions.length, 0);
 export const CAREER_TOTAL_QUESTION_COUNT = CAREER_QUESTION_COUNT + CAREER_WORK_VALUES.length;
-export const CAREER_RATING_LABELS = ['Not at all', 'A little', 'Not sure', 'Interested', 'Very interested'] as const;
+export const CAREER_RATING_LABELS = ['Strongly dislike', 'Dislike', 'Unsure', 'Like', 'Strongly like'] as const;
 export const CAREER_IMPORTANCE_LABELS = ['Not important', 'Slightly important', 'Moderately important', 'Very important', 'Essential'] as const;
 export const CAREER_EDUCATION_OPTIONS: Array<{ value: CareerEducationLevel; label: string }> = [
   { value: 'no-credential', label: 'No diploma or credential yet' },
@@ -130,7 +338,11 @@ export const CAREER_PRIORITY_OPTIONS: Array<{ value: CareerPriority; label: stri
   { value: 'shorter-training', label: 'A shorter or more affordable path into the field' }
 ];
 
+export type CareerAssessmentInstrumentVersion = 1 | typeof CAREER_ASSESSMENT_INSTRUMENT_VERSION;
+export type CareerInterestFit = 'Best Fit' | 'Great Fit' | 'Good Fit';
+
 export interface CareerAssessmentAnswers {
+  instrumentVersion?: CareerAssessmentInstrumentVersion;
   ratings: Record<string, number>;
   workValues?: Record<CareerWorkValueCode, number>;
   educationLevel: CareerEducationLevel;
@@ -150,14 +362,19 @@ export function validateCareerAssessmentAnswers(value: unknown): value is Career
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const input = value as Record<string, unknown>;
   if (!input.ratings || typeof input.ratings !== 'object' || Array.isArray(input.ratings)) return false;
+  const instrumentVersion = input.instrumentVersion === undefined ? 1 : input.instrumentVersion;
+  if (instrumentVersion !== 1 && instrumentVersion !== CAREER_ASSESSMENT_INSTRUMENT_VERSION) return false;
+  const expectedQuestionIds = instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? questionIds : LEGACY_QUESTION_IDS;
   const ratings = input.ratings as Record<string, unknown>;
-  if (Object.keys(ratings).length !== questionIds.length || questionIds.some((id) => typeof ratings[id] !== 'number' || !Number.isInteger(ratings[id]) || Number(ratings[id]) < 1 || Number(ratings[id]) > 5)) return false;
+  if (Object.keys(ratings).length !== expectedQuestionIds.length || expectedQuestionIds.some((id) =>
+    typeof ratings[id] !== 'number' || !Number.isInteger(ratings[id]) || Number(ratings[id]) < 1 || Number(ratings[id]) > 5
+  )) return false;
   const workValues = input.workValues;
   const validWorkValues = workValues === undefined || Boolean(workValues && typeof workValues === 'object' &&
     !Array.isArray(workValues) && Object.keys(workValues).length === CAREER_WORK_VALUES.length &&
-    CAREER_WORK_VALUES.every((value) => Number.isInteger((workValues as Record<string, unknown>)[value.code]) &&
-      Number((workValues as Record<string, unknown>)[value.code]) >= 1 &&
-      Number((workValues as Record<string, unknown>)[value.code]) <= 5));
+    CAREER_WORK_VALUES.every((item) => Number.isInteger((workValues as Record<string, unknown>)[item.code]) &&
+      Number((workValues as Record<string, unknown>)[item.code]) >= 1 &&
+      Number((workValues as Record<string, unknown>)[item.code]) <= 5));
   return validWorkValues &&
     validEducation.has(input.educationLevel as CareerEducationLevel) &&
     validTraining.has(input.trainingCommitment as CareerTrainingCommitment) &&
@@ -166,7 +383,7 @@ export function validateCareerAssessmentAnswers(value: unknown): value is Career
     Number.isInteger(input.minimumAnnualPay) &&
     input.minimumAnnualPay >= 0 &&
     input.minimumAnnualPay <= 400000 &&
-    Object.keys(input).every((key) => ['ratings', 'workValues', 'educationLevel', 'trainingCommitment', 'minimumAnnualPay', 'priority'].includes(key));
+    Object.keys(input).every((key) => ['instrumentVersion', 'ratings', 'workValues', 'educationLevel', 'trainingCommitment', 'minimumAnnualPay', 'priority'].includes(key));
 }
 
 export function normalizeCareerAssessmentAnswers(answers: CareerAssessmentAnswers): CareerAssessmentAnswers {
@@ -174,7 +391,7 @@ export function normalizeCareerAssessmentAnswers(answers: CareerAssessmentAnswer
     value.code,
     answers.workValues?.[value.code] ?? 3
   ])) as Record<CareerWorkValueCode, number>;
-  return { ...answers, workValues };
+  return { ...answers, instrumentVersion: answers.instrumentVersion ?? 1, workValues };
 }
 
 export function calculateWorkValueFit(
@@ -191,13 +408,28 @@ export function calculateWorkValueFit(
   return Math.round((1 - difference) * 100);
 }
 
-export function calculateInterestProfile(ratings: Record<string, number>): CareerInterestProfile {
+export function calculateInterestProfile(
+  ratings: Record<string, number>,
+  instrumentVersion: CareerAssessmentInstrumentVersion = 1
+): CareerInterestProfile {
   const result = {} as CareerInterestProfile;
-  for (const group of CAREER_QUESTION_GROUPS) {
-    const values = group.questions.map((question) => ratings[question.id]);
+  const groups = instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION
+    ? CAREER_QUESTION_GROUPS
+    : [
+        { code: 'R', questions: ['r1','r2','r3','r4','r5','r6'] },
+        { code: 'I', questions: ['i1','i2','i3','i4','i5','i6'] },
+        { code: 'A', questions: ['a1','a2','a3','a4','a5','a6'] },
+        { code: 'S', questions: ['s1','s2','s3','s4','s5','s6'] },
+        { code: 'E', questions: ['e1','e2','e3','e4','e5','e6'] },
+        { code: 'C', questions: ['c1','c2','c3','c4','c5','c6'] }
+      ];
+  for (const group of groups) {
+    const values = group.questions.map((question) => typeof question === 'string' ? ratings[question] : ratings[question.id]);
     const validValues = values.filter((value): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5);
     if (validValues.length !== values.length) throw new Error('Complete every career interest question before continuing.');
-    result[group.code] = Math.round((validValues.reduce((sum, value) => sum + value, 0) / validValues.length) * 100) / 100;
+    result[group.code as CareerInterestCode] = instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION
+      ? validValues.reduce((sum, value) => sum + value - 1, 0)
+      : Math.round((validValues.reduce((sum, value) => sum + value, 0) / validValues.length) * 100) / 100;
   }
   return result;
 }
@@ -224,12 +456,12 @@ export function educationRequirementLevel(value: string | null | undefined): num
   return null;
 }
 
-export function pearsonInterestMatch(
+export function pearsonInterestCorrelation(
   person: CareerInterestProfile,
   occupation: Partial<CareerInterestProfile>
-): number {
+): number | null {
   const codes = CAREER_INTERESTS.map((interest) => interest.code);
-  if (codes.some((code) => !Number.isFinite(occupation[code]))) return 0;
+  if (codes.some((code) => !Number.isFinite(person[code]) || !Number.isFinite(occupation[code]))) return null;
   const a = codes.map((code) => person[code]);
   const b = codes.map((code) => occupation[code]!);
   const meanA = a.reduce((sum, value) => sum + value, 0) / a.length;
@@ -237,8 +469,23 @@ export function pearsonInterestMatch(
   const numerator = a.reduce((sum, value, index) => sum + (value - meanA) * (b[index]! - meanB), 0);
   const denominatorA = Math.sqrt(a.reduce((sum, value) => sum + (value - meanA) ** 2, 0));
   const denominatorB = Math.sqrt(b.reduce((sum, value) => sum + (value - meanB) ** 2, 0));
-  if (!denominatorA || !denominatorB) return 50;
-  return Math.round(Math.max(0, Math.min(100, (numerator / (denominatorA * denominatorB) + 1) * 50)));
+  if (!denominatorA || !denominatorB) return null;
+  return Math.max(-1, Math.min(1, numerator / (denominatorA * denominatorB)));
+}
+
+export function careerInterestFitForCorrelation(correlation: number | null): CareerInterestFit | null {
+  if (correlation === null || !Number.isFinite(correlation) || correlation < 0) return null;
+  if (correlation >= 0.729) return 'Best Fit';
+  if (correlation >= 0.608) return 'Great Fit';
+  return 'Good Fit';
+}
+
+export function pearsonInterestMatch(
+  person: CareerInterestProfile,
+  occupation: Partial<CareerInterestProfile>
+): number {
+  const correlation = pearsonInterestCorrelation(person, occupation);
+  return correlation === null ? 50 : Math.round((correlation + 1) * 50);
 }
 
 export interface CareerRoiEstimate {
