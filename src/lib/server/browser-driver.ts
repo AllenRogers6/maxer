@@ -157,6 +157,18 @@ export class BrowserDriverStartupError extends Error {
 
 export type BrowserServerCloseResult = 'closed' | 'killed';
 
+async function waitForBrowserCleanup(task: Promise<unknown>, timeoutMs: number): Promise<void> {
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      task,
+      new Promise<void>((resolve) => { timeoutHandle = setTimeout(resolve, timeoutMs); })
+    ]);
+  } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+  }
+}
+
 export async function closePlaywrightBrowserServer(
   server: Pick<BrowserServer, 'close' | 'kill'>,
   timeoutMs = 5000
@@ -203,7 +215,7 @@ export function classifyBrowserStartupError(
       message: 'Maxer could not start its restricted browser network filter. Check that local loopback connections are available and restart Maxer. Requests to unapproved hosts remain blocked.'
     };
   }
-  if (/executable.*(?:does not exist|not found)|browser executable.*not found|failed to launch.*(?:chrome|chromium|msedge)|spawn.*enoent/.test(detail)) {
+  if (/executable.*(?:does(?: not|n\u0027t) exist|not found)|(?:distribution|browser executable).*not found(?: at)?|failed to launch.*(?:chrome|chromium|msedge)|spawn.*enoent/.test(detail)) {
     if (channel === 'chrome') {
       return {
         code: 'BROWSER_NOT_INSTALLED',
@@ -1623,13 +1635,13 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         clearInterval(checkpointTimer);
         closePromise = (async () => {
           try {
-            await Promise.race([checkpoint(), delay(5000)]).catch(() => undefined);
+            await waitForBrowserCleanup(checkpoint(), 5000).catch(() => undefined);
           } finally {
             if (this.activeSessionId === sessionId) {
               this.activeSessionId = null;
               this.browser = null;
             }
-            await Promise.race([context.close().catch(() => undefined), delay(2000)]);
+            await waitForBrowserCleanup(context.close().catch(() => undefined), 2000);
             try { await browser?.close().catch(() => undefined); }
             finally {
               try {
