@@ -3,6 +3,7 @@ import { getCareerDetail } from '#lib/server/career-discovery.js';
 import { getNationalLaborMarketData } from '#lib/server/labor-market.js';
 import { buildCareerLearningGuide, getCareerJobSources, listCareerLearningResources, listHiddenCareerRecommendationUrls } from '#lib/server/career-learning.js';
 import { getCareerResourceDiscoveryOptions } from '#lib/server/career-resource-discovery.js';
+import { getCareerWorkspace } from '#lib/server/career-workspace.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -16,6 +17,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
     learningResources: listCareerLearningResources(locals.ownerId, career.onetCode),
     hiddenCareerRecommendationUrls: listHiddenCareerRecommendationUrls(locals.ownerId, career.onetCode),
     careerJobSources: getCareerJobSources(career.title),
-    careerResourceDiscoveryOptions: getCareerResourceDiscoveryOptions()
+    careerResourceDiscoveryOptions: getCareerResourceDiscoveryOptions(),
+    workspace: getCareerWorkspace(locals.ownerId, career.onetCode)
   };
 };
