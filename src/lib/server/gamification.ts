@@ -79,6 +79,15 @@ export interface ProgressJourneyStats {
   outcomes: number;
 }
 
+export interface ProgressJourneyMastery {
+  domain: keyof ProgressJourneyStats;
+  title: string;
+  actions: number;
+  nextTitle: string | null;
+  nextThreshold: number | null;
+  percent: number;
+}
+
 export interface ProgressCampaignStep {
   id: string;
   label: string;
@@ -153,6 +162,7 @@ export interface ProgressSnapshot {
   questsCompleted: number;
   xpThisWeek: number;
   journeyStats: ProgressJourneyStats;
+  journeyMastery: ProgressJourneyMastery[];
   dailyQuests: ProgressQuest[];
   weeklyQuests: ProgressQuest[];
   activityCalendar: Array<{ date: string; count: number }>;
@@ -876,6 +886,30 @@ export function recordProgressEvent(type: ProgressActivityType, eventKey: string
   return true;
 }
 
+
+function journeyMastery(stats: ProgressJourneyStats): ProgressJourneyMastery[] {
+  const tiers = [
+    { threshold: 0, title: 'Getting started' },
+    { threshold: 5, title: 'Explorer' },
+    { threshold: 15, title: 'Builder' },
+    { threshold: 30, title: 'Specialist' },
+    { threshold: 60, title: 'Expert' }
+  ];
+  return (Object.entries(stats) as Array<[keyof ProgressJourneyStats, number]>).map(([domain, actions]) => {
+    const current = [...tiers].reverse().find(tier => actions >= tier.threshold) ?? tiers[0]!;
+    const next = tiers.find(tier => tier.threshold > actions) ?? null;
+    const previousThreshold = current.threshold;
+    return {
+      domain,
+      title: current.title,
+      actions,
+      nextTitle: next?.title ?? null,
+      nextThreshold: next?.threshold ?? null,
+      percent: next ? Math.min(100, Math.round((actions - previousThreshold) / (next.threshold - previousThreshold) * 100)) : 100
+    };
+  });
+}
+
 export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
   ensureProgressDefaults();
   const settings = reminderSettings();
@@ -975,6 +1009,7 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
     questsCompleted,
     xpThisWeek,
     journeyStats,
+    journeyMastery: journeyMastery(journeyStats),
     dailyQuests: progressQuests('daily', nowMs, settings.timezone),
     weeklyQuests: progressQuests('weekly', nowMs, settings.timezone),
     activityCalendar: calendar,
