@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
   import { applyThemePreferences, defaultThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemeMode, type ThemePreset } from '#lib/ui/theme.js';
+  import { applyInterfaceMode, applyMotionPreference, defaultInterfacePreferences, saveInterfacePreferences, type InterfaceMode } from '#lib/ui/preferences.js';
   import type { PageData } from './$types.js';
 
   export let data: PageData;
@@ -9,6 +10,9 @@
   type SetupDraft = {
     themeMode: ThemeMode;
     themePreset: ThemePreset;
+    customAccent: string;
+    interfaceMode: InterfaceMode;
+    animationsEnabled: boolean;
     modelPath: string;
     runtimePath: string;
     enableLocalAi: boolean;
@@ -23,6 +27,9 @@
   let draft: SetupDraft = {
     themeMode: 'system',
     themePreset: 'teal',
+    customAccent: '#0D9488',
+    interfaceMode: 'simple',
+    animationsEnabled: true,
     modelPath: '',
     runtimePath: '',
     enableLocalAi: false,
@@ -48,7 +55,11 @@
         };
       }
     } catch { /* Invalid or unavailable local setup drafts are ignored. */ }
+    if (!draft.customAccent || !/^#[0-9a-f]{6}$/i.test(draft.customAccent)) draft.customAccent = '#0D9488';
+    draft.animationsEnabled = draft.animationsEnabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!data.automaticUpdatesAvailability.supported) draft.autoUpdatesEnabled = false;
     applyTheme();
+    applyInterfaceSettings();
   });
 
   function persist() {
@@ -56,9 +67,26 @@
   }
 
   function applyTheme() {
-    const theme = { ...defaultThemePreferences(), mode: draft.themeMode, preset: draft.themePreset };
+    const base = defaultThemePreferences();
+    const theme = {
+      ...base,
+      mode: draft.themeMode,
+      preset: draft.themePreset,
+      custom: { ...base.custom, accent: draft.customAccent }
+    };
     saveThemePreferences(theme, localStorage);
     applyThemePreferences(theme, window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+
+  function applyInterfaceSettings() {
+    const preferences = {
+      ...defaultInterfacePreferences(window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+      mode: draft.interfaceMode,
+      animations: draft.animationsEnabled
+    };
+    saveInterfacePreferences(preferences, localStorage);
+    applyInterfaceMode(draft.interfaceMode);
+    applyMotionPreference(draft.animationsEnabled);
   }
 
   function addSource() {
@@ -163,11 +191,24 @@
             {#each Object.entries(THEME_PRESETS) as [id, preset]}
               <option value={id}>{preset.name}</option>
             {/each}
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        {#if draft.themePreset === 'custom'}
+          <label>Custom accent color
+            <input type="color" bind:value={draft.customAccent} onchange={applyTheme} />
+          </label>
+        {/if}
+        <label>Interface detail
+          <select bind:value={draft.interfaceMode} onchange={applyInterfaceSettings}>
+            <option value="simple">Simple · fewer advanced controls</option>
+            <option value="advanced">Advanced · show advanced controls</option>
           </select>
         </label>
       </div>
-      <label class="check"><input type="checkbox" bind:checked={draft.autoUpdatesEnabled} /> Enable automatic desktop updates when this platform and an update feed are supported</label>
-      <p class="fine">Automatic updates are optional. Linux package installations continue to use their package manager; supported desktop builds need an update feed configured by the distributor.</p>
+      <label class="check"><input type="checkbox" bind:checked={draft.animationsEnabled} onchange={applyInterfaceSettings} /> Enable interface animations</label>
+      <label class="check"><input type="checkbox" bind:checked={draft.autoUpdatesEnabled} disabled={!data.automaticUpdatesAvailability.supported} /> Enable automatic desktop updates</label>
+      <p class="fine">{data.automaticUpdatesAvailability.reason} You can change this preference later in Settings.</p>
     </section>
   {:else if step === 2}
     <section class="panel">

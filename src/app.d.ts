@@ -3,6 +3,7 @@ declare global {
     interface Locals {
       ownerId: number | null;
       requestId: string;
+      guest?: boolean;
     }
     interface Error {
       message: string;

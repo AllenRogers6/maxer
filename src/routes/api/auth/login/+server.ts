@@ -15,6 +15,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
     const name = sessionCookieName();
     revokeSession(cookies.get(name));
     cookies.set(name, createSession(), sessionCookieOptions());
+    cookies.delete('maxer_guest', { path: '/', sameSite: 'strict', secure: process.env.COOKIE_SECURE === 'true', maxAge: 0 });
     return json({ ok: true });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Login failed.' }, { status: 429 });

@@ -251,6 +251,11 @@ export function getDatabase(): { sqlite: Database.Database; orm: MaxerDatabase }
     }
   });
 }
+export function isDatabaseEncrypted(): boolean {
+  const path = join(getDataDirectory(), 'maxer.sqlite');
+  return existsSync(path) && !hasPlaintextSqliteHeader(path);
+}
+
 export function removeMigrationBackups(): void {
   const directory = join(getDataDirectory(), 'migration-backups');
   if (!existsSync(directory)) return;

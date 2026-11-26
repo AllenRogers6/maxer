@@ -3,17 +3,19 @@ import { getNotificationSettings } from '#lib/server/notifications.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { getSearchPreferences, listSources } from '#lib/server/jobs.js';
 import { isOnboardingComplete } from '#lib/server/onboarding.js';
+import { ownerExists } from '#lib/server/auth.js';
 import { isLocalAiSetupPending } from '#lib/server/local-ai.js';
 import { listEnabledCodePlugins } from '#lib/server/plugins.js';
 import type { LayoutServerLoad } from './$types.js';
 
 export const load: LayoutServerLoad = ({ locals, url }) => {
   const authenticated = locals.ownerId !== null;
+  if (!authenticated && !locals.guest && !ownerExists() && url.pathname === '/' && url.searchParams.get('setup') !== 'account') throw redirect(303, '/welcome');
   const onboardingComplete = authenticated ? isOnboardingComplete() : false;
   if (authenticated && !onboardingComplete && url.pathname !== '/onboarding' && !url.pathname.startsWith('/api/')) {
     throw redirect(303, '/onboarding');
   }
-  if (authenticated && onboardingComplete && url.pathname === '/onboarding') {
+  if (authenticated && onboardingComplete && url.pathname === '/onboarding' && url.searchParams.get('edit') !== '1') {
     throw redirect(303, '/');
   }
 

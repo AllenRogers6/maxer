@@ -15,5 +15,9 @@ contextBridge.exposeInMainWorld('maxerDesktop', {
   },
   openNeedsYou() {
     ipcRenderer.send('maxer:open-needs-you');
+  },
+  configureDatabaseEncryption(enabled) {
+    if (typeof enabled !== 'boolean') return Promise.reject(new Error('A boolean encryption setting is required.'));
+    return ipcRenderer.invoke('maxer:configure-database-encryption', enabled);
   }
 });

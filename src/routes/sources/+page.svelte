@@ -35,6 +35,8 @@
     return matchesQuery && (sourceStatusFilter === 'all' || (sourceStatusFilter === 'enabled' ? source.enabled : !source.enabled));
   });
   let savingId = '';
+  let bulkSaving = false;
+  let bulkNotice = '';
   let boardName = '';
   let boardUrl = '';
   let boardBusy = false;
@@ -331,6 +333,28 @@
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Source update failed.';
     } finally { savingId = ''; }
+  }
+
+  async function setAllSourcesEnabled(enabled: boolean) {
+    if (bulkSaving) return;
+    if (!enabled && !confirm('Disable every configured ATS source and custom feed? No new listings will be collected until they are enabled again.')) return;
+    bulkSaving = true;
+    bulkNotice = '';
+    errorMessage = '';
+    try {
+      const response = await fetch('/api/sources/bulk', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled })
+      });
+      const result = await response.json() as { updated?: number; total?: number; skipped?: Array<{ name: string; reason: string }>; error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Bulk source update failed.');
+      bulkNotice = (result.updated ?? 0) + ' of ' + (result.total ?? 0) + ' sources updated.' +
+        (result.skipped?.length ? ' ' + result.skipped.length + ' sources or feeds remained unchanged because permissions, capabilities, or a successful test are required.' : '');
+      await invalidateAll();
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Bulk source update failed.';
+    } finally { bulkSaving = false; }
   }
 
   function invalidatePolicyConfirmation(id: string, event: Event) {
@@ -1209,6 +1233,11 @@
         </label>
       </div>
     </div>
+    <div class="bulk-source-actions">
+      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(true)} disabled={bulkSaving || (data.sources.every((source) => source.enabled) && data.customFeeds.every((feed) => feed.enabled))}>{bulkSaving ? 'Updating…' : 'Enable all sources'}</button>
+      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(false)} disabled={bulkSaving || (data.sources.every((source) => !source.enabled) && data.customFeeds.every((feed) => !feed.enabled))}>{bulkSaving ? 'Updating…' : 'Disable all sources'}</button>
+    </div>
+    {#if bulkNotice}<p class="fine-print" role="status">{bulkNotice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if publicSearchNotice}<p class="error" role="alert">{publicSearchNotice}</p>{/if}
   {#if policyNotice}<p class="error" role="alert">{policyNotice}</p>{/if}

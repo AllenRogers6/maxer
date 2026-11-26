@@ -9,6 +9,8 @@ import { getWorldBankCountryOptions } from '#lib/server/world-labor-market.js';
 import { getSourceAccessDefaults } from '#lib/server/source-access.js';
 import { getApplicationPermissionDefaults } from '#lib/server/application-automation.js';
 import { getApplicationWorkflowPreferences } from '#lib/server/application-workflow-preferences.js';
+import { automaticUpdatesAvailability, getDesktopSettings } from '#lib/server/desktop-settings.js';
+import { isDatabaseEncrypted } from '#lib/server/db/index.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -24,6 +26,9 @@ export const load: PageServerLoad = async ({ locals }) => {
     presets: listSearchPresets(),
     notificationSettings: getNotificationSettings(),
     emailDeliveryConfigured: isEmailDeliveryConfigured(),
+    desktopSettings: getDesktopSettings(),
+    automaticUpdatesAvailability: automaticUpdatesAvailability(),
+    databaseEncrypted: isDatabaseEncrypted(),
     localAi: await getLocalAiOverview()
   };
 };

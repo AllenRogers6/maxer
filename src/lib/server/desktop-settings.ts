@@ -48,8 +48,17 @@ export function automaticUpdatesAvailability(): { supported: boolean; reason: st
   if (process.platform === 'linux') {
     return { supported: false, reason: 'Linux updates are delivered by the package manager used to install Maxer.' };
   }
-  if (!process.env.MAXER_UPDATE_FEED_URL?.trim()) {
+  const feed = process.env.MAXER_UPDATE_FEED_URL?.trim();
+  if (!feed) {
     return { supported: false, reason: 'The desktop build has no update feed configured by its distributor.' };
   }
-  return { supported: true, reason: 'The packaged desktop updater can check the configured update feed.' };
+  try {
+    const url = new URL(feed);
+    if (url.protocol !== 'https:') {
+      return { supported: false, reason: 'The desktop update feed must use HTTPS.' };
+    }
+  } catch {
+    return { supported: false, reason: 'The configured desktop update feed URL is invalid.' };
+  }
+  return { supported: true, reason: 'The packaged desktop updater can check the configured HTTPS update feed.' };
 }

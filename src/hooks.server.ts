@@ -90,6 +90,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   try {
     event.locals.ownerId = getSessionOwner(event.cookies.get(sessionCookieName()));
+    event.locals.guest = /^[A-Za-z0-9_-]{43}$/.test(event.cookies.get('maxer_guest') ?? '');
   } catch (exception) {
     reportServerException(exception, {
       event: 'http.session_owner_resolution_failed',

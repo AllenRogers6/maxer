@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, ipcMain, safeStorage } from 'electron';
+import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, ipcMain, safeStorage, autoUpdater } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync, linkSync, renameSync, unlinkSync } from 'node:fs';
@@ -21,6 +21,7 @@ let quitting = false;
 let tray;
 let queueStatus = { pausedCount: 0, uncertainCount: 0, preparedCount: 0, submittedCount: 0 };
 let queueStatusInitialized = false;
+let databaseKey = null;
 
 function getDataDirectory() {
   if (process.env.MAXER_DATA_DIR?.trim()) return resolve(process.env.MAXER_DATA_DIR);
@@ -41,6 +42,8 @@ function readDatabaseHeader(path) {
 }
 
 async function loadDatabaseEncryptionKey(options = {}) {
+  const encryptionModePath = join(getDataDirectory(), 'database-encryption.json');
+  try { if (JSON.parse(readFileSync(encryptionModePath, 'utf8')).enabled === false) return null; } catch {}
   if (!await safeStorage.isAsyncEncryptionAvailable()) {
     throw new Error('Maxer cannot access an OS-backed key store. On Arch Linux with Hyprland, install gnome-keyring and libsecret, start the gnome-keyring-daemon user service, and restart Maxer.');
   }
@@ -154,7 +157,7 @@ async function runDatabaseMaintenance(request) {
       env: {
         ...process.env,
         MAXER_DATA_DIR: getDataDirectory(),
-        MAXER_DATABASE_KEY: key,
+        ...(key ? { MAXER_DATABASE_KEY: key } : {}),
         NODE_ENV: 'production'
       },
       stdio: 'inherit',
@@ -197,8 +200,10 @@ async function waitForServer(url, child) {
 async function startServer() {
   if (appOrigin) return appOrigin;
   if (DEV_URL) {
-    if (!process.env.MAXER_DATABASE_KEY?.trim()) {
-      throw new Error('An external development server must use the matching MAXER_DATABASE_KEY. Run npm run desktop:dev to load the key from the OS keychain.');
+    let encryptionDisabled = false;
+    try { encryptionDisabled = JSON.parse(readFileSync(join(getDataDirectory(), 'database-encryption.json'), 'utf8')).enabled === false; } catch {}
+    if (!process.env.MAXER_DATABASE_KEY?.trim() && !encryptionDisabled) {
+      throw new Error('An external encrypted development server must use the matching MAXER_DATABASE_KEY. Run npm run desktop:dev to load the key from the OS keychain.');
     }
     await waitForServer(DEV_URL);
     appOrigin = DEV_URL;
@@ -212,8 +217,10 @@ async function startServer() {
     : process.env.MAXER_NODE_PATH;
 
   if (!nodePath) throw new Error('Set MAXER_NODE_PATH to a Node.js 26.13+ executable.');
-  const databaseKey = process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey();
-  if (!/^[a-f0-9]{64}$/i.test(databaseKey)) {
+  let encryptionDisabled = false;
+  try { encryptionDisabled = JSON.parse(readFileSync(join(getDataDirectory(), 'database-encryption.json'), 'utf8')).enabled === false; } catch {}
+  databaseKey = encryptionDisabled ? null : process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey();
+  if (databaseKey && !/^[a-f0-9]{64}$/i.test(databaseKey)) {
     throw new Error('The Maxer database encryption key must be exactly 64 hexadecimal characters.');
   }
   delete process.env.MAXER_DATABASE_KEY;
@@ -223,7 +230,7 @@ async function startServer() {
     PORT: String(port),
     ORIGIN: origin,
     MAXER_DATA_DIR: getDataDirectory(),
-    MAXER_DATABASE_KEY: databaseKey,
+    ...(databaseKey ? { MAXER_DATABASE_KEY: databaseKey } : {}),
     MAXER_BROWSER_DRIVER: 'playwright',
     BODY_SIZE_LIMIT: '110M',
     NODE_ENV: app.isPackaged ? 'production' : 'development',
@@ -273,6 +280,31 @@ async function startServer() {
 
   appOrigin = origin;
   return appOrigin;
+}
+
+function configureAutomaticUpdates() {
+  if (process.platform === 'linux') return;
+  const feed = process.env.MAXER_UPDATE_FEED_URL?.trim();
+  if (!feed) return;
+  let settings = {};
+  try { settings = JSON.parse(readFileSync(join(getDataDirectory(), 'desktop-settings.json'), 'utf8')); } catch {}
+  if (settings?.autoUpdatesEnabled !== true) return;
+  try {
+    const url = new URL(feed);
+    if (url.protocol !== 'https:') throw new Error('The update feed must use HTTPS.');
+    autoUpdater.setFeedURL({ url: url.toString() });
+    autoUpdater.on('error', (error) => console.error('[Maxer updater]', error.message));
+    autoUpdater.on('update-downloaded', () => console.info('[Maxer updater] Update downloaded and ready to install.'));
+    const check = () => {
+      try { Promise.resolve(autoUpdater.checkForUpdatesAndNotify()).catch((error) => console.error('[Maxer updater]', error)); }
+      catch (error) { console.error('[Maxer updater]', error); }
+    };
+    check();
+    const interval = setInterval(check, 6 * 60 * 60 * 1000);
+    interval.unref();
+  } catch (error) {
+    console.error('[Maxer updater] Automatic updates could not be configured:', error);
+  }
 }
 
 function openExternal(rawUrl) {
@@ -388,6 +420,52 @@ ipcMain.on('maxer:open-needs-you', (event) => {
   if (isTrustedDesktopFrame(event)) openNeedsYou();
 });
 
+ipcMain.handle('maxer:configure-database-encryption', async (event, enabled) => {
+  if (!isTrustedDesktopFrame(event) || typeof enabled !== 'boolean') throw new Error('Invalid desktop encryption request.');
+  if (DEV_URL) throw new Error('Database encryption changes are disabled while using an externally managed development server. Use the packaged desktop app or Maxer desktop:dev.');
+  const nodePath = app.isPackaged
+    ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
+    : process.env.MAXER_NODE_PATH;
+  if (!nodePath) throw new Error('A supported Node.js runtime is required to change database encryption.');
+  await stopServerAndWorker();
+  const script = join(APP_ROOT, 'scripts', 'set-database-encryption.mjs');
+  await new Promise((resolvePromise, reject) => {
+    const child = spawn(nodePath, [script, enabled ? 'enable' : 'disable'], {
+      cwd: APP_ROOT,
+      env: {
+        ...process.env,
+        MAXER_DATA_DIR: getDataDirectory(),
+        ...(databaseKey ? { MAXER_DATABASE_KEY: databaseKey } : {}),
+        NODE_ENV: 'production'
+      },
+      stdio: 'inherit',
+      windowsHide: true
+    });
+    child.once('error', reject);
+    child.once('exit', (code, signal) => {
+      if (code === 0) resolvePromise();
+      else reject(new Error('Database encryption change failed (' + (signal ?? 'exit code ' + code) + '). The previous database state was retained.'));
+    });
+  });
+  app.relaunch();
+  setTimeout(() => app.exit(0), 500).unref();
+  return { restartScheduled: true };
+});
+
+async function stopServerAndWorker() {
+  const children = [serverProcess, workerProcess].filter((child) => child && child.exitCode === null);
+  for (const child of children) child.kill('SIGTERM');
+  await Promise.all(children.map((child) => new Promise((resolvePromise) => {
+    if (child.exitCode !== null) return resolvePromise();
+    const forceStop = setTimeout(() => {
+      if (child.exitCode === null) child.kill('SIGKILL');
+      resolvePromise();
+    }, 12000);
+    forceStop.unref();
+    child.once('exit', () => { clearTimeout(forceStop); resolvePromise(); });
+  })));
+}
+
 function stopServer() {
   for (const child of [serverProcess, workerProcess]) {
     if (!child || child.exitCode !== null) continue;
@@ -420,6 +498,7 @@ if (!gotLock) {
         app.quit();
         return;
       }
+      configureAutomaticUpdates();
       const origin = await startServer();
       createTray();
       createWindow(origin);

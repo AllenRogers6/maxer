@@ -8,5 +8,6 @@ export const POST: RequestHandler = ({ cookies }) => {
   const name = sessionCookieName();
   revokeSession(cookies.get(name));
   cookies.delete(name, { ...sessionCookieOptions(), maxAge: 0 });
+  cookies.delete('maxer_guest', { path: '/', sameSite: 'strict', secure: process.env.COOKIE_SECURE === 'true', maxAge: 0 });
   return json({ ok: true });
 };
