@@ -614,7 +614,7 @@ export interface CareerDetail extends CareerMatch {
   description: string;
   tasks: Array<{ text: string; type: string }>;
   relatedCareers: RelatedCareer[];
-  assessmentMatch: Pick<CareerMatch, 'matchScore' | 'interestScore' | 'interestCorrelation' | 'interestFit' | 'jobZone' | 'educationFit' | 'workValueFit' | 'highlights'> | null;
+  assessmentMatch: (Pick<CareerMatch, 'matchScore' | 'interestScore' | 'interestCorrelation' | 'jobZone' | 'educationFit' | 'workValueFit' | 'highlights'> & { interestFit: CareerInterestFit | null }) | null;
   marketReferencePeriod: string | null;
   marketPublishedAt: string | null;
   marketFetchedAt: string | null;
