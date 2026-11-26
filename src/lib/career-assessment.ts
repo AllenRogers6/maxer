@@ -369,6 +369,7 @@ export function validateCareerAssessmentAnswers(value: unknown): value is Career
   if (Object.keys(ratings).length !== expectedQuestionIds.length || expectedQuestionIds.some((id) =>
     typeof ratings[id] !== 'number' || !Number.isInteger(ratings[id]) || Number(ratings[id]) < 1 || Number(ratings[id]) > 5
   )) return false;
+  if (instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION && expectedQuestionIds.every((id) => ratings[id] === 1)) return false;
   const workValues = input.workValues;
   const validWorkValues = workValues === undefined || Boolean(workValues && typeof workValues === 'object' &&
     !Array.isArray(workValues) && Object.keys(workValues).length === CAREER_WORK_VALUES.length &&

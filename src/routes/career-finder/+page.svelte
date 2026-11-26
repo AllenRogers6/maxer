@@ -59,6 +59,11 @@
   $: answeredValueCount = Object.keys(workValueRatings).length;
   $: answeredTotal = answeredCount + answeredValueCount;
   $: interestScaleMax = assessment?.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 40 : 5;
+  $: leadingInterests = assessment
+    ? CAREER_INTERESTS.map((interest) => ({ ...interest, score: assessment.interests[interest.code] }))
+      .sort((left, right) => right.score - left.score)
+      .filter((interest, index, ranked) => index < 3 || interest.score === ranked[2]?.score)
+    : [];
   $: payTargetValid = priority !== 'pay' || (Number.isFinite(Number(minimumAnnualPay)) && Number(minimumAnnualPay) > 0);
   $: currentStepComplete = step < CAREER_QUESTION_GROUPS.length
     ? currentGroup.questions.every((question) => ratings[question.id] !== undefined)
@@ -493,7 +498,7 @@
           <button class="primary" type="button" disabled={answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || !payTargetValid || saving} onclick={submitAssessment}>{saving ? 'Finding career matches…' : editingAssessmentId ? 'Update saved assessment' : 'Find my careers'}</button>
         {/if}
       </div>
-      <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. The 60 activity statements and five response options reproduce the O*NET Interest Profiler Short Form verbatim. O*NET Career Exploration Tools content is used under <a href="https://creativecommons.org/licenses/by-nd/4.0/" target="_blank" rel="noopener noreferrer">CC BY-ND 4.0</a>; see the <a href="https://www.onetcenter.org/license_tools.html" target="_blank" rel="noopener noreferrer">O*NET tools license</a>. O*NET® is a trademark of USDOL/ETA. The six workplace and career-planning questions that follow are separate Maxer preferences.</p>
+      <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. This assessment includes the 60-item O*NET Interest Profiler Short Form. The O*NET Career Exploration Tools are sponsored by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA), and developed by the National Center for O*NET Development. Maxer’s extended workflow is used under the <a href="https://www.onetcenter.org/license_tools.html" target="_blank" rel="noopener noreferrer">O*NET Tools Developer License</a>. O*NET® is a trademark of USDOL/ETA. USDOL/ETA has not approved, endorsed, or tested Maxer’s additional planning questions or presentation.</p>
       <p class="fine-print">{editingAssessmentId ? 'Saving updates this history entry without changing its original date.' : 'Each completed assessment is saved as a separate history entry.'}</p>
     </Card>
   {:else if assessment}
@@ -511,6 +516,7 @@
     <Card padding="lg">
       <h3>Your interest profile</h3>
       <p class="fine-print">{assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Official O*NET Short Form raw scores: the ten activity responses in each area are converted to 0–4 and summed for a 0–40 score.' : 'Average ratings from the earlier Maxer RIASEC survey.'}</p>
+      <p class="fine-print"><strong>Leading interest areas:</strong> {leadingInterests.map((interest) => interest.label + ' (' + interest.score + '/' + interestScaleMax + ')').join(' · ')}. Tied areas at the third position are all shown.</p>
       <div class="career-interest-bars">
         {#each CAREER_INTERESTS as interest (interest.code)}
           <div class="career-interest-row">

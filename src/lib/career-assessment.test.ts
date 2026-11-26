@@ -62,6 +62,7 @@ describe('Find My Career assessment', () => {
     expect(validateCareerAssessmentAnswers(legacyAnswers())).toBe(true);
     expect(validateCareerAssessmentAnswers({ ...legacyAnswers(), ratings: { ...legacyAnswers().ratings, unknown: 5 } })).toBe(false);
     expect(validateCareerAssessmentAnswers({ ...answers, minimumAnnualPay: 500000 })).toBe(false);
+    expect(validateCareerAssessmentAnswers({ ...answers, ratings: Object.fromEntries(CAREER_QUESTION_GROUPS.flatMap((group) => group.questions.map((question) => [question.id, 1]))) })).toBe(false);
   });
 
   it('preserves legacy assessments and normalizes missing work values', () => {
