@@ -132,9 +132,12 @@
       context.fillStyle = '#ffffff';
       context.font = '800 66px system-ui, sans-serif';
       context.fillText(progress.rankTitle, 76, 254);
+      context.font = '600 20px system-ui, sans-serif';
+      context.fillStyle = '#bce9df';
+      context.fillText('PROFILE TITLE · ' + (progress.cosmetics.equippedTitle ?? progress.rankTitle), 80, 292);
       context.font = '700 32px system-ui, sans-serif';
       context.fillStyle = '#d8f6ef';
-      context.fillText('LEVEL ' + progress.level, 80, 326);
+      context.fillText('LEVEL ' + progress.level, 80, 346);
       context.font = '700 28px system-ui, sans-serif';
       context.fillText(progress.totalXp.toLocaleString() + ' XP earned', 80, 393);
       context.fillStyle = '#bce9df';
