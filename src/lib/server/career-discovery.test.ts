@@ -251,6 +251,11 @@ describe('Find My Career data and API', () => {
     expect(dataGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['DataTalks.Club free courses and community', 'Kaggle Learn']));
     const animalCareGuide = buildCareerLearningGuide({ soc: '39-2011', onetCode: '39-2011.00', title: 'Animal Care and Service Workers', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Short-term on-the-job training' });
     expect(animalCareGuide.resources.map((item) => item.title)).toContain('ASPCA Pro');
+    const childcareGuide = buildCareerLearningGuide({ soc: '39-9011', onetCode: '39-9011.00', title: 'Childcare Workers', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Short-term on-the-job training' });
+    expect(childcareGuide.resources.map((item) => item.title)).toContain('Head Start Early Childhood Learning and Knowledge Center');
+    expect(childcareGuide.resources.some((item) => item.title === 'ASPCA Pro')).toBe(false);
+    const personalAppearanceGuide = buildCareerLearningGuide({ soc: '39-5012', onetCode: '39-5012.00', title: 'Hairdressers, Hairstylists, and Cosmetologists', typicalEducation: 'Postsecondary nondegree award', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(personalAppearanceGuide.resources.some((item) => item.title === 'ASPCA Pro')).toBe(false);
     const projectGuide = buildCareerLearningGuide({ soc: '13-1082', onetCode: '13-1082.00', title: 'Project Management Specialists', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(projectGuide.resources.map((item) => item.title)).toContain('PMI KICKOFF');
     const militaryGuide = buildCareerLearningGuide({ soc: '55-3011', onetCode: '55-3011.00', title: 'Military Enlisted Tactical Operations', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Varies' });
