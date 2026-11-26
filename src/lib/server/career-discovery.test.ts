@@ -236,6 +236,8 @@ describe('Find My Career data and API', () => {
       title: 'My local lab notes',
       category: 'practice'
     }));
+    const resourceForeignKeys = getDatabase().sqlite.prepare("PRAGMA foreign_key_list('career_learning_resources')").all() as Array<{ from: string }>;
+    expect(resourceForeignKeys.map((item) => item.from)).not.toContain('occupation_code');
     expect(listCareerLearningResources(2, '10-1000.01')).toHaveLength(0);
     expect(deleteCareerLearningResource(2, resource.id)).toBe(false);
     expect(() => addCareerLearningResource(1, {

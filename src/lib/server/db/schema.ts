@@ -1140,7 +1140,7 @@ export const onetJobTitles = sqliteTable('onet_job_titles', {
   occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' })
 }, (table) => [index('onet_job_titles_code_idx').on(table.occupationCode)]);
 export const onetRelatedOccupations = sqliteTable('onet_related_occupations', {
-  occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' }),
+  occupationCode: text('occupation_code').notNull(),
   relatedCode: text('related_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' }),
   relatedTitle: text('related_title').notNull(), relatednessTier: text('relatedness_tier').notNull(), position: integer('position').notNull()
 }, (table) => [

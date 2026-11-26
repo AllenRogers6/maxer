@@ -1,7 +1,7 @@
 CREATE TABLE career_learning_resources (
   id TEXT PRIMARY KEY,
   owner_id INTEGER NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
-  occupation_code TEXT NOT NULL REFERENCES onet_occupations(code) ON DELETE CASCADE,
+  occupation_code TEXT NOT NULL CHECK(length(occupation_code) = 10),
   title TEXT NOT NULL CHECK(length(trim(title)) BETWEEN 1 AND 120),
   url TEXT NOT NULL CHECK(length(url) BETWEEN 9 AND 2048 AND substr(url, 1, 8) = 'https://'),
   category TEXT NOT NULL CHECK(category IN ('course','official','practice','community','reference','other')),
