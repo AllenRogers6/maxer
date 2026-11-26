@@ -10,7 +10,9 @@ Automatic submission is off in the default settings but can be enabled globally 
 
 ## Progress, goals and achievements
 
-The Progress page adds local XP, levels, personal rank titles, activity streaks, unlockable achievements, and configurable weekly, monthly, and yearly goals for saved jobs, submitted applications, and tailored documents. Meaningful actions award XP once; achievements and completed goals award bonus XP. Existing application, save, and document history is imported when the migration runs.
+The Progress page provides local XP, 250-XP levels, an expanded personal rank ladder, current and best activity streaks, a 28-day activity heatmap, journey statistics, unlockable achievements, and configurable weekly, monthly, and yearly goals for saved jobs, submitted applications, and tailored documents. Meaningful actions award XP once. First-time career assessments, distinct saved career paths, and newly completed career action-plan steps also contribute to progression; reversing and repeating the same action cannot farm XP.
+
+A rotating challenge board offers three daily and three weekly quests from discovery, preparation, applications, and career planning. Quests track recorded actions, reset on the user's local day or week, and award their displayed XP once per period. Achievements are organized by category and rarity, with larger one-time XP rewards for harder milestones. The dashboard separates discovery, preparation, applications, and outcomes so progress is not measured only by application volume.
 
 Goal reminders are disabled by default. Users can opt into daily, weekly, or monthly check-ins, choose a local time and time zone, and see in-app alerts while Maxer is open or when they return. Desktop and email delivery continue to respect the notification channels configured in Preferences; the background worker must be running for scheduled check-ins.
 
