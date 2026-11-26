@@ -140,9 +140,13 @@ function readSocksPacket(socket: Socket, expectedLength: SocksLengthResolver): P
   });
 }
 
-function connectLocalSocket(port: number): Promise<Socket> {
+function connectLocalSocket(port: number, sockets?: Set<Socket>): Promise<Socket> {
   return new Promise((resolvePromise, rejectPromise) => {
     const socket = createConnection({ host: '127.0.0.1', port });
+    if (sockets) {
+      sockets.add(socket);
+      socket.once('close', () => sockets.delete(socket));
+    }
     const timer = setTimeout(() => socket.destroy(new Error('The local Tor SOCKS service did not respond in time.')), PROXY_TIMEOUT_MS);
     socket.setTimeout(PROXY_TIMEOUT_MS, () => socket.destroy(new Error('The local Tor SOCKS service timed out.')));
     const onError = (error: Error) => {
@@ -181,9 +185,7 @@ export async function probeLocalTorSocks(port: number, hostname?: string): Promi
 }
 
 async function openTorSocksSocket(port: number, sockets: Set<Socket>): Promise<Socket> {
-  const socket = await connectLocalSocket(port);
-  sockets.add(socket);
-  socket.once('close', () => sockets.delete(socket));
+  const socket = await connectLocalSocket(port, sockets);
   try {
     socket.write(Buffer.from([0x05, 0x01, 0x00]));
     const greeting = await readSocksPacket(socket, (buffer) => buffer.length >= 2 ? 2 : null);
@@ -270,12 +272,16 @@ async function connectThroughTor(
   port: number,
   hostname: string,
   destinationPort: number,
-  sockets: Set<Socket>
+  sockets: Set<Socket>,
+  shouldAbort: () => boolean
 ): Promise<Socket> {
   validateTorPort(port);
+  if (shouldAbort()) throw new Error('The browser connection was cancelled.');
   const resolved = await resolveThroughTor(port, hostname, sockets);
+  if (shouldAbort()) throw new Error('The browser connection was cancelled.');
   const socket = await openTorSocksSocket(port, sockets);
   try {
+    if (shouldAbort()) throw new Error('The browser connection was cancelled.');
     const address = encodeSocksAddress(resolved);
     socket.write(Buffer.concat([
       Buffer.from([0x05, 0x01, 0x00]),
@@ -305,17 +311,41 @@ async function connectThroughTor(
 }
 async function connectDirect(
   hostname: string,
+  sockets: Set<Socket>,
+  shouldAbort: () => boolean,
   resolveAll?: (hostname: string) => Promise<LookupAddress[]>
 ): Promise<Socket> {
   const pinned = await resolvePinnedPublicAddress(hostname, resolveAll);
+  if (shouldAbort()) throw new Error('The browser connection was cancelled.');
   return await new Promise((resolvePromise, rejectPromise) => {
     const socket = createConnection({ host: pinned.address, family: pinned.family, port: 443 });
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    let settled = false;
+    const onError = (error: Error) => {
+      if (!settled) {
+        settled = true;
+        rejectPromise(error);
+      } else {
+        socket.destroy();
+      }
+    };
+    socket.on('error', onError);
     socket.setTimeout(PROXY_TIMEOUT_MS, () => socket.destroy(new Error('The employer connection timed out.')));
-    socket.once('error', rejectPromise);
     socket.once('connect', () => {
-      socket.off('error', rejectPromise);
+      if (shouldAbort()) {
+        socket.destroy();
+        if (!settled) {
+          settled = true;
+          rejectPromise(new Error('The browser connection was cancelled.'));
+        }
+        return;
+      }
       socket.setTimeout(0);
-      resolvePromise(socket);
+      if (!settled) {
+        settled = true;
+        resolvePromise(socket);
+      }
     });
   });
 }
@@ -389,16 +419,14 @@ export async function createBrowserEgressProxy(options: BrowserEgressProxyOption
       }
 
       void (async () => {
+        const shouldAbort = () => closed || client.destroyed;
+        if (shouldAbort()) return;
         const upstream = options.torPort === undefined
-          ? await connectDirect(parsed.hostname, options.resolveAll)
-          : await connectThroughTor(options.torPort, parsed.hostname, 443, sockets);
-        if (closed || client.destroyed) {
+          ? await connectDirect(parsed.hostname, sockets, shouldAbort, options.resolveAll)
+          : await connectThroughTor(options.torPort, parsed.hostname, 443, sockets, shouldAbort);
+        if (shouldAbort()) {
           upstream.destroy();
           return;
-        }
-        if (options.torPort === undefined) {
-          sockets.add(upstream);
-          upstream.once('close', () => sockets.delete(upstream));
         }
         upstream.setTimeout(0);
         upstream.on('error', () => {

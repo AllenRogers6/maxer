@@ -194,6 +194,62 @@ describe('browser egress proxy', () => {
     expect(result).toContain('502 Bad Gateway');
     expect(connected).toBe(false);
   });
+
+  it('cancels an in-flight Tor DNS request when the browser egress proxy closes', async () => {
+    let connectionCount = 0;
+    let resolveReceived: (() => void) | undefined;
+    const resolveRequestReceived = new Promise<void>((resolve) => { resolveReceived = resolve; });
+    const tor = createServer((socket) => {
+      connectionCount++;
+      let stage = 0;
+      let buffer = Buffer.alloc(0);
+      socket.on('data', (chunk) => {
+        buffer = Buffer.concat([buffer, chunk]);
+        if (stage === 0 && buffer.length >= 3) {
+          buffer = buffer.subarray(3);
+          stage = 1;
+          socket.write(Buffer.from([5, 0]));
+          return;
+        }
+        if (stage === 1 && buffer.length >= 5 && buffer[1] === 0xf0) {
+          resolveReceived?.();
+          stage = 2;
+        }
+      });
+    });
+    localServers.push(tor);
+    await new Promise<void>((resolve) => tor.listen(0, '127.0.0.1', resolve));
+    const address = tor.address();
+    if (!address || typeof address === 'string') throw new Error('Tor test listener failed to bind.');
+
+    const proxy = await createBrowserEgressProxy({ allowHost: () => true, torPort: address.port });
+    proxies.push(proxy);
+    const target = new URL(proxy.server);
+    const client = createConnection({ host: target.hostname, port: Number(target.port) });
+    const response = new Promise<string>((resolve, reject) => {
+      let value = '';
+      client.on('data', (chunk) => { value += chunk.toString('latin1'); });
+      client.once('end', () => resolve(value));
+      client.once('error', reject);
+    });
+    await new Promise<void>((resolve, reject) => {
+      client.once('error', reject);
+      client.once('connect', () => {
+        client.off('error', reject);
+        client.write(
+          'CONNECT jobs.example:443 HTTP/1.1\r\nHost: jobs.example:443\r\nProxy-Authorization: ' +
+          authorization(proxy) + '\r\n\r\n'
+        );
+        resolve();
+      });
+    });
+    await resolveRequestReceived;
+    await proxy.close();
+    await expect(response).rejects.toBeDefined();
+    expect(connectionCount).toBe(1);
+    client.destroy();
+  });
+
   it('probes only the configured loopback SOCKS5 listener', async () => {
     const tor = createServer((socket) => {
       socket.once('data', (buffer) => {
