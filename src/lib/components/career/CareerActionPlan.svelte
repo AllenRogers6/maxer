@@ -117,6 +117,8 @@
   async function rateCareerTask(taskText: string, rating: CareerTaskRating) {
     if (saving || taskRatings[taskText] === rating) return;
     const next = { ...taskRatings, [taskText]: rating };
+    similarCareers = [];
+    similarCareerError = '';
     if (currentWorkspace) {
       await persistPlan(completedTaskIds, notes, next);
     } else {
