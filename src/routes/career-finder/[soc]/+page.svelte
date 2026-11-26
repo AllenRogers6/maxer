@@ -2,6 +2,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import CareerActionPlan from '#lib/components/career/CareerActionPlan.svelte';
   import { calculateCareerRoi } from '#lib/career-assessment.js';
   import type { PageData } from './$types.js';
 
@@ -402,6 +403,15 @@
       <p>Before paying for a program, check several real job postings in your area, compare their requirements, and verify accreditation and licensing with the relevant state board.</p>
     </div>
   </Card>
+
+  <CareerActionPlan
+    career={data.career}
+    workspace={data.workspace}
+    firstFreeResource={data.learningGuide.resources.find((resource) => resource.access === 'free') ? {
+      title: data.learningGuide.resources.find((resource) => resource.access === 'free')!.title,
+      url: data.learningGuide.resources.find((resource) => resource.access === 'free')!.url
+    } : null}
+  />
 
   <section class="career-detail-grid">
     <Card padding="lg">
