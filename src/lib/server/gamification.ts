@@ -243,7 +243,6 @@ const QUEST_POOLS: Record<ProgressQuestPeriod, ProgressQuestDefinition[]> = {
     { id: 'daily_plan', title: 'Move a career plan forward', description: 'Complete one step in a saved career action plan.', metric: 'career_plan_steps', category: 'career-path', target: 1, rewardXp: 30 },
     { id: 'daily_apply', title: 'Take the next step', description: 'Submit one application you have reviewed.', metric: 'applications', category: 'applications', target: 1, rewardXp: 40 },
     { id: 'daily_explore', title: 'Explore a direction', description: 'Save one career to your private career workspace.', metric: 'careers_saved', category: 'career-path', target: 1, rewardXp: 25 },
-    { id: 'daily_assess', title: 'Check your direction', description: 'Complete a career discovery assessment.', metric: 'career_assessments', category: 'career-path', target: 1, rewardXp: 30 }
   ],
   weekly: [
     { id: 'weekly_shortlist', title: 'Build a shortlist', description: 'Save five useful job opportunities.', metric: 'saved_jobs', category: 'discovery', target: 5, rewardXp: 80 },
@@ -251,7 +250,6 @@ const QUEST_POOLS: Record<ProgressQuestPeriod, ProgressQuestDefinition[]> = {
     { id: 'weekly_documents', title: 'Prepare with purpose', description: 'Create two tailored job-search documents.', metric: 'documents_created', category: 'preparation', target: 2, rewardXp: 90 },
     { id: 'weekly_plan', title: 'Build your next path', description: 'Complete four career action-plan steps.', metric: 'career_plan_steps', category: 'career-path', target: 4, rewardXp: 100 },
     { id: 'weekly_explore', title: 'Compare possibilities', description: 'Save two distinct careers to your workspace.', metric: 'careers_saved', category: 'career-path', target: 2, rewardXp: 75 },
-    { id: 'weekly_assess', title: 'Revisit your direction', description: 'Complete a career discovery assessment.', metric: 'career_assessments', category: 'career-path', target: 1, rewardXp: 60 }
   ]
 };
 
@@ -275,6 +273,7 @@ function achievementCategory(id: string): ProgressAchievementCategory {
 }
 
 function achievementRarity(id: string): ProgressAchievementRarity {
+  if (id.startsWith('active_days_')) return 'uncommon';
   if (id.endsWith('_250') || id.endsWith('_100') || id.endsWith('_60') || id.endsWith('_50')) return 'legendary';
   if (id.endsWith('_25') || id.endsWith('_30') || id.endsWith('_10')) return 'epic';
   if (id.endsWith('_5') || id.endsWith('_3') || id.startsWith('well_rounded')) return 'rare';
