@@ -24,6 +24,15 @@
   let learningResourceAccessFilter = 'free';
   let learningResourceCategoryFilter = 'all';
   let jobMarketFilter = 'all';
+  let resourceSearchProvider: 'searxng' | 'tavily' | 'brave' = data.careerResourceDiscoveryOptions.providers.find((provider) => provider.available)?.id ?? 'searxng';
+  let resourceSearchQuery = '';
+  let resourceSearchConsent = false;
+  let resourceDiscoveryRunning = false;
+  let resourceDiscoveryError = '';
+  let resourceDiscoveryNotice = '';
+  let discoveredCareerResources: Array<PageData['learningGuide']['resources'][number] & { id: string; relevance: number }> = [];
+  let discoveredSavingUrls: string[] = [];
+  $: availableResourceSearchProviders = data.careerResourceDiscoveryOptions.providers.filter((provider) => provider.available);
   $: if (learningResourcesCareerCode !== data.career.onetCode) {
     learningResourcesCareerCode = data.career.onetCode;
     learningResources = data.learningResources;
@@ -32,6 +41,13 @@
     learningResourceSearch = '';
     learningResourceAccessFilter = 'free';
     learningResourceCategoryFilter = 'all';
+    resourceSearchProvider = data.careerResourceDiscoveryOptions.providers.find((provider) => provider.available)?.id ?? 'searxng';
+    resourceSearchQuery = '';
+    resourceSearchConsent = false;
+    resourceDiscoveryError = '';
+    resourceDiscoveryNotice = '';
+    discoveredCareerResources = [];
+    discoveredSavingUrls = [];
     learningResourceAccess = 'unknown';
     learningResourceTitle = '';
     learningResourceUrl = '';
@@ -47,7 +63,7 @@
     const matchesAccess = learningResourceAccessFilter === 'all' ||
       (learningResourceAccessFilter === 'free' && resource.access === 'free') ||
       (learningResourceAccessFilter === 'free-or-freemium' && resource.access !== 'paid');
-    const matchesCategory = learningResourceCategoryFilter === 'all' || resource.category.toLowerCase().includes(learningResourceCategoryFilter);
+    const matchesCategory = learningResourceCategoryFilter === 'all' || resource.type === learningResourceCategoryFilter;
     return matchesSearch && matchesAccess && matchesCategory;
   });
   $: hiddenCareerGuideResources = data.learningGuide.resources.filter((resource) => hiddenCareerRecommendationUrls.includes(resource.url));
@@ -55,7 +71,7 @@
     const query = learningResourceSearch.trim().toLowerCase();
     const searchable = [resource.title, resource.url, resource.category, resource.notes].join(' ').toLowerCase();
     const matchesSearch = !query || searchable.includes(query);
-    const matchesCategory = learningResourceCategoryFilter === 'all' || resource.category.includes(learningResourceCategoryFilter);
+    const matchesCategory = learningResourceCategoryFilter === 'all' || resource.category === learningResourceCategoryFilter;
     return matchesSearch && matchesCategory;
   });
   $: visibleCareerJobSources = jobMarketFilter === 'all'
@@ -164,6 +180,81 @@
       learningResourceError = error instanceof Error ? error.message : 'The resource could not be removed.';
     }
   }
+  async function searchCareerResources() {
+    if (resourceDiscoveryRunning) return;
+    if (!resourceSearchConsent) {
+      resourceDiscoveryError = 'Confirm that Maxer may send the career title, search query, and public search snippets to the selected search and AI providers.';
+      return;
+    }
+    if (!data.careerResourceDiscoveryOptions.aiAvailable) {
+      resourceDiscoveryError = 'Configure and enable a local AI model or OpenAI in AI Settings before using AI resource discovery.';
+      return;
+    }
+    if (!availableResourceSearchProviders.some((provider) => provider.id === resourceSearchProvider)) {
+      resourceDiscoveryError = 'Select a configured search provider or configure one in Maxer.';
+      return;
+    }
+    resourceDiscoveryRunning = true;
+    resourceDiscoveryError = '';
+    resourceDiscoveryNotice = '';
+    discoveredCareerResources = [];
+    try {
+      const response = await fetch('/api/career-learning-resources/discover', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          occupationCode: data.career.onetCode,
+          query: resourceSearchQuery,
+          provider: resourceSearchProvider,
+          consent: true
+        })
+      });
+      const payload = await response.json() as {
+        resources?: Array<PageData['learningGuide']['resources'][number] & { id: string; relevance: number }>;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error ?? 'AI resource discovery failed.');
+      discoveredCareerResources = payload.resources ?? [];
+      resourceDiscoveryNotice = discoveredCareerResources.length
+        ? 'Results are categorized and ranked by AI. Check each provider page and cost before relying on a resource.'
+        : 'No suitable results were returned. Try a more specific skill, credential, or resource type.';
+    } catch (error) {
+      resourceDiscoveryError = error instanceof Error ? error.message : 'AI resource discovery failed.';
+    } finally {
+      resourceDiscoveryRunning = false;
+    }
+  }
+
+  async function saveDiscoveredCareerResource(resource: typeof discoveredCareerResources[number]) {
+    if (discoveredSavingUrls.includes(resource.url) || learningResources.some((item) => item.url === resource.url)) return;
+    discoveredSavingUrls = [...discoveredSavingUrls, resource.url];
+    learningResourceError = '';
+    learningResourceNotice = '';
+    try {
+      const notes = [resource.matchReason, resource.accessNote].filter(Boolean).join(' ').slice(0, 500);
+      const response = await fetch('/api/career-learning-resources', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          occupationCode: data.career.onetCode,
+          title: resource.title,
+          url: resource.url,
+          category: resource.type,
+          access: resource.access,
+          notes
+        })
+      });
+      const payload = await response.json() as { resource?: typeof learningResources[number]; error?: string };
+      if (!response.ok || !payload.resource) throw new Error(payload.error ?? 'The resource could not be saved.');
+      learningResources = [payload.resource, ...learningResources.filter((item) => item.id !== payload.resource!.id)];
+      resourceDiscoveryNotice = 'Resource saved to Your learning resources.';
+    } catch (error) {
+      resourceDiscoveryError = error instanceof Error ? error.message : 'The discovered resource could not be saved.';
+    } finally {
+      discoveredSavingUrls = discoveredSavingUrls.filter((url) => url !== resource.url);
+    }
+  }
+
 
 </script>
 
@@ -321,9 +412,63 @@
             <option value="practice">Practice and projects</option>
             <option value="official">Official guidance</option>
             <option value="reference">References</option>
+            <option value="other">Other</option>
           </select>
         </label>
       </div>
+      <section class="career-resource-discovery" aria-labelledby="career-resource-discovery-title">
+        <div>
+          <h3 id="career-resource-discovery-title">Find more resources with AI</h3>
+          <p class="fine-print">Searches public web results for {data.career.title}, then uses {data.careerResourceDiscoveryOptions.aiProvider} to sort and categorize them. Only the career title, your search terms, and public result snippets are sent. No resume, profile, or application data is included.</p>
+        </div>
+        <div class="career-resource-discovery-controls">
+          <label>Search provider
+            <select bind:value={resourceSearchProvider}>
+              {#each data.careerResourceDiscoveryOptions.providers as provider (provider.id)}
+                <option value={provider.id} disabled={!provider.available}>{provider.label}{provider.available ? '' : ' · not configured'}</option>
+              {/each}
+            </select>
+          </label>
+          <label>What do you want to learn or find?
+            <input type="search" maxlength="160" bind:value={resourceSearchQuery} placeholder="e.g. free entry-level certification prep, GitHub projects, local mentorship" />
+          </label>
+          <button class="primary" type="button" onclick={searchCareerResources} disabled={resourceDiscoveryRunning || !data.careerResourceDiscoveryOptions.aiAvailable || availableResourceSearchProviders.length === 0 || !resourceSearchConsent}>
+            {resourceDiscoveryRunning ? 'Searching and categorizing…' : 'Search with AI'}
+          </button>
+        </div>
+        <label class="career-resource-consent">
+          <input type="checkbox" bind:checked={resourceSearchConsent} />
+          <span>I agree to send the career title, search query, and public search snippets to the selected search provider and the AI provider configured in Maxer. I understand external API usage may incur provider charges.</span>
+        </label>
+        <div class="career-resource-provider-status">
+          <span>AI: {data.careerResourceDiscoveryOptions.aiProvider} · {data.careerResourceDiscoveryOptions.aiAvailable ? 'Ready' : 'Not configured'}</span>
+          {#each data.careerResourceDiscoveryOptions.providers as provider (provider.id)}
+            <span>{provider.label}: {provider.available ? 'Ready' : 'Not configured'}</span>
+          {/each}
+        </div>
+        {#if resourceDiscoveryError}<p class="career-resource-error" role="alert">{resourceDiscoveryError}</p>{/if}
+        {#if resourceDiscoveryNotice}<p class="career-resource-notice" role="status">{resourceDiscoveryNotice}</p>{/if}
+        {#if discoveredCareerResources.length}
+          <div class="career-resource-list career-discovered-resources">
+            {#each discoveredCareerResources as resource (resource.id)}
+              <article class="career-resource-card">
+                <a href={resource.url} target="_blank" rel="noopener noreferrer">
+                  <span><strong>{resource.title}</strong><small>{resource.category} · AI relevance {resource.relevance}%</small></span>
+                  <span>{resource.description || 'Open the provider page to review this resource.'}</span>
+                </a>
+                <div class="career-resource-meta">
+                  <span class="career-resource-access cost-{resource.access}">{accessLabel(resource.access)}</span>
+                  <small>{resource.accessNote}</small>
+                  <small>{resource.matchReason}</small>
+                </div>
+                <button class="secondary" type="button" disabled={discoveredSavingUrls.includes(resource.url) || learningResources.some((item) => item.url === resource.url)} onclick={() => saveDiscoveredCareerResource(resource)}>
+                  {#if learningResources.some((item) => item.url === resource.url)}Saved{:else if discoveredSavingUrls.includes(resource.url)}Saving…{:else}Save resource{/if}
+                </button>
+              </article>
+            {/each}
+          </div>
+        {/if}
+      </section>
       {#if visibleCareerGuideResources.length}
         <div class="career-resource-list">
           {#each visibleCareerGuideResources as resource (resource.url)}
@@ -515,6 +660,15 @@
   .career-learning-step-number { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--mx-surface-muted); color: var(--mx-accent); font-weight: 750; }
   .career-learning-steps p { margin: .25rem 0 0; color: var(--mx-muted); line-height: 1.55; }
   .career-resource-list, .career-market-source-grid { display: grid; gap: .6rem; }
+  .career-resource-discovery { display: grid; gap: .75rem; margin: 1rem 0 1.2rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .8rem; }
+  .career-resource-discovery h3 { margin: 0; }
+  .career-resource-discovery-controls { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr) auto; gap: .7rem; align-items: end; }
+  .career-resource-discovery-controls label { display: grid; gap: .35rem; color: var(--mx-muted); font-size: .85rem; }
+  .career-resource-discovery-controls input, .career-resource-discovery-controls select { width: 100%; min-width: 0; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
+  .career-resource-consent { display: flex; align-items: flex-start; gap: .55rem; color: var(--mx-muted); font-size: .82rem; line-height: 1.45; }
+  .career-resource-consent input { margin-top: .2rem; }
+  .career-resource-provider-status { display: flex; flex-wrap: wrap; gap: .35rem .9rem; color: var(--mx-muted); font-size: .78rem; }
+  .career-discovered-resources { margin-top: .25rem; }
   .career-resource-filters { display: grid; grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); gap: .65rem; margin: .8rem 0; }
   .career-resource-filters label { display: grid; gap: .35rem; color: var(--mx-muted); font-size: .85rem; }
   .career-resource-filters input, .career-resource-filters select { min-width: 0; width: 100%; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
@@ -576,5 +730,6 @@
   .career-related-metrics { color: var(--mx-muted); text-align: right; font-size: .85rem; white-space: nowrap; }
   .career-data-notice { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
   @media (max-width: 850px) { .career-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .career-detail-grid { grid-template-columns: 1fr; } .career-market-source-grid { grid-template-columns: 1fr; } }
-  @media (max-width: 600px) { .career-resource-form, .career-resource-filters { grid-template-columns: 1fr; } .career-resource-card { grid-template-columns: 1fr; } .career-resource-card > button { grid-column: 1; grid-row: auto; } .career-user-resource { grid-template-columns: minmax(0,1fr) auto; } .career-user-resource button { grid-column: 2; grid-row: 2; } .career-resource-form { grid-template-columns: 1fr; } .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
+  @media (max-width: 850px) { .career-resource-discovery-controls { grid-template-columns: 1fr 1fr; } .career-resource-discovery-controls button { grid-column: 1/-1; } }
+  @media (max-width: 600px) { .career-resource-form, .career-resource-filters, .career-resource-discovery-controls { grid-template-columns: 1fr; } .career-resource-card { grid-template-columns: 1fr; } .career-resource-card > button { grid-column: 1; grid-row: auto; } .career-user-resource { grid-template-columns: minmax(0,1fr) auto; } .career-user-resource button { grid-column: 2; grid-row: 2; } .career-resource-form { grid-template-columns: 1fr; } .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
 </style>
