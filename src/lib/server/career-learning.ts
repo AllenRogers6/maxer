@@ -279,7 +279,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
-    matches: (soc, title) => soc.startsWith('13-1161') || /marketing specialist|market research analyst|digital marketer|SEO specialist/.test(title),
+    matches: (soc, title) => soc.startsWith('13-1161') || /marketing specialist|market research analyst|digital marketer|seo specialist/.test(title),
     resources: [
       freeResource('HubSpot Academy free marketing training', 'https://academy.hubspot.com/', 'Free marketing courses', 'Learn content, inbound marketing, email, sales, CRM, and analytics through free online courses.', ['marketing', 'content', 'CRM', 'SEO']),
       freeResource('Google Skillshop', 'https://skillshop.withgoogle.com/', 'Free analytics and advertising training', 'Learn Google Ads and Analytics tools; check separately whether a specific exam or credential has a fee.', ['marketing', 'advertising', 'analytics']),
@@ -344,7 +344,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
-    matches: (soc, title) => soc.startsWith('29-2042') || /EMT|paramedic|emergency medical technician/.test(title),
+    matches: (soc, title) => soc.startsWith('29-2042') || /emt|paramedic|emergency medical technician/.test(title),
     resources: [
       freeResource('r/EMS community', 'https://www.reddit.com/r/EMS/', 'Emergency medical services community', 'Read EMS practitioner discussions about education, field practice, and career paths; follow medical direction and local protocols.', ['EMS', 'paramedic', 'EMT', 'community']),
       freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Study free self-paced incident-management topics; these do not replace EMS education, state authorization, or clinical competency checks.', ['EMS', 'incident command', 'emergency response'])

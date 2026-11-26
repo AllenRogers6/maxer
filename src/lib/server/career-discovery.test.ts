@@ -229,7 +229,8 @@ describe('Find My Career data and API', () => {
     expect(guide.resources.filter((item) => item.access === 'paid')).toHaveLength(0);
 
     const cyberGuide = buildCareerLearningGuide({ soc: '15-1212', onetCode: '15-1212.00', title: 'Information Security Analysts', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
-    expect(cyberGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['PortSwigger Web Security Academy', 'picoCTF by Carnegie Mellon', 'CyberDefenders']));
+    expect(cyberGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['PortSwigger Web Security Academy', 'picoCTF by Carnegie Mellon', 'CyberDefenders community labs']));
+    expect(cyberGuide.resources.find((item) => item.title === 'CyberDefenders community labs')).toEqual(expect.objectContaining({ access: 'freemium', accessNote: expect.stringContaining('paid') }));
     const dataGuide = buildCareerLearningGuide({ soc: '15-2051', onetCode: '15-2051.00', title: 'Data Scientists', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(dataGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['DataTalks.Club free courses and community', 'Kaggle Learn']));
     const nurseGuide = buildCareerLearningGuide({ soc: '29-1141', onetCode: '29-1141.00', title: 'Registered Nurses', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
@@ -240,6 +241,9 @@ describe('Find My Career data and API', () => {
     expect(paralegalGuide.resources.map((item) => item.title)).toContain('NALA Paralegal Resource Navigator');
     const socialWorkGuide = buildCareerLearningGuide({ soc: '21-1022', onetCode: '21-1022.00', title: 'Healthcare Social Workers', typicalEducation: "Master's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(socialWorkGuide.resources.map((item) => item.title)).toContain('INASW National Social Worker Community Resource Directory');
+    expect(socialWorkGuide.resources.some((item) => item.title === 'Open RN nursing textbooks')).toBe(false);
+    const photographyGuide = buildCareerLearningGuide({ soc: '27-4021', onetCode: '27-4021.00', title: 'Photographers', typicalEducation: 'High school diploma', relatedWorkExperience: 'Portfolio', typicalOnTheJobTraining: 'None' });
+    expect(photographyGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['PIXLS.US photography community', 'darktable documentation']));
     const truckGuide = buildCareerLearningGuide({ soc: '53-3032', onetCode: '53-3032.00', title: 'Heavy and Tractor-Trailer Truck Drivers', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Short-term on-the-job training' });
     expect(truckGuide.resources.map((item) => item.title)).toContain('FMCSA commercial driver guidance');
     const sources = getCareerJobSources('Software Developers');
