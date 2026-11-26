@@ -578,6 +578,10 @@ describe('browser driver selection', () => {
       code: 'BROWSER_NOT_INSTALLED',
       message: expect.stringContaining('npx playwright install chromium')
     });
+    expect(classifyBrowserStartupError(new Error("Chromium distribution 'chrome' is not found at /opt/google/chrome"), 'chrome', true)).toMatchObject({
+      code: 'BROWSER_NOT_INSTALLED',
+      message: expect.stringContaining('Install Google Chrome')
+    });
     expect(classifyBrowserStartupError(new Error('Missing X server or $DISPLAY'), 'chrome', false)).toMatchObject({
       code: 'BROWSER_DISPLAY_UNAVAILABLE',
       message: expect.stringContaining('headless browser sessions')
