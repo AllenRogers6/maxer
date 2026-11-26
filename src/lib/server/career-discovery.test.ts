@@ -74,10 +74,12 @@ beforeAll(() => {
   const addTask = client.prepare('INSERT INTO onet_occupation_tasks(occupation_code,task_id,task_text,task_type) VALUES(?,?,?,?)');
   const addRelated = client.prepare('INSERT INTO onet_related_occupations(occupation_code,related_code,related_title,relatedness_tier,position) VALUES(?,?,?,?,?)');
   const addWorkValue = client.prepare('INSERT INTO onet_work_values(occupation_code,value_code,value_score) VALUES(?,?,?)');
+  const addJobZone = client.prepare('INSERT INTO onet_occupation_job_zones(occupation_code,job_zone) VALUES(?,?)');
   const codes = ['R', 'I', 'A', 'S', 'E', 'C'];
   client.transaction(() => {
-    for (const occupation of occupations) {
+    for (const [index, occupation] of occupations.entries()) {
       addOccupation.run(occupation.code, occupation.title, occupation.description);
+      addJobZone.run(occupation.code, index % 4 + 1);
     }
     for (const [index, occupation] of occupations.entries()) {
       codes.forEach((interest, position) => {
@@ -92,6 +94,7 @@ beforeAll(() => {
     }
     const specialtyCode = '10-1000.01';
     addOccupation.run(specialtyCode, 'Specialty Instrument Technician', 'Maintains and calibrates specialized measurement instruments.');
+    addJobZone.run(specialtyCode, 1);
     codes.forEach((interest, position) => addInterest.run(specialtyCode, interest, [4, 5, 3, 2, 2, 4][position]!));
     addTask.run(specialtyCode, '1', 'Calibrate specialized measurement instruments and document test results.', 'Core');
     CAREER_WORK_VALUES.forEach((value, position) => addWorkValue.run(specialtyCode, value.code, 3 + (position % 3)));
@@ -137,6 +140,7 @@ describe('Find My Career data and API', () => {
       interestProfiles: 4812,
       tasks: 802,
       workValueRows: 4812,
+      jobZoneRows: 802,
       workValueDataAvailable: true,
       marketDataAvailable: true,
       marketDataStale: false
@@ -164,9 +168,12 @@ describe('Find My Career data and API', () => {
   it('ranks occupations, persists results, and serves detailed career guides', async () => {
     const response = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers()));
     expect(response.status).toBe(200);
-    const payload = await response.json() as { assessment: { id: string; matches: Array<{ soc: string; onetCode: string; title: string; matchScore: number; medianAnnualWage: number | null; workValueFit: number | null }> } };
+    const payload = await response.json() as { assessment: { id: string; matches: Array<{ soc: string; onetCode: string; title: string; matchScore: number; jobZone: number; interestCorrelation: number; interestFit: string; medianAnnualWage: number | null; workValueFit: number | null }> } };
     expect(payload.assessment.id).toMatch(/^[0-9a-f-]{36}$/i);
-    expect(payload.assessment.matches).toHaveLength(20);
+    expect(payload.assessment.matches).toHaveLength(40);
+    expect(new Set(payload.assessment.matches.map((match) => match.jobZone)).size).toBe(4);
+    expect([1, 2, 3, 4].every((zone) => payload.assessment.matches.filter((match) => match.jobZone === zone).length <= 10)).toBe(true);
+    expect(payload.assessment.matches.every((match, index, matches) => index === 0 || match.jobZone! >= matches[index - 1]!.jobZone!)).toBe(true);
     expect(payload.assessment.matches.every((match) => match.matchScore >= 0 && match.matchScore <= 100)).toBe(true);
     expect(payload.assessment.matches.every((match) => ['Best Fit', 'Great Fit', 'Good Fit'].includes(match.interestFit ?? ''))).toBe(true);
     expect(payload.assessment.matches.every((match) => typeof match.interestCorrelation === 'number' && match.interestCorrelation >= 0)).toBe(true);

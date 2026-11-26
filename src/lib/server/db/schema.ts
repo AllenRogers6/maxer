@@ -1135,6 +1135,13 @@ export const recommendationJobQuality = sqliteTable('recommendation_job_quality'
 export const onetOccupations = sqliteTable('onet_occupations', {
   code: text('code').primaryKey(), title: text('title').notNull(), description: text('description').notNull().default('')
 });
+export const onetOccupationJobZones = sqliteTable('onet_occupation_job_zones', {
+  occupationCode: text('occupation_code').primaryKey().references(() => onetOccupations.code, { onDelete: 'cascade' }),
+  jobZone: integer('job_zone').notNull()
+}, (table) => [
+  check('onet_job_zone_check', sql`${table.jobZone} between 1 and 4`),
+  index('onet_job_zone_idx').on(table.jobZone, table.occupationCode)
+]);
 export const onetJobTitles = sqliteTable('onet_job_titles', {
   normalizedTitle: text('normalized_title').primaryKey(), title: text('title').notNull(),
   occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' })

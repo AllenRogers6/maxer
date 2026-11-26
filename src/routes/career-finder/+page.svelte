@@ -300,6 +300,7 @@
           </thead>
           <tbody>
             <tr><th scope="row">Interest-profile fit</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.assessmentMatch?.interestFit ?? (item.career.assessmentMatch ? 'Earlier Maxer result' : 'Not assessed')}</td>{/each}</tr>
+            <tr><th scope="row">O*NET Job Zone</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.jobZone ? 'Job Zone ' + item.career.jobZone : 'Not available'}</td>{/each}</tr>
             <tr><th scope="row">Median annual pay</th>{#each savedCareers as item (item.occupationCode)}<td>{formatPay(item.career.medianAnnualWage)}</td>{/each}</tr>
             <tr><th scope="row">Mean annual pay</th>{#each savedCareers as item (item.occupationCode)}<td>{formatPay(item.career.annualMeanWage)}</td>{/each}</tr>
             <tr><th scope="row">Projected growth</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.growthPercent === null ? 'Not available' : (item.career.growthPercent > 0 ? '+' : '') + item.career.growthPercent.toFixed(1) + '%'}</td>{/each}</tr>
@@ -540,13 +541,16 @@
     <div class="career-match-section-heading">
       <div>
         <h3>Recommended career paths</h3>
-        <p class="fine-print">Explore the leading matches first. The full list shows other directions that may also suit you.</p>
+        <p class="fine-print">Results are grouped by O*NET Job Zone (preparation level). Each zone shows up to 10 positive-correlation matches, prioritizing Best and Great fits and then the strongest Good fits.</p>
       </div>
       <Badge>{assessment.matches.length} matches</Badge>
     </div>
     <div class="career-match-list">
       {#if !assessment.matches.length}<p class="career-empty">No nonnegative interest-profile correlations were available. Your six area scores may be too similar to calculate a meaningful profile correlation. Review your responses or retake the questionnaire before relying on career matches.</p>{/if}
       {#each assessment.matches as match, index (match.soc)}
+        {#if index === 0 || assessment.matches[index - 1]?.jobZone !== match.jobZone}
+          <h4 class="career-zone-heading">O*NET Job Zone {match.jobZone}</h4>
+        {/if}
         <a class="career-match-card" href={'/career-finder/' + match.soc}>
           <div class="career-match-rank">{String(index + 1).padStart(2, '0')}</div>
           <div class="career-match-main">
@@ -555,7 +559,7 @@
               <Badge tone={match.interestFit === 'Best Fit' ? 'success' : 'info'}>{match.interestFit ?? 'Earlier Maxer result'}</Badge>
             </div>
             {#if match.interestCorrelation !== undefined && match.interestCorrelation !== null}
-              <p class="fine-print">O*NET profile correlation: r = {match.interestCorrelation.toFixed(2)}</p>
+              <p class="fine-print">O*NET profile correlation: r = {match.interestCorrelation.toFixed(2)} · Job Zone {match.jobZone}</p>
             {:else}
               <p class="fine-print">Earlier Maxer alignment index: {match.matchScore}/100 · not comparable with the current O*NET fit bands</p>
             {/if}
@@ -739,4 +743,6 @@
   .career-compare-table tbody tr:last-child th, .career-compare-table tbody tr:last-child td { border-bottom: 0; }
   .career-catalog-links button { padding: .5rem .65rem; white-space: nowrap; }
 
+
+  .career-zone-heading { grid-column: 1 / -1; margin: 1.25rem 0 0; padding-bottom: .5rem; border-bottom: 1px solid var(--mx-border); }
 </style>

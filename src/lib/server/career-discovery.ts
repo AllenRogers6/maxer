@@ -44,6 +44,7 @@ interface OccupationProfile {
   title: string;
   description: string;
   interests: CareerInterestProfile;
+  jobZone: number | null;
   workValues: Partial<Record<(typeof CAREER_WORK_VALUES)[number]['code'], number>>;
 }
 export interface CareerMatch {
@@ -54,6 +55,7 @@ export interface CareerMatch {
   interestScore: number;
   interestCorrelation?: number | null;
   interestFit?: CareerInterestFit | null;
+  jobZone: number | null;
   educationFit: number;
   medianAnnualWage: number | null;
   annualMeanWage: number | null;
@@ -79,6 +81,7 @@ export interface CareerDataStatus {
   interestProfiles: number;
   tasks: number;
   workValueRows: number;
+  jobZoneRows: number;
   workValueDataAvailable: boolean;
   marketDataAvailable: boolean;
   marketDataStale: boolean;
@@ -113,12 +116,13 @@ function marketBySoc(snapshot: MarketSnapshot | null): Map<string, MarketOccupat
 
 function readOccupationProfiles(): OccupationProfile[] {
   const rows = getDatabase().sqlite.prepare(`
-    SELECT o.code,o.title,o.description,i.interest_code AS interestCode,i.interest_score AS interestScore
+    SELECT o.code,o.title,o.description,i.interest_code AS interestCode,i.interest_score AS interestScore,j.job_zone AS jobZone
     FROM onet_occupations o
     INNER JOIN onet_career_interests i ON i.occupation_code=o.code
+    LEFT JOIN onet_occupation_job_zones j ON j.occupation_code=o.code
     WHERE o.code GLOB '[0-9][0-9]-[0-9][0-9][0-9][0-9].[0-9][0-9]'
     ORDER BY o.code
-  `).all() as Array<{ code: string; title: string; description: string; interestCode: string; interestScore: number }>;
+  `).all() as Array<{ code: string; title: string; description: string; interestCode: string; interestScore: number; jobZone: number | null }>;
   const grouped = new Map<string, OccupationProfile>();
   const workValueRows = getDatabase().sqlite.prepare(
     'SELECT occupation_code AS occupationCode,value_code AS valueCode,value_score AS valueScore FROM onet_work_values'
@@ -134,7 +138,7 @@ function readOccupationProfiles(): OccupationProfile[] {
     if (!/^\d{2}-\d{4}$/.test(soc) || !/^\d{2}-\d{4}\.\d{2}$/.test(row.code) || !interestCodes.includes(row.interestCode as typeof interestCodes[number])) continue;
     let occupation = grouped.get(row.code);
     if (!occupation) {
-      occupation = { code: row.code, soc, title: row.title, description: row.description, interests: {} as CareerInterestProfile, workValues: workValuesByCode.get(row.code) ?? {} };
+      occupation = { code: row.code, soc, title: row.title, description: row.description, interests: {} as CareerInterestProfile, jobZone: row.jobZone === null ? null : Number(row.jobZone), workValues: workValuesByCode.get(row.code) ?? {} };
       grouped.set(row.code, occupation);
     }
     occupation.interests[row.interestCode as typeof interestCodes[number]] = Number(row.interestScore);
@@ -194,7 +198,7 @@ function highlightsFor(
   return highlights.slice(0, 5);
 }
 
-function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): CareerMatch[] {
+function rankCareerMatches(answers: CareerAssessmentAnswers): CareerMatch[] {
   const instrumentVersion = answers.instrumentVersion ?? 1;
   const isOfficialShortForm = instrumentVersion === 2;
   const person = calculateInterestProfile(answers.ratings, instrumentVersion);
@@ -226,6 +230,7 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): Career
       matchScore,
       interestScore,
       ...(isOfficialShortForm ? { interestCorrelation, interestFit } : {}),
+      jobZone: profile.jobZone,
       educationFit: fit,
       medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
       annualMeanWage: occupationMarket?.annualMeanWage ?? null,
@@ -239,18 +244,18 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): Career
     };
   });
   if (isOfficialShortForm) {
+    const zonedProfiles = profiles.filter((profile) => profile.jobZone !== null);
+    if (zonedProfiles.length < 800) throw new Error('O*NET Job Zone data is still being prepared. Start the Maxer worker and try again after the O*NET 31.0 career-data sync finishes.');
     const fitOrder: Record<CareerInterestFit, number> = { 'Best Fit': 3, 'Great Fit': 2, 'Good Fit': 1 };
-    return matches
-      .filter((match) => match.interestCorrelation !== null && match.interestCorrelation !== undefined && match.interestCorrelation >= 0)
-      .sort((left, right) =>
-        fitOrder[right.interestFit ?? 'Good Fit'] - fitOrder[left.interestFit ?? 'Good Fit'] ||
-        left.title.localeCompare(right.title)
-      )
-      .slice(0, limit);
+    return [1, 2, 3, 4].flatMap((jobZone) => {
+      const zoneMatches = matches.filter((match) => match.jobZone === jobZone && match.interestCorrelation !== null && match.interestCorrelation !== undefined && match.interestCorrelation >= 0);
+      const byCorrelation = [...zoneMatches].sort((left, right) => right.interestCorrelation! - left.interestCorrelation! || left.title.localeCompare(right.title));
+      const strongFits = byCorrelation.filter((match) => match.interestCorrelation! >= 0.608).slice(0, 10);
+      const goodFits = byCorrelation.filter((match) => match.interestCorrelation! >= 0 && match.interestCorrelation! < 0.608).slice(0, Math.max(0, 10 - strongFits.length));
+      return [...strongFits, ...goodFits].sort((left, right) => fitOrder[right.interestFit ?? 'Good Fit'] - fitOrder[left.interestFit ?? 'Good Fit'] || left.title.localeCompare(right.title));
+    });
   }
-  return matches
-    .sort((left, right) => right.matchScore - left.matchScore || right.interestScore - left.interestScore || left.title.localeCompare(right.title))
-    .slice(0, limit);
+  return matches.sort((left, right) => right.matchScore - left.matchScore || right.interestScore - left.interestScore || left.title.localeCompare(right.title)).slice(0, 20);
 }
 
 export function getCareerDataStatus(): CareerDataStatus {
@@ -259,10 +264,11 @@ export function getCareerDataStatus(): CareerDataStatus {
   const interestProfiles = (client.prepare('SELECT COUNT(*) AS count FROM onet_career_interests').get() as { count: number }).count;
   const tasks = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_tasks').get() as { count: number }).count;
   const workValueRows = (client.prepare('SELECT COUNT(*) AS count FROM onet_work_values').get() as { count: number }).count;
+  const jobZoneRows = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_job_zones').get() as { count: number }).count;
   const market = readMarketSnapshot();
   return {
-    ready: occupations >= 800 && interestProfiles >= 4000,
-    occupations, interestProfiles, tasks, workValueRows,
+    ready: occupations >= 800 && interestProfiles >= 4000 && jobZoneRows >= 800,
+    occupations, interestProfiles, tasks, workValueRows, jobZoneRows,
     workValueDataAvailable: workValueRows >= 4000,
     marketDataAvailable: Boolean(market?.occupations?.length),
     marketDataStale: market?.stale ?? true
@@ -607,7 +613,7 @@ export interface CareerDetail extends CareerMatch {
   description: string;
   tasks: Array<{ text: string; type: string }>;
   relatedCareers: RelatedCareer[];
-  assessmentMatch: Pick<CareerMatch, 'matchScore' | 'interestScore' | 'interestCorrelation' | 'interestFit' | 'educationFit' | 'workValueFit' | 'highlights'> | null;
+  assessmentMatch: Pick<CareerMatch, 'matchScore' | 'interestScore' | 'interestCorrelation' | 'interestFit' | 'jobZone' | 'educationFit' | 'workValueFit' | 'highlights'> | null;
   marketReferencePeriod: string | null;
   marketPublishedAt: string | null;
   marketFetchedAt: string | null;
@@ -621,8 +627,8 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
   if (!/^\d{2}-\d{4}(?:\.\d{2})?$/.test(occupationCode)) return null;
   const client = getDatabase().sqlite;
   const profile = /^\d{2}-\d{4}\.\d{2}$/.test(occupationCode)
-    ? client.prepare("SELECT code,title,description FROM onet_occupations WHERE code=? LIMIT 1").get(occupationCode) as { code: string; title: string; description: string } | undefined
-    : client.prepare("SELECT code,title,description FROM onet_occupations WHERE substr(code,1,7)=? ORDER BY CASE WHEN code LIKE '%.00' THEN 0 ELSE 1 END,code LIMIT 1").get(occupationCode) as { code: string; title: string; description: string } | undefined;
+    ? client.prepare("SELECT o.code,o.title,o.description,j.job_zone AS jobZone FROM onet_occupations o LEFT JOIN onet_occupation_job_zones j ON j.occupation_code=o.code WHERE o.code=? LIMIT 1").get(occupationCode) as { code: string; title: string; description: string; jobZone: number | null } | undefined
+    : client.prepare("SELECT o.code,o.title,o.description,j.job_zone AS jobZone FROM onet_occupations o LEFT JOIN onet_occupation_job_zones j ON j.occupation_code=o.code WHERE substr(o.code,1,7)=? ORDER BY CASE WHEN o.code LIKE '%.00' THEN 0 ELSE 1 END,o.code LIMIT 1").get(occupationCode) as { code: string; title: string; description: string; jobZone: number | null } | undefined;
   if (!profile) return null;
   const soc = profile.code.slice(0, 7);
   const tasks = client.prepare(`
@@ -652,6 +658,7 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
     interestScore: assessmentMatch?.interestScore ?? 0,
     interestCorrelation: assessmentMatch?.interestCorrelation ?? null,
     interestFit: assessmentMatch?.interestFit ?? null,
+    jobZone: assessmentMatch?.jobZone ?? profile.jobZone,
     educationFit: assessmentMatch?.educationFit ?? 0,
     medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
     annualMeanWage: occupationMarket?.annualMeanWage ?? null,
@@ -668,7 +675,7 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
     description: profile.description,
     tasks,
     relatedCareers,
-    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, interestCorrelation: assessmentMatch.interestCorrelation ?? null, interestFit: assessmentMatch.interestFit ?? null, educationFit: assessmentMatch.educationFit, workValueFit: assessmentMatch.workValueFit, highlights: assessmentMatch.highlights } : null,
+    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, interestCorrelation: assessmentMatch.interestCorrelation ?? null, interestFit: assessmentMatch.interestFit ?? null, jobZone: assessmentMatch.jobZone ?? profile.jobZone, educationFit: assessmentMatch.educationFit, workValueFit: assessmentMatch.workValueFit, highlights: assessmentMatch.highlights } : null,
     marketReferencePeriod: snapshot?.employmentReferencePeriod ?? null,
     marketPublishedAt: snapshot?.projectionsPublishedAt ?? null,
     marketFetchedAt: snapshot?.fetchedAt ?? null,

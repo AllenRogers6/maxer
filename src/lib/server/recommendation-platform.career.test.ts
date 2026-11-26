@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { parseOnetCareerInterestRows, parseOnetTaskRows, parseOnetWorkValueRows } from './recommendation-platform.js';
+import { parseOnetCareerInterestRows, parseOnetJobZoneRows, parseOnetTaskRows, parseOnetWorkValueRows } from './recommendation-platform.js';
 
 describe('O*NET career discovery data', () => {
+  it('imports the current four-level O*NET 31.0 Job Zone mapping and rejects invalid zones', () => {
+    const csv = [
+      'O*NET-SOC Code,Title,Job Zone,Date,Domain Source',
+      '15-1252.00,Software Developers,4,2026-01,Analyst',
+      '43-4051.00,Customer Service Representatives,2,2026-01,Analyst',
+      '47-2111.00,Electricians,3,2026-01,Analyst',
+      '35-2011.00,Cooks,1,2026-01,Analyst',
+      '99-9999.00,Invalid,5,2026-01,Analyst',
+      '99-9998.00,Invalid,0,2026-01,Analyst'
+    ].join('\\n');
+    expect(parseOnetJobZoneRows(csv)).toEqual([
+      { code: '15-1252.00', jobZone: 4 },
+      { code: '43-4051.00', jobZone: 2 },
+      { code: '47-2111.00', jobZone: 3 },
+      { code: '35-2011.00', jobZone: 1 }
+    ]);
+  });
+
   it('imports the six Occupational Interest profile scores and ignores high-point labels', () => {
     const csv = [
       'O*NET-SOC Code,Title,Element ID,Element Name,Scale ID,Scale Name,Data Value,Date,Domain Source',
