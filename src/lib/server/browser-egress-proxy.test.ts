@@ -291,8 +291,8 @@ describe('browser egress proxy', () => {
     });
     proxies.push(proxy);
     const result = await requestProxy(proxy,
-      'CONNECT blocked.example:443 HTTP/1.1\r\\nHost: blocked.example:443\r\\nProxy-Authorization: ' +
-      authorization(proxy) + '\r\\n\r\\n');
+      'CONNECT blocked.example:443 HTTP/1.1\r\nHost: blocked.example:443\r\nProxy-Authorization: ' +
+      authorization(proxy) + '\r\n\r\n');
     expect(result).toContain('403 Forbidden');
     expect(resolved).toBe(false);
   });
