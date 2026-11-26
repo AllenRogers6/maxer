@@ -172,6 +172,8 @@ const SPECIALTY_RESOURCE_RULES: Array<{
       freeResource('picoCTF by Carnegie Mellon', 'https://picoctf.org/', 'Community security challenges', 'Practice security fundamentals through free, gamified capture-the-flag challenges.', ['cybersecurity', 'CTF', 'practice', 'community']),
       freeResource('CyberDefenders', 'https://cyberdefenders.org/', 'Blue-team practice labs', 'Practice SOC analysis, threat hunting, and digital-forensics workflows with community-oriented labs.', ['SOC', 'DFIR', 'blue team', 'cybersecurity']),
       freeResource('The Cyber Pantry', 'https://cyberpantry.org/', 'Free community-curated cyber library', 'Follow a curated beginner-to-advanced learning sequence across foundations, hands-on labs, blue team, red team, OSINT, reverse engineering, and communities.', ['cybersecurity', 'learning roadmap', 'community', 'CTF']),
+      freeResource('NIST Cybersecurity Framework', 'https://www.nist.gov/cyberframework', 'Official cybersecurity framework', 'Learn the NIST CSF outcomes and terminology used to organize cybersecurity risk-management work.', ['cybersecurity', 'risk management', 'GRC']),
+      freeResource('Hopper’s Roppers Security Training', 'https://www.hoppersroppers.org/', 'Free community-built security curriculum', 'Follow a community-maintained set of free courses for beginners entering security roles.', ['cybersecurity', 'community', 'networking', 'Linux']),
       freeResource('NIST NICE cybersecurity learning directory', 'https://www.nist.gov/itl/applied-cybersecurity/nice/free-and-low-cost-online-cybersecurity-learning-content', 'Official cybersecurity learning directory', 'Search NIST-curated free and low-cost cyber learning; the directory is free to use, but individual courses and certifications vary in price.', ['cybersecurity', 'NICE', 'career pathway', 'free training'])
     ]
   },
@@ -290,7 +292,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
       freeResource('Engineering LibreTexts', 'https://eng.libretexts.org/', 'Open civil engineering material', 'Study openly available engineering textbooks and foundational technical concepts.', ['civil engineering', 'structures', 'engineering']),
       freeResource('Engineering Stack Exchange', 'https://engineering.stackexchange.com/', 'Engineering community Q&A', 'Read peer discussion of engineering concepts; verify designs against codes and licensed professional review.', ['civil engineering', 'design', 'community'])
     ]
-  }
+  },
   {
     matches: (soc, title) => soc.startsWith('23-2011') || /paralegal|legal assistant|law clerk/.test(title),
     resources: [
@@ -338,7 +340,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     matches: (soc, title) => soc.startsWith('33-2011') || /firefighter|fire inspector|fire investigator/.test(title),
     resources: [
       freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Take self-paced FEMA Independent Study courses offered free to the public; verify prerequisites and job-specific credential requirements with the local authority.', ['firefighter', 'emergency response', 'incident command']),
-      freeResource('Fire Engineering community and learning', 'https://www.fireengineering.com/', 'Fire-service practitioner resources', 'Read free fire-service articles and practitioner discussion; some premium training and events may be paid.', ['firefighter', 'fire service', 'community'], 'Free articles are available; premium training, conferences, and some products are paid.')
+      freemiumResource('Fire Engineering community and learning', 'https://www.fireengineering.com/', 'Fire-service practitioner resources', 'Read free fire-service articles and practitioner discussion.', 'Articles are free; premium training, conferences, and some products are paid.', ['firefighter', 'fire service', 'community'])
     ]
   },
   {
@@ -351,7 +353,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
   {
     matches: (soc, title) => soc.startsWith('13-1071') || /human resources specialist|HR specialist|recruiter|talent acquisition/.test(title),
     resources: [
-      freeResource('SHRM free HR resources', 'https://www.shrm.org/topics-tools', 'HR professional reference', 'Browse free public HR articles, workplace resources, and topic guides; membership products, events, and certifications may cost extra.', ['human resources', 'recruiting', 'talent acquisition'], 'Public articles and topic guides are free; membership, paid events, and certification products are separate.'),
+      freemiumResource('SHRM free HR resources', 'https://www.shrm.org/topics-tools', 'HR professional reference', 'Browse free public HR articles, workplace resources, and topic guides.', 'Public articles and topic guides are free; membership, paid events, courses, and certification products are separate.', ['human resources', 'recruiting', 'talent acquisition']),
       freeResource('r/humanresources community', 'https://www.reddit.com/r/humanresources/', 'HR practitioner community', 'Read peer discussion about recruiting, employee relations, HR operations, and workplace policies; verify advice against applicable law and employer policy.', ['HR', 'recruiting', 'employee relations', 'community'])
     ]
   },
@@ -359,7 +361,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     matches: (soc, title) => soc.startsWith('13-1081') || /logistician|logistics analyst|supply chain analyst|supply chain manager/.test(title),
     resources: [
       freeResource('MIT Center for Transportation and Logistics open learning', 'https://ctl.mit.edu/', 'Supply-chain research and education', 'Explore open research, articles, and supply-chain learning material; check separately before enrolling in any paid MIT program.', ['logistics', 'supply chain', 'operations']),
-      freeResource('ASCM free supply-chain resources', 'https://www.ascm.org/learning-development/', 'Supply-chain professional resources', 'Use publicly available articles and resources to learn supply-chain terminology and processes; certifications and membership materials may be paid.', ['supply chain', 'inventory', 'procurement', 'logistics'], 'Public resources are free; ASCM courses, membership, and certifications may be paid.')
+      freemiumResource('ASCM free supply-chain resources', 'https://www.ascm.org/learning-development/', 'Supply-chain professional resources', 'Use publicly available articles and resources to learn supply-chain terminology and processes.', 'Public resources are free; ASCM courses, membership, and certifications may be paid.', ['supply chain', 'inventory', 'procurement', 'logistics'])
     ]
   },
   {
@@ -411,13 +413,6 @@ const SPECIALTY_RESOURCE_RULES: Array<{
       freeResource('SkillsCommons welding materials', 'https://www.skillscommons.org/', 'Open welding training', 'Search free open workforce education materials for welding and industrial technology.', ['welding', 'fabrication', 'manufacturing'])
     ]
   },
-  {
-    matches: (soc, title) => soc.startsWith('15-1212') || /cybersecurity|information security|penetration tester|security analyst|security engineer|digital forensics/.test(title),
-    resources: [
-      freeResource('NIST Cybersecurity Framework', 'https://www.nist.gov/cyberframework', 'Official cybersecurity framework', 'Learn the NIST CSF outcomes and terminology used to organize cybersecurity risk-management work.', ['cybersecurity', 'risk management', 'GRC']),
-      freeResource('Hopper’s Roppers Security Training', 'https://www.hoppersroppers.org/', 'Free community-built security curriculum', 'Follow a community-maintained set of free courses for beginners entering security roles.', ['cybersecurity', 'community', 'networking', 'Linux'])
-    ]
-  }
 ];
 
 export function buildCareerLearningGuide(career: Pick<CareerDetail, 'soc' | 'title' | 'typicalEducation' | 'relatedWorkExperience' | 'typicalOnTheJobTraining'> & Partial<Pick<CareerDetail, 'onetCode'>>): CareerLearningGuide {

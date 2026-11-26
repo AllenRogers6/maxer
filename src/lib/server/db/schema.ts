@@ -1150,7 +1150,7 @@ export const onetRelatedOccupations = sqliteTable('onet_related_occupations', {
 ]);
 
 export const onetCareerInterests = sqliteTable('onet_career_interests', {
-  occupationCode: text('occupation_code').notNull(),
+  occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' }),
   interestCode: text('interest_code').notNull(),
   interestScore: real('interest_score').notNull()
 }, (table) => [
@@ -1192,7 +1192,7 @@ export const careerAssessments = sqliteTable('career_assessments', {
 export const careerLearningResources = sqliteTable('career_learning_resources', {
   id: text('id').primaryKey(),
   ownerId: integer('owner_id').notNull().references(() => owners.id, { onDelete: 'cascade' }),
-  occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' }),
+  occupationCode: text('occupation_code').notNull(),
   title: text('title').notNull(),
   url: text('url').notNull(),
   category: text('category').notNull(),

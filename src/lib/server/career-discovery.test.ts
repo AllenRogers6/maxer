@@ -222,6 +222,7 @@ describe('Find My Career data and API', () => {
     expect(guide.steps).toHaveLength(5);
     expect(guide.resources.some((item) => item.title === 'GitHub Skills')).toBe(true);
     expect(guide.resources.some((item) => item.title === 'Exercism practice and mentoring')).toBe(true);
+    expect(guide.resources.some((item) => item.title === 'The Cyber Pantry')).toBe(false);
     expect(guide.resources.some((item) => item.title === 'The Odin Project')).toBe(true);
     expect(new Set(guide.resources.map((item) => item.url)).size).toBe(guide.resources.length);
     expect(guide.resources.every((item) => ['free', 'freemium', 'paid'].includes(item.access))).toBe(true);
@@ -235,6 +236,12 @@ describe('Find My Career data and API', () => {
     expect(nurseGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['Open RN nursing textbooks', 'AllNurses community']));
     const electricianGuide = buildCareerLearningGuide({ soc: '47-2111', onetCode: '47-2111.00', title: 'Electricians', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Apprenticeship' });
     expect(electricianGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['ElectricianTalk forums', 'Empower Trade free electrical training']));
+    const paralegalGuide = buildCareerLearningGuide({ soc: '23-2011', onetCode: '23-2011.00', title: 'Paralegals and Legal Assistants', typicalEducation: 'Associate degree', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(paralegalGuide.resources.map((item) => item.title)).toContain('NALA Paralegal Resource Navigator');
+    const socialWorkGuide = buildCareerLearningGuide({ soc: '21-1022', onetCode: '21-1022.00', title: 'Healthcare Social Workers', typicalEducation: "Master's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(socialWorkGuide.resources.map((item) => item.title)).toContain('INASW National Social Worker Community Resource Directory');
+    const truckGuide = buildCareerLearningGuide({ soc: '53-3032', onetCode: '53-3032.00', title: 'Heavy and Tractor-Trailer Truck Drivers', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Short-term on-the-job training' });
+    expect(truckGuide.resources.map((item) => item.title)).toContain('FMCSA commercial driver guidance');
     const sources = getCareerJobSources('Software Developers');
     expect(new Set(sources.map((item) => item.market))).toEqual(new Set(['local', 'government', 'international', 'private', 'apprenticeship']));
     expect(new Set(sources.map((item) => item.url)).size).toBe(sources.length);
@@ -277,6 +284,15 @@ describe('Find My Career data and API', () => {
       notes: ''
     })).toThrow(/already saved/i);
     expect(deleteCareerLearningResource(2, resource.id)).toBe(false);
+    const unverifiedResource = addCareerLearningResource(1, {
+      occupationCode: '10-1000.01',
+      title: 'Unverified access link',
+      url: 'https://example.org/unverified',
+      category: 'reference',
+      notes: ''
+    });
+    expect(unverifiedResource.access).toBe('unknown');
+    expect(deleteCareerLearningResource(1, unverifiedResource.id)).toBe(true);
     expect(() => addCareerLearningResource(1, {
       occupationCode: '10-1000.01',
       title: 'Unsafe link',
