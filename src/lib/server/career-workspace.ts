@@ -35,7 +35,7 @@ function parseTaskIds(value: string): CareerPlanTaskId[] {
   }
 }
 
-function toSummary(ownerId: number, row: CareerWorkspaceRow): CareerWorkspaceSummary | null {
+function toSummary(row: CareerWorkspaceRow): CareerWorkspaceSummary | null {
   const career = getCareerDetail(row.occupationCode);
   if (!career) return null;
   return {
@@ -54,7 +54,7 @@ export function getCareerWorkspace(ownerId: number, occupationCode: string): Car
   const row = getDatabase().sqlite.prepare(
     'SELECT occupation_code AS occupationCode,completed_task_ids_json AS completedTaskIdsJson,notes,saved_at AS savedAt,updated_at AS updatedAt FROM career_workspaces WHERE owner_id=? AND occupation_code=?'
   ).get(ownerId, occupationCode) as CareerWorkspaceRow | undefined;
-  return row ? toSummary(ownerId, row) : null;
+  return row ? toSummary(row) : null;
 }
 
 export function listCareerWorkspaces(ownerId: number): CareerWorkspaceSummary[] {
@@ -63,7 +63,7 @@ export function listCareerWorkspaces(ownerId: number): CareerWorkspaceSummary[] 
     'SELECT occupation_code AS occupationCode,completed_task_ids_json AS completedTaskIdsJson,notes,saved_at AS savedAt,updated_at AS updatedAt FROM career_workspaces WHERE owner_id=? ORDER BY saved_at DESC,occupation_code LIMIT ?'
   ).all(ownerId, MAX_SAVED_CAREERS) as CareerWorkspaceRow[];
   return rows.flatMap((row) => {
-    const summary = toSummary(ownerId, row);
+    const summary = toSummary(row);
     return summary ? [summary] : [];
   });
 }
