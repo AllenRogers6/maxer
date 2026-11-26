@@ -79,8 +79,68 @@ export interface ProgressJourneyStats {
   outcomes: number;
 }
 
+export interface ProgressCampaignStep {
+  id: string;
+  label: string;
+  progress: number;
+  target: number;
+  percent: number;
+  completed: boolean;
+}
+
+export interface ProgressCampaignChapter {
+  id: string;
+  title: string;
+  description: string;
+  steps: ProgressCampaignStep[];
+  progress: number;
+  totalSteps: number;
+  percent: number;
+  rewardXp: number;
+  locked: boolean;
+  completedAt: string | null;
+}
+
+export interface ProgressCareerCampaign {
+  title: string;
+  description: string;
+  chapters: ProgressCampaignChapter[];
+  completedChapters: number;
+  currentChapterId: string | null;
+}
+
+export interface ProgressCosmeticTitle {
+  id: string;
+  label: string;
+  description: string;
+  unlocked: boolean;
+}
+
+export interface ProgressCosmeticFrame {
+  id: string;
+  label: string;
+  description: string;
+  unlockXp: number;
+  unlocked: boolean;
+}
+
+export interface ProgressCosmetics {
+  equippedTitleId: string | null;
+  equippedTitle: string | null;
+  equippedFrameId: string;
+  titles: ProgressCosmeticTitle[];
+  frames: ProgressCosmeticFrame[];
+}
+
+export interface ProgressCosmeticInput {
+  titleId: string | null;
+  frameId: string;
+}
+
 export interface ProgressSnapshot {
   totalXp: number;
+  careerCampaign: ProgressCareerCampaign;
+  cosmetics: ProgressCosmetics;
   level: number;
   rankTitle: string;
   nextRank: ProgressRank | null;
@@ -129,7 +189,8 @@ const EVENT_POINTS: Record<ProgressActivityType | 'achievement_bonus' | 'goal_bo
   career_plan_step_completed: 15,
   achievement_bonus: 25,
   goal_bonus: 25,
-  quest_bonus: 0
+  quest_bonus: 0,
+  chapter_bonus: 0
 };
 
 const GOAL_DEFAULTS: ProgressGoalInput[] = [
@@ -163,7 +224,8 @@ const EVENT_LABELS: Record<string, string> = {
   career_plan_step_completed: 'Completed a career plan step',
   achievement_bonus: 'Achievement unlocked',
   goal_bonus: 'Goal completed',
-  quest_bonus: 'Quest completed'
+  quest_bonus: 'Quest completed',
+  chapter_bonus: 'Career chapter completed'
 };
 
 const ACHIEVEMENT_RULES: Array<{
@@ -225,6 +287,91 @@ const RANK_TIERS: ProgressRank[] = [
   { xp: 15000, title: 'Market Master' },
   { xp: 25000, title: 'Career Vanguard' }
 ];
+
+interface CareerCampaignStepDefinition {
+  id: string;
+  label: string;
+  eventType: ProgressActivityType;
+  target: number;
+}
+
+interface CareerCampaignChapterDefinition {
+  id: string;
+  title: string;
+  description: string;
+  rewardXp: number;
+  steps: CareerCampaignStepDefinition[];
+}
+
+const CAREER_CAMPAIGN: CareerCampaignChapterDefinition[] = [
+  {
+    id: 'scout',
+    title: 'Scout the field',
+    description: 'Build a shortlist and start your first application.',
+    rewardXp: 100,
+    steps: [
+      { id: 'save_opportunities', label: 'Save three worthwhile jobs', eventType: 'job_saved', target: 3 },
+      { id: 'start_application', label: 'Create an application', eventType: 'application_created', target: 1 }
+    ]
+  },
+  {
+    id: 'prepare',
+    title: 'Prepare your story',
+    description: 'Create job-specific materials before applying.',
+    rewardXp: 150,
+    steps: [
+      { id: 'tailor_resume', label: 'Tailor a resume', eventType: 'resume_tailored', target: 1 },
+      { id: 'write_cover_letter', label: 'Create a cover letter', eventType: 'cover_letter_created', target: 1 }
+    ]
+  },
+  {
+    id: 'apply',
+    title: 'Put yourself forward',
+    description: 'Submit applications you have reviewed and approved.',
+    rewardXp: 200,
+    steps: [
+      { id: 'submit_applications', label: 'Submit three applications', eventType: 'application_applied', target: 3 }
+    ]
+  },
+  {
+    id: 'connect',
+    title: 'Start conversations',
+    description: 'Move an application into an interview stage.',
+    rewardXp: 300,
+    steps: [
+      { id: 'reach_interview', label: 'Reach an interview stage', eventType: 'interview', target: 1 }
+    ]
+  },
+  {
+    id: 'outcome',
+    title: 'Reach an outcome',
+    description: 'Record a real offer when one arrives. This chapter is optional and does not expire.',
+    rewardXp: 500,
+    steps: [
+      { id: 'receive_offer', label: 'Record an offer', eventType: 'offer', target: 1 }
+    ]
+  }
+];
+
+const COSMETIC_TITLES = [
+  { id: 'first_save', label: 'Opportunity Scout', description: 'Unlock First Find.' },
+  { id: 'career_assessment', label: 'Self Discoverer', description: 'Unlock Know Your Direction.' },
+  { id: 'first_submission', label: 'Action Taker', description: 'Unlock Out the Door.' },
+  { id: 'first_interview', label: 'Conversation Starter', description: 'Unlock On the Radar.' },
+  { id: 'first_offer', label: 'Offer Achiever', description: 'Unlock The Offer.' },
+  { id: 'streak_30', label: 'Consistency Pro', description: 'Unlock Unstoppable.' },
+  { id: 'quest_10', label: 'Quest Runner', description: 'Unlock Quest Runner.' },
+  { id: 'well_rounded', label: 'All-Rounder', description: 'Unlock Well Rounded.' }
+] as const;
+
+const COSMETIC_FRAMES = [
+  { id: 'standard', label: 'Standard', description: 'Your original Maxer profile frame.', unlockXp: 0 },
+  { id: 'bronze', label: 'Bronze', description: 'A bronze progression frame.', unlockXp: 250 },
+  { id: 'silver', label: 'Silver', description: 'A silver progression frame.', unlockXp: 750 },
+  { id: 'gold', label: 'Gold', description: 'A gold progression frame.', unlockXp: 1500 },
+  { id: 'prism', label: 'Prism', description: 'A multi-rank progression frame.', unlockXp: 3000 },
+  { id: 'legendary', label: 'Legendary', description: 'The highest profile frame.', unlockXp: 7500 }
+] as const;
 
 interface ProgressQuestDefinition {
   id: string;
@@ -450,7 +597,7 @@ function eventCount(metric: ProgressMetric, start: string, end: string): number 
 
 function getActivityRows(start: string): Array<{ createdAt: string; eventType: string }> {
   return getDatabase().sqlite.prepare(
-    "SELECT created_at AS createdAt, event_type AS eventType FROM progress_events WHERE event_type NOT IN ('achievement_bonus','goal_bonus','quest_bonus') AND created_at >= ? ORDER BY created_at DESC"
+    "SELECT created_at AS createdAt, event_type AS eventType FROM progress_events WHERE event_type NOT IN ('achievement_bonus','goal_bonus','quest_bonus','chapter_bonus') AND created_at >= ? ORDER BY created_at DESC"
   ).all(start) as Array<{ createdAt: string; eventType: string }>;
 }
 
@@ -490,13 +637,123 @@ function activityDays(nowMs: number, timezone: string): string[] {
 
 function insertBonus(
   eventKey: string,
-  eventType: 'achievement_bonus' | 'goal_bonus' | 'quest_bonus',
+  eventType: 'achievement_bonus' | 'goal_bonus' | 'quest_bonus' | 'chapter_bonus',
   createdAt: string,
   points = EVENT_POINTS[eventType]
 ): boolean {
   return getDatabase().sqlite.prepare(
     'INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at) VALUES (?, ?, ?, ?, ?)'
   ).run(randomUUID(), eventKey, eventType, points, createdAt).changes === 1;
+}
+
+function campaignCounts(): Record<string, number> {
+  const rows = getDatabase().sqlite.prepare(
+    "SELECT event_type AS eventType, COUNT(*) AS count FROM progress_events WHERE event_type NOT IN ('achievement_bonus','goal_bonus','quest_bonus','chapter_bonus') GROUP BY event_type"
+  ).all() as Array<{ eventType: string; count: number }>;
+  return Object.fromEntries(rows.map(row => [row.eventType, Number(row.count)]));
+}
+
+function chapterComplete(chapter: CareerCampaignChapterDefinition, counts: Record<string, number>): boolean {
+  return chapter.steps.every(step => (counts[step.eventType] ?? 0) >= step.target);
+}
+
+function syncCareerCampaign(notify: boolean, nowMs: number): void {
+  const counts = campaignCounts();
+  const client = getDatabase().sqlite;
+  let previousChapterComplete = true;
+  for (const chapter of CAREER_CAMPAIGN) {
+    const completed = client.prepare(
+      "SELECT created_at AS completedAt FROM progress_events WHERE event_key=? AND event_type='chapter_bonus'"
+    ).get('chapter:' + chapter.id) as { completedAt: string } | undefined;
+    if (!completed && previousChapterComplete && chapterComplete(chapter, counts)) {
+      const createdAt = nowIso(nowMs);
+      const inserted = insertBonus('chapter:' + chapter.id, 'chapter_bonus', createdAt, chapter.rewardXp);
+      if (inserted && notify) {
+        createUserNotification({
+          kind: 'system',
+          title: 'Career chapter completed: ' + chapter.title,
+          body: chapter.description + ' +' + chapter.rewardXp + ' XP',
+          href: '/progress',
+          dedupeKey: 'career-chapter:' + chapter.id
+        });
+      }
+      previousChapterComplete = inserted || Boolean(completed);
+    } else {
+      previousChapterComplete = Boolean(completed);
+    }
+  }
+}
+
+function careerCampaignSnapshot(): ProgressCareerCampaign {
+  const counts = campaignCounts();
+  const client = getDatabase().sqlite;
+  let previousChapterComplete = true;
+  const chapters = CAREER_CAMPAIGN.map(chapter => {
+    const completed = client.prepare(
+      "SELECT created_at AS completedAt FROM progress_events WHERE event_key=? AND event_type='chapter_bonus'"
+    ).get('chapter:' + chapter.id) as { completedAt: string } | undefined;
+    const steps = chapter.steps.map(step => {
+      const progress = Math.min(step.target, counts[step.eventType] ?? 0);
+      return {
+        id: step.id,
+        label: step.label,
+        progress,
+        target: step.target,
+        percent: Math.min(100, Math.round(progress / step.target * 100)),
+        completed: progress >= step.target
+      };
+    });
+    const locked = !previousChapterComplete;
+    const isComplete = Boolean(completed);
+    const result = {
+      id: chapter.id,
+      title: chapter.title,
+      description: chapter.description,
+      steps,
+      progress: steps.filter(step => step.completed).length,
+      totalSteps: steps.length,
+      percent: Math.round(steps.filter(step => step.completed).length / steps.length * 100),
+      rewardXp: chapter.rewardXp,
+      locked,
+      completedAt: completed?.completedAt ?? null
+    };
+    previousChapterComplete = isComplete;
+    return result;
+  });
+  return {
+    title: 'The career journey',
+    description: 'A long-form campaign that follows the real job-search process. Chapters do not expire, and the offer chapter is optional.',
+    chapters,
+    completedChapters: chapters.filter(chapter => chapter.completedAt !== null).length,
+    currentChapterId: chapters.find(chapter => !chapter.locked && chapter.completedAt === null)?.id ?? null
+  };
+}
+
+function progressCosmetics(totalXp: number): ProgressCosmetics {
+  const client = getDatabase().sqlite;
+  const row = client.prepare(
+    'SELECT progress_equipped_title AS titleId, progress_equipped_frame AS frameId FROM preferences WHERE id=1'
+  ).get() as { titleId: string | null; frameId: string } | undefined;
+  const unlockedAchievements = new Set((client.prepare(
+    'SELECT achievement_id AS id FROM progress_achievements'
+  ).all() as Array<{ id: string }>).map(item => item.id));
+  const titles = COSMETIC_TITLES.map(title => ({
+    ...title,
+    unlocked: unlockedAchievements.has(title.id)
+  }));
+  const frames = COSMETIC_FRAMES.map(frame => ({
+    ...frame,
+    unlocked: totalXp >= frame.unlockXp
+  }));
+  const equippedTitle = titles.find(title => title.id === row?.titleId && title.unlocked);
+  const equippedFrame = frames.find(frame => frame.id === row?.frameId && frame.unlocked) ?? frames[0]!;
+  return {
+    equippedTitleId: equippedTitle?.id ?? null,
+    equippedTitle: equippedTitle?.label ?? null,
+    equippedFrameId: equippedFrame.id,
+    titles,
+    frames
+  };
 }
 
 function syncAchievements(notify: boolean, nowMs: number, timezone: string): void {
@@ -570,12 +827,34 @@ function reminderSettings(): ProgressReminderSettings {
   };
 }
 
+export function updateProgressCosmetics(input: ProgressCosmeticInput): ProgressSnapshot {
+  ensureProgressDefaults();
+  if (input.titleId !== null && !COSMETIC_TITLES.some(title => title.id === input.titleId)) {
+    throw new Error('Choose a title from your unlocked collection.');
+  }
+  if (!COSMETIC_FRAMES.some(frame => frame.id === input.frameId)) {
+    throw new Error('Choose a valid profile frame.');
+  }
+  const client = getDatabase().sqlite;
+  const totalXp = Number((client.prepare('SELECT COALESCE(SUM(points), 0) AS total FROM progress_events').get() as { total: number }).total);
+  if (input.titleId && !client.prepare('SELECT 1 FROM progress_achievements WHERE achievement_id=?').get(input.titleId)) {
+    throw new Error('That title has not been unlocked yet.');
+  }
+  const frame = COSMETIC_FRAMES.find(item => item.id === input.frameId)!;
+  if (totalXp < frame.unlockXp) throw new Error('Earn ' + frame.unlockXp.toLocaleString() + ' XP to unlock that frame.');
+  client.prepare(
+    'UPDATE preferences SET progress_equipped_title=?,progress_equipped_frame=?,updated_at=? WHERE id=1'
+  ).run(input.titleId, input.frameId, nowIso());
+  return getProgressSnapshot();
+}
+
 export function recordProgressEvent(type: ProgressActivityType, eventKey: string): boolean {
   const points = EVENT_POINTS[type];
   if (!points || !eventKey.trim() || eventKey.length > 240) return false;
   ensureProgressDefaults();
   const settings = reminderSettings();
   const beforeEventMs = Date.now();
+  syncCareerCampaign(false, beforeEventMs);
   syncQuests(false, beforeEventMs, settings.timezone);
   syncAchievements(false, beforeEventMs, settings.timezone);
   syncCompletedGoals(false, beforeEventMs, settings.timezone);
@@ -584,6 +863,7 @@ export function recordProgressEvent(type: ProgressActivityType, eventKey: string
   ).run(randomUUID(), eventKey, type, points, nowIso());
   if (result.changes !== 1) return false;
   const nowMs = Date.now();
+  syncCareerCampaign(true, nowMs);
   syncQuests(true, nowMs, settings.timezone);
   syncAchievements(true, nowMs, settings.timezone);
   syncCompletedGoals(true, nowMs, settings.timezone);
@@ -593,6 +873,7 @@ export function recordProgressEvent(type: ProgressActivityType, eventKey: string
 export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
   ensureProgressDefaults();
   const settings = reminderSettings();
+  syncCareerCampaign(false, nowMs);
   syncQuests(false, nowMs, settings.timezone);
   syncAchievements(false, nowMs, settings.timezone);
   syncCompletedGoals(false, nowMs, settings.timezone);
@@ -659,7 +940,7 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
     "SELECT event_type AS eventType, COUNT(*) AS count FROM progress_events WHERE event_type NOT IN ('achievement_bonus','goal_bonus') GROUP BY event_type"
   ).all() as Array<{ eventType: string; count: number }>;
   const lifetimeCounts = Object.fromEntries(lifetimeEventRows.map(row => [row.eventType, Number(row.count)]));
-  const lifetimeActions = Object.entries(lifetimeCounts).filter(([type]) => type !== 'quest_bonus')
+  const lifetimeActions = Object.entries(lifetimeCounts).filter(([type]) => type !== 'quest_bonus' && type !== 'chapter_bonus')
     .reduce((sum, [, count]) => sum + count, 0);
   const questsCompleted = Number((client.prepare("SELECT COUNT(*) AS count FROM progress_events WHERE event_type='quest_bonus'").get() as { count: number }).count);
   const week = periodBounds('weekly', nowMs, settings.timezone);
@@ -674,6 +955,8 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
   };
   return {
     totalXp,
+    careerCampaign: careerCampaignSnapshot(),
+    cosmetics: progressCosmetics(totalXp),
     level,
     rankTitle: rank.title,
     nextRank,
