@@ -6,6 +6,7 @@ import type { RequestHandler } from './$types.js';
 const schema = z.object({
   autoTailorApplications: z.boolean(),
   browserHeadless: z.boolean(),
+  browserChannel: z.enum(['chromium', 'chrome', 'msedge']).optional(),
   autoUseReviewedApplicationAnswers: z.boolean(),
   browserDebugEnabled: z.boolean().optional()
 }).strict();
@@ -17,6 +18,7 @@ export const GET: RequestHandler = ({ locals }) => {
     preferences: {
       autoTailorApplications: preferences.autoTailorApplications,
       browserHeadless: preferences.browserHeadless,
+      browserChannel: preferences.browserChannel ?? 'chromium',
       autoUseReviewedApplicationAnswers: preferences.autoUseReviewedApplicationAnswers,
       browserDebugEnabled: preferences.browserDebugEnabled
     }
