@@ -55,7 +55,8 @@ export interface CareerWorkspaceSummary {
     typicalEducation: string | null;
     relatedWorkExperience: string | null;
     typicalOnTheJobTraining: string | null;
-    assessmentMatch: { matchScore: number } | null;
+    jobZone: number | null;
+    assessmentMatch: { matchScore: number; interestFit: string | null } | null;
   };
 }
 

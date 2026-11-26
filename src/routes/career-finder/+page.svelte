@@ -60,7 +60,7 @@
   $: answeredTotal = answeredCount + answeredValueCount;
   $: interestScaleMax = assessment?.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 40 : 5;
   $: leadingInterests = assessment
-    ? CAREER_INTERESTS.map((interest) => ({ ...interest, score: assessment.interests[interest.code] }))
+    ? CAREER_INTERESTS.map((interest) => ({ ...interest, score: assessment?.interests[interest.code] ?? 0 }))
       .sort((left, right) => right.score - left.score)
       .filter((interest, index, ranked) => index < 3 || interest.score === ranked[2]?.score)
     : [];
@@ -509,7 +509,7 @@
         <h2>Your career matches</h2>
         <p>{assessment.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 'Based on the verbatim 60-item O*NET Interest Profiler Short Form. Maxer planning preferences are displayed separately.' : 'This saved result was produced by an earlier Maxer RIASEC survey and is retained for history.'}</p>
         <p class="fine-print">Completed {new Date(assessment.createdAt).toLocaleString()}</p>
-        <p class="fine-print">Separate planning preferences: {CAREER_PRIORITY_OPTIONS.find((option) => option.value === assessment.answers.priority)?.label ?? 'Not specified'} · {assessment.answers.educationLevel.replaceAll('-', ' ')} · {assessment.answers.trainingCommitment.replaceAll('-', ' ')} · {assessment.answers.minimumAnnualPay > 0 ? formatPay(assessment.answers.minimumAnnualPay) + ' target pay' : 'No pay target'}. These preferences do not change the O*NET interest-fit categories or their order.</p>
+        <p class="fine-print">Separate planning preferences: {CAREER_PRIORITY_OPTIONS.find((option) => option.value === assessment?.answers.priority)?.label ?? 'Not specified'} · {assessment.answers.educationLevel.replaceAll('-', ' ')} · {assessment.answers.trainingCommitment.replaceAll('-', ' ')} · {assessment.answers.minimumAnnualPay > 0 ? formatPay(assessment.answers.minimumAnnualPay) + ' target pay' : 'No pay target'}. These preferences do not change the O*NET interest-fit categories or their order.</p>
       </div>
       <button class="secondary" type="button" onclick={() => beginAssessment(assessment, false)}>Retake as a new assessment</button>
     </section>
@@ -681,8 +681,8 @@
   .career-status { display: flex; justify-content: space-between; gap: 1rem; }
   .career-assessment-heading, .career-results-heading, .career-match-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
   .career-progress-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .career-progress-track, .career-interest-track, .career-score-track { overflow: hidden; height: .5rem; background: var(--mx-surface-muted); border-radius: 999px; }
-  .career-progress-track > span, .career-interest-track > span, .career-score-track > span { display: block; height: 100%; background: var(--mx-accent); border-radius: inherit; }
+  .career-progress-track, .career-interest-track { overflow: hidden; height: .5rem; background: var(--mx-surface-muted); border-radius: 999px; }
+  .career-progress-track > span, .career-interest-track > span { display: block; height: 100%; background: var(--mx-accent); border-radius: inherit; }
   .career-scale-hint { margin: 1.2rem 0 .6rem; color: var(--mx-muted); font-size: .85rem; }
   .career-question-list { display: grid; gap: 1rem; margin-top: 1rem; }
   .career-question { border: 0; border-bottom: 1px solid var(--mx-border); padding: 0 0 1rem; margin: 0; min-width: 0; }
