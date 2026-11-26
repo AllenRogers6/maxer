@@ -5,7 +5,8 @@ import { createConnection, type Socket } from 'node:net';
 import { BrowserWorkerEventChannel, type BrowserWorkerEventHandlers } from './browser-worker-events.js';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium, type Browser, type Dialog, type Locator, type Page } from 'playwright';
+import type { BrowserChannel } from '../browser-channel.js';
+import { chromium, type Browser, type BrowserServer, type Dialog, type Locator, type Page } from 'playwright';
 import { installBrowserPageHelpers } from './browser-page-helpers.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 import { getDataDirectory } from './db/index.js';
@@ -137,7 +138,94 @@ export interface BrowserDriverAttention {
 
 export interface BrowserDriver {
   readonly name: BrowserDriverName;
-  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void): Promise<BrowserDriverSession>;
+  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void, browserChannel?: BrowserChannel): Promise<BrowserDriverSession>;
+}
+
+export type BrowserDriverStartupErrorCode =
+  | 'BROWSER_NOT_INSTALLED'
+  | 'BROWSER_DISPLAY_UNAVAILABLE'
+  | 'BROWSER_SYSTEM_DEPENDENCY_MISSING'
+  | 'BROWSER_NETWORK_FILTER_FAILED'
+  | 'BROWSER_START_FAILED';
+
+export class BrowserDriverStartupError extends Error {
+  constructor(message: string, readonly code: BrowserDriverStartupErrorCode) {
+    super(message);
+    this.name = 'BrowserDriverStartupError';
+  }
+}
+
+export type BrowserServerCloseResult = 'closed' | 'killed';
+
+export async function closePlaywrightBrowserServer(
+  server: Pick<BrowserServer, 'close' | 'kill'>,
+  timeoutMs = 5000
+): Promise<BrowserServerCloseResult> {
+  const timeout = Number.isFinite(timeoutMs) ? Math.max(1, Math.min(30_000, Math.floor(timeoutMs))) : 5000;
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      server.close(),
+      new Promise<never>((_resolve, reject) => {
+        timeoutHandle = setTimeout(() => reject(new Error('Browser shutdown timed out.')), timeout);
+      })
+    ]);
+    return 'closed';
+  } catch {
+    await server.kill();
+    return 'killed';
+  } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+  }
+}
+
+export function classifyBrowserStartupError(
+  error: unknown,
+  channel: BrowserChannel,
+  headless: boolean
+): { code: BrowserDriverStartupErrorCode; message: string } {
+  const detail = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  if (/missing.*shared librar|error while loading shared librar|\\.so(?:\\.|\\s|$)|dll load failed/.test(detail)) {
+    return {
+      code: 'BROWSER_SYSTEM_DEPENDENCY_MISSING',
+      message: 'The selected browser is missing an operating-system dependency. On Linux, run "npx playwright install-deps chromium" from the Maxer project directory, install any reported system package, and retry.'
+    };
+  }
+  if (!headless && /no usable sandbox|no x server|missing x server|cannot open display|display.*not set|wayland.*not set|failed to connect to.*display/.test(detail)) {
+    return {
+      code: 'BROWSER_DISPLAY_UNAVAILABLE',
+      message: 'A graphical desktop session is not available. Start Maxer from your desktop session or enable headless browser sessions in Settings → Preferences → Application preparation.'
+    };
+  }
+  if (/econnrefused|err_proxy_connection_failed|proxy.*(?:refused|unavailable|failed)|tunnel connection failed/.test(detail)) {
+    return {
+      code: 'BROWSER_NETWORK_FILTER_FAILED',
+      message: 'Maxer could not start its restricted browser network filter. Check that local loopback connections are available and restart Maxer. Requests to unapproved hosts remain blocked.'
+    };
+  }
+  if (/executable.*(?:does not exist|not found)|browser executable.*not found|failed to launch.*(?:chrome|chromium|msedge)|spawn.*enoent/.test(detail)) {
+    if (channel === 'chrome') {
+      return {
+        code: 'BROWSER_NOT_INSTALLED',
+        message: 'Google Chrome could not be found. Install Google Chrome for this user, or select Playwright-managed Chromium in Settings → Preferences → Application preparation.'
+      };
+    }
+    if (channel === 'msedge') {
+      return {
+        code: 'BROWSER_NOT_INSTALLED',
+        message: 'Microsoft Edge could not be found. Install Microsoft Edge for this user, or select Playwright-managed Chromium in Settings → Preferences → Application preparation.'
+      };
+    }
+    return {
+      code: 'BROWSER_NOT_INSTALLED',
+      message: 'Playwright-managed Chromium is not installed. From the Maxer project directory, run "npx playwright install chromium", then restart Maxer.'
+    };
+  }
+  const browserName = channel === 'chrome' ? 'Google Chrome' : channel === 'msedge' ? 'Microsoft Edge' : 'Playwright-managed Chromium';
+  return {
+    code: 'BROWSER_START_FAILED',
+    message: browserName + ' could not start. Confirm it is installed and available to the current user, then check Settings → Preferences → Application preparation → Browser debugger for the recorded startup error.'
+  };
 }
 
 const AUXILIARY_HOSTS = new Set([
@@ -1176,10 +1264,11 @@ class PlaywrightBrowserDriver implements BrowserDriver {
   private browser: Browser | null = null;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void): Promise<BrowserDriverSession> {
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void, browserChannel: BrowserChannel = 'chromium'): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider, expectedHost);
     if (this.browser?.isConnected()) throw new Error('A browser session is already active.');
     let browser: Browser | null = null;
+    let browserServer: BrowserServer | null = null;
     let egressProxy: Awaited<ReturnType<typeof createBrowserEgressProxy>> | null = null;
     try {
       egressProxy = await createBrowserEgressProxy({
@@ -1192,7 +1281,9 @@ class PlaywrightBrowserDriver implements BrowserDriver {
             /^grnhse-prod-[a-z0-9-]+\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$/.test(hostname);
         }
       });
-      browser = await chromium.launch({
+      browserServer = await chromium.launchServer({
+        host: '127.0.0.1',
+        channel: browserChannel,
         headless,
         proxy: {
           server: egressProxy.server,
@@ -1210,6 +1301,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'
         ]
       });
+      browser = await chromium.connect(browserServer.wsEndpoint());
       const snapshot = profileAccountId ? loadBrowserProfileSnapshot(profileAccountId, 'playwright') : null;
       let storageState: unknown;
       try { storageState = snapshot ? JSON.parse(snapshot.toString('utf8')) as unknown : undefined; }
@@ -1524,33 +1616,57 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       this.browser = browser;
       this.activeSessionId = sessionId;
       let closed = false;
-      const close = async (): Promise<void> => {
-        if (closed) return;
+      let closePromise: Promise<void> | null = null;
+      const close = (): Promise<void> => {
+        if (closePromise) return closePromise;
         closed = true;
         clearInterval(checkpointTimer);
-        await checkpoint();
-        if (this.activeSessionId === sessionId) {
-          this.activeSessionId = null;
-          this.browser = null;
-        }
-        try {
-          if (browser?.isConnected()) await browser.close().catch(() => undefined);
-        } finally {
-          await egressProxy?.close().catch(() => undefined);
-          egressProxy = null;
-        }
+        closePromise = (async () => {
+          try {
+            await Promise.race([checkpoint(), delay(5000)]).catch(() => undefined);
+          } finally {
+            if (this.activeSessionId === sessionId) {
+              this.activeSessionId = null;
+              this.browser = null;
+            }
+            await Promise.race([context.close().catch(() => undefined), delay(2000)]);
+            try { await browser?.close().catch(() => undefined); }
+            finally {
+              try {
+                if (browserServer) {
+                  const result = await closePlaywrightBrowserServer(browserServer);
+                  if (result === 'killed') {
+                    recordDiagnostic({
+                      scope: 'browser',
+                      level: 'warn',
+                      event: 'browser.process.close_escalated',
+                      message: 'The browser did not close gracefully; Maxer terminated its browser process.',
+                      details: { provider, channel: browserChannel }
+                    });
+                  }
+                }
+              } finally {
+                await egressProxy?.close().catch(() => undefined);
+                egressProxy = null;
+                browserServer = null;
+                browser = null;
+              }
+            }
+          }
+        })();
+        return closePromise;
       };
-      page.on('close', () => { void close(); });
+      const recordCloseFailure = (error: unknown): void => {
+        recordException(error, {
+          scope: 'browser',
+          level: 'error',
+          event: 'browser.process.close_failed',
+          details: { provider, channel: browserChannel }
+        });
+      };
+      page.on('close', () => { void close().catch(recordCloseFailure); });
       browser.on('disconnected', () => {
-        if (closed) return;
-        closed = true;
-        clearInterval(checkpointTimer);
-        if (this.activeSessionId === sessionId) {
-          this.activeSessionId = null;
-          this.browser = null;
-        }
-        void egressProxy?.close().catch(() => undefined);
-        egressProxy = null;
+        if (!closed) void close().catch(recordCloseFailure);
       });
       const browserPage = new PlaywrightPage(
         page, provider, expectedHost ?? new URL(url.toString()).hostname,
@@ -1578,11 +1694,29 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         resume: async () => { if (closed) throw new Error('The browser session is closed.'); paused = false; },
         close
       };
-    } catch {
-      if (browser?.isConnected()) await browser.close().catch(() => undefined);
-      await egressProxy?.close().catch(() => undefined);
-      egressProxy = null;
-      throw new Error('A visible Playwright browser could not be started. Install Chromium and use a graphical desktop.');
+    } catch (error) {
+      try {
+        if (browserServer) await closePlaywrightBrowserServer(browserServer);
+        else if (browser?.isConnected()) await browser.close().catch(() => undefined);
+      } catch (cleanupError) {
+        recordException(cleanupError, {
+          scope: 'browser',
+          level: 'error',
+          event: 'browser.process.startup_cleanup_failed',
+          details: { provider, channel: browserChannel }
+        });
+      } finally {
+        await egressProxy?.close().catch(() => undefined);
+        egressProxy = null;
+      }
+      const failure = classifyBrowserStartupError(error, browserChannel, headless);
+      recordException(error, {
+        scope: 'browser',
+        level: 'error',
+        event: 'browser.playwright.start_failed',
+        details: { provider, channel: browserChannel, headless, errorCode: failure.code }
+      });
+      throw new BrowserDriverStartupError(failure.message, failure.code);
     }
   }
 }

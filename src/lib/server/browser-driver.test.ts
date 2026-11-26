@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, isLikelyFinalApplicationApiPath, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, isPermittedBrowserAssetRequest, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, isPermittedBrowserAssetRequest, getBrowserDriver, getBrowserDriverName, closePlaywrightBrowserServer, classifyBrowserStartupError } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -551,6 +551,41 @@ describe('browser driver selection', () => {
     expect(nodriver).toContain("...(options?.expectedCurrentValue !== undefined ? { expectedCurrentValue: options.expectedCurrentValue } : {})");
     expect(nodriver).toContain("await this.press('Control+A'");
     expect(nodriver).toContain("supervisor.request<{ typed: boolean }>('type_text'");
+  });
+
+  it('closes browser servers gracefully when the browser responds', async () => {
+    let killed = false;
+    const result = await closePlaywrightBrowserServer({
+      close: async () => undefined,
+      kill: async () => { killed = true; }
+    }, 50);
+    expect(result).toBe('closed');
+    expect(killed).toBe(false);
+  });
+
+  it('kills browser servers when graceful shutdown hangs', async () => {
+    let killed = false;
+    const result = await closePlaywrightBrowserServer({
+      close: () => new Promise<void>(() => undefined),
+      kill: async () => { killed = true; }
+    }, 5);
+    expect(result).toBe('killed');
+    expect(killed).toBe(true);
+  });
+
+  it('gives actionable instructions for common browser startup failures', () => {
+    expect(classifyBrowserStartupError(new Error("Executable doesn't exist at /private/browser/chrome"), 'chromium', true)).toMatchObject({
+      code: 'BROWSER_NOT_INSTALLED',
+      message: expect.stringContaining('npx playwright install chromium')
+    });
+    expect(classifyBrowserStartupError(new Error('Missing X server or $DISPLAY'), 'chrome', false)).toMatchObject({
+      code: 'BROWSER_DISPLAY_UNAVAILABLE',
+      message: expect.stringContaining('headless browser sessions')
+    });
+    expect(classifyBrowserStartupError(new Error('error while loading shared libraries: libnss3.so'), 'msedge', true)).toMatchObject({
+      code: 'BROWSER_SYSTEM_DEPENDENCY_MISSING',
+      message: expect.stringContaining('install-deps chromium')
+    });
   });
 
   it('keeps Playwright as the default driver', () => {

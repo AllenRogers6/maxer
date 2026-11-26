@@ -19,7 +19,7 @@ import {
   resolveEmployerApplicationLandingUrl
 } from '../application-adapters.js';
 export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
-import { getBrowserDriver, type BrowserDriverAttention, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider, type BrowserUploadNetworkDiagnostic } from './browser-driver.js';
+import { getBrowserDriver, BrowserDriverStartupError, type BrowserDriverAttention, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider, type BrowserUploadNetworkDiagnostic } from './browser-driver.js';
 import { createSubmissionPayloadSnapshot, type SubmissionPayloadSnapshot } from './application-submission-payload.js';
 import { assessAdapterSubmissionResponse } from './application-adapter-contracts.js';
 import {
@@ -604,7 +604,13 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
   const target = getBrowserTarget(applicationId);
   if (!target) throw new BrowserAssistanceError('Open a direct employer application page. Job-board listings are not automated.', 422);
   const launchUrl = startUrlOverride ?? target.url;
-  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'browser session requested', { provider: target.provider, host: target.host, headless: headlessOverride ?? getSearchPreferences().browserHeadless ?? false });
+  const preferences = getSearchPreferences();
+  recordBrowserDebug(preferences.browserDebugEnabled ?? false, 'browser', 'browser session requested', {
+    provider: target.provider,
+    host: target.host,
+    channel: preferences.browserChannel ?? 'chromium',
+    headless: headlessOverride ?? preferences.browserHeadless ?? false
+  });
   if (!isPermittedBrowserRequestUrl(launchUrl, target.provider, target.host)) throw new BrowserAssistanceError('The requested employer page is outside the permitted host.', 403);
   let profileAccountId = accountId;
   if (profileAccountId) {
@@ -640,7 +646,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
       status: 'running',
       attention: null,
       recovered: false,
-      headless: headlessOverride ?? getSearchPreferences().browserHeadless ?? false
+      headless: headlessOverride ?? preferences.browserHeadless ?? false
     };
 
     let driverSession: BrowserDriverSession | null = null;
@@ -655,7 +661,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     };
     try {
       details.recovered = claimBrowserSessionLease(details);
-      driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host, onDriverAttention);
+      driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host, onDriverAttention, preferences.browserChannel ?? 'chromium');
       if (details.attention) await driverSession.pause();
       const current: ActiveBrowserSession = {
         details, driverSession, page: driverSession.page, monitorCleanup: [], monitorTimer: null, leaseHeartbeat: null,
@@ -692,9 +698,11 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
         detectedAt: new Date().toISOString()
       };
       try { persistBrowserSession(details); } catch { /* Keep the original startup error. */ }
+      const code = error instanceof BrowserDriverStartupError ? error.code : 'BROWSER_ASSISTANCE_FAILED';
       throw new BrowserAssistanceError(
-        error instanceof Error ? error.message : 'A browser could not be started. Verify the selected driver and graphical desktop.',
-        503
+        error instanceof Error ? error.message : 'A browser could not be started. Check the selected browser and desktop session.',
+        503,
+        code
       );
     }
   })();
