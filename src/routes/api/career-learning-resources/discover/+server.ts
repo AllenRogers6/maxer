@@ -2,6 +2,29 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types.js';
 import { discoverCareerLearningResources, parseCareerResourceDiscoveryInput } from '#lib/server/career-resource-discovery.js';
 
+async function readBoundedRequestBody(request: Request, limit: number): Promise<string> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let body = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        await reader.cancel();
+        throw new RangeError('Resource discovery request is too large.');
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    return body + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   const declaredLength = Number(request.headers.get('content-length') ?? 0);
@@ -10,10 +33,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   }
   let body: unknown;
   try {
-    const raw = await request.text();
-    if (raw.length > 8192) return json({ error: 'Resource discovery request is too large.' }, { status: 413 });
-    body = JSON.parse(raw) as unknown;
-  } catch {
+    body = JSON.parse(await readBoundedRequestBody(request, 8192)) as unknown;
+  } catch (error) {
+    if (error instanceof RangeError) return json({ error: error.message }, { status: 413 });
     return json({ error: 'Invalid resource discovery request.' }, { status: 400 });
   }
   try {
