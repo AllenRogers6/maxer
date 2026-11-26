@@ -320,10 +320,16 @@
       <p class="muted">Your activity across the full job-search journey, not just application volume.</p>
     </div>
     <div class="journey-stat-grid">
-      <article class="journey-stat panel"><span>Discovery</span><strong>{progress.journeyStats.discovery}</strong><small>Jobs saved and careers explored</small></article>
-      <article class="journey-stat panel"><span>Preparation</span><strong>{progress.journeyStats.preparation}</strong><small>Documents and career-plan steps</small></article>
-      <article class="journey-stat panel"><span>Applications</span><strong>{progress.journeyStats.applications}</strong><small>Applications created and submitted</small></article>
-      <article class="journey-stat panel"><span>Outcomes</span><strong>{progress.journeyStats.outcomes}</strong><small>Interviews and offers recorded</small></article>
+      {#each progress.journeyMastery as mastery (mastery.domain)}
+        <article class="journey-stat panel">
+          <span>{mastery.domain.replace('-', ' ')}</span>
+          <strong>{mastery.title}</strong>
+          <small>{mastery.actions} recorded actions{mastery.nextTitle ? ' · ' + (mastery.nextThreshold! - mastery.actions) + ' to ' + mastery.nextTitle : ' · Maximum mastery'}</small>
+          <div class="mastery-track" role="progressbar" aria-label={mastery.domain + ' mastery'} aria-valuemin="0" aria-valuemax="100" aria-valuenow={mastery.percent}>
+            <span style={'width:' + mastery.percent + '%'}></span>
+          </div>
+        </article>
+      {/each}
     </div>
     <div class="momentum-stats panel">
       <div><strong>{progress.lifetimeActions.toLocaleString()}</strong><span>Meaningful actions</span></div>
@@ -597,8 +603,10 @@
   .journey-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .journey-stat { display: grid; gap: 5px; padding: 17px; }
   .journey-stat span { color: var(--mx-muted); font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
-  .journey-stat strong { font-size: 29px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .journey-stat strong { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .journey-stat small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .mastery-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
+  .mastery-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
   .momentum-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px; }
   .momentum-stats div { display: grid; gap: 3px; text-align: center; }
   .momentum-stats strong { font-size: 22px; font-variant-numeric: tabular-nums; }
