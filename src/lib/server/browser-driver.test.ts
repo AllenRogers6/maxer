@@ -590,6 +590,10 @@ describe('browser driver selection', () => {
       code: 'BROWSER_SYSTEM_DEPENDENCY_MISSING',
       message: expect.stringContaining('install-deps chromium')
     });
+    expect(classifyBrowserStartupError(new Error('libnss3.so: cannot open shared object file'), 'msedge', true)).toMatchObject({
+      code: 'BROWSER_SYSTEM_DEPENDENCY_MISSING',
+      message: expect.stringContaining('install-deps chromium')
+    });
   });
 
   it('keeps Playwright as the default driver', () => {

@@ -197,7 +197,7 @@ export function classifyBrowserStartupError(
   headless: boolean
 ): { code: BrowserDriverStartupErrorCode; message: string } {
   const detail = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-  if (/missing.*shared librar|error while loading shared librar|\\.so(?:\\.|\\s|$)|dll load failed/.test(detail)) {
+  if (/missing.*shared librar|error while loading shared librar|\.so(?:[:.]|\s|$)|dll load failed/.test(detail)) {
     return {
       code: 'BROWSER_SYSTEM_DEPENDENCY_MISSING',
       message: 'The selected browser is missing an operating-system dependency. On Linux, run "npx playwright install-deps chromium" from the Maxer project directory, install any reported system package, and retry.'
