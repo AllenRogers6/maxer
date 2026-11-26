@@ -34,7 +34,9 @@ export const CAREER_QUESTION_GROUPS = [
       { id: 'r1', text: 'Building, repairing, or assembling physical things sounds satisfying.' },
       { id: 'r2', text: 'I would enjoy using tools, machines, or technical equipment.' },
       { id: 'r3', text: 'I like work that involves moving around or being outdoors.' },
-      { id: 'r4', text: 'I would rather make, fix, or operate something than only talk about it.' }
+      { id: 'r4', text: 'I would rather make, fix, or operate something than only talk about it.' },
+      { id: 'r5', text: 'I would enjoy troubleshooting equipment and finding the cause of a mechanical problem.' },
+      { id: 'r6', text: 'I like working with physical materials where safety and precision matter.' }
     ]
   },
   {
@@ -44,7 +46,9 @@ export const CAREER_QUESTION_GROUPS = [
       { id: 'i1', text: 'I enjoy investigating why something happens and finding evidence.' },
       { id: 'i2', text: 'Working with data, patterns, numbers, or detailed information interests me.' },
       { id: 'i3', text: 'I like diagnosing difficult problems and figuring out how systems work.' },
-      { id: 'i4', text: 'I would enjoy learning deeply about scientific, technical, or complex subjects.' }
+      { id: 'i4', text: 'I would enjoy learning deeply about scientific, technical, or complex subjects.' },
+      { id: 'i5', text: 'I enjoy comparing several explanations before deciding which is best supported.' },
+      { id: 'i6', text: 'I would enjoy learning specialized tools or methods to answer difficult questions.' }
     ]
   },
   {
@@ -54,7 +58,9 @@ export const CAREER_QUESTION_GROUPS = [
       { id: 'a1', text: 'I enjoy designing visuals, products, spaces, or experiences.' },
       { id: 'a2', text: 'Writing, storytelling, or communicating ideas creatively appeals to me.' },
       { id: 'a3', text: 'I like making things that are original, expressive, or visually interesting.' },
-      { id: 'a4', text: 'I prefer having room to experiment instead of following one fixed method.' }
+      { id: 'a4', text: 'I prefer having room to experiment instead of following one fixed method.' },
+      { id: 'a5', text: 'I like revising creative work based on feedback until it communicates clearly.' },
+      { id: 'a6', text: 'I enjoy presenting or performing creative work for an audience.' }
     ]
   },
   {
@@ -64,7 +70,9 @@ export const CAREER_QUESTION_GROUPS = [
       { id: 's1', text: 'I enjoy teaching, explaining, or helping someone learn a new skill.' },
       { id: 's2', text: 'Supporting people through a difficult situation feels meaningful.' },
       { id: 's3', text: 'I would enjoy work involving care, service, coaching, or guidance.' },
-      { id: 's4', text: 'I like listening, communicating, and working through problems with others.' }
+      { id: 's4', text: 'I like listening, communicating, and working through problems with others.' },
+      { id: 's5', text: 'I can stay patient when someone needs repeated explanations or support.' },
+      { id: 's6', text: 'I would enjoy adapting my communication to people with different needs.' }
     ]
   },
   {
@@ -74,7 +82,9 @@ export const CAREER_QUESTION_GROUPS = [
       { id: 'e1', text: 'I enjoy taking the lead and helping a group reach a goal.' },
       { id: 'e2', text: 'Presenting ideas, persuading, negotiating, or selling appeals to me.' },
       { id: 'e3', text: 'I like starting projects, businesses, or initiatives and making them happen.' },
-      { id: 'e4', text: 'I am comfortable making decisions, setting direction, and taking responsibility.' }
+      { id: 'e4', text: 'I am comfortable making decisions, setting direction, and taking responsibility.' },
+      { id: 'e5', text: 'I enjoy setting measurable goals and tracking progress toward them.' },
+      { id: 'e6', text: 'I am comfortable building relationships and persuading others to support an idea.' }
     ]
   },
   {
@@ -84,7 +94,9 @@ export const CAREER_QUESTION_GROUPS = [
       { id: 'c1', text: 'I enjoy keeping records, schedules, files, or information organized.' },
       { id: 'c2', text: 'I like careful work where accuracy and attention to detail matter.' },
       { id: 'c3', text: 'Following clear processes and making them more efficient appeals to me.' },
-      { id: 'c4', text: 'I would enjoy working with budgets, measurements, lists, or structured data.' }
+      { id: 'c4', text: 'I would enjoy working with budgets, measurements, lists, or structured data.' },
+      { id: 'c5', text: 'I like finding errors and checking information against clear standards.' },
+      { id: 'c6', text: 'I enjoy learning structured systems and following procedures accurately.' }
     ]
   }
 ] as const;

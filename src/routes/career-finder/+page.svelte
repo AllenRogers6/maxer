@@ -36,7 +36,7 @@
   let describeError = '';
   let describeMethod = 'local-keyword-and-task-matching';
   let describedMatches: Array<{
-    soc: string; title: string; matchScore: number; description: string;
+    soc: string; onetCode: string; title: string; matchScore: number; description: string;
     matchedTerms: string[]; reasons: string[]; avoidConflicts: string[]; aiReason?: string; medianAnnualWage: number | null;
     annualMeanWage: number | null; growthPercent: number | null; annualOpenings: number | null;
     typicalEducation: string | null; sampleTask: string | null;
@@ -47,14 +47,15 @@
   let priority: CareerPriority = 'interest';
   let saving = false;
   let errorMessage = '';
+  $: assessmentStepCount = CAREER_QUESTION_GROUPS.length + 2;
   $: currentGroup = CAREER_QUESTION_GROUPS[Math.min(step, CAREER_QUESTION_GROUPS.length - 1)]!;
   $: answeredCount = Object.keys(ratings).length;
   $: answeredValueCount = Object.keys(workValueRatings).length;
   $: answeredTotal = answeredCount + answeredValueCount;
   $: payTargetValid = priority !== 'pay' || (Number.isFinite(Number(minimumAnnualPay)) && Number(minimumAnnualPay) > 0);
-  $: currentStepComplete = step < 6
+  $: currentStepComplete = step < CAREER_QUESTION_GROUPS.length
     ? currentGroup.questions.every((question) => ratings[question.id] !== undefined)
-    : step === 6
+    : step === CAREER_QUESTION_GROUPS.length
       ? CAREER_WORK_VALUES.every((value) => workValueRatings[value.code] !== undefined)
       : answeredCount === CAREER_QUESTION_COUNT && answeredValueCount === CAREER_WORK_VALUES.length;
 
@@ -113,7 +114,7 @@
     }
   }
 
-  function catalogPageUrl(page: number, includeJobFilters = true) {
+  function catalogPageUrl(page: number) {
     const params = new URLSearchParams();
     const filters = data.catalogFilters;
     if (filters.query) params.set('q', filters.query);
@@ -122,40 +123,8 @@
     if (filters.minimumGrowth !== null) params.set('growth', String(filters.minimumGrowth));
     if (filters.maximumEducation !== null) params.set('education', String(filters.maximumEducation));
     if (filters.sort !== 'title') params.set('sort', filters.sort);
-    if (includeJobFilters) {
-      const jobs = data.jobFilters;
-      if (jobs.query) params.set('jobQ', jobs.query);
-      if (jobs.location) params.set('jobLocation', jobs.location);
-      if (jobs.employmentType) params.set('jobType', jobs.employmentType);
-      if (jobs.workArrangement) params.set('jobWork', jobs.workArrangement);
-      if (jobs.postedWithinDays !== null) params.set('jobPosted', String(jobs.postedWithinDays));
-      if (jobs.sort !== 'relevance') params.set('jobSort', jobs.sort);
-      if (jobs.minScore) params.set('jobScore', String(jobs.minScore));
-      if (jobs.hasDescription) params.set('jobDescription', '1');
-    }
+    if (filters.profileType && filters.profileType !== 'all') params.set('profile', filters.profileType);
     params.set('page', String(page));
-    return '/career-finder?' + params.toString();
-  }
-
-  function jobPageUrl(page: number) {
-    const params = new URLSearchParams();
-    const catalog = data.catalogFilters;
-    if (catalog.query) params.set('q', catalog.query);
-    if (catalog.category) params.set('group', catalog.category);
-    if (catalog.minimumAnnualPay) params.set('pay', String(catalog.minimumAnnualPay));
-    if (catalog.minimumGrowth !== null) params.set('growth', String(catalog.minimumGrowth));
-    if (catalog.maximumEducation !== null) params.set('education', String(catalog.maximumEducation));
-    if (catalog.sort !== 'title') params.set('sort', catalog.sort);
-    const jobs = data.jobFilters;
-    if (jobs.query) params.set('jobQ', jobs.query);
-    if (jobs.location) params.set('jobLocation', jobs.location);
-    if (jobs.employmentType) params.set('jobType', jobs.employmentType);
-    if (jobs.workArrangement) params.set('jobWork', jobs.workArrangement);
-    if (jobs.postedWithinDays !== null) params.set('jobPosted', String(jobs.postedWithinDays));
-    if (jobs.sort !== 'relevance') params.set('jobSort', jobs.sort);
-    if (jobs.minScore) params.set('jobScore', String(jobs.minScore));
-    if (jobs.hasDescription) params.set('jobDescription', '1');
-    params.set('jobPage', String(page));
     return '/career-finder?' + params.toString();
   }
 
@@ -233,16 +202,6 @@
     return value === null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
   }
 
-  function formatJobPay(job: PageData['jobResults']['jobs'][number]) {
-    if (job.payMinCents === null && job.payMaxCents === null) return 'Pay not disclosed';
-    const candidateCurrency = (job.currency || 'USD').toUpperCase();
-    const currency = /^[A-Z]{3}$/.test(candidateCurrency) ? candidateCurrency : 'USD';
-    const format = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(value / 100);
-    const low = job.payMinCents === null ? null : format(job.payMinCents);
-    const high = job.payMaxCents === null ? null : format(job.payMaxCents);
-    const range = low && high && low !== high ? low + '–' + high : low ?? high ?? 'Pay not disclosed';
-    return range + (job.payPeriod ? ' / ' + job.payPeriod.replaceAll('_', ' ') : '');
-  }
 </script>
 
 <svelte:head>
@@ -259,16 +218,9 @@
       <span class="career-hub-count">{data.catalog.total.toLocaleString()} occupations</span>
     </div>
     <form class="career-catalog-filters" method="GET" action="/career-finder">
-      <input type="hidden" name="jobQ" value={data.jobFilters.query} />
-      <input type="hidden" name="jobLocation" value={data.jobFilters.location} />
-      <input type="hidden" name="jobType" value={data.jobFilters.employmentType} />
-      <input type="hidden" name="jobWork" value={data.jobFilters.workArrangement} />
-      {#if data.jobFilters.postedWithinDays !== null}<input type="hidden" name="jobPosted" value={data.jobFilters.postedWithinDays} />{/if}
-      {#if data.jobFilters.sort !== 'relevance'}<input type="hidden" name="jobSort" value={data.jobFilters.sort} />{/if}
-      {#if data.jobFilters.minScore}<input type="hidden" name="jobScore" value={data.jobFilters.minScore} />{/if}
-      {#if data.jobFilters.hasDescription}<input type="hidden" name="jobDescription" value="1" />{/if}
       <label class="career-catalog-query"><span>Search job titles and duties</span><input name="q" value={data.catalogFilters.query} maxlength="100" placeholder="e.g. repair equipment, analyze data, help patients" /></label>
       <label><span>Career area</span><select name="group" value={data.catalogFilters.category}><option value="">All career areas</option>{#each data.careerCategories as category (category.value)}<option value={category.value}>{category.label}</option>{/each}</select></label>
+      <label><span>Occupation profile</span><select name="profile" value={data.catalogFilters.profileType ?? 'all'}><option value="all">All O*NET profiles</option><option value="core">Main occupation profiles</option><option value="specialty">Specialty and niche profiles</option></select></label>
       <label><span>Minimum median pay</span><select name="pay" value={String(data.catalogFilters.minimumAnnualPay)}><option value="0">Any pay</option><option value="30000">$30,000+</option><option value="40000">$40,000+</option><option value="50000">$50,000+</option><option value="60000">$60,000+</option><option value="75000">$75,000+</option><option value="100000">$100,000+</option></select></label>
       <label><span>Minimum projected growth</span><select name="growth" value={data.catalogFilters.minimumGrowth === null ? '' : String(data.catalogFilters.minimumGrowth)}><option value="">Any outlook</option><option value="0">0% or higher</option><option value="5">5% or higher</option><option value="10">10% or higher</option><option value="20">20% or higher</option></select></label>
       <label><span>Typical education</span><select name="education" value={data.catalogFilters.maximumEducation === null ? '' : String(data.catalogFilters.maximumEducation)}><option value="">Any education level</option><option value="0">No formal credential</option><option value="1">High school / GED or below</option><option value="2">Certificate / nondegree or below</option><option value="3">Associate degree or below</option><option value="4">Bachelor’s degree or below</option><option value="5">Master’s degree or below</option><option value="6">Doctoral / professional degree</option></select></label>
@@ -276,10 +228,10 @@
       <div class="career-catalog-actions"><button class="primary" type="submit">Search careers</button><a class="text-link" href="/career-finder">Clear filters</a></div>
     </form>
     <div class="career-catalog-results">
-      {#each data.catalog.careers as career (career.soc)}
+      {#each data.catalog.careers as career (career.onetCode)}
         <article class="career-catalog-card">
           <div class="career-catalog-card-top"><Badge>{career.category}</Badge><span class="career-soc">{career.soc}</span></div>
-          <a class="career-catalog-title" href={'/career-finder/' + career.soc}>{career.title}</a>
+          <a class="career-catalog-title" href={'/career-finder/' + career.onetCode}>{career.title}</a>
           <p>{career.description || 'Explore the occupation guide for typical duties and entry paths.'}</p>
           {#if career.sampleTask}<p class="career-sample-task"><strong>Example work:</strong> {career.sampleTask}</p>{/if}
           <div class="career-catalog-metrics">
@@ -297,80 +249,7 @@
     <div class="career-catalog-pagination"><span>Page {data.catalog.page} of {data.catalog.pageCount} · {data.catalog.total.toLocaleString()} results</span><div>{#if data.catalog.page > 1}<a href={catalogPageUrl(data.catalog.page - 1)}>Previous</a>{/if}{#if data.catalog.page < data.catalog.pageCount}<a href={catalogPageUrl(data.catalog.page + 1)}>Next</a>{/if}</div></div>
   </section>
 
-  <section class="career-hub-panel">
-    <div class="career-hub-heading">
-      <div><Badge tone="info">Indexed job search</Badge><h2>Search indexed job openings</h2><p>Search the job postings already indexed by your configured sources. Open each posting to inspect the full description, compensation, schedule, location, and employer details.</p></div>
-      <span class="career-hub-count">{data.jobResults.total.toLocaleString()} indexed jobs</span>
-    </div>
-    <form class="career-catalog-filters career-job-filters" method="GET" action="/career-finder">
-      <input type="hidden" name="q" value={data.catalogFilters.query} />
-      <input type="hidden" name="group" value={data.catalogFilters.category} />
-      <input type="hidden" name="pay" value={data.catalogFilters.minimumAnnualPay} />
-      {#if data.catalogFilters.minimumGrowth !== null}<input type="hidden" name="growth" value={data.catalogFilters.minimumGrowth} />{/if}
-      {#if data.catalogFilters.maximumEducation !== null}<input type="hidden" name="education" value={data.catalogFilters.maximumEducation} />{/if}
-      <input type="hidden" name="sort" value={data.catalogFilters.sort} />
-      <label class="career-catalog-query"><span>Job title, employer, or skills</span><input name="jobQ" value={data.jobFilters.query} maxlength="120" placeholder="e.g. junior IT support, apprentice electrician" /></label>
-      <label><span>Location</span><input name="jobLocation" value={data.jobFilters.location} maxlength="100" placeholder="City, state, or remote" /></label>
-      <label><span>Employment type</span><select name="jobType" value={data.jobFilters.employmentType}><option value="">Any type</option><option value="fulltime">Full-time</option><option value="parttime">Part-time</option><option value="internship">Internship</option><option value="contract">Contract</option><option value="temporary">Temporary</option></select></label>
-      <label><span>Work arrangement</span><select name="jobWork" value={data.jobFilters.workArrangement}><option value="">Any arrangement</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select></label>
-      <label><span>Posted within</span><select name="jobPosted" value={data.jobFilters.postedWithinDays === null ? '' : String(data.jobFilters.postedWithinDays)}><option value="">Any date</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label>
-      <label><span>Minimum recommendation score</span><select name="jobScore" value={String(data.jobFilters.minScore ?? 0)}><option value="0">Any score</option><option value="40">40% or higher</option><option value="60">60% or higher</option><option value="75">75% or higher</option><option value="90">90% or higher</option></select></label>
-      <label class="career-job-description-filter"><input type="checkbox" name="jobDescription" value="1" checked={data.jobFilters.hasDescription} /><span>Only listings with descriptions</span></label>
-      <label><span>Sort openings</span><select name="jobSort" value={data.jobFilters.sort}><option value="relevance">Best match</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="company">Employer</option><option value="recently_seen">Recently seen</option></select></label>
-      <div class="career-catalog-actions"><button class="primary" type="submit">Search job openings</button><a class="text-link" href={catalogPageUrl(1, false)}>Clear job filters</a></div>
-    </form>
-    {#if data.jobResults.jobs.length}
-      <div class="career-live-job-list">
-        {#each data.jobResults.jobs as job (job.id)}
-          <article class="career-live-job-card">
-            <div class="career-live-job-heading">
-              <div><a href={'/?q=' + encodeURIComponent(job.title)} class="career-live-job-title">{job.title}</a><strong>{job.employerName}</strong><span>{[job.locationText, job.workArrangement?.replaceAll('_',' '), job.employmentType?.replaceAll('_',' ')].filter(Boolean).join(' · ') || 'Location and work arrangement not specified'}</span></div>
-              <Badge tone={job.status === 'active' ? 'success' : 'warning'}>{job.status}</Badge>
-            </div>
-            <div class="career-live-job-meta">
-              <strong>{formatJobPay(job)}</strong>
-              <span>{job.postedAt ? 'Posted ' + new Date(job.postedAt).toLocaleDateString() : 'Posting date unavailable'}</span>
-              <span>{job.lastVerifiedAt ? 'Verified ' + new Date(job.lastVerifiedAt).toLocaleDateString() : 'Verification date unavailable'}</span>
-              {#if job.repostCount}<span>Reposted {job.repostCount} times</span>{/if}
-              {#if job.qualityScore !== undefined && job.qualityScore !== null}<span>{job.qualityScore}% listing quality</span>{/if}
-            </div>
-            <p>{job.descriptionText?.trim() ? job.descriptionText.trim().slice(0, 420) + (job.descriptionText.trim().length > 420 ? '…' : '') : 'The source did not provide a job description. Open the listing to review the employer’s current details.'}</p>
-            <details class="career-live-job-details">
-              <summary>Full description and posting details</summary>
-              <div class="career-live-job-full-description">{job.descriptionText?.trim() || 'The source did not provide a full job description.'}</div>
-              <dl>
-                <div><dt>Employer</dt><dd>{job.employerName}</dd></div>
-                <div><dt>Location</dt><dd>{job.locationText || 'Not specified'}</dd></div>
-                <div><dt>Employment</dt><dd>{job.employmentType?.replaceAll('_', ' ') || 'Not specified'}</dd></div>
-                <div><dt>Work arrangement</dt><dd>{job.workArrangement?.replaceAll('_', ' ') || 'Not specified'}</dd></div>
-                <div><dt>First found</dt><dd>{new Date(job.firstSeenAt).toLocaleDateString()}</dd></div>
-                <div><dt>Last seen</dt><dd>{new Date(job.lastSeenAt).toLocaleDateString()}</dd></div>
-                {#if job.sourceNames}<div><dt>Posting sources</dt><dd>{job.sourceNames}</dd></div>{/if}
-                {#if job.sourceAssurance}<div><dt>Source assurance</dt><dd>{job.sourceAssurance.replaceAll('_', ' ')}</dd></div>{/if}
-              </dl>
-            </details>
-            <div class="career-live-job-actions">
-              {#if job.applyUrl || job.sourceUrl}
-                <a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer">Open employer listing</a>
-              {/if}
-              <a href={'/?q=' + encodeURIComponent(job.title)}>See in job search</a>
-            </div>
-          </article>
-        {/each}
-      </div>
-    {:else}
-      <p class="career-empty">No indexed postings match those filters. Check that job sources are configured and the worker has run, or broaden the search.</p>
-    {/if}
-    {#if data.jobResults.total > data.jobResults.pageSize}
-      <div class="career-catalog-pagination">
-        <span>Page {data.jobResults.page} of {data.jobResults.pageCount} · {data.jobResults.total.toLocaleString()} openings</span>
-        <div>
-          {#if data.jobResults.page > 1}<a href={jobPageUrl(data.jobResults.page - 1)}>Previous</a>{/if}
-          {#if data.jobResults.page < data.jobResults.pageCount}<a href={jobPageUrl(data.jobResults.page + 1)}>Next</a>{/if}
-        </div>
-      </div>
-    {/if}
-  </section>
+
 
   <section class="career-hub-panel">
     <div class="career-hub-heading"><div><Badge tone="info">Describe mode · built in</Badge><h2>Describe the work you want</h2><p>Explain the tasks, environment, people, and outcomes you want, including work you prefer to avoid. Maxer compares your description with O*NET occupation titles, summaries, and task statements, and flags detected conflicts. Matching runs locally without a cloud AI service.</p></div></div>
@@ -380,9 +259,9 @@
     {#if describedMatches.length}
       <p class="fine-print">{describeMethod === 'local-ai-reranking' ? 'Local AI reranking · Your description stays on this device. Scores are model relevance estimates, not probabilities of job satisfaction or success.' : 'Built-in O*NET title, description, synonym, and task matching · Scores show text overlap, not a probability of job satisfaction or success.'}</p>
       <div class="career-description-results">
-        {#each describedMatches as match (match.soc)}
+        {#each describedMatches as match (match.onetCode)}
           <article class="career-description-card">
-            <div class="career-description-title"><a href={'/career-finder/' + match.soc}>{match.title}</a><Badge>{match.matchScore}% text match</Badge></div>
+            <div class="career-description-title"><a href={'/career-finder/' + match.onetCode}>{match.title}</a><Badge>{match.matchScore}% text match</Badge></div>
             <p>{match.aiReason ?? match.description}</p>
             {#if match.sampleTask}<p><strong>Example task:</strong> {match.sampleTask}</p>{/if}
             <div class="career-description-meta"><span>{formatPay(match.medianAnnualWage)} median</span><span>{match.annualMeanWage === null ? 'Average unavailable' : formatPay(match.annualMeanWage) + ' average'}</span><span>{match.growthPercent === null ? 'Outlook unavailable' : (match.growthPercent > 0 ? '+' : '') + match.growthPercent.toFixed(1) + '% growth'}</span><span>{match.annualOpenings === null ? 'Openings unavailable' : match.annualOpenings.toLocaleString() + ' annual openings'}</span><span>{match.typicalEducation ?? 'Education unavailable'}</span></div>
@@ -428,17 +307,17 @@
     <Card padding="lg">
       <div class="career-assessment-heading">
         <div>
-          <p class="eyebrow">STEP {step + 1} OF 8</p>
-          <h2>{step < 6 ? currentGroup.title : step === 6 ? 'What matters in your work?' : 'Your education and priorities'}</h2>
-          <p>{step < 6 ? 'Rate how appealing each activity sounds. Think about the work itself, not whether you already have the skills.' : step === 6 ? 'Rate how important each work value is to you. These preferences are compared with O*NET occupational work-value profiles.' : 'These details help separate interesting careers from paths that fit your current plans.'}</p>
+          <p class="eyebrow">STEP {step + 1} OF {assessmentStepCount}</p>
+          <h2>{step < CAREER_QUESTION_GROUPS.length ? currentGroup.title : step === CAREER_QUESTION_GROUPS.length ? 'What matters in your work?' : 'Your education and priorities'}</h2>
+          <p>{step < CAREER_QUESTION_GROUPS.length ? 'Rate how appealing each activity sounds. Think about the work itself, not whether you already have the skills.' : step === CAREER_QUESTION_GROUPS.length ? 'Rate how important each work value is to you. These preferences are compared with O*NET occupational work-value profiles.' : 'These details help separate interesting careers from paths that fit your current plans.'}</p>
         </div>
         <strong class="career-progress-count">{Math.min(answeredTotal, CAREER_TOTAL_QUESTION_COUNT)}/{CAREER_TOTAL_QUESTION_COUNT}</strong>
       </div>
-      <div class="career-progress-track" role="progressbar" aria-label="Assessment progress" aria-valuemin="0" aria-valuemax="8" aria-valuenow={step + 1}>
-        <span style={'width:' + ((step + 1) / 8 * 100) + '%'}></span>
+      <div class="career-progress-track" role="progressbar" aria-label="Assessment progress" aria-valuemin="0" aria-valuemax={assessmentStepCount} aria-valuenow={step + 1}>
+        <span style={'width:' + ((step + 1) / assessmentStepCount * 100) + '%'}></span>
       </div>
 
-      {#if step < 6}
+      {#if step < CAREER_QUESTION_GROUPS.length}
         <p class="career-scale-hint">1 = Not at all · 3 = Not sure · 5 = Very interested</p>
         <div class="career-question-list">
           {#each currentGroup.questions as question (question.id)}
@@ -455,7 +334,7 @@
             </fieldset>
           {/each}
         </div>
-      {:else if step === 6}
+      {:else if step === CAREER_QUESTION_GROUPS.length}
         <p class="career-scale-hint">1 = Not important · 3 = Somewhat important · 5 = Essential to me</p>
         <div class="career-question-list">
           {#each CAREER_VALUE_QUESTIONS as question (question.id)}
@@ -508,13 +387,13 @@
       {#if errorMessage}<p class="career-error" role="alert">{errorMessage}</p>{/if}
       <div class="career-step-actions">
         <button class="secondary" type="button" onclick={step === 0 ? () => started = false : previousStep}>Back</button>
-        {#if step < 7}
+        {#if step < assessmentStepCount - 1}
           <button class="primary" type="button" disabled={!currentStepComplete} onclick={nextStep}>Continue</button>
         {:else}
           <button class="primary" type="button" disabled={answeredCount !== CAREER_QUESTION_COUNT || answeredValueCount !== CAREER_WORK_VALUES.length || !payTargetValid || saving} onclick={submitAssessment}>{saving ? 'Finding career matches…' : editingAssessmentId ? 'Update saved assessment' : 'Find my careers'}</button>
         {/if}
       </div>
-      <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. This assessment includes 24 interest ratings and 6 work-value ratings. {editingAssessmentId ? 'Saving updates this history entry without changing its original date.' : 'Each completed assessment is saved as a separate history entry.'}</p>
+      <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. This assessment includes {CAREER_QUESTION_COUNT} interest ratings and 6 work-value ratings. {editingAssessmentId ? 'Saving updates this history entry without changing its original date.' : 'Each completed assessment is saved as a separate history entry.'}</p>
     </Card>
   {:else if assessment}
     <section class="career-results-heading">
@@ -593,9 +472,9 @@
   {:else}
     <div class="career-intro-grid">
       <Card padding="lg">
-        <Badge tone="info">8 short steps · 30 ratings</Badge>
+        <Badge tone="info">8 short steps · {CAREER_TOTAL_QUESTION_COUNT} ratings</Badge>
         <h2>Find work that fits how you want to live</h2>
-        <p>Answer 24 questions about activities you enjoy and 6 about the work values that matter to you, then share your education, training, pay, and career priorities.</p>
+        <p>Answer 36 behavior-based questions across six interest areas and 6 about your work values, then share your education, training, pay, and career priorities.</p>
         <ul class="career-feature-list">
           <li>Discover careers beyond the job titles you already know.</li>
           <li>Compare interest and work-value alignment with education, pay, and projected demand.</li>
@@ -634,10 +513,8 @@
   .career-catalog-filters label > span, .career-describe-input > span { color: var(--mx-muted); font-size: .8rem; font-weight: 650; }
   .career-catalog-filters input, .career-catalog-filters select, .career-describe-input textarea { width: 100%; min-width: 0; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
   .career-catalog-query { grid-column: span 2; }
-  .career-job-description-filter { display: flex !important; align-items: center; gap: .55rem !important; align-self: end; min-height: 2.5rem; }
-  .career-job-description-filter input { width: 1rem; min-width: 1rem; height: 1rem; accent-color: var(--mx-accent); }
-  .career-job-description-filter span { color: var(--mx-text) !important; font-weight: 500 !important; }
-  .career-catalog-actions { display: flex; align-items: center; gap: 1rem; grid-column: 1/-1; }
+.career-job-description-filter input { width: 1rem; min-width: 1rem; height: 1rem; accent-color: var(--mx-accent); }
+.career-catalog-actions { display: flex; align-items: center; gap: 1rem; grid-column: 1/-1; }
   .career-catalog-results, .career-description-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }
   .career-catalog-card, .career-description-card { display: grid; align-content: start; gap: .55rem; min-width: 0; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .85rem; }
   .career-catalog-card-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
@@ -655,24 +532,15 @@
   .career-catalog-pagination > div { display: flex; gap: .5rem; }
   .career-catalog-pagination a { padding: .5rem .75rem; border: 1px solid var(--mx-border); border-radius: .6rem; color: var(--mx-text); text-decoration: none; }
   .career-describe-input textarea { resize: vertical; line-height: 1.55; }
-  .career-live-job-list { display: grid; gap: .75rem; }
-  .career-live-job-card { display: grid; gap: .55rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .85rem; }
-  .career-live-job-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-  .career-live-job-heading > div { display: grid; gap: .2rem; min-width: 0; }
-  .career-live-job-title { color: var(--mx-text); font-size: 1rem; font-weight: 750; text-decoration: none; }
-  .career-live-job-heading strong { font-size: .88rem; }
-  .career-live-job-heading span, .career-live-job-meta { color: var(--mx-muted); font-size: .78rem; }
-  .career-live-job-meta { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
-  .career-live-job-meta strong { color: var(--mx-text); font-size: .92rem; }
-  .career-live-job-card > p { margin: 0; color: var(--mx-muted); font-size: .85rem; line-height: 1.5; }
-  .career-live-job-details { border-top: 1px solid var(--mx-border); padding-top: .55rem; }
-  .career-live-job-details summary { cursor: pointer; color: var(--mx-accent); font-size: .84rem; font-weight: 650; }
-  .career-live-job-full-description { white-space: pre-wrap; overflow-wrap: anywhere; margin: .75rem 0; font-size: .86rem; line-height: 1.6; }
-  .career-live-job-details dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; margin: 0; }
-  .career-live-job-details dl > div { min-width: 0; }
-  .career-live-job-details dt { color: var(--mx-muted); font-size: .72rem; }
-  .career-live-job-details dd { margin: .1rem 0 0; overflow-wrap: anywhere; font-size: .82rem; }
-  .career-live-job-actions { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .84rem; }
+.career-live-job-card { display: grid; gap: .55rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .85rem; }
+.career-live-job-heading > div { display: grid; gap: .2rem; min-width: 0; }
+.career-live-job-heading strong { font-size: .88rem; }
+.career-live-job-meta { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.career-live-job-card > p { margin: 0; color: var(--mx-muted); font-size: .85rem; line-height: 1.5; }
+.career-live-job-details summary { cursor: pointer; color: var(--mx-accent); font-size: .84rem; font-weight: 650; }
+.career-live-job-details dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; margin: 0; }
+.career-live-job-details dt { color: var(--mx-muted); font-size: .72rem; }
+.career-live-job-actions { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .84rem; }
   .career-history-heading-actions { display: flex; align-items: center; gap: .6rem; }
   .career-describe-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   .career-description-title { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
@@ -746,8 +614,7 @@
     .career-intro-grid, .career-context-grid, .career-interest-bars, .career-catalog-results, .career-description-results { grid-template-columns: 1fr; }
     .career-catalog-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .career-history-item, .career-describe-actions, .career-hub-heading, .career-live-job-heading { align-items: flex-start; flex-direction: column; }
-    .career-live-job-details dl { grid-template-columns: 1fr; }
-    .career-catalog-query { grid-column: 1/-1; }
+.career-catalog-query { grid-column: 1/-1; }
     .career-value-row { grid-template-columns: minmax(6rem,1fr) minmax(5rem,1fr) 3rem; gap: .45rem; }
     .career-catalog-pagination { align-items: flex-start; flex-direction: column; }
     .career-rating-options { gap: .25rem; }

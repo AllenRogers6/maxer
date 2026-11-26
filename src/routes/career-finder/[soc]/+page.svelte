@@ -6,12 +6,14 @@
   import type { PageData } from './$types.js';
 
   export let data: PageData;
-  let annualIncomeInput = '';
-  let trainingCostInput = '';
-  $: incomeValue = Number(annualIncomeInput);
-  $: trainingCostValue = Number(trainingCostInput);
-  $: roiReady = data.career.medianAnnualWage !== null && annualIncomeInput.trim() !== '' && trainingCostInput.trim() !== '' && Number.isFinite(incomeValue) && incomeValue >= 0 && incomeValue <= 1000000 && Number.isFinite(trainingCostValue) && trainingCostValue >= 0 && trainingCostValue <= 500000;
-  $: roiInputInvalid = annualIncomeInput.trim() !== '' && (!Number.isFinite(incomeValue) || incomeValue < 0 || incomeValue > 1000000) || trainingCostInput.trim() !== '' && (!Number.isFinite(trainingCostValue) || trainingCostValue < 0 || trainingCostValue > 500000);
+  let annualIncomeInput: string | number = '';
+  let trainingCostInput: string | number = '';
+  $: incomeText = String(annualIncomeInput ?? '').trim();
+  $: trainingCostText = String(trainingCostInput ?? '').trim();
+  $: incomeValue = incomeText === '' ? Number.NaN : Number(incomeText);
+  $: trainingCostValue = trainingCostText === '' ? Number.NaN : Number(trainingCostText);
+  $: roiReady = data.career.medianAnnualWage !== null && incomeText !== '' && trainingCostText !== '' && Number.isFinite(incomeValue) && incomeValue >= 0 && incomeValue <= 1000000 && Number.isFinite(trainingCostValue) && trainingCostValue >= 0 && trainingCostValue <= 500000;
+  $: roiInputInvalid = incomeText !== '' && (!Number.isFinite(incomeValue) || incomeValue < 0 || incomeValue > 1000000) || trainingCostText !== '' && (!Number.isFinite(trainingCostValue) || trainingCostValue < 0 || trainingCostValue > 500000);
   $: roi = roiReady
     ? calculateCareerRoi(data.career.medianAnnualWage ?? 0, incomeValue, trainingCostValue)
     : null;
@@ -206,7 +208,7 @@
     {#if data.career.relatedCareers.length}
       <div class="career-related-list">
         {#each data.career.relatedCareers as related (related.soc)}
-          <a href={'/career-finder/' + related.soc}>
+          <a href={'/career-finder/' + related.onetCode}>
             <span><strong>{related.title}</strong><small>{related.soc}</small></span>
             <span class="career-related-metrics">{money(related.medianAnnualWage)} median · {percent(related.growthPercent)} growth</span>
           </a>

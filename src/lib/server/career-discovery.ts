@@ -111,7 +111,7 @@ function readOccupationProfiles(): OccupationProfile[] {
     SELECT o.code,o.title,o.description,i.interest_code AS interestCode,i.interest_score AS interestScore
     FROM onet_occupations o
     INNER JOIN onet_career_interests i ON i.occupation_code=o.code
-    WHERE o.code LIKE '%.00'
+    WHERE o.code GLOB '[0-9][0-9]-[0-9][0-9][0-9][0-9].[0-9][0-9]'
     ORDER BY o.code
   `).all() as Array<{ code: string; title: string; description: string; interestCode: string; interestScore: number }>;
   const grouped = new Map<string, OccupationProfile>();
@@ -126,11 +126,11 @@ function readOccupationProfiles(): OccupationProfile[] {
   }
   for (const row of rows) {
     const soc = row.code.slice(0, 7);
-    if (!/^\d{2}-\d{4}$/.test(soc) || !interestCodes.includes(row.interestCode as typeof interestCodes[number])) continue;
-    let occupation = grouped.get(soc);
+    if (!/^\d{2}-\d{4}$/.test(soc) || !/^\d{2}-\d{4}\.\d{2}$/.test(row.code) || !interestCodes.includes(row.interestCode as typeof interestCodes[number])) continue;
+    let occupation = grouped.get(row.code);
     if (!occupation) {
       occupation = { code: row.code, soc, title: row.title, description: row.description, interests: {} as CareerInterestProfile, workValues: workValuesByCode.get(row.code) ?? {} };
-      grouped.set(soc, occupation);
+      grouped.set(row.code, occupation);
     }
     occupation.interests[row.interestCode as typeof interestCodes[number]] = Number(row.interestScore);
   }
@@ -350,6 +350,7 @@ export const CAREER_CATEGORIES = [
 export interface CareerCatalogFilters {
   query: string;
   category: string;
+  profileType?: 'all' | 'core' | 'specialty';
   minimumAnnualPay: number;
   minimumGrowth: number | null;
   maximumEducation: number | null;
@@ -394,6 +395,8 @@ export function searchCareerCatalog(filters: CareerCatalogFilters): CareerCatalo
   for (const profile of profiles) {
     const occupationMarket = market.get(profile.soc);
     if (filters.category && profile.soc.slice(0, 2) !== filters.category) continue;
+    if (filters.profileType === 'core' && !profile.code.endsWith('.00')) continue;
+    if (filters.profileType === 'specialty' && profile.code.endsWith('.00')) continue;
     if (filters.minimumAnnualPay > 0 && (occupationMarket?.medianAnnualWage ?? -1) < filters.minimumAnnualPay) continue;
     if (filters.minimumGrowth !== null && (occupationMarket?.growthPercent ?? Number.NEGATIVE_INFINITY) < filters.minimumGrowth) continue;
     if (filters.maximumEducation !== null) {
@@ -439,6 +442,7 @@ export function searchCareerCatalog(filters: CareerCatalogFilters): CareerCatalo
 
 export interface CareerDescriptionMatch {
   soc: string;
+  onetCode: string;
   title: string;
   matchScore: number;
   description: string;
@@ -548,7 +552,7 @@ export function findCareersFromDescription(description: string, limit = 12): Car
     if (matchedTerms.length >= 2) {
       const occupationMarket = market.get(profile.soc);
       results.push({
-        soc: profile.soc, title: profile.title, matchScore: score,
+        soc: profile.soc, onetCode: profile.code, title: profile.title, matchScore: score,
         description: profile.description, matchedTerms: matchedTerms.slice(0, 8),
         reasons: reasons.slice(0, 4), avoidConflicts: avoidConflicts.slice(0, 3),
         medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
@@ -566,6 +570,7 @@ export function findCareersFromDescription(description: string, limit = 12): Car
 
 export interface RelatedCareer {
   soc: string;
+  onetCode: string;
   title: string;
   medianAnnualWage: number | null;
   annualMeanWage: number | null;
@@ -586,11 +591,14 @@ export interface CareerDetail extends CareerMatch {
   onetSourceUrl: string;
 }
 
-export function getCareerDetail(soc: string): CareerDetail | null {
-  if (!/^\d{2}-\d{4}$/.test(soc)) return null;
+export function getCareerDetail(occupationCode: string): CareerDetail | null {
+  if (!/^\d{2}-\d{4}(?:\.\d{2})?$/.test(occupationCode)) return null;
   const client = getDatabase().sqlite;
-  const profile = client.prepare("SELECT code,title,description FROM onet_occupations WHERE substr(code,1,7)=? ORDER BY CASE WHEN code LIKE '%.00' THEN 0 ELSE 1 END,code LIMIT 1")
-    .get(soc) as { code: string; title: string; description: string } | undefined;
+  const profile = /^\d{2}-\d{4}\.\d{2}$/.test(occupationCode)
+    ? client.prepare("SELECT code,title,description FROM onet_occupations WHERE code=? LIMIT 1").get(occupationCode) as { code: string; title: string; description: string } | undefined
+    : client.prepare("SELECT code,title,description FROM onet_occupations WHERE substr(code,1,7)=? ORDER BY CASE WHEN code LIKE '%.00' THEN 0 ELSE 1 END,code LIMIT 1").get(occupationCode) as { code: string; title: string; description: string } | undefined;
+  if (!profile) return null;
+  const soc = profile.code.slice(0, 7);
   if (!profile) return null;
   const tasks = client.prepare(`
     SELECT task_text AS text,task_type AS type FROM onet_occupation_tasks
@@ -611,7 +619,7 @@ export function getCareerDetail(soc: string): CareerDetail | null {
   const market = marketBySoc(snapshot);
   const relatedCareers = relatedRows.map((item) => {
     const relatedSoc = item.code.slice(0, 7), relatedMarket = market.get(relatedSoc);
-    return { soc: relatedSoc, title: item.title, medianAnnualWage: relatedMarket?.medianAnnualWage ?? null, annualMeanWage: relatedMarket?.annualMeanWage ?? null, growthPercent: relatedMarket?.growthPercent ?? null };
+    return { soc: relatedSoc, onetCode: item.code, title: item.title, medianAnnualWage: relatedMarket?.medianAnnualWage ?? null, annualMeanWage: relatedMarket?.annualMeanWage ?? null, growthPercent: relatedMarket?.growthPercent ?? null };
   }).filter((item, index, list) => item.soc !== soc && list.findIndex((candidate) => candidate.soc === item.soc) === index).slice(0, 8);
   const match: CareerMatch = {
     soc, onetCode: profile.code, title: profile.title,
