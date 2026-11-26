@@ -40,6 +40,7 @@ export interface CareerPlanTask {
 export interface CareerWorkspaceSummary {
   occupationCode: string;
   completedTaskIds: CareerPlanTaskId[];
+  taskRatings: CareerTaskRatings;
   notes: string;
   savedAt: string;
   updatedAt: string;
