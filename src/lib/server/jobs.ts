@@ -1180,6 +1180,74 @@ export function listSources(): SourceListItem[] {
   return rows.map((source) => ({ ...source, enabled: source.enabled === 1 }));
 }
 
+export interface SourceListPageOptions {
+  query?: string;
+  status?: 'all' | 'enabled' | 'disabled';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SourceListPage {
+  sources: SourceListItem[];
+  total: number;
+  configuredTotal: number;
+  enabledTotal: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+}
+
+export function listSourcesPage(options: SourceListPageOptions = {}): SourceListPage {
+  const client = getDatabase().sqlite;
+  const query = options.query?.trim().toLowerCase().slice(0, 200) ?? '';
+  const status = options.status ?? 'all';
+  const pageValue = options.page ?? 1;
+  const pageSizeValue = options.pageSize ?? 10;
+  const requestedPage = Number.isFinite(pageValue) ? Math.max(1, Math.floor(pageValue)) : 1;
+  const pageSize = Number.isFinite(pageSizeValue) ? Math.max(1, Math.min(100, Math.floor(pageSizeValue))) : 10;
+  const conditions: string[] = [];
+  const values: Array<string | number> = [];
+
+  if (query) {
+    conditions.push('(instr(lower(display_name), ?) > 0 OR instr(lower(kind), ?) > 0 OR instr(lower(identifier), ?) > 0)');
+    values.push(query, query, query);
+  }
+  if (status !== 'all') {
+    conditions.push('enabled = ?');
+    values.push(status === 'enabled' ? 1 : 0);
+  }
+
+  const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
+  const matching = client.prepare('SELECT COUNT(*) AS total FROM source_configurations' + where)
+    .get(...values) as { total: number };
+  const aggregate = client.prepare(
+    'SELECT COUNT(*) AS configuredTotal, COALESCE(SUM(enabled), 0) AS enabledTotal FROM source_configurations'
+  ).get() as { configuredTotal: number; enabledTotal: number };
+  const pageCount = Math.ceil(matching.total / pageSize);
+  const page = Math.min(requestedPage, Math.max(1, pageCount));
+  const rows = client.prepare(
+    'SELECT id, kind, display_name AS displayName, identifier, enabled, last_success_at AS lastSuccessAt, last_error_at AS lastErrorAt, last_error_code AS lastErrorCode ' +
+    'FROM source_configurations' + where + ' ORDER BY display_name COLLATE NOCASE, id LIMIT ? OFFSET ?'
+  ).all(...values, pageSize, (page - 1) * pageSize) as Array<Omit<SourceListItem, 'enabled'> & { enabled: number }>;
+
+  return {
+    sources: rows.map((source) => ({ ...source, enabled: source.enabled === 1 })),
+    total: matching.total,
+    configuredTotal: aggregate.configuredTotal,
+    enabledTotal: aggregate.enabledTotal,
+    page,
+    pageSize,
+    pageCount
+  };
+}
+
+export function listEnabledPublicPageSourceIds(): string[] {
+  const rows = getDatabase().sqlite.prepare(
+    "SELECT id FROM source_configurations WHERE kind = 'public_page' AND enabled = 1 ORDER BY display_name COLLATE NOCASE, id"
+  ).all() as Array<{ id: string }>;
+  return rows.map((row) => row.id);
+}
+
 export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?: number): SourceHealthHistoryPage {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
   const query = beforeId === undefined

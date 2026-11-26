@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
+import { listSourcesPage } from './jobs.js';
 import { confirmResumeProfile, saveResumeDocument } from './resumes.js';
 import { ownerExists, getSessionOwner, createSession } from './auth.js';
 import { GET as authStatus } from '../../routes/api/auth/status/+server.js';
@@ -126,11 +127,24 @@ describe('authenticated API contracts and persistence', () => {
     const sourceList = await listSources(requestEvent('GET', '/api/sources').event);
     const initialSources = (await readJson(sourceList)).sources as Array<{ id: string; kind: string }>;
     expect(initialSources.map((source) => source.kind).sort()).toEqual(['jobicy', 'remoteok']);
+
+    const firstSourcePage = listSourcesPage({ page: 1, pageSize: 1 });
+    const secondSourcePage = listSourcesPage({ page: 2, pageSize: 1 });
+    expect(firstSourcePage).toMatchObject({ total: 2, configuredTotal: 2, page: 1, pageSize: 1, pageCount: 2 });
+    expect(secondSourcePage).toMatchObject({ total: 2, configuredTotal: 2, page: 2, pageSize: 1, pageCount: 2 });
+    expect(firstSourcePage.sources).toHaveLength(1);
+    expect(secondSourcePage.sources).toHaveLength(1);
+    expect(firstSourcePage.sources[0]?.id).not.toBe(secondSourcePage.sources[0]?.id);
     for (const source of initialSources) {
       expect((await updateSource(requestEvent('PATCH', '/api/sources/' + source.id, {
         body: { enabled: false }, params: { id: source.id }
       }).event)).status).toBe(200);
     }
+
+    const disabledRemoteOk = listSourcesPage({ query: 'remoteok', status: 'disabled', page: 1, pageSize: 10 });
+    expect(disabledRemoteOk.total).toBe(1);
+    expect(disabledRemoteOk.sources[0]?.kind).toBe('remoteok');
+    expect(disabledRemoteOk.enabledTotal).toBe(0);
     const invalidSource = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'unsupported', displayName: '', identifier: 'bad id' } }).event);
     expect(invalidSource.status).toBe(400);
     const sourceResponse = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'greenhouse', displayName: 'API Test Employer', identifier: 'api-test-employer' } }).event);

@@ -262,6 +262,31 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
   };
 }
 
+export interface PendingSourceAccessPolicyCandidate {
+  id: string;
+  displayName: string;
+  kind: SourceKind;
+  identifier: string;
+  status: SourceAccessStatus;
+}
+
+export function listPendingSourceAccessPolicyCandidates(): PendingSourceAccessPolicyCandidate[] {
+  const now = new Date().toISOString();
+  const rows = getDatabase().sqlite.prepare(`
+    SELECT s.id, s.display_name AS displayName, s.kind, s.identifier,
+      CASE
+        WHEN p.status = 'approved' AND p.approval_expires_at IS NOT NULL AND p.approval_expires_at <= ? THEN 'expired'
+        ELSE p.status
+      END AS status
+    FROM source_configurations s
+    INNER JOIN source_access_policies p ON p.source_configuration_id = s.id
+    WHERE p.status <> 'approved'
+      OR (p.approval_expires_at IS NOT NULL AND p.approval_expires_at <= ?)
+    ORDER BY s.display_name COLLATE NOCASE, s.id
+  `).all(now, now) as PendingSourceAccessPolicyCandidate[];
+  return rows;
+}
+
 export function listSourceAccessPolicies(): SourceAccessPolicy[] {
   const rows = getDatabase().sqlite.prepare("SELECT id, kind FROM source_configurations WHERE kind NOT IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble') ORDER BY display_name")
     .all() as Array<{ id: string; kind: SourceKind }>;

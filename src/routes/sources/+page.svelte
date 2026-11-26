@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invalidateAll } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import { APPLICATION_PLATFORM_CATALOG } from '#lib/application-platforms.js';
@@ -21,20 +21,13 @@
     capabilities: AccessPolicy['capabilities'];
   };
   let errorMessage = '';
-  let sourceSearch = '';
-  let sourceStatusFilter = 'all';
   let policyDialogSourceId = '';
   let pendingDelete: { id: string; kind: 'board' | 'feed'; name: string } | null = null;
   let deleteDialogOpen = false;
   let publicSearchBusyId = '';
   let publicSearchAllBusy = false;
   let publicSearchNotice = '';
-  $: enabledPublicPageSources = data.sources.filter((source) => source.kind === 'public_page' && source.enabled);
-  $: filteredSources = data.sources.filter((source) => {
-    const query = sourceSearch.trim().toLowerCase();
-    const matchesQuery = !query || [source.displayName, source.kind, source.identifier].join(' ').toLowerCase().includes(query);
-    return matchesQuery && (sourceStatusFilter === 'all' || (sourceStatusFilter === 'enabled' ? source.enabled : !source.enabled));
-  });
+
   let savingId = '';
   let bulkSaving = false;
   let bulkNotice = '';
@@ -85,7 +78,8 @@
   let policyNotice = '';
   let policySavingId = '';
   let confirmedPolicySourceIds: string[] = [];
-  let policyDrafts = Object.fromEntries(data.sources.filter((source) => source.accessPolicy).map((source) => {
+  let policyDrafts: Record<string, PolicyDraft> = {};
+  $: policyDrafts = Object.fromEntries(data.sources.filter((source) => source.accessPolicy).map((source) => {
     const policy = source.accessPolicy!;
     return [source.id, {
       status: policy.status,
@@ -100,7 +94,8 @@
       capabilities: policy.capabilities.map((item) => ({ ...item }))
     }];
   })) as Record<string, PolicyDraft>;
-  let histories = Object.fromEntries(data.sources.map((source) => [
+  let histories: Record<string, HistoryState> = {};
+  $: histories = Object.fromEntries(data.sources.map((source) => [
     source.id,
     { ...source.healthHistory, loading: false, error: '' }
   ])) as Record<string, HistoryState>;
@@ -136,7 +131,7 @@
   let bulkPolicyApprovalDays = 90;
   let bulkPolicyBusy = false;
   let bulkPolicyNotice = '';
-  $: bulkPolicyCandidates = data.sources.filter((source) => source.accessPolicy && source.accessPolicy.status !== 'approved');
+  $: bulkPolicyCandidates = data.bulkPolicyCandidates;
 
   async function importEmployerDiscoveries(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
@@ -321,6 +316,16 @@
         [id]: { ...current, loading: false, error: error instanceof Error ? error.message : 'History could not be loaded.' }
       };
     }
+  }
+
+  function sourcePageUrl(page: number): string {
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(data.sourcePageSize),
+      status: data.sourceStatus
+    });
+    if (data.sourceQuery) params.set('q', data.sourceQuery);
+    return '?' + params.toString();
   }
 
   async function setEnabled(id: string, enabled: boolean) {
@@ -727,7 +732,7 @@
   }
 
   async function searchAllPublicPages() {
-    const sourceIds = enabledPublicPageSources.map((source) => source.id);
+    const sourceIds = data.enabledPublicPageSourceIds;
     if (!sourceIds.length || publicSearchAllBusy) return;
     publicSearchAllBusy = true;
     publicSearchNotice = '';
@@ -836,8 +841,8 @@
       </div>
     </div>
     <div class="job-actions">
-      <button class="primary" type="button" disabled={!enabledPublicPageSources.length || publicSearchAllBusy || employerBoardSearchBusy} onclick={searchAllPublicPages}>
-        {publicSearchAllBusy ? 'Searching career pages…' : 'Search all enabled career pages (' + enabledPublicPageSources.length + ')'}
+      <button class="primary" type="button" disabled={!data.enabledPublicPageSourceIds.length || publicSearchAllBusy || employerBoardSearchBusy} onclick={searchAllPublicPages}>
+        {publicSearchAllBusy ? 'Searching career pages…' : 'Search all enabled career pages (' + data.enabledPublicPageSourceIds.length + ')'}
       </button>
       <span class="fine-print">Searches enabled, permission-approved career pages together and adds supported postings to your unified job results.</span>
     </div>
@@ -951,7 +956,7 @@
           {#each bulkPolicyCandidates as source}
             <label class="check-option">
               <input type="checkbox" bind:group={selectedBulkPolicySourceIds} value={source.id} />
-              <span><strong>{source.displayName}</strong><small>{source.kind} · {source.identifier} · {source.accessPolicy?.status ?? 'unreviewed'}</small></span>
+              <span><strong>{source.displayName}</strong><small>{source.kind} · {source.identifier} · {source.status}</small></span>
             </label>
             {#if selectedBulkPolicySourceIds.includes(source.id)}
               <label for={'bulk-policy-evidence-' + source.id}>Permission evidence for {source.displayName}
@@ -1231,26 +1236,30 @@
   </div>
   <div class="source-results-column">
     <div class="source-results-heading">
-      <div><p class="eyebrow">CONNECTED SOURCES</p><h2>Your sources</h2><p class="fine-print">{filteredSources.length} of {data.sources.length} configured sources</p></div>
-      <div class="source-list-filters">
-        <label for="source-search">Find a source<input id="source-search" bind:value={sourceSearch} placeholder="Search name or type…" /></label>
+      <div><p class="eyebrow">CONNECTED SOURCES</p><h2>Your sources</h2><p class="fine-print">{data.sourceTotal.toLocaleString()} matching · {data.sourceConfiguredTotal.toLocaleString()} configured sources</p></div>
+      <form class="source-list-filters" method="GET">
+        <label for="source-search">Find a source<input id="source-search" name="q" value={data.sourceQuery} placeholder="Search name or type…" /></label>
         <label for="source-status-filter">Status
-          <select id="source-status-filter" bind:value={sourceStatusFilter}><option value="all">All sources</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select>
+          <select id="source-status-filter" name="status" value={data.sourceStatus}><option value="all">All sources</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select>
         </label>
-      </div>
+        <label for="source-page-size">Per page
+          <select id="source-page-size" name="pageSize" value={data.sourcePageSize}><option value="10">10</option><option value="20">20</option><option value="50">50</option></select>
+        </label>
+        <button class="secondary" type="submit">Apply</button>
+      </form>
     </div>
     <div class="bulk-source-actions">
-      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(true)} disabled={bulkSaving || data.sources.every((source) => source.enabled) && data.customFeeds.every((feed) => feed.enabled)}>{bulkSaving ? 'Updating…' : 'Enable all added sources'}</button>
-      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(false)} disabled={bulkSaving || data.sources.every((source) => !source.enabled) && data.customFeeds.every((feed) => !feed.enabled)}>{bulkSaving ? 'Updating…' : 'Disable all added sources'}</button>
+      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(true)} disabled={bulkSaving || data.sourceEnabledTotal === data.sourceConfiguredTotal && data.customFeeds.every((feed) => feed.enabled)}>{bulkSaving ? 'Updating…' : 'Enable all added sources'}</button>
+      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(false)} disabled={bulkSaving || data.sourceEnabledTotal === 0 && data.customFeeds.every((feed) => !feed.enabled)}>{bulkSaving ? 'Updating…' : 'Disable all added sources'}</button>
     </div>
     <p class="fine-print">These actions affect sources and feeds already added to your workspace, not the unconfigured employer directory.</p>
     {#if bulkNotice}<p class="fine-print" role="status">{bulkNotice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if publicSearchNotice}<p class="error" role="alert">{publicSearchNotice}</p>{/if}
   {#if policyNotice}<p class="error" role="alert">{policyNotice}</p>{/if}
-  {#if filteredSources.length}
+  {#if data.sourceTotal > 0}
     <div class="source-card-grid">
-      {#each filteredSources as source}
+      {#each data.sources as source (source.id)}
         {@const draft = policyDrafts[source.id]}
         <article class="job-card source-card" id={'source-' + source.id}>
           <div class="source-card-heading">
@@ -1410,8 +1419,16 @@
         </article>
       {/each}
     </div>
+    <nav class="source-pagination job-actions" aria-label="Configured source pages" aria-live="polite">
+      <span class="fine-print">Showing {((data.sourcePage - 1) * data.sourcePageSize + 1).toLocaleString()}–{Math.min(data.sourcePage * data.sourcePageSize, data.sourceTotal).toLocaleString()} of {data.sourceTotal.toLocaleString()}</span>
+      <div class="job-actions">
+        <button class="secondary" type="button" disabled={data.sourcePage <= 1} onclick={() => goto(sourcePageUrl(data.sourcePage - 1))}>Previous</button>
+        <span class="fine-print">Page {data.sourcePage} of {data.sourcePageCount}</span>
+        <button class="secondary" type="button" disabled={data.sourcePage >= data.sourcePageCount} onclick={() => goto(sourcePageUrl(data.sourcePage + 1))}>Next</button>
+      </div>
+    </nav>
   {:else}
-    <div class="empty-state"><h2>{data.sources.length ? 'No sources match' : 'No sources configured'}</h2><p>{data.sources.length ? 'Try another source name or status filter.' : 'Add an employer board from the tools panel.'}</p></div>
+    <div class="empty-state"><h2>{data.sourceConfiguredTotal ? 'No sources match' : 'No sources configured'}</h2><p>{data.sourceConfiguredTotal ? 'Try another source name or status filter.' : 'Add an employer board from the tools panel.'}</p></div>
   {/if}
   </div>
   </div>
