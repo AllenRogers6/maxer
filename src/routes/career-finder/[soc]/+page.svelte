@@ -210,7 +210,7 @@
       return;
     }
     if (!data.careerResourceDiscoveryOptions.aiAvailable) {
-      resourceDiscoveryError = 'Configure and enable a local AI model or OpenAI in AI Settings before using AI resource discovery.';
+      resourceDiscoveryError = 'Configure and enable a local AI model or OpenAI in Preferences before using AI resource discovery.';
       return;
     }
     if (!availableResourceSearchProviders.some((provider) => provider.id === resourceSearchProvider)) {
@@ -464,6 +464,9 @@
           <input type="checkbox" bind:checked={resourceSearchConsent} />
           <span>I agree to send the career title, search query, and public search snippets to the selected search provider and the AI provider configured in Maxer. I understand external API usage may incur provider charges.</span>
         </label>
+        {#if !data.careerResourceDiscoveryOptions.aiAvailable || availableResourceSearchProviders.length === 0}
+          <p class="fine-print">Configure your AI model or search provider in <a href="/preferences">Preferences</a>. API keys for Tavily and Brave must be added to the Maxer server environment.</p>
+        {/if}
         <div class="career-resource-provider-status">
           <span>AI: {data.careerResourceDiscoveryOptions.aiProvider} · {data.careerResourceDiscoveryOptions.aiAvailable ? 'Ready' : 'Not configured'}</span>
           {#if selectedResourceSearchProvider}<span>{selectedResourceSearchProvider.detail}</span>{/if}
