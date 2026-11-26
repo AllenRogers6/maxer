@@ -405,7 +405,7 @@
       if (version !== applicationPreparationSaveVersion) return;
       autoTailorApplications = result.preferences.autoTailorApplications;
       browserHeadless = result.preferences.browserHeadless;
-        browserChannel = result.preferences.browserChannel ?? 'chromium';
+      browserChannel = result.preferences.browserChannel ?? 'chromium';
       autoUseReviewedApplicationAnswers = result.preferences.autoUseReviewedApplicationAnswers;
       browserDebugEnabled = result.preferences.browserDebugEnabled;
     } catch (error) {

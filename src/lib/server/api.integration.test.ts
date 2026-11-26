@@ -290,8 +290,9 @@ describe('authenticated API contracts and persistence', () => {
       body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true }
     }).event);
     expect(legacyApplicationPreparationPreference.status).toBe(200);
-    expect(((await readJson(legacyApplicationPreparationPreference)).preferences as Record<string, unknown>).browserDebugEnabled).toBe(true);
-    expect(((await readJson(legacyApplicationPreparationPreference)).preferences as Record<string, unknown>).browserChannel).toBe('chrome');
+    const legacyPreferences = await readJson(legacyApplicationPreparationPreference);
+    expect((legacyPreferences.preferences as Record<string, unknown>).browserDebugEnabled).toBe(true);
+    expect((legacyPreferences.preferences as Record<string, unknown>).browserChannel).toBe('chrome');
     const reloadedApplicationPreparationPreferences = await getApplicationPreparationPreferences(
       requestEvent('GET', '/api/preferences/application-preparation').event
     );
