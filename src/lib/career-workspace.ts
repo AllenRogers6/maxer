@@ -68,6 +68,11 @@ export function buildCareerActionPlan(
   const handsOn = ['17', '47', '49', '51', '53'].includes(group) ||
     /electrician|plumber|welder|mechanic|technician|carpenter|hvac|chef|cook/.test(title);
   const firstTask = career.tasks[0]?.text;
+  const practiceCaution = handsOn
+    ? ' Do not perform hazardous or regulated work without approved training and supervision.'
+    : regulated
+      ? ' Do not perform clinical, legal, safety-critical, or licensed work without required training and supervision.'
+      : '';
   const entryRequirements = [
     career.typicalEducation ? 'Typical entry education: ' + career.typicalEducation + '.' : '',
     career.relatedWorkExperience && career.relatedWorkExperience !== 'None' ? 'Related experience: ' + career.relatedWorkExperience + '.' : '',
@@ -99,8 +104,8 @@ export function buildCareerActionPlan(
       id: 'practice',
       title: 'Try one realistic job task',
       description: firstTask
-        ? 'Use this O*NET task as a safe learning exercise: ' + firstTask + (handsOn ? ' Do not perform hazardous or regulated work without approved training and supervision.' : '')
-        : 'Find a beginner exercise, simulation, public project, volunteer activity, or supervised practice opportunity that reflects the actual work.'
+        ? 'Use this O*NET task as a safe learning exercise: ' + firstTask + practiceCaution
+        : 'Find a beginner exercise, simulation, public project, volunteer activity, or supervised practice opportunity that reflects the actual work.' + practiceCaution
     },
     {
       id: 'evidence',
