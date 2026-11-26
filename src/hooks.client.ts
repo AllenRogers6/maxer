@@ -1,4 +1,4 @@
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 
 export const handleError: HandleClientError = ({ error, kind }) => {

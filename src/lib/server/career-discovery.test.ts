@@ -221,7 +221,7 @@ describe('Find My Career data and API', () => {
     });
     expect(guide.steps).toHaveLength(5);
     expect(guide.resources.some((item) => item.title === 'GitHub Skills')).toBe(true);
-    expect(guide.resources.some((item) => item.title === 'Exercism practice and mentoring')).toBe(true);
+    expect(guide.resources.some((item) => item.title === 'Exercism language tracks and mentoring')).toBe(true);
     expect(guide.resources.some((item) => item.title === 'The Cyber Pantry')).toBe(false);
     expect(guide.resources.some((item) => item.title === 'The Odin Project')).toBe(true);
     expect(new Set(guide.resources.map((item) => item.url)).size).toBe(guide.resources.length);

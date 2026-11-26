@@ -529,9 +529,9 @@
   .career-resource-access.cost-paid, .career-resource-access.cost-unknown { color: var(--mx-muted); }
   .career-hidden-recommendations { margin-top: 1rem; padding: .8rem; border: 1px dashed var(--mx-border); border-radius: .7rem; }
   .career-hidden-recommendations > summary { cursor: pointer; font-weight: 650; }
-  .career-resource-list > a, .career-market-source-grid > a, .career-user-resource { display: grid; gap: .3rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; color: inherit; text-decoration: none; }
-  .career-resource-list > a:hover, .career-market-source-grid > a:hover { border-color: var(--mx-accent); }
-  .career-resource-list small, .career-resource-list > a > span:last-child, .career-market-source-grid span, .career-market-source-grid small, .career-user-resource small { color: var(--mx-muted); font-size: .82rem; line-height: 1.45; }
+  .career-market-source-grid > a, .career-user-resource { display: grid; gap: .3rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; color: inherit; text-decoration: none; }
+  .career-market-source-grid > a:hover { border-color: var(--mx-accent); }
+  .career-resource-list small, .career-market-source-grid span, .career-market-source-grid small, .career-user-resource small { color: var(--mx-muted); font-size: .82rem; line-height: 1.45; }
   .career-market-filter { display: grid; gap: .35rem; max-width: 24rem; color: var(--mx-muted); font-size: .85rem; }
   .career-market-filter select, .career-resource-form input, .career-resource-form select, .career-resource-form textarea { width: 100%; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
   .career-market-source-grid { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: .8rem; }
