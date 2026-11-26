@@ -13,6 +13,11 @@
   let shareNotice = '';
   let achievementFilter = 'all';
   let visibleAchievements = data.progress.achievements;
+  let selectedTitleId = data.progress.cosmetics.equippedTitleId ?? '';
+  let selectedFrameId = data.progress.cosmetics.equippedFrameId;
+  let cosmeticSaving = false;
+  let cosmeticNotice = '';
+  let cosmeticError = '';
   const achievementFilters = [
     { value: 'all', label: 'All' },
     { value: 'discovery', label: 'Discovery' },
@@ -29,6 +34,8 @@
 
   onMount(() => {
     progress = data.progress;
+    selectedTitleId = data.progress.cosmetics.equippedTitleId ?? '';
+    selectedFrameId = data.progress.cosmetics.equippedFrameId;
   });
 
   function periodTitle(period: string): string {
@@ -76,6 +83,29 @@
       error = cause instanceof Error ? cause.message : 'Progress settings could not be saved.';
     } finally {
       saving = false;
+    }
+  }
+
+  async function saveCosmeticLoadout() {
+    cosmeticSaving = true;
+    cosmeticNotice = '';
+    cosmeticError = '';
+    try {
+      const response = await fetch('/api/progress/cosmetics', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ titleId: selectedTitleId || null, frameId: selectedFrameId })
+      });
+      const result = await response.json() as { progress?: PageData['progress']; error?: string };
+      if (!response.ok || !result.progress) throw new Error(result.error ?? 'The profile loadout could not be saved.');
+      progress = result.progress;
+      selectedTitleId = result.progress.cosmetics.equippedTitleId ?? '';
+      selectedFrameId = result.progress.cosmetics.equippedFrameId;
+      cosmeticNotice = 'Profile loadout saved.';
+    } catch (cause) {
+      cosmeticError = cause instanceof Error ? cause.message : 'The profile loadout could not be saved.';
+    } finally {
+      cosmeticSaving = false;
     }
   }
 
@@ -167,10 +197,13 @@
   {#if shareNotice}<p class="notice" role="status">{shareNotice}</p>{/if}
 
   <section class="progress-hero panel">
-    <div class="progress-rank-mark" aria-hidden="true">M</div>
+    <div class={'progress-rank-mark frame-' + progress.cosmetics.equippedFrameId} aria-hidden="true">M</div>
     <div class="progress-rank-copy">
       <p class="eyebrow">LEVEL {progress.level}</p>
       <h2>{progress.rankTitle}</h2>
+      {#if progress.cosmetics.equippedTitle}
+        <p class="rank-equipped-title">PROFILE TITLE · {progress.cosmetics.equippedTitle}</p>
+      {/if}
       <p class="muted">{progress.totalXp.toLocaleString()} total XP · {progress.xpForNextLevel - progress.totalXp} XP to level {progress.level + 1}</p>
       <p class="rank-next">{progress.nextRank ? progress.nextRank.xp - progress.totalXp + ' XP to unlock ' + progress.nextRank.title : 'Highest rank unlocked'}</p>
       <div class="progress-track" role="progressbar" aria-label="Progress to next level" aria-valuemin="0" aria-valuemax="250" aria-valuenow={progress.xpIntoLevel}>
@@ -233,6 +266,51 @@
     </div>
   </section>
 
+  <section class="progress-section campaign-section">
+    <div class="progress-section-heading">
+      <div><p class="eyebrow">LONG-TERM CAMPAIGN</p><h2>{progress.careerCampaign.title}</h2></div>
+      <p class="muted">{progress.careerCampaign.completedChapters} / {progress.careerCampaign.chapters.length} chapters complete. {progress.careerCampaign.description}</p>
+    </div>
+    <div class="campaign-overview panel">
+      <div><strong>{progress.careerCampaign.completedChapters} of {progress.careerCampaign.chapters.length}</strong><span>Chapters completed</span></div>
+      <div class="campaign-overview-track" role="progressbar" aria-label="Career campaign progress" aria-valuemin="0" aria-valuemax={progress.careerCampaign.chapters.length} aria-valuenow={progress.careerCampaign.completedChapters}>
+        <span style={'width:' + (progress.careerCampaign.completedChapters / progress.careerCampaign.chapters.length * 100) + '%'}></span>
+      </div>
+    </div>
+    <div class="campaign-chapter-grid">
+      {#each progress.careerCampaign.chapters as chapter, index (chapter.id)}
+        <article class:completed={chapter.completedAt !== null} class:current={!chapter.locked && chapter.completedAt === null} class:locked={chapter.locked} class="campaign-chapter panel">
+          <div class="campaign-chapter-top">
+            <span class="campaign-step-number">{String(index + 1).padStart(2, '0')}</span>
+            <span class="campaign-status">{chapter.completedAt ? 'Completed' : chapter.locked ? 'Locked' : 'In progress'}</span>
+          </div>
+          <h3>{chapter.title}</h3>
+          <p>{chapter.description}</p>
+          <div class="campaign-step-list">
+            {#each chapter.steps as step (step.id)}
+              <div class:step-complete={step.completed} class="campaign-step">
+                <span class="campaign-step-check" aria-hidden="true">{step.completed ? '✓' : '○'}</span>
+                <span>{step.label}</span>
+                <strong>{step.progress}/{step.target}</strong>
+              </div>
+            {/each}
+          </div>
+          <div class="campaign-chapter-footer">
+            <span>{chapter.progress}/{chapter.totalSteps} objectives</span>
+            <strong>+{chapter.rewardXp} XP</strong>
+          </div>
+          {#if chapter.completedAt}
+            <small>Completed {shortDate(chapter.completedAt)}</small>
+          {:else if chapter.locked}
+            <small>Complete the previous chapter to unlock</small>
+          {:else}
+            <small>{chapter.percent}% complete</small>
+          {/if}
+        </article>
+      {/each}
+    </div>
+  </section>
+
   <section class="progress-section">
     <div class="progress-section-heading">
       <div><p class="eyebrow">CAREER JOURNEY</p><h2>How you are progressing</h2></div>
@@ -248,6 +326,57 @@
       <div><strong>{progress.lifetimeActions.toLocaleString()}</strong><span>Meaningful actions</span></div>
       <div><strong>{progress.questsCompleted}</strong><span>Quests completed</span></div>
       <div><strong>{progress.xpThisWeek.toLocaleString()}</strong><span>XP earned this week</span></div>
+    </div>
+  </section>
+
+  <section class="progress-section cosmetics-section">
+    <div class="progress-section-heading">
+      <div><p class="eyebrow">COLLECTION & LOADOUT</p><h2>Customize your profile</h2></div>
+      <p class="muted">Earn profile titles from achievements and unlock frames through XP. Locked items remain visible as future milestones.</p>
+    </div>
+    <div class="cosmetics-panel panel">
+      <div class="cosmetic-preview">
+        <div class={'cosmetic-preview-mark frame-' + progress.cosmetics.equippedFrameId}>M</div>
+        <div>
+          <strong>{progress.cosmetics.equippedTitle ?? progress.rankTitle}</strong>
+          <span>{progress.rankTitle} · Level {progress.level}</span>
+          <small>{progress.totalXp.toLocaleString()} XP collected</small>
+        </div>
+      </div>
+      <div class="cosmetic-controls">
+        <label>Profile title
+          <select bind:value={selectedTitleId}>
+            <option value="">Use current rank title</option>
+            {#each progress.cosmetics.titles as title (title.id)}
+              <option value={title.id} disabled={!title.unlocked}>{title.label}{title.unlocked ? '' : ' · Locked'}</option>
+            {/each}
+          </select>
+        </label>
+        <label>Profile frame
+          <select bind:value={selectedFrameId}>
+            {#each progress.cosmetics.frames as frame (frame.id)}
+              <option value={frame.id} disabled={!frame.unlocked}>{frame.label}{frame.unlocked ? '' : ' · ' + frame.unlockXp.toLocaleString() + ' XP'}</option>
+            {/each}
+          </select>
+        </label>
+        <button class="primary" type="button" onclick={saveCosmeticLoadout} disabled={cosmeticSaving}>
+          {cosmeticSaving ? 'Saving…' : 'Save profile loadout'}
+        </button>
+      </div>
+      {#if cosmeticNotice}<p class="notice" role="status">{cosmeticNotice}</p>{/if}
+      {#if cosmeticError}<p class="error" role="alert">{cosmeticError}</p>{/if}
+      <div class="cosmetic-collection">
+        <h3>Title collection</h3>
+        <div class="cosmetic-title-grid">
+          {#each progress.cosmetics.titles as title (title.id)}
+            <article class:unlocked={title.unlocked} class="cosmetic-title-item">
+              <strong>{title.label}</strong>
+              <span>{title.unlocked ? 'Unlocked' : 'Locked'}</span>
+              <small>{title.description}</small>
+            </article>
+          {/each}
+        </div>
+      </div>
     </div>
   </section>
 
@@ -394,6 +523,54 @@
 
 <style>
   .progress-page { display: grid; gap: 30px; }
+  .rank-equipped-title { margin: -5px 0 8px; color: #9de6d3; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+  .campaign-overview { display: flex; align-items: center; gap: 22px; padding: 16px 19px; }
+  .campaign-overview > div:first-child { display: grid; gap: 2px; min-width: 140px; }
+  .campaign-overview strong { font-size: 21px; }
+  .campaign-overview span { color: var(--mx-muted); font-size: 11px; }
+  .campaign-overview-track { flex: 1; height: 9px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
+  .campaign-overview-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
+  .campaign-chapter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .campaign-chapter { display: grid; align-content: start; gap: 11px; padding: 17px; }
+  .campaign-chapter.current { border-color: var(--mx-accent-strong); background: color-mix(in srgb, var(--mx-surface) 92%, var(--mx-accent-soft)); }
+  .campaign-chapter.completed { border-color: color-mix(in srgb, var(--mx-accent-strong) 45%, var(--mx-border)); }
+  .campaign-chapter.locked { opacity: .66; }
+  .campaign-chapter-top { display: flex; justify-content: space-between; align-items: center; }
+  .campaign-step-number { color: var(--mx-accent-strong); font-size: 12px; font-weight: 900; letter-spacing: .08em; }
+  .campaign-status { padding: 3px 8px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; }
+  .campaign-chapter h3 { margin: 0; font-size: 15px; }
+  .campaign-chapter > p { min-height: 35px; margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.45; }
+  .campaign-step-list { display: grid; gap: 9px; padding: 11px; border-radius: 10px; background: var(--mx-surface-muted); }
+  .campaign-step { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: center; gap: 7px; font-size: 11px; }
+  .campaign-step strong { color: var(--mx-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .campaign-step-check { color: var(--mx-muted); font-size: 13px; }
+  .campaign-step.step-complete .campaign-step-check { color: var(--mx-accent-strong); font-weight: 900; }
+  .campaign-chapter-footer { display: flex; justify-content: space-between; gap: 8px; color: var(--mx-muted); font-size: 10px; }
+  .campaign-chapter-footer strong { color: var(--mx-accent-strong); }
+  .campaign-chapter > small { color: var(--mx-muted); font-size: 10px; }
+  .cosmetics-panel { display: grid; gap: 18px; padding: 20px; }
+  .cosmetic-preview { display: flex; align-items: center; gap: 14px; padding: 15px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); }
+  .cosmetic-preview > div:last-child { display: grid; gap: 3px; }
+  .cosmetic-preview strong { font-size: 16px; }
+  .cosmetic-preview span, .cosmetic-preview small { color: var(--mx-muted); font-size: 11px; }
+  .cosmetic-preview-mark { display: grid; flex: 0 0 54px; width: 54px; height: 54px; place-items: center; border: 2px solid var(--mx-accent-strong); border-radius: 16px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 25px; font-weight: 900; }
+  .cosmetic-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+  .cosmetic-controls label { font-size: 11px; }
+  .cosmetic-controls button { white-space: nowrap; }
+  .cosmetic-collection { display: grid; gap: 10px; padding-top: 17px; border-top: 1px solid var(--mx-border); }
+  .cosmetic-collection h3 { margin: 0; font-size: 13px; }
+  .cosmetic-title-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+  .cosmetic-title-item { display: grid; align-content: start; gap: 4px; padding: 11px; border: 1px solid var(--mx-border); border-radius: 10px; opacity: .62; }
+  .cosmetic-title-item.unlocked { opacity: 1; border-color: color-mix(in srgb, var(--mx-accent-strong) 35%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 94%, var(--mx-accent-soft)); }
+  .cosmetic-title-item strong { font-size: 11px; }
+  .cosmetic-title-item span { color: var(--mx-accent-strong); font-size: 9px; font-weight: 800; text-transform: uppercase; }
+  .cosmetic-title-item small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .frame-standard { border-color: #9ccfc4; }
+  .frame-bronze { border-color: #b87949; box-shadow: 0 0 0 3px #b879492b; }
+  .frame-silver { border-color: #9aa8b8; box-shadow: 0 0 0 3px #9aa8b82b; }
+  .frame-gold { border-color: #c69c37; box-shadow: 0 0 0 3px #c69c3733; }
+  .frame-prism { border-color: #8c71cf; box-shadow: 0 0 0 3px #8c71cf44; }
+  .frame-legendary { border-color: #cf7ba7; box-shadow: 0 0 0 4px #cf7ba733, 0 0 24px #cf7ba744; }
   .quest-board-section { gap: 20px; }
   .quest-period-block { display: grid; gap: 12px; }
   .quest-period-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -511,7 +688,11 @@
   @media (max-width: 650px) {
     .progress-page .page-heading, .progress-section-heading { align-items: start; flex-direction: column; }
     .progress-section-heading .muted { text-align: left; }
-    .goal-period-grid, .goal-editor-grid, .reminder-fields, .achievement-grid, .quest-grid, .journey-stat-grid { grid-template-columns: minmax(0, 1fr); }
+    .goal-period-grid, .goal-editor-grid, .reminder-fields, .achievement-grid, .quest-grid, .journey-stat-grid, .campaign-chapter-grid, .cosmetic-title-grid { grid-template-columns: minmax(0, 1fr); }
+    .campaign-overview { align-items: flex-start; flex-direction: column; gap: 10px; }
+    .campaign-overview-track { width: 100%; flex: auto; }
+    .cosmetic-controls { grid-template-columns: minmax(0, 1fr); }
+    .cosmetic-controls button { width: 100%; }
     .momentum-stats { padding: 12px 7px; gap: 4px; }
     .momentum-stats strong { font-size: 18px; }
     .quest-period-heading { align-items: flex-start; flex-direction: column; }
