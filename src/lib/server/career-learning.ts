@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { CareerDetail } from './career-discovery.js';
 import { getCareerDetail } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
+import {
+  EXPANDED_GENERAL_RESOURCES,
+  EXPANDED_GROUP_RESOURCES,
+  EXPANDED_SPECIALTY_RESOURCE_RULES
+} from './career-learning-catalog.js';
 
 export type CareerLearningResourceCategory = 'course' | 'official' | 'practice' | 'community' | 'reference' | 'other';
 export type CareerLearningResourceAccess = 'free' | 'freemium' | 'paid' | 'unknown';
@@ -19,9 +24,11 @@ export interface CareerGuideResource {
   url: string;
   category: string;
   description: string;
-  access: Exclude<CareerLearningResourceAccess, 'unknown'>;
+  access: CareerLearningResourceAccess;
   accessNote: string;
   keywords: string[];
+  type: CareerLearningResourceCategory;
+  matchReason?: string;
 }
 export interface CareerLearningGuide {
   introduction: string;
@@ -38,6 +45,16 @@ export interface CareerJobSource {
   external: boolean;
 }
 
+function inferResourceType(category: string, title: string, description: string): CareerLearningResourceCategory {
+  const text = (category + ' ' + title + ' ' + description).toLowerCase();
+  if (/official|government|licens|regulat|department of labor|public agency|federal|state board|credential/.test(text)) return 'official';
+  if (/community|forum|peer|practitioner|mentor|mentoring|podcast|stack exchange|reddit|discussion|q&a/.test(text)) return 'community';
+  if (/practice|project|lab|challenge|simulation|quiz|exercise|hands-on|portfolio/.test(text)) return 'practice';
+  if (/reference|documentation|textbook|library|manual|framework|standard|database|research|dictionary/.test(text)) return 'reference';
+  if (/course|training|curriculum|lesson|academy|learning|education|tutorial|class/.test(text)) return 'course';
+  return 'other';
+}
+
 const freeResource = (
   title: string,
   url: string,
@@ -45,7 +62,10 @@ const freeResource = (
   description: string,
   keywords: string[] = [],
   accessNote = 'Free to access; no payment is required for the linked learning material.'
-): CareerGuideResource => ({ title, url, category, description, access: 'free', accessNote, keywords });
+): CareerGuideResource => ({
+  title, url, category, description, access: 'free', accessNote, keywords,
+  type: inferResourceType(category, title, description)
+});
 
 const freemiumResource = (
   title: string,
@@ -54,7 +74,10 @@ const freemiumResource = (
   description: string,
   accessNote: string,
   keywords: string[] = []
-): CareerGuideResource => ({ title, url, category, description, access: 'freemium', accessNote, keywords });
+): CareerGuideResource => ({
+  title, url, category, description, access: 'freemium', accessNote, keywords,
+  type: inferResourceType(category, title, description)
+});
 
 const GENERAL_RESOURCES: CareerGuideResource[] = [
   freeResource('O*NET occupation profile', 'https://www.onetonline.org/', 'Official occupation data', 'Review the occupation’s tasks, skills, work activities, and related roles.', ['occupation', 'tasks', 'skills', 'duties']),
@@ -512,7 +535,15 @@ export function buildCareerLearningGuide(career: Pick<CareerDetail, 'soc' | 'tit
     'Review this exact occupation’s tasks, skills, tools, work context, and related occupations.',
     ['occupation', career.title.toLowerCase(), 'tasks', 'skills']
   );
-  for (const resource of [onetResource, ...GENERAL_RESOURCES.slice(1), ...(RESOURCES_BY_GROUP[group] ?? []), ...specific]) {
+  for (const resource of [
+    onetResource,
+    ...GENERAL_RESOURCES.slice(1),
+    ...EXPANDED_GENERAL_RESOURCES,
+    ...(RESOURCES_BY_GROUP[group] ?? []),
+    ...(EXPANDED_GROUP_RESOURCES[group] ?? []),
+    ...specific,
+    ...EXPANDED_SPECIALTY_RESOURCE_RULES.filter((rule) => rule.matches(career.soc, title)).flatMap((rule) => rule.resources)
+  ]) {
     if (!resourcesByUrl.has(resource.url)) resourcesByUrl.set(resource.url, resource);
   }
   return {
