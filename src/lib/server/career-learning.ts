@@ -306,7 +306,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
   }
 ];
 
-export function buildCareerLearningGuide(career: Pick<CareerDetail, 'soc' | 'title' | 'typicalEducation' | 'relatedWorkExperience' | 'typicalOnTheJobTraining' | 'onetCode'>): CareerLearningGuide {
+export function buildCareerLearningGuide(career: Pick<CareerDetail, 'soc' | 'title' | 'typicalEducation' | 'relatedWorkExperience' | 'typicalOnTheJobTraining'> & Partial<Pick<CareerDetail, 'onetCode'>>): CareerLearningGuide {
   const group = career.soc.slice(0, 2);
   const title = career.title.toLowerCase();
   const isRegulated = ['21', '23', '25', '29', '31', '33'].includes(group) ||
@@ -346,7 +346,7 @@ export function buildCareerLearningGuide(career: Pick<CareerDetail, 'soc' | 'tit
   const resourcesByUrl = new Map<string, CareerGuideResource>();
   const onetResource = freeResource(
     'O*NET profile: ' + career.title,
-    'https://www.onetonline.org/link/summary/' + encodeURIComponent(career.onetCode),
+    'https://www.onetonline.org/link/summary/' + encodeURIComponent(career.onetCode ?? career.soc + '.00'),
     'Official occupation profile',
     'Review this exact occupation’s tasks, skills, tools, work context, and related occupations.',
     ['occupation', career.title.toLowerCase(), 'tasks', 'skills']

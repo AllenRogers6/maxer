@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CAREER_QUESTION_COUNT, CAREER_TOTAL_QUESTION_COUNT, CAREER_QUESTION_GROUPS, CAREER_WORK_VALUES, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
-import { addCareerLearningResource, buildCareerLearningGuide, deleteCareerLearningResource, getCareerJobSources, listCareerLearningResources } from './career-learning.js';
+import { addCareerLearningResource, buildCareerLearningGuide, deleteCareerLearningResource, getCareerJobSources, listCareerLearningResources, listHiddenCareerRecommendationUrls, setCareerRecommendationHidden } from './career-learning.js';
 import { findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCareerAssessmentHistory, searchCareerCatalog } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
 import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
@@ -213,6 +213,7 @@ describe('Find My Career data and API', () => {
   it('builds learning guidance and keeps custom resources private to their owner', () => {
     const guide = buildCareerLearningGuide({
       soc: '15-1252',
+      onetCode: '15-1252.00',
       title: 'Software Developers',
       typicalEducation: "Bachelor's degree",
       relatedWorkExperience: 'None',
@@ -220,6 +221,20 @@ describe('Find My Career data and API', () => {
     });
     expect(guide.steps).toHaveLength(5);
     expect(guide.resources.some((item) => item.title === 'GitHub Skills')).toBe(true);
+    expect(guide.resources.some((item) => item.title === 'Exercism practice and mentoring')).toBe(true);
+    expect(guide.resources.some((item) => item.title === 'The Odin Project')).toBe(true);
+    expect(new Set(guide.resources.map((item) => item.url)).size).toBe(guide.resources.length);
+    expect(guide.resources.every((item) => ['free', 'freemium', 'paid'].includes(item.access))).toBe(true);
+    expect(guide.resources.filter((item) => item.access === 'paid')).toHaveLength(0);
+
+    const cyberGuide = buildCareerLearningGuide({ soc: '15-1212', onetCode: '15-1212.00', title: 'Information Security Analysts', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(cyberGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['PortSwigger Web Security Academy', 'picoCTF by Carnegie Mellon', 'CyberDefenders']));
+    const dataGuide = buildCareerLearningGuide({ soc: '15-2051', onetCode: '15-2051.00', title: 'Data Scientists', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(dataGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['DataTalks.Club free courses and community', 'Kaggle Learn']));
+    const nurseGuide = buildCareerLearningGuide({ soc: '29-1141', onetCode: '29-1141.00', title: 'Registered Nurses', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(nurseGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['Open RN nursing textbooks', 'AllNurses community']));
+    const electricianGuide = buildCareerLearningGuide({ soc: '47-2111', onetCode: '47-2111.00', title: 'Electricians', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Apprenticeship' });
+    expect(electricianGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['ElectricianTalk forums', 'Empower Trade free electrical training']));
     const sources = getCareerJobSources('Software Developers');
     expect(new Set(sources.map((item) => item.market))).toEqual(new Set(['local', 'government', 'international', 'private', 'apprenticeship']));
     expect(new Set(sources.map((item) => item.url)).size).toBe(sources.length);
@@ -233,16 +248,27 @@ describe('Find My Career data and API', () => {
       title: 'My local lab notes',
       url: 'https://example.org/lab-notes',
       category: 'practice',
-      notes: 'Use this to practice instrument calibration.'
+      access: 'paid',
+      notes: 'Paid local training; verify total cost before enrolling.'
     });
     expect(listCareerLearningResources(1, '10-1000.01')).toContainEqual(expect.objectContaining({
       id: resource.id,
       title: 'My local lab notes',
-      category: 'practice'
+      category: 'practice',
+      access: 'paid'
     }));
     const resourceForeignKeys = getDatabase().sqlite.prepare("PRAGMA foreign_key_list('career_learning_resources')").all() as Array<{ from: string }>;
     expect(resourceForeignKeys.map((item) => item.from)).not.toContain('occupation_code');
     expect(listCareerLearningResources(2, '10-1000.01')).toHaveLength(0);
+    const specialtyCareer = getCareerDetail('10-1000.01');
+    expect(specialtyCareer).not.toBeNull();
+    const defaultRecommendationUrl = buildCareerLearningGuide(specialtyCareer!).resources[0]!.url;
+    expect(setCareerRecommendationHidden(1, specialtyCareer!.onetCode, defaultRecommendationUrl, true)).toBe(true);
+    expect(listHiddenCareerRecommendationUrls(1, specialtyCareer!.onetCode)).toContain(defaultRecommendationUrl);
+    expect(listHiddenCareerRecommendationUrls(2, specialtyCareer!.onetCode)).toHaveLength(0);
+    expect(() => setCareerRecommendationHidden(1, specialtyCareer!.onetCode, 'https://example.org/not-a-maxer-recommendation', true)).toThrow(/Only Maxer recommendations/i);
+    expect(setCareerRecommendationHidden(1, specialtyCareer!.onetCode, defaultRecommendationUrl, false)).toBe(false);
+    expect(listHiddenCareerRecommendationUrls(1, specialtyCareer!.onetCode)).not.toContain(defaultRecommendationUrl);
     expect(() => addCareerLearningResource(1, {
       occupationCode: '10-1000.01',
       title: 'Duplicate link',
