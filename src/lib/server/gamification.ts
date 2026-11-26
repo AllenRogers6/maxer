@@ -645,7 +645,7 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
     };
   });
   const recentRows = client.prepare(
-    'SELECT id, event_type AS eventType, points, created_at AS createdAt FROM progress_events ORDER BY created_at DESC LIMIT 12'
+    'SELECT id, event_type AS eventType, points, created_at AS createdAt FROM progress_events ORDER BY created_at DESC LIMIT 20'
   ).all() as Array<{ id: string; eventType: string; points: number; createdAt: string }>;
   const recentEvents = recentRows.map(row => ({
     id: row.id,
