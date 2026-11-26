@@ -142,7 +142,8 @@ function safeSearchUrl(value: string): string | null {
       hostname.endsWith('.internal') || hostname.endsWith('.lan')) return null;
     const isIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || hostname.includes(':');
     if (isIp && !isPublicUnicastAddress(hostname)) return null;
-    return url.toString().slice(0, 2048);
+    const normalized = url.toString();
+    return normalized.length <= 2048 ? normalized : null;
   } catch {
     return null;
   }
@@ -152,7 +153,7 @@ export function normalizeSearchResults(results: Array<{ title: string; url: stri
   const seen = new Set<string>();
   return results.flatMap((item, index) => {
     const url = safeSearchUrl(item.url);
-    const title = item.title.replace(/\s+/g, ' ').trim().slice(0, 240);
+    const title = sanitizeUntrustedSourceText(item.title).replace(/\s+/g, ' ').trim().slice(0, 240);
     if (!url || !title) return [];
     const key = new URL(url).origin + new URL(url).pathname.replace(/\/$/, '');
     if (seen.has(key)) return [];
@@ -312,7 +313,7 @@ export async function discoverCareerLearningResources(ownerId: number, input: un
   if (!selected?.available) throw new Error(selected?.detail ?? 'The selected search provider is not configured.');
   if (!options.aiAvailable) throw new Error('Enable a supported AI model or configure the selected AI provider in Maxer AI Settings first.');
   checkSearchRateLimit(ownerId);
-  const searchTerms = [career.title, request.query, 'career learning resources course tutorial community practice training guide'].filter(Boolean).join(' ');
+  const searchTerms = [career.title, request.query, 'career learning resources'].filter(Boolean).join(' ').slice(0, 240);
   const results = await searchCareerResources(request.provider, searchTerms);
   if (!results.length) return { careerTitle: career.title, provider: request.provider, aiProvider: options.aiProvider, resources: [] };
   const provider = localAiProviderInfo();
