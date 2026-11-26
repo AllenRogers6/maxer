@@ -599,7 +599,6 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
     : client.prepare("SELECT code,title,description FROM onet_occupations WHERE substr(code,1,7)=? ORDER BY CASE WHEN code LIKE '%.00' THEN 0 ELSE 1 END,code LIMIT 1").get(occupationCode) as { code: string; title: string; description: string } | undefined;
   if (!profile) return null;
   const soc = profile.code.slice(0, 7);
-  if (!profile) return null;
   const tasks = client.prepare(`
     SELECT task_text AS text,task_type AS type FROM onet_occupation_tasks
     WHERE occupation_code=?
@@ -609,7 +608,7 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
   const snapshot = readMarketSnapshot();
   const occupationMarket = marketBySoc(snapshot).get(soc);
   const assessment = getLatestCareerAssessment();
-  const assessmentMatch = assessment?.matches.find((item) => item.soc === soc);
+  const assessmentMatch = assessment?.matches.find((item) => item.onetCode === profile.code);
   const relatedRows = client.prepare(`
     SELECT related_code AS code,related_title AS title,relatedness_tier AS tier,position
     FROM onet_related_occupations WHERE occupation_code=?

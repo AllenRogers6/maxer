@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CAREER_QUESTION_GROUPS, CAREER_WORK_VALUES, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
+import { CAREER_QUESTION_COUNT, CAREER_TOTAL_QUESTION_COUNT, CAREER_QUESTION_GROUPS, CAREER_WORK_VALUES, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
+import { addCareerLearningResource, buildCareerLearningGuide, deleteCareerLearningResource, listCareerLearningResources } from './career-learning.js';
 import { findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCareerAssessmentHistory, searchCareerCatalog } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
 import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
@@ -56,6 +57,7 @@ beforeAll(() => {
   process.env.MAXER_DATA_DIR = testDirectory;
   const client = getDatabase().sqlite;
   const now = new Date().toISOString();
+  client.prepare("INSERT OR IGNORE INTO owners(id,password_hash,created_at) VALUES(1,'test-hash',?)").run(now);
   const occupationCount = 801;
   const occupations = Array.from({ length: occupationCount }, (_, index) => {
     const soc = '10-' + String(1000 + index);
@@ -84,6 +86,11 @@ beforeAll(() => {
       const related = occupations[index + 1];
       if (related) addRelated.run(occupation.code, related.code, related.title, 'primary-short', 1);
     }
+    const specialtyCode = '10-1000.01';
+    addOccupation.run(specialtyCode, 'Specialty Instrument Technician', 'Maintains and calibrates specialized measurement instruments.');
+    codes.forEach((interest, position) => addInterest.run(specialtyCode, interest, [4, 5, 3, 2, 2, 4][position]!));
+    addTask.run(specialtyCode, '1', 'Calibrate specialized measurement instruments and document test results.', 'Core');
+    CAREER_WORK_VALUES.forEach((value, position) => addWorkValue.run(specialtyCode, value.code, 3 + (position % 3)));
   })();
   const marketSnapshot = {
     kind: 'bls',
@@ -118,12 +125,14 @@ afterAll(() => {
 
 describe('Find My Career data and API', () => {
   it('waits for complete occupation-interest data before enabling the assessment', () => {
+    expect(CAREER_QUESTION_COUNT).toBe(36);
+    expect(CAREER_TOTAL_QUESTION_COUNT).toBe(42);
     expect(getCareerDataStatus()).toMatchObject({
       ready: true,
-      occupations: 801,
-      interestProfiles: 4806,
-      tasks: 801,
-      workValueRows: 4806,
+      occupations: 802,
+      interestProfiles: 4812,
+      tasks: 802,
+      workValueRows: 4812,
       workValueDataAvailable: true,
       marketDataAvailable: true,
       marketDataStale: false
@@ -151,7 +160,7 @@ describe('Find My Career data and API', () => {
   it('ranks occupations, persists results, and serves detailed career guides', async () => {
     const response = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers()));
     expect(response.status).toBe(200);
-    const payload = await response.json() as { assessment: { id: string; matches: Array<{ soc: string; title: string; matchScore: number; medianAnnualWage: number | null; workValueFit: number | null }> } };
+    const payload = await response.json() as { assessment: { id: string; matches: Array<{ soc: string; onetCode: string; title: string; matchScore: number; medianAnnualWage: number | null; workValueFit: number | null }> } };
     expect(payload.assessment.id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(payload.assessment.matches).toHaveLength(20);
     expect(payload.assessment.matches.every((match) => match.matchScore >= 0 && match.matchScore <= 100)).toBe(true);
@@ -166,7 +175,7 @@ describe('Find My Career data and API', () => {
     expect(payload.assessment.matches.some((match) => match.workValueFit !== null)).toBe(true);
 
     const firstMatch = payload.assessment.matches[0]!;
-    const detail = getCareerDetail(firstMatch.soc);
+    const detail = getCareerDetail(firstMatch.onetCode);
     expect(detail).toMatchObject({
       soc: firstMatch.soc,
       title: firstMatch.title,
@@ -178,6 +187,63 @@ describe('Find My Career data and API', () => {
       assessmentMatch: expect.objectContaining({ matchScore: firstMatch.matchScore })
     });
     expect(detail?.relatedCareers.length).toBeGreaterThan(0);
+  });
+
+
+  it('lists O*NET specialty profiles individually while retaining parent-SOC market data', () => {
+    const catalog = searchCareerCatalog({
+      query: '', category: '', profileType: 'specialty', minimumAnnualPay: 0,
+      minimumGrowth: null, maximumEducation: null, sort: 'title', page: 1, pageSize: 10
+    });
+    expect(catalog.total).toBe(1);
+    expect(catalog.careers[0]).toMatchObject({
+      onetCode: '10-1000.01',
+      title: 'Specialty Instrument Technician',
+      medianAnnualWage: 55000,
+      growthPercent: 4
+    });
+    expect(getCareerDetail('10-1000.01')).toMatchObject({
+      onetCode: '10-1000.01',
+      title: 'Specialty Instrument Technician',
+      soc: '10-1000',
+      description: expect.stringContaining('measurement instruments')
+    });
+  });
+
+  it('builds learning guidance and keeps custom resources private to their owner', () => {
+    const guide = buildCareerLearningGuide({
+      soc: '15-1252',
+      title: 'Software Developers',
+      typicalEducation: "Bachelor's degree",
+      relatedWorkExperience: 'None',
+      typicalOnTheJobTraining: 'None'
+    });
+    expect(guide.steps).toHaveLength(5);
+    expect(guide.resources.some((item) => item.title === 'GitHub Skills')).toBe(true);
+
+    const resource = addCareerLearningResource(1, {
+      occupationCode: '10-1000.01',
+      title: 'My local lab notes',
+      url: 'https://example.org/lab-notes',
+      category: 'practice',
+      notes: 'Use this to practice instrument calibration.'
+    });
+    expect(listCareerLearningResources(1, '10-1000.01')).toContainEqual(expect.objectContaining({
+      id: resource.id,
+      title: 'My local lab notes',
+      category: 'practice'
+    }));
+    expect(listCareerLearningResources(2, '10-1000.01')).toHaveLength(0);
+    expect(deleteCareerLearningResource(2, resource.id)).toBe(false);
+    expect(() => addCareerLearningResource(1, {
+      occupationCode: '10-1000.01',
+      title: 'Unsafe link',
+      url: 'javascript:alert(1)',
+      category: 'other',
+      notes: ''
+    })).toThrow(/HTTPS/i);
+    expect(deleteCareerLearningResource(1, resource.id)).toBe(true);
+    expect(listCareerLearningResources(1, '10-1000.01')).toHaveLength(0);
   });
 
   it('matches career descriptions through the authenticated API and rejects anonymous callers', async () => {
