@@ -6,6 +6,11 @@ import {
   CAREER_QUESTION_GROUPS,
   CAREER_TOTAL_QUESTION_COUNT,
   CAREER_WORK_VALUES,
+  CAREER_RANKING_FACTORS,
+  DEFAULT_CAREER_RANKING_WEIGHTS,
+  calculatePrioritizedWorkValueFit,
+  defaultCareerRankingWeights,
+  normalizeCareerRankingWeights,
   calculateCareerRoi,
   calculateWorkValueFit,
   normalizeCareerAssessmentAnswers,
@@ -70,6 +75,31 @@ describe('Find My Career assessment', () => {
     expect(normalizedCurrent.instrumentVersion).toBe(CAREER_ASSESSMENT_INSTRUMENT_VERSION);
     expect(CAREER_WORK_VALUES.every((value) => normalizedCurrent.workValues?.[value.code] === 3)).toBe(true);
     expect(normalizeCareerAssessmentAnswers(legacyAnswers()).instrumentVersion).toBe(1);
+  });
+
+  it('validates and normalizes user-controlled career ranking weights', () => {
+    const answers = completeAnswers();
+    const weights = { interest: 2, pay: 5, growth: 3, openings: 0, training: 4, workValues: 1 };
+    expect(validateCareerAssessmentAnswers({ ...answers, rankingWeights: weights })).toBe(true);
+    expect(validateCareerAssessmentAnswers({ ...answers, rankingWeights: { ...weights, extra: 1 } })).toBe(false);
+    expect(validateCareerAssessmentAnswers({ ...answers, rankingWeights: { interest: 0, pay: 0, growth: 0, openings: 0, training: 0, workValues: 0 } })).toBe(false);
+    expect(validateCareerAssessmentAnswers({ ...answers, rankingWeights: { ...weights, pay: 6 } })).toBe(false);
+    expect(normalizeCareerRankingWeights(undefined, 'pay')).toMatchObject({ pay: 5 });
+    expect(normalizeCareerRankingWeights({ interest: 0, pay: 5, growth: 0, openings: 0, training: 0, workValues: 0 })).toEqual({
+      interest: 0, pay: 5, growth: 0, openings: 0, training: 0, workValues: 0
+    });
+    expect(defaultCareerRankingWeights()).toEqual(DEFAULT_CAREER_RANKING_WEIGHTS);
+    expect(CAREER_RANKING_FACTORS).toHaveLength(6);
+  });
+
+  it('weights archived workplace-value similarity by the values the user considers important', () => {
+    const preferences = Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, 1])) as Record<(typeof CAREER_WORK_VALUES)[number]['code'], number>;
+    const occupation = Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, 7])) as Record<(typeof CAREER_WORK_VALUES)[number]['code'], number>;
+    expect(calculatePrioritizedWorkValueFit(preferences, occupation)).toBeNull();
+    preferences.achievement = 5;
+    expect(calculatePrioritizedWorkValueFit(preferences, occupation)).toBe(100);
+    occupation.achievement = 1;
+    expect(calculatePrioritizedWorkValueFit(preferences, occupation)).toBe(0);
   });
 
   it('computes the official 0–40 Short Form sum for each RIASEC scale', () => {

@@ -372,7 +372,7 @@
       <h2>Your career-planning signals</h2>
       <div class="career-outlook-list">
         <div><span>O*NET profile correlation</span><strong>{data.career.assessmentMatch.interestCorrelation === undefined || data.career.assessmentMatch.interestCorrelation === null ? 'Not available' : 'r = ' + data.career.assessmentMatch.interestCorrelation.toFixed(2)}</strong></div>
-        <div><span>O*NET Job Zone</span><strong>{data.career.jobZone ? 'Job Zone ' + data.career.jobZone : 'Not available'}</strong></div>
+        <div><span>O*NET Job Zone</span><strong>{data.career.jobZone ? (data.career.jobZone === 2 ? 'Job Zone 1–2' : 'Job Zone ' + data.career.jobZone) : 'Not available'}</strong></div>
         <div><span>O*NET interest-fit category</span><strong>{data.career.assessmentMatch.interestFit ?? 'Earlier Maxer result'}</strong></div>
         <div><span>Education-path planning estimate</span><strong>{data.career.assessmentMatch.educationFit}/100</strong></div>
         <div><span>Historical work-value similarity</span><strong>{data.career.assessmentMatch.workValueFit === null ? 'Not available' : data.career.assessmentMatch.workValueFit + '/100'}</strong></div>

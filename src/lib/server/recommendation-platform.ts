@@ -154,7 +154,7 @@ export function parseOnetJobZoneRows(csv: string): Array<{ code: string; jobZone
   return records(csv).map((row) => ({
     code: getField(row, ['o*net-soc code', 'onet-soc code']),
     jobZone: Number(getField(row, ['job zone']))
-  })).filter((row) => row.code && Number.isInteger(row.jobZone) && row.jobZone >= 1 && row.jobZone <= 4);
+  })).filter((row) => row.code && [2, 3, 4, 5].includes(row.jobZone));
 }
 
 const ONET_WORK_VALUE_CODE_MAP: Record<string, string> = {

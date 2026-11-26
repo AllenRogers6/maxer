@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { CAREER_QUESTION_COUNT, CAREER_TOTAL_QUESTION_COUNT, CAREER_QUESTION_GROUPS, CAREER_WORK_VALUES, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
 import { addCareerLearningResource, buildCareerLearningGuide, deleteCareerLearningResource, getCareerJobSources, listCareerLearningResources, listHiddenCareerRecommendationUrls, setCareerRecommendationHidden } from './career-learning.js';
 import { deleteCareerFromWorkspace, getCareerWorkspace, listCareerWorkspaces, saveCareerToWorkspace, updateCareerWorkspace } from './career-workspace.js';
-import { findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCareerAssessmentHistory, searchCareerCatalog } from './career-discovery.js';
+import { deleteCareerAssessment, findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCareerAssessmentHistory, searchCareerCatalog } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
 import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
 import { PUT as updateCareerAssessment, DELETE as deleteCareerAssessment } from '../../routes/api/career-assessments/[id]/+server.js';
@@ -52,7 +52,8 @@ function answers(): CareerAssessmentAnswers {
     educationLevel: 'high-school',
     trainingCommitment: 'four-years',
     minimumAnnualPay: 65000,
-    priority: 'growth'
+    priority: 'interest',
+    rankingWeights: { interest: 5, pay: 0, growth: 0, openings: 0, training: 0, workValues: 0 }
   };
 }
 
@@ -79,7 +80,7 @@ beforeAll(() => {
   client.transaction(() => {
     for (const [index, occupation] of occupations.entries()) {
       addOccupation.run(occupation.code, occupation.title, occupation.description);
-      addJobZone.run(occupation.code, index % 4 + 1);
+      addJobZone.run(occupation.code, index % 4 + 2);
     }
     for (const [index, occupation] of occupations.entries()) {
       codes.forEach((interest, position) => {
@@ -94,7 +95,7 @@ beforeAll(() => {
     }
     const specialtyCode = '10-1000.01';
     addOccupation.run(specialtyCode, 'Specialty Instrument Technician', 'Maintains and calibrates specialized measurement instruments.');
-    addJobZone.run(specialtyCode, 1);
+    addJobZone.run(specialtyCode, 2);
     codes.forEach((interest, position) => addInterest.run(specialtyCode, interest, [4, 5, 3, 2, 2, 4][position]!));
     addTask.run(specialtyCode, '1', 'Calibrate specialized measurement instruments and document test results.', 'Core');
     CAREER_WORK_VALUES.forEach((value, position) => addWorkValue.run(specialtyCode, value.code, 3 + (position % 3)));
@@ -168,12 +169,13 @@ describe('Find My Career data and API', () => {
   it('ranks occupations, persists results, and serves detailed career guides', async () => {
     const response = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers()));
     expect(response.status).toBe(200);
-    const payload = await response.json() as { assessment: { id: string; matches: Array<{ soc: string; onetCode: string; title: string; matchScore: number; jobZone: number; interestCorrelation: number; interestFit: string; medianAnnualWage: number | null; workValueFit: number | null }> } };
+    const payload = await response.json() as { assessment: { id: string; matches: Array<{ soc: string; onetCode: string; title: string; matchScore: number; jobZone: number; interestCorrelation: number; interestFit: string | null; medianAnnualWage: number | null; workValueFit: number | null; rankingFactors?: Record<string, number | null> }> } };
     expect(payload.assessment.id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(payload.assessment.matches).toHaveLength(40);
     expect(new Set(payload.assessment.matches.map((match) => match.jobZone)).size).toBe(4);
-    expect([1, 2, 3, 4].every((zone) => payload.assessment.matches.filter((match) => match.jobZone === zone).length <= 10)).toBe(true);
-    expect(payload.assessment.matches.every((match, index, matches) => index === 0 || match.jobZone! >= matches[index - 1]!.jobZone!)).toBe(true);
+    expect([2, 3, 4, 5].every((zone) => payload.assessment.matches.filter((match) => match.jobZone === zone).length <= 10)).toBe(true);
+    expect(payload.assessment.matches.every((match, index, matches) => index === 0 || match.matchScore <= matches[index - 1]!.matchScore)).toBe(true);
+    expect(payload.assessment.matches.every((match) => match.rankingFactors !== undefined)).toBe(true);
     expect(payload.assessment.matches.every((match) => match.matchScore >= 0 && match.matchScore <= 100)).toBe(true);
     expect(payload.assessment.matches.every((match) => ['Best Fit', 'Great Fit', 'Good Fit'].includes(match.interestFit ?? ''))).toBe(true);
     expect(payload.assessment.matches.every((match) => typeof match.interestCorrelation === 'number' && match.interestCorrelation >= 0)).toBe(true);
@@ -202,6 +204,28 @@ describe('Find My Career data and API', () => {
     expect(detail?.relatedCareers.length).toBeGreaterThan(0);
   });
 
+
+  it('changes the personalized career order when users change factor priorities', async () => {
+    const base = answers();
+    const interestOnly = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', {
+      ...base,
+      rankingWeights: { interest: 5, pay: 0, growth: 0, openings: 0, training: 0, workValues: 0 }
+    }));
+    const payOnly = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', {
+      ...base,
+      rankingWeights: { interest: 0, pay: 5, growth: 0, openings: 0, training: 0, workValues: 0 }
+    }));
+    expect(interestOnly.status).toBe(200);
+    expect(payOnly.status).toBe(200);
+    const interestPayload = await interestOnly.json() as { assessment: { id: string; matches: Array<{ soc: string; matchScore: number; rankingFactors: Record<string, number | null> }> } };
+    const payPayload = await payOnly.json() as { assessment: { id: string; matches: Array<{ soc: string; matchScore: number; interestCorrelation: number | null; interestFit: string | null; rankingFactors: Record<string, number | null> }> } };
+    expect(interestPayload.assessment.matches[0]?.soc).not.toBe(payPayload.assessment.matches[0]?.soc);
+    expect(payPayload.assessment.matches[0]?.rankingFactors.pay).toBe(100);
+    expect(payPayload.assessment.matches.some((match) => match.interestCorrelation !== null && match.interestCorrelation < 0 && match.interestFit === null)).toBe(true);
+    expect(interestPayload.assessment.matches[0]?.rankingFactors.pay).toBeGreaterThanOrEqual(0);
+    deleteCareerAssessment(interestPayload.assessment.id);
+    deleteCareerAssessment(payPayload.assessment.id);
+  });
 
   it('lists O*NET specialty profiles individually while retaining parent-SOC market data', () => {
     const catalog = searchCareerCatalog({

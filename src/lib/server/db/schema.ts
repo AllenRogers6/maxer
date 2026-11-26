@@ -1139,7 +1139,7 @@ export const onetOccupationJobZones = sqliteTable('onet_occupation_job_zones', {
   occupationCode: text('occupation_code').primaryKey().references(() => onetOccupations.code, { onDelete: 'cascade' }),
   jobZone: integer('job_zone').notNull()
 }, (table) => [
-  check('onet_job_zone_check', sql`${table.jobZone} between 1 and 4`),
+  check('onet_job_zone_check', sql`${table.jobZone} in (2, 3, 4, 5)`),
   index('onet_job_zone_idx').on(table.jobZone, table.occupationCode)
 ]);
 export const onetJobTitles = sqliteTable('onet_job_titles', {

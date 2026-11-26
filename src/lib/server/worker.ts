@@ -294,7 +294,7 @@ async function main(): Promise<void> {
     const careerJobZoneCount = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupation_job_zones').get() as { count: number }).count;
     const qualityCount = (client.prepare('SELECT COUNT(*) AS count FROM recommendation_job_quality').get() as { count: number }).count;
     const jobCount = (client.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number }).count;
-    if (onetCount < 800 || careerInterestCount < 4000 || careerTaskCount < 15000 || careerWorkValueCount < 4000 || careerJobZoneCount < 800) enqueueRecommendationTask('onet_sync', 'onet-sync:31.0-job-zones+30.2-work-values:career-data', {}, 5);
+    if (onetCount < 800 || careerInterestCount < 4000 || careerTaskCount < 15000 || careerWorkValueCount < 4000 || careerJobZoneCount < 800) enqueueRecommendationTask('onet_sync', 'onet-sync:31.0-job-zone-groups-1-2+30.2-work-values:career-data', {}, 5);
     if (qualityCount < jobCount) enqueueRecommendationTask('quality_batch', 'quality-bootstrap:' + new Date().toISOString().slice(0,10), {}, 3);
     const semantic = getRecommendationEmbeddingStatus();
     if (semantic.enabled && semantic.modelInstalled && semantic.runtimeInstalled) {

@@ -338,21 +338,33 @@ function rankCareerMatches(answers: CareerAssessmentAnswers): CareerMatch[] {
   if (isOfficialShortForm) {
     const zonedProfiles = profiles.filter((profile) => profile.jobZone !== null);
     if (zonedProfiles.length < 800) throw new Error('O*NET Job Zone data is still being prepared. Start the Maxer worker and try again after the O*NET 31.0 career-data sync finishes.');
-    const allowInterestMismatches = CAREER_RANKING_FACTORS.some(({ code }) => code !== 'interest' && weights[code] > 0);
-    return [2, 3, 4, 5].flatMap((jobZone) => {
-      const zoneMatches = matches.filter((match) =>
-        match.jobZone === jobZone &&
-        (weights.interest === 0 || match.interestCorrelation === null || match.interestCorrelation === undefined || match.interestCorrelation >= 0 || allowInterestMismatches)
+    const rankedMatches = matches.filter((match) => {
+      const hasSelectedSignal = CAREER_RANKING_FACTORS.some(({ code }) =>
+        weights[code] > 0 && match.rankingFactors?.[code] !== null && match.rankingFactors?.[code] !== undefined
       );
-      return [...zoneMatches]
-        .sort((left, right) =>
-          right.matchScore - left.matchScore ||
-          (right.interestCorrelation ?? -2) - (left.interestCorrelation ?? -2) ||
-          (right.medianAnnualWage ?? -1) - (left.medianAnnualWage ?? -1) ||
-          left.title.localeCompare(right.title)
-        )
-        .slice(0, 10);
-    });
+      if (!hasSelectedSignal || match.jobZone === null || match.jobZone === undefined) return false;
+      const hasInterestMismatch = match.interestCorrelation !== null &&
+        match.interestCorrelation !== undefined && match.interestCorrelation < 0;
+      const hasAlternativeSignal = CAREER_RANKING_FACTORS.some(({ code }) =>
+        code !== 'interest' && weights[code] > 0 &&
+        match.rankingFactors?.[code] !== null && match.rankingFactors?.[code] !== undefined
+      );
+      return weights.interest === 0 || !hasInterestMismatch || hasAlternativeSignal;
+    }).sort((left, right) =>
+      right.matchScore - left.matchScore ||
+      left.title.localeCompare(right.title)
+    );
+    const zoneCounts = new Map<number, number>();
+    const selected: CareerMatch[] = [];
+    for (const match of rankedMatches) {
+      const zone = match.jobZone!;
+      const count = zoneCounts.get(zone) ?? 0;
+      if (count >= 10) continue;
+      selected.push(match);
+      zoneCounts.set(zone, count + 1);
+      if (selected.length === 40) break;
+    }
+    return selected;
   }
   return matches.sort((left, right) => right.matchScore - left.matchScore || right.interestScore - left.interestScore || left.title.localeCompare(right.title)).slice(0, 20);
 }
@@ -757,7 +769,7 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
     interestScore: assessmentMatch?.interestScore ?? 0,
     interestCorrelation: assessmentMatch?.interestCorrelation ?? null,
     interestFit: assessmentMatch?.interestFit ?? null,
-    jobZone: assessmentMatch?.jobZone ?? profile.jobZone,
+    jobZone: profile.jobZone,
     educationFit: assessmentMatch?.educationFit ?? 0,
     medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
     annualMeanWage: occupationMarket?.annualMeanWage ?? null,
@@ -771,11 +783,11 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
   };
   return {
     ...match,
-    jobZone: match.jobZone ?? profile.jobZone,
+    jobZone: profile.jobZone,
     description: profile.description,
     tasks,
     relatedCareers,
-    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, interestCorrelation: assessmentMatch.interestCorrelation ?? null, interestFit: assessmentMatch.interestFit ?? null, jobZone: assessmentMatch.jobZone ?? profile.jobZone, educationFit: assessmentMatch.educationFit, workValueFit: assessmentMatch.workValueFit, highlights: assessmentMatch.highlights } : null,
+    assessmentMatch: assessmentMatch ? { matchScore: assessmentMatch.matchScore, interestScore: assessmentMatch.interestScore, interestCorrelation: assessmentMatch.interestCorrelation ?? null, interestFit: assessmentMatch.interestFit ?? null, jobZone: profile.jobZone, educationFit: assessmentMatch.educationFit, workValueFit: assessmentMatch.workValueFit, highlights: assessmentMatch.highlights } : null,
     marketReferencePeriod: snapshot?.employmentReferencePeriod ?? null,
     marketPublishedAt: snapshot?.projectionsPublishedAt ?? null,
     marketFetchedAt: snapshot?.fetchedAt ?? null,
