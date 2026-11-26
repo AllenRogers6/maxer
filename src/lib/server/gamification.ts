@@ -409,6 +409,7 @@ const QUEST_EVENT_TYPES: Record<ProgressQuestMetric, ProgressActivityType[]> = {
 };
 
 function achievementCategory(id: string): ProgressAchievementCategory {
+  if (id.startsWith('well_rounded')) return 'career-path';
   if (id.startsWith('streak_') || id.startsWith('active_days_')) return 'consistency';
   if (id.startsWith('quest_')) return 'quests';
   if (id.startsWith('career_') || id.startsWith('careers_') || id.startsWith('plan_steps_')) return 'career-path';
