@@ -176,7 +176,7 @@ export interface ProgressAchievement {
 
 const DAY_MS = 86400000;
 const LEVEL_XP = 250;
-const EVENT_POINTS: Record<ProgressActivityType | 'achievement_bonus' | 'goal_bonus' | 'quest_bonus', number> = {
+const EVENT_POINTS: Record<ProgressActivityType | 'achievement_bonus' | 'goal_bonus' | 'quest_bonus' | 'chapter_bonus', number> = {
   job_saved: 8,
   application_created: 10,
   application_applied: 50,
@@ -829,6 +829,12 @@ function reminderSettings(): ProgressReminderSettings {
 
 export function updateProgressCosmetics(input: ProgressCosmeticInput): ProgressSnapshot {
   ensureProgressDefaults();
+  const settings = reminderSettings();
+  const nowMs = Date.now();
+  syncCareerCampaign(false, nowMs);
+  syncQuests(false, nowMs, settings.timezone);
+  syncAchievements(false, nowMs, settings.timezone);
+  syncCompletedGoals(false, nowMs, settings.timezone);
   if (input.titleId !== null && !COSMETIC_TITLES.some(title => title.id === input.titleId)) {
     throw new Error('Choose a title from your unlocked collection.');
   }
