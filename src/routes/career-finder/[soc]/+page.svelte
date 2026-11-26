@@ -33,6 +33,17 @@
   let discoveredCareerResources: Array<PageData['learningGuide']['resources'][number] & { id: string; relevance: number }> = [];
   let discoveredSavingUrls: string[] = [];
   $: availableResourceSearchProviders = data.careerResourceDiscoveryOptions.providers.filter((provider) => provider.available);
+  $: selectedResourceSearchProvider = data.careerResourceDiscoveryOptions.providers.find((provider) => provider.id === resourceSearchProvider);
+  $: visibleDiscoveredCareerResources = discoveredCareerResources.filter((resource) => {
+    const query = learningResourceSearch.trim().toLowerCase();
+    const searchable = [resource.title, resource.category, resource.description, resource.matchReason, ...resource.keywords].join(' ').toLowerCase();
+    const matchesSearch = !query || searchable.includes(query);
+    const matchesAccess = learningResourceAccessFilter === 'all' ||
+      (learningResourceAccessFilter === 'free' && resource.access === 'free') ||
+      (learningResourceAccessFilter === 'free-or-freemium' && resource.access !== 'paid');
+    const matchesCategory = learningResourceCategoryFilter === 'all' || resource.type === learningResourceCategoryFilter;
+    return matchesSearch && matchesAccess && matchesCategory;
+  });
   $: if (learningResourcesCareerCode !== data.career.onetCode) {
     learningResourcesCareerCode = data.career.onetCode;
     learningResources = data.learningResources;
@@ -442,15 +453,16 @@
         </label>
         <div class="career-resource-provider-status">
           <span>AI: {data.careerResourceDiscoveryOptions.aiProvider} · {data.careerResourceDiscoveryOptions.aiAvailable ? 'Ready' : 'Not configured'}</span>
+          {#if selectedResourceSearchProvider}<span>{selectedResourceSearchProvider.detail}</span>{/if}
           {#each data.careerResourceDiscoveryOptions.providers as provider (provider.id)}
             <span>{provider.label}: {provider.available ? 'Ready' : 'Not configured'}</span>
           {/each}
         </div>
         {#if resourceDiscoveryError}<p class="career-resource-error" role="alert">{resourceDiscoveryError}</p>{/if}
         {#if resourceDiscoveryNotice}<p class="career-resource-notice" role="status">{resourceDiscoveryNotice}</p>{/if}
-        {#if discoveredCareerResources.length}
+        {#if visibleDiscoveredCareerResources.length}
           <div class="career-resource-list career-discovered-resources">
-            {#each discoveredCareerResources as resource (resource.id)}
+            {#each visibleDiscoveredCareerResources as resource (resource.id)}
               <article class="career-resource-card">
                 <a href={resource.url} target="_blank" rel="noopener noreferrer">
                   <span><strong>{resource.title}</strong><small>{resource.category} · AI relevance {resource.relevance}%</small></span>
@@ -467,6 +479,8 @@
               </article>
             {/each}
           </div>
+        {:else if discoveredCareerResources.length}
+          <p class="fine-print">AI results were found, but none match the current category, cost, or text filters.</p>
         {/if}
       </section>
       {#if visibleCareerGuideResources.length}
