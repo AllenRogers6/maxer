@@ -92,6 +92,8 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
   ],
   '21': [
     freeResource('SAMHSA Prevention Training Now', 'https://www.samhsa.gov/technical-assistance/sptac/prevention-training-now', 'Public-service training', 'Complete free, self-paced modules for substance-use prevention practitioners.', ['behavioral health', 'prevention', 'social services']),
+    freeResource('SocialWorkersToolbox free practice library', 'https://www.socialworkerstoolbox.com/', 'Free social-work practice library', 'Browse free downloadable worksheets, assessment aids, conversation prompts, therapeutic activities, and practical tools for social workers and related professionals.', ['social work', 'case work', 'assessment', 'practice', 'community']),
+    freeResource('NASW Social Work Talks podcast', 'https://www.socialworkers.org/podcast', 'Social-work practitioner podcast', 'Listen to free conversations with social workers and subject-matter experts about current practice, policy, ethics, and professional issues.', ['social work', 'podcast', 'practice', 'professional development']),
     freeResource('Child Welfare Information Gateway', 'https://www.childwelfare.gov/', 'Public-service reference', 'Find federal child-welfare publications, practice resources, and training information.', ['social work', 'child welfare', 'human services']),
     freeResource('r/socialwork community', 'https://www.reddit.com/r/socialwork/', 'Practitioner community', 'Read peer discussions about social-work practice, education, and career pathways; verify legal and clinical guidance with official sources.', ['social work', 'community', 'practice'])
   ],
@@ -172,9 +174,10 @@ const SPECIALTY_RESOURCE_RULES: Array<{
       freeResource('picoCTF by Carnegie Mellon', 'https://picoctf.org/', 'Community security challenges', 'Practice security fundamentals through free, gamified capture-the-flag challenges.', ['cybersecurity', 'CTF', 'practice', 'community']),
       freemiumResource('CyberDefenders community labs', 'https://cyberdefenders.org/blueteam-ctf-challenges/', 'Blue-team practice community', 'Practice SOC analysis, threat hunting, and digital-forensics workflows using community labs and shared writeups.', 'Community labs are free; premium labs and unlimited CyberRange access are paid. Free trial lab time is limited.', ['SOC', 'DFIR', 'blue team', 'cybersecurity', 'community']),
       freeResource('The Cyber Pantry', 'https://cyberpantry.org/', 'Free community-curated cyber library', 'Follow a curated beginner-to-advanced learning sequence across foundations, hands-on labs, blue team, red team, OSINT, reverse engineering, and communities.', ['cybersecurity', 'learning roadmap', 'community', 'CTF']),
+      freemiumResource('The Plug: free and free-tier cyber learning index', 'https://hackingtheworkforce.org/resources/the-plug/', 'Community-curated cybersecurity learning directory', 'Search a regularly reviewed collection of courses, labs, podcasts, standards, and communities by skill level and topic.', 'The directory is free; it includes free courses, free tiers, scholarships, and some paid options. Check each provider listing before signing up.', ['cybersecurity', 'community', 'roadmaps', 'SOC', 'Linux', 'cloud', 'GRC']),
       freeResource('NIST Cybersecurity Framework', 'https://www.nist.gov/cyberframework', 'Official cybersecurity framework', 'Learn the NIST CSF outcomes and terminology used to organize cybersecurity risk-management work.', ['cybersecurity', 'risk management', 'GRC']),
       freeResource('Hopper’s Roppers Security Training', 'https://www.hoppersroppers.org/', 'Free community-built security curriculum', 'Follow a community-maintained set of free courses for beginners entering security roles.', ['cybersecurity', 'community', 'networking', 'Linux']),
-      freeResource('NIST NICE cybersecurity learning directory', 'https://www.nist.gov/itl/applied-cybersecurity/nice/free-and-low-cost-online-cybersecurity-learning-content', 'Official cybersecurity learning directory', 'Search NIST-curated free and low-cost cyber learning; the directory is free to use, but individual courses and certifications vary in price.', ['cybersecurity', 'NICE', 'career pathway', 'free training'])
+      freemiumResource('NIST NICE cybersecurity learning directory', 'https://www.nist.gov/itl/applied-cybersecurity/nice/free-and-low-cost-online-cybersecurity-learning-content', 'Official free and low-cost cybersecurity directory', 'Search NIST-curated cybersecurity learning for different roles and skill levels.', 'The directory is free to use; linked courses range from free to low-cost or paid, and some have eligibility limits.', ['cybersecurity', 'NICE', 'career pathway', 'free training'])
     ]
   },
   {
@@ -207,6 +210,8 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     matches: (soc, title) => soc.startsWith('15-1255') || /user experience|ux designer|user interface|ui designer|product designer|graphic designer/.test(title),
     resources: [
       freemiumResource('Figma Community', 'https://www.figma.com/community', 'Design practitioner community', 'Study community files and design patterns; review individual file licenses before reuse.', 'Community browsing is free; some community creators may offer paid assets or templates.', ['UX', 'UI', 'design system', 'portfolio']),
+      freeResource('Designed.org free design mentorship community', 'https://designed.org/', 'Free design community and mentorship', 'Connect with designers, join free discussions and critique, and explore mentorship, learning paths, podcasts, and career conversations.', ['UX', 'UI', 'design', 'portfolio', 'critique', 'mentorship', 'community']),
+      freeResource('Open Source Design community', 'https://opensourcedesign.net/', 'Open-source design practitioner community', 'Join a free community forum for design feedback, open-source projects, workgroups, and peer discussion.', ['UX', 'UI', 'open source', 'portfolio', 'community']),
       freeResource('W3C Web Accessibility Initiative', 'https://www.w3.org/WAI/fundamentals/', 'Free accessibility guidance', 'Learn web accessibility principles and practical guidance for inclusive digital products.', ['accessibility', 'UX', 'UI', 'design']),
       freeResource('Laws of UX', 'https://lawsofux.com/', 'Free design reference', 'Review concise explanations of cognitive principles that influence product and interface design.', ['UX', 'human factors', 'design'])
     ]
@@ -297,7 +302,11 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     matches: (soc, title) => soc.startsWith('23-2011') || /paralegal|legal assistant|law clerk/.test(title),
     resources: [
       freeResource('NALA Paralegal Resource Navigator', 'https://nala.org/resourcenavigator/', 'Free paralegal professional resources', 'Use free downloadable career, education, and profession resources from the paralegal association; check any linked external event or program separately.', ['paralegal', 'legal assistant', 'legal research', 'community']),
-      freeResource('Law Stack Exchange', 'https://law.stackexchange.com/', 'Legal community Q&A', 'Explore community discussions about legal concepts; it is educational discussion, not legal advice.', ['law', 'legal assistant', 'community'])
+      freeResource('Perfectly Paralegal resource library', 'https://perfectlyparalegal.com/paralegal-resources/', 'Free paralegal resource directory', 'Use a maintained, free directory for legal research, courts, rules, career information, and practice resources.', ['paralegal', 'legal assistant', 'legal research']),
+      freeResource('r/paralegal community', 'https://www.reddit.com/r/paralegal/', 'Paralegal peer community', 'Read peer discussions about paralegal work, office practice, research workflows, and career development; verify jurisdiction-specific procedure with authoritative sources.', ['paralegal', 'legal assistant', 'community', 'career']),
+      freeResource('Law Stack Exchange', 'https://law.stackexchange.com/', 'Legal community Q&A', 'Explore community discussions about legal concepts; it is educational discussion, not legal advice.', ['law', 'legal assistant', 'community']),
+      freeResource('Perfectly Paralegal resource library', 'https://perfectlyparalegal.com/paralegal-resources/', 'Free paralegal resource directory', 'Use a maintained, free directory for legal research, courts, rules, career information, and practice resources.', ['paralegal', 'legal assistant', 'legal research', 'community']),
+      freeResource('r/paralegal community', 'https://www.reddit.com/r/paralegal/', 'Paralegal peer community', 'Read peer discussions about paralegal work, office practice, research workflows, and career development; verify jurisdiction-specific procedure with authoritative sources.', ['paralegal', 'legal assistant', 'community', 'career'])
     ]
   },
   {
@@ -310,7 +319,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
   {
     matches: (soc, title) => soc.startsWith('21-102') || /social worker|case worker|community service specialist|mental health counselor|substance abuse counselor|marriage and family therapist/.test(title),
     resources: [
-      freeResource('INASW National Social Worker Community Resource Directory', 'https://ineedasocialworker.com/community/resources', 'Free social-work community library', 'Find no-cost community resource listings and materials useful for learning referral networks and local support systems.', ['social work', 'case management', 'community resources']),
+      freeResource('INASW National Social Worker Community Resource Directory', 'https://ineedasocialworker.com/community/resources', 'Free client-referral directory', 'Find free, state-filterable community service listings that can help social workers build referral options for clients; the directory is a practice tool, not a clinical course.', ['social work', 'case management', 'community resources', 'referrals']),
       freemiumResource('Mind Remake Project clinical resource library', 'https://mindremakeproject.org/free-clinical-resource-library/', 'Behavioral-health professional resource library', 'Explore a large collection of evidence-informed resources for counselors, therapists, social workers, and students.', 'Most articles, worksheets, and references are free; some recommended books, courses, and interactive tools are paid.', ['counseling', 'therapy', 'social work', 'clinical practice'])
     ]
   },
@@ -337,10 +346,18 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
+    matches: (soc, title) => soc.startsWith('33-3051') || /police officer|sheriff patrol officer|law enforcement officer/.test(title),
+    resources: [
+      freeResource('COPS Training Portal', 'https://copstrainingportal.org/', 'Free law-enforcement training', 'Use the U.S. Department of Justice COPS Office-funded catalog of on-demand law-enforcement courses, eGuides, toolkits, and training videos.', ['police', 'law enforcement', 'community policing', 'training', 'public safety'], 'The portal states that its training is free to access. Agency policies, course prerequisites, and role-specific requirements still apply.'),
+      freeResource('COPS community policing resources', 'https://www.police1.com/community-policing/', 'Community-policing practice resources', 'Read practitioner resources and examples about community policing, outreach, and public-safety problem solving.', ['police', 'community policing', 'public safety'])
+    ]
+  },
+  {
     matches: (soc, title) => soc.startsWith('33-2011') || /firefighter|fire inspector|fire investigator/.test(title),
     resources: [
       freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Take self-paced FEMA Independent Study courses offered free to the public; verify prerequisites and job-specific credential requirements with the local authority.', ['firefighter', 'emergency response', 'incident command']),
-      freemiumResource('Fire Engineering community and learning', 'https://www.fireengineering.com/', 'Fire-service practitioner resources', 'Read free fire-service articles and practitioner discussion.', 'Articles are free; premium training, conferences, and some products are paid.', ['firefighter', 'fire service', 'community'])
+      freemiumResource('Fire Engineering community and learning', 'https://www.fireengineering.com/', 'Fire-service practitioner resources', 'Read free fire-service articles and practitioner discussion.', 'Articles are free; premium training, conferences, and some products are paid.', ['firefighter', 'fire service', 'community']),
+      freeResource('r/Firefighting community', 'https://www.reddit.com/r/Firefighting/', 'Fire-service peer community', 'Read discussions about fire-service work, training pathways, equipment, and station life; verify safety-critical procedures with official standards and instructors.', ['firefighter', 'fire service', 'community', 'training'])
     ]
   },
   {
@@ -382,6 +399,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     matches: (soc, title) => soc.startsWith('27-1024') || /graphic designer|illustrator|digital artist/.test(title),
     resources: [
       freeResource('Krita documentation', 'https://docs.krita.org/', 'Free digital-art reference', 'Learn digital painting workflows using free, open-source illustration software.', ['illustration', 'digital art', 'painting']),
+      freeResource('Society of the Sacred Pixel design community', 'https://www.societyofthesacredpixel.com/resources', 'Free graphic-design community and learning', 'Use free articles, portfolio advice, design briefs, and virtual community activities to build design skills and case studies.', ['graphic design', 'portfolio', 'design brief', 'community', 'critique']),
       freeResource('Blender Artists community', 'https://blenderartists.org/', 'Creative practitioner forum', 'Use the community to request critique and learn portfolio workflows; its focus is 3D and Blender rather than general graphic design.', ['digital art', 'portfolio', 'community'])
     ]
   },
