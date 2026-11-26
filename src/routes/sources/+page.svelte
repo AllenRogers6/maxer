@@ -338,7 +338,10 @@
 
   async function setAllSourcesEnabled(enabled: boolean) {
     if (bulkSaving) return;
-    if (!enabled && !confirm('Disable every configured ATS source and custom feed? No new listings will be collected until they are enabled again.')) return;
+    const confirmation = enabled
+      ? 'Enable every employer board in the built-in and discovered directories, plus all configured sources and saved feeds? This can add more than 22,000 employer boards and significantly increase background crawling. Sources requiring permission review, capability approval, or a successful test will remain disabled.'
+      : 'Disable all connected employer boards, configured sources, and custom feeds? No new listings will be collected until they are enabled again.';
+    if (!confirm(confirmation)) return;
     bulkSaving = true;
     bulkNotice = '';
     errorMessage = '';
@@ -348,10 +351,12 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ enabled })
       });
-      const result = await response.json() as { updated?: number; total?: number; skipped?: Array<{ name: string; reason: string }>; error?: string };
+      const result = await response.json() as { updated?: number; unchanged?: number; total?: number; skippedCount?: number; error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Bulk source update failed.');
-      bulkNotice = (result.updated ?? 0) + ' of ' + (result.total ?? 0) + ' sources updated.' +
-        (result.skipped?.length ? ' ' + result.skipped.length + ' sources or feeds remained unchanged because permissions, capabilities, or a successful test are required.' : '');
+      bulkNotice = (result.updated ?? 0).toLocaleString() + ' sources ' + (enabled ? 'enabled' : 'disabled') +
+        (result.unchanged ? '; ' + result.unchanged.toLocaleString() + ' already in that state' : '') +
+        (result.skippedCount ? '; ' + result.skippedCount.toLocaleString() + ' could not be changed because permissions, approvals, or source tests are required' : '') + '.';
+
       await invalidateAll();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Bulk source update failed.';
@@ -1235,8 +1240,8 @@
       </div>
     </div>
     <div class="bulk-source-actions">
-      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(true)} disabled={bulkSaving || (data.sources.every((source) => source.enabled) && data.customFeeds.every((feed) => feed.enabled))}>{bulkSaving ? 'Updating…' : 'Enable all sources'}</button>
-      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(false)} disabled={bulkSaving || (data.sources.every((source) => !source.enabled) && data.customFeeds.every((feed) => !feed.enabled))}>{bulkSaving ? 'Updating…' : 'Disable all sources'}</button>
+      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(true)} disabled={bulkSaving || data.employerBoardTotal === 0 && data.sources.every((source) => source.enabled) && data.customFeeds.every((feed) => feed.enabled)}>{bulkSaving ? 'Updating…' : 'Enable all sources'}</button>
+      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(false)} disabled={bulkSaving || data.sources.every((source) => !source.enabled) && data.customFeeds.every((feed) => !feed.enabled)}>{bulkSaving ? 'Updating…' : 'Disable all sources'}</button>
     </div>
     {#if bulkNotice}<p class="fine-print" role="status">{bulkNotice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}

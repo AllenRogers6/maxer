@@ -220,6 +220,90 @@ export function listEmployerBoardDirectory(): EmployerBoardState[] {
   return allDirectoryEntries(configuredSources).map((entry) => mapBoard(entry, sources, verifications));
 }
 
+export interface EmployerBoardBulkUpdateResult {
+  total: number;
+  updated: number;
+  unchanged: number;
+  skippedCount: number;
+  skipped: Array<{ name: string; reason: string }>;
+  sourceIds: string[];
+}
+
+function getConfiguredSourceById(id: string): ConfiguredSource | undefined {
+  return getDatabase().sqlite.prepare(
+    'SELECT s.id, s.kind, s.display_name AS displayName, s.identifier, s.enabled, p.status AS permissionStatus ' +
+    'FROM source_configurations s LEFT JOIN source_access_policies p ON p.source_configuration_id = s.id WHERE s.id = ?'
+  ).get(id) as ConfiguredSource | undefined;
+}
+
+export function setEmployerBoardsEnabled(
+  entries: readonly EmployerBoardState[],
+  enabled: boolean
+): EmployerBoardBulkUpdateResult {
+  const client = getDatabase().sqlite;
+  const sources = indexConfiguredSources(listConfiguredSources());
+  const verifications = listBoardVerifications();
+  const sourceIds = new Set<string>();
+  const skipped: Array<{ name: string; reason: string }> = [];
+  let updated = 0;
+  let unchanged = 0;
+  let skippedCount = 0;
+
+  const apply = client.transaction(() => {
+    for (const entry of entries) {
+      let source = sourceForEntry(entry, sources);
+      if (source) sourceIds.add(source.id);
+      if (!enabled && !source || source?.enabled === Number(enabled)) {
+        unchanged += 1;
+        continue;
+      }
+
+      try {
+        if (source) {
+          if (!updateSourceEnabled(source.id, enabled)) throw new Error('Employer board could not be updated.');
+          source.enabled = Number(enabled);
+        } else {
+          const kind = (entry.kind === 'career_page' ? 'public_page' : entry.kind) as import('./sources.js').SourceKind;
+          const identifier = entry.kind === 'career_page' ? entry.careersUrl : entry.identifier;
+          const created = addSource({ kind, displayName: entry.name, identifier });
+          source = getConfiguredSourceById(created.id);
+          if (!source) throw new Error('Employer board configuration could not be created.');
+          sources.set(directoryIdentity(entry), source);
+          sourceIds.add(source.id);
+        }
+
+        const current = mapBoard(entry, sources, verifications);
+        if (current.enabled === enabled) updated += 1;
+        else {
+          skippedCount += 1;
+          if (skipped.length < 100) skipped.push({
+            name: entry.name,
+            reason: current.permissionStatus !== 'approved'
+              ? 'Source access requires review and approval before it can be enabled.'
+              : 'Current source permissions or a required successful test prevent enabling this source.'
+          });
+        }
+      } catch (error) {
+        skippedCount += 1;
+        if (skipped.length < 100) skipped.push({
+          name: entry.name,
+          reason: error instanceof Error ? error.message : 'Employer board update was rejected.'
+        });
+      }
+    }
+  });
+
+  apply();
+  return {
+    total: entries.length,
+    updated,
+    unchanged,
+    skippedCount,
+    skipped,
+    sourceIds: [...sourceIds]
+  };
+}
+
 export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerBoardState {
   const entry = directoryById.get(id) ?? allDirectoryEntries(listConfiguredSources()).find((item) => item.id === id);
   if (!entry) throw new Error('Choose an employer from the built-in directory.');
