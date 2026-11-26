@@ -46,7 +46,7 @@ export interface ProgressConfigurationInput {
 }
 
 export type ProgressQuestPeriod = 'daily' | 'weekly';
-export type ProgressQuestMetric = 'saved_jobs' | 'applications' | 'documents_created' | 'career_plan_steps' | 'careers_saved' | 'career_assessments';
+export type ProgressQuestMetric = 'saved_jobs' | 'applications' | 'documents_created' | 'career_plan_steps' | 'careers_saved';
 export type ProgressQuestCategory = 'discovery' | 'preparation' | 'applications' | 'career-path';
 export type ProgressAchievementCategory = 'discovery' | 'preparation' | 'applications' | 'outcomes' | 'consistency' | 'quests' | 'career-path';
 export type ProgressAchievementRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
@@ -258,8 +258,7 @@ const QUEST_EVENT_TYPES: Record<ProgressQuestMetric, ProgressActivityType[]> = {
   applications: ['application_applied'],
   documents_created: ['resume_tailored', 'cover_letter_created'],
   career_plan_steps: ['career_plan_step_completed'],
-  careers_saved: ['career_saved'],
-  career_assessments: ['career_assessment_completed']
+  careers_saved: ['career_saved']
 };
 
 function achievementCategory(id: string): ProgressAchievementCategory {
