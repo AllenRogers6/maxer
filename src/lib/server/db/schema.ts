@@ -1235,7 +1235,7 @@ export const careerWorkspaces = sqliteTable('career_workspaces', {
   check('career_workspace_occupation_check', sql`length(${table.occupationCode}) = 10`),
   check('career_workspace_tasks_check', sql`length(${table.completedTaskIdsJson}) <= 4096`),
   check('career_workspace_notes_check', sql`length(${table.notes}) <= 2000`),
-  index('career_workspaces_owner_saved_idx').on(table.ownerId, table.savedAt, table.occupationCode)
+  index('career_workspaces_owner_saved_idx').on(table.ownerId, desc(table.savedAt), table.occupationCode)
 ]);
 
 export const recommendationJobEmbeddings = sqliteTable('recommendation_job_embeddings', {
