@@ -682,7 +682,8 @@
   .recent-progress-row > strong { color: var(--mx-accent-strong); white-space: nowrap; }
   .progress-disclaimer { margin: -10px 0 0; }
   @media (max-width: 900px) {
-    .quest-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .quest-grid, .campaign-chapter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cosmetic-title-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .journey-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .progress-hero { grid-template-columns: auto minmax(0, 1fr); }
     .progress-stats { grid-column: 1 / -1; justify-content: space-between; padding-top: 10px; }
