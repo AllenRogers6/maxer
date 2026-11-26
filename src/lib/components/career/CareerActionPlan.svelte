@@ -191,7 +191,7 @@
     </div>
     {#if career.tasks.length}
       <div class="career-task-reaction-list">
-        {#each career.tasks as task (task.text)}
+        {#each career.tasks as task, index (task.text + ':' + index)}
           <article class="career-task-reaction">
             <div class="career-task-reaction-copy">
               <span>{task.type === 'Core' ? 'Core responsibility' : 'Additional responsibility'}</span>
