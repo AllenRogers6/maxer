@@ -84,7 +84,7 @@ describe('authenticated API contracts and persistence', () => {
     const invalid = await setupOwner(requestEvent('POST', '/api/auth/setup', { ownerId: null, body: { password: 'short' } }).event);
     expect(invalid.status).toBe(400);
 
-    const cookieContext = requestEvent('POST', '/api/auth/setup', { ownerId: null, body: { password: testPassword } });
+    const cookieContext = requestEvent('POST', '/api/auth/setup', { ownerId: null, body: { password: testPassword, confirmPassword: testPassword } });
     const created = await setupOwner(cookieContext.event);
     expect(created.status).toBe(200);
     expect(cookieContext.cookies.get('maxer_session')).toBeTruthy();

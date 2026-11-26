@@ -844,11 +844,13 @@ export function discoverLocalAiFiles(): DiscoveredLocalAiFiles {
   const home = homedir();
   const pathRoots = (process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':').filter(Boolean);
   const configuredRoots = process.env.MAXER_LOCAL_MODELS_DIR?.split(process.platform === 'win32' ? ';' : ':').filter(Boolean) ?? [];
-  const roots = [
+  const modelRoots = [
     ...configuredRoots,
     join(home, 'Models'), join(home, 'models'), join(home, 'Downloads'),
     join(home, 'llama.cpp', 'models'), join(home, '.cache', 'llama.cpp'),
-    join(home, '.cache', 'huggingface', 'hub'), join(home, '.local', 'share', 'llama.cpp'),
+    join(home, '.cache', 'huggingface', 'hub'), join(home, '.local', 'share', 'llama.cpp')
+  ].filter((value, index, all) => value && all.indexOf(value) === index);
+  const executableRoots = [
     join(home, '.local', 'bin'), ...pathRoots, '/usr/local/bin', '/usr/bin'
   ].filter((value, index, all) => value && all.indexOf(value) === index);
   const models: DiscoveredLocalAiFiles['models'] = [];
@@ -879,6 +881,10 @@ export function discoverLocalAiFiles(): DiscoveredLocalAiFiles {
   const walk = (directory: string, depth: number): void => {
     if (depth < 0 || visitedDirectories >= 500 || visited.has(directory) ||
         (models.length >= 50 && runtimes.length >= 20)) return;
+    try {
+      const directoryInfo = lstatSync(directory);
+      if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) return;
+    } catch { return; }
     visited.add(directory);
     visitedDirectories += 1;
     let entries;
@@ -892,7 +898,20 @@ export function discoverLocalAiFiles(): DiscoveredLocalAiFiles {
       }
     }
   };
-  for (const root of roots) walk(resolve(root), 5);
+  for (const root of modelRoots) walk(resolve(root), 5);
+  for (const root of executableRoots) {
+    if (runtimes.length >= 20) break;
+    let entries;
+    try {
+      const directoryInfo = lstatSync(resolve(root));
+      if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) continue;
+      entries = readdirSync(resolve(root), { withFileTypes: true });
+    } catch { continue; }
+    for (const entry of entries) {
+      if (entry.isFile() && !entry.isSymbolicLink()) addFile(join(resolve(root), entry.name), entry.name);
+      if (runtimes.length >= 20) break;
+    }
+  }
   return {
     models: models.sort((left, right) => left.filename.localeCompare(right.filename)).slice(0, 50),
     runtimes: runtimes.sort((left, right) => left.path.localeCompare(right.path)).slice(0, 20)

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, closeSync, writeFileSync, unlinkSync } from 'node:fs';
+import { chmodSync, mkdirSync, openSync, readFileSync, renameSync, closeSync, writeFileSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { getDataDirectory } from './db/index.js';
