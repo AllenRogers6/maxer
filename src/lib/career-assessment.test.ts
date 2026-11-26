@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAREER_INTERESTS,
+  CAREER_QUESTION_COUNT,
   CAREER_QUESTION_GROUPS,
   CAREER_TOTAL_QUESTION_COUNT,
   CAREER_WORK_VALUES,
@@ -26,12 +27,13 @@ function completeAnswers(): CareerAssessmentAnswers {
 }
 
 describe('Find My Career assessment', () => {
-  it('contains a short, balanced set of questions across all six interest areas', () => {
+  it('contains a balanced set of behavior questions across all six interest areas', () => {
     expect(CAREER_QUESTION_GROUPS).toHaveLength(6);
-    expect(CAREER_QUESTION_GROUPS.every((group) => group.questions.length === 4)).toBe(true);
+    expect(CAREER_QUESTION_GROUPS.every((group) => group.questions.length === 6)).toBe(true);
+    expect(CAREER_QUESTION_COUNT).toBe(36);
     expect(CAREER_INTERESTS.map((interest) => interest.code)).toEqual(['R', 'I', 'A', 'S', 'E', 'C']);
     expect(CAREER_WORK_VALUES).toHaveLength(6);
-    expect(CAREER_TOTAL_QUESTION_COUNT).toBe(30);
+    expect(CAREER_TOTAL_QUESTION_COUNT).toBe(42);
   });
 
   it('validates all ratings and contextual answers', () => {

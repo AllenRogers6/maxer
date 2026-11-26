@@ -513,7 +513,6 @@
   .career-catalog-filters label > span, .career-describe-input > span { color: var(--mx-muted); font-size: .8rem; font-weight: 650; }
   .career-catalog-filters input, .career-catalog-filters select, .career-describe-input textarea { width: 100%; min-width: 0; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
   .career-catalog-query { grid-column: span 2; }
-.career-job-description-filter input { width: 1rem; min-width: 1rem; height: 1rem; accent-color: var(--mx-accent); }
 .career-catalog-actions { display: flex; align-items: center; gap: 1rem; grid-column: 1/-1; }
   .career-catalog-results, .career-description-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }
   .career-catalog-card, .career-description-card { display: grid; align-content: start; gap: .55rem; min-width: 0; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .85rem; }
@@ -532,15 +531,6 @@
   .career-catalog-pagination > div { display: flex; gap: .5rem; }
   .career-catalog-pagination a { padding: .5rem .75rem; border: 1px solid var(--mx-border); border-radius: .6rem; color: var(--mx-text); text-decoration: none; }
   .career-describe-input textarea { resize: vertical; line-height: 1.55; }
-.career-live-job-card { display: grid; gap: .55rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .85rem; }
-.career-live-job-heading > div { display: grid; gap: .2rem; min-width: 0; }
-.career-live-job-heading strong { font-size: .88rem; }
-.career-live-job-meta { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
-.career-live-job-card > p { margin: 0; color: var(--mx-muted); font-size: .85rem; line-height: 1.5; }
-.career-live-job-details summary { cursor: pointer; color: var(--mx-accent); font-size: .84rem; font-weight: 650; }
-.career-live-job-details dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; margin: 0; }
-.career-live-job-details dt { color: var(--mx-muted); font-size: .72rem; }
-.career-live-job-actions { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .84rem; }
   .career-history-heading-actions { display: flex; align-items: center; gap: .6rem; }
   .career-describe-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   .career-description-title { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
@@ -613,7 +603,7 @@
   @media (max-width: 760px) {
     .career-intro-grid, .career-context-grid, .career-interest-bars, .career-catalog-results, .career-description-results { grid-template-columns: 1fr; }
     .career-catalog-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .career-history-item, .career-describe-actions, .career-hub-heading, .career-live-job-heading { align-items: flex-start; flex-direction: column; }
+    .career-history-item, .career-describe-actions, .career-hub-heading { align-items: flex-start; flex-direction: column; }
 .career-catalog-query { grid-column: 1/-1; }
     .career-value-row { grid-template-columns: minmax(6rem,1fr) minmax(5rem,1fr) 3rem; gap: .45rem; }
     .career-catalog-pagination { align-items: flex-start; flex-direction: column; }
