@@ -673,6 +673,7 @@ export function getCareerDetail(occupationCode: string): CareerDetail | null {
   };
   return {
     ...match,
+    jobZone: match.jobZone ?? profile.jobZone,
     description: profile.description,
     tasks,
     relatedCareers,
