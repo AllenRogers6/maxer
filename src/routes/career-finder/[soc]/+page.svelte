@@ -11,22 +11,46 @@
   let learningResourceTitle = '';
   let learningResourceUrl = '';
   let learningResourceCategory = 'course';
+  let learningResourceAccess = 'free';
   let learningResourceNotes = '';
   let learningResourceSaving = false;
   let learningResourceError = '';
   let learningResourceNotice = '';
   let learningResources = data.learningResources;
   let learningResourcesCareerCode = data.career.onetCode;
+  let hiddenCareerRecommendationUrls = data.hiddenCareerRecommendationUrls;
+  let recommendationSavingUrls: string[] = [];
+  let learningResourceSearch = '';
+  let learningResourceAccessFilter = 'free';
+  let learningResourceCategoryFilter = 'all';
   let jobMarketFilter = 'all';
   $: if (learningResourcesCareerCode !== data.career.onetCode) {
     learningResourcesCareerCode = data.career.onetCode;
     learningResources = data.learningResources;
+    hiddenCareerRecommendationUrls = data.hiddenCareerRecommendationUrls;
+    recommendationSavingUrls = [];
+    learningResourceSearch = '';
+    learningResourceAccessFilter = 'free';
+    learningResourceCategoryFilter = 'all';
+    learningResourceAccess = 'free';
     learningResourceTitle = '';
     learningResourceUrl = '';
     learningResourceNotes = '';
     learningResourceError = '';
     learningResourceNotice = '';
   }
+  $: visibleCareerGuideResources = data.learningGuide.resources.filter((resource) => {
+    if (hiddenCareerRecommendationUrls.includes(resource.url)) return false;
+    const query = learningResourceSearch.trim().toLowerCase();
+    const searchable = [resource.title, resource.category, resource.description, resource.accessNote, ...resource.keywords].join(' ').toLowerCase();
+    const matchesSearch = !query || searchable.includes(query);
+    const matchesAccess = learningResourceAccessFilter === 'all' ||
+      (learningResourceAccessFilter === 'free' && resource.access === 'free') ||
+      (learningResourceAccessFilter === 'free-or-freemium' && resource.access !== 'paid');
+    const matchesCategory = learningResourceCategoryFilter === 'all' || resource.category.toLowerCase().includes(learningResourceCategoryFilter);
+    return matchesSearch && matchesAccess && matchesCategory;
+  });
+  $: hiddenCareerGuideResources = data.learningGuide.resources.filter((resource) => hiddenCareerRecommendationUrls.includes(resource.url));
   $: visibleCareerJobSources = jobMarketFilter === 'all'
     ? data.careerJobSources
     : data.careerJobSources.filter((source) => source.market === jobMarketFilter);
@@ -39,6 +63,37 @@
   $: roi = roiReady
     ? calculateCareerRoi(data.career.medianAnnualWage ?? 0, incomeValue, trainingCostValue)
     : null;
+
+  function accessLabel(access: string) {
+    if (access === 'free') return 'Free';
+    if (access === 'freemium') return 'Free + paid extras';
+    if (access === 'paid') return 'Paid';
+    return 'Cost not verified';
+  }
+
+  async function setRecommendationHidden(resourceUrl: string, hidden: boolean) {
+    if (recommendationSavingUrls.includes(resourceUrl)) return;
+    recommendationSavingUrls = [...recommendationSavingUrls, resourceUrl];
+    learningResourceError = '';
+    learningResourceNotice = '';
+    try {
+      const response = await fetch('/api/career-learning-resources/recommendations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ occupationCode: data.career.onetCode, resourceUrl, hidden })
+      });
+      const payload = await response.json() as { error?: string; hidden?: boolean };
+      if (!response.ok) throw new Error(payload.error ?? 'The recommendation preference could not be saved.');
+      hiddenCareerRecommendationUrls = hidden
+        ? [...new Set([...hiddenCareerRecommendationUrls, resourceUrl])]
+        : hiddenCareerRecommendationUrls.filter((url) => url !== resourceUrl);
+      learningResourceNotice = hidden ? 'Recommendation hidden for this career.' : 'Recommendation restored.';
+    } catch (error) {
+      learningResourceError = error instanceof Error ? error.message : 'The recommendation preference could not be saved.';
+    } finally {
+      recommendationSavingUrls = recommendationSavingUrls.filter((url) => url !== resourceUrl);
+    }
+  }
 
   function money(value: number | null) {
     return value === null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
@@ -69,6 +124,7 @@
           title: learningResourceTitle,
           url: learningResourceUrl,
           category: learningResourceCategory,
+          access: learningResourceAccess,
           notes: learningResourceNotes
         })
       });
@@ -77,6 +133,7 @@
       learningResources = [payload.resource, ...learningResources.filter((item) => item.id !== payload.resource!.id)];
       learningResourceTitle = '';
       learningResourceUrl = '';
+      learningResourceAccess = 'free';
       learningResourceNotes = '';
       learningResourceNotice = 'Resource saved to this career guide.';
     } catch (error) {
@@ -236,16 +293,70 @@
       <p class="fine-print">{data.learningGuide.caution}</p>
     </Card>
     <Card padding="lg">
-      <h2>Learning resources</h2>
-      <p class="fine-print">Curated starting points for this occupation family. Check current requirements with the relevant employer, licensing body, or training provider before paying for a course.</p>
-      <div class="career-resource-list">
-        {#each data.learningGuide.resources as resource (resource.url)}
-          <a href={resource.url} target="_blank" rel="noopener noreferrer">
-            <span><strong>{resource.title}</strong><small>{resource.category}</small></span>
-            <span>{resource.description}</span>
-          </a>
-        {/each}
+      <h2>Learning resources for {data.career.title}</h2>
+      <p class="fine-print">Recommendations are matched to this occupation or its specialist area. Free materials are prioritized. Any free tier, paid extras, or paid access are labelled; verify the price and credential recognition with the provider before enrolling.</p>
+      <div class="career-resource-filters">
+        <label>Search this career’s resources
+          <input type="search" bind:value={learningResourceSearch} placeholder="Search skills, courses, communities, tools…" />
+        </label>
+        <label>Access cost
+          <select bind:value={learningResourceAccessFilter}>
+            <option value="free">Fully free only</option>
+            <option value="free-or-freemium">Free and free-tier resources</option>
+            <option value="all">All access types</option>
+          </select>
+        </label>
+        <label>Resource type
+          <select bind:value={learningResourceCategoryFilter}>
+            <option value="all">All types</option>
+            <option value="community">Community</option>
+            <option value="course">Courses and training</option>
+            <option value="practice">Practice and projects</option>
+            <option value="official">Official guidance</option>
+            <option value="reference">References</option>
+          </select>
+        </label>
       </div>
+      {#if visibleCareerGuideResources.length}
+        <div class="career-resource-list">
+          {#each visibleCareerGuideResources as resource (resource.url)}
+            <article class="career-resource-card">
+              <a href={resource.url} target="_blank" rel="noopener noreferrer">
+                <span><strong>{resource.title}</strong><small>{resource.category}</small></span>
+                <span>{resource.description}</span>
+              </a>
+              <div class="career-resource-meta">
+                <span class="career-resource-access cost-{resource.access}">{accessLabel(resource.access)}</span>
+                <small>{resource.accessNote}</small>
+              </div>
+              <button class="secondary" type="button" disabled={recommendationSavingUrls.includes(resource.url)} onclick={() => setRecommendationHidden(resource.url, true)}>
+                {recommendationSavingUrls.includes(resource.url) ? 'Saving…' : 'Hide recommendation'}
+              </button>
+            </article>
+          {/each}
+        </div>
+      {:else}
+        <p class="fine-print">No recommendations match these filters. Try a broader search or access-cost setting.</p>
+      {/if}
+      {#if hiddenCareerGuideResources.length}
+        <details class="career-hidden-recommendations">
+          <summary>Hidden Maxer recommendations ({hiddenCareerGuideResources.length})</summary>
+          <div class="career-resource-list">
+            {#each hiddenCareerGuideResources as resource (resource.url)}
+              <article class="career-resource-card">
+                <a href={resource.url} target="_blank" rel="noopener noreferrer">
+                  <span><strong>{resource.title}</strong><small>{resource.category}</small></span>
+                  <span>{resource.description}</span>
+                </a>
+                <div class="career-resource-meta"><span class="career-resource-access cost-{resource.access}">{accessLabel(resource.access)}</span><small>{resource.accessNote}</small></div>
+                <button class="secondary" type="button" disabled={recommendationSavingUrls.includes(resource.url)} onclick={() => setRecommendationHidden(resource.url, false)}>
+                  {recommendationSavingUrls.includes(resource.url) ? 'Saving…' : 'Restore recommendation'}
+                </button>
+              </article>
+            {/each}
+          </div>
+        </details>
+      {/if}
     </Card>
   </section>
 
@@ -277,6 +388,14 @@
     <form class="career-resource-form" onsubmit={addLearningResource}>
       <label>Resource name<input bind:value={learningResourceTitle} maxlength="120" required placeholder="e.g. FreeCodeCamp JavaScript curriculum" /></label>
       <label>URL<input bind:value={learningResourceUrl} type="url" maxlength="2048" required placeholder="https://…" /></label>
+      <label>Access cost
+        <select bind:value={learningResourceAccess}>
+          <option value="free">Free</option>
+          <option value="freemium">Free access with paid extras</option>
+          <option value="paid">Paid</option>
+          <option value="unknown">Not verified</option>
+        </select>
+      </label>
       <label>Resource type
         <select bind:value={learningResourceCategory}>
           <option value="course">Course or training</option>
@@ -297,6 +416,7 @@
         {#each learningResources as resource (resource.id)}
           <div class="career-user-resource">
             <a href={resource.url} target="_blank" rel="noopener noreferrer"><strong>{resource.title}</strong><small>{resource.category.replaceAll('_',' ')} · {resource.url}</small></a>
+            <span class="career-resource-access cost-{resource.access}">{accessLabel(resource.access)}</span>
             {#if resource.notes}<p>{resource.notes}</p>{/if}
             <button type="button" class="secondary" onclick={() => deleteLearningResource(resource.id)}>Remove</button>
           </div>
@@ -386,6 +506,20 @@
   .career-learning-step-number { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--mx-surface-muted); color: var(--mx-accent); font-weight: 750; }
   .career-learning-steps p { margin: .25rem 0 0; color: var(--mx-muted); line-height: 1.55; }
   .career-resource-list, .career-market-source-grid { display: grid; gap: .6rem; }
+  .career-resource-filters { display: grid; grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); gap: .65rem; margin: .8rem 0; }
+  .career-resource-filters label { display: grid; gap: .35rem; color: var(--mx-muted); font-size: .85rem; }
+  .career-resource-filters input, .career-resource-filters select { min-width: 0; width: 100%; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
+  .career-resource-card { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .6rem .9rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; }
+  .career-resource-card > a { display: grid; gap: .3rem; min-width: 0; color: inherit; text-decoration: none; }
+  .career-resource-card > a:hover strong { color: var(--mx-accent); }
+  .career-resource-card > button { grid-column: 2; grid-row: 1; align-self: start; }
+  .career-resource-meta { display: grid; gap: .2rem; grid-column: 1; }
+  .career-resource-access { display: inline-flex; width: fit-content; padding: .18rem .5rem; border: 1px solid var(--mx-border); border-radius: 999px; font-size: .75rem; font-weight: 700; }
+  .career-resource-access.cost-free { color: var(--mx-success, #16803c); }
+  .career-resource-access.cost-freemium { color: var(--mx-warning, #9a6700); }
+  .career-resource-access.cost-paid, .career-resource-access.cost-unknown { color: var(--mx-muted); }
+  .career-hidden-recommendations { margin-top: 1rem; padding: .8rem; border: 1px dashed var(--mx-border); border-radius: .7rem; }
+  .career-hidden-recommendations > summary { cursor: pointer; font-weight: 650; }
   .career-resource-list > a, .career-market-source-grid > a, .career-user-resource { display: grid; gap: .3rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; color: inherit; text-decoration: none; }
   .career-resource-list > a:hover, .career-market-source-grid > a:hover { border-color: var(--mx-accent); }
   .career-resource-list small, .career-resource-list > a > span:last-child, .career-market-source-grid span, .career-market-source-grid small, .career-user-resource small { color: var(--mx-muted); font-size: .82rem; line-height: 1.45; }
@@ -433,5 +567,5 @@
   .career-related-metrics { color: var(--mx-muted); text-align: right; font-size: .85rem; white-space: nowrap; }
   .career-data-notice { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
   @media (max-width: 850px) { .career-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .career-detail-grid { grid-template-columns: 1fr; } .career-market-source-grid { grid-template-columns: 1fr; } }
-  @media (max-width: 600px) { .career-resource-form { grid-template-columns: 1fr; } .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
+  @media (max-width: 600px) { .career-resource-form, .career-resource-filters { grid-template-columns: 1fr; } .career-resource-card { grid-template-columns: 1fr; } .career-resource-card > button { grid-column: 1; grid-row: auto; } .career-resource-form { grid-template-columns: 1fr; } .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
 </style>
