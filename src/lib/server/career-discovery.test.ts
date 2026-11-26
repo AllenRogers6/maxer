@@ -222,6 +222,10 @@ describe('Find My Career data and API', () => {
     expect(guide.resources.some((item) => item.title === 'GitHub Skills')).toBe(true);
     const sources = getCareerJobSources('Software Developers');
     expect(new Set(sources.map((item) => item.market))).toEqual(new Set(['local', 'government', 'international', 'private', 'apprenticeship']));
+    expect(new Set(sources.map((item) => item.url)).size).toBe(sources.length);
+    expect(sources.filter((item) => item.url === 'https://mn.gov/mmb/careers/search-for-jobs/')).toEqual([
+      expect.objectContaining({ title: 'State of Minnesota careers', market: 'government' })
+    ]);
     expect(sources.some((item) => item.title === 'City of Minneapolis jobs')).toBe(true);
 
     const resource = addCareerLearningResource(1, {

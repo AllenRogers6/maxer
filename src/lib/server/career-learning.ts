@@ -126,7 +126,6 @@ export function getCareerJobSources(title: string): CareerJobSource[] {
   const query = encodeURIComponent(title);
   return [
     { title: 'Search jobs in Maxer', url: '/?q=' + query, description: 'Use Maxer’s main job search and add your city, ZIP code, employment type, and source filters.', market: 'local', marketLabel: 'Local and regional', external: false },
-    { title: 'State of Minnesota careers', url: 'https://mn.gov/mmb/careers/search-for-jobs/', description: 'Search state agency openings by title, location, agency, and job family.', market: 'local', marketLabel: 'Minnesota state government', external: true },
     { title: 'City of Minneapolis jobs', url: 'https://www.minneapolismn.gov/government/jobs/', description: 'Explore public openings, internships, leadership roles, and city career paths.', market: 'local', marketLabel: 'Minneapolis local government', external: true },
     { title: 'Hennepin County jobs', url: 'https://www.hennepincounty.gov/government/jobs', description: 'Search county employment, internships, job classifications, and public-service careers.', market: 'local', marketLabel: 'Hennepin County government', external: true },
     { title: 'USAJOBS', url: 'https://www.usajobs.gov/Search/Results?k=' + query, description: 'Search U.S. federal civilian roles and review hiring paths and eligibility requirements.', market: 'government', marketLabel: 'U.S. federal government', external: true },
