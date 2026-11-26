@@ -11,6 +11,20 @@
   let error = '';
   let sharing = false;
   let shareNotice = '';
+  let achievementFilter = 'all';
+  const achievementFilters = [
+    { value: 'all', label: 'All' },
+    { value: 'discovery', label: 'Discovery' },
+    { value: 'career-path', label: 'Career path' },
+    { value: 'preparation', label: 'Preparation' },
+    { value: 'applications', label: 'Applications' },
+    { value: 'outcomes', label: 'Outcomes' },
+    { value: 'consistency', label: 'Consistency' },
+    { value: 'quests', label: 'Quests' }
+  ];
+  $: visibleAchievements = progress.achievements.filter(achievement =>
+    achievementFilter === 'all' || achievement.category === achievementFilter
+  );
 
   onMount(() => {
     progress = data.progress;
@@ -151,6 +165,26 @@
 
   {#if shareNotice}<p class="notice" role="status">{shareNotice}</p>{/if}
 
+  <section class="progress-hero panel">
+    <div class="progress-rank-mark" aria-hidden="true">M</div>
+    <div class="progress-rank-copy">
+      <p class="eyebrow">LEVEL {progress.level}</p>
+      <h2>{progress.rankTitle}</h2>
+      <p class="muted">{progress.totalXp.toLocaleString()} total XP · {progress.xpForNextLevel - progress.totalXp} XP to level {progress.level + 1}</p>
+      <p class="rank-next">{progress.nextRank ? progress.nextRank.xp - progress.totalXp + ' XP to unlock ' + progress.nextRank.title : 'Highest rank unlocked'}</p>
+      <div class="progress-track" role="progressbar" aria-label="Progress to next level" aria-valuemin="0" aria-valuemax="250" aria-valuenow={progress.xpIntoLevel}>
+        <span style={'width:' + Math.min(100, progress.xpIntoLevel / 250 * 100) + '%'}></span>
+      </div>
+      <small>{progress.xpIntoLevel} / 250 XP this level</small>
+    </div>
+    <div class="progress-stats">
+      <div><strong>{progress.streakDays}</strong><span>Current streak</span></div>
+      <div><strong>{progress.bestStreakDays}</strong><span>Best streak</span></div>
+      <div><strong>{progress.unlockedAchievements}/{progress.achievements.length}</strong><span>Achievements</span></div>
+      <div><strong>{progress.activeDays30}</strong><span>Active days · 30d</span></div>
+    </div>
+  </section>
+
   <section class="progress-section quest-board-section">
     <div class="progress-section-heading">
       <div><p class="eyebrow">CHALLENGE BOARD</p><h2>Daily & weekly quests</h2></div>
@@ -195,26 +229,6 @@
           </article>
         {/each}
       </div>
-    </div>
-  </section>
-
-  <section class="progress-hero panel">
-    <div class="progress-rank-mark" aria-hidden="true">M</div>
-    <div class="progress-rank-copy">
-      <p class="eyebrow">LEVEL {progress.level}</p>
-      <h2>{progress.rankTitle}</h2>
-      <p class="muted">{progress.totalXp.toLocaleString()} total XP · {progress.xpForNextLevel - progress.totalXp} XP to level {progress.level + 1}</p>
-      <p class="rank-next">{progress.nextRank ? progress.nextRank.xp - progress.totalXp + ' XP to unlock ' + progress.nextRank.title : 'Highest rank unlocked'}</p>
-      <div class="progress-track" role="progressbar" aria-label="Progress to next level" aria-valuemin="0" aria-valuemax="250" aria-valuenow={progress.xpIntoLevel}>
-        <span style={'width:' + Math.min(100, progress.xpIntoLevel / 250 * 100) + '%'}></span>
-      </div>
-      <small>{progress.xpIntoLevel} / 250 XP this level</small>
-    </div>
-    <div class="progress-stats">
-      <div><strong>{progress.streakDays}</strong><span>Current streak</span></div>
-      <div><strong>{progress.bestStreakDays}</strong><span>Best streak</span></div>
-      <div><strong>{progress.unlockedAchievements}/{progress.achievements.length}</strong><span>Achievements</span></div>
-      <div><strong>{progress.activeDays30}</strong><span>Active days · 30d</span></div>
     </div>
   </section>
 
@@ -264,8 +278,20 @@
       <div><p class="eyebrow">COLLECTION</p><h2>Achievements</h2></div>
       <p class="muted">Unlock milestones by saving jobs, submitting applications, reaching interviews, and creating tailored documents.</p>
     </div>
+    <div class="achievement-filters" aria-label="Filter achievements">
+      {#each achievementFilters as filter}
+        <button
+          type="button"
+          class:active={achievementFilter === filter.value}
+          aria-pressed={achievementFilter === filter.value}
+          onclick={() => achievementFilter = filter.value}>
+          {filter.label}
+          <span>{filter.value === 'all' ? progress.achievements.length : progress.achievements.filter(item => item.category === filter.value).length}</span>
+        </button>
+      {/each}
+    </div>
     <div class="achievement-grid">
-      {#each progress.achievements as achievement (achievement.id)}
+      {#each visibleAchievements as achievement (achievement.id)}
         <article class:unlocked={achievement.unlockedAt !== null} class={'achievement-card panel rarity-' + achievement.rarity}>
           <span class="achievement-icon" aria-hidden="true">{achievement.unlockedAt ? achievement.icon : '· · ·'}</span>
           <div>
@@ -425,6 +451,10 @@
   .goal-track { height: 8px; background: var(--mx-border); }
   .goal-track span { background: var(--mx-accent-strong); }
   .goal-row small { color: var(--mx-muted); }
+  .achievement-filters { display: flex; flex-wrap: wrap; gap: 7px; }
+  .achievement-filters button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 99px; background: var(--mx-surface); color: var(--mx-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
+  .achievement-filters button.active { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-text); }
+  .achievement-filters button span { font-variant-numeric: tabular-nums; opacity: .75; }
   .achievement-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .achievement-card { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 12px; padding: 15px; opacity: .68; }
   .achievement-card.unlocked { opacity: 1; border-color: color-mix(in srgb, var(--mx-accent-strong) 45%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 88%, var(--mx-accent-soft)); }
