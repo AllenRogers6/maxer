@@ -58,6 +58,7 @@ export interface ProgressQuest {
   period: ProgressQuestPeriod;
   metric: ProgressQuestMetric;
   category: ProgressQuestCategory;
+  eventTypes: ProgressActivityType[];
   progress: number;
   target: number;
   percent: number;
@@ -170,7 +171,7 @@ const ACHIEVEMENT_RULES: Array<{
   title: string;
   description: string;
   icon: string;
-  reached: (counts: Record<string, number>, streak: number) => boolean;
+  reached: (counts: Record<string, number>, streak: number, activeDays30?: number) => boolean;
 }> = [
   { id: 'first_save', title: 'First Find', description: 'Save your first job.', icon: '★', reached: c => (c.job_saved ?? 0) >= 1 },
   { id: 'saved_10', title: 'Collector', description: 'Save 10 jobs worth a closer look.', icon: '▣', reached: c => (c.job_saved ?? 0) >= 10 },
@@ -309,7 +310,7 @@ function activeQuestDefinitions(period: ProgressQuestPeriod, nowMs: number, time
   return {
     bounds,
     periodKey,
-    quests: Array.from({ length: 3 }, (_, index) => pool[(start + index * 2) % pool.length]!)
+    quests: Array.from({ length: 3 }, (_, index) => pool[(start + index) % pool.length]!)
   };
 }
 
