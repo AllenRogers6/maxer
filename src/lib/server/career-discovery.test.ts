@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CAREER_QUESTION_COUNT, CAREER_TOTAL_QUESTION_COUNT, CAREER_QUESTION_GROUPS, CAREER_WORK_VALUES, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
 import { addCareerLearningResource, buildCareerLearningGuide, deleteCareerLearningResource, getCareerJobSources, listCareerLearningResources, listHiddenCareerRecommendationUrls, setCareerRecommendationHidden } from './career-learning.js';
+import { deleteCareerFromWorkspace, getCareerWorkspace, listCareerWorkspaces, saveCareerToWorkspace, updateCareerWorkspace } from './career-workspace.js';
 import { findCareersFromDescription, getCareerDataStatus, getCareerDetail, getCareerAssessmentHistory, searchCareerCatalog } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
 import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
@@ -365,6 +366,34 @@ describe('Find My Career data and API', () => {
     })).toThrow(/HTTPS/i);
     expect(deleteCareerLearningResource(1, resource.id)).toBe(true);
     expect(listCareerLearningResources(1, '10-1000.01')).toHaveLength(0);
+  });
+
+  it('stores career shortlists and action-plan progress with an account owner', () => {
+    const occupationCode = '10-1000.01';
+    const saved = saveCareerToWorkspace(1, occupationCode);
+    expect(saved.career.onetCode).toBe(occupationCode);
+    expect(saved.completedTaskIds).toEqual([]);
+    expect(getCareerWorkspace(2, occupationCode)).toBeNull();
+    expect(listCareerWorkspaces(1).map((item) => item.occupationCode)).toContain(occupationCode);
+    expect(listCareerWorkspaces(2)).toHaveLength(0);
+
+    const updated = updateCareerWorkspace(1, occupationCode, ['requirements', 'practice'], 'Ask about local entry requirements.');
+    expect(updated.completedTaskIds).toEqual(['requirements', 'practice']);
+    expect(updated.notes).toBe('Ask about local entry requirements.');
+    expect(saveCareerToWorkspace(1, occupationCode).completedTaskIds).toEqual(['requirements', 'practice']);
+    expect(() => updateCareerWorkspace(1, occupationCode, ['not-a-plan-task'] as never, '')).toThrow(/invalid task/i);
+    expect(() => updateCareerWorkspace(1, occupationCode, [], 'x'.repeat(2001))).toThrow(/2,000 characters/i);
+    expect(deleteCareerFromWorkspace(2, occupationCode)).toBe(false);
+    expect(deleteCareerFromWorkspace(1, occupationCode)).toBe(true);
+    expect(getCareerWorkspace(1, occupationCode)).toBeNull();
+  });
+
+  it('limits the career comparison list to twelve saved occupations', () => {
+    const codes = Array.from({ length: 12 }, (_, index) => '10-' + String(1000 + index).padStart(4, '0') + '.00');
+    for (const code of codes) saveCareerToWorkspace(1, code);
+    expect(listCareerWorkspaces(1)).toHaveLength(12);
+    expect(() => saveCareerToWorkspace(1, '10-1012.00')).toThrow(/up to 12 careers/i);
+    for (const code of codes) expect(deleteCareerFromWorkspace(1, code)).toBe(true);
   });
 
   it('matches career descriptions through the authenticated API and rejects anonymous callers', async () => {
