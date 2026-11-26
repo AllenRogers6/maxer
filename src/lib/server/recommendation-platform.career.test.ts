@@ -11,7 +11,7 @@ describe('O*NET career discovery data', () => {
       '35-2011.00,Cooks,1,2026-01,Analyst',
       '99-9999.00,Invalid,5,2026-01,Analyst',
       '99-9998.00,Invalid,0,2026-01,Analyst'
-    ].join('\\n');
+    ].join('\n');
     expect(parseOnetJobZoneRows(csv)).toEqual([
       { code: '15-1252.00', jobZone: 4 },
       { code: '43-4051.00', jobZone: 2 },
