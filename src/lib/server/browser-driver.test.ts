@@ -596,6 +596,38 @@ describe('browser driver selection', () => {
     });
   });
 
+  it('fails closed when Tor is enabled but the local SOCKS5 listener is unavailable', async () => {
+    delete process.env.MAXER_BROWSER_DRIVER;
+    await expect(getBrowserDriver().start(
+      '00000000-0000-4000-8000-000000000001',
+      'https://jobs.lever.co/acme/apply',
+      'lever',
+      undefined,
+      true,
+      'jobs.lever.co',
+      undefined,
+      'chromium',
+      true,
+      1
+    )).rejects.toMatchObject({ code: 'BROWSER_TOR_UNAVAILABLE' });
+  });
+
+  it('does not silently allow Tor when the experimental Nodriver runtime is selected', async () => {
+    process.env.MAXER_BROWSER_DRIVER = 'nodriver';
+    await expect(getBrowserDriver().start(
+      '00000000-0000-4000-8000-000000000002',
+      'https://jobs.lever.co/acme/apply',
+      'lever',
+      undefined,
+      true,
+      'jobs.lever.co',
+      undefined,
+      'chromium',
+      true,
+      9050
+    )).rejects.toMatchObject({ code: 'BROWSER_TOR_UNSUPPORTED_DRIVER' });
+  });
+
   it('keeps Playwright as the default driver', () => {
     delete process.env.MAXER_BROWSER_DRIVER;
     expect(getBrowserDriverName()).toBe('playwright');

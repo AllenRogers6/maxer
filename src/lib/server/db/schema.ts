@@ -85,6 +85,8 @@ export const preferences = sqliteTable('preferences', {
   autoTailorApplications: integer('auto_tailor_applications', { mode: 'boolean' }).notNull().default(false),
   browserHeadless: integer('browser_headless', { mode: 'boolean' }).notNull().default(false),
   browserChannel: text('browser_channel').notNull().default('chromium'),
+  browserTorEnabled: integer('browser_tor_enabled', { mode: 'boolean' }).notNull().default(false),
+  browserTorPort: integer('browser_tor_port').notNull().default(9050),
   browserDebugEnabled: integer('browser_debug_enabled', { mode: 'boolean' }).notNull().default(false),
   autoUseReviewedApplicationAnswers: integer('auto_use_reviewed_application_answers', { mode: 'boolean' }).notNull().default(false),
   applicationPermissionDefaultsJson: text('application_permission_defaults_json').notNull().default('["open","autofill","screening"]'),

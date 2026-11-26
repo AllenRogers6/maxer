@@ -13,7 +13,7 @@ import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
 import { isPublicHostname } from './public-address.js';
-import { createBrowserEgressProxy } from './browser-egress-proxy.js';
+import { createBrowserEgressProxy, probeLocalTorSocks } from './browser-egress-proxy.js';
 import { serializeAdapterSubmissionByProvider } from './application-adapter-contracts.js';
 import {
   compareSubmissionPayloadRequest,
@@ -138,7 +138,7 @@ export interface BrowserDriverAttention {
 
 export interface BrowserDriver {
   readonly name: BrowserDriverName;
-  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void, browserChannel?: BrowserChannel): Promise<BrowserDriverSession>;
+  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void, browserChannel?: BrowserChannel, browserTorEnabled?: boolean, browserTorPort?: number): Promise<BrowserDriverSession>;
 }
 
 export type BrowserDriverStartupErrorCode =
@@ -146,6 +146,8 @@ export type BrowserDriverStartupErrorCode =
   | 'BROWSER_DISPLAY_UNAVAILABLE'
   | 'BROWSER_SYSTEM_DEPENDENCY_MISSING'
   | 'BROWSER_NETWORK_FILTER_FAILED'
+  | 'BROWSER_TOR_UNAVAILABLE'
+  | 'BROWSER_TOR_UNSUPPORTED_DRIVER'
   | 'BROWSER_START_FAILED';
 
 export class BrowserDriverStartupError extends Error {
@@ -1276,14 +1278,25 @@ class PlaywrightBrowserDriver implements BrowserDriver {
   private browser: Browser | null = null;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void, browserChannel: BrowserChannel = 'chromium'): Promise<BrowserDriverSession> {
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void, browserChannel: BrowserChannel = 'chromium', browserTorEnabled = false, browserTorPort = 9050): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider, expectedHost);
+    if (browserTorEnabled) {
+      try { await probeLocalTorSocks(browserTorPort, url.hostname); }
+      catch (error) {
+        const reason = error instanceof Error ? error.message : 'The SOCKS5 and Tor DNS checks failed.';
+        throw new BrowserDriverStartupError(
+          'Maxer could not use the Tor service at 127.0.0.1:' + browserTorPort + '. ' + reason + ' Confirm your local Tor SOCKS5 listener is running and retry. Maxer will not fall back to your direct network connection.',
+          'BROWSER_TOR_UNAVAILABLE'
+        );
+      }
+    }
     if (this.browser?.isConnected()) throw new Error('A browser session is already active.');
     let browser: Browser | null = null;
     let browserServer: BrowserServer | null = null;
     let egressProxy: Awaited<ReturnType<typeof createBrowserEgressProxy>> | null = null;
     try {
       egressProxy = await createBrowserEgressProxy({
+        ...(browserTorEnabled ? { torPort: browserTorPort } : {}),
         allowHost: (hostname) => {
           if (isPermittedDriverHost(hostname, provider, expectedHost)) return true;
           if (provider !== 'greenhouse') return false;
@@ -2252,7 +2265,13 @@ class NodriverBrowserDriver implements BrowserDriver {
   readonly name = 'nodriver' as const;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string): Promise<BrowserDriverSession> {
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void, browserChannel: BrowserChannel = 'chromium', browserTorEnabled = false): Promise<BrowserDriverSession> {
+    if (browserTorEnabled) {
+      throw new BrowserDriverStartupError(
+        'Tor routing currently requires the Playwright browser driver. Set MAXER_BROWSER_DRIVER=playwright and restart Maxer to use the local Tor service.',
+        'BROWSER_TOR_UNSUPPORTED_DRIVER'
+      );
+    }
     if (process.env.NODE_ENV === 'production') {
       throw new Error('Nodriver is experimental and is not available in production. Use the Playwright driver.');
     }

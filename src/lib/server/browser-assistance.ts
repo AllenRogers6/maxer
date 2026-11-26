@@ -609,7 +609,9 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     provider: target.provider,
     host: target.host,
     channel: preferences.browserChannel ?? 'chromium',
-    headless: headlessOverride ?? preferences.browserHeadless ?? false
+    headless: headlessOverride ?? preferences.browserHeadless ?? false,
+    torEnabled: preferences.browserTorEnabled ?? false,
+    ...(preferences.browserTorEnabled ? { torSocksPort: preferences.browserTorPort ?? 9050 } : {})
   });
   if (!isPermittedBrowserRequestUrl(launchUrl, target.provider, target.host)) throw new BrowserAssistanceError('The requested employer page is outside the permitted host.', 403);
   let profileAccountId = accountId;
@@ -661,7 +663,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     };
     try {
       details.recovered = claimBrowserSessionLease(details);
-      driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host, onDriverAttention, preferences.browserChannel ?? 'chromium');
+      driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host, onDriverAttention, preferences.browserChannel ?? 'chromium', preferences.browserTorEnabled ?? false, preferences.browserTorPort ?? 9050);
       if (details.attention) await driverSession.pause();
       const current: ActiveBrowserSession = {
         details, driverSession, page: driverSession.page, monitorCleanup: [], monitorTimer: null, leaseHeartbeat: null,

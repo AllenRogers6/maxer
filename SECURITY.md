@@ -78,8 +78,7 @@ Sources may be unavailable, compromised, rate-limited, or restricted. A custom U
 - Revalidate every redirect. Resolve DNS and reject loopback, private, link-local, reserved, and metadata IP ranges on every hop; defend against DNS rebinding.
 - Require HTTPS for custom source fetches unless a separately reviewed provider agreement requires otherwise.
 - Validate MIME type and payload schema; preserve source attribution.
-- Stop on 401, 403, 429, CAPTCHA, bot challenge, access denial, or explicit restriction. Respect Retry-After; do not use proxy rotation or other techniques to regain denied access.
-- Do not route ATS/application automation through Tor. Maxer does not offer Tor routing for employer application sessions; use the normal user network path and stop when a destination restricts automated access.
+- Stop on 401, 403, 429, CAPTCHA, bot challenge, access denial, or explicit restriction. Respect Retry-After; do not use proxy rotation or other techniques to regain denied access. A user-enabled local Tor connection is permitted for assisted browser sessions only, for network privacy and never as a way to regain access after a restriction. Background source crawling does not inherit the browser's Tor route.
 - Never use undocumented private endpoints, login-only page crawling, or access-control bypass.
 
 ### 4.4 SSRF and unsafe URL handling
@@ -121,7 +120,8 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 - Browser automation must be user-triggered and restricted to adapter-declared capabilities and reviewed destination permissions. Visible mode is the default; users may explicitly enable headless mode in Preferences. When an application requires user input, human verification, or review of truth-sensitive answers, pause and reopen the same queue item in a genuine visible browser. Headless mode is not a way to bypass user action or destination restrictions. Job-feed grants do not confer candidate-form permissions; each application operation requires its own destination-specific capability and evidence.
 - The existing Playwright helper is a limited prototype. The proposed nodriver/Chrome worker requires separate security review; no migration is implied by this document.
 - Persistent profiles are permitted for the user's convenience and explicit account choice. Never use persistent profiles, residential proxies, sticky IPs, locale/timezone changes, or browser fingerprint changes to disguise automation.
-- Use the user's actual browser locale/timezone by default. Optional proxies are allowed only for legitimate connectivity/privacy reasons where the destination permits them.
+- Users may explicitly route an assisted browser session through their own locally installed and running Tor SOCKS5 service for network-origin privacy. This is not a stealth feature or permission bypass. Maxer connects only to a loopback SOCKS listener, requires explicit opt-in, resolves destination hostnames through Tor, and fails closed without direct-network fallback. Maxer does not install, launch, or reconfigure Tor. The browser's HTTPS host allowlist, destination permission checks, submission payload review, and user-confirmation requirements remain in force; stop when a destination restricts automated activity.
+- Use the user's actual browser locale/timezone by default. Other proxy services are not supported for assisted employer sessions.
 - Do not use stealth plugins, CAPTCHA solvers, MFA bypass, TLS impersonation, browser-cookie extraction, or cookie transfer to HTTP clients.
 - If a site displays CAPTCHA, MFA, bot detection, access denied, 401/403/429, or a restriction warning, stop automated activity and pause the application session. The user may complete a normal verification step in the genuine browser; Maxer must not solve or bypass it.
 - Do not widen an application network allowlist merely to work around a blocked resource. Validate every external host and redirect.

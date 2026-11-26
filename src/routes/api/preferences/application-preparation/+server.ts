@@ -7,6 +7,8 @@ const schema = z.object({
   autoTailorApplications: z.boolean(),
   browserHeadless: z.boolean(),
   browserChannel: z.enum(['chromium', 'chrome', 'msedge']).optional(),
+  browserTorEnabled: z.boolean().optional(),
+  browserTorPort: z.number().int().min(1).max(65535).optional(),
   autoUseReviewedApplicationAnswers: z.boolean(),
   browserDebugEnabled: z.boolean().optional()
 }).strict();
@@ -19,6 +21,8 @@ export const GET: RequestHandler = ({ locals }) => {
       autoTailorApplications: preferences.autoTailorApplications,
       browserHeadless: preferences.browserHeadless,
       browserChannel: preferences.browserChannel ?? 'chromium',
+      browserTorEnabled: preferences.browserTorEnabled ?? false,
+      browserTorPort: preferences.browserTorPort ?? 9050,
       autoUseReviewedApplicationAnswers: preferences.autoUseReviewedApplicationAnswers,
       browserDebugEnabled: preferences.browserDebugEnabled
     }

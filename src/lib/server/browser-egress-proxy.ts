@@ -20,6 +20,7 @@ export interface BrowserEgressProxy {
 
 interface BrowserEgressProxyOptions {
   allowHost(hostname: string): boolean;
+  torPort?: number;
   resolveAll?: (hostname: string) => Promise<LookupAddress[]>;
 }
 
@@ -92,7 +93,235 @@ export async function resolvePinnedPublicAddress(
   return pinned;
 }
 
+
+type SocksLengthResolver = (buffer: Buffer) => number | null;
+
+function readSocksPacket(socket: Socket, expectedLength: SocksLengthResolver): Promise<Buffer> {
+  if (socket.destroyed || socket.readableEnded) {
+    return Promise.reject(new Error('The local Tor SOCKS connection closed during negotiation.'));
+  }
+  return new Promise((resolvePromise, rejectPromise) => {
+    let response = Buffer.alloc(0);
+    const cleanup = () => {
+      socket.off('data', onData);
+      socket.off('error', onError);
+      socket.off('close', onClose);
+      socket.off('end', onEnd);
+    };
+    const fail = (error: Error) => {
+      cleanup();
+      rejectPromise(error);
+    };
+    const onError = (error: Error) => fail(error);
+    const onClose = () => fail(new Error('The local Tor SOCKS connection closed during negotiation.'));
+    const onEnd = () => fail(new Error('The local Tor SOCKS connection ended during negotiation.'));
+    const onData = (chunk: Buffer) => {
+      response = Buffer.concat([response, chunk]);
+      if (response.length > 1024) {
+        fail(new Error('The local Tor SOCKS response was too large.'));
+        return;
+      }
+      const length = expectedLength(response);
+      if (length === null || response.length < length) return;
+      if (length < 2 || length > 1024) {
+        fail(new Error('The local Tor SOCKS response was malformed.'));
+        return;
+      }
+      const packet = response.subarray(0, length);
+      const remainder = response.subarray(length);
+      cleanup();
+      if (remainder.length) socket.unshift(remainder);
+      resolvePromise(packet);
+    };
+    socket.on('data', onData);
+    socket.once('error', onError);
+    socket.once('close', onClose);
+    socket.once('end', onEnd);
+  });
+}
+
+function connectLocalSocket(port: number): Promise<Socket> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const socket = createConnection({ host: '127.0.0.1', port });
+    const timer = setTimeout(() => socket.destroy(new Error('The local Tor SOCKS service did not respond in time.')), PROXY_TIMEOUT_MS);
+    socket.setTimeout(PROXY_TIMEOUT_MS, () => socket.destroy(new Error('The local Tor SOCKS service timed out.')));
+    const onError = (error: Error) => {
+      clearTimeout(timer);
+      rejectPromise(error);
+    };
+    socket.once('error', onError);
+    socket.once('connect', () => {
+      clearTimeout(timer);
+      socket.off('error', onError);
+      resolvePromise(socket);
+    });
+  });
+}
+
+function validateTorPort(port: number): void {
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+    throw new Error('The local Tor SOCKS port must be an integer between 1 and 65535.');
+  }
+}
+
+export async function probeLocalTorSocks(port: number, hostname?: string): Promise<void> {
+  validateTorPort(port);
+  let socket: Socket | null = null;
+  try {
+    socket = await connectLocalSocket(port);
+    socket.write(Buffer.from([0x05, 0x01, 0x00]));
+    const response = await readSocksPacket(socket, (buffer) => buffer.length >= 2 ? 2 : null);
+    if (response[0] !== 0x05 || response[1] !== 0x00) {
+      throw new Error('The local SOCKS service does not accept unauthenticated SOCKS5 connections.');
+    }
+  } finally {
+    socket?.destroy();
+  }
+  if (hostname) await resolveThroughTor(port, hostname, new Set());
+}
+
+async function openTorSocksSocket(port: number, sockets: Set<Socket>): Promise<Socket> {
+  const socket = await connectLocalSocket(port);
+  sockets.add(socket);
+  socket.once('close', () => sockets.delete(socket));
+  try {
+    socket.write(Buffer.from([0x05, 0x01, 0x00]));
+    const greeting = await readSocksPacket(socket, (buffer) => buffer.length >= 2 ? 2 : null);
+    if (greeting[0] !== 0x05 || greeting[1] !== 0x00) {
+      throw new Error('The local Tor SOCKS service rejected the no-authentication method.');
+    }
+    return socket;
+  } catch (error) {
+    socket.destroy();
+    throw error;
+  }
+}
+
+function readResolvedTorAddress(reply: Buffer): { address: string; family: number } {
+  let address: string;
+  if (reply[0] !== 0x05 || reply[1] !== 0x00 || reply[2] !== 0x00) {
+    throw new Error('Tor could not resolve the employer hostname.');
+  }
+  if (reply[3] === 0x01 && reply.length >= 10) {
+    address = [...reply.subarray(4, 8)].join('.');
+  } else if (reply[3] === 0x04 && reply.length >= 22) {
+    const groups: string[] = [];
+    for (let offset = 4; offset < 20; offset += 2) {
+      groups.push(reply.readUInt16BE(offset).toString(16).padStart(4, '0'));
+    }
+    address = groups.join(':');
+  } else {
+    throw new Error('Tor returned an unsupported DNS address type.');
+  }
+  const family = isIP(address);
+  if (!family || !isPublicAddress(address)) {
+    throw new Error('The employer hostname resolved to a private or non-public address through Tor.');
+  }
+  return { address, family };
+}
+
+async function resolveThroughTor(
+  port: number,
+  hostname: string,
+  sockets: Set<Socket>
+): Promise<{ address: string; family: number }> {
+  const normalizedHost = domainToASCII(hostname).toLowerCase().replace(/\.$/, '');
+  const hostBytes = Buffer.from(normalizedHost, 'ascii');
+  if (!normalizedHost || isIP(normalizedHost) || hostBytes.length > 255 ||
+      !/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/.test(normalizedHost)) {
+    throw new Error('The Tor destination hostname is invalid.');
+  }
+  const socket = await openTorSocksSocket(port, sockets);
+  try {
+    socket.write(Buffer.concat([
+      Buffer.from([0x05, 0xf0, 0x00, 0x03, hostBytes.length]),
+      hostBytes,
+      Buffer.from([0x00, 0x00])
+    ]));
+    const reply = await readSocksPacket(socket, (buffer) => {
+      if (buffer.length < 5) return null;
+      if (buffer[0] !== 0x05 || buffer[1] !== 0x00 || buffer[2] !== 0x00) return 5;
+      if (buffer[3] === 0x01) return 10;
+      if (buffer[3] === 0x04) return 22;
+      if (buffer[3] === 0x03) return buffer.length >= 5 ? 7 + buffer[4]! : null;
+      return 5;
+    });
+    return readResolvedTorAddress(reply);
+  } finally {
+    socket.destroy();
+  }
+}
+
+function encodeSocksAddress(address: { address: string; family: number }): Buffer {
+  if (address.family === 4) {
+    const bytes = address.address.split('.').map(Number);
+    return Buffer.from([0x01, ...bytes]);
+  }
+  const groups = address.address.split(':').map((part) => Number.parseInt(part, 16));
+  if (address.family !== 6 || groups.length !== 8 || groups.some((part) => !Number.isInteger(part) || part < 0 || part > 0xffff)) {
+    throw new Error('Tor returned an invalid public IP address.');
+  }
+  const bytes = Buffer.alloc(16);
+  groups.forEach((group, index) => bytes.writeUInt16BE(group, index * 2));
+  return Buffer.concat([Buffer.from([0x04]), bytes]);
+}
+
+async function connectThroughTor(
+  port: number,
+  hostname: string,
+  destinationPort: number,
+  sockets: Set<Socket>
+): Promise<Socket> {
+  validateTorPort(port);
+  const resolved = await resolveThroughTor(port, hostname, sockets);
+  const socket = await openTorSocksSocket(port, sockets);
+  try {
+    const address = encodeSocksAddress(resolved);
+    socket.write(Buffer.concat([
+      Buffer.from([0x05, 0x01, 0x00]),
+      address,
+      Buffer.from([(destinationPort >> 8) & 0xff, destinationPort & 0xff])
+    ]));
+    const reply = await readSocksPacket(socket, (buffer) => {
+      if (buffer.length < 5) return null;
+      if (buffer[0] !== 0x05 || buffer[2] !== 0x00) return 5;
+      if (buffer[3] === 0x01) return 10;
+      if (buffer[3] === 0x04) return 22;
+      if (buffer[3] === 0x03) return buffer.length >= 5 ? 7 + buffer[4]! : null;
+      return 5;
+    });
+    if (reply[0] !== 0x05 || reply[1] !== 0x00 || reply[2] !== 0x00) {
+      throw new Error('The Tor SOCKS service could not establish the requested HTTPS connection.');
+    }
+    if (![0x01, 0x03, 0x04].includes(reply[3]!)) {
+      throw new Error('The Tor SOCKS service returned an unsupported address type.');
+    }
+    socket.setTimeout(0);
+    return socket;
+  } catch (error) {
+    socket.destroy();
+    throw error;
+  }
+}
+async function connectDirect(
+  hostname: string,
+  resolveAll?: (hostname: string) => Promise<LookupAddress[]>
+): Promise<Socket> {
+  const pinned = await resolvePinnedPublicAddress(hostname, resolveAll);
+  return await new Promise((resolvePromise, rejectPromise) => {
+    const socket = createConnection({ host: pinned.address, family: pinned.family, port: 443 });
+    socket.setTimeout(PROXY_TIMEOUT_MS, () => socket.destroy(new Error('The employer connection timed out.')));
+    socket.once('error', rejectPromise);
+    socket.once('connect', () => {
+      socket.off('error', rejectPromise);
+      socket.setTimeout(0);
+      resolvePromise(socket);
+    });
+  });
+}
+
 export async function createBrowserEgressProxy(options: BrowserEgressProxyOptions): Promise<BrowserEgressProxy> {
+  if (options.torPort !== undefined) validateTorPort(options.torPort);
   const username = 'maxer';
   const password = randomBytes(32).toString('hex');
   const expectedAuthorization = Buffer.from('Basic ' + Buffer.from(username + ':' + password).toString('base64'));
@@ -159,35 +388,32 @@ export async function createBrowserEgressProxy(options: BrowserEgressProxyOption
         return;
       }
 
-      void resolvePinnedPublicAddress(parsed.hostname, options.resolveAll).then((pinned) => {
-        if (closed || client.destroyed) return;
-        const upstream = createConnection({ host: pinned.address, family: pinned.family, port: 443 });
-        sockets.add(upstream);
-        upstream.once('close', () => sockets.delete(upstream));
-        let established = false;
-        upstream.setTimeout(PROXY_TIMEOUT_MS, () => upstream.destroy());
+      void (async () => {
+        const upstream = options.torPort === undefined
+          ? await connectDirect(parsed.hostname, options.resolveAll)
+          : await connectThroughTor(options.torPort, parsed.hostname, 443, sockets);
+        if (closed || client.destroyed) {
+          upstream.destroy();
+          return;
+        }
+        if (options.torPort === undefined) {
+          sockets.add(upstream);
+          upstream.once('close', () => sockets.delete(upstream));
+        }
+        upstream.setTimeout(0);
         upstream.on('error', () => {
-          if (!established) respond(client, 502, 'Bad Gateway');
-          else client.destroy();
+          client.destroy();
           upstream.destroy();
         });
-        upstream.once('connect', () => {
-          if (closed || client.destroyed) {
-            upstream.destroy();
-            return;
-          }
-          established = true;
-          client.setTimeout(0);
-          upstream.setTimeout(0);
-          client.once('close', () => upstream.destroy());
-          upstream.once('close', () => client.destroy());
-          client.write('HTTP/1.1 200 Connection Established\r\nProxy-Agent: Maxer\r\n\r\n');
-          if (remainder.length) upstream.write(remainder);
-          client.pipe(upstream);
-          upstream.pipe(client);
-          client.resume();
-        });
-      }).catch(() => respond(client, 403, 'Forbidden'));
+        client.setTimeout(0);
+        client.once('close', () => upstream.destroy());
+        upstream.once('close', () => client.destroy());
+        client.write('HTTP/1.1 200 Connection Established\r\nProxy-Agent: Maxer\r\n\r\n');
+        if (remainder.length) upstream.write(remainder);
+        client.pipe(upstream);
+        upstream.pipe(client);
+        client.resume();
+      })().catch(() => respond(client, options.torPort === undefined ? 403 : 502, options.torPort === undefined ? 'Forbidden' : 'Bad Gateway'));
     };
 
     client.on('data', onHeader);

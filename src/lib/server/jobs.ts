@@ -91,6 +91,8 @@ export interface SearchPreferences {
   autoTailorApplications?: boolean;
   browserHeadless?: boolean;
   browserChannel?: BrowserChannel;
+  browserTorEnabled?: boolean;
+  browserTorPort?: number;
   browserDebugEnabled?: boolean;
   autoUseReviewedApplicationAnswers?: boolean;
   marketDataRefreshHours?: number;
@@ -721,7 +723,7 @@ function parseStringArray(value: string | null | undefined): string[] {
 
 export function getSearchPreferences(): StoredPreferences {
   const row = getDatabase().sqlite.prepare(
-    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, remote_region_preference, preferred_work_arrangement, include_contract, include_government_jobs, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, match_signals_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, browser_channel, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1'
+    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, remote_region_preference, preferred_work_arrangement, include_contract, include_government_jobs, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, match_signals_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, browser_channel, browser_tor_enabled, browser_tor_port, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1'
   ).get() as {
     location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string;
     include_remote: number; remote_region_preference: string; preferred_work_arrangement: string; include_contract: number; include_government_jobs: number; minimum_pay_cents: number | null;
@@ -735,7 +737,7 @@ export function getSearchPreferences(): StoredPreferences {
     recommendation_commute_weight: number; recommendation_freshness_weight: number; recommendation_company_weight: number;
     recommendation_quality_weight: number; recommendation_behavior_decay_days: number; recommendation_feedback_decay_days: number;
     recommendation_max_per_company: number; recommendation_max_per_source: number; recommendation_exploration_strategy: string;
-    recommendation_semantic_enabled: number; recommendation_quality_tolerance: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; browser_channel: string; auto_use_reviewed_application_answers: number; browser_debug_enabled: number;
+    recommendation_semantic_enabled: number; recommendation_quality_tolerance: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; browser_channel: string; browser_tor_enabled: number; browser_tor_port: number; auto_use_reviewed_application_answers: number; browser_debug_enabled: number;
   } | undefined;
   let employmentTypes = ['fulltime', 'parttime'];
   try {
@@ -795,6 +797,8 @@ export function getSearchPreferences(): StoredPreferences {
     autoTailorApplications: Boolean(row?.auto_tailor_applications),
     browserHeadless: Boolean(row?.browser_headless),
     browserChannel: isBrowserChannel(row?.browser_channel) ? row.browser_channel : 'chromium',
+    browserTorEnabled: Boolean(row?.browser_tor_enabled),
+    browserTorPort: Number.isSafeInteger(row?.browser_tor_port) && row!.browser_tor_port >= 1 && row!.browser_tor_port <= 65535 ? row!.browser_tor_port : 9050,
     browserDebugEnabled: Boolean(row?.browser_debug_enabled),
     autoUseReviewedApplicationAnswers: Boolean(row?.auto_use_reviewed_application_answers),
     marketDataRefreshHours: [6,12,24,168,720].includes(row?.market_data_refresh_hours ?? 24) ? (row?.market_data_refresh_hours ?? 24) : 24,
@@ -901,6 +905,8 @@ export interface ApplicationPreparationPreferences {
   autoTailorApplications: boolean;
   browserHeadless: boolean;
   browserChannel?: BrowserChannel;
+  browserTorEnabled?: boolean;
+  browserTorPort?: number;
   autoUseReviewedApplicationAnswers: boolean;
   browserDebugEnabled?: boolean;
 }
@@ -913,14 +919,19 @@ export function updateApplicationPreparationPreferences(
   const currentPreferences = getSearchPreferences();
   const browserDebugEnabled = input.browserDebugEnabled ?? currentPreferences.browserDebugEnabled ?? false;
   const browserChannel = isBrowserChannel(input.browserChannel) ? input.browserChannel : currentPreferences.browserChannel ?? 'chromium';
+  const browserTorEnabled = input.browserTorEnabled ?? currentPreferences.browserTorEnabled ?? false;
+  const browserTorPort = input.browserTorPort ?? currentPreferences.browserTorPort ?? 9050;
+  if (!Number.isSafeInteger(browserTorPort) || browserTorPort < 1 || browserTorPort > 65535) throw new Error('Choose a valid local Tor SOCKS port between 1 and 65535.');
   client.transaction(() => {
     client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(timestamp, timestamp);
     client.prepare(
-      'UPDATE preferences SET auto_tailor_applications = ?, browser_headless = ?, browser_channel = ?, auto_use_reviewed_application_answers = ?, browser_debug_enabled = ?, updated_at = ? WHERE id = 1'
+      'UPDATE preferences SET auto_tailor_applications = ?, browser_headless = ?, browser_channel = ?, browser_tor_enabled = ?, browser_tor_port = ?, auto_use_reviewed_application_answers = ?, browser_debug_enabled = ?, updated_at = ? WHERE id = 1'
     ).run(
       input.autoTailorApplications ? 1 : 0,
       input.browserHeadless ? 1 : 0,
       browserChannel,
+      browserTorEnabled ? 1 : 0,
+      browserTorPort,
       input.autoUseReviewedApplicationAnswers ? 1 : 0,
       browserDebugEnabled ? 1 : 0,
       timestamp
@@ -931,6 +942,8 @@ export function updateApplicationPreparationPreferences(
     autoTailorApplications: Boolean(saved.autoTailorApplications),
     browserHeadless: Boolean(saved.browserHeadless),
     browserChannel: saved.browserChannel ?? 'chromium',
+    browserTorEnabled: Boolean(saved.browserTorEnabled),
+    browserTorPort: saved.browserTorPort ?? 9050,
     autoUseReviewedApplicationAnswers: Boolean(saved.autoUseReviewedApplicationAnswers),
     browserDebugEnabled: Boolean(saved.browserDebugEnabled)
   };
