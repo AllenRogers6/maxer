@@ -2,8 +2,12 @@ import { randomUUID } from 'node:crypto';
 import {
   calculateInterestProfile,
   calculateWorkValueFit,
+  calculatePrioritizedWorkValueFit,
   normalizeCareerAssessmentAnswers,
+  CAREER_RANKING_FACTORS,
+  normalizeCareerRankingWeights,
   CAREER_WORK_VALUES,
+  type CareerRankingFactor,
   educationLevelValue,
   educationRequirementLevel,
   maximumEducationForTraining,
@@ -66,6 +70,7 @@ export interface CareerMatch {
   relatedWorkExperience: string | null;
   typicalOnTheJobTraining: string | null;
   highlights: string[];
+  rankingFactors?: Record<CareerRankingFactor, number | null>;
 }
 export interface SavedCareerAssessment {
   id: string;
@@ -179,6 +184,69 @@ function priorityScore(answers: CareerAssessmentAnswers, occupation: MarketOccup
   return 50;
 }
 
+function percentileScore(values: number[], current: number | null | undefined): number | null {
+  if (current === null || current === undefined || !Number.isFinite(current) || !values.length) return null;
+  if (values.length === 1) return 50;
+  let lower = 0, equal = 0;
+  for (const value of values) {
+    if (value < current) lower += 1;
+    else if (value === current) equal += 1;
+  }
+  return Math.round(((lower + Math.max(0, equal - 1) / 2) / (values.length - 1)) * 100);
+}
+
+function jobZonePreparationFit(
+  jobZone: number | null,
+  commitment: CareerAssessmentAnswers['trainingCommitment']
+): number | null {
+  if (jobZone === null || commitment === 'open') return null;
+  const scores: Record<Exclude<CareerAssessmentAnswers['trainingCommitment'], 'open'>, Record<number, number>> = {
+    none: { 2: 100, 3: 35, 4: 10, 5: 0 },
+    'under-year': { 2: 100, 3: 70, 4: 20, 5: 0 },
+    'one-two-years': { 2: 100, 3: 100, 4: 60, 5: 15 },
+    'four-years': { 2: 100, 3: 100, 4: 100, 5: 60 },
+    graduate: { 2: 100, 3: 100, 4: 100, 5: 100 }
+  };
+  return scores[commitment][jobZone] ?? null;
+}
+
+function trainingPathScore(
+  answers: CareerAssessmentAnswers,
+  profile: OccupationProfile,
+  market: MarketOccupation | undefined
+): number | null {
+  const requiredEducation = educationRequirementLevel(market?.typicalEducation);
+  const education = requiredEducation === null
+    ? null
+    : Math.max(0, Math.min(100, 100 - Math.max(0, requiredEducation - educationLevelValue(answers.educationLevel)) * 16));
+  const preparation = jobZonePreparationFit(profile.jobZone, answers.trainingCommitment);
+  const available = [
+    ...(education === null ? [] : [{ score: education, weight: 0.55 }]),
+    ...(preparation === null ? [] : [{ score: preparation, weight: 0.45 }])
+  ];
+  const totalWeight = available.reduce((sum, item) => sum + item.weight, 0);
+  return totalWeight ? Math.round(available.reduce((sum, item) => sum + item.score * item.weight, 0) / totalWeight) : null;
+}
+
+function rankPercentile(values: number[], value: number | null | undefined): number | null {
+  return percentileScore(values, value);
+}
+
+function recommendationScore(
+  factors: Record<CareerRankingFactor, number | null>,
+  weights: ReturnType<typeof normalizeCareerRankingWeights>,
+  fallback: number
+): number {
+  const included = CAREER_RANKING_FACTORS.flatMap(({ code }) =>
+    weights[code] > 0 && factors[code] !== null
+      ? [{ score: factors[code]!, weight: weights[code] }]
+      : []
+  );
+  const totalWeight = included.reduce((sum, item) => sum + item.weight, 0);
+  return totalWeight
+    ? Math.round(included.reduce((sum, item) => sum + item.score * item.weight, 0) / totalWeight)
+    : fallback;
+}
 function highlightsFor(
   profile: OccupationProfile,
   person: CareerInterestProfile,
@@ -207,21 +275,45 @@ function rankCareerMatches(answers: CareerAssessmentAnswers): CareerMatch[] {
   const snapshot = readMarketSnapshot();
   const market = marketBySoc(snapshot);
   const maximumOpenings = Math.max(1, ...[...market.values()].map((item) => item.annualOpenings));
+  const marketValues = [...market.values()];
+  const wageValues = marketValues.flatMap((item) => item.medianAnnualWage !== null && Number.isFinite(item.medianAnnualWage) ? [item.medianAnnualWage] : []);
+  const growthValues = marketValues.flatMap((item) => item.growthPercent !== null && Number.isFinite(item.growthPercent) ? [item.growthPercent] : []);
+  const openingValues = marketValues.flatMap((item) => Number.isFinite(item.annualOpenings) && item.annualOpenings >= 0 ? [Math.log1p(item.annualOpenings)] : []);
+  const weights = normalizeCareerRankingWeights(answers.rankingWeights, answers.priority ?? 'interest');
   const matches = profiles.map((profile) => {
     const occupationMarket = market.get(profile.soc);
     const interestCorrelation = pearsonInterestCorrelation(person, profile.interests);
-    const interestScore = isOfficialShortForm
-      ? interestCorrelation === null ? 0 : Math.round((interestCorrelation + 1) * 50)
-      : pearsonInterestMatch(person, profile.interests);
+    const interestScore = interestCorrelation === null ? 50 : Math.round((interestCorrelation + 1) * 50);
     const fit = educationFit(answers, occupationMarket?.typicalEducation);
     const priority = priorityScore(answers, occupationMarket, maximumOpenings);
     const workValueFit = calculateWorkValueFit(answers.workValues, profile.workValues);
-    const workValueWeight = workValueFit === null ? 0 : 0.1;
-    const interestWeight = answers.priority === 'interest' ? 0.68 : answers.priority === 'shorter-training' ? 0.5 : 0.58;
-    const educationWeight = answers.priority === 'shorter-training' ? 0.2 : 0.1;
-    const priorityWeight = 1 - interestWeight - educationWeight - workValueWeight;
-    const legacyComposite = Math.round(interestScore * interestWeight + fit * educationWeight + priority * priorityWeight + (workValueFit ?? 0) * workValueWeight);
-    const matchScore = isOfficialShortForm ? interestScore : legacyComposite;
+    const rankingFactors: Record<CareerRankingFactor, number | null> = {
+      interest: interestCorrelation === null ? null : interestScore,
+      pay: occupationMarket?.medianAnnualWage === null || occupationMarket?.medianAnnualWage === undefined
+        ? null
+        : Math.round((rankPercentile(wageValues, occupationMarket.medianAnnualWage)! * 0.35) +
+          (answers.minimumAnnualPay > 0
+            ? Math.min(100, occupationMarket.medianAnnualWage / answers.minimumAnnualPay * 100) * 0.65
+            : rankPercentile(wageValues, occupationMarket.medianAnnualWage)! * 0.65)),
+      growth: rankPercentile(growthValues, occupationMarket?.growthPercent),
+      openings: occupationMarket?.annualOpenings === null || occupationMarket?.annualOpenings === undefined
+        ? null
+        : rankPercentile(openingValues, Math.log1p(Math.max(0, occupationMarket.annualOpenings))),
+      training: trainingPathScore(answers, profile, occupationMarket),
+      workValues: calculatePrioritizedWorkValueFit(answers.workValues, profile.workValues)
+    };
+    const legacyInterestWeight = answers.priority === 'interest' ? 0.68 : answers.priority === 'shorter-training' ? 0.5 : 0.58;
+    const legacyEducationWeight = answers.priority === 'shorter-training' ? 0.2 : 0.1;
+    const legacyWorkValueWeight = workValueFit === null ? 0 : 0.1;
+    const legacyScore = Math.round(
+      interestScore * legacyInterestWeight +
+      fit * legacyEducationWeight +
+      priority * (1 - legacyInterestWeight - legacyEducationWeight - legacyWorkValueWeight) +
+      (workValueFit ?? 0) * legacyWorkValueWeight
+    );
+    const matchScore = isOfficialShortForm
+      ? recommendationScore(rankingFactors, weights, interestScore)
+      : legacyScore;
     const interestFit = isOfficialShortForm ? careerInterestFitForCorrelation(interestCorrelation) : null;
     return {
       soc: profile.soc,
@@ -229,7 +321,7 @@ function rankCareerMatches(answers: CareerAssessmentAnswers): CareerMatch[] {
       title: profile.title,
       matchScore,
       interestScore,
-      ...(isOfficialShortForm ? { interestCorrelation, interestFit } : {}),
+      ...(isOfficialShortForm ? { interestCorrelation, interestFit, rankingFactors } : {}),
       jobZone: profile.jobZone,
       educationFit: fit,
       medianAnnualWage: occupationMarket?.medianAnnualWage ?? null,
@@ -246,18 +338,24 @@ function rankCareerMatches(answers: CareerAssessmentAnswers): CareerMatch[] {
   if (isOfficialShortForm) {
     const zonedProfiles = profiles.filter((profile) => profile.jobZone !== null);
     if (zonedProfiles.length < 800) throw new Error('O*NET Job Zone data is still being prepared. Start the Maxer worker and try again after the O*NET 31.0 career-data sync finishes.');
-    const fitOrder: Record<CareerInterestFit, number> = { 'Best Fit': 3, 'Great Fit': 2, 'Good Fit': 1 };
-    return [1, 2, 3, 4].flatMap((jobZone) => {
-      const zoneMatches = matches.filter((match) => match.jobZone === jobZone && match.interestCorrelation !== null && match.interestCorrelation !== undefined && match.interestCorrelation >= 0);
-      const byCorrelation = [...zoneMatches].sort((left, right) => right.interestCorrelation! - left.interestCorrelation! || left.title.localeCompare(right.title));
-      const strongFits = byCorrelation.filter((match) => match.interestCorrelation! >= 0.608).slice(0, 10);
-      const goodFits = byCorrelation.filter((match) => match.interestCorrelation! >= 0 && match.interestCorrelation! < 0.608).slice(0, Math.max(0, 10 - strongFits.length));
-      return [...strongFits, ...goodFits].sort((left, right) => fitOrder[right.interestFit ?? 'Good Fit'] - fitOrder[left.interestFit ?? 'Good Fit'] || left.title.localeCompare(right.title));
+    const allowInterestMismatches = CAREER_RANKING_FACTORS.some(({ code }) => code !== 'interest' && weights[code] > 0);
+    return [2, 3, 4, 5].flatMap((jobZone) => {
+      const zoneMatches = matches.filter((match) =>
+        match.jobZone === jobZone &&
+        (weights.interest === 0 || match.interestCorrelation === null || match.interestCorrelation === undefined || match.interestCorrelation >= 0 || allowInterestMismatches)
+      );
+      return [...zoneMatches]
+        .sort((left, right) =>
+          right.matchScore - left.matchScore ||
+          (right.interestCorrelation ?? -2) - (left.interestCorrelation ?? -2) ||
+          (right.medianAnnualWage ?? -1) - (left.medianAnnualWage ?? -1) ||
+          left.title.localeCompare(right.title)
+        )
+        .slice(0, 10);
     });
   }
   return matches.sort((left, right) => right.matchScore - left.matchScore || right.interestScore - left.interestScore || left.title.localeCompare(right.title)).slice(0, 20);
 }
-
 export function getCareerDataStatus(): CareerDataStatus {
   const client = getDatabase().sqlite;
   const occupations = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupations').get() as { count: number }).count;
