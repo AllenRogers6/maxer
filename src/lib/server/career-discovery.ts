@@ -55,7 +55,7 @@ export interface CareerMatch {
   interestScore: number;
   interestCorrelation?: number | null;
   interestFit?: CareerInterestFit | null;
-  jobZone: number | null;
+  jobZone?: number | null;
   educationFit: number;
   medianAnnualWage: number | null;
   annualMeanWage: number | null;
@@ -610,6 +610,7 @@ export interface RelatedCareer {
 }
 
 export interface CareerDetail extends CareerMatch {
+  jobZone: number | null;
   description: string;
   tasks: Array<{ text: string; type: string }>;
   relatedCareers: RelatedCareer[];

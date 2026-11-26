@@ -548,7 +548,7 @@
     <div class="career-match-list">
       {#if !assessment.matches.length}<p class="career-empty">No nonnegative interest-profile correlations were available. Your six area scores may be too similar to calculate a meaningful profile correlation. Review your responses or retake the questionnaire before relying on career matches.</p>{/if}
       {#each assessment.matches as match, index (match.soc)}
-        {#if index === 0 || assessment.matches[index - 1]?.jobZone !== match.jobZone}
+        {#if match.jobZone !== null && match.jobZone !== undefined && (index === 0 || assessment.matches[index - 1]?.jobZone !== match.jobZone)}
           <h4 class="career-zone-heading">O*NET Job Zone {match.jobZone}</h4>
         {/if}
         <a class="career-match-card" href={'/career-finder/' + match.soc}>
