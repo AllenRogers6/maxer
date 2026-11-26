@@ -246,8 +246,15 @@ describe('Find My Career data and API', () => {
     expect(socialWorkGuide.resources.some((item) => item.title === 'Open RN nursing textbooks')).toBe(false);
     const policeGuide = buildCareerLearningGuide({ soc: '33-3051', onetCode: '33-3051.00', title: 'Police and Sheriffs Patrol Officers', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Long-term on-the-job training' });
     expect(policeGuide.resources.map((item) => item.title)).toContain('COPS Training Portal');
+    expect(policeGuide.resources).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Police1 law-enforcement community', access: 'freemium' })]));
+    expect(policeGuide.resources.some((item) => item.title === 'r/EMS community')).toBe(false);
     const firefighterGuide = buildCareerLearningGuide({ soc: '33-2011', onetCode: '33-2011.00', title: 'Firefighters', typicalEducation: 'Postsecondary nondegree award', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Moderate-term on-the-job training' });
     expect(firefighterGuide.resources.map((item) => item.title)).toContain('r/Firefighting community');
+    expect(firefighterGuide.resources.some((item) => item.title === 'r/EMS community')).toBe(false);
+    const emsGuide = buildCareerLearningGuide({ soc: '29-2042', onetCode: '29-2042.00', title: 'Emergency Medical Technicians and Paramedics', typicalEducation: 'Postsecondary nondegree award', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(emsGuide.resources.map((item) => item.title)).toContain('r/EMS community');
+    const attorneyGuide = buildCareerLearningGuide({ soc: '23-1011', onetCode: '23-1011.00', title: 'Lawyers', typicalEducation: 'Doctoral or professional degree', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(attorneyGuide.resources.some((item) => item.title === 'r/paralegal community')).toBe(false);
     const uxGuide = buildCareerLearningGuide({ soc: '15-1255', onetCode: '15-1255.00', title: 'Web and Digital Interface Designers', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(uxGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['Designed.org free design mentorship community', 'Open Source Design community']));
     const graphicGuide = buildCareerLearningGuide({ soc: '27-1024', onetCode: '27-1024.00', title: 'Graphic Designers', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'Portfolio', typicalOnTheJobTraining: 'None' });

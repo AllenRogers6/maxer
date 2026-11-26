@@ -304,9 +304,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
       freeResource('NALA Paralegal Resource Navigator', 'https://nala.org/resourcenavigator/', 'Free paralegal professional resources', 'Use free downloadable career, education, and profession resources from the paralegal association; check any linked external event or program separately.', ['paralegal', 'legal assistant', 'legal research', 'community']),
       freeResource('Perfectly Paralegal resource library', 'https://perfectlyparalegal.com/paralegal-resources/', 'Free paralegal resource directory', 'Use a maintained, free directory for legal research, courts, rules, career information, and practice resources.', ['paralegal', 'legal assistant', 'legal research']),
       freeResource('r/paralegal community', 'https://www.reddit.com/r/paralegal/', 'Paralegal peer community', 'Read peer discussions about paralegal work, office practice, research workflows, and career development; verify jurisdiction-specific procedure with authoritative sources.', ['paralegal', 'legal assistant', 'community', 'career']),
-      freeResource('Law Stack Exchange', 'https://law.stackexchange.com/', 'Legal community Q&A', 'Explore community discussions about legal concepts; it is educational discussion, not legal advice.', ['law', 'legal assistant', 'community']),
-      freeResource('Perfectly Paralegal resource library', 'https://perfectlyparalegal.com/paralegal-resources/', 'Free paralegal resource directory', 'Use a maintained, free directory for legal research, courts, rules, career information, and practice resources.', ['paralegal', 'legal assistant', 'legal research', 'community']),
-      freeResource('r/paralegal community', 'https://www.reddit.com/r/paralegal/', 'Paralegal peer community', 'Read peer discussions about paralegal work, office practice, research workflows, and career development; verify jurisdiction-specific procedure with authoritative sources.', ['paralegal', 'legal assistant', 'community', 'career'])
+      freeResource('Law Stack Exchange', 'https://law.stackexchange.com/', 'Legal community Q&A', 'Explore community discussions about legal concepts; it is educational discussion, not legal advice.', ['law', 'legal assistant', 'community'])
     ]
   },
   {
@@ -349,7 +347,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     matches: (soc, title) => soc.startsWith('33-3051') || /police officer|sheriff patrol officer|law enforcement officer/.test(title),
     resources: [
       freeResource('COPS Training Portal', 'https://copstrainingportal.org/', 'Free law-enforcement training', 'Use the U.S. Department of Justice COPS Office-funded catalog of on-demand law-enforcement courses, eGuides, toolkits, and training videos.', ['police', 'law enforcement', 'community policing', 'training', 'public safety'], 'The portal states that its training is free to access. Agency policies, course prerequisites, and role-specific requirements still apply.'),
-      freeResource('COPS community policing resources', 'https://www.police1.com/community-policing/', 'Community-policing practice resources', 'Read practitioner resources and examples about community policing, outreach, and public-safety problem solving.', ['police', 'community policing', 'public safety'])
+      freemiumResource('Police1 law-enforcement community', 'https://www.police1.com/', 'Police practitioner community and resource hub', 'Read current law-enforcement analysis, practice guidance, career resources, and peer discussions in a free professional community.', 'Community access and public articles are free; verified-member content and Police1 Academy training products may have separate terms or costs.', ['police', 'law enforcement', 'community policing', 'professional community', 'public safety'])
     ]
   },
   {
@@ -363,8 +361,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
   {
     matches: (soc, title) => soc.startsWith('29-2042') || /emt|paramedic|emergency medical technician/.test(title),
     resources: [
-      freeResource('r/EMS community', 'https://www.reddit.com/r/EMS/', 'Emergency medical services community', 'Read EMS practitioner discussions about education, field practice, and career paths; follow medical direction and local protocols.', ['EMS', 'paramedic', 'EMT', 'community']),
-      freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Study free self-paced incident-management topics; these do not replace EMS education, state authorization, or clinical competency checks.', ['EMS', 'incident command', 'emergency response'])
+        freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Study free self-paced incident-management topics; these do not replace EMS education, state authorization, or clinical competency checks.', ['EMS', 'incident command', 'emergency response'])
     ]
   },
   {
@@ -443,7 +440,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
 export function buildCareerLearningGuide(career: Pick<CareerDetail, 'soc' | 'title' | 'typicalEducation' | 'relatedWorkExperience' | 'typicalOnTheJobTraining'> & Partial<Pick<CareerDetail, 'onetCode'>>): CareerLearningGuide {
   const group = career.soc.slice(0, 2);
   const title = career.title.toLowerCase();
-  const isRegulated = ['21', '23', '25', '29', '31', '33'].includes(group) ||
+  const isRegulated = ['21', '23', '25', '29', '31', '33'].includes(group) || career.soc.startsWith('53-') ||
     /nurse|teacher|social worker|counselor|attorney|lawyer|police|firefighter|emt|paramedic/.test(title);
   const isHandsOn = ['17', '47', '49', '51', '53'].includes(group) ||
     /electrician|plumber|welder|mechanic|technician|carpenter|hvac|chef|cook/.test(title);
