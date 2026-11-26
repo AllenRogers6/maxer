@@ -280,6 +280,7 @@
           <tbody>
             <tr><th scope="row">Assessment match</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.assessmentMatch ? item.career.assessmentMatch.matchScore + '%' : 'Not assessed'}</td>{/each}</tr>
             <tr><th scope="row">Median annual pay</th>{#each savedCareers as item (item.occupationCode)}<td>{formatPay(item.career.medianAnnualWage)}</td>{/each}</tr>
+            <tr><th scope="row">Mean annual pay</th>{#each savedCareers as item (item.occupationCode)}<td>{formatPay(item.career.annualMeanWage)}</td>{/each}</tr>
             <tr><th scope="row">Projected growth</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.growthPercent === null ? 'Not available' : (item.career.growthPercent > 0 ? '+' : '') + item.career.growthPercent.toFixed(1) + '%'}</td>{/each}</tr>
             <tr><th scope="row">Annual openings</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.annualOpenings === null ? 'Not available' : item.career.annualOpenings.toLocaleString()}</td>{/each}</tr>
             <tr><th scope="row">Typical entry education</th>{#each savedCareers as item (item.occupationCode)}<td>{item.career.typicalEducation ?? 'Not available'}</td>{/each}</tr>
