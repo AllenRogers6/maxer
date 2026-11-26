@@ -165,6 +165,10 @@ describe('job-search progression', () => {
     const equipped = updateProgressCosmetics({ titleId: 'first_save', frameId: 'bronze' });
     expect(equipped.cosmetics.equippedTitle).toBe('Opportunity Scout');
     expect(equipped.cosmetics.equippedFrameId).toBe('bronze');
+    expect(getProgressSnapshot().cosmetics).toMatchObject({
+      equippedTitleId: 'first_save',
+      equippedFrameId: 'bronze'
+    });
     expect(() => updateProgressCosmetics({ titleId: 'not-a-title', frameId: 'standard' }))
       .toThrow(/unlocked collection/i);
     expect(() => updateProgressCosmetics({ titleId: null, frameId: 'legendary' }))
