@@ -77,7 +77,7 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
   '15': [
     freeResource('CS50 by Harvard', 'https://cs50.harvard.edu/x/', 'Computer science foundations', 'Work through a structured introduction to computer science and problem solving; it is a foundation, not a substitute for specialist practice.', ['programming', 'computer science', 'IT']),
     freeResource('GitHub Skills', 'https://skills.github.com/', 'Collaborative development', 'Practice version control, repository workflows, and collaboration through interactive lessons.', ['git', 'github', 'collaboration', 'open source']),
-    freeResource('Microsoft Learn', 'https://learn.microsoft.com/training/', 'Free IT and cloud training', 'Use free self-paced modules for cloud, identity, security, data, and developer tooling. Certification exams may cost extra.', ['IT', 'cloud', 'security', 'Microsoft'])
+    freemiumResource('Microsoft Learn', 'https://learn.microsoft.com/training/', 'Free IT and cloud training', 'Use free self-paced modules for cloud, identity, security, data, and developer tooling. Certification exams may cost extra.', 'Learning modules are free; optional Microsoft certification exams have separate fees.', ['IT', 'cloud', 'security', 'Microsoft'])
   ],
   '17': [
     freeResource('MIT OpenCourseWare engineering', 'https://ocw.mit.edu/', 'Engineering course materials', 'Study free engineering, mathematics, and physical-science course material, including notes and assignments.', ['engineering', 'math', 'mechanical', 'civil']),
@@ -122,7 +122,6 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
   '33': [
     freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Take self-paced FEMA Independent Study courses offered free to the public; some advanced or classroom programs have separate eligibility.', ['emergency management', 'public safety', 'incident command']),
     freeResource('FEMA NIMS guidance', 'https://www.fema.gov/emergency-managers/nims', 'Incident management reference', 'Learn the National Incident Management System framework and terminology used in coordinated response.', ['NIMS', 'incident command', 'public safety']),
-    freeResource('r/EMS community', 'https://www.reddit.com/r/EMS/', 'Emergency medical services community', 'Read EMS practitioner discussions about education, field practice, and career paths; follow medical direction and local protocols.', ['EMS', 'paramedic', 'EMT', 'community'])
   ],
   '35': [
     freeResource('FDA Food Code', 'https://www.fda.gov/food/retail-food-protection/fda-food-code', 'Food safety reference', 'Use the FDA model food code as a free reference; local jurisdictions adopt and amend their own rules.', ['food safety', 'restaurant', 'kitchen']),
@@ -140,7 +139,7 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
   ],
   '43': [
     freeResource('GCFGlobal', 'https://edu.gcfglobal.org/', 'Free workplace digital skills', 'Practice computer basics, office software, communication, and workplace technology at no cost.', ['administrative', 'office', 'computer skills']),
-    freeResource('Microsoft Learn', 'https://learn.microsoft.com/training/', 'Free productivity and technology training', 'Use free self-paced modules for Excel-related workflows, Microsoft 365, data, and business applications.', ['office', 'excel', 'productivity', 'microsoft'])
+    freemiumResource('Microsoft Learn', 'https://learn.microsoft.com/training/', 'Free productivity and technology training', 'Use free self-paced modules for Excel-related workflows, Microsoft 365, data, and business applications.', 'Learning modules are free; optional Microsoft certification exams have separate fees.', ['office', 'excel', 'productivity', 'microsoft'])
   ],
   '45': [
     freeResource('USDA Cooperative Extension', 'https://extension.org/', 'Community agriculture education', 'Connect with public university extension resources and local expertise in agriculture, plants, food systems, and natural resources.', ['agriculture', 'farming', 'horticulture', 'community']),
@@ -203,7 +202,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     resources: [
       freeResource('Cisco Skills for All', 'https://skillsforall.com/', 'Free networking and IT courses', 'Build networking, cybersecurity, and IT foundations with free Cisco learning pathways.', ['networking', 'IT', 'Cisco', 'systems']),
       freeResource('Linux Journey', 'https://linuxjourney.com/', 'Free community learning resource', 'Learn Linux concepts in sequence, from command-line basics to networking and permissions.', ['Linux', 'systems administration', 'networking']),
-      freeResource('Microsoft Learn role-based training', 'https://learn.microsoft.com/training/', 'Free technical training', 'Use self-paced modules for cloud, identity, endpoint, and systems-administration topics.', ['cloud', 'Microsoft', 'systems'])
+      freemiumResource('Microsoft Learn role-based training', 'https://learn.microsoft.com/training/', 'Free technical training', 'Use self-paced modules for cloud, identity, endpoint, and systems-administration topics.', 'Learning modules are free; optional Microsoft certification exams have separate fees.', ['cloud', 'Microsoft', 'systems'])
     ]
   },
   {
@@ -242,7 +241,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
     matches: (soc, title) => soc.startsWith('47-2111') || /electrician|electrical power-line|electrical installer/.test(title),
     resources: [
       freeResource('ElectricianTalk forums', 'https://www.electriciantalk.com/', 'Electrician practitioner community', 'Ask and read questions about installations, electrical code, tools, and estimating.', ['electrician', 'electrical', 'community']),
-      freeResource('Mike Holt free electrical articles', 'https://www.mikeholt.com/', 'Electrical trade reference', 'Use free educational articles and explanations; paid courses and products are separate.', ['electrical', 'NEC', 'code']),
+      freemiumResource('Mike Holt free electrical articles', 'https://www.mikeholt.com/', 'Electrical trade reference', 'Use free educational articles and code explanations.', 'Articles are free; course packages, books, and other training products may be paid.', ['electrical', 'NEC', 'code']),
       freeResource('Empower Trade free electrical training', 'https://empowertrade.org/apply/', 'Free trades training and mentorship', 'Apply for no-cost introductory electrical training and mentoring; cohorts have limited availability.', ['electrician', 'electrical', 'mentorship'], 'Free introductory program advertised by the nonprofit; acceptance and session availability vary.')
     ]
   },
@@ -361,6 +360,7 @@ const SPECIALTY_RESOURCE_RULES: Array<{
   {
     matches: (soc, title) => soc.startsWith('29-2042') || /emt|paramedic|emergency medical technician/.test(title),
     resources: [
+      freeResource('r/EMS community', 'https://www.reddit.com/r/EMS/', 'Emergency medical services community', 'Read EMS practitioner discussions about education, field practice, and career paths; follow medical direction and local protocols.', ['EMS', 'paramedic', 'EMT', 'community']),
         freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Study free self-paced incident-management topics; these do not replace EMS education, state authorization, or clinical competency checks.', ['EMS', 'incident command', 'emergency response'])
     ]
   },

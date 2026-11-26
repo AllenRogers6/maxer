@@ -73,7 +73,7 @@
 
   function accessLabel(access: string) {
     if (access === 'free') return 'Free';
-    if (access === 'freemium') return 'Free + paid extras';
+    if (access === 'freemium') return 'Free + paid options';
     if (access === 'paid') return 'Paid';
     return 'Cost not verified';
   }
@@ -94,7 +94,7 @@
       hiddenCareerRecommendationUrls = hidden
         ? [...new Set([...hiddenCareerRecommendationUrls, resourceUrl])]
         : hiddenCareerRecommendationUrls.filter((url) => url !== resourceUrl);
-      learningResourceNotice = hidden ? 'Recommendation hidden for this career.' : 'Recommendation restored.';
+      learningResourceNotice = hidden ? 'Recommendation removed for this career.' : 'Recommendation restored.';
     } catch (error) {
       learningResourceError = error instanceof Error ? error.message : 'The recommendation preference could not be saved.';
     } finally {
@@ -337,7 +337,7 @@
                 <small>{resource.accessNote}</small>
               </div>
               <button class="secondary" type="button" disabled={recommendationSavingUrls.includes(resource.url)} onclick={() => setRecommendationHidden(resource.url, true)}>
-                {recommendationSavingUrls.includes(resource.url) ? 'Saving…' : 'Hide recommendation'}
+                {recommendationSavingUrls.includes(resource.url) ? 'Saving…' : 'Remove from this career'}
               </button>
             </article>
           {/each}
@@ -347,7 +347,7 @@
       {/if}
       {#if hiddenCareerGuideResources.length}
         <details class="career-hidden-recommendations">
-          <summary>Hidden Maxer recommendations ({hiddenCareerGuideResources.length})</summary>
+          <summary>Removed Maxer recommendations ({hiddenCareerGuideResources.length})</summary>
           <div class="career-resource-list">
             {#each hiddenCareerGuideResources as resource (resource.url)}
               <article class="career-resource-card">
@@ -398,7 +398,7 @@
       <label>Access cost
         <select bind:value={learningResourceAccess}>
           <option value="free">Free</option>
-          <option value="freemium">Free access with paid extras</option>
+          <option value="freemium">Free tier with paid options</option>
           <option value="paid">Paid</option>
           <option value="unknown">Not verified</option>
         </select>
