@@ -90,7 +90,7 @@
   }
 
   async function saveNotes() {
-    if (!currentWorkspace || saving || notes === currentWorkspace.notes) return;
+    if (saving || (currentWorkspace && notes === currentWorkspace.notes)) return;
     await persistPlan(completedTaskIds, notes);
   }
 
