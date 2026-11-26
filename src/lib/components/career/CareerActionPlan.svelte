@@ -2,8 +2,11 @@
   import {
     buildCareerActionPlan,
     CAREER_INTERVIEW_QUESTIONS,
+    summarizeCareerTaskRatings,
     type CareerPlanTaskId,
     type CareerPlanCareer,
+    type CareerTaskRating,
+    type CareerTaskRatings,
     type CareerWorkspaceSummary
   } from '#lib/career-workspace.js';
 
@@ -14,6 +17,7 @@
   let currentWorkspace = workspace;
   let loadedCareerCode = career.onetCode;
   let completedTaskIds: CareerPlanTaskId[] = workspace?.completedTaskIds ?? [];
+  let taskRatings: CareerTaskRatings = workspace?.taskRatings ?? {};
   let notes = workspace?.notes ?? '';
   let saving = false;
   let errorMessage = '';
@@ -23,9 +27,11 @@
     loadedCareerCode = career.onetCode;
     currentWorkspace = workspace;
     completedTaskIds = workspace?.completedTaskIds ?? [];
+    taskRatings = workspace?.taskRatings ?? {};
     notes = workspace?.notes ?? '';
   }
   $: tasks = buildCareerActionPlan(career, firstFreeResource);
+  $: taskRatingSummary = summarizeCareerTaskRatings(taskRatings);
   $: completedCount = tasks.filter((task) => completedTaskIds.includes(task.id)).length;
   $: progressPercent = Math.round((completedCount / tasks.length) * 100);
 
@@ -38,14 +44,15 @@
       const response = await fetch('/api/career-workspace', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ occupationCode: career.onetCode })
+        body: JSON.stringify({ occupationCode: career.onetCode, taskRatings })
       });
       const payload = await response.json() as { workspace?: CareerWorkspaceSummary; error?: string };
       if (!response.ok || !payload.workspace) throw new Error(payload.error ?? 'Career could not be saved.');
       currentWorkspace = payload.workspace;
       completedTaskIds = payload.workspace.completedTaskIds;
+      taskRatings = payload.workspace.taskRatings;
       notes = payload.workspace.notes;
-      notice = 'Career saved to your comparison list.';
+      notice = 'Career and task reactions saved to your comparison list.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Career could not be saved.';
     } finally {
@@ -53,7 +60,7 @@
     }
   }
 
-  async function persistPlan(nextTaskIds: CareerPlanTaskId[], nextNotes: string) {
+  async function persistPlan(nextTaskIds: CareerPlanTaskId[], nextNotes: string, nextTaskRatings: CareerTaskRatings = taskRatings) {
     if (saving) return;
     saving = true;
     errorMessage = '';
@@ -65,15 +72,17 @@
         body: JSON.stringify({
           occupationCode: career.onetCode,
           completedTaskIds: nextTaskIds,
-          notes: nextNotes
+          notes: nextNotes,
+          taskRatings: nextTaskRatings
         })
       });
       const payload = await response.json() as { workspace?: CareerWorkspaceSummary; error?: string };
       if (!response.ok || !payload.workspace) throw new Error(payload.error ?? 'Career plan progress could not be saved.');
       currentWorkspace = payload.workspace;
       completedTaskIds = payload.workspace.completedTaskIds;
+      taskRatings = payload.workspace.taskRatings;
       notes = payload.workspace.notes;
-      notice = 'Progress saved to your Maxer workspace.';
+      notice = 'Career progress and task reactions saved to your Maxer workspace.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Career plan progress could not be saved.';
     } finally {
@@ -87,6 +96,17 @@
       ? [...new Set([...completedTaskIds, taskId])]
       : completedTaskIds.filter((item) => item !== taskId);
     await persistPlan(next, notes);
+  }
+
+  async function rateCareerTask(taskText: string, rating: CareerTaskRating) {
+    if (saving || taskRatings[taskText] === rating) return;
+    const next = { ...taskRatings, [taskText]: rating };
+    if (currentWorkspace) {
+      await persistPlan(completedTaskIds, notes, next);
+    } else {
+      taskRatings = next;
+      notice = 'Task reactions are ready. Save this career to keep them and compare later.';
+    }
   }
 
   async function saveNotes() {
@@ -106,8 +126,9 @@
       if (!response.ok) throw new Error(payload.error ?? 'Career could not be removed.');
       currentWorkspace = null;
       completedTaskIds = [];
+      taskRatings = {};
       notes = '';
-      notice = 'Career and its saved plan were removed.';
+      notice = 'Career, task reactions, and saved plan were removed.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Career could not be removed.';
     } finally {
@@ -158,6 +179,42 @@
     {/each}
   </div>
 
+  <section class="career-task-preview" aria-labelledby="career-task-preview-title">
+    <div class="career-task-preview-heading">
+      <div>
+        <h3 id="career-task-preview-title">Would you enjoy the day-to-day work?</h3>
+        <p>React to real sample responsibilities from O*NET. This is a personal preference check, not a skill test or a prediction of job satisfaction.</p>
+      </div>
+      <span class="career-task-reaction-summary">
+        {taskRatingSummary.appealing} appealing · {taskRatingSummary.unsure} unsure · {taskRatingSummary.notForMe} not for me
+      </span>
+    </div>
+    {#if career.tasks.length}
+      <div class="career-task-reaction-list">
+        {#each career.tasks as task (task.text)}
+          <article class="career-task-reaction">
+            <div class="career-task-reaction-copy">
+              <span>{task.type === 'Core' ? 'Core responsibility' : 'Additional responsibility'}</span>
+              <p>{task.text}</p>
+            </div>
+            <div class="career-task-reaction-options" role="group" aria-label={'Your reaction to: ' + task.text}>
+              <button type="button" class:chosen={taskRatings[task.text] === 'appealing'} aria-pressed={taskRatings[task.text] === 'appealing'} disabled={saving} onclick={() => rateCareerTask(task.text, 'appealing')}>Appealing</button>
+              <button type="button" class:chosen={taskRatings[task.text] === 'unsure'} aria-pressed={taskRatings[task.text] === 'unsure'} disabled={saving} onclick={() => rateCareerTask(task.text, 'unsure')}>Not sure</button>
+              <button type="button" class:chosen={taskRatings[task.text] === 'not-for-me'} aria-pressed={taskRatings[task.text] === 'not-for-me'} disabled={saving} onclick={() => rateCareerTask(task.text, 'not-for-me')}>Not for me</button>
+            </div>
+          </article>
+        {/each}
+      </div>
+      {#if currentWorkspace}
+        <p class="fine-print">Your reactions are saved with this career and appear in your comparison table.</p>
+      {:else}
+        <p class="fine-print">Save this career to comparison to keep your reactions across sessions.</p>
+      {/if}
+    {:else}
+      <p class="fine-print">O*NET sample tasks are not available for this occupation yet.</p>
+    {/if}
+  </section>
+
   {#if firstFreeResource}
     <p class="career-plan-resource">Suggested first free resource: <a href={firstFreeResource.url} target="_blank" rel="noopener noreferrer">{firstFreeResource.title}</a></p>
   {/if}
@@ -201,6 +258,20 @@
   .career-plan-task-copy { display: grid; gap: .25rem; }
   .career-plan-task-copy small { color: var(--mx-muted); line-height: 1.5; }
   .career-plan-task.completed .career-plan-task-copy strong { color: var(--mx-muted); text-decoration: line-through; }
+  .career-task-preview { display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .8rem; background: var(--mx-surface-muted); }
+  .career-task-preview-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+  .career-task-preview-heading h3 { margin: 0 0 .3rem; }
+  .career-task-preview-heading p { margin: 0; color: var(--mx-muted); font-size: .85rem; }
+  .career-task-reaction-summary { color: var(--mx-muted); font-size: .8rem; white-space: nowrap; }
+  .career-task-reaction-list { display: grid; gap: .55rem; }
+  .career-task-reaction { display: grid; gap: .65rem; padding: .8rem; border: 1px solid var(--mx-border); border-radius: .7rem; background: var(--mx-surface); }
+  .career-task-reaction-copy > span { color: var(--mx-muted); font-size: .72rem; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+  .career-task-reaction-copy p { margin: .25rem 0 0; font-size: .88rem; line-height: 1.5; }
+  .career-task-reaction-options { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .career-task-reaction-options button { border: 1px solid var(--mx-border); border-radius: 999px; background: var(--mx-surface); color: var(--mx-text); padding: .45rem .7rem; font-size: .78rem; cursor: pointer; }
+  .career-task-reaction-options button.chosen { border-color: var(--mx-accent); background: color-mix(in srgb, var(--mx-accent) 12%, var(--mx-surface)); font-weight: 700; }
+  .career-task-reaction-options button:disabled { cursor: wait; opacity: .65; }
+  @media (max-width: 600px) { .career-task-preview-heading { flex-direction: column; } .career-task-reaction-options button { flex: 1 1 auto; } }
   .career-plan-resource, .career-plan-notes { margin: 0; }
   .career-plan-notes { display: grid; gap: .4rem; }
   .career-plan-notes > span { font-size: .85rem; font-weight: 650; }
