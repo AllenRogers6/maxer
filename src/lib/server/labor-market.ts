@@ -6,7 +6,7 @@ import { fetchWorldBankLaborMarketSnapshot, type WorldBankLaborMarketSnapshot } 
 import { fetchPinnedPublic } from './secure-public-fetch.js';
 import { recordDiagnostic } from './diagnostics.js';
 
-export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.Htm';
+export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://data.bls.gov/projections/occupationProj';
 export const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
 const MAX_RESPONSE_BYTES=3*1024*1024;
 const REFRESH_LEASE_MS=15*60*1000;
@@ -119,13 +119,32 @@ function projectedOccupationFromCells(cells:string[]):ProjectedOccupation|null{
     typicalOnTheJobTraining:cells[14]?.trim()||null
   };
 }
+function projectedOccupationFromDatabaseRow(row:HtmlNode):ProjectedOccupation|null{
+  const nodes=(row.childNodes??[]).filter(node=>node.tagName==='th'||node.tagName==='td');
+  if(nodes.length<8)return null;
+  const cells=nodes.map(node=>nodeText(node).replace(/\s+/g,' ').trim());
+  const titleLink=nodes[0]?descendants(nodes[0],node=>node.tagName==='a')[0]:undefined;
+  const title=(titleLink?nodeText(titleLink):cells[0]??'').replace(/\s+/g,' ').trim();
+  const soc=cells[1]??'';
+  const emp25=numericValue(cells[2]??''),emp35=numericValue(cells[3]??'');
+  const change=numericValue(cells[4]??''),growth=numericValue(cells[5]??'');
+  const openings=numericValue(cells[6]??''),medianWage=numericValue(cells[7]??'');
+  if(!title||!/^\d{2}-\d{4}$/.test(soc)||emp25===null||emp35===null||change===null||growth===null||openings===null)return null;
+  return {
+    title,soc,employmentType:'Line item',employment2025:Math.round(emp25*1000),employment2035:Math.round(emp35*1000),
+    employmentChange:Math.round(change*1000),growthPercent:growth,annualOpenings:Math.round(openings*1000),
+    medianAnnualWage:medianWage,typicalEducation:cells[8]?.trim()||null,
+    relatedWorkExperience:cells[10]?.trim()||null,typicalOnTheJobTraining:cells[12]?.trim()||null
+  };
+}
 export function parseBlsOccupationalProjections(html:string):ProjectedOccupation[]{
   if(!html||Buffer.byteLength(html,'utf8')>MAX_RESPONSE_BYTES)throw new Error('BLS occupational projection data is empty or exceeds the response limit.');
   const document=parse(html) as unknown as HtmlNode;
   const occupations=new Map<string,ProjectedOccupation>();
   for(const table of descendants(document,n=>n.tagName==='table')){
     for(const row of descendants(table,n=>n.tagName==='tr')){
-      const occupation=projectedOccupationFromCells(rowCells(row));
+      const cells=rowCells(row);
+      const occupation=projectedOccupationFromCells(cells)??projectedOccupationFromDatabaseRow(row);
       if(occupation)occupations.set(occupation.soc,occupation);
     }
   }
@@ -164,9 +183,10 @@ export function parseBlsOewsEmployment(html:string,projections:ProjectedOccupati
 
 async function fetchBlsHtml(url:string):Promise<string>{
   const headers=buildBlsRequestHeaders();
-  await waitForSourceHttpHost('www.bls.gov');
+  const host=new URL(url).hostname;
+  await waitForSourceHttpHost(host);
   const response=await fetchPinnedPublic(url,{headers,signal:AbortSignal.timeout(15000),redirect:'error'});
-  recordSourceHttpHostResponse('www.bls.gov',response.status,response.headers.get('retry-after'));
+  recordSourceHttpHostResponse(host,response.status,response.headers.get('retry-after'));
   if(!response.ok)throw new Error('BLS returned HTTP '+response.status+'.');
   if(Number(response.headers.get('content-length')??0)>MAX_RESPONSE_BYTES)throw new Error('BLS response exceeded the 3 MB size limit.');
   const html=await response.text();

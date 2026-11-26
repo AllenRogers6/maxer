@@ -36,8 +36,26 @@ describe('BLS national labor-market feeds',()=>{
     expect(()=>buildBlsRequestHeaders('not-an-email')).toThrow('MAXER_BLS_CONTACT_EMAIL');
     expect(()=>buildBlsRequestHeaders('operator@example.com' + String.fromCharCode(13, 10) + 'X-Test: yes')).toThrow('MAXER_BLS_CONTACT_EMAIL');
   });
-  it('uses the canonical BLS projections URL without a redirect',()=>{
-    expect(BLS_OCCUPATIONAL_PROJECTIONS_URL).toBe('https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.Htm');
+  it('uses the BLS-hosted occupational projections database that is available outside www.bls.gov',()=>{
+    expect(BLS_OCCUPATIONAL_PROJECTIONS_URL).toBe('https://data.bls.gov/projections/occupationProj');
+  });
+  it('parses the official BLS projections database rows, including expandable title links',()=>{
+    const html=`<html><body><table><thead><tr>
+      <th>Occupation Title</th><th>Occupation Code</th><th>Employment 2025</th><th>Employment 2035</th>
+      <th>Employment Change</th><th>Employment Percent Change</th><th>Occupational Openings</th>
+      <th>Median Annual Wage</th><th>Education</th><th>Education Code</th><th>Related Experience</th>
+      <th>Experience Code</th><th>On-the-job Training</th><th>Training Code</th>
+    </tr></thead><tbody><tr>
+      <td><a href="/occupation/13-2011">Accountants and auditors</a><div>Show/hide Example Job Titles<ul><li>CPA</li></ul></div></td>
+      <td>13-2011</td><td>1,595.2</td><td>1,674.6</td><td>79.4</td><td>5.0</td><td>115.3</td>
+      <td>83,680</td><td>Bachelor's degree</td><td>3</td><td>None</td><td>4</td><td>None</td><td>6</td>
+    </tr></tbody></table></body></html>`;
+    expect(parseBlsOccupationalProjections(html)).toContainEqual(expect.objectContaining({
+      title:'Accountants and auditors',soc:'13-2011',employment2025:1595200,
+      employment2035:1674600,employmentChange:79400,growthPercent:5,
+      annualOpenings:115300,medianAnnualWage:83680,typicalEducation:"Bachelor's degree",
+      relatedWorkExperience:'None',typicalOnTheJobTraining:'None'
+    }));
   });
   it('parses current BLS pipe-delimited preformatted rows without depending on a single header row',()=>{
     const html=`<html><body><pre>
