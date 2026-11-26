@@ -4,7 +4,7 @@ CREATE TABLE progress_events_next (
   event_type TEXT NOT NULL CHECK(event_type IN (
     'job_saved','application_created','application_applied','interview','offer',
     'resume_tailored','cover_letter_created','career_assessment_completed',
-    'career_saved','career_plan_step_completed','achievement_bonus','goal_bonus','quest_bonus'
+    'career_saved','career_plan_step_completed','achievement_bonus','goal_bonus','quest_bonus','chapter_bonus'
   )),
   points INTEGER NOT NULL CHECK(points BETWEEN 0 AND 100000),
   created_at TEXT NOT NULL
