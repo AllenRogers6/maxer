@@ -2,7 +2,6 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { listSources, updateSourceEnabled } from '#lib/server/jobs.js';
 import { listCustomFeeds, updateCustomFeed } from '#lib/server/custom-feeds.js';
-import { listEmployerBoardDirectory, setEmployerBoardsEnabled } from '#lib/server/employer-boards.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({ enabled: z.boolean() }).strict();
@@ -15,15 +14,12 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   if (!parsed.success) return json({ error: 'A boolean enabled state is required.' }, { status: 400 });
 
   const enabled = parsed.data.enabled;
-  const directory = listEmployerBoardDirectory();
-  const boardResult = setEmployerBoardsEnabled(directory, enabled);
-  const processedSourceIds = new Set(boardResult.sourceIds);
-  const sources = listSources().filter((source) => !processedSourceIds.has(source.id));
+  const sources = listSources();
   const feeds = listCustomFeeds();
-  let updated = boardResult.updated;
-  let unchanged = boardResult.unchanged;
-  const skipped = [...boardResult.skipped];
-  let skippedCount = boardResult.skippedCount;
+  let updated = 0;
+  let unchanged = 0;
+  const skipped: Array<{ name: string; reason: string }> = [];
+  let skippedCount = 0;
 
   for (const source of sources) {
     if (source.enabled === enabled) {
@@ -62,7 +58,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     enabled,
     updated,
     unchanged,
-    total: directory.length + sources.length + feeds.length,
+    total: sources.length + feeds.length,
     skippedCount,
     skipped
   });

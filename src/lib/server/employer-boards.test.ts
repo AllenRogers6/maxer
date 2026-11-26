@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { addSource } from './jobs.js';
-import { listEmployerBoardDirectory, searchEmployerBoardDirectory, setEmployerBoardEnabled, setEmployerBoardsEnabled } from './employer-boards.js';
+import { listEmployerBoardDirectory, searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 
@@ -176,38 +176,7 @@ describe('searchable employer board directory', () => {
     expect(disabled).toMatchObject({ sourceId: source.id, configured: true, enabled: false });
   });
 
-  it('bulk-enables and disables directory boards that were never configured before', () => {
-    const entry = EMPLOYER_BOARD_DIRECTORY.find((item) =>
-      item.kind === 'workable' && !getDatabase().sqlite.prepare(
-        'SELECT 1 FROM source_configurations WHERE kind = ? AND lower(identifier) = lower(?)'
-      ).get(item.kind, item.identifier)
-    );
-    expect(entry).toBeTruthy();
-    if (!entry) return;
-    const state = listEmployerBoardDirectory().find((item) => item.id === entry.id);
-    expect(state).toBeTruthy();
-    if (!state) return;
-
-    const enabled = setEmployerBoardsEnabled([state], true);
-    expect(enabled).toMatchObject({ total: 1, updated: 1, unchanged: 0, skippedCount: 0 });
-    expect(enabled.sourceIds).toHaveLength(1);
-    expect(listEmployerBoardDirectory().find((item) => item.id === entry.id)).toMatchObject({
-      configured: true,
-      enabled: true
-    });
-
-    const disabled = setEmployerBoardsEnabled(
-      listEmployerBoardDirectory().filter((item) => item.id === entry.id),
-      false
-    );
-    expect(disabled).toMatchObject({ total: 1, updated: 1, unchanged: 0, skippedCount: 0 });
-    expect(listEmployerBoardDirectory().find((item) => item.id === entry.id)).toMatchObject({
-      configured: true,
-      enabled: false
-    });
-  });
-
-  it('keeps unapproved career pages disabled during bulk enable', () => {
+  it('does not enable an unreviewed career page when selected', () => {
     const entry = EMPLOYER_BOARD_DIRECTORY.find((item) =>
       item.kind === 'career_page' && !getDatabase().sqlite.prepare(
         'SELECT 1 FROM source_configurations WHERE kind = ? AND lower(identifier) = lower(?)'
@@ -215,15 +184,9 @@ describe('searchable employer board directory', () => {
     );
     expect(entry).toBeTruthy();
     if (!entry) return;
-    const state = listEmployerBoardDirectory().find((item) => item.id === entry.id);
-    expect(state).toBeTruthy();
-    if (!state) return;
 
-    const result = setEmployerBoardsEnabled([state], true);
-    expect(result.updated).toBe(0);
-    expect(result.skippedCount).toBe(1);
-    expect(result.skipped[0]?.reason).toMatch(/permission review/i);
-    expect(listEmployerBoardDirectory().find((item) => item.id === entry.id)).toMatchObject({
+    const result = setEmployerBoardEnabled(entry.id, true);
+    expect(result).toMatchObject({
       configured: true,
       enabled: false,
       permissionStatus: 'unreviewed'

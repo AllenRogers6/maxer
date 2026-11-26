@@ -339,8 +339,8 @@
   async function setAllSourcesEnabled(enabled: boolean) {
     if (bulkSaving) return;
     const confirmation = enabled
-      ? 'Enable every employer board in the built-in and discovered directories, plus all configured sources and saved feeds? This can add more than 22,000 employer boards and significantly increase background crawling. Sources requiring permission review, capability approval, or a successful test will remain disabled.'
-      : 'Disable all connected employer boards, configured sources, and custom feeds? No new listings will be collected until they are enabled again.';
+      ? 'Enable all sources and feeds already added to your workspace? Directory entries must be added first. Sources requiring permission review, capability approval, or a successful test will remain disabled.'
+      : 'Disable all sources and feeds already added to your workspace? No new listings will be collected until they are enabled again.';
     if (!confirm(confirmation)) return;
     bulkSaving = true;
     bulkNotice = '';
@@ -1240,9 +1240,10 @@
       </div>
     </div>
     <div class="bulk-source-actions">
-      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(true)} disabled={bulkSaving || data.employerBoardTotal === 0 && data.sources.every((source) => source.enabled) && data.customFeeds.every((feed) => feed.enabled)}>{bulkSaving ? 'Updating…' : 'Enable all sources'}</button>
-      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(false)} disabled={bulkSaving || data.sources.every((source) => !source.enabled) && data.customFeeds.every((feed) => !feed.enabled)}>{bulkSaving ? 'Updating…' : 'Disable all sources'}</button>
+      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(true)} disabled={bulkSaving || data.sources.every((source) => source.enabled) && data.customFeeds.every((feed) => feed.enabled)}>{bulkSaving ? 'Updating…' : 'Enable all added sources'}</button>
+      <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(false)} disabled={bulkSaving || data.sources.every((source) => !source.enabled) && data.customFeeds.every((feed) => !feed.enabled)}>{bulkSaving ? 'Updating…' : 'Disable all added sources'}</button>
     </div>
+    <p class="fine-print">These actions affect sources and feeds already added to your workspace, not the unconfigured employer directory.</p>
     {#if bulkNotice}<p class="fine-print" role="status">{bulkNotice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if publicSearchNotice}<p class="error" role="alert">{publicSearchNotice}</p>{/if}
