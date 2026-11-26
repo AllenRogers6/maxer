@@ -238,7 +238,7 @@ describe('Find My Career data and API', () => {
     const dataGuide = buildCareerLearningGuide({ soc: '15-2051', onetCode: '15-2051.00', title: 'Data Scientists', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(dataGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['DataTalks.Club free courses and community', 'Kaggle Learn']));
     const nurseGuide = buildCareerLearningGuide({ soc: '29-1141', onetCode: '29-1141.00', title: 'Registered Nurses', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
-    expect(nurseGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['Open RN nursing textbooks', 'AllNurses community']));
+    expect(nurseGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['Open RN nursing textbooks', 'AllNurses specialty forums']));
     const electricianGuide = buildCareerLearningGuide({ soc: '47-2111', onetCode: '47-2111.00', title: 'Electricians', typicalEducation: 'High school diploma', relatedWorkExperience: 'None', typicalOnTheJobTraining: 'Apprenticeship' });
     expect(electricianGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['ElectricianTalk forums', 'Empower Trade free electrical training']));
     expect(electricianGuide.resources.find((item) => item.title === 'Mike Holt free electrical articles')).toEqual(expect.objectContaining({ access: 'freemium' }));
