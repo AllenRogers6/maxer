@@ -382,7 +382,6 @@ export const EXPANDED_SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
-  {
     matches: (soc, title) => soc.startsWith('17-101') || /architect|landscape architect/.test(title),
     resources: [
       item('NCARB candidate and architect resources', 'https://www.ncarb.org/become-architect/earn-license/ncarb-outreach-events/candidate-and-architect-resources', 'official', 'Architect licensure and experience guidance', 'Review the Architectural Experience Program, Architect Registration Examination guidelines, and official steps toward U.S. architectural licensure. Examination and application fees may apply.', ['architecture', 'architect', 'licensure', 'ARE']),
@@ -409,6 +408,7 @@ export const EXPANDED_SPECIALTY_RESOURCE_RULES: Array<{
       item('r/Carpentry', 'https://www.reddit.com/r/Carpentry/', 'community', 'Carpenter and woodworking community', 'Read trade discussions about carpentry techniques, tools, materials, estimating, and job-site practice. Verify structural and safety advice against codes and qualified supervision.', ['carpentry', 'woodworking', 'construction', 'community'])
     ]
   },
+  {
     matches: (soc, title) => soc.startsWith('31-113') || /nursing assistant|nurse aide|certified nursing assistant|\bcna\b/.test(title),
     resources: [
       item('Nursing Assistant open textbook (WisTech Open)', 'https://wtcs.pressbooks.pub/nurseassist/', 'course', 'Free open nursing-assistant curriculum', 'Study nursing-assistant foundations, patient-care skills, client rights, scope of practice, and job-seeking skills using a CC BY open textbook. It supports, but does not replace, a state-approved CNA program or competency evaluation.', ['CNA', 'nursing assistant', 'patient care', 'healthcare support'])
