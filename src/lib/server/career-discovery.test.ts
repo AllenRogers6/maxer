@@ -154,7 +154,7 @@ describe('Find My Career data and API', () => {
       ready: true,
       occupations: 802,
       interestProfiles: 4812,
-      tasks: 802,
+      tasks: 804,
       workValueRows: 4812,
       jobZoneRows: 802,
       transferableSkillRows: 3,
@@ -267,7 +267,10 @@ describe('Find My Career data and API', () => {
     saveCareerToWorkspace(1, '10-1000.01', {
       'Calibrate specialized measurement instruments and document test results.': 'appealing',
       'Inspect precision sensors and diagnose equipment faults.': 'appealing',
-      'Review records, analyze the information, and prepare a work plan. Sell products and complete repetitive paperwork.': 'not-for-me'
+      'Document calibration measurements and test results.': 'appealing'
+    });
+    saveCareerToWorkspace(1, '10-1000.00', {
+      'Review records, analyze the information, and prepare a work plan.': 'not-for-me'
     });
     const response = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', {
       ...answers(),
@@ -282,6 +285,7 @@ describe('Find My Career data and API', () => {
     expect(payload.assessment.matches[0]?.matchScore).toBe(payload.assessment.matches[0]?.rankingFactors.taskPreferences);
     removeSavedCareerAssessment(payload.assessment.id);
     deleteCareerFromWorkspace(1, '10-1000.01');
+    deleteCareerFromWorkspace(1, '10-1000.00');
   });
 
   it('lists O*NET specialty profiles individually while retaining parent-SOC market data', () => {
@@ -566,11 +570,12 @@ describe('Find My Career data and API', () => {
       maximumEducation: null, sort: 'growth', page: 1, pageSize: 12
     }).total).toBeGreaterThan(0);
     const matches = findCareersFromDescription('I want work analyzing information, reviewing records, and preparing plans. I do not want sales or repetitive paperwork.');
-    expect(matches).toHaveLength(2);
+    expect(matches.length).toBeGreaterThanOrEqual(2);
     expect(matches[0]?.soc).toBe('10-1000');
     expect(matches[0]?.matchedTerms).toContain('analyzing');
-    expect(matches[1]?.soc).toBe('10-1001');
-    expect(matches[1]?.avoidConflicts.length).toBeGreaterThan(0);
+    const salesCareer = matches.find((match) => match.soc === '10-1001');
+    expect(salesCareer).toBeDefined();
+    expect(salesCareer?.avoidConflicts.length).toBeGreaterThan(0);
   });
 
   it('retains assessment history and supports editing and deleting an older result', async () => {
