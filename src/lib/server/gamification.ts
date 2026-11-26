@@ -291,7 +291,7 @@ const RANK_TIERS: ProgressRank[] = [
 interface CareerCampaignStepDefinition {
   id: string;
   label: string;
-  eventType: ProgressActivityType;
+  eventTypes: ProgressActivityType[];
   target: number;
 }
 
@@ -310,8 +310,8 @@ const CAREER_CAMPAIGN: CareerCampaignChapterDefinition[] = [
     description: 'Build a shortlist and start your first application.',
     rewardXp: 100,
     steps: [
-      { id: 'save_opportunities', label: 'Save three worthwhile jobs', eventType: 'job_saved', target: 3 },
-      { id: 'start_application', label: 'Create an application', eventType: 'application_created', target: 1 }
+      { id: 'save_opportunities', label: 'Save three worthwhile jobs', eventTypes: ['job_saved'], target: 3 },
+      { id: 'start_application', label: 'Create an application', eventTypes: ['application_created'], target: 1 }
     ]
   },
   {
@@ -320,8 +320,7 @@ const CAREER_CAMPAIGN: CareerCampaignChapterDefinition[] = [
     description: 'Create job-specific materials before applying.',
     rewardXp: 150,
     steps: [
-      { id: 'tailor_resume', label: 'Tailor a resume', eventType: 'resume_tailored', target: 1 },
-      { id: 'write_cover_letter', label: 'Create a cover letter', eventType: 'cover_letter_created', target: 1 }
+      { id: 'prepare_document', label: 'Create a tailored resume or cover letter', eventTypes: ['resume_tailored', 'cover_letter_created'], target: 1 }
     ]
   },
   {
@@ -330,7 +329,7 @@ const CAREER_CAMPAIGN: CareerCampaignChapterDefinition[] = [
     description: 'Submit applications you have reviewed and approved.',
     rewardXp: 200,
     steps: [
-      { id: 'submit_applications', label: 'Submit three applications', eventType: 'application_applied', target: 3 }
+      { id: 'submit_applications', label: 'Submit three applications', eventTypes: ['application_applied'], target: 3 }
     ]
   },
   {
@@ -339,7 +338,7 @@ const CAREER_CAMPAIGN: CareerCampaignChapterDefinition[] = [
     description: 'Move an application into an interview stage.',
     rewardXp: 300,
     steps: [
-      { id: 'reach_interview', label: 'Reach an interview stage', eventType: 'interview', target: 1 }
+      { id: 'reach_interview', label: 'Reach an interview stage', eventTypes: ['interview'], target: 1 }
     ]
   },
   {
@@ -348,7 +347,7 @@ const CAREER_CAMPAIGN: CareerCampaignChapterDefinition[] = [
     description: 'Record a real offer when one arrives. This chapter is optional and does not expire.',
     rewardXp: 500,
     steps: [
-      { id: 'receive_offer', label: 'Record an offer', eventType: 'offer', target: 1 }
+      { id: 'receive_offer', label: 'Record an offer', eventTypes: ['offer'], target: 1 }
     ]
   }
 ];
@@ -655,7 +654,7 @@ function campaignCounts(): Record<string, number> {
 }
 
 function chapterComplete(chapter: CareerCampaignChapterDefinition, counts: Record<string, number>): boolean {
-  return chapter.steps.every(step => (counts[step.eventType] ?? 0) >= step.target);
+  return chapter.steps.every(step => step.eventTypes.reduce((total, type) => total + (counts[type] ?? 0), 0) >= step.target);
 }
 
 function syncCareerCampaign(notify: boolean, nowMs: number): void {
@@ -694,7 +693,7 @@ function careerCampaignSnapshot(): ProgressCareerCampaign {
       "SELECT created_at AS completedAt FROM progress_events WHERE event_key=? AND event_type='chapter_bonus'"
     ).get('chapter:' + chapter.id) as { completedAt: string } | undefined;
     const steps = chapter.steps.map(step => {
-      const progress = Math.min(step.target, counts[step.eventType] ?? 0);
+      const progress = Math.min(step.target, step.eventTypes.reduce((total, type) => total + (counts[type] ?? 0), 0));
       return {
         id: step.id,
         label: step.label,
