@@ -466,12 +466,13 @@ describe('Find My Career data and API', () => {
   });
 
   it('stores career shortlists and action-plan progress with an account owner', () => {
-    const occupationCode = '10-1000.01';
+    const occupationCode = '10-1002.00';
     const sampleTask = getCareerDetail(occupationCode)!.tasks[0]!.text;
     const saved = saveCareerToWorkspace(1, occupationCode, { [sampleTask]: 'appealing' });
     expect(saved.career.onetCode).toBe(occupationCode);
     expect(saved.completedTaskIds).toEqual([]);
     expect(saved.taskRatings).toEqual({ [sampleTask]: 'appealing' });
+    expect(getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM progress_events WHERE event_key=?').get('career-saved:1:' + occupationCode)).toMatchObject({ count: 1 });
     expect(getCareerWorkspace(2, occupationCode)).toBeNull();
     expect(listCareerWorkspaces(1).map((item) => item.occupationCode)).toContain(occupationCode);
     expect(listCareerWorkspaces(2)).toHaveLength(0);
@@ -481,6 +482,9 @@ describe('Find My Career data and API', () => {
     expect(updated.notes).toBe('Ask about local entry requirements.');
     expect(updated.taskRatings).toEqual({ [sampleTask]: 'not-for-me' });
     expect(saveCareerToWorkspace(1, occupationCode).completedTaskIds).toEqual(['requirements', 'practice']);
+    expect(getDatabase().sqlite.prepare("SELECT COUNT(*) AS count FROM progress_events WHERE event_type='career_plan_step_completed' AND event_key LIKE ?").get('career-plan-step:1:' + occupationCode + ':%')).toMatchObject({ count: 2 });
+    updateCareerWorkspace(1, occupationCode, ['requirements', 'practice'], 'Ask about local entry requirements.', { [sampleTask]: 'not-for-me' });
+    expect(getDatabase().sqlite.prepare("SELECT COUNT(*) AS count FROM progress_events WHERE event_type='career_plan_step_completed' AND event_key LIKE ?").get('career-plan-step:1:' + occupationCode + ':%')).toMatchObject({ count: 2 });
     expect(() => updateCareerWorkspace(1, occupationCode, [], '', { 'Invented occupation duty': 'appealing' })).toThrow(/sample responsibilities/i);
     expect(() => updateCareerWorkspace(1, occupationCode, ['not-a-plan-task'] as never, '')).toThrow(/invalid task/i);
     expect(() => updateCareerWorkspace(1, occupationCode, [], 'x'.repeat(2001))).toThrow(/2,000 characters/i);

@@ -11,9 +11,31 @@
   let error = '';
   let sharing = false;
   let shareNotice = '';
+  let achievementFilter = 'all';
+  let visibleAchievements = data.progress.achievements;
+  let selectedTitleId = data.progress.cosmetics.equippedTitleId ?? '';
+  let selectedFrameId = data.progress.cosmetics.equippedFrameId;
+  let cosmeticSaving = false;
+  let cosmeticNotice = '';
+  let cosmeticError = '';
+  const achievementFilters = [
+    { value: 'all', label: 'All' },
+    { value: 'discovery', label: 'Discovery' },
+    { value: 'career-path', label: 'Career path' },
+    { value: 'preparation', label: 'Preparation' },
+    { value: 'applications', label: 'Applications' },
+    { value: 'outcomes', label: 'Outcomes' },
+    { value: 'consistency', label: 'Consistency' },
+    { value: 'quests', label: 'Quests' }
+  ];
+  $: visibleAchievements = progress.achievements.filter(achievement =>
+    achievementFilter === 'all' || achievement.category === achievementFilter
+  );
 
   onMount(() => {
     progress = data.progress;
+    selectedTitleId = data.progress.cosmetics.equippedTitleId ?? '';
+    selectedFrameId = data.progress.cosmetics.equippedFrameId;
   });
 
   function periodTitle(period: string): string {
@@ -22,6 +44,23 @@
 
   function shortDate(value: string): string {
     return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function questResetTime(value: string): string {
+    return new Date(value).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+
+  function achievementCategoryTitle(category: string): string {
+    const titles: Record<string, string> = {
+      discovery: 'Discovery',
+      preparation: 'Preparation',
+      applications: 'Applications',
+      outcomes: 'Outcomes',
+      consistency: 'Consistency',
+      quests: 'Quests',
+      'career-path': 'Career path'
+    };
+    return titles[category] ?? 'Progress';
   }
 
   async function saveProgressSettings() {
@@ -44,6 +83,29 @@
       error = cause instanceof Error ? cause.message : 'Progress settings could not be saved.';
     } finally {
       saving = false;
+    }
+  }
+
+  async function saveCosmeticLoadout() {
+    cosmeticSaving = true;
+    cosmeticNotice = '';
+    cosmeticError = '';
+    try {
+      const response = await fetch('/api/progress/cosmetics', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ titleId: selectedTitleId || null, frameId: selectedFrameId })
+      });
+      const result = await response.json() as { progress?: PageData['progress']; error?: string };
+      if (!response.ok || !result.progress) throw new Error(result.error ?? 'The profile loadout could not be saved.');
+      progress = result.progress;
+      selectedTitleId = result.progress.cosmetics.equippedTitleId ?? '';
+      selectedFrameId = result.progress.cosmetics.equippedFrameId;
+      cosmeticNotice = 'Profile loadout saved.';
+    } catch (cause) {
+      cosmeticError = cause instanceof Error ? cause.message : 'The profile loadout could not be saved.';
+    } finally {
+      cosmeticSaving = false;
     }
   }
 
@@ -70,9 +132,12 @@
       context.fillStyle = '#ffffff';
       context.font = '800 66px system-ui, sans-serif';
       context.fillText(progress.rankTitle, 76, 254);
+      context.font = '600 20px system-ui, sans-serif';
+      context.fillStyle = '#bce9df';
+      context.fillText('PROFILE TITLE · ' + (progress.cosmetics.equippedTitle ?? progress.rankTitle), 80, 292);
       context.font = '700 32px system-ui, sans-serif';
       context.fillStyle = '#d8f6ef';
-      context.fillText('LEVEL ' + progress.level, 80, 326);
+      context.fillText('LEVEL ' + progress.level, 80, 346);
       context.font = '700 28px system-ui, sans-serif';
       context.fillText(progress.totalXp.toLocaleString() + ' XP earned', 80, 393);
       context.fillStyle = '#bce9df';
@@ -135,20 +200,192 @@
   {#if shareNotice}<p class="notice" role="status">{shareNotice}</p>{/if}
 
   <section class="progress-hero panel">
-    <div class="progress-rank-mark" aria-hidden="true">M</div>
+    <div class={'progress-rank-mark frame-' + progress.cosmetics.equippedFrameId} aria-hidden="true">M</div>
     <div class="progress-rank-copy">
       <p class="eyebrow">LEVEL {progress.level}</p>
       <h2>{progress.rankTitle}</h2>
+      {#if progress.cosmetics.equippedTitle}
+        <p class="rank-equipped-title">PROFILE TITLE · {progress.cosmetics.equippedTitle}</p>
+      {/if}
       <p class="muted">{progress.totalXp.toLocaleString()} total XP · {progress.xpForNextLevel - progress.totalXp} XP to level {progress.level + 1}</p>
+      <p class="rank-next">{progress.nextRank ? progress.nextRank.xp - progress.totalXp + ' XP to unlock ' + progress.nextRank.title : 'Highest rank unlocked'}</p>
       <div class="progress-track" role="progressbar" aria-label="Progress to next level" aria-valuemin="0" aria-valuemax="250" aria-valuenow={progress.xpIntoLevel}>
         <span style={'width:' + Math.min(100, progress.xpIntoLevel / 250 * 100) + '%'}></span>
       </div>
       <small>{progress.xpIntoLevel} / 250 XP this level</small>
     </div>
     <div class="progress-stats">
-      <div><strong>{progress.streakDays}</strong><span>Day streak</span></div>
+      <div><strong>{progress.streakDays}</strong><span>Current streak</span></div>
+      <div><strong>{progress.bestStreakDays}</strong><span>Best streak</span></div>
       <div><strong>{progress.unlockedAchievements}/{progress.achievements.length}</strong><span>Achievements</span></div>
       <div><strong>{progress.activeDays30}</strong><span>Active days · 30d</span></div>
+    </div>
+  </section>
+
+  <section class="progress-section quest-board-section">
+    <div class="progress-section-heading">
+      <div><p class="eyebrow">CHALLENGE BOARD</p><h2>Daily & weekly quests</h2></div>
+      <p class="muted">Complete real job-search actions to earn bonus XP. Each quest can be rewarded once during its active period.</p>
+    </div>
+    <div class="quest-period-block">
+      <div class="quest-period-heading"><h3>Daily quests</h3><small>Resets {questResetTime(progress.dailyQuests[0]?.periodEndsAt ?? '')}</small></div>
+      <div class="quest-grid">
+        {#each progress.dailyQuests as quest (quest.id)}
+          <article class:completed={quest.completedAt !== null} class={'quest-card panel quest-' + quest.category}>
+            <div class="quest-card-heading">
+              <span class="quest-category">{quest.category.replace('-', ' ')}</span>
+              <span class="quest-reward">+{quest.rewardXp} XP</span>
+            </div>
+            <h4>{quest.title}</h4>
+            <p>{quest.description}</p>
+            <div class="quest-progress-heading"><strong>{quest.progress} / {quest.target}</strong><span>{quest.percent}%</span></div>
+            <div class="quest-track" role="progressbar" aria-label={quest.title} aria-valuemin="0" aria-valuemax={quest.target} aria-valuenow={Math.min(quest.progress, quest.target)}>
+              <span style={'width:' + quest.percent + '%'}></span>
+            </div>
+            <small>{quest.completedAt ? 'Completed ' + shortDate(quest.completedAt) : 'In progress'}</small>
+          </article>
+        {/each}
+      </div>
+    </div>
+    <div class="quest-period-block">
+      <div class="quest-period-heading"><h3>Weekly quests</h3><small>Resets {questResetTime(progress.weeklyQuests[0]?.periodEndsAt ?? '')}</small></div>
+      <div class="quest-grid">
+        {#each progress.weeklyQuests as quest (quest.id)}
+          <article class:completed={quest.completedAt !== null} class={'quest-card panel quest-' + quest.category}>
+            <div class="quest-card-heading">
+              <span class="quest-category">{quest.category.replace('-', ' ')}</span>
+              <span class="quest-reward">+{quest.rewardXp} XP</span>
+            </div>
+            <h4>{quest.title}</h4>
+            <p>{quest.description}</p>
+            <div class="quest-progress-heading"><strong>{quest.progress} / {quest.target}</strong><span>{quest.percent}%</span></div>
+            <div class="quest-track" role="progressbar" aria-label={quest.title} aria-valuemin="0" aria-valuemax={quest.target} aria-valuenow={Math.min(quest.progress, quest.target)}>
+              <span style={'width:' + quest.percent + '%'}></span>
+            </div>
+            <small>{quest.completedAt ? 'Completed ' + shortDate(quest.completedAt) : 'In progress'}</small>
+          </article>
+        {/each}
+      </div>
+    </div>
+  </section>
+
+  <section class="progress-section campaign-section">
+    <div class="progress-section-heading">
+      <div><p class="eyebrow">LONG-TERM CAMPAIGN</p><h2>{progress.careerCampaign.title}</h2></div>
+      <p class="muted">{progress.careerCampaign.completedChapters} / {progress.careerCampaign.chapters.length} chapters complete. {progress.careerCampaign.description}</p>
+    </div>
+    <div class="campaign-overview panel">
+      <div><strong>{progress.careerCampaign.completedChapters} of {progress.careerCampaign.chapters.length}</strong><span>Chapters completed</span></div>
+      <div class="campaign-overview-track" role="progressbar" aria-label="Career campaign progress" aria-valuemin="0" aria-valuemax={progress.careerCampaign.chapters.length} aria-valuenow={progress.careerCampaign.completedChapters}>
+        <span style={'width:' + (progress.careerCampaign.completedChapters / progress.careerCampaign.chapters.length * 100) + '%'}></span>
+      </div>
+    </div>
+    <div class="campaign-chapter-grid">
+      {#each progress.careerCampaign.chapters as chapter, index (chapter.id)}
+        <article class:completed={chapter.completedAt !== null} class:current={!chapter.locked && chapter.completedAt === null} class:locked={chapter.locked} class="campaign-chapter panel">
+          <div class="campaign-chapter-top">
+            <span class="campaign-step-number">{String(index + 1).padStart(2, '0')}</span>
+            <span class="campaign-status">{chapter.completedAt ? 'Completed' : chapter.locked ? 'Locked' : 'In progress'}</span>
+          </div>
+          <h3>{chapter.title}</h3>
+          <p>{chapter.description}</p>
+          <div class="campaign-step-list">
+            {#each chapter.steps as step (step.id)}
+              <div class:step-complete={step.completed} class="campaign-step">
+                <span class="campaign-step-check" aria-hidden="true">{step.completed ? '✓' : '○'}</span>
+                <span>{step.label}</span>
+                <strong>{step.progress}/{step.target}</strong>
+              </div>
+            {/each}
+          </div>
+          <div class="campaign-chapter-footer">
+            <span>{chapter.progress}/{chapter.totalSteps} objectives</span>
+            <strong>+{chapter.rewardXp} XP</strong>
+          </div>
+          {#if chapter.completedAt}
+            <small>Completed {shortDate(chapter.completedAt)}</small>
+          {:else if chapter.locked}
+            <small>Complete the previous chapter to unlock</small>
+          {:else}
+            <small>{chapter.percent}% complete</small>
+          {/if}
+        </article>
+      {/each}
+    </div>
+  </section>
+
+  <section class="progress-section">
+    <div class="progress-section-heading">
+      <div><p class="eyebrow">CAREER JOURNEY</p><h2>How you are progressing</h2></div>
+      <p class="muted">Your activity across the full job-search journey, not just application volume.</p>
+    </div>
+    <div class="journey-stat-grid">
+      {#each progress.journeyMastery as mastery (mastery.domain)}
+        <article class="journey-stat panel">
+          <span>{mastery.domain.replace('-', ' ')}</span>
+          <strong>{mastery.title}</strong>
+          <small>{mastery.actions} recorded actions{mastery.nextTitle ? ' · ' + (mastery.nextThreshold! - mastery.actions) + ' to ' + mastery.nextTitle : ' · Maximum mastery'}</small>
+          <div class="mastery-track" role="progressbar" aria-label={mastery.domain + ' mastery'} aria-valuemin="0" aria-valuemax="100" aria-valuenow={mastery.percent}>
+            <span style={'width:' + mastery.percent + '%'}></span>
+          </div>
+        </article>
+      {/each}
+    </div>
+    <div class="momentum-stats panel">
+      <div><strong>{progress.lifetimeActions.toLocaleString()}</strong><span>Meaningful actions</span></div>
+      <div><strong>{progress.questsCompleted}</strong><span>Quests completed</span></div>
+      <div><strong>{progress.xpThisWeek.toLocaleString()}</strong><span>XP earned this week</span></div>
+    </div>
+  </section>
+
+  <section class="progress-section cosmetics-section">
+    <div class="progress-section-heading">
+      <div><p class="eyebrow">COLLECTION & LOADOUT</p><h2>Customize your profile</h2></div>
+      <p class="muted">Earn profile titles from achievements and unlock frames through XP. Locked items remain visible as future milestones.</p>
+    </div>
+    <div class="cosmetics-panel panel">
+      <div class="cosmetic-preview">
+        <div class={'cosmetic-preview-mark frame-' + progress.cosmetics.equippedFrameId}>M</div>
+        <div>
+          <strong>{progress.cosmetics.equippedTitle ?? progress.rankTitle}</strong>
+          <span>{progress.rankTitle} · Level {progress.level}</span>
+          <small>{progress.totalXp.toLocaleString()} XP collected</small>
+        </div>
+      </div>
+      <div class="cosmetic-controls">
+        <label>Profile title
+          <select bind:value={selectedTitleId}>
+            <option value="">Use current rank title</option>
+            {#each progress.cosmetics.titles as title (title.id)}
+              <option value={title.id} disabled={!title.unlocked}>{title.label}{title.unlocked ? '' : ' · Locked'}</option>
+            {/each}
+          </select>
+        </label>
+        <label>Profile frame
+          <select bind:value={selectedFrameId}>
+            {#each progress.cosmetics.frames as frame (frame.id)}
+              <option value={frame.id} disabled={!frame.unlocked}>{frame.label}{frame.unlocked ? '' : ' · ' + frame.unlockXp.toLocaleString() + ' XP'}</option>
+            {/each}
+          </select>
+        </label>
+        <button class="primary" type="button" onclick={saveCosmeticLoadout} disabled={cosmeticSaving}>
+          {cosmeticSaving ? 'Saving…' : 'Save profile loadout'}
+        </button>
+      </div>
+      {#if cosmeticNotice}<p class="notice" role="status">{cosmeticNotice}</p>{/if}
+      {#if cosmeticError}<p class="error" role="alert">{cosmeticError}</p>{/if}
+      <div class="cosmetic-collection">
+        <h3>Title collection</h3>
+        <div class="cosmetic-title-grid">
+          {#each progress.cosmetics.titles as title (title.id)}
+            <article class:unlocked={title.unlocked} class="cosmetic-title-item">
+              <strong>{title.label}</strong>
+              <span>{title.unlocked ? 'Unlocked' : 'Locked'}</span>
+              <small>{title.description}</small>
+            </article>
+          {/each}
+        </div>
+      </div>
     </div>
   </section>
 
@@ -180,11 +417,27 @@
       <div><p class="eyebrow">COLLECTION</p><h2>Achievements</h2></div>
       <p class="muted">Unlock milestones by saving jobs, submitting applications, reaching interviews, and creating tailored documents.</p>
     </div>
+    <div class="achievement-filters" aria-label="Filter achievements">
+      {#each achievementFilters as filter}
+        <button
+          type="button"
+          class:active={achievementFilter === filter.value}
+          aria-pressed={achievementFilter === filter.value}
+          onclick={() => achievementFilter = filter.value}>
+          {filter.label}
+          <span>{filter.value === 'all' ? progress.achievements.length : progress.achievements.filter(item => item.category === filter.value).length}</span>
+        </button>
+      {/each}
+    </div>
     <div class="achievement-grid">
-      {#each progress.achievements as achievement}
-        <article class:unlocked={achievement.unlockedAt !== null} class="achievement-card panel">
+      {#each visibleAchievements as achievement (achievement.id)}
+        <article class:unlocked={achievement.unlockedAt !== null} class={'achievement-card panel rarity-' + achievement.rarity}>
           <span class="achievement-icon" aria-hidden="true">{achievement.unlockedAt ? achievement.icon : '· · ·'}</span>
-          <div><strong>{achievement.title}</strong><p>{achievement.description}</p></div>
+          <div>
+            <div class="achievement-title-row"><strong>{achievement.title}</strong><span class="achievement-rarity">{achievement.rarity}</span></div>
+            <p>{achievement.description}</p>
+            <small>{achievementCategoryTitle(achievement.category)} · +{achievement.rewardXp} XP</small>
+          </div>
           <small>{achievement.unlockedAt ? 'Unlocked ' + shortDate(achievement.unlockedAt) : 'Locked'}</small>
         </article>
       {/each}
@@ -197,10 +450,18 @@
       <p class="muted">One or more meaningful job-search actions count as an active day.</p>
     </div>
     <div class="activity-calendar" aria-label="Activity over the last 28 days">
-      {#each progress.activityCalendar as day}
-        <span class:active={day.count > 0} title={day.date + (day.count ? ' · Active' : ' · No activity')} aria-label={day.date + (day.count ? ', active' : ', no activity')}></span>
+      {#each progress.activityCalendar as day (day.date)}
+        <span
+          class:active={day.count > 0}
+          class:activity-1={day.count > 0 && day.count < 3}
+          class:activity-2={day.count >= 3 && day.count < 6}
+          class:activity-3={day.count >= 6}
+          title={day.date + ' · ' + day.count + (day.count === 1 ? ' action' : ' actions')}
+          aria-label={day.date + ', ' + day.count + (day.count === 1 ? ' action' : ' actions')}>
+        </span>
       {/each}
     </div>
+    <div class="activity-legend"><span>Less activity</span><i></i><i></i><i></i><span>More activity</span></div>
   </section>
 
   <section class="progress-section">
@@ -271,6 +532,85 @@
 
 <style>
   .progress-page { display: grid; gap: 30px; }
+  .rank-equipped-title { margin: -5px 0 8px; color: #9de6d3; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+  .campaign-overview { display: flex; align-items: center; gap: 22px; padding: 16px 19px; }
+  .campaign-overview > div:first-child { display: grid; gap: 2px; min-width: 140px; }
+  .campaign-overview strong { font-size: 21px; }
+  .campaign-overview span { color: var(--mx-muted); font-size: 11px; }
+  .campaign-overview-track { flex: 1; height: 9px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
+  .campaign-overview-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
+  .campaign-chapter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .campaign-chapter { display: grid; align-content: start; gap: 11px; padding: 17px; }
+  .campaign-chapter.current { border-color: var(--mx-accent-strong); background: color-mix(in srgb, var(--mx-surface) 92%, var(--mx-accent-soft)); }
+  .campaign-chapter.completed { border-color: color-mix(in srgb, var(--mx-accent-strong) 45%, var(--mx-border)); }
+  .campaign-chapter.locked { opacity: .66; }
+  .campaign-chapter-top { display: flex; justify-content: space-between; align-items: center; }
+  .campaign-step-number { color: var(--mx-accent-strong); font-size: 12px; font-weight: 900; letter-spacing: .08em; }
+  .campaign-status { padding: 3px 8px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; }
+  .campaign-chapter h3 { margin: 0; font-size: 15px; }
+  .campaign-chapter > p { min-height: 35px; margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.45; }
+  .campaign-step-list { display: grid; gap: 9px; padding: 11px; border-radius: 10px; background: var(--mx-surface-muted); }
+  .campaign-step { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: center; gap: 7px; font-size: 11px; }
+  .campaign-step strong { color: var(--mx-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .campaign-step-check { color: var(--mx-muted); font-size: 13px; }
+  .campaign-step.step-complete .campaign-step-check { color: var(--mx-accent-strong); font-weight: 900; }
+  .campaign-chapter-footer { display: flex; justify-content: space-between; gap: 8px; color: var(--mx-muted); font-size: 10px; }
+  .campaign-chapter-footer strong { color: var(--mx-accent-strong); }
+  .campaign-chapter > small { color: var(--mx-muted); font-size: 10px; }
+  .cosmetics-panel { display: grid; gap: 18px; padding: 20px; }
+  .cosmetic-preview { display: flex; align-items: center; gap: 14px; padding: 15px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); }
+  .cosmetic-preview > div:last-child { display: grid; gap: 3px; }
+  .cosmetic-preview strong { font-size: 16px; }
+  .cosmetic-preview span, .cosmetic-preview small { color: var(--mx-muted); font-size: 11px; }
+  .cosmetic-preview-mark { display: grid; flex: 0 0 54px; width: 54px; height: 54px; place-items: center; border: 2px solid var(--mx-accent-strong); border-radius: 16px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 25px; font-weight: 900; }
+  .cosmetic-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+  .cosmetic-controls label { font-size: 11px; }
+  .cosmetic-controls button { white-space: nowrap; }
+  .cosmetic-collection { display: grid; gap: 10px; padding-top: 17px; border-top: 1px solid var(--mx-border); }
+  .cosmetic-collection h3 { margin: 0; font-size: 13px; }
+  .cosmetic-title-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+  .cosmetic-title-item { display: grid; align-content: start; gap: 4px; padding: 11px; border: 1px solid var(--mx-border); border-radius: 10px; opacity: .62; }
+  .cosmetic-title-item.unlocked { opacity: 1; border-color: color-mix(in srgb, var(--mx-accent-strong) 35%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 94%, var(--mx-accent-soft)); }
+  .cosmetic-title-item strong { font-size: 11px; }
+  .cosmetic-title-item span { color: var(--mx-accent-strong); font-size: 9px; font-weight: 800; text-transform: uppercase; }
+  .cosmetic-title-item small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .frame-standard { border-color: #9ccfc4; }
+  .frame-bronze { border-color: #b87949; box-shadow: 0 0 0 3px #b879492b; }
+  .frame-silver { border-color: #9aa8b8; box-shadow: 0 0 0 3px #9aa8b82b; }
+  .frame-gold { border-color: #c69c37; box-shadow: 0 0 0 3px #c69c3733; }
+  .frame-prism { border-color: #8c71cf; box-shadow: 0 0 0 3px #8c71cf44; }
+  .frame-legendary { border-color: #cf7ba7; box-shadow: 0 0 0 4px #cf7ba733, 0 0 24px #cf7ba744; }
+  .quest-board-section { gap: 20px; }
+  .quest-period-block { display: grid; gap: 12px; }
+  .quest-period-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .quest-period-heading h3 { margin: 0; }
+  .quest-period-heading small { color: var(--mx-muted); }
+  .quest-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .quest-card { display: grid; align-content: start; gap: 9px; padding: 17px; }
+  .quest-card.completed { border-color: color-mix(in srgb, var(--mx-accent-strong) 50%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 92%, var(--mx-accent-soft)); }
+  .quest-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .quest-category { color: var(--mx-muted); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .quest-reward { color: var(--mx-accent-strong); font-size: 11px; font-weight: 800; white-space: nowrap; }
+  .quest-card h4 { margin: 0; font-size: 15px; }
+  .quest-card p { min-height: 38px; margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.5; }
+  .quest-progress-heading { display: flex; justify-content: space-between; color: var(--mx-muted); font-size: 11px; }
+  .quest-progress-heading strong { color: var(--mx-text); font-variant-numeric: tabular-nums; }
+  .quest-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
+  .quest-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
+  .quest-card.completed .quest-track span { background: #14966e; }
+  .quest-card > small { color: var(--mx-muted); font-size: 10px; }
+  .rank-next { margin: 0 0 10px; color: #a9ead8; font-size: 12px; font-weight: 700; }
+  .journey-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .journey-stat { display: grid; gap: 5px; padding: 17px; }
+  .journey-stat span { color: var(--mx-muted); font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
+  .journey-stat strong { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .journey-stat small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .mastery-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
+  .mastery-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
+  .momentum-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px; }
+  .momentum-stats div { display: grid; gap: 3px; text-align: center; }
+  .momentum-stats strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .momentum-stats span { color: var(--mx-muted); font-size: 11px; }
   .progress-page .page-heading { align-items: center; }
   .progress-page .page-heading .muted { max-width: 680px; margin-bottom: 0; }
   .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
@@ -300,17 +640,34 @@
   .goal-track { height: 8px; background: var(--mx-border); }
   .goal-track span { background: var(--mx-accent-strong); }
   .goal-row small { color: var(--mx-muted); }
+  .achievement-filters { display: flex; flex-wrap: wrap; gap: 7px; }
+  .achievement-filters button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 99px; background: var(--mx-surface); color: var(--mx-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
+  .achievement-filters button.active { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-text); }
+  .achievement-filters button span { font-variant-numeric: tabular-nums; opacity: .75; }
   .achievement-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .achievement-card { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 12px; padding: 15px; opacity: .68; }
   .achievement-card.unlocked { opacity: 1; border-color: color-mix(in srgb, var(--mx-accent-strong) 45%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 88%, var(--mx-accent-soft)); }
   .achievement-icon { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 14px; background: var(--mx-surface-muted); color: var(--mx-accent-strong); font-size: 22px; font-weight: 800; }
   .achievement-card.unlocked .achievement-icon { background: var(--mx-accent-soft); }
+  .achievement-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; }
   .achievement-card strong { font-size: 13px; }
+  .achievement-rarity { padding: 2px 6px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+  .rarity-uncommon .achievement-rarity { color: #347b64; }
+  .rarity-rare .achievement-rarity { color: #3174a5; }
+  .rarity-epic .achievement-rarity { color: #8551a8; }
+  .rarity-legendary .achievement-rarity { color: #a56e25; }
+  .achievement-card div > small { display: block; margin-top: 5px; color: var(--mx-muted); font-size: 10px; }
   .achievement-card p { margin: 3px 0 0; color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
   .achievement-card > small { grid-column: 2; color: var(--mx-muted); }
   .activity-calendar { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px; padding: 17px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); }
   .activity-calendar span { aspect-ratio: 1; border-radius: 5px; background: var(--mx-surface-muted); }
-  .activity-calendar span.active { background: var(--mx-accent-strong); }
+  .activity-calendar span.active { background: color-mix(in srgb, var(--mx-accent-strong) 35%, var(--mx-surface-muted)); }
+  .activity-calendar span.activity-2 { background: color-mix(in srgb, var(--mx-accent-strong) 65%, var(--mx-surface-muted)); }
+  .activity-calendar span.activity-3 { background: var(--mx-accent-strong); }
+  .activity-legend { display: flex; align-items: center; justify-content: flex-end; gap: 5px; color: var(--mx-muted); font-size: 10px; }
+  .activity-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--mx-surface-muted); }
+  .activity-legend i:nth-of-type(2) { background: color-mix(in srgb, var(--mx-accent-strong) 65%, var(--mx-surface-muted)); }
+  .activity-legend i:nth-of-type(3) { background: var(--mx-accent-strong); }
   .progress-settings { padding: 22px; }
   .progress-settings h3 { margin-bottom: 14px; }
   .goal-editor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
@@ -333,6 +690,9 @@
   .recent-progress-row > strong { color: var(--mx-accent-strong); white-space: nowrap; }
   .progress-disclaimer { margin: -10px 0 0; }
   @media (max-width: 900px) {
+    .quest-grid, .campaign-chapter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cosmetic-title-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .journey-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .progress-hero { grid-template-columns: auto minmax(0, 1fr); }
     .progress-stats { grid-column: 1 / -1; justify-content: space-between; padding-top: 10px; }
     .achievement-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -340,7 +700,14 @@
   @media (max-width: 650px) {
     .progress-page .page-heading, .progress-section-heading { align-items: start; flex-direction: column; }
     .progress-section-heading .muted { text-align: left; }
-    .goal-period-grid, .goal-editor-grid, .reminder-fields, .achievement-grid { grid-template-columns: minmax(0, 1fr); }
+    .goal-period-grid, .goal-editor-grid, .reminder-fields, .achievement-grid, .quest-grid, .journey-stat-grid, .campaign-chapter-grid, .cosmetic-title-grid { grid-template-columns: minmax(0, 1fr); }
+    .campaign-overview { align-items: flex-start; flex-direction: column; gap: 10px; }
+    .campaign-overview-track { width: 100%; flex: auto; }
+    .cosmetic-controls { grid-template-columns: minmax(0, 1fr); }
+    .cosmetic-controls button { width: 100%; }
+    .momentum-stats { padding: 12px 7px; gap: 4px; }
+    .momentum-stats strong { font-size: 18px; }
+    .quest-period-heading { align-items: flex-start; flex-direction: column; }
     .progress-hero { grid-template-columns: minmax(0, 1fr); padding: 20px; gap: 17px; }
     .progress-rank-mark { width: 64px; height: 64px; font-size: 34px; border-radius: 18px; }
     .progress-stats { grid-column: auto; gap: 10px; }

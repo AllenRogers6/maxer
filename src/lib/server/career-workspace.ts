@@ -7,6 +7,7 @@ import {
 } from '#lib/career-workspace.js';
 import { getCareerDetail } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
+import { recordProgressEvent } from './gamification.js';
 
 const MAX_SAVED_CAREERS = 12;
 const MAX_RATED_TASKS = 8;
@@ -117,6 +118,7 @@ export function saveCareerToWorkspace(
   if (!getCareerDetail(occupationCode)) throw new Error('Career not found.');
   const validatedRatings = taskRatings === undefined ? undefined : validateTaskRatings(occupationCode, taskRatings);
   const client = getDatabase().sqlite;
+  let created = false;
   client.transaction(() => {
     const existing = client.prepare('SELECT 1 FROM career_workspaces WHERE owner_id=? AND occupation_code=?').get(ownerId, occupationCode);
     if (existing) {
@@ -131,7 +133,9 @@ export function saveCareerToWorkspace(
     const now = new Date().toISOString();
     client.prepare('INSERT INTO career_workspaces(owner_id,occupation_code,completed_task_ids_json,task_ratings_json,notes,saved_at,updated_at) VALUES(?,?,\'[]\',?,\'\',?,?)')
       .run(ownerId, occupationCode, JSON.stringify(validatedRatings ?? {}), now, now);
+    created = true;
   }).immediate();
+  if (created) recordProgressEvent('career_saved', 'career-saved:' + ownerId + ':' + occupationCode);
   const saved = getCareerWorkspace(ownerId, occupationCode);
   if (!saved) throw new Error('The career could not be saved.');
   return saved;
@@ -153,6 +157,7 @@ export function updateCareerWorkspace(
   }
   if (typeof notes !== 'string' || notes.length > 2000) throw new Error('Career plan notes cannot exceed 2,000 characters.');
   const existing = saveCareerToWorkspace(ownerId, occupationCode);
+  const previousTasks = new Set(existing.completedTaskIds);
   const validatedRatings = taskRatings === undefined ? existing.taskRatings : validateTaskRatings(occupationCode, taskRatings);
   const now = new Date().toISOString();
   getDatabase().sqlite.prepare(
@@ -160,6 +165,11 @@ export function updateCareerWorkspace(
   ).run(JSON.stringify(completedTaskIds), JSON.stringify(validatedRatings), notes, now, ownerId, occupationCode);
   const updated = getCareerWorkspace(ownerId, occupationCode);
   if (!updated) throw new Error('The career plan could not be saved.');
+  for (const taskId of completedTaskIds) {
+    if (!previousTasks.has(taskId)) {
+      recordProgressEvent('career_plan_step_completed', 'career-plan-step:' + ownerId + ':' + occupationCode + ':' + taskId);
+    }
+  }
   return updated;
 }
 

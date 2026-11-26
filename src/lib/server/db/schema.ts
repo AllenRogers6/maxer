@@ -104,6 +104,8 @@ export const preferences = sqliteTable('preferences', {
   progressReminderTime: text('progress_reminder_time').notNull().default('18:00'),
   progressReminderTimezone: text('progress_reminder_timezone').notNull().default('America/Chicago'),
   progressReminderLastKey: text('progress_reminder_last_key'),
+  progressEquippedTitle: text('progress_equipped_title'),
+  progressEquippedFrame: text('progress_equipped_frame').notNull().default('standard'),
   browserNotificationsEnabled: integer('browser_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   emailNotificationsEnabled: integer('email_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   notificationEmail: text('notification_email'),
@@ -122,6 +124,7 @@ export const progressEvents = sqliteTable('progress_events', {
   points: integer('points').notNull(),
   createdAt: text('created_at').notNull()
 }, (table) => [
+  check('progress_events_type_check', sql`${table.eventType} IN ('job_saved','application_created','application_applied','interview','offer','resume_tailored','cover_letter_created','career_assessment_completed','career_saved','career_plan_step_completed','achievement_bonus','goal_bonus','quest_bonus','chapter_bonus')`),
   index('progress_events_created_idx').on(table.createdAt),
   index('progress_events_type_date_idx').on(table.eventType, table.createdAt)
 ]);
