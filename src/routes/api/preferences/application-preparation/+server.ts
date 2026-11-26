@@ -6,6 +6,9 @@ import type { RequestHandler } from './$types.js';
 const schema = z.object({
   autoTailorApplications: z.boolean(),
   browserHeadless: z.boolean(),
+  browserChannel: z.enum(['chromium', 'chrome', 'msedge']).optional(),
+  browserTorEnabled: z.boolean().optional(),
+  browserTorPort: z.number().int().min(1).max(65535).optional(),
   autoUseReviewedApplicationAnswers: z.boolean(),
   browserDebugEnabled: z.boolean().optional()
 }).strict();
@@ -17,6 +20,9 @@ export const GET: RequestHandler = ({ locals }) => {
     preferences: {
       autoTailorApplications: preferences.autoTailorApplications,
       browserHeadless: preferences.browserHeadless,
+      browserChannel: preferences.browserChannel ?? 'chromium',
+      browserTorEnabled: preferences.browserTorEnabled ?? false,
+      browserTorPort: preferences.browserTorPort ?? 9050,
       autoUseReviewedApplicationAnswers: preferences.autoUseReviewedApplicationAnswers,
       browserDebugEnabled: preferences.browserDebugEnabled
     }
@@ -30,10 +36,20 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Choose valid Auto Apply settings.' }, { status: 400 });
   try {
-    const { browserDebugEnabled, ...basePreferences } = parsed.data;
-    const preferences = updateApplicationPreparationPreferences(
-      browserDebugEnabled === undefined ? basePreferences : { ...basePreferences, browserDebugEnabled }
-    );
+    const {
+      browserDebugEnabled,
+      browserChannel,
+      browserTorEnabled,
+      browserTorPort,
+      ...basePreferences
+    } = parsed.data;
+    const preferences = updateApplicationPreparationPreferences({
+      ...basePreferences,
+      ...(browserChannel === undefined ? {} : { browserChannel }),
+      ...(browserTorEnabled === undefined ? {} : { browserTorEnabled }),
+      ...(browserTorPort === undefined ? {} : { browserTorPort }),
+      ...(browserDebugEnabled === undefined ? {} : { browserDebugEnabled })
+    });
     return json({ ok: true, preferences });
   } catch {
     return json({ error: 'Application preparation settings could not be saved.' }, { status: 500 });

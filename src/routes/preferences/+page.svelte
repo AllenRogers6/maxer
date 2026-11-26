@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
+  import type { BrowserChannel } from '#lib/browser-channel.js';
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { onDestroy, onMount } from 'svelte';
   import type { PageData } from './$types.js';
@@ -107,6 +108,9 @@
   let locationLabel = data.preferences.locationLabel;
   let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
   let browserHeadless = data.preferences.browserHeadless ?? false;
+  let browserChannel: BrowserChannel = data.preferences.browserChannel ?? 'chromium';
+  let browserTorEnabled = data.preferences.browserTorEnabled ?? false;
+  let browserTorPort = data.preferences.browserTorPort ?? 9050;
   let browserDebugEnabled = false;
   let autoUseReviewedApplicationAnswers = data.preferences.autoUseReviewedApplicationAnswers ?? false;
   let sessionIdleTimeoutMinutes = data.preferences.sessionIdleTimeoutMinutes ?? 30;
@@ -375,8 +379,11 @@
     browserHeadless: boolean;
     autoUseReviewedApplicationAnswers: boolean;
     browserDebugEnabled: boolean;
+    browserChannel: BrowserChannel;
+    browserTorEnabled: boolean;
+    browserTorPort: number;
   }
-  type ApplicationPreparationPreferenceKey = keyof ApplicationPreparationPreferences;
+  type ApplicationPreparationPreferenceKey = Exclude<keyof ApplicationPreparationPreferences, 'browserChannel' | 'browserTorEnabled' | 'browserTorPort'>;
 
   let browserDebugEntries: Array<{ id: number; timestamp: string; level: string; scope: string; event: string; details?: Record<string, unknown> }> = [];
   let browserDebugError = '';
@@ -387,7 +394,7 @@
   let applicationPreparationSaveVersion = 0;
 
   function getApplicationPreparationPreferenceValues(): ApplicationPreparationPreferences {
-    return { autoTailorApplications, browserHeadless, autoUseReviewedApplicationAnswers, browserDebugEnabled };
+    return { autoTailorApplications, browserHeadless, autoUseReviewedApplicationAnswers, browserDebugEnabled, browserChannel, browserTorEnabled, browserTorPort };
   }
 
   async function loadApplicationPreparationPreferences() {
@@ -402,6 +409,9 @@
       if (version !== applicationPreparationSaveVersion) return;
       autoTailorApplications = result.preferences.autoTailorApplications;
       browserHeadless = result.preferences.browserHeadless;
+      browserChannel = result.preferences.browserChannel ?? 'chromium';
+      browserTorEnabled = result.preferences.browserTorEnabled ?? false;
+      browserTorPort = result.preferences.browserTorPort ?? 9050;
       autoUseReviewedApplicationAnswers = result.preferences.autoUseReviewedApplicationAnswers;
       browserDebugEnabled = result.preferences.browserDebugEnabled;
     } catch (error) {
@@ -411,12 +421,7 @@
     }
   }
 
-  function saveApplicationPreparationPreference(key: ApplicationPreparationPreferenceKey, value: boolean) {
-    if (key === 'autoTailorApplications') autoTailorApplications = value;
-    else if (key === 'browserHeadless') browserHeadless = value;
-    else if (key === 'autoUseReviewedApplicationAnswers') autoUseReviewedApplicationAnswers = value;
-    else browserDebugEnabled = value;
-
+  function persistApplicationPreparationPreferences() {
     const preferences = getApplicationPreparationPreferenceValues();
     const version = ++applicationPreparationSaveVersion;
     applicationPreparationSaving = true;
@@ -433,28 +438,61 @@
         error?: string;
         preferences?: ApplicationPreparationPreferences;
       };
-      if (!response.ok || !result.preferences) throw new Error(result.error ?? 'Auto Apply settings could not be saved.');
+      if (!response.ok || !result.preferences) throw new Error(result.error ?? 'Application preparation settings could not be saved.');
       if (
         result.preferences.autoTailorApplications !== preferences.autoTailorApplications ||
         result.preferences.browserHeadless !== preferences.browserHeadless ||
         result.preferences.autoUseReviewedApplicationAnswers !== preferences.autoUseReviewedApplicationAnswers ||
-        result.preferences.browserDebugEnabled !== preferences.browserDebugEnabled
-      ) throw new Error('Auto Apply settings were not persisted. Try changing the setting again.');
+        result.preferences.browserDebugEnabled !== preferences.browserDebugEnabled ||
+        (result.preferences.browserChannel ?? 'chromium') !== preferences.browserChannel ||
+        (result.preferences.browserTorEnabled ?? false) !== preferences.browserTorEnabled ||
+        (result.preferences.browserTorPort ?? 9050) !== preferences.browserTorPort
+      ) throw new Error('Application preparation settings were not persisted. Try changing the setting again.');
 
       if (version === applicationPreparationSaveVersion) {
         autoTailorApplications = result.preferences.autoTailorApplications;
         browserHeadless = result.preferences.browserHeadless;
         autoUseReviewedApplicationAnswers = result.preferences.autoUseReviewedApplicationAnswers;
         browserDebugEnabled = result.preferences.browserDebugEnabled;
-        applicationPreparationNotice = 'Auto Apply settings saved.';
+        browserChannel = result.preferences.browserChannel ?? 'chromium';
+        browserTorEnabled = result.preferences.browserTorEnabled ?? false;
+        browserTorPort = result.preferences.browserTorPort ?? 9050;
+        applicationPreparationNotice = 'Application preparation settings saved.';
       }
     }).catch((error: unknown) => {
       if (version === applicationPreparationSaveVersion) {
-        applicationPreparationError = error instanceof Error ? error.message : 'Auto Apply settings could not be saved.';
+        applicationPreparationError = error instanceof Error ? error.message : 'Application preparation settings could not be saved.';
       }
     }).finally(() => {
       if (version === applicationPreparationSaveVersion) applicationPreparationSaving = false;
     });
+  }
+
+  function saveApplicationPreparationPreference(key: ApplicationPreparationPreferenceKey, value: boolean) {
+    if (key === 'autoTailorApplications') autoTailorApplications = value;
+    else if (key === 'browserHeadless') browserHeadless = value;
+    else if (key === 'autoUseReviewedApplicationAnswers') autoUseReviewedApplicationAnswers = value;
+    else browserDebugEnabled = value;
+    persistApplicationPreparationPreferences();
+  }
+
+  function saveBrowserChannel(value: BrowserChannel) {
+    browserChannel = value;
+    persistApplicationPreparationPreferences();
+  }
+
+  function saveBrowserTorEnabled(value: boolean) {
+    browserTorEnabled = value;
+    persistApplicationPreparationPreferences();
+  }
+
+  function saveBrowserTorPort(value: number) {
+    if (!Number.isSafeInteger(value) || value < 1 || value > 65535) {
+      applicationPreparationError = 'Enter a valid local Tor SOCKS port between 1 and 65535.';
+      return;
+    }
+    browserTorPort = value;
+    persistApplicationPreparationPreferences();
   }
 
   async function save(event: SubmitEvent) {
@@ -1578,6 +1616,19 @@
       <p class="fine-print">Uses your confirmed profile only. When enabled, Maxer confirms the generated version for that application and attaches that selected version where the employer permits it.</p>
       <label class="check-option"><input type="checkbox" checked={browserHeadless} onchange={(event) => saveApplicationPreparationPreference('browserHeadless', event.currentTarget.checked)} /> Run Auto Apply browser sessions headlessly</label>
       <p class="fine-print">Headless sessions have no visible browser window. Maxer pauses when required information or human verification needs you; switch to visible mode to complete it. This setting does not bypass site restrictions or challenges.</p>
+      <label for="application-browser-channel">Browser
+        <select id="application-browser-channel" value={browserChannel} onchange={(event) => saveBrowserChannel(event.currentTarget.value as BrowserChannel)}>
+          <option value="chromium">Playwright-managed Chromium</option>
+          <option value="chrome">Installed Google Chrome</option>
+          <option value="msedge">Installed Microsoft Edge</option>
+        </select>
+      </label>
+      <p class="fine-print">Chrome and Edge must already be installed. Maxer uses an isolated application profile, not your regular personal browser profile. Firefox and WebKit are not enabled because the current application workflow depends on Chromium-specific request controls.</p>
+      <label class="check-option"><input type="checkbox" checked={browserTorEnabled} onchange={(event) => saveBrowserTorEnabled(event.currentTarget.checked)} /> Route assisted browser traffic through my local Tor service</label>
+      <label for="application-tor-socks-port">Local Tor SOCKS5 port
+        <input id="application-tor-socks-port" type="number" min="1" max="65535" step="1" value={browserTorPort} onchange={(event) => saveBrowserTorPort(event.currentTarget.valueAsNumber)} />
+      </label>
+      <p class="fine-print">Uses a Tor service you have already installed and started on this computer. Default Tor SOCKS port: 9050; Tor Browser commonly uses 9150. Maxer connects only to 127.0.0.1 and never starts or reconfigures Tor. With this enabled, browser connections and DNS use Tor; if Tor is unavailable, the session fails with no direct-network fallback. Tor can be slower, and some employers block Tor exit nodes. Employer allowlists, permissions, verification pauses, and submission confirmations still apply. Tor routing requires the Playwright browser driver; the experimental Nodriver runtime will stop with an explanatory error.</p>
       <label class="check-option"><input type="checkbox" checked={browserDebugEnabled} onchange={(event) => saveApplicationPreparationPreference('browserDebugEnabled', event.currentTarget.checked)} /> Enable browser and Auto Apply debug logging</label>
       <p class="fine-print">Records navigation decisions, detected form controls, automation steps, pauses, and errors. Logs are kept in a bounded in-memory buffer and cleared when the server restarts. Field values, screening answers, credentials, cookies, and file contents are excluded.</p>
       <div class="stack-sm">
@@ -1588,7 +1639,7 @@
       </div>
       <label class="check-option"><input type="checkbox" checked={autoUseReviewedApplicationAnswers} onchange={(event) => saveApplicationPreparationPreference('autoUseReviewedApplicationAnswers', event.currentTarget.checked)} /> Reuse previously reviewed screening answers when the employer asks the same question</label>
       <p class="fine-print">Only encrypted answers you previously wrote and marked as reviewed are eligible, and the employer board must permit both screening assistance and autofill. Matching is exact to the current question and its choices. New questions, changed choices, and unanswered required fields still pause Auto Apply. This does not invent or infer eligibility, demographic, or legal answers.</p>
-      {#if applicationPreparationSaving}<p class="fine-print" role="status">Saving Auto Apply settings…</p>{:else if applicationPreparationNotice}<p class="fine-print" role="status">{applicationPreparationNotice}</p>{/if}
+      {#if applicationPreparationSaving}<p class="fine-print" role="status">Saving application preparation settings…</p>{:else if applicationPreparationNotice}<p class="fine-print" role="status">{applicationPreparationNotice}</p>{/if}
       {#if applicationPreparationError}<p class="error" role="alert">{applicationPreparationError}</p>{/if}
     </section>
     <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">

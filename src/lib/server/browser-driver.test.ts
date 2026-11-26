@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, isLikelyFinalApplicationApiPath, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, isPermittedBrowserAssetRequest, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, isPermittedBrowserAssetRequest, getBrowserDriver, getBrowserDriverName, closePlaywrightBrowserServer, classifyBrowserStartupError } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -551,6 +551,81 @@ describe('browser driver selection', () => {
     expect(nodriver).toContain("...(options?.expectedCurrentValue !== undefined ? { expectedCurrentValue: options.expectedCurrentValue } : {})");
     expect(nodriver).toContain("await this.press('Control+A'");
     expect(nodriver).toContain("supervisor.request<{ typed: boolean }>('type_text'");
+  });
+
+  it('closes browser servers gracefully when the browser responds', async () => {
+    let killed = false;
+    const result = await closePlaywrightBrowserServer({
+      close: async () => undefined,
+      kill: async () => { killed = true; }
+    }, 50);
+    expect(result).toBe('closed');
+    expect(killed).toBe(false);
+  });
+
+  it('kills browser servers when graceful shutdown hangs', async () => {
+    let killed = false;
+    const result = await closePlaywrightBrowserServer({
+      close: () => new Promise<void>(() => undefined),
+      kill: async () => { killed = true; }
+    }, 5);
+    expect(result).toBe('killed');
+    expect(killed).toBe(true);
+  });
+
+  it('gives actionable instructions for common browser startup failures', () => {
+    expect(classifyBrowserStartupError(new Error("Executable doesn't exist at /private/browser/chrome"), 'chromium', true)).toMatchObject({
+      code: 'BROWSER_NOT_INSTALLED',
+      message: expect.stringContaining('npx playwright install chromium')
+    });
+    expect(classifyBrowserStartupError(new Error("Chromium distribution 'chrome' is not found at /opt/google/chrome"), 'chrome', true)).toMatchObject({
+      code: 'BROWSER_NOT_INSTALLED',
+      message: expect.stringContaining('Install Google Chrome')
+    });
+    expect(classifyBrowserStartupError(new Error('Missing X server or $DISPLAY'), 'chrome', false)).toMatchObject({
+      code: 'BROWSER_DISPLAY_UNAVAILABLE',
+      message: expect.stringContaining('headless browser sessions')
+    });
+    expect(classifyBrowserStartupError(new Error('error while loading shared libraries: libnss3.so'), 'msedge', true)).toMatchObject({
+      code: 'BROWSER_SYSTEM_DEPENDENCY_MISSING',
+      message: expect.stringContaining('install-deps chromium')
+    });
+    expect(classifyBrowserStartupError(new Error('libnss3.so: cannot open shared object file'), 'msedge', true)).toMatchObject({
+      code: 'BROWSER_SYSTEM_DEPENDENCY_MISSING',
+      message: expect.stringContaining('install-deps chromium')
+    });
+  });
+
+  it('fails closed when Tor is enabled but the local SOCKS5 listener is unavailable', async () => {
+    delete process.env.MAXER_BROWSER_DRIVER;
+    await expect(getBrowserDriver().start(
+      '00000000-0000-4000-8000-000000000001',
+      'https://jobs.lever.co/acme/apply',
+      'lever',
+      undefined,
+      true,
+      'jobs.lever.co',
+      undefined,
+      'chromium',
+      true,
+      1
+    )).rejects.toMatchObject({ code: 'BROWSER_TOR_UNAVAILABLE' });
+  });
+
+  it('does not silently allow Tor when the experimental Nodriver runtime is selected', async () => {
+    process.env.MAXER_BROWSER_DRIVER = 'nodriver';
+    await expect(getBrowserDriver().start(
+      '00000000-0000-4000-8000-000000000002',
+      'https://jobs.lever.co/acme/apply',
+      'lever',
+      undefined,
+      true,
+      'jobs.lever.co',
+      undefined,
+      'chromium',
+      true,
+      9050
+    )).rejects.toMatchObject({ code: 'BROWSER_TOR_UNSUPPORTED_DRIVER' });
   });
 
   it('keeps Playwright as the default driver', () => {

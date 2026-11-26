@@ -116,7 +116,7 @@ Maxer may ingest public job data through documented APIs, licensed/partner feeds
 
 A platform being recognized by Maxer does not mean every feature is supported. Indeed, LinkedIn, ZipRecruiter, and other restricted platforms require an authorized integration or other documented permission for automated access. Otherwise, Maxer provides manual access or import.
 
-Maxer does not bypass CAPTCHA, MFA, bot detection, access controls, paywalls, rate limits, or explicit provider restrictions. It does not use stealth/fingerprint concealment, proxy-based identity disguise, cookie replay, or HTTP impersonation to evade a destination's controls. A disclaimer and Maxer's own rate limits do not replace destination permission. When challenged or blocked, automation pauses and the user takes over only through the site's normal allowed flow.
+Maxer does not bypass CAPTCHA, MFA, bot detection, access controls, paywalls, rate limits, or explicit provider restrictions. Users may opt in to route assisted browser traffic through their own local Tor service for network privacy; the browser host allowlist and submission safeguards remain active, and Tor is not used to evade destination controls. Maxer does not use proxy rotation, stealth/fingerprint concealment, cookie replay, or HTTP impersonation to evade a destination's controls. A disclaimer and Maxer's own rate limits do not replace destination permission. When challenged or blocked, automation pauses and the user takes over only through the site's normal allowed flow.
 
 Auto Apply starts from the job card, selects the confirmed profile's source resume or a confirmed job-tailored version when that preference is enabled, fills permitted confirmed profile fields, attaches selected documents where allowed, and advances through bounded supported form steps. It pauses the same durable queue item only when required information, an unsupported step, or user verification needs attention. Users can opt into headless browser sessions and reuse only previously reviewed encrypted answers. Automatic submission remains a separate employer permission and still requires a fresh per-application review and confirmation.
 
@@ -135,7 +135,7 @@ Auto Apply starts from the job card, selects the confirmed profile's source resu
 
 ### Browser drivers and optional nodriver worker
 
-The application uses a platform-independent browser-driver interface. Playwright remains the default driver. An optional Python/nodriver driver is available for compatibility testing and is disabled unless `MAXER_BROWSER_DRIVER=nodriver` is explicitly set.
+The application uses a platform-independent browser-driver interface. Playwright remains the default driver, with user-selectable Playwright-managed Chromium, installed Google Chrome, or installed Microsoft Edge channels. Firefox and WebKit are not exposed because the current application workflow depends on Chromium-specific request and submission controls. An optional Python/nodriver driver is available for compatibility testing and is disabled unless `MAXER_BROWSER_DRIVER=nodriver` is explicitly set.
 
 Nodriver 0.50.99 is pinned in `python/requirements-browser.txt`; install it in a dedicated virtual environment and point Maxer at that interpreter:
 
