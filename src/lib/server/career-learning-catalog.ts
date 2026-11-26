@@ -382,6 +382,33 @@ export const EXPANDED_SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
+  {
+    matches: (soc, title) => soc.startsWith('17-101') || /architect|landscape architect/.test(title),
+    resources: [
+      item('NCARB candidate and architect resources', 'https://www.ncarb.org/become-architect/earn-license/ncarb-outreach-events/candidate-and-architect-resources', 'official', 'Architect licensure and experience guidance', 'Review the Architectural Experience Program, Architect Registration Examination guidelines, and official steps toward U.S. architectural licensure. Examination and application fees may apply.', ['architecture', 'architect', 'licensure', 'ARE']),
+      item('Archinect', 'https://archinect.com/', 'community', 'Architecture community and project discussions', 'Explore architecture news, project discussions, professional community conversations, and career resources.', ['architecture', 'architect', 'design', 'community'])
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('29-113') || soc.startsWith('29-2056') || /veterinarian|veterinary technician|veterinary technologist/.test(title),
+    resources: [
+      item('Merck Veterinary Manual', 'https://www.merckvetmanual.com/', 'reference', 'Free veterinary clinical reference', 'Use a commercial-free veterinary reference written and reviewed by veterinarians, covering animal diseases, care, and management across species.', ['veterinarian', 'veterinary technician', 'animal health', 'clinical reference'])
+    ]
+  },
+  {
+    matches: (soc, title) => /journalist|reporter|correspondent|news analyst|news editor|investigative reporter/.test(title),
+    resources: [
+      item('Google News Initiative courses', 'https://newsinitiative.withgoogle.com/resources/courses/', 'course', 'Free digital journalism and verification lessons', 'Study digital reporting, search research, data visualization, source verification, and fact-checking tools through free lessons and courses.', ['journalism', 'reporting', 'fact checking', 'data journalism']),
+      item('Investigative Reporters and Editors training', 'https://www.ire.org/training/', 'community', 'Investigative journalism training and peer network', 'Explore investigative reporting training, watchdog skills, data journalism, and fellowships. Many sessions are free for members; membership and some training may cost extra.', ['journalism', 'investigative reporting', 'data journalism'], 'freemium', 'Some training is free to members and fellowships may cover costs; membership and selected training can be paid.')
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('47-203') || /carpenter|carpentry|cabinetmaker/.test(title),
+    resources: [
+      item('Empower Trade carpentry and trades training', 'https://empowertrade.org/our-programs/', 'course', 'Free introductory carpentry and skilled-trades training', 'Explore free introductory carpentry, tool-safety, trade-math, and job-site learning with mentorship. Program availability is limited and it does not replace an apprenticeship or required hands-on supervision.', ['carpentry', 'carpenter', 'construction', 'mentorship']),
+      item('r/Carpentry', 'https://www.reddit.com/r/Carpentry/', 'community', 'Carpenter and woodworking community', 'Read trade discussions about carpentry techniques, tools, materials, estimating, and job-site practice. Verify structural and safety advice against codes and qualified supervision.', ['carpentry', 'woodworking', 'construction', 'community'])
+    ]
+  },
     matches: (soc, title) => soc.startsWith('31-113') || /nursing assistant|nurse aide|certified nursing assistant|\bcna\b/.test(title),
     resources: [
       item('Nursing Assistant open textbook (WisTech Open)', 'https://wtcs.pressbooks.pub/nurseassist/', 'course', 'Free open nursing-assistant curriculum', 'Study nursing-assistant foundations, patient-care skills, client rights, scope of practice, and job-seeking skills using a CC BY open textbook. It supports, but does not replace, a state-approved CNA program or competency evaluation.', ['CNA', 'nursing assistant', 'patient care', 'healthcare support'])
