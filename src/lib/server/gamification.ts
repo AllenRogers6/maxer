@@ -171,7 +171,7 @@ const ACHIEVEMENT_RULES: Array<{
   title: string;
   description: string;
   icon: string;
-  reached: (counts: Record<string, number>, streak: number, activeDays30?: number) => boolean;
+  reached: (counts: Record<string, number>, streak: number, activeDays30: number) => boolean;
 }> = [
   { id: 'first_save', title: 'First Find', description: 'Save your first job.', icon: '★', reached: c => (c.job_saved ?? 0) >= 1 },
   { id: 'saved_10', title: 'Collector', description: 'Save 10 jobs worth a closer look.', icon: '▣', reached: c => (c.job_saved ?? 0) >= 10 },
@@ -209,7 +209,7 @@ const ACHIEVEMENT_RULES: Array<{
   { id: 'quest_25', title: 'Quest Veteran', description: 'Complete 25 quests.', icon: '⚜', reached: c => (c.quest_bonus ?? 0) >= 25 },
   { id: 'quest_50', title: 'Quest Legend', description: 'Complete 50 quests.', icon: '✥', reached: c => (c.quest_bonus ?? 0) >= 50 },
   { id: 'active_days_10', title: 'Steady Presence', description: 'Be active on ten different days in the last 30 days.', icon: '▦', reached: (_c, _streak, activeDays) => activeDays >= 10 },
-  { id: 'well_rounded', title: 'Well Rounded', description: 'Make progress across discovery, preparation, and applications.', icon: '◈', reached: c => ['job_saved', 'career_saved', 'resume_tailored', 'cover_letter_created', 'application_applied'].filter(key => (c[key] ?? 0) > 0).length >= 5 }
+  { id: 'well_rounded', title: 'Well Rounded', description: 'Make progress across discovery, preparation, and applications.', icon: '◈', reached: c => Number((c.job_saved ?? 0) + (c.career_saved ?? 0) > 0) + Number((c.resume_tailored ?? 0) + (c.cover_letter_created ?? 0) + (c.career_plan_step_completed ?? 0) > 0) + Number((c.application_created ?? 0) + (c.application_applied ?? 0) > 0) >= 3 }
 ];
 
 const RANK_TIERS: ProgressRank[] = [
@@ -276,7 +276,7 @@ function achievementRarity(id: string): ProgressAchievementRarity {
   if (id.endsWith('_250') || id.endsWith('_100') || id.endsWith('_60') || id.endsWith('_50')) return 'legendary';
   if (id.endsWith('_25') || id.endsWith('_30') || id.endsWith('_10')) return 'epic';
   if (id.endsWith('_5') || id.endsWith('_3') || id.startsWith('well_rounded')) return 'rare';
-  if (id.startsWith('streak_7') || id.startsWith('active_days_')) return 'uncommon';
+  if (id.startsWith('streak_7')) return 'uncommon';
   return 'common';
 }
 
