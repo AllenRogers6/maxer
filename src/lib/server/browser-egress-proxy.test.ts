@@ -273,8 +273,9 @@ describe('browser egress proxy', () => {
   });
 
   it('does not allow Tor routing to bypass the local employer host allowlist', async () => {
+    let torContacted = false;
     const tor = createServer(() => {
-      throw new Error('The upstream Tor listener must not receive a denied hostname.');
+      torContacted = true;
     });
     localServers.push(tor);
     await new Promise<void>((resolve) => tor.listen(0, '127.0.0.1', resolve));
@@ -295,6 +296,7 @@ describe('browser egress proxy', () => {
       authorization(proxy) + '\r\n\r\n');
     expect(result).toContain('403 Forbidden');
     expect(resolved).toBe(false);
+    expect(torContacted).toBe(false);
   });
 
   it('accepts only CONNECT requests', async () => {
