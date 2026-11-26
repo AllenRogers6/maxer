@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validateCareerAssessmentAnswers, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
 import { getCareerAssessmentHistory, getCareerDataStatus, getLatestCareerAssessment, saveCareerAssessment } from '#lib/server/career-discovery.js';
 import type { RequestHandler } from './$types.js';
+import { recordProgressEvent } from '#lib/server/gamification.js';
 
 const answerSchema = z.custom<CareerAssessmentAnswers>(validateCareerAssessmentAnswers);
 
@@ -23,7 +24,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = answerSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Complete all interest ratings, work-value ratings, and career preferences.' }, { status: 400 });
   try {
-    return json({ assessment: saveCareerAssessment(parsed.data, locals.ownerId!) }, { headers: { 'cache-control': 'no-store' } });
+    const assessment = saveCareerAssessment(parsed.data, locals.ownerId!);
+    recordProgressEvent('career_assessment_completed', 'career-assessment:' + locals.ownerId);
+    return json({ assessment }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Career assessment could not be saved.';
     if (message.startsWith('Career interest data is still being prepared')) {
