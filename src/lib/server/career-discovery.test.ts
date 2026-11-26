@@ -372,17 +372,21 @@ describe('Find My Career data and API', () => {
 
   it('stores career shortlists and action-plan progress with an account owner', () => {
     const occupationCode = '10-1000.01';
-    const saved = saveCareerToWorkspace(1, occupationCode);
+    const sampleTask = getCareerDetail(occupationCode)!.tasks[0]!.text;
+    const saved = saveCareerToWorkspace(1, occupationCode, { [sampleTask]: 'appealing' });
     expect(saved.career.onetCode).toBe(occupationCode);
     expect(saved.completedTaskIds).toEqual([]);
+    expect(saved.taskRatings).toEqual({ [sampleTask]: 'appealing' });
     expect(getCareerWorkspace(2, occupationCode)).toBeNull();
     expect(listCareerWorkspaces(1).map((item) => item.occupationCode)).toContain(occupationCode);
     expect(listCareerWorkspaces(2)).toHaveLength(0);
 
-    const updated = updateCareerWorkspace(1, occupationCode, ['requirements', 'practice'], 'Ask about local entry requirements.');
+    const updated = updateCareerWorkspace(1, occupationCode, ['requirements', 'practice'], 'Ask about local entry requirements.', { [sampleTask]: 'not-for-me' });
     expect(updated.completedTaskIds).toEqual(['requirements', 'practice']);
     expect(updated.notes).toBe('Ask about local entry requirements.');
+    expect(updated.taskRatings).toEqual({ [sampleTask]: 'not-for-me' });
     expect(saveCareerToWorkspace(1, occupationCode).completedTaskIds).toEqual(['requirements', 'practice']);
+    expect(() => updateCareerWorkspace(1, occupationCode, [], '', { 'Invented occupation duty': 'appealing' })).toThrow(/sample responsibilities/i);
     expect(() => updateCareerWorkspace(1, occupationCode, ['not-a-plan-task'] as never, '')).toThrow(/invalid task/i);
     expect(() => updateCareerWorkspace(1, occupationCode, [], 'x'.repeat(2001))).toThrow(/2,000 characters/i);
     expect(deleteCareerFromWorkspace(2, occupationCode)).toBe(false);
@@ -395,7 +399,11 @@ describe('Find My Career data and API', () => {
     expect((await listCareerWorkspaceApi(requestEvent('GET', '/api/career-workspace', undefined, null) as never)).status).toBe(401);
     expect((await createCareerWorkspaceApi(requestEvent('POST', '/api/career-workspace', { occupationCode }, null) as never)).status).toBe(401);
 
-    const created = await createCareerWorkspaceApi(requestEvent('POST', '/api/career-workspace', { occupationCode }) as never);
+    const sampleTask = getCareerDetail(occupationCode)!.tasks[0]!.text;
+    const created = await createCareerWorkspaceApi(requestEvent('POST', '/api/career-workspace', {
+      occupationCode,
+      taskRatings: { [sampleTask]: 'unsure' }
+    }) as never);
     expect(created.status).toBe(200);
     const createdPayload = await created.json() as { workspace: { occupationCode: string } };
     expect(createdPayload.workspace.occupationCode).toBe(occupationCode);
@@ -409,6 +417,14 @@ describe('Find My Career data and API', () => {
     const updatedPayload = await updated.json() as { workspace: { completedTaskIds: string[]; notes: string } };
     expect(updatedPayload.workspace.completedTaskIds).toEqual(['requirements']);
     expect(updatedPayload.workspace.notes).toBe('Verify local licensing rules.');
+    const invalidReaction = await updateCareerWorkspaceApi(requestEvent('PUT', '/api/career-workspace', {
+      occupationCode,
+      completedTaskIds: ['requirements'],
+      notes: 'Invalid task reaction should not persist.',
+      taskRatings: { 'Invented occupation duty': 'appealing' }
+    }) as never);
+    expect(invalidReaction.status).toBe(400);
+    expect((await getCareerWorkspace(1, occupationCode))?.taskRatings).toEqual({ [sampleTask]: 'unsure' });
 
     const foreignDelete = {
       ...requestEvent('DELETE', '/api/career-workspace/' + occupationCode, undefined, 2),
