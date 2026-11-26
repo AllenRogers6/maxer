@@ -125,12 +125,6 @@ export const EXPANDED_GROUP_RESOURCES: Record<string, CareerGuideResource[]> = {
     item('Arbor Day Foundation tree resources', 'https://www.arborday.org/trees/', 'reference', 'Tree-care and urban forestry learning', 'Study tree selection, planting, care, and urban forestry basics; use qualified local arborists and safety procedures for hazardous work.', ['arborist', 'landscaping', 'tree care', 'horticulture']),
     item('EPA Integrated Pest Management', 'https://www.epa.gov/safepestcontrol/integrated-pest-management-ipm-principles', 'official', 'Pest-management principles', 'Learn prevention-focused integrated pest-management concepts and safer approaches to pest control.', ['groundskeeping', 'pest control', 'environment', 'landscaping'])
   ],
-  '39': [
-    item('Head Start Early Childhood Learning and Knowledge Center', 'https://eclkc.ohs.acf.hhs.gov/', 'course', 'Early-childhood workforce learning', 'Find free resources, practice guides, videos, and professional-development materials for early-childhood educators and family-service staff.', ['childcare', 'early childhood', 'preschool', 'family services']),
-    item('National Recreation and Park Association', 'https://www.nrpa.org/', 'community', 'Parks and recreation profession resources', 'Explore public resources and professional learning for recreation, parks, community programming, and outdoor services. Some membership events and courses cost extra.', ['recreation', 'parks', 'community programming', 'outdoors'], 'freemium', 'Public resources are free; membership, events, and some professional courses may cost extra.'),
-    item('American Red Cross First Aid and Safety', 'https://www.redcross.org/take-a-class', 'course', 'First-aid and safety learning information', 'Review first-aid and safety course information and public preparedness resources. Formal certification courses are generally paid and must be labelled separately.', ['lifeguard', 'recreation', 'personal care', 'first aid'], 'freemium', 'Public safety information is free; instructor-led certification courses and credentials are paid.'),
-    item('ASPCA Pro', 'https://www.aspcapro.org/', 'reference', 'Animal-care professional resources', 'Find free animal-welfare, shelter-care, behavior, and veterinary-support resources for animal-care professionals.', ['animal care', 'animal shelter', 'veterinary assistant', 'animal welfare'])
-  ],
   '41': [
     item('Salesforce Trailhead', 'https://trailhead.salesforce.com/', 'course', 'Free CRM and business-technology training', 'Complete interactive learning modules for CRM, sales operations, customer service, analytics, and Salesforce tools.', ['sales', 'CRM', 'customer service', 'operations']),
     item('HubSpot Academy', 'https://academy.hubspot.com/', 'course', 'Free sales, marketing, and service courses', 'Learn prospecting, inbound marketing, content, CRM, customer service, and sales operations through free online courses.', ['sales', 'marketing', 'CRM', 'customer service']),
@@ -397,12 +391,23 @@ export const EXPANDED_SPECIALTY_RESOURCE_RULES: Array<{
     ]
   },
   {
-    matches: (soc, title) => soc.startsWith('39-') || /animal care|animal caretaker|veterinary assistant|recreation worker|lifeguard|childcare worker|child care/.test(title),
+    matches: (soc, title) => soc.startsWith('39-201') || /animal care|animal caretaker|veterinary assistant|pet sitter|animal shelter|animal trainer/.test(title),
     resources: [
       item('ASPCA Pro', 'https://www.aspcapro.org/', 'reference', 'Animal-care professional resources', 'Find free animal-welfare, shelter-care, behavior, and veterinary-support resources for animal-care professionals.', ['animal care', 'animal shelter', 'veterinary assistant']),
-      item('Fear Free', 'https://fearfreepets.com/', 'course', 'Animal handling and low-stress care education', 'Explore animal-care education and behavior resources; some courses, certifications, and memberships require payment.', ['animal care', 'veterinary', 'grooming'], 'freemium', 'Public articles are free; many certification courses and memberships are paid.'),
-      item('Head Start ECLKC', 'https://eclkc.ohs.acf.hhs.gov/', 'course', 'Early-childhood learning and practice resources', 'Find public resources and training material for early-childhood educators and family-service staff.', ['childcare', 'early childhood', 'preschool']),
-      item('American Red Cross First Aid and Safety', 'https://www.redcross.org/take-a-class', 'course', 'First-aid learning and certification information', 'Review public safety guidance and course details. Formal instructor-led first-aid and lifeguard certifications are paid.', ['lifeguard', 'recreation', 'first aid'], 'freemium', 'Public information is free; instructor-led certification courses are paid.')
+      item('Fear Free', 'https://fearfreepets.com/', 'course', 'Animal handling and low-stress care education', 'Explore animal-care education and behavior resources; some courses, certifications, and memberships require payment.', ['animal care', 'veterinary', 'grooming'], 'freemium', 'Public articles are free; many certification courses and memberships are paid.')
+    ]
+  },
+  {
+    matches: (soc, title) => soc.startsWith('39-901') || /childcare|child care|preschool|early childhood|child care worker/.test(title),
+    resources: [
+      item('Head Start Early Childhood Learning and Knowledge Center', 'https://eclkc.ohs.acf.hhs.gov/', 'course', 'Free early-childhood workforce learning', 'Find free resources, practice guides, videos, and professional-development materials for early-childhood educators and family-service staff.', ['childcare', 'early childhood', 'preschool', 'family services'])
+    ]
+  },
+  {
+    matches: (soc, title) => /recreation worker|recreation coordinator|lifeguard|aquatic safety/.test(title) || soc.startsWith('39-903'),
+    resources: [
+      item('National Recreation and Park Association', 'https://www.nrpa.org/', 'community', 'Parks and recreation profession resources', 'Explore public resources and professional learning for recreation, parks, community programming, and outdoor services. Some membership events and courses cost extra.', ['recreation', 'parks', 'community programming', 'outdoors'], 'freemium', 'Public resources are free; membership, events, and some professional courses may cost extra.'),
+      item('American Red Cross First Aid and Safety', 'https://www.redcross.org/take-a-class', 'course', 'First-aid and safety learning information', 'Review public safety guidance and course details. Formal instructor-led first-aid and lifeguard certifications are paid.', ['lifeguard', 'recreation', 'first aid'], 'freemium', 'Public information is free; instructor-led certification courses are paid.')
     ]
   },
   {
