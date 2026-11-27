@@ -64,14 +64,16 @@ import type { BrowserFormProgressState, BrowserFormCheckpointControlIdentity, Br
 export { hasNewBrowserFormValidation, hasBrowserFormAdvanced, createBrowserFormCheckpointHash } from './browser-assistance-progress.js';
 export type { BrowserFormProgressState, BrowserFormCheckpointControlIdentity } from './browser-assistance-progress.js';
 
-import { attachSelectedApplicationDocumentsForSession } from './browser-assistance-attachments.js';
-import type { VerifiedEmployerAttachment, PendingEmployerAttachment, BrowserAttachmentRuntime } from './browser-assistance-attachments.js';
 import {
+  attachSelectedApplicationDocumentsForSession,
   isEmployerFileInputAvailable,
   shouldClearUnconfirmedEmployerFileSelection,
   resolveEmployerAttachmentReviewFiles,
   hasSuccessfulGreenhouseUploadStorageResponse,
-  isConfirmedGreenhouseUploadAttachment
+  isConfirmedGreenhouseUploadAttachment,
+  type VerifiedEmployerAttachment,
+  type PendingEmployerAttachment,
+  type BrowserAttachmentRuntime
 } from './browser-assistance-attachments.js';
 export {
   isEmployerFileInputAvailable,

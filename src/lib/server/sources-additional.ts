@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import type { RemoteJob, SourceConfig, SourceFetchDiagnostics } from './sources.js';
-import type { SourceSearchOptions } from './sources.js';
+import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
 import { fetchJsonWithCache, fetchTextWithCache } from './source-http-cache.js';
 import { fetchPinnedPublicWithRedirects } from './secure-public-fetch.js';

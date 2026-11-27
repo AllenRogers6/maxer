@@ -75,7 +75,12 @@
         "null": "ignore"
       }
     ],
-    "eslint/no-duplicate-imports": "error",
+    "eslint/no-duplicate-imports": [
+      "error",
+      {
+        "allowSeparateTypeImports": true
+      }
+    ],
     "eslint/no-debugger": "error",
     "eslint/no-eval": "error",
     "eslint/no-implied-eval": "error",
