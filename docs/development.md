@@ -76,7 +76,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The document-export test requires LibreOffice and Poppler on the host. CI also installs the font-subsetting Python requirements from `requirements-pdf-fonts.txt`. Run `npm run docs:check` after editing documentation. It checks local Markdown destinations and heading anchors without requiring network access; external links are not fetched. The broad `npm run verify` command runs checks, the test suite twice, production build, ATS/browser fixture tests, backup/restore rehearsal, browser-worker tests, and desktop tests. CI adds dependency auditing and end-to-end validation.
+The document-export test requires LibreOffice and Poppler on the host. CI also installs the font-subsetting Python requirements from `requirements-pdf-fonts.txt`. Run `npm run docs:check` after editing documentation. It checks local Markdown destinations and heading anchors without requiring network access; external links are not fetched. The broad `npm run verify` command runs Oxlint, the local documentation-link check, Svelte/TypeScript checks, the test suite twice, the production build, ATS/browser fixture tests, backup/restore rehearsal, browser-worker tests, and desktop tests. CI adds dependency auditing and end-to-end validation.
 
 Run dependency review after changing dependencies:
 
