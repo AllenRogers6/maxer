@@ -77,6 +77,7 @@ See [SECURITY.md](../SECURITY.md), the [security threat model](security/threat-m
 | Schema change | New SQL migration, migration registration, upgrade/fresh-database tests, export/backup compatibility |
 | AI data flow | Provider boundary, task permissions, consent UX, data-minimization tests, privacy/security docs |
 | Plugin capability | Manifest/SDK validation, permission bridge, sandbox tests, threat model, plugin guide |
+| Application form analysis | Junkie capture/classification/policy modules, browser-assistance integration tests, and [Junkie internals](../src/lib/server/junkie/README.md) |
 | Browser worker | Node IPC contract, Python implementation, protocol tests, lifecycle/packaging checks |
 | Desktop behavior | Main/preload boundary, platform-specific key handling, desktop tests and packaging docs |
 

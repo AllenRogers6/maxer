@@ -42,6 +42,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 - [Chromium browser extension](../browser-extension/README.md)
 - [Desktop release launcher instructions](../release/README.txt)
 - [Algorithm inventory and evaluation guidance](algorithm-audit.md)
+- [Junkie form-analysis internals](../src/lib/server/junkie/README.md)
 - [Security review triggers and residual risks](security/threat-model.md)
 
 ## Keeping docs current

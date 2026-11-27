@@ -23,3 +23,5 @@ desktop-runtime/
 release-desktop/
 
 worker.mjs
+
+data/geonames-cities15000.txt
