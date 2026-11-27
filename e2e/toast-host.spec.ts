@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 
 test.describe('global toast component', () => {
   test('deduplicates notifications, retains only the newest four, and supports dismissal', async ({ page }) => {
-    await page.goto('/welcome');
-    await expect(page.locator('.toast-viewport')).toBeAttached();
+    await page.goto('/__test/components');
+    await expect(page.locator('.toast-viewport')).toHaveAttribute('data-ready', 'true');
 
     await page.evaluate(() => {
       const emit = (detail: Record<string, unknown>) =>
@@ -31,7 +31,8 @@ test.describe('global toast component', () => {
   });
 
   test('announces errors assertively and handles action success and failure', async ({ page }) => {
-    await page.goto('/welcome');
+    await page.goto('/__test/components');
+    await expect(page.locator('.toast-viewport')).toHaveAttribute('data-ready', 'true');
     await page.evaluate(() => {
       window.dispatchEvent(new CustomEvent('maxer-toast', {
         detail: {
