@@ -171,6 +171,10 @@
   let aiError = '';
   let aiSuggestion = '';
   let aiSuggestionProvider = '';
+  let aiSuggestionSectionId = '';
+  let aiSuggestionSource = '';
+  let aiSuggestionTarget: PdfEditTarget | null = null;
+  let aiRequestGeneration = 0;
 
 
   function normalizeForSearch(value: string): { text: string; starts: number[]; ends: number[] } {
@@ -331,31 +335,42 @@
     notice = remove ? 'Selected PDF text was removed from the resume.' : 'Selected PDF text was updated.';
   }
 
+  function resetAiRequest() {
+    aiRequestGeneration += 1;
+    aiLoading = false;
+    aiConsent = false;
+    aiSuggestion = '';
+    aiSuggestionSectionId = '';
+    aiSuggestionSource = '';
+    aiSuggestionTarget = null;
+  }
+
   function openAiForSection(sectionId: string) {
+    resetAiRequest();
     aiSelectedSectionId = sectionId;
     aiSelectedExcerpt = '';
     aiSelectionTarget = null;
     activeEditorTab = 'ai';
     aiError = '';
-    aiSuggestion = '';
   }
 
   function openAiForPdfSelection() {
     const target = pdfEditTarget;
     if (!target || target.kind !== 'section-content') return;
+    resetAiRequest();
     aiSelectedSectionId = target.sectionId;
     aiSelectedExcerpt = target.original;
     aiSelectionTarget = { ...target };
     activeEditorTab = 'ai';
     aiError = '';
-    aiSuggestion = '';
   }
 
   function selectAiSection(sectionId: string) {
+    resetAiRequest();
     aiSelectedSectionId = sectionId;
     aiSelectedExcerpt = '';
     aiSelectionTarget = null;
-    aiSuggestion = '';
+    aiError = '';
   }
 
   async function requestAiRewrite() {
@@ -368,20 +383,31 @@
       aiError = 'Confirm consent before sending this section to the configured AI provider.';
       return;
     }
+    const requestGeneration = ++aiRequestGeneration;
+    const requestSectionId = section.id;
+    const requestTitle = section.title;
+    const requestSource = section.content;
+    const requestExcerpt = aiSelectedExcerpt;
+    const requestTarget = aiSelectionTarget ? { ...aiSelectionTarget } : null;
+    const requestInstruction = aiInstruction;
+    const requestJobId = aiJobPostingId;
     aiLoading = true;
     aiError = '';
     aiSuggestion = '';
+    aiSuggestionSectionId = '';
+    aiSuggestionSource = '';
+    aiSuggestionTarget = null;
     try {
       const response = await fetch('/api/resume-builder/ai-rewrite', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          sectionId: section.id,
-          sectionTitle: section.title,
-          content: aiSelectedExcerpt || section.content,
-          selectionOnly: Boolean(aiSelectedExcerpt),
-          instruction: aiInstruction,
-          ...(aiJobPostingId ? { jobPostingId: aiJobPostingId } : {}),
+          sectionId: requestSectionId,
+          sectionTitle: requestTitle,
+          content: requestExcerpt || requestSource,
+          selectionOnly: Boolean(requestExcerpt),
+          instruction: requestInstruction,
+          ...(requestJobId ? { jobPostingId: requestJobId } : {}),
           consent: true
         })
       });
@@ -389,21 +415,29 @@
       if (!response.ok || typeof result.content !== 'string') {
         throw new Error(result.error ?? 'The AI provider could not rewrite this section.');
       }
+      if (requestGeneration !== aiRequestGeneration) return;
       aiSuggestion = result.content;
       aiSuggestionProvider = result.provider ?? data.ai.provider;
+      aiSuggestionSectionId = requestSectionId;
+      aiSuggestionSource = requestSource;
+      aiSuggestionTarget = requestTarget;
     } catch (cause) {
-      aiError = cause instanceof Error ? cause.message : 'AI assistance failed. Your draft has not been changed.';
+      if (requestGeneration === aiRequestGeneration) {
+        aiError = cause instanceof Error ? cause.message : 'AI assistance failed. Your draft has not been changed.';
+      }
     } finally {
-      aiLoading = false;
-      aiConsent = false;
+      if (requestGeneration === aiRequestGeneration) {
+        aiLoading = false;
+        aiConsent = false;
+      }
     }
   }
 
   function applyAiSuggestion() {
-    const section = sections.find((item) => item.id === aiSelectedSectionId);
+    const section = sections.find((item) => item.id === aiSuggestionSectionId);
     if (!section || !aiSuggestion) return;
-    if (aiSelectedExcerpt && aiSelectionTarget?.kind === 'section-content') {
-      const target = aiSelectionTarget;
+    if (aiSuggestionTarget?.kind === 'section-content') {
+      const target = aiSuggestionTarget;
       if (section.content.slice(target.start, target.end) !== target.original) {
         aiError = 'The selected text changed while the AI suggestion was being prepared. Select it again and retry.';
         return;
@@ -413,6 +447,10 @@
       pdfEditTarget = null;
       pdfEditValue = '';
     } else {
+      if (section.content !== aiSuggestionSource) {
+        aiError = 'This section changed while the AI suggestion was being prepared. Generate a new suggestion before applying it.';
+        return;
+      }
       updateSectionContent(section, aiSuggestion);
     }
     aiSuggestion = '';
@@ -420,6 +458,9 @@
     aiError = '';
     aiSelectedExcerpt = '';
     aiSelectionTarget = null;
+    aiSuggestionSectionId = '';
+    aiSuggestionSource = '';
+    aiSuggestionTarget = null;
     notice = 'The AI suggestion was applied to ' + section.title + '.';
   }
 
@@ -784,7 +825,7 @@
         {:else}
           <p class="muted">Choose a section, describe the result you want, and Maxer will return a suggestion. Nothing changes until you review and apply it.</p>
           <label>Resume section
-            <select value={aiSelectedSectionId} onchange={(event) => selectAiSection((event.currentTarget as HTMLSelectElement).value)}>
+            <select value={aiSelectedSectionId} disabled={aiLoading} onchange={(event) => selectAiSection((event.currentTarget as HTMLSelectElement).value)>
               {#each sections.filter((item) => item.id !== 'links') as section (section.id)}
                 <option value={section.id}>{section.title}</option>
               {/each}
@@ -798,7 +839,7 @@
             </div>
           {/if}
           <label>Use a saved job or application as context
-            <select bind:value={aiJobPostingId}>
+            <select bind:value={aiJobPostingId} disabled={aiLoading}>
               <option value="">No job context</option>
               {#each data.jobOptions as job (job.id)}
                 <option value={job.id}>{job.title} — {job.employerName} ({job.status.replaceAll('_', ' ')})</option>
@@ -807,10 +848,10 @@
           </label>
           <p class="fine-print">Job details are shared only when the “Include job descriptions” permission is enabled in AI Settings. The posting can guide relevance but cannot be used as proof of your qualifications.</p>
           <label>What should the AI change?
-            <textarea bind:value={aiInstruction} rows="5" maxlength="1500" placeholder="Example: Rewrite this summary for an entry-level help desk role. Keep it concise and emphasize the customer support experience already in my profile."></textarea>
+            <textarea bind:value={aiInstruction} rows="5" maxlength="1500" disabled={aiLoading} placeholder="Example: Rewrite this summary for an entry-level help desk role. Keep it concise and emphasize the customer support experience already in my profile."></textarea>
           </label>
           <label class="include-section ai-consent">
-            <input type="checkbox" bind:checked={aiConsent} />
+            <input type="checkbox" bind:checked={aiConsent} disabled={aiLoading} />
             <span>I consent to sending this section and the profile information allowed by my AI settings to {data.ai.provider} for this rewrite.</span>
           </label>
           {#if aiError}<p class="error" role="alert">{aiError}</p>{/if}
