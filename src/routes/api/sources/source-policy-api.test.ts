@@ -106,7 +106,7 @@ describe('source access policy API', () => {
     expect((await reread.json()).policy.status).toBe('restricted');
   });
 
-  it('rejects approvals without permission basis, HTTPS evidence, or adapter-supported capabilities', async () => {
+  it('rejects approvals without permission basis, HTTPS evidence, or a valid capability identifier', async () => {
     const id = await createGreenhouseSource();
     const response = await getPolicy(event('GET', '/api/sources/' + id + '/policy', 1, id));
     const policy = (await response.json()).policy as Record<string, unknown>;
@@ -118,6 +118,7 @@ describe('source access policy API', () => {
       ...base, status: 'approved', evidenceUrl: 'https://docs.example.test/terms'
     }));
     expect(missingBasis.status).toBe(400);
+    expect((await missingBasis.json()).error).toMatch(/permission basis/i);
 
     const unsupported = await putPolicy(event('PUT', '/api/sources/' + id + '/policy', 1, id, {
       ...base,
@@ -163,6 +164,18 @@ describe('source access policy API', () => {
     const approvedPolicy = (await approved.json()).policy;
     expect(approvedPolicy.status).toBe('approved');
     expect(approvedPolicy.capabilities.filter((item: { allowed: boolean }) => item.allowed)).toHaveLength(1);
+
+    const expired = await putPolicy(event('PUT', '/api/sources/' + id + '/policy', 1, id, {
+      ...base,
+      status: 'approved',
+      evidenceUrl: 'https://docs.example.test/greenhouse',
+      approvalExpiresAt: new Date(Date.now() - 60_000).toISOString(),
+      capabilities
+    }));
+    expect(expired.status).toBe(200);
+    const expiredPolicy = (await expired.json()).policy;
+    expect(expiredPolicy.status).toBe('expired');
+    expect(expiredPolicy.capabilities.every((item: { allowed: boolean }) => !item.allowed)).toBe(true);
 
     const revoked = await putPolicy(event('PUT', '/api/sources/' + id + '/policy', 1, id, {
       ...base,
