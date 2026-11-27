@@ -60,6 +60,15 @@
     showPageNumbers: boolean;
     sectionIcons?: Record<string, string>;
     contactIcons?: Partial<Record<'location' | 'email' | 'phone', string | undefined>>;
+    pageBackgroundColor: string;
+    pagePattern: 'none' | 'dots' | 'grid' | 'diagonal' | 'crosshatch' | 'waves';
+    patternColor: string;
+    pageFrame: 'none' | 'thin' | 'double' | 'corners';
+    frameColor: string;
+    frameWidth: number;
+    structure: 'single' | 'left-rail' | 'right-rail' | 'top-band';
+    sectionStyle: 'plain' | 'underline' | 'filled' | 'outlined' | 'left-accent' | 'numbered';
+    sectionBackgroundColor: string;
   };
 
   type SavedResumeDesign = {
@@ -74,7 +83,7 @@
   };
 
   type ExportFormat = 'pdf' | 'docx' | 'txt';
-  type Template = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline';
+  type Template = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'custom';
   type EditorTab = 'personal' | 'content' | 'ai' | 'design';
   type PdfEditTarget =
     | { kind: 'section-content'; sectionId: string; label: string; start: number; end: number; original: string; context?: string }
@@ -90,7 +99,8 @@
     { id: 'minimal', name: 'Minimal', description: 'Monochrome, spacious layout with understated headings.' },
     { id: 'serif', name: 'Classic Serif', description: 'Traditional centered presentation with formal rules.' },
     { id: 'bold', name: 'Bold Impact', description: 'High-contrast color banner and section bands.' },
-    { id: 'timeline', name: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' }
+    { id: 'timeline', name: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' },
+    { id: 'custom', name: 'Custom canvas', description: 'Start from a blank canvas and combine your own page structure, patterns, borders, and section treatments.' }
   ];
 
   const profile = data.profile;
@@ -175,7 +185,16 @@
     headingRule: false,
     showPageNumbers: true,
     sectionIcons: {},
-    contactIcons: {}
+    contactIcons: {},
+    pageBackgroundColor: '#FFFFFF',
+    pagePattern: 'none',
+    patternColor: '#E7ECF2',
+    pageFrame: 'none',
+    frameColor: '#C8D1DC',
+    frameWidth: 1,
+    structure: 'single',
+    sectionStyle: 'plain',
+    sectionBackgroundColor: '#0A6164'
   };
   let design: ResumeDesign = {
     ...defaultDesign,
@@ -717,7 +736,7 @@
 
   function applyTemplate(value: Template) {
     template = value;
-    const presets: Record<Template, ResumeDesign> = {
+    const presets: Record<Template, Partial<ResumeDesign>> = {
       ats: {
         accentColor: '#29405E', titleColor: '#141A22', bodyColor: '#191F26',
         bodySize: 9.2, titleSize: 22, subtitleSize: 9, headingSize: 10, margin: 52,
@@ -780,10 +799,21 @@
         spacing: 'normal', lineSpacing: 1.4, paragraphSpacing: 4.5, pageSize: 'letter',
         headerStyle: 'rule', headingCase: 'title', titleAlignment: 'left',
         headingRule: false, showPageNumbers: true
+      },
+      custom: {
+        ...defaultDesign,
+        accentColor: '#4F46E5', titleColor: '#17172E', bodyColor: '#292A3D',
+        titleSize: 28, headingSize: 11, margin: 48,
+        pagePattern: 'dots', patternColor: '#E1E4F0',
+        structure: 'left-rail', sectionStyle: 'filled',
+        sectionBackgroundColor: '#3730A3', pageFrame: 'corners',
+        frameColor: '#A5B4FC'
       }
     };
     design = {
+      ...defaultDesign,
       ...presets[value],
+      sectionStyle: presets[value].sectionStyle ?? (value === 'bold' ? 'filled' : value === 'timeline' ? 'left-accent' : 'plain'),
       sectionIcons: { ...(design.sectionIcons ?? {}) },
       contactIcons: { ...(design.contactIcons ?? {}) }
     };
@@ -824,7 +854,24 @@
     designName = '';
     designDescription = '';
     designError = '';
-    designFeedback = 'Current settings are ready to save as a new design.';
+    template = 'custom';
+    design = {
+      ...defaultDesign,
+      accentColor: '#4F46E5',
+      titleColor: '#17172E',
+      bodyColor: '#292A3D',
+      titleSize: 28,
+      headingSize: 11,
+      margin: 48,
+      pagePattern: 'dots',
+      patternColor: '#E1E4F0',
+      structure: 'left-rail',
+      sectionStyle: 'filled',
+      sectionBackgroundColor: '#3730A3',
+      pageFrame: 'corners',
+      frameColor: '#A5B4FC'
+    };
+    designFeedback = 'Blank custom canvas started. Combine structure, patterns, colors, frames, and section styles, then save it.';
   }
 
   async function saveCustomDesign(asNew = false) {
@@ -1187,7 +1234,7 @@
                 {designSaving ? 'Saving…' : activeDesignId ? 'Update saved design' : 'Save current design'}
               </button>
               <button type="button" class="secondary" onclick={() => saveCustomDesign(true)} disabled={designSaving}>Save as new</button>
-              <button type="button" class="secondary" onclick={startNewDesign}>New preset</button>
+              <button type="button" class="secondary" onclick={startNewDesign}>Start from scratch</button>
             </div>
           </div>
         </div>
@@ -1230,7 +1277,7 @@
             </button>
           {/each}
         </div>
-        <p class="fine-print">Each card shows the starting document layout. Select one, then customize it below.</p>
+        <p class="fine-print">Presets are optional starting points. Use Custom canvas or Start from scratch to build a design that is not based on a Maxer preset.</p>
         <div class="design-color-grid">
           <label>Accent color
             <input type="color" bind:value={design.accentColor} />
@@ -1269,6 +1316,72 @@
         <div class="design-range">
           <label for="resume-paragraph-spacing">Paragraph spacing <strong>{design.paragraphSpacing.toFixed(1)} pt</strong></label>
           <input id="resume-paragraph-spacing" type="range" min="0" max="12" step="0.5" bind:value={design.paragraphSpacing} />
+        </div>
+        <div class="custom-canvas-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">CUSTOM CANVAS</p>
+              <h3>Build a different visual identity</h3>
+            </div>
+            <span class="fine-print">Independent of presets</span>
+          </div>
+          <p class="muted">Combine page structure, decorative patterns, borders, and section treatments. The live PDF preview updates as you work, and saved designs retain every setting.</p>
+          <div class="form-grid">
+            <label>Page structure
+              <select bind:value={design.structure}>
+                <option value="single">Open single column</option>
+                <option value="left-rail">Left accent rail</option>
+                <option value="right-rail">Right accent rail</option>
+                <option value="top-band">Full-width top band</option>
+              </select>
+            </label>
+            <label>Section treatment
+              <select bind:value={design.sectionStyle}>
+                <option value="plain">Plain headings</option>
+                <option value="underline">Underlined headings</option>
+                <option value="filled">Filled color bands</option>
+                <option value="outlined">Outlined heading boxes</option>
+                <option value="left-accent">Side accent marker</option>
+                <option value="numbered">Numbered headings</option>
+              </select>
+            </label>
+            <label>Page pattern
+              <select bind:value={design.pagePattern}>
+                <option value="none">No pattern</option>
+                <option value="dots">Dot field</option>
+                <option value="grid">Technical grid</option>
+                <option value="diagonal">Diagonal lines</option>
+                <option value="crosshatch">Crosshatch</option>
+                <option value="waves">Wave lines</option>
+              </select>
+            </label>
+            <label>Page frame
+              <select bind:value={design.pageFrame}>
+                <option value="none">No frame</option>
+                <option value="thin">Thin border</option>
+                <option value="double">Double border</option>
+                <option value="corners">Corner marks</option>
+              </select>
+            </label>
+          </div>
+          <div class="design-color-grid">
+            <label>Page background
+              <input type="color" bind:value={design.pageBackgroundColor} />
+            </label>
+            <label>Pattern color
+              <input type="color" bind:value={design.patternColor} />
+            </label>
+            <label>Frame color
+              <input type="color" bind:value={design.frameColor} />
+            </label>
+            <label>Section fill
+              <input type="color" bind:value={design.sectionBackgroundColor} />
+            </label>
+          </div>
+          <div class="design-range">
+            <label for="resume-frame-width">Frame thickness <strong>{design.frameWidth.toFixed(1)} pt</strong></label>
+            <input id="resume-frame-width" type="range" min="0.5" max="4" step="0.25" bind:value={design.frameWidth} />
+          </div>
         </div>
         <div class="form-grid">
           <label>Spacing preset
@@ -1572,7 +1685,10 @@
     .builder-heading-actions button, .export-actions button { flex: 1 1 auto; }
     .resume-section-controls { grid-template-columns: auto minmax(90px, 1fr); }
     .section-order-actions { grid-column: 1 / -1; justify-self: end; }
-    .design-color-grid { grid-template-columns: 1fr; }
+    .custom-canvas-panel { display: grid; gap: 0.8rem; padding: 0.9rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+   .custom-canvas-panel h3 { margin: 0; font-size: 1rem; }
+   .custom-canvas-panel > p { margin: 0; }
+   .design-color-grid { grid-template-columns: 1fr; }
     .template-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .editor-navigation { top: 0.2rem; }
     .editor-navigation button { font-size: 0.75rem; }

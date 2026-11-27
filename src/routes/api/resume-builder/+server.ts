@@ -50,7 +50,7 @@ const sectionsSchema = z.array(z.object({
 
 const schema = z.object({
   format: z.enum(['pdf', 'docx', 'txt']),
-  template: z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline']).optional().default('modern'),
+  template: z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline', 'custom']).optional().default('modern'),
   cjkLocale: z.enum(['ja', 'ko', 'zh-Hans', 'zh-Hant']).optional(),
   sections: sectionsSchema.optional(),
   design: resumeDesignOptionsSchema.optional(),

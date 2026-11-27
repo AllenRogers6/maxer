@@ -4,7 +4,7 @@ import { ICON_OPTIONS } from '#lib/ui/icons.js';
 import { getDatabase } from './db/index.js';
 import type { ResumeDesignOptions, ResumeTemplate } from './document-rendering.js';
 
-const templateSchema = z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline']);
+const templateSchema = z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline', 'custom']);
 const iconSchema = z.union([z.literal('none'), z.enum(ICON_OPTIONS)]);
 const sectionIconSchema = z.record(
   z.string().regex(/^(summary|skills|experience|education|certifications|projects|volunteer|awards|languages|links|custom-[a-z0-9-]{1,40})$/),
@@ -35,7 +35,16 @@ export const resumeDesignOptionsSchema = z.object({
   headingRule: z.boolean(),
   showPageNumbers: z.boolean(),
   sectionIcons: sectionIconSchema.optional().default({}),
-  contactIcons: contactIconSchema.optional().default({})
+  contactIcons: contactIconSchema.optional().default({}),
+  pageBackgroundColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional().default('#FFFFFF'),
+  pagePattern: z.enum(['none', 'dots', 'grid', 'diagonal', 'crosshatch', 'waves']).optional().default('none'),
+  patternColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional().default('#E7ECF2'),
+  pageFrame: z.enum(['none', 'thin', 'double', 'corners']).optional().default('none'),
+  frameColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional().default('#C8D1DC'),
+  frameWidth: z.number().min(0.5).max(4).optional().default(1),
+  structure: z.enum(['single', 'left-rail', 'right-rail', 'top-band']).optional().default('single'),
+  sectionStyle: z.enum(['plain', 'underline', 'filled', 'outlined', 'left-accent', 'numbered']).optional().default('plain'),
+  sectionBackgroundColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional().default('#0A6164')
 }).strict();
 
 export const resumeBuilderDesignSchema = z.object({

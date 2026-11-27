@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import {
   deleteResumeBuilderDesign,
+  resumeDesignOptionsSchema,
   getResumeBuilderDesign,
   listResumeBuilderDesigns,
   ResumeBuilderDesignError,
@@ -107,4 +108,32 @@ describe('saved Resume Studio designs', () => {
     expect(deleteResumeBuilderDesign('not-a-uuid')).toBe(false);
     expect(deleteResumeBuilderDesign('00000000-0000-4000-8000-000000000000')).toBe(false);
   });
+
+  it('accepts a blank custom canvas and defaults missing new options for older designs', () => {
+    const parsed = resumeDesignOptionsSchema.safeParse(design);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.pagePattern).toBe('none');
+      expect(parsed.data.structure).toBe('single');
+      expect(parsed.data.sectionStyle).toBe('plain');
+    }
+    const custom = saveResumeBuilderDesign({
+      name: 'Independent canvas',
+      description: 'Not based on a preset.',
+      template: 'custom',
+      design: {
+        ...design,
+        pagePattern: 'waves',
+        structure: 'right-rail',
+        sectionStyle: 'numbered',
+        pageFrame: 'corners'
+      }
+    });
+    expect(custom.template).toBe('custom');
+    expect(custom.design.pagePattern).toBe('waves');
+    expect(custom.design.structure).toBe('right-rail');
+    expect(custom.design.sectionStyle).toBe('numbered');
+    expect(getResumeBuilderDesign(custom.id)).toEqual(custom);
+  });
+
 });

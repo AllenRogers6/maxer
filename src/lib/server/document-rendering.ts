@@ -18,7 +18,7 @@ export type DocumentBlock =
 const MAX_DOCUMENT_CHARACTERS = 60000;
 const LETTER_WIDTH = 612;
 const LETTER_HEIGHT = 792;
-export type ResumeTemplate = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline';
+export type ResumeTemplate = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'custom';
 
 export const RESUME_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string; description: string }> = [
   { id: 'ats', label: 'ATS Classic', description: 'Clean single-column layout optimized for applicant tracking.' },
@@ -29,7 +29,8 @@ export const RESUME_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string
   { id: 'minimal', label: 'Minimal', description: 'Monochrome, spacious layout with understated headings.' },
   { id: 'serif', label: 'Classic Serif', description: 'Traditional centered presentation with formal rules.' },
   { id: 'bold', label: 'Bold Impact', description: 'Strong color banner and high-contrast section bands.' },
-  { id: 'timeline', label: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' }
+  { id: 'timeline', label: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' },
+  { id: 'custom', label: 'Custom canvas', description: 'A user-built design with independent page and section styling.' }
 ];
 
 export interface ResumeSectionConfig {
@@ -59,6 +60,15 @@ export interface ResumeDesignOptions {
   showPageNumbers?: boolean;
   sectionIcons?: Record<string, string>;
   contactIcons?: Partial<Record<'location' | 'email' | 'phone', string | undefined>>;
+  pageBackgroundColor?: string;
+  pagePattern?: 'none' | 'dots' | 'grid' | 'diagonal' | 'crosshatch' | 'waves';
+  patternColor?: string;
+  pageFrame?: 'none' | 'thin' | 'double' | 'corners';
+  frameColor?: string;
+  frameWidth?: number;
+  structure?: 'single' | 'left-rail' | 'right-rail' | 'top-band';
+  sectionStyle?: 'plain' | 'underline' | 'filled' | 'outlined' | 'left-accent' | 'numbered';
+  sectionBackgroundColor?: string;
 }
 
 type TemplateStyle = {
@@ -70,6 +80,11 @@ type TemplateStyle = {
   headerStyle: 'plain' | 'rule' | 'banner'; headingCase: 'uppercase' | 'title'; showPageNumbers: boolean;
   titleAlignment: 'left' | 'center'; subtitleRule: boolean; headingRule: boolean;
   layout: 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline';
+  pageBackgroundHex: string; pattern: 'none' | 'dots' | 'grid' | 'diagonal' | 'crosshatch' | 'waves';
+  patternHex: string; frame: 'none' | 'thin' | 'double' | 'corners'; frameHex: string; frameWidth: number;
+  structure: 'single' | 'left-rail' | 'right-rail' | 'top-band';
+  sectionStyle: 'plain' | 'underline' | 'filled' | 'outlined' | 'left-accent' | 'numbered';
+  sectionBackgroundHex: string;
 };
 
 const TEMPLATE_STYLES: Record<ResumeTemplate, TemplateStyle> = {
@@ -81,7 +96,8 @@ const TEMPLATE_STYLES: Record<ResumeTemplate, TemplateStyle> = {
   minimal: { margin: 62, titleSize: 23, subtitleSize: 8.5, headingSize: 9.8, bodySize: 9.2, titleColor: '0.12 0.13 0.15', accentColor: '0.34 0.37 0.40', bodyColor: '0.18 0.19 0.20', titleHex: '202124', accentHex: '575D63', bodyHex: '2E3033', headingBefore: 11, paragraphAfter: 6, bulletAfter: 3, lineSpacing: 1.52, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: false, layout: 'minimal' },
   serif: { margin: 56, titleSize: 25, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.22 0.16 0.17', accentColor: '0.43 0.22 0.27', bodyColor: '0.18 0.16 0.16', titleHex: '38292B', accentHex: '6E3844', bodyHex: '2E2829', headingBefore: 10, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.46, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: true, headingRule: true, showPageNumbers: true, layout: 'serif' },
   bold: { margin: 50, titleSize: 25, subtitleSize: 9, headingSize: 10.5, bodySize: 9.3, titleColor: '0.12 0.10 0.22', accentColor: '0.35 0.16 0.61', bodyColor: '0.13 0.13 0.18', titleHex: '1F1938', accentHex: '59299C', bodyHex: '22202C', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 3, lineSpacing: 1.4, headerStyle: 'banner', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'bold' },
-  timeline: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.2, bodySize: 9.1, titleColor: '0.08 0.23 0.18', accentColor: '0.09 0.39 0.29', bodyColor: '0.12 0.18 0.16', titleHex: '153B2F', accentHex: '17644A', bodyHex: '202E28', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 2.5, lineSpacing: 1.4, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'timeline' }
+  timeline: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.2, bodySize: 9.1, titleColor: '0.08 0.23 0.18', accentColor: '0.09 0.39 0.29', bodyColor: '0.12 0.18 0.16', titleHex: '153B2F', accentHex: '17644A', bodyHex: '202E28', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 2.5, lineSpacing: 1.4, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'timeline' },
+  custom: { margin: 48, titleSize: 27, subtitleSize: 9.2, headingSize: 11, bodySize: 9.4, titleColor: '0.10 0.12 0.20', accentColor: '0.25 0.28 0.65', bodyColor: '0.13 0.15 0.19', titleHex: '191F33', accentHex: '4047A8', bodyHex: '212630', headingBefore: 9, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'ats' }
 };
 
 function colorStyle(value: string | undefined, fallbackHex: string, fallbackRgb: string): { hex: string; rgb: string } {
@@ -126,7 +142,16 @@ function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDe
     titleHex: title.hex,
     titleColor: title.rgb,
     bodyHex: body.hex,
-    bodyColor: body.rgb
+    bodyColor: body.rgb,
+    pageBackgroundHex: colorStyle(design?.pageBackgroundColor, 'FFFFFF', '1 1 1').hex,
+    pattern: design?.pagePattern ?? 'none',
+    patternHex: colorStyle(design?.patternColor, 'E7ECF2', '0.906 0.925 0.949').hex,
+    frame: design?.pageFrame ?? 'none',
+    frameHex: colorStyle(design?.frameColor, 'C8D1DC', '0.784 0.82 0.863').hex,
+    frameWidth: Number.isFinite(design?.frameWidth) ? Math.max(0.5, Math.min(4, design!.frameWidth!)) : 1,
+    structure: design?.structure ?? 'single',
+    sectionStyle: design?.sectionStyle ?? (base.layout === 'bold' ? 'filled' : base.layout === 'timeline' ? 'left-accent' : design?.headingRule ? 'underline' : 'plain'),
+    sectionBackgroundHex: colorStyle(design?.sectionBackgroundColor, base.accentHex, base.accentColor).hex
   };
 }
 type TrueTypeFont = {
@@ -940,12 +965,66 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
   let commands: string[] = [];
   let annotations: PdfAnnotation[] = [];
   let y = style.pageHeight - style.margin;
-  const contentLeft = style.margin + (style.layout === 'sidebar' ? 22 : style.layout === 'timeline' ? 15 : 0);
-  const contentWidth = style.pageWidth - contentLeft - style.margin;
+  const leftRail = style.structure === 'left-rail' ? 18 : 0;
+  const rightRail = style.structure === 'right-rail' ? 18 : 0;
+  const contentLeft = style.margin + (style.layout === 'sidebar' ? 22 : style.layout === 'timeline' ? 15 : 0) + leftRail;
+  const contentWidth = style.pageWidth - contentLeft - style.margin - rightRail;
+  const patternRgb = colorStyle('#' + style.patternHex, style.patternHex, '0.906 0.925 0.949').rgb;
+  const backgroundRgb = colorStyle('#' + style.pageBackgroundHex, style.pageBackgroundHex, '1 1 1').rgb;
+  const frameRgb = colorStyle('#' + style.frameHex, style.frameHex, '0.784 0.82 0.863').rgb;
+  const sectionRgb = colorStyle('#' + style.sectionBackgroundHex, style.sectionBackgroundHex, style.accentColor).rgb;
   const addPageDecoration = () => {
-    if (style.layout === 'sidebar') commands.push(style.accentColor + ' rg 0 0 14 ' + style.pageHeight.toFixed(2) + ' re f');
-    if (style.layout === 'bold') commands.push(style.accentColor + ' rg 0 ' + (style.pageHeight - 9).toFixed(2) + ' ' + style.pageWidth.toFixed(2) + ' 9 re f');
-    if (style.layout === 'timeline') commands.push(style.accentColor + ' RG 1 w ' + (style.margin + 3) + ' ' + (style.margin - 12) + ' m ' + (style.margin + 3) + ' ' + (style.pageHeight - style.margin + 8) + ' l S');
+    const width = style.pageWidth;
+    const height = style.pageHeight;
+    if (style.pageBackgroundHex !== 'FFFFFF') commands.push(backgroundRgb + ' rg 0 0 ' + width.toFixed(2) + ' ' + height.toFixed(2) + ' re f');
+    if (style.pattern !== 'none') {
+      commands.push('q 0 0 ' + width.toFixed(2) + ' ' + height.toFixed(2) + ' re W n');
+      if (style.pattern === 'dots') {
+        commands.push(patternRgb + ' rg');
+        for (let px = 12; px < width; px += 18) for (let py = 12; py < height; py += 18) commands.push(px.toFixed(2) + ' ' + py.toFixed(2) + ' 1.35 1.35 re f');
+      } else if (style.pattern === 'grid') {
+        commands.push(patternRgb + ' RG 0.3 w');
+        for (let px = 0; px <= width; px += 18) commands.push(px.toFixed(2) + ' 0 m ' + px.toFixed(2) + ' ' + height.toFixed(2) + ' l S');
+        for (let py = 0; py <= height; py += 18) commands.push('0 ' + py.toFixed(2) + ' m ' + width.toFixed(2) + ' ' + py.toFixed(2) + ' l S');
+      } else if (style.pattern === 'diagonal' || style.pattern === 'crosshatch') {
+        commands.push(patternRgb + ' RG 0.35 w');
+        for (let px = -height; px <= width; px += 22) {
+          commands.push(px.toFixed(2) + ' 0 m ' + (px + height).toFixed(2) + ' ' + height.toFixed(2) + ' l S');
+          if (style.pattern === 'crosshatch') commands.push(px.toFixed(2) + ' ' + height.toFixed(2) + ' m ' + (px + height).toFixed(2) + ' 0 l S');
+        }
+      } else if (style.pattern === 'waves') {
+        commands.push(patternRgb + ' RG 0.45 w');
+        for (let py = 16; py < height; py += 24) {
+          commands.push('0 ' + py.toFixed(2) + ' m');
+          for (let px = 0; px < width; px += 48) commands.push(
+            (px + 12).toFixed(2) + ' ' + (py + 7).toFixed(2) + ' ' +
+            (px + 36).toFixed(2) + ' ' + (py + 7).toFixed(2) + ' ' +
+            (px + 48).toFixed(2) + ' ' + py.toFixed(2) + ' c'
+          );
+          commands.push('S');
+        }
+      }
+      commands.push('Q');
+    }
+    if (style.frame !== 'none') {
+      commands.push(frameRgb + ' RG ' + style.frameWidth.toFixed(2) + ' w');
+      if (style.frame === 'thin' || style.frame === 'double') {
+        commands.push('12 12 ' + (width - 24).toFixed(2) + ' ' + (height - 24).toFixed(2) + ' re S');
+        if (style.frame === 'double') commands.push('18 18 ' + (width - 36).toFixed(2) + ' ' + (height - 36).toFixed(2) + ' re S');
+      } else {
+        const corner = 22;
+        commands.push('12 ' + (height - 12).toFixed(2) + ' m ' + (12 + corner) + ' ' + (height - 12).toFixed(2) + ' l 12 ' + (height - 12 - corner).toFixed(2) + ' l S');
+        commands.push((width - 12).toFixed(2) + ' ' + (height - 12).toFixed(2) + ' m ' + (width - 12 - corner).toFixed(2) + ' ' + (height - 12).toFixed(2) + ' l ' + (width - 12).toFixed(2) + ' ' + (height - 12 - corner).toFixed(2) + ' l S');
+        commands.push('12 12 m ' + (12 + corner) + ' 12 l 12 ' + (12 + corner) + ' l S');
+        commands.push((width - 12).toFixed(2) + ' 12 m ' + (width - 12 - corner).toFixed(2) + ' 12 l ' + (width - 12).toFixed(2) + ' ' + (12 + corner) + ' l S');
+      }
+    }
+    if (style.structure === 'left-rail') commands.push(style.accentColor + ' rg 0 0 18 ' + height.toFixed(2) + ' re f');
+    if (style.structure === 'right-rail') commands.push(style.accentColor + ' rg ' + (width - 18).toFixed(2) + ' 0 18 ' + height.toFixed(2) + ' re f');
+    if (style.structure === 'top-band') commands.push(style.accentColor + ' rg 0 ' + (height - 18).toFixed(2) + ' ' + width.toFixed(2) + ' 18 re f');
+    if (style.layout === 'sidebar') commands.push(style.accentColor + ' rg 0 0 14 ' + height.toFixed(2) + ' re f');
+    if (style.layout === 'bold') commands.push(style.accentColor + ' rg 0 ' + (height - 9).toFixed(2) + ' ' + width.toFixed(2) + ' 9 re f');
+    if (style.layout === 'timeline') commands.push(style.accentColor + ' RG 1 w ' + (style.margin + 3) + ' ' + (style.margin - 12) + ' m ' + (style.margin + 3) + ' ' + (height - style.margin + 8) + ' l S');
   };
   addPageDecoration();
   const lineHeight = (size: number) => size * style.lineSpacing;
@@ -1020,12 +1099,17 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     y -= lineHeight(size);
   };
 
+  let sectionNumber = 0;
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index]!;
     if (block.type === 'link' && !safeDocumentLink(block.url)) continue;
     const size = blockFontSize(block, style);
     const bold = block.type === 'title' || block.type === 'heading' || block.type === 'role';
     const lines = blockLines(block);
+    if (block.type === 'heading' && style.sectionStyle === 'numbered') {
+      sectionNumber += 1;
+      if (lines.length) lines[0] = String(sectionNumber).padStart(2, '0') + '  ' + lines[0];
+    }
     const before = block.type === 'title' ? 2 : block.type === 'heading' ? style.headingBefore : 0;
     const after = block.type === 'title' ? 2 : block.type === 'subtitle' ? 12 : block.type === 'heading' ? 2 : block.type === 'bullet' ? style.bulletAfter : style.paragraphAfter;
     const extraRule = block.type === 'subtitle' && style.subtitleRule ? 12 : 0;
@@ -1057,12 +1141,16 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
       commands.push(style.accentColor + ' rg 0 ' + (y - bannerHeight + 8).toFixed(2) + ' ' +
         style.pageWidth.toFixed(2) + ' ' + (bannerHeight + 8).toFixed(2) + ' re f');
     }
-    if (block.type === 'heading' && style.layout === 'bold') {
-      const bandHeight = Math.max(lineHeight(size) * lines.length + 5, size + 5);
-      commands.push(style.accentColor + ' rg ' + (contentLeft - 3) + ' ' + (y - bandHeight + 1).toFixed(2) + ' ' + (contentWidth + 6).toFixed(2) + ' ' + bandHeight.toFixed(2) + ' re f');
-    }
-    if (block.type === 'heading' && style.layout === 'timeline') {
-      commands.push(style.accentColor + ' rg ' + (style.margin + 0.5) + ' ' + (y - 3).toFixed(2) + ' 5 5 re f');
+    if (block.type === 'heading') {
+      const bandHeight = Math.max(lineHeight(size) * lines.length + 6, size + 6);
+      if (style.sectionStyle === 'filled') {
+        commands.push(sectionRgb + ' rg ' + (contentLeft - 3) + ' ' + (y - bandHeight + 1).toFixed(2) + ' ' + (contentWidth + 6).toFixed(2) + ' ' + bandHeight.toFixed(2) + ' re f');
+      } else if (style.sectionStyle === 'outlined') {
+        commands.push(style.accentColor + ' RG 0.75 w ' + (contentLeft - 3) + ' ' + (y - bandHeight + 1).toFixed(2) + ' ' + (contentWidth + 6).toFixed(2) + ' ' + bandHeight.toFixed(2) + ' re S');
+      } else if (style.sectionStyle === 'left-accent' || style.layout === 'timeline') {
+        commands.push(style.accentColor + ' rg ' + (contentLeft - 4) + ' ' + (y - bandHeight + 1).toFixed(2) + ' 3 ' + bandHeight.toFixed(2) + ' re f');
+      }
+      if (style.layout === 'timeline') commands.push(style.accentColor + ' rg ' + (style.margin + 0.5) + ' ' + (y - 3).toFixed(2) + ' 5 5 re f');
     }
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
@@ -1076,14 +1164,13 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
         drawLine(line, size, false, '0.08 0.28 0.54', contentLeft, 'left', safeDocumentLink(block.url) ?? undefined);
       } else {
         const color = block.type === 'title' && style.headerStyle === 'banner' ? '1 1 1'
-          : block.type === 'heading' && style.layout === 'bold' ? '1 1 1'
+          : block.type === 'heading' && style.sectionStyle === 'filled' ? '1 1 1'
           : block.type === 'title' ? style.titleColor
           : block.type === 'heading' ? style.accentColor
           : block.type === 'subtitle' ? '0.32 0.37 0.40'
           : style.bodyColor;
         const alignment = block.type === 'title' ? style.titleAlignment : 'left';
-        const blockX = block.type === 'heading' && style.layout === 'bold' ? contentLeft + 5
-          : block.type === 'heading' && style.layout === 'timeline' ? contentLeft + 4
+        const blockX = block.type === 'heading' && (style.sectionStyle === 'filled' || style.sectionStyle === 'left-accent' || style.layout === 'timeline') ? contentLeft + 5
           : contentLeft;
         drawLine(line, size, bold, color, blockX, alignment);
       }
@@ -1097,9 +1184,9 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
       y -= 4;
       commands.push(style.accentColor + ' RG 0.9 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (style.pageWidth - style.margin) + ' ' + y.toFixed(2) + ' l S');
       y -= 8;
-    } else if (block.type === 'heading' && style.headingRule) {
+    } else if (block.type === 'heading' && (style.headingRule || style.sectionStyle === 'underline')) {
       y -= 2;
-      commands.push(style.accentColor + ' RG 0.55 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (style.pageWidth - style.margin) + ' ' + y.toFixed(2) + ' l S');
+      commands.push(style.accentColor + ' RG 0.55 w ' + contentLeft + ' ' + y.toFixed(2) + ' m ' + (contentLeft + contentWidth) + ' ' + y.toFixed(2) + ' l S');
       y -= 3;
     } else {
       y -= after;
@@ -1276,32 +1363,59 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
   const style = getTemplateStyle(template, design);
+  let headingNumber = 0;
   const exportBlocks = blocks.filter((block) => block.type !== 'link' || Boolean(safeDocumentLink(block.url)))
-    .map((block) => block.type === 'heading' && design?.headingCase === 'uppercase'
-      ? { ...block, text: block.text.toUpperCase() }
-      : block);
+    .map((block) => {
+      if (block.type !== 'heading') return block;
+      headingNumber += 1;
+      const heading = style.sectionStyle === 'numbered' ? String(headingNumber).padStart(2, '0') + '  ' + block.text : block.text;
+      return { ...block, text: design?.headingCase === 'uppercase' ? heading.toUpperCase() : heading };
+    });
   const hyperlinks = exportBlocks.flatMap((block, index) => {
     if (block.type !== 'link') return [];
     const url = safeDocumentLink(block.url);
     return url ? [{ index, url, id: 'rId' + (index + 3) }] : [];
   });
   const hyperlinkByIndex = new Map(hyperlinks.map((item) => [item.index, item.id]));
+  const frameSides = style.frame === 'none' ? '' : ['top', 'left', 'bottom', 'right'].map((side) =>
+    '<w:' + side + ' w:val="' + (style.frame === 'double' ? 'double' : 'single') + '" w:sz="' + Math.round(style.frameWidth * 8) + '" w:space="8" w:color="' + style.frameHex + '"/>'
+  ).join('');
+  const structureSides = style.structure === 'left-rail'
+    ? '<w:left w:val="single" w:sz="20" w:space="0" w:color="' + style.accentHex + '"/>'
+    : style.structure === 'right-rail'
+      ? '<w:right w:val="single" w:sz="20" w:space="0" w:color="' + style.accentHex + '"/>'
+      : style.structure === 'top-band'
+        ? '<w:top w:val="single" w:sz="20" w:space="0" w:color="' + style.accentHex + '"/>'
+        : '';
+  const pageBorders = frameSides || structureSides
+    ? '<w:pgBorders w:offsetFrom="page">' + frameSides + structureSides + '</w:pgBorders>' : '';
+  const pageBackground = style.pageBackgroundHex === 'FFFFFF' ? '' : '<w:background w:color="' + style.pageBackgroundHex + '"/>';
   const documentXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>',
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + pageBackground + '<w:body>',
     exportBlocks.map((block, index) => docxParagraph(block, hyperlinkByIndex.get(index))).join('\n'),
-    '<w:sectPr><w:pgSz w:w="' + (style.pageSize === 'a4' ? '11906' : '12240') + '" w:h="' + (style.pageSize === 'a4' ? '16838' : '15840') + '"/><w:pgMar w:top="' + Math.round(style.margin * 20) + '" w:right="' + Math.round(style.margin * 20) + '" w:bottom="' + Math.round(style.margin * 20) + '" w:left="' + Math.round(style.margin * 20) + '" w:header="420" w:footer="420" w:gutter="0"/></w:sectPr>',
+    '<w:sectPr><w:pgSz w:w="' + (style.pageSize === 'a4' ? '11906' : '12240') + '" w:h="' + (style.pageSize === 'a4' ? '16838' : '15840') + '"/><w:pgMar w:top="' + Math.round(style.margin * 20) + '" w:right="' + Math.round(style.margin * 20) + '" w:bottom="' + Math.round(style.margin * 20) + '" w:left="' + Math.round(style.margin * 20) + '" w:header="420" w:footer="420" w:gutter="0"/>' + pageBorders + '</w:sectPr>',
     '</w:body></w:document>'
   ].join('\n');
   const titleAlignment = style.titleAlignment === 'center' ? '<w:jc w:val="center"/>' : '';
   const titleBorder = style.headerStyle === 'rule' ? '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="5" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
   const titleShading = style.headerStyle === 'banner' ? '<w:shd w:val="clear" w:color="auto" w:fill="' + style.accentHex + '"/>' : '';
   const titleColor = style.headerStyle === 'banner' ? 'FFFFFF' : style.titleHex;
-  const headingBorder = style.layout === 'timeline'
-    ? '<w:pBdr><w:left w:val="single" w:sz="18" w:space="7" w:color="' + style.accentHex + '"/></w:pBdr>'
-    : style.headingRule ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
-  const headingShading = style.layout === 'bold' ? '<w:shd w:val="clear" w:color="auto" w:fill="' + style.accentHex + '"/>' : '';
-  const headingColor = style.layout === 'bold' ? 'FFFFFF' : style.accentHex;
+  const headingSides = '<w:top w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/><w:left w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/><w:right w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/>';
+  const headingBorder = style.sectionStyle === 'outlined'
+    ? '<w:pBdr>' + headingSides + '</w:pBdr>'
+    : style.sectionStyle === 'left-accent' || style.layout === 'timeline'
+      ? '<w:pBdr><w:left w:val="single" w:sz="18" w:space="7" w:color="' + style.accentHex + '"/></w:pBdr>'
+      : style.sectionStyle === 'underline' || style.headingRule
+        ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
+  const wordPattern = style.pattern === 'dots' ? 'pct10'
+    : style.pattern === 'grid' || style.pattern === 'crosshatch' ? 'cross'
+    : style.pattern === 'diagonal' ? 'diagStripe'
+    : style.pattern === 'waves' ? 'pct5' : 'clear';
+  const headingShading = style.sectionStyle === 'filled'
+    ? '<w:shd w:val="' + wordPattern + '" w:color="' + style.patternHex + '" w:fill="' + style.sectionBackgroundHex + '"/>'
+    : '';
+  const headingColor = style.sectionStyle === 'filled' ? 'FFFFFF' : style.accentHex;
   const titleFont = template === 'executive' || template === 'serif' ? 'Georgia' : 'Arial';
   const stylesXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',

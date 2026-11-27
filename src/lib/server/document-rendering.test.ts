@@ -387,4 +387,45 @@ describe('shared document rendering and export', () => {
     expect(readDocxEntry(docxOutputs[4]!, 'word/styles.xml')).toContain('w:sz="18"');
   });
 
+
+  it('renders custom canvas page patterns, structures, frames, and section styles in PDF and DOCX', () => {
+    const blocks: DocumentBlock[] = [
+      { type: 'title', text: 'Jordan Taylor' },
+      { type: 'subtitle', text: 'Minneapolis · jordan@example.com' },
+      { type: 'heading', text: 'Professional Summary' },
+      { type: 'paragraph', text: 'A concise professional summary.' },
+      { type: 'heading', text: 'Work Experience' },
+      { type: 'paragraph', text: 'Customer support associate.' }
+    ];
+    const design = {
+      accentColor: '#3147A8',
+      titleColor: '#17172E',
+      bodyColor: '#292A3D',
+      pageBackgroundColor: '#FCFCFF',
+      pagePattern: 'crosshatch' as const,
+      patternColor: '#DCE2F5',
+      pageFrame: 'double' as const,
+      frameColor: '#7282BD',
+      frameWidth: 2,
+      structure: 'right-rail' as const,
+      sectionStyle: 'filled' as const,
+      sectionBackgroundColor: '#3730A3'
+    };
+    const pdf = renderDocumentPdf(blocks, 'Custom canvas', 'custom', undefined, design).toString('latin1');
+    expect(pdf).toContain('/MediaBox [0 0 612 792]');
+    expect(pdf).toContain('0.863 0.886 0.961 RG 0.35 w');
+    expect(pdf).toContain('594.00 0 18 792.00 re f');
+    expect(pdf).toContain(' re S');
+    expect(pdf).toContain('0.216 0.188 0.639 rg');
+
+    const docx = renderDocumentDocx(blocks, 'Custom canvas', 'custom', design);
+    const documentXml = readDocxEntry(docx, 'word/document.xml');
+    const stylesXml = readDocxEntry(docx, 'word/styles.xml');
+    expect(documentXml).toContain('<w:background w:color="FCFCFF"/>');
+    expect(documentXml).toContain('<w:pgBorders');
+    expect(stylesXml).toContain('w:val="double"');
+    expect(stylesXml).toContain('w:val="cross"');
+    expect(stylesXml).toContain('w:fill="3730A3"');
+  });
+
 });

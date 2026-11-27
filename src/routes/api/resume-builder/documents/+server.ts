@@ -59,7 +59,7 @@ const schema = z.object({
   title: z.string().trim().min(1).max(180),
   content: contentSchema,
   sections: sectionsSchema,
-  template: z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline']),
+  template: z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline', 'custom']),
   design: resumeDesignOptionsSchema,
   sourceKind: z.enum(['profile', 'uploaded', 'tailoring']).default('profile'),
   sourceId: z.string().uuid().nullable().default(null)
