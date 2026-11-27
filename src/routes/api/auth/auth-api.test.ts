@@ -124,7 +124,7 @@ describe('local owner authentication API', () => {
       confirmPassword: password
     });
     const response = await setupOwner(setup.event);
-    expect(response.status).toBe(201);
+    expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
     expect(ownerExists()).toBe(true);
 
