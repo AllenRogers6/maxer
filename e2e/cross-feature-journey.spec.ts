@@ -216,7 +216,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
 
   for (const route of ['/progress', '/sources', '/plugins', '/preferences']) {
     const response = await page.goto(route);
-    expect(response?.status() ?? 0, route + ' must render successfully').toBeLessThan(500);
+    expect(response?.status() ?? 0, route + ' must render successfully').toBe(200);
     await expect(page.locator('body')).not.toContainText('Internal Error');
   }
 });
