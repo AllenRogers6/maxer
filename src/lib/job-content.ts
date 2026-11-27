@@ -356,7 +356,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     const parts = splitInlineBullets(trimmed);
-    const bulletPrefix = trimmed.match(/^([•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u)?.[0] ?? '';
+    const bulletPrefix = trimmed.match(/^([•·▪◦‣➢►●■]|✅|✓|🔹|🔸|⭐|➡️|👉|➤|[*+]|[-–—]|\d+[.)])\s+/u)?.[0] ?? '';
     expanded.push(...parts.map((part, index) => leadingIndent + (index > 0 && bulletPrefix ? bulletPrefix : '') + part));
   }
 
@@ -367,9 +367,9 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     const previous = joined[joined.length - 1];
-    const isBullet = /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u.test(line);
+    const isBullet = /^\s*(?:[•·▪◦‣➢►●■]|✅|✓|🔹|🔸|⭐|➡️|👉|➤|[*+]|[-–—]|\d+[.)])\s+/u.test(line);
     const isHeading = /^@@(?:HEADING|BOLD)@@/.test(line);
-    const previousIsBullet = previous ? /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u.test(previous) : false;
+    const previousIsBullet = previous ? /^\s*(?:[•·▪◦‣➢►●■]|✅|✓|🔹|🔸|⭐|➡️|👉|➤|[*+]|[-–—]|\d+[.)])\s+/u.test(previous) : false;
     const previousHeadingCandidate: ParsedLine | null = previous ? {
       text: previous.trim(), bullet: false, depth: 0, bold: false, heading: false,
       startOffset: 0, endOffset: previous.trim().length, blankBefore: false, parentText: null
@@ -399,7 +399,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
     provisional.push({
       text,
       parentText: null,
-      bullet: /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u.test(text),
+      bullet: /^\s*(?:[•·▪◦‣➢►●■]|✅|✓|🔹|🔸|⭐|➡️|👉|➤|[*+]|[-–—]|\d+[.)])\s+/u.test(text),
       depth: Math.max(0, Math.floor((raw.match(/^\s+/)?.[0].length ?? 0) / 2)),
       bold,
       heading,
@@ -421,7 +421,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     line.parentText = line.depth > 0 ? parentStack[line.depth - 1] ?? null : null;
-    parentStack[line.depth] = line.text.replace(/^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u, '').trim();
+    parentStack[line.depth] = line.text.replace(/^\s*(?:[•·▪◦‣➢►●■]|✅|✓|🔹|🔸|⭐|➡️|👉|➤|[*+]|[-–—]|\d+[.)])\s+/u, '').trim();
     parentStack.length = line.depth + 1;
   }
 
@@ -443,7 +443,7 @@ export function normalizeJobDescription(input: string | null | undefined): strin
 
 function cleanLine(line: ParsedLine): string {
   return line.text
-    .replace(/^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u, '')
+    .replace(/^\s*(?:[•·▪◦‣➢►●■]|✅|✓|🔹|🔸|⭐|➡️|👉|➤|[*+]|[-–—]|\d+[.)])\s+/u, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

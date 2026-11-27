@@ -5,7 +5,7 @@ export function normalizeJunkieText(value: string | undefined): string {
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
-    .replace(/[._\[\]{}:/\\-]+/g, ' ')
+    .replace(/[._[\]{}:/\\-]+/g, ' ')
     .replace(/[^\p{L}\p{N}@.+#]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -61,6 +61,6 @@ export function junkiePromptFromControl(input: {
     input.dataFieldId,
     input.name,
     input.id
-  ].map((value) => (value ?? '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._\[\]-]+/g, ' ').trim())
+  ].map((value) => (value ?? '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._[\]-]+/g, ' ').trim())
     .filter(Boolean)[0]?.slice(0, 400) ?? '';
 }

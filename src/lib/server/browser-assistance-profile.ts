@@ -57,7 +57,7 @@ export function fieldSignal(field: BrowserFormField): string {
     .filter(Boolean))]
     .join(' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/[._\[\]-]+/g, ' ')
+    .replace(/[._[\]-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();

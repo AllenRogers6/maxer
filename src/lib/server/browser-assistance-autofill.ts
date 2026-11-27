@@ -94,7 +94,7 @@ export async function triggerEmployerResumeAutofillForSession(
         ...Array.from(input.labels ?? []).map((label) => label.textContent ?? ''),
         fieldLabel
       ].join(' ').replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/[._\[\]-]+/g, ' ').replace(/\s+/g, ' ').slice(0, 1200);
+        .replace(/[._[\]-]+/g, ' ').replace(/\s+/g, ' ').slice(0, 1200);
       return /\b(?:resume|cv|curriculum vitae)\b/i.test(labels);
     }).length
   );
