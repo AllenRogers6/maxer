@@ -595,7 +595,7 @@
         </label>
         <label class="include-section design-toggle">
           <input type="checkbox" bind:checked={design.showPageNumbers} />
-          <span>Show page numbers</span>
+          <span>Show PDF page numbers</span>
         </label>
         <label>PDF character style
           <select bind:value={cjkLocale}>

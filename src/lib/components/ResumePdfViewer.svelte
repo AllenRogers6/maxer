@@ -59,8 +59,10 @@
     try {
       const module = await getPdfJs();
       const task = module.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
-      loadingTask = task as unknown as { destroy: () => Promise<void> };
+      const taskHandle = task as unknown as { destroy: () => Promise<void> };
+      loadingTask = taskHandle;
       const nextDocument = await task.promise;
+      if (loadingTask === taskHandle) loadingTask = null;
       if (generation !== documentGeneration) {
         await nextDocument.destroy();
         return;
@@ -69,8 +71,11 @@
       pdfDocument = nextDocument;
       pageCount = nextDocument.numPages;
       currentPage = Math.min(Math.max(1, currentPage), pageCount);
-      await renderPages();
-      if (previousDocument) await previousDocument.destroy();
+      try {
+        await renderPages();
+      } finally {
+        if (previousDocument) await previousDocument.destroy();
+      }
     } catch (cause) {
       if (generation === documentGeneration) {
         error = cause instanceof Error ? cause.message : 'The PDF preview could not be displayed.';
