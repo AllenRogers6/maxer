@@ -59,7 +59,7 @@
     headingRule: boolean;
     showPageNumbers: boolean;
     sectionIcons?: Record<string, string>;
-    contactIcons?: Partial<Record<'location' | 'email' | 'phone', string>>;
+    contactIcons?: Partial<Record<'location' | 'email' | 'phone', string | undefined>>;
   };
 
   type SavedResumeDesign = {
