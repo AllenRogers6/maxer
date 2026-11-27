@@ -115,7 +115,7 @@ describe('plugin package inspection and installation API', () => {
 
     const deniedTicket = await inspect(bytes, 1);
     const overGrant = await installPackage(upload(1, bytes, 'fixture.maxer-plugin', true,
-      deniedTicket.inspectionToken, ['jobs.read', 'jobs.write']));
+      deniedTicket.inspectionToken, ['jobs.read', 'storage']));
     expect(overGrant.status).toBe(400);
 
     const validTicket = await inspect(bytes, 1);
@@ -131,6 +131,7 @@ describe('plugin package inspection and installation API', () => {
 
   it('inspects compatible manifests and reports declared assets without granting permissions', async () => {
     const bytes = packageBytes();
+    const countBefore = (getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM user_plugins').get() as { count: number }).count;
     const inspected = await inspect(bytes, 1);
     expect(inspected.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(inspected.manifest).toMatchObject({
@@ -140,7 +141,7 @@ describe('plugin package inspection and installation API', () => {
     });
     expect(inspected.assetNames).toEqual(['assets/icon.svg']);
     expect(inspected.compatibility.compatible).toBe(true);
-    const row = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM user_plugins').get() as { count: number };
-    expect(row.count).toBeGreaterThanOrEqual(0);
+    const countAfter = (getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM user_plugins').get() as { count: number }).count;
+    expect(countAfter).toBe(countBefore);
   });
 });
