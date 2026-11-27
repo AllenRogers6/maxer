@@ -125,14 +125,14 @@ function resolveLocalTarget(sourceFile, destination) {
       try { return statSync(candidate).isFile(); } catch { return false; }
     }) ?? target;
   } else if (targetPath) {
-    try {
-      if (statSync(target).isDirectory()) {
-        target = [resolve(target, 'README.md'), resolve(target, 'index.md')]
-          .find((candidate) => {
-            try { return statSync(candidate).isFile(); } catch { return false; }
-          }) ?? target;
-      }
-    } catch {}
+    let targetInfo;
+    try { targetInfo = statSync(target); } catch { targetInfo = null; }
+    if (targetInfo?.isDirectory()) {
+      target = [resolve(target, 'README.md'), resolve(target, 'index.md')]
+        .find((candidate) => {
+          try { return statSync(candidate).isFile(); } catch { return false; }
+        }) ?? target;
+    }
   }
 
   return { target, fragment };
@@ -159,7 +159,7 @@ for (const sourceFile of markdownFiles) {
     }
 
     let targetInfo;
-    try { targetInfo = statSync(resolved.target); } catch {}
+    try { targetInfo = statSync(resolved.target); } catch { targetInfo = null; }
     if (!targetInfo || (!targetInfo.isFile() && !targetInfo.isDirectory())) {
       errors.push(relative(root, sourceFile) + ':' + link.line + ' ' + destination + ' (target does not exist)');
       continue;
