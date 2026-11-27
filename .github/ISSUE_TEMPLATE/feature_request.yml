@@ -1,0 +1,43 @@
+name: Feature request
+description: Propose a user-focused improvement.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem before proposing an implementation. For large changes, a discussion in an issue before a pull request helps keep scope clear.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: Who is affected, and what are they unable to do today?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Desired outcome
+      description: Describe the user-visible result. Avoid prescribing an implementation unless necessary.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and constraints
+      description: Include workarounds, compatibility needs, or relevant limitations.
+    validations:
+      required: false
+  - type: textarea
+    id: impact
+    attributes:
+      label: Privacy, security, and data considerations
+      description: Could this change access credentials, send data to a provider, automate an employer action, or modify stored user data?
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched for an existing issue or discussion.
+          required: true

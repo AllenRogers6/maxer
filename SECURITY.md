@@ -1,5 +1,12 @@
 # Security Policy — Maxer
 
+## Reporting a vulnerability
+
+Do not open a public issue or pull request containing exploit details, credentials, tokens, private URLs, or personal data. Use **Report a vulnerability** from the repository's **Security** tab when private vulnerability reporting is available. If that option is unavailable, contact a repository maintainer privately through GitHub and ask for a secure reporting channel.
+
+A useful report includes the affected commit or version, impact, prerequisites, concise reproduction steps, and relevant sanitized logs. Use synthetic data; do not attach a real workspace database, resume, browser profile, or secret.
+
+
 **Security posture:** Local-first, single-user application with external job-source and employer integrations.  
 **Status:** Local authentication, encrypted credential storage, persistent account-scoped browser profiles, source ingestion, and supervised browser-assistance workflows are implemented. Playwright is the supported default; the opt-in nodriver worker remains experimental. Production readiness still requires destination-specific permission evidence, live provider/browser acceptance, licensing review, and independent security reviews of the vault and browser-profile handling.
 

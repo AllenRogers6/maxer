@@ -1,0 +1,51 @@
+# Maxer documentation
+
+This index is the maintained entry point for project documentation. Prefer improving an existing guide over creating a second document for the same workflow.
+
+## Start here
+
+- [Project overview and quick start](../README.md)
+- [Contributing](../CONTRIBUTING.md)
+- [Development environment and tests](development.md)
+- [Architecture and runtime boundaries](architecture.md)
+- [Security policy and vulnerability reporting](../SECURITY.md)
+- [Security threat model](security/threat-model.md)
+
+## Product guides
+
+| Topic | Guide |
+| --- | --- |
+| First-run setup and profile onboarding | [First-run onboarding](first-run-onboarding.md) |
+| Career assessment, occupational fit, and learning resources | [Find My Career](find-my-career.md) |
+| Discovery matching and freshness | [Discovery intelligence](discovery-intelligence.md) |
+| Labor-market indicators | [Labor-market insights](labor-market-insights.md) |
+| Resume, cover-letter, and Resume Studio workflows | [Resume and cover-letter workflows](resume-and-cover-letter-workflows.md) |
+| Application preparation and browser assistance | [Application automation](application-automation.md) |
+| Plugin packages and JavaScript SDK | [Plugin development](plugins.md) |
+| Local model setup and AI data controls | [Local AI](local-ai.md) |
+
+## Source and operator guides
+
+| Topic | Guide |
+| --- | --- |
+| Source permissions and provider review | [Source access review](source-access-review.md) |
+| Ingestion, employer discovery, and mailbox imports | [Ingestion operations](ingestion-operations.md) |
+| Live provider verification | [Live source verification](live-source-verification.md) |
+| Independent-database clusters | [Distributed sharding](distributed-sharding.md) |
+| Backup and restore | [Backup and restore](backup-restore.md) |
+| Database encryption | [Database at-rest encryption](security/database-at-rest-encryption.md) |
+| Linux desktop keyring setup | [Linux keyring setup](security/linux-keyring-setup.md) |
+| Geographic reference data | [Offline geographic data](../data/README.md) |
+
+## Extension and release references
+
+- [Chromium browser extension](../browser-extension/README.md)
+- [Desktop release launcher instructions](../release/README.txt)
+- [Algorithm inventory and evaluation guidance](algorithm-audit.md)
+- [Security review triggers and residual risks](security/threat-model.md)
+
+## Keeping docs current
+
+Documentation should describe the behavior that exists today, not an old roadmap or an unverified capability. When changing a feature, update its topic guide, examples, configuration references, and links in this index in the same pull request.
+
+The former root-level product specification mixed proposed milestones, historical implementation notes, and current behavior. It has been retired; use the architecture guide for system boundaries and the relevant feature guide for current workflow details. Source code and tests remain authoritative for implementation behavior.
