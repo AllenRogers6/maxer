@@ -45,11 +45,11 @@
   async function destroyTask(task:LoadingTask|null){
     if(!task||destroyedTasks.has(task))return;
     destroyedTasks.add(task);
-    try{await task.destroy();}catch{/* The task may already be shutting down. */}
+    try{await task.destroy();}catch{return;}
   }
 
   function cancelRenders(){
-    for(const task of renderTasks){try{task.cancel();}catch{/* Rendering may already be complete. */}}
+    for(const task of renderTasks){try{task.cancel();}catch{continue;}}
     renderTasks=[];
   }
 
