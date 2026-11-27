@@ -50,6 +50,11 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   const password = 'maxer-browser-e2e-password';
   const note = 'E2E private note: follow up with the hiring manager.';
 
+  await page.context().clearCookies();
+  const authStateResponse = await page.request.get('/api/auth/status');
+  expect(authStateResponse.status()).toBe(200);
+  expect(await authStateResponse.json()).toEqual({ initialized: false, authenticated: false });
+
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
   await page.getByLabel('Create a password').fill(password);
