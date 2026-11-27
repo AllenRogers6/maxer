@@ -38,7 +38,7 @@ export class AiAssistanceError extends Error {
   }
 }
 
-export function getAiProviderInfo() {
+export export function getAiProviderInfo() {
   const info = localAiProviderInfo();
   return { ...info, requiresConsent: info.provider === 'openai' };
 }
