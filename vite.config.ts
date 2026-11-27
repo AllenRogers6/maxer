@@ -12,6 +12,7 @@ export default defineConfig({
         'default-src': ['self'],
         'base-uri': ['self'],
         'object-src': ['none'],
+        'frame-src': ['self', 'blob:'],
         'frame-ancestors': ['none'],
         'form-action': ['self'],
         'img-src': ['self', 'data:'],

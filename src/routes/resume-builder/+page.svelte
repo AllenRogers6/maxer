@@ -138,8 +138,20 @@
   }
 
   function requestSections() {
+    const defaultTitles: Record<string, string> = {
+      summary: 'Professional Summary',
+      experience: 'Work Experience',
+      skills: 'Skills',
+      education: 'Education',
+      certifications: 'Certifications and Licenses',
+      projects: 'Projects and Selected Work',
+      volunteer: 'Volunteer Experience',
+      awards: 'Awards and Honors',
+      languages: 'Languages',
+      links: 'Professional Links'
+    };
     return sections.map((section) => {
-      const title = section.title.trim() || (section.id.startsWith('custom-') ? 'Additional Information' : section.id);
+      const title = section.title.trim() || (defaultTitles[section.id] ?? 'Additional Information');
       return section.id.startsWith('custom-')
         ? { id: section.id, title, visible: section.visible, content: section.content }
         : { id: section.id, title, visible: section.visible };
