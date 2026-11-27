@@ -315,7 +315,7 @@
         accentColor: '#40516D', titleColor: '#1A2940', bodyColor: '#202832',
         bodySize: 9.5, titleSize: 26, subtitleSize: 9, headingSize: 11, margin: 58,
         spacing: 'relaxed', lineSpacing: 1.48, paragraphSpacing: 6, pageSize: 'letter',
-        headerStyle: 'rule', headingCase: 'uppercase', titleAlignment: 'center',
+        headerStyle: 'banner', headingCase: 'uppercase', titleAlignment: 'center',
         headingRule: true, showPageNumbers: true
       }
     };
@@ -694,7 +694,7 @@
   .template-compact .template-mock-section { margin-top: 4px; }
   .template-executive { padding: 12px 10px; }
   .template-executive .template-mock-name, .template-executive .template-mock-contact { text-align: center; }
-  .template-executive .template-mock-name { color: #1a2940; font-size: clamp(.56rem, 1vw, .74rem); }
+  .template-executive .template-mock-name { padding: 8px 3px; border-radius: 2px; background: #40516d; color: #fff; font-size: clamp(.56rem, 1vw, .74rem); }
   .template-executive .template-mock-section { color: #40516d; border-color: #40516d; }
   .design-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
   .design-color-grid input[type="color"] { width: 100%; height: 42px; padding: 0.15rem; border: 1px solid var(--border, #d8dee5); border-radius: 8px; background: transparent; }

@@ -198,7 +198,7 @@ describe('shared document rendering and export', () => {
     const documentXml = readDocxEntry(docx, 'word/document.xml');
     const stylesXml = readDocxEntry(docx, 'word/styles.xml');
     expect(documentXml).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
-    expect(documentXml).toContain('PROFESSIONAL SUMMARY');
+    expect(documentXml).toContain('Professional Summary');
     expect(stylesXml).toContain('w:sz w:val="60"');
     expect(stylesXml).toContain('w:fill="');
   });
