@@ -2,10 +2,18 @@ import { createHash } from 'node:crypto';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import type { BrowserPage, BrowserProvider } from './browser-driver.js';
 import { getReusableApplicationQuestionKey, humanizeVoluntarySelfIdentificationPrompt, isEmployerScopedApplicationQuestion, isVoluntarySelfIdentificationPrompt } from './application-question-intents.js';
-import { cleanBrowserLabel, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, classifyConfirmedProfileField, fieldSignal } from './browser-assistance-profile.js';
+import {
+  cleanBrowserLabel,
+  isConfirmedPhoneCountryControl,
+  isConfirmedLocationAutocompleteControl,
+  classifyConfirmedProfileField,
+  fieldSignal,
+  type BrowserFormField,
+  type ConfirmedProfileField
+} from './browser-assistance-profile.js';
 import { normalizeApplicationAnswerOption } from './application-value-normalization.js';
 export { normalizeApplicationAnswerOption };
-import type { BrowserFormField, ConfirmedProfileField } from './browser-assistance-profile.js';
+
 import { classifyJunkieControl, isJunkieControlCandidate } from './junkie/index.js';
 import {
   buildApplicationQuestionIdentity,
@@ -510,7 +518,6 @@ export function buildBrowserApplicationQuestions(
   });
 }
 
-
 function normalizeApplicationCityOption(value: string): string {
   return normalizeApplicationAnswerOption(value.replace(/\bst\.?\s/gi, 'saint '));
 }
@@ -662,7 +669,6 @@ export function applicationCountrySearchVariants(value: string): string[] {
   return [...new Set([cleaned, displayName, ...aliases].map((item) => item.trim()).filter(Boolean))].slice(0, 8);
 }
 
-
 export function shouldPersistConfirmedCountryOptionValue(existing: string, selected: string): boolean {
   return Boolean(existing.trim() && selected.trim() &&
     existing.trim() !== selected.trim() &&
@@ -761,7 +767,6 @@ export function applicationAnswerMatchesOption(
     countryTarget === countryLabel || (!countryLabel && countryTarget === countryValue)
   ));
 }
-
 
 export function resolveBrowserQuestionControlIndices(
   expected: readonly BrowserQuestionControlIdentity[],

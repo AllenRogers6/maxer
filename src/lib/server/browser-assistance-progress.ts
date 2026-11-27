@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { resolveConfiguredEmployerApplicationLandingUrl } from '../application-adapter-config.js';
+import {
+  resolveConfiguredEmployerApplicationLandingUrl,
+  type ApplicationAdapterMappingConfig
+} from '../application-adapter-config.js';
 import { isApplicationAdapterHost, resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 import type { BrowserPage, BrowserProvider, BrowserDriverSession } from './browser-driver.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
@@ -9,7 +12,6 @@ import { getBrowserPageControlSignals, classifyBrowserPageKind, resolveSupported
 import { getSearchPreferences } from './jobs.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import { getConnectedAccount } from './connected-accounts.js';
-import type { ApplicationAdapterMappingConfig } from '../application-adapter-config.js';
 
 export interface BrowserProgressSessionDetails {
   id: string;

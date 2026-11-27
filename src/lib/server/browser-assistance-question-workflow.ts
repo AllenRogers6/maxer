@@ -3,10 +3,25 @@ import { getDatabase } from './db/index.js';
 import { listApplicationAnswerDrafts, stableApplicationAnswerQuestionKey } from './application-automation.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
-import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox } from './browser-assistance-questions.js';
+import {
+  resolveApplicationFormFieldSelector,
+  buildBrowserApplicationQuestions,
+  filterBrowserApplicationQuestionsForPermissions,
+  filterRequiredUnansweredBrowserQuestions,
+  shouldReplaceInvalidEmployerAnswer,
+  browserTextValueFitsMaxLength,
+  reviewedApplicationValueReadbackMatches,
+  normalizeApplicationAnswerOption,
+  applicationAnswerMatchesOption,
+  splitApplicationMultiSelectAnswer,
+  mergeReviewedApplicationOptionValues,
+  shouldRetainReviewedApplicationCheckbox,
+  type BrowserApplicationQuestion,
+  type BrowserQuestionControl
+} from './browser-assistance-questions.js';
 import { isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import { isConfirmedLocationAutocompleteControl, isConfirmedPhoneCountryControl } from './browser-assistance-profile.js';
-import type { BrowserApplicationQuestion, BrowserQuestionControl } from './browser-assistance-questions.js';
+
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, readBrowserComboboxOptionsForReview } from './browser-assistance-widgets.js';
@@ -1761,5 +1776,4 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   }
   return visibleQuestions(questions);
 }
-
 

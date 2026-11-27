@@ -2,8 +2,13 @@ import { parseInternationalProfilePhone, validateInternationalProfilePhone } fro
 import { getSearchPreferences } from './jobs.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import type { BrowserLocator, BrowserPage } from './browser-driver.js';
-import { profileLocationParts, confirmedProfileOptionMatches } from './browser-assistance-profile.js';
-import type { ConfirmedProfileField, BrowserFormField } from './browser-assistance-profile.js';
+import {
+  profileLocationParts,
+  confirmedProfileOptionMatches,
+  type ConfirmedProfileField,
+  type BrowserFormField
+} from './browser-assistance-profile.js';
+
 import {
   normalizeApplicationAnswerOption,
   applicationCityOptionMatches,
@@ -793,8 +798,6 @@ export async function selectBrowserComboboxOption(
       reason: 'The employer combobox exposed no readable options in its active listbox. Maxer left the field unchanged.' + diagnosticMessage
     };
   }
-
-
 
   if (matches.length !== 1) {
     if (!matches.length && profileField === 'country') {

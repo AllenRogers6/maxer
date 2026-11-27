@@ -1,15 +1,27 @@
-import { createSubmissionPayloadSnapshot } from './application-submission-payload.js';
+import {
+  createSubmissionPayloadSnapshot,
+  type SubmissionPayloadSnapshot
+} from './application-submission-payload.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
-import { resolveEmployerAttachmentReviewFiles, inspectEmployerFileInputs, employerFileInputIdentity } from './browser-assistance-attachments.js';
+import {
+  resolveEmployerAttachmentReviewFiles,
+  inspectEmployerFileInputs,
+  employerFileInputIdentity,
+  type VerifiedEmployerAttachment
+} from './browser-assistance-attachments.js';
 import { cleanBrowserLabel, classifyConfirmedProfileField } from './browser-assistance-profile.js';
 import { humanizeQuestionName, resolveApplicationFormFieldSelector } from './browser-assistance-questions.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
-import { buildBrowserReviewValueFingerprints, buildBrowserReviewFields, findMissingRequiredGreenhouseSchemaFields } from './browser-assistance-review.js';
-import type { BrowserFinalApplicationReview } from './browser-assistance-review.js';
+import {
+  buildBrowserReviewValueFingerprints,
+  buildBrowserReviewFields,
+  findMissingRequiredGreenhouseSchemaFields,
+  type BrowserFinalApplicationReview
+} from './browser-assistance-review.js';
+
 import type { BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
-import type { SubmissionPayloadSnapshot } from './application-submission-payload.js';
-import type { VerifiedEmployerAttachment } from './browser-assistance-attachments.js';
+
 import type { BrowserFieldEvidenceRecord } from './application-field-evidence.js';
 import type { ApplicationFormModel } from './application-form-model.js';
 import type { ApplicationFillPlan } from './application-fill-plan.js';
@@ -294,5 +306,4 @@ export async function getBrowserFinalApplicationReviewForSession(applicationId: 
     submissionPayloadGate
   };
 }
-
 
