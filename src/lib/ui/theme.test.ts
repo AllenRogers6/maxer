@@ -22,10 +22,10 @@ describe('theme contrast safeguards', () => {
       for (const dark of [false, true]) {
         const variables = buildThemeVariables(preferences, dark);
         const surface = dark ? '#182428' : '#FFFFFF';
-        expect(contrastRatio(variables['--mx-accent-foreground']!, variables['--mx-accent']!), preset + ' button contrast').toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(variables['--mx-danger-foreground']!, variables['--mx-danger']!), preset + ' danger button contrast').toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(variables['--mx-accent-strong']!, variables['--mx-accent-soft']!), preset + ' link contrast').toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(variables['--mx-text']!, surface), preset + ' body contrast').toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(variables['--mx-accent-foreground']!, variables['--mx-accent']!)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(variables['--mx-danger-foreground']!, variables['--mx-danger']!)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(variables['--mx-accent-strong']!, variables['--mx-accent-soft']!)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(variables['--mx-text']!, surface)).toBeGreaterThanOrEqual(4.5);
       }
     }
   });
@@ -35,7 +35,7 @@ describe('theme contrast safeguards', () => {
       const variables = buildThemeVariables(defaultThemePreferences(), dark);
       const surface = dark ? '#182428' : '#FFFFFF';
       for (const key of ['--mx-text', '--mx-muted', '--mx-success', '--mx-warning', '--mx-danger', '--mx-info']) {
-        expect(contrastRatio(variables[key]!, surface), key + ' contrast').toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(variables[key]!, surface)).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

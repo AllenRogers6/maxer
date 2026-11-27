@@ -3220,7 +3220,7 @@ describe('confirmed profile field classifier golden cases', () => {
       { name: 'demographic gender', field: { tagName: 'select', type: 'select', label: 'Gender identity' }, expected: null }
     ];
     for (const item of cases) {
-      expect(classifyConfirmedProfileField(item.field), item.name).toBe(item.expected);
+      expect(classifyConfirmedProfileField(item.field)).toBe(item.expected);
     }
   });
 });
@@ -3643,7 +3643,7 @@ describe('localized confirmed profile field labels', () => {
       ['Telefonnummer', 'phone'],
       ['Número de telefone', 'phone']
     ];
-    for (const [label, expected] of cases) expect(classify(label), label).toBe(expected);
+    for (const [label, expected] of cases) expect(classify(label)).toBe(expected);
   });
 
   it('recognizes only explicit current-residence location labels', () => {
@@ -3661,12 +3661,12 @@ describe('localized confirmed profile field labels', () => {
       ['Pays actuel', 'country'],
       ['Wohnland', 'country']
     ];
-    for (const [label, expected] of cases) expect(classify(label), label).toBe(expected);
+    for (const [label, expected] of cases) expect(classify(label)).toBe(expected);
   });
 
   it('abstains on ambiguous localized names and prospective work locations', () => {
     for (const label of ['Nome', 'Stadt', 'Cidade de trabalho', 'Ville pour le poste', 'País de trabajo']) {
-      expect(classify(label), label).toBeNull();
+      expect(classify(label)).toBeNull();
     }
   });
 });
@@ -3862,7 +3862,7 @@ describe('confirmed profile classifier deny-list golden cases', () => {
       "Preferred name"
     ];
     for (const label of labels) {
-      expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label }), label).toBeNull();
+      expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label })).toBeNull();
     }
   });
 
@@ -3878,7 +3878,7 @@ describe('confirmed profile classifier deny-list golden cases', () => {
       { tagName: 'input', type: 'url', label: 'Previous website' },
       { tagName: 'input', type: 'url', label: 'Reference URL' }
     ] as const;
-    for (const field of cases) expect(classifyConfirmedProfileField(field), field.label).toBeNull();
+    for (const field of cases) expect(classifyConfirmedProfileField(field)).toBeNull();
   });
 
   it('keeps canonical field recognition stable under case, whitespace, and required-marker changes', () => {
@@ -3904,7 +3904,7 @@ describe('confirmed profile classifier deny-list golden cases', () => {
         label + ' *'
       ];
       for (const variant of variants) {
-        expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: variant }), variant).toBe(expected);
+        expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: variant })).toBe(expected);
       }
     }
   });
@@ -3919,7 +3919,7 @@ describe('confirmed profile classifier deny-list golden cases', () => {
       'Have you never worked for this employer?'
     ];
     for (const label of prompts) {
-      expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label }), label).toBeNull();
+      expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label })).toBeNull();
     }
   });
 });
@@ -3935,7 +3935,7 @@ describe('confirmed profile classifier URL deny-list', () => {
       'Other URL',
       'Previous URL'
     ]) {
-      expect(classifyConfirmedProfileField({ tagName: 'input', type: 'url', label }), label).toBeNull();
+      expect(classifyConfirmedProfileField({ tagName: 'input', type: 'url', label })).toBeNull();
     }
   });
 });

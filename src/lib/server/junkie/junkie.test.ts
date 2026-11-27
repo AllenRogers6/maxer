@@ -255,8 +255,8 @@ describe('Junkie semantic question analysis', () => {
         autocomplete: 'given-name',
         ...context
       });
-      expect(assessment.profileField, JSON.stringify(context)).toBeNull();
-      expect(assessment.requiresReview, JSON.stringify(context)).toBe(true);
+      expect(assessment.profileField).toBeNull();
+      expect(assessment.requiresReview).toBe(true);
       expect(assessment.analysis.signals).toContain('third-party-profile-context');
     }
   });
@@ -294,8 +294,8 @@ describe('Junkie semantic question analysis', () => {
     ];
     for (const prompt of cases) {
       const assessment = classifyJunkieControl({ tagName: 'input', type: 'text', label: prompt, name: 'answer' });
-      expect(assessment.sensitive, prompt).toBe(true);
-      expect(assessment.requiresReview, prompt).toBe(true);
+      expect(assessment.sensitive).toBe(true);
+      expect(assessment.requiresReview).toBe(true);
     }
   });
 
@@ -395,8 +395,8 @@ describe('Junkie semantic question analysis', () => {
       const assessment = classifyJunkieControl({
         tagName: 'input', type: 'text', name: 'eligibility', id: 'eligibility', label: prompt
       });
-      expect(assessment.sensitive, prompt).toBe(true);
-      expect(assessment.analysis.risk, prompt).toBe('sensitive');
+      expect(assessment.sensitive).toBe(true);
+      expect(assessment.analysis.risk).toBe('sensitive');
     }
   });
 

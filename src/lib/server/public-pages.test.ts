@@ -181,7 +181,7 @@ describe('public network destination validation', () => {
     expect(isPublicAddress('8.8.8.8')).toBe(true);
     expect(isPublicAddress('2606:4700:4700::1111')).toBe(true);
     for (const address of ['127.0.0.1', '10.0.0.1', '169.254.169.254', '192.0.2.10', '198.51.100.12', '224.0.0.1', '::1', 'fc00::1', 'fe80::1', '2001:db8::1', '::ffff:8.8.8.8']) {
-      expect(isPublicAddress(address), address).toBe(false);
+      expect(isPublicAddress(address)).toBe(false);
     }
   });
 });
@@ -190,7 +190,7 @@ describe('public network destination validation', () => {
 describe('restricted automated job board access', () => {
   it('blocks platforms that prohibit unauthorized scraping', () => {
     for (const host of ['indeed.com', 'careers.indeed.com', 'linkedin.com', 'www.linkedin.com', 'ziprecruiter.com', 'www.ziprecruiter.com']) {
-      expect(isAutomatedScrapingRestrictedHost(host), host).toBe(true);
+      expect(isAutomatedScrapingRestrictedHost(host)).toBe(true);
     }
     expect(isAutomatedScrapingRestrictedHost('careers.example.test')).toBe(false);
   });
