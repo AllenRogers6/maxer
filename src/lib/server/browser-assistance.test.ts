@@ -2912,7 +2912,7 @@ describe('Auto Apply browser and form progression', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
     expect(driver).toMatch(/start\(sessionId: string, url: string, provider: BrowserProvider, profileAccountId\?: string, headless\?: boolean,/);
-    const launchStart = driver.indexOf('browser = await chromium.launch({');
+    const launchStart = driver.indexOf('browserServer = await chromium.launchServer({');
     const launchEnd = driver.indexOf('\n      });', launchStart);
     expect(launchStart).toBeGreaterThanOrEqual(0);
     expect(driver.slice(launchStart, launchEnd)).toContain('headless,');
