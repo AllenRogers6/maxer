@@ -205,17 +205,6 @@
     return { text: text.slice(leading, finish), starts: starts.slice(leading, finish), ends: ends.slice(leading, finish) };
   }
 
-  function findTextRange(source: string, selectedText: string): { start: number; end: number } | null {
-    const haystack = normalizeForSearch(source);
-    const needle = normalizeForSearch(selectedText);
-    if (!needle.text) return null;
-    const position = haystack.text.indexOf(needle.text);
-    if (position < 0) return null;
-    const start = haystack.starts[position];
-    const end = haystack.ends[position + needle.text.length - 1];
-    return start === undefined || end === undefined ? null : { start, end };
-  }
-
   function findTextRanges(source: string, selectedText: string): Array<{ start: number; end: number }> {
     const haystack = normalizeForSearch(source);
     const needle = normalizeForSearch(selectedText);
@@ -232,7 +221,7 @@
     return matches;
   }
 
-  function describePdfEditTarget(source: string, target: Omit<PdfEditTarget, 'context'>): PdfEditTarget {
+  function describePdfEditTarget(source: string, target: PdfEditTarget): PdfEditTarget {
     return {
       ...target,
       context: source.slice(Math.max(0, target.start - 36), Math.min(source.length, target.end + 36)).replace(/\s+/g, ' ').trim()
@@ -306,8 +295,9 @@
         pdfEditError = 'This heading changed while the edit was open. Select the text again before applying your change.';
         return;
       }
-      if (remove) updateSectionVisibility(section, false);
-      else updateSectionTitle(section, section.title.slice(0, target.start) + pdfEditValue + section.title.slice(target.end));
+      const updatedTitle = section.title.slice(0, target.start) + (remove ? '' : pdfEditValue) + section.title.slice(target.end);
+      if (remove && !updatedTitle.trim()) updateSectionVisibility(section, false);
+      else updateSectionTitle(section, updatedTitle);
     } else {
       const source = target.kind === 'section-content'
         ? sections.find((item) => item.id === target.sectionId)?.content ?? ''
@@ -1034,7 +1024,7 @@
           </div>
           <p class="fine-print">Selected text: “{pdfEditTarget.original}”</p>
           {#if pdfEditTarget.kind === 'section-title' && pdfEditValue === pdfEditTarget.original}
-            <p class="fine-print">Editing a section heading. Delete will remove that section from the PDF.</p>
+            <p class="fine-print">Deleting the entire heading removes its section. Deleting only part changes the heading text.</p>
           {/if}
           <textarea bind:value={pdfEditValue} rows="3" maxlength="12000" aria-label="Edit selected PDF text"></textarea>
           <div class="pdf-edit-actions">
