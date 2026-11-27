@@ -288,11 +288,11 @@ function unescapeMarkup(input: string): string {
   return input
     .replace(/\\(?=<\/?[a-z][^>]*>)/gi, '')
     .replace(/\\([\\])/g, '$1')
-    .replace(/\\([<>{}\[\]])/g, '$1');
+    .replace(/\\([<>{}[\]])/g, '$1');
 }
 
 function splitInlineBullets(line: string): string[] {
-  if (!/\s[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤]\s/u.test(line)) return [line];
+  if (!/\s(?:[•·▪◦‣➢►●■]|✅|✓|🔹|🔸|⭐|➡️|👉|➤)\s/u.test(line)) return [line];
   return line.split(/\s+[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤]\s+/u).map((part) => part.trim()).filter(Boolean);
 }
 

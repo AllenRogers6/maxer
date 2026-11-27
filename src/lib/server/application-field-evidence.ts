@@ -148,7 +148,7 @@ export function mayWriteBrowserField(input: {
 export function createBrowserFieldEvidenceRecord(input: BrowserFieldEvidenceRecord): BrowserFieldEvidenceRecord {
   if (!mayWriteBrowserField(input)) throw new Error('Field evidence does not satisfy the autofill safety policy.');
   if (!input.label.trim() || input.label.length > 160 ||
-      !/^https:\/\//.test(input.pageUrl) ||
+      !input.pageUrl.startsWith('https://') ||
       !['passed', 'failed'].includes(input.verifyResult) ||
       !input.verificationReason.trim() || input.verificationReason.length > 80 ||
       !Number.isFinite(Date.parse(input.recordedAt))) {

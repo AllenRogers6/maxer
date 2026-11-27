@@ -438,7 +438,7 @@ export function isApplicationAdapterApiSubmissionPath(platformId: ApplicationAda
     const path = decodeURIComponent(url.pathname).toLowerCase();
     if (BLOCKED_API_SUBMISSION_PATH.test(path)) return false;
     const patterns = API_SUBMISSION_PATH_PATTERNS[platformId] ?? [];
-    return patterns.length > 0 && patterns.some((pattern) => new RegExp(pattern, 'i').test(path));
+    return patterns.some((pattern) => new RegExp(pattern, 'i').test(path));
   } catch {
     return false;
   }

@@ -164,8 +164,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
     ...requirements.preferred.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 1 })))
   ].filter((item, index, all) => all.findIndex((candidate) => includesPhrase(candidate.text, item.text) &&
     includesPhrase(item.text, candidate.text)) === index);
-  const evidenceSources = [
-    ...structuredEntries.flatMap((entry) => {
+  const evidenceSources = structuredEntries.flatMap((entry) => {
       const source = entry.entryType === 'experience_bullet' ? 'experience'
         : entry.section === 'skills' ? 'skills'
         : entry.section === 'education' ? 'education'
@@ -178,8 +177,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
         ? entry.sourceText.replace(/^\s*[•●▪◦*-]\s+/, '').trim()
         : entry.value;
       return text ? [{ id: entry.id, text, source }] : [];
-    })
-  ];
+    });
   const mappedEvidence = rankRequirementEvidence(weightedRequirements, evidenceSources);
   const availableEvidence = mappedEvidence.filter((item) => item.id && includesPhrase(item.text, item.requirement))
     .filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
