@@ -39,7 +39,9 @@ Configuration belongs in the untracked `.env` file. Start from [.env.example](..
 | --- | --- |
 | `npm run dev` | Start the local SvelteKit/Vite development server |
 | `npm run worker` | Start the scheduled/background worker |
-| `npm run check` | Run Svelte and TypeScript checks |
+| `npm run lint` | Run Oxlint across JavaScript, TypeScript, and Svelte script blocks |
+| `npm run lint:fix` | Apply safe automatic Oxlint fixes |
+| `npm run check` | Run Svelte and TypeScript checks, including component-template diagnostics |
 | `npm test` | Run the Vitest suite once |
 | `npm run test:twice` | Run the full Vitest suite twice |
 | `npm run build` | Create the production build |
@@ -49,6 +51,8 @@ Configuration belongs in the untracked `.env` file. Start from [.env.example](..
 | `npm run test:desktop` | Run Electron main-process and desktop helper tests |
 | `npm run test:backup-restore` | Rehearse encrypted database backup and restore |
 | `npm run test:document-exports` | Verify generated PDF/DOCX interoperability |
+
+Oxlint checks JavaScript/TypeScript files and the `<script>` blocks in Svelte components. Svelte markup, template expressions, component diagnostics, and accessibility warnings remain covered by `svelte-check` through `npm run check`; Oxlint does not replace it. The lint config treats correctness findings as errors and reports suspicious/performance findings as warnings.
 
 The `predev`, `precheck`, `pretest`, and `prebuild` lifecycle scripts prepare PDF fonts automatically. On a clean checkout this may require network access to fetch the pinned source files. Generated font assets are ignored by Git.
 

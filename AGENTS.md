@@ -50,7 +50,7 @@ Do not describe a planned, experimental, fixture-only, or recognized-but-unsuppo
 3. Add regression tests for normal behavior, invalid input, permission boundaries, and failure handling.
 4. Add a new numbered SQL migration for schema changes; never rewrite a migration that may have shipped.
 5. Update documentation when behavior, configuration, permissions, data handling, or operational recovery changes.
-6. Run the focused tests, `npm run check`, relevant broader tests, and `npm run build`. Use [CONTRIBUTING.md](CONTRIBUTING.md) for extended validation commands.
+6. Run `npm run lint`, focused tests, `npm run check`, relevant broader tests, and `npm run build`. Use [CONTRIBUTING.md](CONTRIBUTING.md) for extended validation commands.
 7. Review the final diff for data exposure, permission broadening, SSRF, race conditions, unbounded work, and migration/data-loss risks.
 
 ## Completion report

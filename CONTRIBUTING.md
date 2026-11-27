@@ -34,6 +34,7 @@ The worker is useful when testing scheduled source ingestion, notifications, and
 Run the narrowest relevant tests while developing, then validate the broader change before requesting review.
 
 ```bash
+npm run lint
 npm run check
 npx vitest run src/lib/server/example.test.ts
 npm run test:twice
@@ -41,7 +42,7 @@ npm run build
 npm run verify
 ```
 
-Replace the example test path with the test covering your change. Useful additional checks include:
+Use `npm run lint:fix` to apply safe automatic Oxlint fixes, then rerun `npm run lint`. Replace the example test path with the test covering your change. Useful additional checks include:
 
 ```bash
 npm run test:e2e
