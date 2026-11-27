@@ -38,11 +38,19 @@ export interface ResumeDesignOptions {
   titleColor?: string;
   bodyColor?: string;
   bodySize?: number;
+  titleSize?: number;
+  subtitleSize?: number;
   headingSize?: number;
   margin?: number;
   spacing?: 'compact' | 'normal' | 'relaxed';
+  lineSpacing?: number;
+  paragraphSpacing?: number;
+  pageSize?: 'letter' | 'a4';
+  headerStyle?: 'plain' | 'rule' | 'banner';
+  headingCase?: 'uppercase' | 'title';
   titleAlignment?: 'left' | 'center';
   headingRule?: boolean;
+  showPageNumbers?: boolean;
 }
 
 type TemplateStyle = {
@@ -50,14 +58,16 @@ type TemplateStyle = {
   titleColor: string; accentColor: string; bodyColor: string;
   titleHex: string; accentHex: string; bodyHex: string;
   headingBefore: number; paragraphAfter: number; bulletAfter: number; lineSpacing: number;
+  pageWidth: number; pageHeight: number; pageSize: 'letter' | 'a4';
+  headerStyle: 'plain' | 'rule' | 'banner'; headingCase: 'uppercase' | 'title'; showPageNumbers: boolean;
   titleAlignment: 'left' | 'center'; subtitleRule: boolean; headingRule: boolean;
 };
 
 const TEMPLATE_STYLES: Record<ResumeTemplate, TemplateStyle> = {
-  ats: { margin: 52, titleSize: 22, subtitleSize: 9, headingSize: 10, bodySize: 9.2, titleColor: '0.08 0.10 0.13', accentColor: '0.16 0.25 0.37', bodyColor: '0.10 0.12 0.15', titleHex: '141A22', accentHex: '29405E', bodyHex: '191F26', headingBefore: 5, paragraphAfter: 3, bulletAfter: 2, lineSpacing: 1.38, titleAlignment: 'left', subtitleRule: false, headingRule: false },
-  modern: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.08 0.16 0.19', accentColor: '0.04 0.38 0.39', bodyColor: '0.12 0.16 0.17', titleHex: '14292F', accentHex: '0A6164', bodyHex: '1F292B', headingBefore: 8, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, titleAlignment: 'left', subtitleRule: true, headingRule: false },
-  compact: { margin: 42, titleSize: 20, subtitleSize: 8.5, headingSize: 9.5, bodySize: 8.6, titleColor: '0.09 0.14 0.22', accentColor: '0.17 0.31 0.51', bodyColor: '0.12 0.15 0.19', titleHex: '17243A', accentHex: '2B4F82', bodyHex: '1F2730', headingBefore: 5, paragraphAfter: 2, bulletAfter: 1, lineSpacing: 1.34, titleAlignment: 'left', subtitleRule: false, headingRule: false },
-  executive: { margin: 58, titleSize: 26, subtitleSize: 9, headingSize: 11, bodySize: 9.5, titleColor: '0.10 0.16 0.25', accentColor: '0.25 0.32 0.43', bodyColor: '0.12 0.15 0.19', titleHex: '1A2940', accentHex: '40516D', bodyHex: '202832', headingBefore: 10, paragraphAfter: 6, bulletAfter: 4, lineSpacing: 1.48, titleAlignment: 'center', subtitleRule: true, headingRule: true }
+  ats: { margin: 52, titleSize: 22, subtitleSize: 9, headingSize: 10, bodySize: 9.2, titleColor: '0.08 0.10 0.13', accentColor: '0.16 0.25 0.37', bodyColor: '0.10 0.12 0.15', titleHex: '141A22', accentHex: '29405E', bodyHex: '191F26', headingBefore: 5, paragraphAfter: 3, bulletAfter: 2, lineSpacing: 1.38, headerStyle: 'plain', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true },
+  modern: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.08 0.16 0.19', accentColor: '0.04 0.38 0.39', bodyColor: '0.12 0.16 0.17', titleHex: '14292F', accentHex: '0A6164', bodyHex: '1F292B', headingBefore: 8, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, headerStyle: 'rule', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true },
+  compact: { margin: 42, titleSize: 20, subtitleSize: 8.5, headingSize: 9.5, bodySize: 8.6, titleColor: '0.09 0.14 0.22', accentColor: '0.17 0.31 0.51', bodyColor: '0.12 0.15 0.19', titleHex: '17243A', accentHex: '2B4F82', bodyHex: '1F2730', headingBefore: 5, paragraphAfter: 2, bulletAfter: 1, lineSpacing: 1.34, headerStyle: 'plain', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true },
+  executive: { margin: 58, titleSize: 26, subtitleSize: 9, headingSize: 11, bodySize: 9.5, titleColor: '0.10 0.16 0.25', accentColor: '0.25 0.32 0.43', bodyColor: '0.12 0.15 0.19', titleHex: '1A2940', accentHex: '40516D', bodyHex: '202832', headingBefore: 10, paragraphAfter: 6, bulletAfter: 4, lineSpacing: 1.48, headerStyle: 'rule', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: true, showPageNumbers: true }
 };
 
 function colorStyle(value: string | undefined, fallbackHex: string, fallbackRgb: string): { hex: string; rgb: string } {
@@ -77,15 +87,24 @@ function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDe
   const body = colorStyle(design?.bodyColor, base.bodyHex, base.bodyColor);
   const spacing = design?.spacing ?? 'normal';
   const spacingFactor = spacing === 'compact' ? 0.68 : spacing === 'relaxed' ? 1.45 : 1;
+  const pageSize = design?.pageSize ?? 'letter';
   return {
     ...base,
     margin: Number.isFinite(design?.margin) ? Math.max(32, Math.min(72, design!.margin!)) : base.margin,
     bodySize: Number.isFinite(design?.bodySize) ? Math.max(7.5, Math.min(12, design!.bodySize!)) : base.bodySize,
+    titleSize: Number.isFinite(design?.titleSize) ? Math.max(18, Math.min(34, design!.titleSize!)) : base.titleSize,
+    subtitleSize: Number.isFinite(design?.subtitleSize) ? Math.max(7, Math.min(13, design!.subtitleSize!)) : base.subtitleSize,
     headingSize: Number.isFinite(design?.headingSize) ? Math.max(9, Math.min(15, design!.headingSize!)) : base.headingSize,
     headingBefore: base.headingBefore * spacingFactor,
-    paragraphAfter: base.paragraphAfter * spacingFactor,
+    paragraphAfter: Number.isFinite(design?.paragraphSpacing) ? Math.max(0, Math.min(12, design!.paragraphSpacing!)) : base.paragraphAfter * spacingFactor,
     bulletAfter: base.bulletAfter * spacingFactor,
-    lineSpacing: spacing === 'compact' ? 1.28 : spacing === 'relaxed' ? 1.62 : base.lineSpacing,
+    lineSpacing: Number.isFinite(design?.lineSpacing) ? Math.max(1.1, Math.min(1.9, design!.lineSpacing!)) : spacing === 'compact' ? 1.28 : spacing === 'relaxed' ? 1.62 : base.lineSpacing,
+    pageSize,
+    pageWidth: pageSize === 'a4' ? 595.28 : LETTER_WIDTH,
+    pageHeight: pageSize === 'a4' ? 841.89 : LETTER_HEIGHT,
+    headerStyle: design?.headerStyle ?? base.headerStyle,
+    headingCase: design?.headingCase ?? base.headingCase,
+    showPageNumbers: typeof design?.showPageNumbers === 'boolean' ? design.showPageNumbers : base.showPageNumbers,
     titleAlignment: design?.titleAlignment === 'center' ? 'center' : design?.titleAlignment === 'left' ? 'left' : base.titleAlignment,
     headingRule: typeof design?.headingRule === 'boolean' ? design.headingRule : base.headingRule,
     accentHex: accent.hex,
@@ -899,11 +918,11 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
   const pages: PdfPage[] = [];
   let commands: string[] = [];
   let annotations: PdfAnnotation[] = [];
-  let y = LETTER_HEIGHT - style.margin;
-  const contentWidth = LETTER_WIDTH - style.margin * 2;
+  let y = style.pageHeight - style.margin;
+  const contentWidth = style.pageWidth - style.margin * 2;
   const lineHeight = (size: number) => size * style.lineSpacing;
   const blockLines = (block: DocumentBlock) => wrapTextByWidth(
-    block.type === 'heading' ? block.text.toUpperCase() : block.text,
+    block.type === 'heading' && style.headingCase === 'uppercase' ? block.text.toUpperCase() : block.text,
     contentWidth - (block.type === 'bullet' ? 18 : 0),
     blockFontSize(block, style),
     fonts,
@@ -917,21 +936,23 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
   };
   const finishPage = () => {
     if (commands.length) {
-      const pageLabel = 'Page ' + (pages.length + 1);
-      const pageX = LETTER_WIDTH - style.margin - measurePdfText(pageLabel, 8, fonts, false);
-      commands.push('0.42 0.46 0.50 rg');
-      for (const run of pdfFontRuns(pageLabel, fonts, false)) {
-        const resource = fonts.resourceNames.get(run.font);
-        if (!resource) throw new Error('A PDF font resource was not registered.');
-        commands.push('BT /' + resource + ' 8 Tf ' + (run.invisible ? '3 Tr ' : '') +
-          '1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm <' + run.font.encode(run.text) +
-          '> Tj' + (run.invisible ? ' 0 Tr' : '') + ' ET');
+      if (style.showPageNumbers) {
+        const pageLabel = 'Page ' + (pages.length + 1);
+        const pageX = style.pageWidth - style.margin - measurePdfText(pageLabel, 8, fonts, false);
+        commands.push('0.42 0.46 0.50 rg');
+        for (const run of pdfFontRuns(pageLabel, fonts, false)) {
+          const resource = fonts.resourceNames.get(run.font);
+          if (!resource) throw new Error('A PDF font resource was not registered.');
+          commands.push('BT /' + resource + ' 8 Tf ' + (run.invisible ? '3 Tr ' : '') +
+            '1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm <' + run.font.encode(run.text) +
+            '> Tj' + (run.invisible ? ' 0 Tr' : '') + ' ET');
+        }
       }
       pages.push({ stream: commands.join('\n'), annotations });
     }
     commands = [];
     annotations = [];
-    y = LETTER_HEIGHT - style.margin;
+    y = style.pageHeight - style.margin;
   };
   const drawLine = (
     text: string,
@@ -945,8 +966,8 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     if (y < style.margin + lineHeight(size)) finishPage();
     if (y < style.margin + lineHeight(size)) throw new Error('PDF layout could not place a document line without clipping.');
     const width = measurePdfText(text, size, fonts, bold);
-    const alignedX = alignment === 'right' ? LETTER_WIDTH - style.margin - width
-      : alignment === 'center' ? (LETTER_WIDTH - width) / 2 : x;
+    const alignedX = alignment === 'right' ? style.pageWidth - style.margin - width
+      : alignment === 'center' ? (style.pageWidth - width) / 2 : x;
     commands.push(color + ' rg');
     let runX = alignedX;
     for (const run of pdfFontRuns(text, fonts, bold)) {
@@ -980,7 +1001,7 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     const after = block.type === 'title' ? 2 : block.type === 'subtitle' ? 12 : block.type === 'heading' ? 2 : block.type === 'bullet' ? style.bulletAfter : style.paragraphAfter;
     const extraRule = block.type === 'subtitle' && style.subtitleRule ? 12 : 0;
     const blockHeight = estimateHeight(block);
-    const pageCapacity = LETTER_HEIGHT - style.margin * 2;
+    const pageCapacity = style.pageHeight - style.margin * 2;
 
     if (commands.length && blockHeight <= pageCapacity && y - blockHeight < style.margin) finishPage();
 
@@ -997,6 +1018,12 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     }
 
     y -= before;
+    if (block.type === 'title' && index === 0 && style.headerStyle === 'banner') {
+      const bannerHeight = lines.length * lineHeight(size) + 18;
+      commands.push(style.accentColor + ' rg 0 ' + (y - bannerHeight + 8).toFixed(2) + ' ' +
+        style.pageWidth.toFixed(2) + ' ' + (bannerHeight + 8).toFixed(2) + ' re f');
+    }
+
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
       const line = lines[lineIndex]!;
       if (block.type === 'bullet') {
@@ -1007,8 +1034,10 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
       } else if (block.type === 'link') {
         drawLine(line, size, false, '0.08 0.28 0.54', style.margin, 'left', safeDocumentLink(block.url) ?? undefined);
       } else {
-        const color = block.type === 'title' ? style.titleColor
+        const color = block.type === 'title' && style.headerStyle === 'banner' ? '1 1 1'
+          : block.type === 'title' ? style.titleColor
           : block.type === 'heading' ? style.accentColor
+          : block.type === 'subtitle' && style.headerStyle === 'banner' ? '0.95 0.97 0.98'
           : block.type === 'subtitle' ? '0.32 0.37 0.40'
           : style.bodyColor;
         const alignment = block.type === 'title' ? style.titleAlignment : 'left';
@@ -1016,13 +1045,17 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
       }
     }
 
-    if (block.type === 'subtitle' && style.subtitleRule) {
+    if (block.type === 'title' && style.headerStyle === 'rule') {
+      y -= 3;
+      commands.push(style.accentColor + ' RG 0.9 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (style.pageWidth - style.margin) + ' ' + y.toFixed(2) + ' l S');
+      y -= 3;
+    } else if (block.type === 'subtitle' && style.subtitleRule) {
       y -= 4;
-      commands.push(style.accentColor + ' RG 0.9 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (LETTER_WIDTH - style.margin) + ' ' + y.toFixed(2) + ' l S');
+      commands.push(style.accentColor + ' RG 0.9 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (style.pageWidth - style.margin) + ' ' + y.toFixed(2) + ' l S');
       y -= 8;
     } else if (block.type === 'heading' && style.headingRule) {
       y -= 2;
-      commands.push(style.accentColor + ' RG 0.55 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (LETTER_WIDTH - style.margin) + ' ' + y.toFixed(2) + ' l S');
+      commands.push(style.accentColor + ' RG 0.55 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (style.pageWidth - style.margin) + ' ' + y.toFixed(2) + ' l S');
       y -= 3;
     } else {
       y -= after;
@@ -1047,12 +1080,12 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
   const pageLabels = Array.from({ length: Math.max(2, Math.ceil(totalText / 500)) }, (_, index) => 'Page ' + (index + 1));
+  const style = getTemplateStyle(template, design);
   const renderText = blocks.flatMap((block) => {
     const text = block.text.replace(/[\r\n\t]/g, ' ');
     return block.type === 'heading' ? [text, text.toUpperCase()] : [text];
   }).concat(pageLabels, ['•  ', '0123456789']);
   const fonts = createPdfFontFamily(renderText.join('\n'), cjkLocale);
-  const style = getTemplateStyle(template, design);
   const pageStreams = buildPdfPages(blocks, style, fonts);
   const embedded = pdfFontObjects(fonts);
   const objects = embedded.objects;
@@ -1071,7 +1104,7 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
     const page = pageStreams[index]!;
     const plan = pagePlans[index]!;
     const annots = plan.annotationIds.length ? ' /Annots [' + plan.annotationIds.map((id) => id + ' 0 R').join(' ') + ']' : '';
-    addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + LETTER_WIDTH + ' ' + LETTER_HEIGHT +
+    addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + style.pageWidth + ' ' + style.pageHeight +
       '] /Resources << ' + embedded.resources + ' >> /Contents ' + plan.contentId + ' 0 R' + annots + ' >>');
     const stream = Buffer.from(page.stream, 'ascii');
     addObject(pdfStream('<< /Length ' + stream.length + ' >>', stream));
@@ -1199,7 +1232,10 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
   const style = getTemplateStyle(template, design);
-  const exportBlocks = blocks.filter((block) => block.type !== 'link' || Boolean(safeDocumentLink(block.url)));
+  const exportBlocks = blocks.filter((block) => block.type !== 'link' || Boolean(safeDocumentLink(block.url)))
+    .map((block) => block.type === 'heading' && design?.headingCase === 'uppercase'
+      ? { ...block, text: block.text.toUpperCase() }
+      : block);
   const hyperlinks = exportBlocks.flatMap((block, index) => {
     if (block.type !== 'link') return [];
     const url = safeDocumentLink(block.url);
@@ -1210,10 +1246,13 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>',
     exportBlocks.map((block, index) => docxParagraph(block, hyperlinkByIndex.get(index))).join('\n'),
-    '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="' + Math.round(style.margin * 20) + '" w:right="' + Math.round(style.margin * 20) + '" w:bottom="' + Math.round(style.margin * 20) + '" w:left="' + Math.round(style.margin * 20) + '" w:header="420" w:footer="420" w:gutter="0"/></w:sectPr>',
+    '<w:sectPr><w:pgSz w:w="' + (style.pageSize === 'a4' ? '11906' : '12240') + '" w:h="' + (style.pageSize === 'a4' ? '16838' : '15840') + '"/><w:pgMar w:top="' + Math.round(style.margin * 20) + '" w:right="' + Math.round(style.margin * 20) + '" w:bottom="' + Math.round(style.margin * 20) + '" w:left="' + Math.round(style.margin * 20) + '" w:header="420" w:footer="420" w:gutter="0"/></w:sectPr>',
     '</w:body></w:document>'
   ].join('\n');
   const titleAlignment = style.titleAlignment === 'center' ? '<w:jc w:val="center"/>' : '';
+  const titleBorder = style.headerStyle === 'rule' ? '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="5" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
+  const titleShading = style.headerStyle === 'banner' ? '<w:shd w:val="clear" w:color="auto" w:fill="' + style.accentHex + '"/>' : '';
+  const titleColor = style.headerStyle === 'banner' ? 'FFFFFF' : style.titleHex;
   const headingBorder = style.headingRule ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
   const titleFont = template === 'executive' ? 'Georgia' : 'Arial';
   const stylesXml = [
@@ -1221,7 +1260,7 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
     '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:lang w:val="en-US"/><w:sz w:val="' + Math.round(style.bodySize * 2) + '"/><w:szCs w:val="' + Math.round(style.bodySize * 2) + '"/><w:color w:val="' + style.bodyHex + '"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="' + Math.round(style.paragraphAfter * 20) + '" w:line="' + Math.round(style.bodySize * style.lineSpacing * 20) + '"/></w:pPr></w:pPrDefault></w:docDefaults>',
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>',
-    '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="100"/>' + titleAlignment + '</w:pPr><w:rPr><w:rFonts w:ascii="' + titleFont + '" w:hAnsi="' + titleFont + '"/><w:b/><w:sz w:val="' + Math.round(style.titleSize * 2) + '"/><w:color w:val="' + style.titleHex + '"/></w:rPr></w:style>',
+    '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="100"/>' + titleAlignment + titleBorder + titleShading + '</w:pPr><w:rPr><w:rFonts w:ascii="' + titleFont + '" w:hAnsi="' + titleFont + '"/><w:b/><w:sz w:val="' + Math.round(style.titleSize * 2) + '"/><w:color w:val="' + titleColor + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="180"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(style.subtitleSize * 2) + '"/><w:color w:val="52616B"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="' + Math.round(style.headingBefore * 20) + '" w:after="90"/>' + headingBorder + '</w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round(style.headingSize * 2) + '"/><w:color w:val="' + style.accentHex + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="RoleHeading"><w:name w:val="Role heading"/><w:basedOn w:val="Normal"/><w:next w:val="RoleDate"/><w:pPr><w:keepNext/><w:spacing w:before="100" w:after="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round((style.bodySize + 0.6) * 2) + '"/></w:rPr></w:style>',

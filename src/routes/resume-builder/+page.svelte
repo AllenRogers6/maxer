@@ -1,5 +1,6 @@
 <script lang="ts">
   import { afterUpdate, onDestroy, onMount } from 'svelte';
+  import ResumePdfViewer from '$lib/components/ResumePdfViewer.svelte';
   import type { PageData } from './$types.js';
 
   export let data: PageData;
@@ -42,15 +43,30 @@
     titleColor: string;
     bodyColor: string;
     bodySize: number;
+    titleSize: number;
+    subtitleSize: number;
     headingSize: number;
     margin: number;
     spacing: 'compact' | 'normal' | 'relaxed';
+    lineSpacing: number;
+    paragraphSpacing: number;
+    pageSize: 'letter' | 'a4';
+    headerStyle: 'plain' | 'rule' | 'banner';
+    headingCase: 'uppercase' | 'title';
     titleAlignment: 'left' | 'center';
     headingRule: boolean;
+    showPageNumbers: boolean;
   };
 
   type ExportFormat = 'pdf' | 'docx' | 'txt';
   type Template = 'ats' | 'modern' | 'compact' | 'executive';
+
+  const templateChoices: Array<{ id: Template; name: string; description: string }> = [
+    { id: 'ats', name: 'ATS Classic', description: 'Clean single-column layout for straightforward scanning.' },
+    { id: 'modern', name: 'Modern Teal', description: 'Contemporary hierarchy with restrained color and a top rule.' },
+    { id: 'compact', name: 'Compact', description: 'Tighter spacing for experience-heavy resumes.' },
+    { id: 'executive', name: 'Executive', description: 'Centered name and stronger section hierarchy.' }
+  ];
 
   const profile = data.profile;
   let draft: ResumeDraft = {
@@ -110,17 +126,25 @@
     titleColor: '#14292F',
     bodyColor: '#1F292B',
     bodySize: 9.4,
+    titleSize: 24,
+    subtitleSize: 9,
     headingSize: 10.5,
     margin: 50,
     spacing: 'normal',
+    lineSpacing: 1.42,
+    paragraphSpacing: 5,
+    pageSize: 'letter',
+    headerStyle: 'rule',
+    headingCase: 'uppercase',
     titleAlignment: 'left',
-    headingRule: false
+    headingRule: false,
+    showPageNumbers: true
   };
   let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
   let busy = false;
   let errorMessage = '';
   let notice = '';
-  let previewUrl = '';
+  let previewBlob: Blob | null = null;
   let previewLoading = false;
   let previewError = '';
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -198,7 +222,7 @@
     previewController?.abort();
     previewTimer = setTimeout(() => {
       void refreshPreview();
-    }, 450);
+    }, 650);
   }
 
   async function refreshPreview() {
@@ -220,9 +244,7 @@
       }
       const blob = await response.blob();
       if (controller.signal.aborted || signature !== previewSignature) return;
-      const nextUrl = URL.createObjectURL(blob);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = nextUrl;
+      previewBlob = blob;
     } catch (error) {
       if (controller.signal.aborted) return;
       previewError = error instanceof Error ? error.message : 'The PDF preview could not be generated.';
@@ -270,23 +292,31 @@
     const presets: Record<Template, ResumeDesign> = {
       ats: {
         accentColor: '#29405E', titleColor: '#141A22', bodyColor: '#191F26',
-        bodySize: 9.2, headingSize: 10, margin: 52, spacing: 'normal',
-        titleAlignment: 'left', headingRule: false
+        bodySize: 9.2, titleSize: 22, subtitleSize: 9, headingSize: 10, margin: 52,
+        spacing: 'normal', lineSpacing: 1.38, paragraphSpacing: 3, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
       },
       modern: {
         accentColor: '#0A6164', titleColor: '#14292F', bodyColor: '#1F292B',
-        bodySize: 9.4, headingSize: 10.5, margin: 50, spacing: 'normal',
-        titleAlignment: 'left', headingRule: false
+        bodySize: 9.4, titleSize: 24, subtitleSize: 9, headingSize: 10.5, margin: 50,
+        spacing: 'normal', lineSpacing: 1.42, paragraphSpacing: 5, pageSize: 'letter',
+        headerStyle: 'rule', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
       },
       compact: {
         accentColor: '#2B4F82', titleColor: '#17243A', bodyColor: '#1F2730',
-        bodySize: 8.6, headingSize: 9.5, margin: 42, spacing: 'compact',
-        titleAlignment: 'left', headingRule: false
+        bodySize: 8.6, titleSize: 20, subtitleSize: 8.5, headingSize: 9.5, margin: 42,
+        spacing: 'compact', lineSpacing: 1.34, paragraphSpacing: 2, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
       },
       executive: {
         accentColor: '#40516D', titleColor: '#1A2940', bodyColor: '#202832',
-        bodySize: 9.5, headingSize: 11, margin: 58, spacing: 'relaxed',
-        titleAlignment: 'center', headingRule: true
+        bodySize: 9.5, titleSize: 26, subtitleSize: 9, headingSize: 11, margin: 58,
+        spacing: 'relaxed', lineSpacing: 1.48, paragraphSpacing: 6, pageSize: 'letter',
+        headerStyle: 'rule', headingCase: 'uppercase', titleAlignment: 'center',
+        headingRule: true, showPageNumbers: true
       }
     };
     design = { ...presets[value] };
@@ -332,7 +362,6 @@
   onDestroy(() => {
     if (previewTimer) clearTimeout(previewTimer);
     previewController?.abort();
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
   });
 </script>
 
@@ -459,15 +488,34 @@
             <h2>Style and layout</h2>
           </div>
         </div>
-        <label>Starting design
-          <select value={template} onchange={(event) => applyTemplate(event.currentTarget.value as Template)}>
-            <option value="ats">ATS Classic · simple and conservative</option>
-            <option value="modern">Modern Teal · clean and balanced</option>
-            <option value="compact">Compact · tighter spacing</option>
-            <option value="executive">Executive · formal and centered</option>
-          </select>
-        </label>
-        <p class="fine-print">Choose a starting point, then adjust the controls below. Your custom settings are used for the preview and every export format.</p>
+        <div class="template-grid" aria-label="Resume starting designs">
+          {#each templateChoices as choice (choice.id)}
+            <button
+              type="button"
+              class="template-option"
+              class:selected={template === choice.id}
+              aria-pressed={template === choice.id}
+              onclick={() => applyTemplate(choice.id)}
+            >
+              <span class={"template-sheet template-" + choice.id} aria-hidden="true">
+                <span class="template-mock-name">Alex Morgan</span>
+                <span class="template-mock-contact">Minneapolis · email · phone</span>
+                <span class="template-mock-section">EXPERIENCE</span>
+                <span class="template-mock-line long"></span>
+                <span class="template-mock-line medium"></span>
+                <span class="template-mock-line"></span>
+                <span class="template-mock-section">EDUCATION</span>
+                <span class="template-mock-line medium"></span>
+                <span class="template-mock-line short"></span>
+              </span>
+              <span class="template-option-copy">
+                <strong>{choice.name}</strong>
+                <small>{choice.description}</small>
+              </span>
+            </button>
+          {/each}
+        </div>
+        <p class="fine-print">Each card shows the starting document layout. Select one, then customize it below.</p>
         <div class="design-color-grid">
           <label>Accent color
             <input type="color" bind:value={design.accentColor} />
@@ -478,6 +526,14 @@
           <label>Body text color
             <input type="color" bind:value={design.bodyColor} />
           </label>
+        </div>
+        <div class="design-range">
+          <label for="resume-title-size">Name size <strong>{design.titleSize.toFixed(1)} pt</strong></label>
+          <input id="resume-title-size" type="range" min="18" max="34" step="0.5" bind:value={design.titleSize} />
+        </div>
+        <div class="design-range">
+          <label for="resume-subtitle-size">Contact line size <strong>{design.subtitleSize.toFixed(1)} pt</strong></label>
+          <input id="resume-subtitle-size" type="range" min="7" max="13" step="0.5" bind:value={design.subtitleSize} />
         </div>
         <div class="design-range">
           <label for="resume-body-size">Body text size <strong>{design.bodySize.toFixed(1)} pt</strong></label>
@@ -491,8 +547,16 @@
           <label for="resume-margin">Page margins <strong>{design.margin} pt</strong></label>
           <input id="resume-margin" type="range" min="32" max="72" step="2" bind:value={design.margin} />
         </div>
+        <div class="design-range">
+          <label for="resume-line-spacing">Line spacing <strong>{design.lineSpacing.toFixed(2)}×</strong></label>
+          <input id="resume-line-spacing" type="range" min="1.1" max="1.9" step="0.05" bind:value={design.lineSpacing} />
+        </div>
+        <div class="design-range">
+          <label for="resume-paragraph-spacing">Paragraph spacing <strong>{design.paragraphSpacing.toFixed(1)} pt</strong></label>
+          <input id="resume-paragraph-spacing" type="range" min="0" max="12" step="0.5" bind:value={design.paragraphSpacing} />
+        </div>
         <div class="form-grid">
-          <label>Spacing
+          <label>Spacing preset
             <select bind:value={design.spacing}>
               <option value="compact">Compact</option>
               <option value="normal">Balanced</option>
@@ -505,10 +569,33 @@
               <option value="center">Centered</option>
             </select>
           </label>
+          <label>Page size
+            <select bind:value={design.pageSize}>
+              <option value="letter">US Letter</option>
+              <option value="a4">A4</option>
+            </select>
+          </label>
+          <label>Header treatment
+            <select bind:value={design.headerStyle}>
+              <option value="plain">Plain</option>
+              <option value="rule">Accent rule</option>
+              <option value="banner">Color banner</option>
+            </select>
+          </label>
+          <label>Section heading case
+            <select bind:value={design.headingCase}>
+              <option value="uppercase">UPPERCASE</option>
+              <option value="title">Title Case</option>
+            </select>
+          </label>
         </div>
         <label class="include-section design-toggle">
           <input type="checkbox" bind:checked={design.headingRule} />
           <span>Draw a line beneath section headings</span>
+        </label>
+        <label class="include-section design-toggle">
+          <input type="checkbox" bind:checked={design.showPageNumbers} />
+          <span>Show page numbers</span>
         </label>
         <label>PDF character style
           <select bind:value={cjkLocale}>
@@ -547,16 +634,8 @@
         <p class="error" role="alert">{previewError}</p>
         <button class="secondary" type="button" onclick={() => { lastScheduledSignature = ''; schedulePreview(); }}>Retry preview</button>
       {/if}
-      {#if previewUrl}
-        <iframe class="resume-pdf-frame" title="Live PDF resume preview" src={previewUrl}></iframe>
-      {:else}
-        <div class="preview-placeholder">
-          <div class="preview-placeholder-icon">PDF</div>
-          <h3>Preparing your resume</h3>
-          <p>The PDF preview will appear here. Updates are generated automatically as you edit.</p>
-        </div>
-      {/if}
-      <p class="fine-print preview-footnote">This is the actual PDF output. Use your browser’s PDF controls to zoom, search, and move between pages.</p>
+      <ResumePdfViewer pdf={previewBlob} />
+      <p class="fine-print preview-footnote">This is the generated PDF. The preview stays in place as pages update.</p>
     </aside>
   </div>
 </main>
@@ -592,6 +671,31 @@
   .resume-section-editor textarea { min-height: 82px; resize: vertical; }
   .section-help { margin: 0; }
   .add-section-button { justify-self: start; }
+  .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+  .template-option { display: grid; gap: 0.65rem; justify-items: stretch; padding: 0.6rem; border: 1px solid var(--border, #d8dee5); border-radius: 11px; text-align: left; color: inherit; background: transparent; cursor: pointer; min-width: 0; }
+  .template-option.selected { border-color: var(--accent, #0A6164); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #0A6164) 20%, transparent); background: var(--surface-muted, rgba(120,130,140,.05)); }
+  .template-option:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
+  .template-option-copy { display: grid; gap: 0.2rem; }
+  .template-option-copy strong { font-size: 0.88rem; }
+  .template-option-copy small { color: var(--muted, #667085); font-size: 0.75rem; line-height: 1.35; }
+  .template-sheet { display: grid; align-content: start; gap: 4px; width: 100%; aspect-ratio: 0.78; padding: 9px 10px; overflow: hidden; border: 1px solid #d8dee5; border-radius: 4px; background: #fff; color: #1f2937; box-shadow: 0 2px 7px rgba(15,23,42,.08); }
+  .template-mock-name { display: block; color: #17243a; font-size: clamp(0.55rem, 1vw, 0.76rem); line-height: 1.1; font-weight: 800; }
+  .template-mock-contact { display: block; color: #667085; font-size: clamp(0.28rem, .58vw, 0.42rem); white-space: nowrap; }
+  .template-mock-section { display: block; margin-top: 7px; padding-bottom: 2px; border-bottom: 1px solid #d7dde4; color: #29405e; font-size: clamp(0.34rem, .65vw, 0.48rem); font-weight: 800; letter-spacing: .06em; }
+  .template-mock-line { display: block; width: 80%; height: 3px; border-radius: 3px; background: #d9dfe6; }
+  .template-mock-line.long { width: 100%; }
+  .template-mock-line.medium { width: 90%; }
+  .template-mock-line.short { width: 62%; }
+  .template-modern .template-mock-name { color: #14292f; }
+  .template-modern .template-mock-contact { margin-bottom: 4px; }
+  .template-modern .template-mock-section { color: #0a6164; border-color: #0a6164; }
+  .template-compact { gap: 2px; padding: 8px; }
+  .template-compact .template-mock-name { font-size: clamp(.5rem, .9vw, .66rem); }
+  .template-compact .template-mock-section { margin-top: 4px; }
+  .template-executive { padding: 12px 10px; }
+  .template-executive .template-mock-name, .template-executive .template-mock-contact { text-align: center; }
+  .template-executive .template-mock-name { color: #1a2940; font-size: clamp(.56rem, 1vw, .74rem); }
+  .template-executive .template-mock-section { color: #40516d; border-color: #40516d; }
   .design-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
   .design-color-grid input[type="color"] { width: 100%; height: 42px; padding: 0.15rem; border: 1px solid var(--border, #d8dee5); border-radius: 8px; background: transparent; }
   .design-range { display: grid; gap: 0.25rem; }
@@ -605,16 +709,12 @@
   .preview-dot { width: 8px; height: 8px; border-radius: 50%; background: #98a2b3; }
   .preview-dot.ready { background: #12b76a; }
   .preview-dot.updating { background: #f79009; }
-  .resume-pdf-frame { display: block; width: 100%; height: min(1180px, calc(100vh - 165px)); min-height: 640px; border: 0; background: #e8eaed; }
-  .preview-placeholder { min-height: 640px; padding: 2rem; display: grid; align-content: center; justify-items: center; text-align: center; color: var(--muted, #667085); }
-  .preview-placeholder h3 { margin: 1rem 0 0.2rem; color: var(--text, #1d2939); }
-  .preview-placeholder p { max-width: 280px; }
-  .preview-placeholder-icon { width: 56px; height: 68px; display: grid; place-items: center; border: 1px solid var(--border, #d8dee5); border-radius: 9px; background: var(--surface-muted, #f8fafc); font-weight: 750; color: var(--muted, #667085); }
+
   .preview-footnote { padding: 0.65rem 0.9rem; margin: 0; border-top: 1px solid var(--border, #d8dee5); }
   @media (max-width: 1050px) {
     .resume-builder-grid { grid-template-columns: minmax(0, 1fr); }
     .resume-preview-panel { position: static; }
-    .resume-pdf-frame { height: 850px; }
+
   }
   @media (max-width: 680px) {
     .builder-heading { align-items: flex-start; flex-direction: column; }
@@ -623,6 +723,7 @@
     .resume-section-controls { grid-template-columns: auto minmax(90px, 1fr); }
     .section-order-actions { grid-column: 1 / -1; justify-self: end; }
     .design-color-grid { grid-template-columns: 1fr; }
-    .resume-pdf-frame { min-height: 520px; height: 70vh; }
+    .template-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
   }
 </style>

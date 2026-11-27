@@ -174,6 +174,35 @@ describe('shared document rendering and export', () => {
     expect(styles).toContain('<w:jc w:val="center"/>');
   });
 
+  it('applies page size, header treatments, heading case, and optional page numbering', () => {
+    const blocks: DocumentBlock[] = [
+      { type: 'title', text: 'Jordan Taylor' },
+      { type: 'heading', text: 'Professional Summary' },
+      { type: 'paragraph', text: 'A concise professional summary.' }
+    ];
+    const design = {
+      titleSize: 30,
+      subtitleSize: 10,
+      pageSize: 'a4' as const,
+      headerStyle: 'banner' as const,
+      headingCase: 'title' as const,
+      lineSpacing: 1.7,
+      paragraphSpacing: 8,
+      showPageNumbers: false
+    };
+    const pdf = renderDocumentPdf(blocks, 'Custom layout', 'ats', undefined, design).toString('latin1');
+    expect(pdf).toContain('/MediaBox [0 0 595.28 841.89]');
+    expect(pdf).toContain(' re f');
+    expect(pdf).not.toContain('Page 1');
+    const docx = renderDocumentDocx(blocks, 'Custom layout', 'ats', design);
+    const documentXml = readDocxEntry(docx, 'word/document.xml');
+    const stylesXml = readDocxEntry(docx, 'word/styles.xml');
+    expect(documentXml).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
+    expect(documentXml).toContain('PROFESSIONAL SUMMARY');
+    expect(stylesXml).toContain('w:sz w:val="60"');
+    expect(stylesXml).toContain('w:fill="');
+  });
+
   it('round-trips essential resume text through generated PDF and DOCX extraction', async () => {
     const blocks = buildResumeDocumentBlocks({
       fullName: 'Zoë Müller Яна 李雷 김민수', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',

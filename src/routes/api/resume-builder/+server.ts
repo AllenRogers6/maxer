@@ -53,10 +53,18 @@ const designSchema = z.object({
   bodyColor: z.string().regex(/^#[0-9a-f]{6}$/i),
   bodySize: z.number().min(7.5).max(12),
   headingSize: z.number().min(9).max(15),
+  titleSize: z.number().min(18).max(34).optional().default(24),
+  subtitleSize: z.number().min(7).max(13).optional().default(9),
   margin: z.number().min(32).max(72),
   spacing: z.enum(['compact', 'normal', 'relaxed']),
+  lineSpacing: z.number().min(1.1).max(1.9).optional().default(1.42),
+  paragraphSpacing: z.number().min(0).max(12).optional().default(5),
+  pageSize: z.enum(['letter', 'a4']).optional().default('letter'),
+  headerStyle: z.enum(['plain', 'rule', 'banner']).optional().default('rule'),
+  headingCase: z.enum(['uppercase', 'title']).optional().default('uppercase'),
   titleAlignment: z.enum(['left', 'center']),
-  headingRule: z.boolean()
+  headingRule: z.boolean(),
+  showPageNumbers: z.boolean().optional().default(true)
 }).strict();
 
 const schema = z.object({
