@@ -161,6 +161,8 @@
   let pdfEditValue = '';
   let pdfEditError = '';
   let aiSelectedSectionId = 'summary';
+  let aiSelectedExcerpt = '';
+  let aiSelectionTarget: PdfEditTarget | null = null;
   let aiJobPostingId = '';
   let aiInstruction = '';
   let aiConsent = false;
@@ -299,8 +301,28 @@
 
   function openAiForSection(sectionId: string) {
     aiSelectedSectionId = sectionId;
+    aiSelectedExcerpt = '';
+    aiSelectionTarget = null;
     activeEditorTab = 'ai';
     aiError = '';
+    aiSuggestion = '';
+  }
+
+  function openAiForPdfSelection() {
+    const target = pdfEditTarget;
+    if (!target || target.kind !== 'section-content') return;
+    aiSelectedSectionId = target.sectionId;
+    aiSelectedExcerpt = target.original;
+    aiSelectionTarget = { ...target };
+    activeEditorTab = 'ai';
+    aiError = '';
+    aiSuggestion = '';
+  }
+
+  function selectAiSection(sectionId: string) {
+    aiSelectedSectionId = sectionId;
+    aiSelectedExcerpt = '';
+    aiSelectionTarget = null;
     aiSuggestion = '';
   }
 
@@ -324,7 +346,8 @@
         body: JSON.stringify({
           sectionId: section.id,
           sectionTitle: section.title,
-          content: section.content,
+          content: aiSelectedExcerpt || section.content,
+          selectionOnly: Boolean(aiSelectedExcerpt),
           instruction: aiInstruction,
           ...(aiJobPostingId ? { jobPostingId: aiJobPostingId } : {}),
           consent: true
@@ -347,10 +370,27 @@
   function applyAiSuggestion() {
     const section = sections.find((item) => item.id === aiSelectedSectionId);
     if (!section || !aiSuggestion) return;
-    updateSectionContent(section, aiSuggestion);
+    if (aiSelectedExcerpt && aiSelectionTarget?.kind === 'section-content') {
+      const target = aiSelectionTarget;
+      const range = section.content.slice(target.start, target.end) === target.original
+        ? { start: target.start, end: target.end }
+        : findTextRange(section.content, target.original);
+      if (!range) {
+        aiError = 'The selected text changed while the AI suggestion was being prepared. Select it again and retry.';
+        return;
+      }
+      updateSectionContent(section,
+        section.content.slice(0, range.start) + aiSuggestion + section.content.slice(range.end));
+      pdfEditTarget = null;
+      pdfEditValue = '';
+    } else {
+      updateSectionContent(section, aiSuggestion);
+    }
     aiSuggestion = '';
     aiInstruction = '';
     aiError = '';
+    aiSelectedExcerpt = '';
+    aiSelectionTarget = null;
     notice = 'The AI suggestion was applied to ' + section.title + '.';
   }
 
@@ -705,12 +745,19 @@
         {:else}
           <p class="muted">Choose a section, describe the result you want, and Maxer will return a suggestion. Nothing changes until you review and apply it.</p>
           <label>Resume section
-            <select bind:value={aiSelectedSectionId}>
+            <select value={aiSelectedSectionId} onchange={(event) => selectAiSection((event.currentTarget as HTMLSelectElement).value)}>
               {#each sections.filter((item) => item.id !== 'links') as section (section.id)}
                 <option value={section.id}>{section.title}</option>
               {/each}
             </select>
           </label>
+          {#if aiSelectedExcerpt}
+            <div class="ai-selection-preview">
+              <p class="eyebrow">SELECTED PDF TEXT</p>
+              <p>{aiSelectedExcerpt}</p>
+              <button type="button" class="secondary" onclick={() => { aiSelectedExcerpt = ''; aiSelectionTarget = null; }}>Use the full section instead</button>
+            </div>
+          {/if}
           <label>Use a saved job or application as context
             <select bind:value={aiJobPostingId}>
               <option value="">No job context</option>
@@ -924,6 +971,9 @@
           {/if}
           <textarea bind:value={pdfEditValue} rows="3" maxlength="12000" aria-label="Edit selected PDF text"></textarea>
           <div class="pdf-edit-actions">
+            {#if pdfEditTarget.kind === 'section-content'}
+              <button type="button" class="secondary" onclick={openAiForPdfSelection}>Rewrite this selection with AI</button>
+            {/if}
             <button type="button" class="primary" onclick={() => applyPdfTextEdit(false)}>Apply edit</button>
             <button type="button" class="secondary danger-outline" onclick={() => applyPdfTextEdit(true)}>Delete selected text</button>
             <button type="button" class="secondary" onclick={() => { pdfEditTarget = null; pdfEditValue = ''; pdfEditError = ''; }}>Cancel</button>
@@ -976,6 +1026,9 @@
   .ai-editor-panel .ai-consent { align-items: flex-start; white-space: normal; }
   .ai-editor-panel .ai-consent input { margin-top: 0.2rem; }
   .ai-suggestion { display: grid; gap: 0.7rem; padding: 0.85rem; border: 1px solid var(--border, #d8dee5); border-radius: 11px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .ai-selection-preview { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border, #d8dee5); border-radius: 9px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .ai-selection-preview p { margin: 0; overflow-wrap: anywhere; }
+  .ai-selection-preview button { justify-self: start; }
   .ai-suggestion-actions, .pdf-edit-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .add-section-button { justify-self: start; }
   .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
