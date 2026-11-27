@@ -35,6 +35,7 @@
   let isDestroyed=false;
   let renderTasks:Array<{cancel():void}>=[];
   const taskDestructions=new WeakMap<object,Promise<void>>();
+  let taskTeardownQueue:Promise<void>=Promise.resolve();
 
   $: if(pdf!==previousPdf){
     previousPdf=pdf;
@@ -53,6 +54,13 @@
     return destruction;
   }
 
+  function destroyTasks(tasks:LoadingTask[]):Promise<void>{
+    const unique=[...new Set(tasks)];
+    const next=taskTeardownQueue.then(async()=>{await Promise.all(unique.map(destroyTask));});
+    taskTeardownQueue=next.catch(()=>undefined);
+    return taskTeardownQueue;
+  }
+
   function cancelRenders(){
     for(const task of renderTasks){try{task.cancel();}catch{continue;}}
     renderTasks=[];
@@ -69,7 +77,7 @@
     const tasks=[...new Set([pendingTask,activeTask].filter((task):task is LoadingTask=>Boolean(task)))];
     pendingTask=null;
     activeTask=null;
-    await Promise.all(tasks.map(destroyTask));
+    await destroyTasks(tasks);
     if(clearGeneration===generation)loading=false;
   }
 
@@ -93,11 +101,13 @@
       pdfDocument=null;
       renderGeneration+=1;
       cancelRenders();
-      await Promise.all(staleTasks.map(destroyTask));
+      await destroyTasks(staleTasks);
       if(requestGeneration!==generation||isDestroyed)return;
       const module=await getPdfJs();
       if(requestGeneration!==generation||isDestroyed)return;
-      const task=module.getDocument({data:new Uint8Array(await blob.arrayBuffer())});
+      const data=new Uint8Array(await blob.arrayBuffer());
+      if(requestGeneration!==generation||isDestroyed)return;
+      const task=module.getDocument({data});
       pendingTask=task;
       let nextDocument:DocumentProxy;
       try{nextDocument=await task.promise;}
