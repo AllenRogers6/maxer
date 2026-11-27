@@ -55,9 +55,10 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(authStateResponse.status()).toBe(200);
   expect(await authStateResponse.json()).toEqual({ initialized: false, authenticated: false });
 
-  await page.goto('/');
+  await page.goto('/?setup=account');
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
   await page.getByLabel('Create a password').fill(password);
+  await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create local account' }).click();
   await page.waitForURL('**/onboarding');
   await page.getByLabel('Full name').fill('Morgan Lee');
@@ -216,7 +217,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(builderDocxPath).not.toBeNull();
   expect((await readFile(builderDocxPath!)).readUInt32LE(0)).toBe(0x04034b50);
 
-  await page.goto('/');
+  await page.goto('/?setup=account');
   await page.goto('/__maxer-missing-route__');
   await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();
   await page.getByRole('link', { name: 'Go to Jobs' }).click();
@@ -297,7 +298,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
-  await page.goto('/');
+  await page.goto('/?setup=account');
   const tailoringJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
   await tailoringJob.locator('.job-select-button').click();
   const tailorLink = page.getByRole('link', { name: 'Tailor resume' });
@@ -335,7 +336,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await firstResumeRevision.getByRole('button', { name: 'View', exact: true }).click();
   await expect(page.getByText(/READ-ONLY SNAPSHOT · VERSION 1/)).toBeVisible();
   await page.getByRole('button', { name: 'Close snapshot' }).click();
-  await page.goto('/');
+  await page.goto('/?setup=account');
   const coverLetterJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
   await coverLetterJob.locator('.job-select-button').click();
   const createCoverLetterLink = page.getByRole('link', { name: 'Create cover letter' });
