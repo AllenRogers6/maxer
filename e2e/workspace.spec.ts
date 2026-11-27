@@ -66,6 +66,32 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(localAiSetup).toBeVisible();
   await localAiSetup.getByRole('button', { name: 'Not now' }).click();
   await expect(localAiSetup).not.toBeVisible();
+
+  for (const route of [
+    '/',
+    '/accounts',
+    '/applications',
+    '/application-sessions',
+    '/browser-profiles',
+    '/career-finder',
+    '/categories',
+    '/diagnostics',
+    '/extension',
+    '/insights',
+    '/needs-you',
+    '/onboarding',
+    '/plugins',
+    '/preferences',
+    '/progress',
+    '/resume-builder',
+    '/resumes',
+    '/sources',
+    '/vault'
+  ]) {
+    const response = await page.goto(route);
+    expect(response?.status(), 'authenticated page ' + route).toBe(200);
+  }
+  await page.goto('/');
   await page.goto('/__maxer-missing-route__');
   await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();
   await page.getByRole('link', { name: 'Go to Jobs' }).click();

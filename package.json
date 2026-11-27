@@ -58,7 +58,9 @@
     "test:ats-browser-fixtures": "playwright install chromium && playwright test --config=playwright.ats.config.ts",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "docs:check": "node scripts/check-doc-links.mjs"
+    "docs:check": "node scripts/check-doc-links.mjs",
+    "test:api": "svelte-kit sync && vitest run src/routes/api src/lib/server/api.*.test.ts",
+    "test:security": "svelte-kit sync && vitest run src/routes/api/auth/auth-api.test.ts src/routes/api/vault/vault-api.test.ts src/lib/server/request-origin.test.ts src/lib/server/secure-public-fetch.test.ts src/lib/server/db/database-crypto.test.ts src/lib/server/vault.test.ts src/lib/server/api.resumes.test.ts src/lib/server/data-management.test.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
