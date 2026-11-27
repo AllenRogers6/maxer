@@ -11,6 +11,7 @@ Maxer uses a layered test strategy. A passing unit suite is necessary but does n
 | Security regression tests | Session lifecycle, login throttling, origin checks, vault authorization, encryption, and safe public fetching | `npm run test:security` |
 | SQLite integration tests | Migrations, foreign keys, query plans, transactions, encryption, backups, and process coordination | `src/lib/server/**/*.test.ts`; rehearsal scripts |
 | Browser end-to-end tests | Navigation, forms, uploads, approvals, persistence, downloads, route rendering, and responsive layout | `e2e/`; `npm run test:e2e` |
+| Cross-feature/UI journeys | Source and plugin permission changes, recommendation feedback, notifications, progress goals, toast actions, and disclosure persistence | `npm run test:feature-journeys` |
 | ATS browser fixtures | Employer-form controls, accessible labels, dynamic fields, uploads, and intercepted submissions | `npm run test:ats-hermetic` |
 | Desktop tests | Electron URL policy, queue state, and platform keyring behavior | `desktop/*.test.mjs`; `npm run test:desktop` |
 | Browser-worker tests | Python worker protocol, process lifecycle, and IPC behavior | `python/tests/`; `npm run test:browser-worker` |
@@ -46,6 +47,7 @@ npm run test:application
 npm run test:ats-hermetic
 npm run test:desktop
 npm run test:browser-worker
+npm run test:feature-journeys
 ```
 
 Run browser and operational checks:
