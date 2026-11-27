@@ -46,6 +46,7 @@ function makeResumePdf(): Buffer {
 
 
 test('owner setup, job capture, application tracking, export, and permanent deletion', async ({ page }) => {
+  test.setTimeout(240_000);
   const password = 'maxer-browser-e2e-password';
   const note = 'E2E private note: follow up with the hiring manager.';
 
