@@ -107,6 +107,25 @@ describe('saved Resume Studio documents', () => {
     expect(listResumeBuilderDocuments()).toEqual([saved]);
   });
 
+  it('persists the independent custom canvas template', () => {
+    const saved = saveResumeBuilderDocument({
+      ...input,
+      template: 'custom',
+      design: {
+        ...design,
+        pagePattern: 'grid',
+        structure: 'left-rail',
+        sectionStyle: 'outlined',
+        pageFrame: 'double'
+      }
+    });
+    expect(saved.template).toBe('custom');
+    expect(saved.design.pagePattern).toBe('grid');
+    expect(saved.design.structure).toBe('left-rail');
+    expect(saved.design.sectionStyle).toBe('outlined');
+    expect(getResumeBuilderDocument(saved.id)).toEqual(saved);
+  });
+
   it('increments versions and rejects stale edits instead of overwriting newer work', () => {
     const saved = saveResumeBuilderDocument(input);
     const changed = saveResumeBuilderDocument({

@@ -87,7 +87,11 @@ type TemplateStyle = {
   sectionBackgroundHex: string;
 };
 
-const TEMPLATE_STYLES: Record<ResumeTemplate, TemplateStyle> = {
+type TemplatePreset = Omit<TemplateStyle,
+  | 'pageBackgroundHex' | 'pattern' | 'patternHex' | 'frame' | 'frameHex' | 'frameWidth'
+  | 'structure' | 'sectionStyle' | 'sectionBackgroundHex'>;
+
+const TEMPLATE_STYLES: Record<ResumeTemplate, TemplatePreset> = {
   ats: { margin: 52, titleSize: 22, subtitleSize: 9, headingSize: 10, bodySize: 9.2, titleColor: '0.08 0.10 0.13', accentColor: '0.16 0.25 0.37', bodyColor: '0.10 0.12 0.15', titleHex: '141A22', accentHex: '29405E', bodyHex: '191F26', headingBefore: 5, paragraphAfter: 3, bulletAfter: 2, lineSpacing: 1.38, headerStyle: 'plain', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'ats' },
   modern: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.08 0.16 0.19', accentColor: '0.04 0.38 0.39', bodyColor: '0.12 0.16 0.17', titleHex: '14292F', accentHex: '0A6164', bodyHex: '1F292B', headingBefore: 8, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, headerStyle: 'rule', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'modern' },
   compact: { margin: 42, titleSize: 20, subtitleSize: 8.5, headingSize: 9.5, bodySize: 8.6, titleColor: '0.09 0.14 0.22', accentColor: '0.17 0.31 0.51', bodyColor: '0.12 0.15 0.19', titleHex: '17243A', accentHex: '2B4F82', bodyHex: '1F2730', headingBefore: 5, paragraphAfter: 2, bulletAfter: 1, lineSpacing: 1.34, headerStyle: 'plain', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'compact' },

@@ -423,7 +423,7 @@ describe('shared document rendering and export', () => {
     const stylesXml = readDocxEntry(docx, 'word/styles.xml');
     expect(documentXml).toContain('<w:background w:color="FCFCFF"/>');
     expect(documentXml).toContain('<w:pgBorders');
-    expect(stylesXml).toContain('w:val="double"');
+    expect(documentXml).toContain('w:val="double"');
     expect(stylesXml).toContain('w:val="cross"');
     expect(stylesXml).toContain('w:fill="3730A3"');
   });
