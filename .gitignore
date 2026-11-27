@@ -25,3 +25,16 @@ release-desktop/
 worker.mjs
 
 data/geonames-cities15000.txt
+
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.venv/
+venv/
+
+# Mutation testing artifacts
+stryker-tmp/
