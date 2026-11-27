@@ -48,6 +48,7 @@ npm run test:ats-hermetic
 npm run test:desktop
 npm run test:browser-worker
 npm run test:feature-journeys
+npm run test:coverage
 ```
 
 Run browser and operational checks:
@@ -109,11 +110,12 @@ The expanded branch includes focused regression suites for these stateful bounda
 | Area | Regression coverage |
 | --- | --- |
 | Source access policies | Default-deny initialization, authentication, policy persistence, approved/restricted/revoked states, HTTPS evidence, permission-basis requirements, capability allowlists, malformed policy input, and rate-limit bounds |
-| Saved resume documents | Strict section validation, custom-section persistence, optimistic revision conflicts, PDF preview headers/content, and safe handling of corrupted stored JSON |\n| Local AI settings | Authentication, strict input validation, numeric/path/hash bounds, partial-update behavior, and preservation of settings omitted from a patch |
+| Saved resume documents | Strict section validation, custom-section persistence, optimistic revision conflicts, PDF preview headers/content, and safe handling of corrupted stored JSON |
+| Local AI settings | Authentication, strict input validation, numeric/path/hash bounds, partial-update behavior, and preservation of settings omitted from a patch |
 | Plugin packages | ZIP corruption, traversal and size limits, malformed archives, inspection-token owner/digest binding, one-time token use, over-grant prevention, and inspection without installation side effects |
 | Browser assistance | Authentication, malformed startup and pause/resume requests, typed manual-handoff errors, absent-session inspection, and idempotent stop behavior |
 | Toast UI | Duplicate suppression, four-message queue bound, dismissal, assertive error announcements, and action success/failure handling |
-| Disclosure UI | Keyboard operation, ARIA state, persisted expansion state, simple/advanced defaults, and explicit user-choice precedence |
+| Disclosure UI | Keyboard operation, ARIA state, persisted expansion state, advanced-mode defaults, and explicit user-choice precedence in a guarded component-only Playwright harness |
 | Cross-feature workflow | Job capture, recommendation impression/click/feedback, progress goal completion, achievement notifications, source restriction, plugin storage permission grant/revocation, and authenticated page rendering |
 
 Focused browser journeys can be run independently:
@@ -129,13 +131,13 @@ The plugin package, source-policy, local-AI, and browser-assistance API regressi
 
 These additions are complementary to the existing SQLite transaction-failure tests, corrupted-plugin-archive parser tests, backup/restore rehearsal, worker restart and SIGKILL recovery rehearsals, desktop tests, and PDF/DOCX interoperability checks. They do not claim to simulate every operating-system process failure or provider outage.
 
-## Coverage gaps and expansion policy
+## Coverage measurement and expansion policy
 
-The current suite is broad but does not prove that every statement, branch, or UI interaction is tested. Test-file count is not a coverage metric.
+The matching Vitest 5.1.0 V8 provider is pinned in the lockfile. Run `npm run test:coverage` to produce text, LCOV, and HTML reports over server modules and API route modules. Establish the baseline after a clean `npm ci` install; do not invent a percentage or threshold before reviewing that report. The current suite is broad but does not prove that every statement, branch, or UI interaction is tested. Test-file count is not a coverage metric.
 
-1. **API route completeness:** there are substantially more handlers than route-specific tests. The unauthenticated API matrix and vault/auth route tests are a security baseline, not a substitute for valid-input, invalid-input, ownership, and state-transition tests for every route family.
-2. **Svelte component behavior:** toast and disclosure interactions now have browser-level regression tests. A dedicated isolated Svelte component harness is still not installed; retain Playwright coverage for integrated behavior and add isolated component tests only with a supported DOM/test-renderer dependency.
-3. **Coverage measurement:** the Vitest 5.1.0 lockfile does not contain the matching `@vitest/coverage-v8` provider. Coverage reporting and thresholds remain disabled until that exact provider is added through npm so the lockfile is reproducible. Then measure a clean baseline, expand the include list beyond server modules, and ratchet per-critical-module line/function/branch thresholds. Do not treat a green test run as a coverage percentage.
+1. **API route completeness:** the API security matrix covers discovered handlers' unauthenticated boundary, and V8 now includes every API route module in measurement. This still does not prove valid-input behavior, missing-resource behavior, or state transitions across all 179 route files. Maxer currently uses a single local owner rather than multi-tenant resource ownership, so cross-owner isolation is not a meaningful invariant unless multi-user support is added; authenticated access and missing-resource handling remain required for each applicable route.
+2. **Svelte component behavior:** the guarded `/__test/components` route mounts the disclosure component without relying on account setup or onboarding. It is enabled only by the Playwright web-server environment and returns 404 otherwise. The global toast host also exposes a hydration-ready marker so browser tests dispatch events only after its listener is attached.
+3. **Coverage thresholds:** no percentage threshold is committed until the V8 report has been generated from the full suite on a clean install. After reviewing that baseline, add conservative per-critical-module line, function, and branch thresholds and ratchet them upward.
 4. **Mutation scope:** Stryker currently focuses on application-adapter modules. Expand mutation targets only when runs remain deterministic and practical.
 5. **Platform packaging:** desktop unit tests do not replace installing and launching packages on each supported operating system.
 
