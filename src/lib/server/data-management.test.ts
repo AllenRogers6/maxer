@@ -180,8 +180,9 @@ describe('workspace data management', () => {
     expect(result.data.job_source_records).toHaveLength(1);
     expect(result.data.source_health_events).toHaveLength(1);
     expect(result.data.resume_documents).toHaveLength(1);
-    expect(result.data.resume_builder_documents).toHaveLength(1);
-    expect(result.data.resume_builder_documents[0]).toMatchObject({ id: 'export-resume-builder-document', title: 'Jordan Taylor — General Resume', version: 1 });
+    const savedBuilderDocuments = result.data.resume_builder_documents ?? [];
+    expect(savedBuilderDocuments).toHaveLength(1);
+    expect(savedBuilderDocuments[0]).toMatchObject({ id: 'export-resume-builder-document', title: 'Jordan Taylor — General Resume', version: 1 });
     const resumeProfileEntries = result.data.resume_profile_entries ?? [];
     expect(resumeProfileEntries.length).toBeGreaterThan(0);
     expect(resumeProfileEntries.some((entry) => (entry as { entry_type?: string }).entry_type === 'experience_bullet')).toBe(true);

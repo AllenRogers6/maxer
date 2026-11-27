@@ -104,7 +104,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       ...(value.id ? { id: value.id, expectedVersion: value.expectedVersion } : {}),
       title: value.title,
       content: value.content,
-      sections: value.sections,
+      sections: value.sections.map(({ content: sectionContent, ...section }) =>
+        sectionContent === undefined ? section : { ...section, content: sectionContent }
+      ),
       template: value.template,
       design: value.design,
       sourceKind: value.sourceKind,
