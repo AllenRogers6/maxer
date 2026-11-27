@@ -238,16 +238,11 @@ describe('adapter-specific upload and submission transport specs', () => {
     for (const id of APPLICATION_ADAPTER_IDS) {
       const spec = getApplicationAdapterSubmissionSpec(id);
       expect(spec.api.enabled).toBe(false);
-      if (specialised.includes(id)) {
-        expect(spec.nativeForm.enabled).toBe(true);
-        expect(spec.apiCapture.enabled).toBe(true);
-        expect(spec.apiCapture.maxRequests).toBe(1);
-        expect(spec.responseConfirmation.status).toBe('manual-only');
-      } else {
-        expect(spec.nativeForm.enabled).toBe(false);
-        expect(spec.apiCapture.enabled).toBe(false);
-        expect(spec.responseConfirmation.status).toBe('manual-only');
-      }
+      const supportsSpecializedSubmission = specialised.includes(id);
+      expect(spec.nativeForm.enabled).toBe(supportsSpecializedSubmission);
+      expect(spec.apiCapture.enabled).toBe(supportsSpecializedSubmission);
+      expect(spec.apiCapture.maxRequests).toBe(supportsSpecializedSubmission ? 1 : 0);
+      expect(spec.responseConfirmation.status).toBe('manual-only');
       expect(spec.apiCapture.sameOriginOnly).toBe(true);
       expect(spec.apiCapture.exactRawBody).toBe(true);
       expect(spec.apiCapture.requiresSeparateUserAttestation).toBe(true);
@@ -258,25 +253,18 @@ describe('adapter-specific upload and submission transport specs', () => {
 describe('expanded ATS adapter registry fixtures', () => {
   it('does not confuse destination recognition with automation maturity', () => {
     for (const id of APPLICATION_ADAPTER_IDS) {
-      if (specialised.includes(id)) {
-        expect(getApplicationAdapterMaturity(id)).toBe('provider-specialized');
-        expect(isApplicationAdapterCapabilitySupported(id, 'submit')).toBe(true);
-      } else if (id === 'custom') {
-        expect(getApplicationAdapterMaturity(id)).toBe('generic-manual');
-        expect(isApplicationAdapterCapabilitySupported(id, 'autofill')).toBe(true);
-        expect(isApplicationAdapterCapabilitySupported(id, 'submit')).toBe(false);
-      } else {
-        expect(getApplicationAdapterMaturity(id)).toBe('recognized-only');
-        expect(isApplicationAdapterCapabilitySupported(id, 'open')).toBe(true);
-        expect(isApplicationAdapterCapabilitySupported(id, 'autofill')).toBe(false);
-        expect(isApplicationAdapterCapabilitySupported(id, 'submit')).toBe(false);
-      }
+      const isSpecialized = specialised.includes(id);
+      const expectedMaturity = isSpecialized ? 'provider-specialized' : id === 'custom' ? 'generic-manual' : 'recognized-only';
+      expect(getApplicationAdapterMaturity(id)).toBe(expectedMaturity);
+      expect(isApplicationAdapterCapabilitySupported(id, 'open')).toBe(true);
+      expect(isApplicationAdapterCapabilitySupported(id, 'autofill')).toBe(isSpecialized || id === 'custom');
+      expect(isApplicationAdapterCapabilitySupported(id, 'submit')).toBe(isSpecialized);
     }
   });
   it('matches every registered adapter selector against a hermetic employer-form HTML fixture', () => {
     for (const id of APPLICATION_ADAPTER_IDS) {
       const matched = matchingFixtureControls(id);
-      expect(matched.length, id + ' must match at least one application control').toBeGreaterThan(0);
+      expect(matched.length).toBeGreaterThan(0);
       expect(matched.every((node) => ['input', 'textarea', 'select'].includes(node.tagName ?? ''))).toBe(true);
     }
   });

@@ -53,16 +53,17 @@ describe('shared versioned-document revisions', () => {
       kind: 'resume_tailoring', documentId: 'r1', contentJson: '{}',
       status: 'draft', expectedVersion: 2
     })).toThrow(VersionedDocumentError);
+    let missingDocumentError: unknown;
     try {
       appendVersionedDocumentRevision(db, {
         kind: 'cover_letter', documentId: 'missing', contentJson: '{}',
         status: 'draft', expectedVersion: 1
       });
-      throw new Error('Expected missing-document failure.');
     } catch (error) {
-      expect(error).toBeInstanceOf(VersionedDocumentError);
-      expect(error).toMatchObject({ status: 404 });
+      missingDocumentError = error;
     }
+    expect(missingDocumentError).toBeInstanceOf(VersionedDocumentError);
+    expect(missingDocumentError).toMatchObject({ status: 404 });
     expect(db.prepare('SELECT COUNT(*) AS count FROM resume_tailoring_revisions').get()).toMatchObject({ count: 1 });
   });
   it('shares persistence, revision reads, and job-scoped revision lists across both document kinds', () => {

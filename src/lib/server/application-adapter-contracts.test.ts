@@ -66,12 +66,11 @@ describe('ATS submission contracts', () => {
       secretHex: key
     });
     expect(result.state).toBe('capture-validated');
-    if (result.state === 'capture-validated') {
-      expect(result.snapshot.rawBodyFingerprint).toMatch(/^[a-f0-9]{64}$/);
-      expect(result.snapshot.action).toBe(request.url);
-      expect(result.directApiEnabled).toBe(false);
-      expect(createHash('sha256').update(request.body).digest('hex')).toBe(originalBodyHash);
-    }
+    const validated = result as Extract<typeof result, { state: 'capture-validated' }>;
+    expect(validated.snapshot.rawBodyFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(validated.snapshot.action).toBe(request.url);
+    expect(validated.directApiEnabled).toBe(false);
+    expect(createHash('sha256').update(request.body).digest('hex')).toBe(originalBodyHash);
   });
 
   it.each(providers)('%s rejects cross-origin and unsupported endpoints', (provider) => {
