@@ -91,6 +91,62 @@ test('owner setup, job capture, application tracking, export, and permanent dele
     const response = await page.goto(route);
     expect(response?.status(), 'authenticated page ' + route).toBe(200);
   }
+  await page.goto('/accounts');
+  await page.locator('#account-platform').selectOption('indeed');
+  await page.getByLabel('Account name').fill('E2E Indeed Account');
+  await page.getByRole('button', { name: 'Add account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'E2E Indeed Account' })).toBeVisible();
+
+  await page.goto('/vault');
+  const vaultMasterPassword = 'maxer-e2e-vault-master-password';
+  await page.locator('#vault-master').fill(vaultMasterPassword);
+  await page.locator('#vault-master-confirm').fill(vaultMasterPassword);
+  await page.getByRole('button', { name: 'Create encrypted vault' }).click();
+  const recoveryKeyValue = await page.locator('.vault-recovery-key code').textContent();
+  expect(recoveryKeyValue).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+  const savedAccountId = await page.locator('#vault-account option')
+    .filter({ hasText: 'E2E Indeed Account' }).getAttribute('value');
+  expect(savedAccountId).toBeTruthy();
+  await page.locator('#vault-account').selectOption(savedAccountId!);
+  await page.locator('#vault-username').fill('e2e-vault-user@example.test');
+  const vaultSecret = 'E2E-vault-secret-must-remain-encrypted-123';
+  await page.locator('#vault-password').fill(vaultSecret);
+  await page.getByRole('button', { name: 'Save encrypted password' }).click();
+
+  const vaultCredential = page.locator('.vault-credential').filter({ hasText: 'E2E Indeed Account' });
+  await expect(vaultCredential).toBeVisible();
+  await page.locator('#vault-reauth').fill(vaultMasterPassword);
+  await page.getByRole('button', { name: 'Confirm for 60 seconds' }).click();
+  await expect(page.getByText('Recently authenticated')).toBeVisible();
+  await vaultCredential.locator('summary').click();
+  await vaultCredential.getByRole('button', { name: 'Reveal', exact: true }).click();
+  await expect(vaultCredential.locator('code')).toHaveText(vaultSecret);
+  await expect(vaultCredential.getByText('Username: e2e-vault-user@example.test')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Lock vault' }).click();
+  await expect(page.getByText('Locked · credentials remain encrypted')).toBeVisible();
+  await page.locator('#vault-unlock-password').fill(vaultMasterPassword);
+  await page.getByRole('button', { name: 'Unlock vault' }).click();
+  await expect(page.getByText('Unlocked · auto-locks after 5 minutes of inactivity')).toBeVisible();
+
+  await page.locator('#vault-reauth').fill(vaultMasterPassword);
+  await page.getByRole('button', { name: 'Confirm for 60 seconds' }).click();
+  await page.locator('#vault-recovery-backup > summary').click();
+  await page.locator('#vault-backup-recovery').fill(recoveryKeyValue!);
+  const vaultBackupDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download encrypted backup' }).click();
+  const vaultBackupDownload = await vaultBackupDownloadPromise;
+  const vaultBackupPath = await vaultBackupDownload.path();
+  expect(vaultBackupPath).not.toBeNull();
+  const vaultBackup = JSON.parse(await readFile(vaultBackupPath!, 'utf8')) as {
+    format: string;
+    encrypted?: string;
+  };
+  expect(vaultBackup.format).toBe('maxer-encrypted-vault-backup');
+  expect(JSON.stringify(vaultBackup)).not.toContain(vaultSecret);
+  expect(JSON.stringify(vaultBackup)).not.toContain('e2e-vault-user@example.test');
+
   await page.goto('/');
   await page.goto('/__maxer-missing-route__');
   await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();
