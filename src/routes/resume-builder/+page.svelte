@@ -572,6 +572,11 @@
     sections = next;
   }
 
+  function jumpToSection(id: string) {
+    activeEditorTab = 'content';
+    document.getElementById('resume-section-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
   function addCustomSection() {
     customSectionCount += 1;
     sections = [...sections, {
@@ -693,9 +698,14 @@
         </div>
         <p class="muted">Turn sections on or off, rename headings, edit their content, and move them into the order you want. Changes are reflected in the PDF preview.</p>
 
+        <nav class="section-jump-nav" aria-label="Jump to a resume section">
+          {#each sections as section (section.id)}
+            <button type="button" class:excluded={!section.visible} onclick={() => jumpToSection(section.id)}>{section.title}</button>
+          {/each}
+        </nav>
         <div class="resume-section-list">
           {#each sections as section, index (section.id)}
-            <article class:section-hidden={!section.visible} class="resume-section-editor">
+            <article id={'resume-section-' + section.id} class:section-hidden={!section.visible} class="resume-section-editor">
               <div class="resume-section-controls">
                 <label class="include-section">
                   <input type="checkbox" checked={section.visible} onchange={(event) => updateSectionVisibility(section, event.currentTarget.checked)} />
@@ -1009,8 +1019,12 @@
   .editor-details { border-top: 1px solid var(--border, #d8dee5); padding-top: 0.75rem; }
   .editor-details summary { cursor: pointer; font-weight: 600; }
   .editor-details > :not(summary) { margin-top: 0.8rem; }
+  .section-jump-nav { position: sticky; top: 3.5rem; z-index: 5; display: flex; flex-wrap: nowrap; gap: 0.35rem; overflow-x: auto; padding: 0.45rem; border: 1px solid var(--border, #d8dee5); border-radius: 10px; background: var(--panel, #fff); scrollbar-width: thin; }
+  .section-jump-nav button { flex: 0 0 auto; min-height: 32px; padding: 0.35rem 0.6rem; border: 1px solid var(--border, #d8dee5); border-radius: 7px; background: var(--surface-muted, rgba(120,130,140,.06)); color: var(--text, #344054); cursor: pointer; font-size: 0.76rem; white-space: nowrap; }
+  .section-jump-nav button.excluded { opacity: 0.55; text-decoration: line-through; }
+  .section-jump-nav button:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
   .resume-section-list { display: grid; gap: 0.7rem; }
-  .resume-section-editor { border: 1px solid var(--border, #d8dee5); border-radius: 12px; padding: 0.75rem; display: grid; gap: 0.65rem; min-width: 0; }
+  .resume-section-editor { scroll-margin-top: 6.5rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; padding: 0.75rem; display: grid; gap: 0.65rem; min-width: 0; }
   .resume-section-editor.section-hidden { opacity: 0.72; background: var(--surface-muted, rgba(120, 130, 140, 0.06)); }
   .resume-section-controls { display: grid; grid-template-columns: auto minmax(100px, 1fr) auto; align-items: center; gap: 0.55rem; }
   .include-section { display: flex !important; align-items: center; gap: 0.45rem !important; white-space: nowrap; }
