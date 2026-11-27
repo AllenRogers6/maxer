@@ -109,7 +109,7 @@ The expanded branch includes focused regression suites for these stateful bounda
 | Area | Regression coverage |
 | --- | --- |
 | Source access policies | Default-deny initialization, authentication, policy persistence, approved/restricted/revoked states, HTTPS evidence, permission-basis requirements, capability allowlists, malformed policy input, and rate-limit bounds |
-| Local AI settings | Authentication, strict input validation, numeric/path/hash bounds, partial-update behavior, and preservation of settings omitted from a patch |
+| Saved resume documents | Strict section validation, custom-section persistence, optimistic revision conflicts, PDF preview headers/content, and safe handling of corrupted stored JSON |\n| Local AI settings | Authentication, strict input validation, numeric/path/hash bounds, partial-update behavior, and preservation of settings omitted from a patch |
 | Plugin packages | ZIP corruption, traversal and size limits, malformed archives, inspection-token owner/digest binding, one-time token use, over-grant prevention, and inspection without installation side effects |
 | Browser assistance | Authentication, malformed startup and pause/resume requests, typed manual-handoff errors, absent-session inspection, and idempotent stop behavior |
 | Toast UI | Duplicate suppression, four-message queue bound, dismissal, assertive error announcements, and action success/failure handling |
