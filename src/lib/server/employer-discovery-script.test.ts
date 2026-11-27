@@ -101,7 +101,7 @@ describe('offline WDC employer discovery scanner', () => {
 
       const script = join(process.cwd(), 'scripts/discover-employers-wdc.mjs');
       const args = ['--out', outputPath, '--checkpoint', checkpointPath, '--limit', '20', firstPath, secondPath];
-      expect(() => execFileSync(process.execPath, [script, ...args], { encoding: 'utf8' })).toThrow();
+      expect(() => execFileSync(process.execPath, [script, ...args], { encoding: 'utf8' })).toThrow(Error);
 
       const checkpoint = JSON.parse(readFileSync(checkpointPath, 'utf8')) as {
         processedInputs: string[];

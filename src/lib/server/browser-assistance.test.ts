@@ -2601,7 +2601,7 @@ describe('value-bound application review fields', () => {
     expect(fingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect(createBrowserReviewValueFingerprint(secret, 'screening-answer')).toBe(fingerprint);
     expect(createBrowserReviewValueFingerprint(secret, 'different-answer')).not.toBe(fingerprint);
-    expect(() => createBrowserReviewValueFingerprint('invalid-key', 'value')).toThrow();
+    expect(() => createBrowserReviewValueFingerprint('invalid-key', 'value')).toThrow(Error);
   });
 
   it('stores review fingerprints without copying screening answers into review metadata', () => {

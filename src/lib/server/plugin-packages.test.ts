@@ -79,7 +79,7 @@ describe('downloadable Maxer plugin packages', () => {
     const extraLength = archive.readUInt16LE(28);
     const dataOffset = 30 + nameLength + extraLength + 2;
     archive.writeUInt8(archive.readUInt8(dataOffset) ^ 0xff, dataOffset);
-    expect(() => inspectPluginPackage(archive)).toThrow();
+    expect(() => inspectPluginPackage(archive)).toThrow(Error);
   });
 
   it('reports a package that requires a newer Maxer version as incompatible', () => {

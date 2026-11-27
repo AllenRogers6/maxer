@@ -18,7 +18,7 @@ describe('local AI retrieval intelligence', () => {
   it('applies the Nomic v1.5 document and query task prefixes', () => {
     expect(prefixNomicEmbeddingText('search_document','TypeScript and SQL')).toBe('search_document: TypeScript and SQL');
     expect(prefixNomicEmbeddingText('search_query','Backend engineering')).toBe('search_query: Backend engineering');
-    expect(() => prefixNomicEmbeddingText('search_query','   ')).toThrow();
+    expect(() => prefixNomicEmbeddingText('search_query','   ')).toThrow(Error);
   });
 
   it('recovers literal source spans when deterministic parsing normalizes whitespace', () => {
@@ -45,7 +45,7 @@ describe('local AI retrieval intelligence', () => {
     expect(result).toHaveLength(256);
     expect(result[0]).toBeLessThan(0);
     expect(Math.sqrt(result.reduce((sum, value) => sum + value * value, 0))).toBeCloseTo(1, 5);
-    expect(() => truncateMatryoshkaEmbedding(source.slice(0, 128), 256)).toThrow();
+    expect(() => truncateMatryoshkaEmbedding(source.slice(0, 128), 256)).toThrow(Error);
   });
 
   it('learns semantic weight only with enough balanced explicit feedback and clamps it', () => {
