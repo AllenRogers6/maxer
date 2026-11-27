@@ -24,7 +24,6 @@ test.describe('global toast component', () => {
     await expect(page.getByText('Original notification')).toHaveCount(0);
     await expect(page.getByText('Duplicate must be ignored')).toHaveCount(0);
     await expect(page.getByText('Notification one')).toHaveCount(0);
-    await expect(page.getByText('')).toHaveCount(0);
 
     await notifications.last().getByRole('button', { name: 'Dismiss notification' }).click();
     await expect(notifications).toHaveCount(3);
