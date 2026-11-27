@@ -35,7 +35,8 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Backup and restore | [Backup and restore](backup-restore.md) |
 | Database encryption | [Database at-rest encryption](security/database-at-rest-encryption.md) |
 | Linux desktop keyring setup | [Linux keyring setup](security/linux-keyring-setup.md) |
-| Geographic reference data | [Offline geographic data](../data/README.md) |
+| Bundled geographic reference data | [Offline geographic data](../data/README.md) |
+| Optional GeoNames city dataset | [GeoNames setup](../data/GEONAMES.md) |
 
 ## Extension and release references
 
