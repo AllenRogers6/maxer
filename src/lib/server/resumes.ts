@@ -77,6 +77,7 @@ function ensureResumeDirectory(): string {
 function safeFilename(value: string): string {
   const segment = value.replace(/\\/g, '/').split('/').pop() ?? '';
   return segment.normalize('NFKC')
+    // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
     .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/[<>:"|?*]/g, '_')
     .trim()

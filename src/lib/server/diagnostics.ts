@@ -55,6 +55,7 @@ const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g;
 const PHONE_RE = /(?<![\p{L}\p{N}])\+?\d[\d\s().-]{7,}\d(?![\p{L}\p{N}])/gu;
+// oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
 const ANSI_ESCAPE_RE = /\u001B\[[0-?]*[ -/]*[@-~]/g;
 const PERSONAL_NAME_LABEL_RE = /\b(?:applicant|candidate|user|owner|contact|customer|person|employee|student)(?:\s+name)?\s*(?:is|was|[:=])?\s+([A-Z][\p{L}'’’-]{1,40}(?:\s+[A-Z][\p{L}'’’-]{1,40}){0,2})\b/gu;
 const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|request[_-]?id|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn|name|first[_-]?name|last[_-]?name|full[_-]?name|candidate|applicant|employer|company|organization|school|address|city|state|country|postal[_-]?code|zip[_-]?code|date[_-]?of[_-]?birth|salary|compensation|wage)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
@@ -88,6 +89,7 @@ export function sanitizeDiagnosticText(input: string, maximum = MAX_MESSAGE_LENG
     /^(?:[a-f0-9]{40,}|[A-Za-z0-9_-]{48,})$/i.test(candidate) ? '[redacted-token]' : candidate
   );
   value = value.replace(QUOTED_VALUE_RE, '$1[redacted]$1');
+  // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, maximum);
 }
 

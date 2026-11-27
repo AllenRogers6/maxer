@@ -767,6 +767,7 @@ function splitLines(value: string): string[] {
 
 function safeDocumentLink(value: string): string | null {
   const candidate = value.trim();
+  // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
   if (!candidate || /[\u0000-\u001f\u007f]/.test(candidate)) return null;
   if (/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(candidate)) return candidate;
   if (/^tel:\+?[0-9(). -]{7,}$/i.test(candidate)) return candidate.replace(/[(). -]/g, '');
