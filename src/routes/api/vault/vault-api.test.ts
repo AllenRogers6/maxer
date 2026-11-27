@@ -23,17 +23,19 @@ const initialMasterPassword = 'vault-api-test-master-password';
 const replacementMasterPassword = 'vault-api-updated-master-password';
 let testDirectory: string | undefined;
 let credentialId = '00000000-0000-4000-8000-000000000001';
+let vaultRecoveryKey = '';
 
 function event(method: string, path: string, ownerId: number | null, body?: unknown): never {
   const url = new URL(path, 'http://127.0.0.1');
+  const init: RequestInit = { method };
+  if (body !== undefined) {
+    init.headers = { 'content-type': 'application/json' };
+    init.body = JSON.stringify(body);
+  }
   return {
     locals: { ownerId },
     params: { id: credentialId },
-    request: new Request(url, {
-      method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) })
-    })
+    request: new Request(url, init)
   } as never;
 }
 
@@ -97,6 +99,7 @@ describe('credential vault API authorization boundary', () => {
     expect(response.status).toBe(201);
     const body = await response.json() as { recoveryKey: string; status: { configured: boolean; unlocked: boolean } };
     expect(body.recoveryKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    vaultRecoveryKey = body.recoveryKey;
     expect(body.status).toMatchObject({ configured: true, unlocked: true });
   });
 
@@ -151,18 +154,78 @@ describe('credential vault API authorization boundary', () => {
   it('exports an encrypted backup without serializing credential secrets', async () => {
     const response = await backupVault(authenticated('POST', '/api/vault/backup', {
       mode: 'export',
-      recoveryKey: (await getVault(authenticated('GET', '/api/vault')).then((r) => r.json())).recoveryKey ?? ''
+      recoveryKey: vaultRecoveryKey
     }));
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(200);
+
+    const body = await response.json() as { backup: { format: string } };
+    expect(body.backup.format).toBe('maxer-encrypted-vault-backup');
+    const serialized = JSON.stringify(body.backup);
+    expect(serialized).not.toContain('vault-api-private-password-123');
+    expect(serialized).not.toContain('vault-api-replacement-secret-456');
+    expect(serialized).not.toContain('updated-vault-api@example.test');
   });
 
   it('locks, rejects reveals, unlocks, reauthenticates, changes the password, rotates the data key, and recovers', async () => {
-    const initialBackup = await backupVault(authenticated('POST', '/api/vault/backup', {
-      mode: 'export',
-      recoveryKey: (await createVault(authenticated('POST', '/api/vault', {
-        masterPassword: initialMasterPassword
-      })).then((r) => r.json())).recoveryKey
+    const locked = await lockVaultRoute(authenticated('POST', '/api/vault/lock'));
+    expect(locked.status).toBe(200);
+
+    const lockedReveal = await revealCredential(authenticated('POST', credentialPath + credentialId + '/reveal', {}));
+    expect(lockedReveal.status).toBe(403);
+
+    const incorrectUnlock = await unlockVault(authenticated('POST', '/api/vault/unlock', {
+      masterPassword: 'incorrect-vault-api-master-password'
     }));
-    expect(initialBackup.status).toBe(400);
+    expect(incorrectUnlock.status).toBe(401);
+
+    const unlocked = await unlockVault(authenticated('POST', '/api/vault/unlock', {
+      masterPassword: initialMasterPassword
+    }));
+    expect(unlocked.status).toBe(200);
+
+    const reauthenticated = await reauthenticateVault(authenticated('POST', '/api/vault/reauth', {
+      masterPassword: initialMasterPassword
+    }));
+    expect(reauthenticated.status).toBe(200);
+
+    const changedPassword = await changeMasterPassword(authenticated('POST', '/api/vault/master-password', {
+      masterPassword: replacementMasterPassword
+    }));
+    expect(changedPassword.status).toBe(200);
+
+    await lockVaultRoute(authenticated('POST', '/api/vault/lock'));
+    const oldPasswordUnlock = await unlockVault(authenticated('POST', '/api/vault/unlock', {
+      masterPassword: initialMasterPassword
+    }));
+    expect(oldPasswordUnlock.status).toBe(401);
+
+    const newPasswordUnlock = await unlockVault(authenticated('POST', '/api/vault/unlock', {
+      masterPassword: replacementMasterPassword
+    }));
+    expect(newPasswordUnlock.status).toBe(200);
+
+    const keyRotationAuth = await reauthenticateVault(authenticated('POST', '/api/vault/reauth', {
+      masterPassword: replacementMasterPassword
+    }));
+    expect(keyRotationAuth.status).toBe(200);
+
+    const rotated = await rotateVaultKey(authenticated('POST', '/api/vault/rotate-key', {
+      masterPassword: replacementMasterPassword,
+      recoveryKey: vaultRecoveryKey
+    }));
+    expect(rotated.status).toBe(200);
+
+    await lockVaultRoute(authenticated('POST', '/api/vault/lock'));
+    const recovered = await recoverVault(authenticated('POST', '/api/vault/recovery', {
+      recoveryKey: vaultRecoveryKey
+    }));
+    expect(recovered.status).toBe(200);
+
+    const revealedAfterRecovery = await revealCredential(authenticated('POST', credentialPath + credentialId + '/reveal', {}));
+    expect(revealedAfterRecovery.status).toBe(200);
+    expect(await revealedAfterRecovery.json()).toMatchObject({
+      username: 'updated-vault-api@example.test',
+      password: 'vault-api-replacement-secret-456'
+    });
   });
 });
