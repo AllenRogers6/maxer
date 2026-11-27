@@ -1,0 +1,89 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "oxc",
+    "typescript",
+    "unicorn",
+    "import",
+    "vitest",
+    "node",
+    "promise"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn",
+    "pedantic": "off",
+    "style": "off",
+    "restriction": "off"
+  },
+  "env": {
+    "es2022": true,
+    "node": true,
+    "browser": true
+  },
+  "ignorePatterns": [
+    "**/node_modules/**",
+    ".svelte-kit/**",
+    "build/**",
+    "dist/**",
+    "coverage/**",
+    "playwright-report/**",
+    "test-results/**",
+    "desktop-runtime/**",
+    "release-desktop/**",
+    "static/fonts/generated/**",
+    "worker.mjs"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.spec.ts",
+        "e2e/**/*.ts"
+      ],
+      "env": {
+        "vitest": true
+      }
+    },
+    {
+      "files": [
+        "browser-extension/**/*.js"
+      ],
+      "env": {
+        "webextensions": true
+      }
+    }
+  ],
+  "rules": {
+    "eslint/no-unused-vars": [
+      "warn",
+      {
+        "args": "none",
+        "caughtErrors": "none",
+        "ignoreRestSiblings": true,
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "eslint/eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "eslint/no-duplicate-imports": "error",
+    "eslint/no-debugger": "error",
+    "eslint/no-eval": "error",
+    "eslint/no-implied-eval": "error",
+    "eslint/no-new-func": "error",
+    "eslint/no-prototype-builtins": "error",
+    "typescript/no-explicit-any": "warn",
+    "typescript/no-non-null-assertion": "warn",
+    "import/no-duplicates": "error",
+    "import/no-cycle": "warn",
+    "vitest/no-focused-tests": "error",
+    "vitest/no-disabled-tests": "warn"
+  }
+}
