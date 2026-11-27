@@ -8,7 +8,15 @@ import { addSource } from './jobs.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 import { collectPublicPageJobs, verifyDiscoveredEmployerPage } from './public-pages.js';
 
-const mockHttpsRequest = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>());
+interface MockHttpsRequest extends EventEmitter {
+  setTimeout: (milliseconds: number, listener?: () => void) => void;
+  end: (body?: string) => void;
+  destroy: (error?: Error) => void;
+}
+
+const mockHttpsRequest = vi.hoisted(() => vi.fn<
+  (input: string | URL, options: unknown, callback: (response: unknown) => void) => MockHttpsRequest
+>());
 vi.mock('node:https', () => ({ request: mockHttpsRequest }));
 vi.mock('node:dns/promises', () => ({
   lookup: vi.fn<(...args: unknown[]) => Promise<Array<{ address: string; family: number }>>>(async () => [{ address: '93.184.216.34', family: 4 }])
