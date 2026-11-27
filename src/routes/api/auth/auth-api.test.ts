@@ -56,11 +56,11 @@ function makeEvent(
     get: (name: string) => values.get(name),
     set: (name: string, value: string, options?: Record<string, unknown>) => {
       values.set(name, value);
-      setCalls.push({ name, value, options });
+      setCalls.push({ name, value, ...(options === undefined ? {} : { options }) });
     },
     delete: (name: string, options?: Record<string, unknown>) => {
       values.delete(name);
-      deleteCalls.push({ name, options });
+      deleteCalls.push({ name, ...(options === undefined ? {} : { options }) });
     }
   };
 
