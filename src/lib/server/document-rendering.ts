@@ -758,6 +758,7 @@ const CP1252: Record<number, number> = {
 };
 
 function cleanText(value: string): string {
+  // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
   return value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, MAX_DOCUMENT_CHARACTERS);
 }
 
