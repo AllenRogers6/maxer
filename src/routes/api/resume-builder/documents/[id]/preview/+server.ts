@@ -8,7 +8,7 @@ export const GET: RequestHandler = ({ locals, params }) => {
     const document = getResumeBuilderDocument(params.id);
     if (!document) return new Response('Saved resume not found.', { status: 404 });
     const pdf = renderDocumentPdf(
-      buildResumeDocumentBlocks(document.content, document.sections),
+      buildResumeDocumentBlocks(document.content, document.sections, document.design),
       document.title,
       document.template,
       undefined,

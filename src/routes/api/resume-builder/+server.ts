@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
 import { createDocumentDownload, resumeExportBlocks } from '#lib/server/document-export.js';
+import { resumeDesignOptionsSchema } from '#lib/server/resume-builder-designs.js';
 
 const contentSchema = z.object({
   fullName: z.string().trim().min(1).max(90),
@@ -47,32 +48,12 @@ const sectionsSchema = z.array(z.object({
   });
 });
 
-const designSchema = z.object({
-  accentColor: z.string().regex(/^#[0-9a-f]{6}$/i),
-  titleColor: z.string().regex(/^#[0-9a-f]{6}$/i),
-  bodyColor: z.string().regex(/^#[0-9a-f]{6}$/i),
-  bodySize: z.number().min(7.5).max(12),
-  headingSize: z.number().min(9).max(15),
-  titleSize: z.number().min(18).max(34).optional().default(24),
-  subtitleSize: z.number().min(7).max(13).optional().default(9),
-  margin: z.number().min(32).max(72),
-  spacing: z.enum(['compact', 'normal', 'relaxed']),
-  lineSpacing: z.number().min(1.1).max(1.9).optional().default(1.42),
-  paragraphSpacing: z.number().min(0).max(12).optional().default(5),
-  pageSize: z.enum(['letter', 'a4']).optional().default('letter'),
-  headerStyle: z.enum(['plain', 'rule', 'banner']).optional().default('rule'),
-  headingCase: z.enum(['uppercase', 'title']).optional().default('uppercase'),
-  titleAlignment: z.enum(['left', 'center']),
-  headingRule: z.boolean(),
-  showPageNumbers: z.boolean().optional().default(true)
-}).strict();
-
 const schema = z.object({
   format: z.enum(['pdf', 'docx', 'txt']),
   template: z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline']).optional().default('modern'),
   cjkLocale: z.enum(['ja', 'ko', 'zh-Hans', 'zh-Hant']).optional(),
   sections: sectionsSchema.optional(),
-  design: designSchema.optional(),
+  design: resumeDesignOptionsSchema.optional(),
   content: contentSchema
 }).strict();
 
@@ -101,7 +82,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       content.fullName + '-resume',
       'Resume',
       text,
-      resumeExportBlocks(content, sections),
+      resumeExportBlocks(content, sections, parsed.data.design),
       parsed.data.template,
       parsed.data.cjkLocale,
       parsed.data.design

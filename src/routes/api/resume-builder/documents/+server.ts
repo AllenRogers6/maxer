@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
 import { saveResumeBuilderDocument, ResumeBuilderDocumentError } from '#lib/server/resume-builder-documents.js';
+import { resumeDesignOptionsSchema } from '#lib/server/resume-builder-designs.js';
 
 const contentSchema = z.object({
   fullName: z.string().trim().min(1).max(90),
@@ -52,26 +53,6 @@ const sectionsSchema = z.array(z.object({
   }
 });
 
-const designSchema = z.object({
-  accentColor: z.string().regex(/^#[0-9a-f]{6}$/i),
-  titleColor: z.string().regex(/^#[0-9a-f]{6}$/i),
-  bodyColor: z.string().regex(/^#[0-9a-f]{6}$/i),
-  bodySize: z.number().min(7.5).max(12),
-  headingSize: z.number().min(9).max(15),
-  titleSize: z.number().min(18).max(34),
-  subtitleSize: z.number().min(7).max(13),
-  margin: z.number().min(32).max(72),
-  spacing: z.enum(['compact', 'normal', 'relaxed']),
-  lineSpacing: z.number().min(1.1).max(1.9),
-  paragraphSpacing: z.number().min(0).max(12),
-  pageSize: z.enum(['letter', 'a4']),
-  headerStyle: z.enum(['plain', 'rule', 'banner']),
-  headingCase: z.enum(['uppercase', 'title']),
-  titleAlignment: z.enum(['left', 'center']),
-  headingRule: z.boolean(),
-  showPageNumbers: z.boolean()
-}).strict();
-
 const schema = z.object({
   id: z.string().uuid().optional(),
   expectedVersion: z.number().int().min(1).optional(),
@@ -79,7 +60,7 @@ const schema = z.object({
   content: contentSchema,
   sections: sectionsSchema,
   template: z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline']),
-  design: designSchema,
+  design: resumeDesignOptionsSchema,
   sourceKind: z.enum(['profile', 'uploaded', 'tailoring']).default('profile'),
   sourceId: z.string().uuid().nullable().default(null)
 }).strict().superRefine((value, context) => {

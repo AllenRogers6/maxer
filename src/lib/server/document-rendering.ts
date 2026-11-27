@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TailoredResumeContent } from './resume-tailorings.js';
 import type { CoverLetterContent } from './cover-letters.js';
+import { RESUME_DESIGN_ICON_GLYPHS } from '#lib/ui/icons.js';
 
 export type DocumentBlock =
   | { type: 'title'; text: string }
@@ -56,6 +57,8 @@ export interface ResumeDesignOptions {
   titleAlignment?: 'left' | 'center';
   headingRule?: boolean;
   showPageNumbers?: boolean;
+  sectionIcons?: Record<string, string>;
+  contactIcons?: Partial<Record<'location' | 'email' | 'phone', string>>;
 }
 
 type TemplateStyle = {
@@ -733,20 +736,26 @@ function safeDocumentLink(value: string): string | null {
   }
 }
 
-function appendLink(blocks: DocumentBlock[], label: string, value: string, url = value): void {
+function appendLink(blocks: DocumentBlock[], label: string, value: string, url = value, icon = ''): void {
   const safeUrl = safeDocumentLink(url);
-  if (safeUrl) blocks.push({ type: 'link', text: label ? label + ': ' + value : value, url: safeUrl });
+  if (safeUrl) blocks.push({ type: 'link', text: (icon ? icon + '  ' : '') + (label ? label + ': ' + value : value), url: safeUrl });
+}
+
+function resumeDesignIcon(name: string | undefined): string {
+  if (!name || name === 'none') return '';
+  return RESUME_DESIGN_ICON_GLYPHS[name] ?? '';
 }
 
 export function buildResumeDocumentBlocks(
   content: TailoredResumeContent,
-  sectionConfig?: ResumeSectionConfig[]
+  sectionConfig?: ResumeSectionConfig[],
+  design?: ResumeDesignOptions
 ): DocumentBlock[] {
   const blocks: DocumentBlock[] = [{ type: 'title', text: content.fullName }];
   const location = content.location || [content.city, content.state, content.postalCode, content.country].filter(Boolean).join(', ');
-  if (location) blocks.push({ type: 'subtitle', text: location });
-  appendLink(blocks, 'Email', content.email, 'mailto:' + content.email);
-  appendLink(blocks, 'Phone', content.phone, 'tel:' + content.phone.replace(/[^\d+]/g, ''));
+  if (location) blocks.push({ type: 'subtitle', text: [resumeDesignIcon(design?.contactIcons?.location), location].filter(Boolean).join('  ') });
+  appendLink(blocks, 'Email', content.email, 'mailto:' + content.email, resumeDesignIcon(design?.contactIcons?.email));
+  appendLink(blocks, 'Phone', content.phone, 'tel:' + content.phone.replace(/[^\d+]/g, ''), resumeDesignIcon(design?.contactIcons?.phone));
   if (content.targetTitle || content.targetEmployer) {
     blocks.push({ type: 'paragraph', text: [content.targetTitle, content.targetEmployer].filter(Boolean).join('  ·  ') });
   }
@@ -831,14 +840,15 @@ export function buildResumeDocumentBlocks(
     if (!section.visible || seen.has(section.id)) continue;
     seen.add(section.id);
     if (section.id.startsWith('custom-')) {
-      blocks.push(...createSection(section.title, section.content ?? ''));
+      const icon = resumeDesignIcon(design?.sectionIcons?.[section.id]);
+      blocks.push(...createSection((icon ? icon + '  ' : '') + section.title, section.content ?? ''));
       continue;
     }
     const sectionBlocks = sections[section.id];
     if (!sectionBlocks?.length) continue;
     blocks.push(...sectionBlocks.map((block, index) =>
       index === 0 && block.type === 'heading' && section.title.trim()
-        ? { ...block, text: section.title.trim() }
+        ? { ...block, text: (resumeDesignIcon(design?.sectionIcons?.[section.id]) ? resumeDesignIcon(design?.sectionIcons?.[section.id]) + '  ' : '') + section.title.trim() }
         : block
     ));
   }

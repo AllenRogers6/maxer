@@ -81,9 +81,10 @@ export function createDocumentDownload(
 
 export function resumeExportBlocks(
   content: Parameters<typeof buildResumeDocumentBlocks>[0],
-  sections?: ResumeSectionConfig[]
+  sections?: ResumeSectionConfig[],
+  design?: ResumeDesignOptions
 ) {
-  return buildResumeDocumentBlocks(content, sections);
+  return buildResumeDocumentBlocks(content, sections, design);
 }
 
 export function coverLetterExportBlocks(content: Parameters<typeof buildCoverLetterDocumentBlocks>[0]) {

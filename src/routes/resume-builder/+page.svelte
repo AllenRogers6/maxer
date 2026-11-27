@@ -1,6 +1,8 @@
 <script lang="ts">
   import { afterUpdate, onDestroy, onMount } from 'svelte';
   import ResumePdfViewer from '#lib/components/ResumePdfViewer.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
+  import { ICON_OPTIONS } from '#lib/ui/icons.js';
   import type { PageData } from './$types.js';
 
   export let data: PageData;
@@ -56,6 +58,19 @@
     titleAlignment: 'left' | 'center';
     headingRule: boolean;
     showPageNumbers: boolean;
+    sectionIcons?: Record<string, string>;
+    contactIcons?: Partial<Record<'location' | 'email' | 'phone', string>>;
+  };
+
+  type SavedResumeDesign = {
+    id: string;
+    name: string;
+    description: string;
+    template: Template;
+    design: Partial<ResumeDesign>;
+    version: number;
+    createdAt: string;
+    updatedAt: string;
   };
 
   type ExportFormat = 'pdf' | 'docx' | 'txt';
@@ -122,6 +137,12 @@
     { id: 'links', title: 'Professional Links', visible: true, content: '' }
   ];
 
+  const contactIconFields: Array<{ id: 'location' | 'email' | 'phone'; label: string }> = [
+    { id: 'location', label: 'Location' },
+    { id: 'email', label: 'Email' },
+    { id: 'phone', label: 'Phone' }
+  ];
+
   const sectionFields: Record<string, keyof ResumeDraft> = {
     summary: 'summary',
     experience: 'experience',
@@ -152,7 +173,9 @@
     headingCase: 'uppercase',
     titleAlignment: 'left',
     headingRule: false,
-    showPageNumbers: true
+    showPageNumbers: true,
+    sectionIcons: {},
+    contactIcons: {}
   };
   let design: ResumeDesign = {
     ...defaultDesign,
@@ -160,6 +183,14 @@
   };
   let savedDocumentId = data.savedDocumentId ?? '';
   let savedDocumentVersion = data.savedDocumentVersion ?? 0;
+  let savedDesigns: SavedResumeDesign[] = data.savedDesigns ?? [];
+  let designName = '';
+  let designDescription = '';
+  let activeDesignId = '';
+  let activeDesignVersion = 0;
+  let designSaving = false;
+  let designError = '';
+  let designFeedback = '';
   let saveSourceKind = data.sourceKind ?? 'profile';
   let saveSourceId = data.sourceId ?? null;
   let lastSavedSignature = '';
@@ -751,7 +782,114 @@
         headingRule: false, showPageNumbers: true
       }
     };
-    design = { ...presets[value] };
+    design = {
+      ...presets[value],
+      sectionIcons: { ...(design.sectionIcons ?? {}) },
+      contactIcons: { ...(design.contactIcons ?? {}) }
+    };
+  }
+
+
+  function formatIconLabel(value: string): string {
+    return value.split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+  }
+
+  function applySavedDesign(saved: SavedResumeDesign) {
+    template = saved.template;
+    design = {
+      ...defaultDesign,
+      ...saved.design,
+      sectionIcons: { ...(saved.design.sectionIcons ?? {}) },
+      contactIcons: { ...(saved.design.contactIcons ?? {}) }
+    };
+    designName = saved.name;
+    designDescription = saved.description;
+    activeDesignId = saved.id;
+    activeDesignVersion = saved.version;
+    designError = '';
+    designFeedback = 'Loaded “' + saved.name + '”. Make changes and update the saved design, or save it as a new design.';
+  }
+
+  function duplicateSavedDesign(saved: SavedResumeDesign) {
+    applySavedDesign(saved);
+    activeDesignId = '';
+    activeDesignVersion = 0;
+    designName = (saved.name + ' copy').slice(0, 80);
+    designFeedback = 'A copy is ready to customize. Save it as a new design.';
+  }
+
+  function startNewDesign() {
+    activeDesignId = '';
+    activeDesignVersion = 0;
+    designName = '';
+    designDescription = '';
+    designError = '';
+    designFeedback = 'Current settings are ready to save as a new design.';
+  }
+
+  async function saveCustomDesign(asNew = false) {
+    if (!designName.trim()) {
+      designError = 'Enter a name for this design.';
+      return;
+    }
+    designSaving = true;
+    designError = '';
+    designFeedback = '';
+    const updateId = asNew ? '' : activeDesignId;
+    try {
+      const response = await fetch('/api/resume-builder/designs', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ...(updateId ? { id: updateId, expectedVersion: activeDesignVersion } : {}),
+          name: designName.trim(),
+          description: designDescription.trim(),
+          template,
+          design
+        })
+      });
+      const result = await response.json() as { design?: SavedResumeDesign; error?: string };
+      if (!response.ok || !result.design) throw new Error(result.error ?? 'The design could not be saved.');
+      const saved = result.design;
+      savedDesigns = [saved, ...savedDesigns.filter((item) => item.id !== saved.id)]
+        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+      activeDesignId = saved.id;
+      activeDesignVersion = saved.version;
+      designName = saved.name;
+      designDescription = saved.description;
+      designFeedback = asNew ? 'New design saved to your design library.' : 'Design saved.';
+    } catch (cause) {
+      designError = cause instanceof Error ? cause.message : 'The design could not be saved.';
+    } finally {
+      designSaving = false;
+    }
+  }
+
+  async function deleteSavedDesign(saved: SavedResumeDesign) {
+    if (!window.confirm('Delete “' + saved.name + '”? This only removes the saved design preset, not resumes that use it.')) return;
+    designError = '';
+    designFeedback = '';
+    try {
+      const response = await fetch('/api/resume-builder/designs/' + encodeURIComponent(saved.id), { method: 'DELETE' });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'The design could not be deleted.');
+      savedDesigns = savedDesigns.filter((item) => item.id !== saved.id);
+      if (activeDesignId === saved.id) {
+        activeDesignId = '';
+        activeDesignVersion = 0;
+      }
+      designFeedback = 'Deleted “' + saved.name + '”. Existing resumes are unchanged.';
+    } catch (cause) {
+      designError = cause instanceof Error ? cause.message : 'The design could not be deleted.';
+    }
+  }
+
+  function updateDesignSectionIcon(sectionId: string, icon: string) {
+    design = { ...design, sectionIcons: { ...(design.sectionIcons ?? {}), [sectionId]: icon } };
+  }
+
+  function updateDesignContactIcon(field: 'location' | 'email' | 'phone', icon: string) {
+    design = { ...design, contactIcons: { ...(design.contactIcons ?? {}), [field]: icon } };
   }
 
   function moveSection(index: number, direction: -1 | 1) {
@@ -1002,6 +1140,57 @@
             <h2>Style and layout</h2>
           </div>
         </div>
+
+        <div class="design-library">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">YOUR DESIGN LIBRARY</p>
+              <h3>Saved designs</h3>
+            </div>
+            <span class="fine-print">{savedDesigns.length} saved</span>
+          </div>
+          <p class="muted">Save your own combinations of layout, colors, typography, and icons. Load one to edit it or apply it to the current resume.</p>
+          {#if savedDesigns.length}
+            <div class="saved-design-grid">
+              {#each savedDesigns as saved (saved.id)}
+                <article class="saved-design-card" class:active={activeDesignId === saved.id}>
+                  <div class="saved-design-card-heading">
+                    <strong>{saved.name}</strong>
+                    {#if activeDesignId === saved.id}<span class="fine-print">Editing</span>{/if}
+                  </div>
+                  {#if saved.description}<p>{saved.description}</p>{:else}<p class="muted">No description</p>{/if}
+                  <small>{saved.template.toUpperCase()} · Updated {new Date(saved.updatedAt).toLocaleDateString()}</small>
+                  <div class="saved-design-actions">
+                    <button type="button" class="secondary" onclick={() => applySavedDesign(saved)}>Load &amp; edit</button>
+                    <button type="button" class="secondary" onclick={() => duplicateSavedDesign(saved)}>Duplicate</button>
+                    <button type="button" class="secondary danger-outline" onclick={() => deleteSavedDesign(saved)}>Delete</button>
+                  </div>
+                </article>
+              {/each}
+            </div>
+          {:else}
+            <p class="empty-designs">No custom designs saved yet. Customize the settings below and save your first design.</p>
+          {/if}
+          <div class="design-save-form">
+            <div class="form-grid">
+              <label>Design name
+                <input bind:value={designName} maxlength="80" placeholder="e.g. Clean blue technical resume" />
+              </label>
+              <label>Description
+                <input bind:value={designDescription} maxlength="240" placeholder="Optional notes about this design" />
+              </label>
+            </div>
+            {#if designError}<p class="error" role="alert">{designError}</p>{/if}
+            {#if designFeedback}<p class="notice" role="status">{designFeedback}</p>{/if}
+            <div class="saved-design-actions">
+              <button type="button" class="primary" onclick={() => saveCustomDesign(false)} disabled={designSaving}>
+                {designSaving ? 'Saving…' : activeDesignId ? 'Update saved design' : 'Save current design'}
+              </button>
+              <button type="button" class="secondary" onclick={() => saveCustomDesign(true)} disabled={designSaving}>Save as new</button>
+              <button type="button" class="secondary" onclick={startNewDesign}>New preset</button>
+            </div>
+          </div>
+        </div>
         <div class="template-grid" aria-label="Resume starting designs">
           {#each templateChoices as choice (choice.id)}
             <button
@@ -1133,6 +1322,44 @@
           </select>
         </label>
         <p class="fine-print">The regional option changes CJK glyph forms in PDF output only.</p>
+
+        <details class="editor-details design-icon-details">
+          <summary>Section and contact icons</summary>
+          <p class="fine-print">Choose from Maxer’s installed Material Symbols. Icons are included in the resume preview and document exports.</p>
+          <h3>Section heading icons</h3>
+          <div class="design-icon-grid">
+            {#each sections as section (section.id)}
+              {@const selectedIcon = design.sectionIcons?.[section.id] ?? 'none'}
+              <label class="design-icon-row">
+                <span>{section.title}</span>
+                <Icon name={selectedIcon === 'none' ? 'remove' : selectedIcon} size={20} />
+                <select value={selectedIcon} aria-label={section.title + ' icon'} onchange={(event) => updateDesignSectionIcon(section.id, (event.currentTarget as HTMLSelectElement).value)}>
+                  <option value="none">No icon</option>
+                  {#each ICON_OPTIONS as iconName (iconName)}
+                    <option value={iconName}>{formatIconLabel(iconName)}</option>
+                  {/each}
+                </select>
+              </label>
+            {/each}
+          </div>
+          <h3>Contact icons</h3>
+          <div class="design-icon-grid">
+            {#each contactIconFields as item (item.id)}
+              {@const selectedIcon = design.contactIcons?.[item.id] ?? 'none'}
+              <label class="design-icon-row">
+                <span>{item.label}</span>
+                <Icon name={selectedIcon === 'none' ? 'remove' : selectedIcon} size={20} />
+                <select value={selectedIcon} aria-label={item.label + ' icon'} onchange={(event) => updateDesignContactIcon(item.id, (event.currentTarget as HTMLSelectElement).value)}>
+                  <option value="none">No icon</option>
+                  {#each ICON_OPTIONS as iconName (iconName)}
+                    <option value={iconName}>{formatIconLabel(iconName)}</option>
+                  {/each}
+                </select>
+              </label>
+            {/each}
+          </div>
+        </details>
+
       </section>
 
       <div class="export-actions">
@@ -1352,4 +1579,24 @@
     .pdf-edit-actions button { flex: 1 1 auto; }
 
   }
+
+  .design-library { display: grid; gap: 0.75rem; padding: 0.9rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .design-library h3 { margin: 0; font-size: 1rem; }
+  .saved-design-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.65rem; }
+  .saved-design-card { display: grid; align-content: start; gap: 0.45rem; min-width: 0; padding: 0.75rem; border: 1px solid var(--border, #d8dee5); border-radius: 10px; background: var(--panel, #fff); }
+  .saved-design-card.active { border-color: var(--accent, #0A6164); box-shadow: 0 0 0 1px var(--accent, #0A6164); }
+  .saved-design-card p { min-height: 2.3em; margin: 0; color: var(--muted, #667085); font-size: 0.82rem; }
+  .saved-design-card small { color: var(--muted, #667085); font-size: 0.72rem; }
+  .saved-design-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .saved-design-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .saved-design-actions button { min-height: 34px; padding: 0.35rem 0.55rem; font-size: 0.78rem; }
+  .design-save-form { display: grid; gap: 0.65rem; border-top: 1px solid var(--border, #d8dee5); padding-top: 0.8rem; }
+  .empty-designs { margin: 0; color: var(--muted, #667085); font-size: 0.86rem; }
+  .design-icon-details { display: grid; gap: 0.8rem; }
+  .design-icon-details h3 { margin: 0.35rem 0 0; font-size: 0.92rem; }
+  .design-icon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.55rem; }
+  .design-icon-row { display: grid !important; grid-template-columns: minmax(70px, 1fr) 26px minmax(110px, 1.1fr); align-items: center; gap: 0.5rem !important; padding: 0.55rem; border: 1px solid var(--border, #d8dee5); border-radius: 9px; }
+  .design-icon-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
+  .design-icon-row select { min-height: 34px; font-size: 0.76rem; }
+
 </style>

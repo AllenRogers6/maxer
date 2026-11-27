@@ -38,6 +38,34 @@ const exportGolden = JSON.parse(readFileSync(
 };
 
 describe('shared document rendering and export', () => {
+  it('renders saved section and contact icons into every resume export format', () => {
+    const content = {
+      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      targetTitle: '', targetEmployer: '', summary: 'Customer support professional.',
+      skills: 'Customer service', experience: '', education: 'High School Diploma',
+      certifications: '', projects: '', volunteerExperience: '', awards: '', languages: '',
+      linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: ''
+    };
+    const design = {
+      sectionIcons: { summary: 'insights' },
+      contactIcons: { email: 'mail', phone: 'call', location: 'location_on' }
+    };
+    const blocks = buildResumeDocumentBlocks(content, [
+      { id: 'summary', title: 'Professional Summary', visible: true },
+      { id: 'skills', title: 'Skills', visible: false }
+    ], design);
+    expect(blocks).toContainEqual({ type: 'heading', text: '📈  Professional Summary' });
+    expect(blocks.some((block) => block.type === 'link' && block.text.startsWith('✉️  Email:'))).toBe(true);
+    expect(blocks.some((block) => block.type === 'link' && block.text.startsWith('📞  Phone:'))).toBe(true);
+    expect(blocks.some((block) => block.type === 'subtitle' && block.text.startsWith('📍  '))).toBe(true);
+    const plainText = renderDocumentText(blocks);
+    expect(plainText).toContain('📈  PROFESSIONAL SUMMARY');
+    expect(plainText).toContain('✉️  Email: jordan@example.com');
+    const docx = renderDocumentDocx(blocks, 'Icon resume');
+    expect(readDocxEntry(docx, 'word/document.xml')).toContain('📈');
+    expect(renderDocumentPdf(blocks, 'Icon resume').toString('latin1')).toContain('/Subtype /Type0');
+  });
+
   it('renders TXT from document blocks and omits empty sections', async () => {
     const blocks: DocumentBlock[] = [
       { type: 'title', text: 'Jordan Taylor' },

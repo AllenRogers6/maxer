@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { getConfirmedResumeProfile, extractResumeProfile } from '#lib/server/resumes.js';
 import { getResumeBuilderDocument } from '#lib/server/resume-builder-documents.js';
+import { listResumeBuilderDesigns } from '#lib/server/resume-builder-designs.js';
 import { getResumeTailoring } from '#lib/server/resume-tailorings.js';
 import { getDatabase } from '#lib/server/db/index.js';
 import { getAiProviderInfo } from '#lib/server/ai-document-assistance.js';
@@ -85,6 +86,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     sourceId,
     sourceLabel,
     ai: { provider: ai.label, available: ai.available },
+    savedDesigns: listResumeBuilderDesigns(),
     jobOptions
   };
 };
