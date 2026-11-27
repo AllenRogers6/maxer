@@ -41,6 +41,7 @@ Run focused suites while iterating:
 ```bash
 npm run test:api
 npm run test:security
+npm run test:application
 npm run test:ats-hermetic
 npm run test:desktop
 npm run test:browser-worker
@@ -88,7 +89,7 @@ Some operational and document checks require native tools documented in the deve
 
 Sensitive APIs should be tested for unauthenticated access, malformed input, invalid identifiers, cross-owner access where applicable, and safe failures. Secret-reveal endpoints also need tests proving that secrets are not returned by list/status endpoints and that revealing them requires owner authentication plus an unlocked and recently authenticated vault.
 
-Authentication tests should cover first-run setup, duplicate setup, password verification, session creation and rotation, expiry, revocation, cookie attributes, logout, and rate limiting.
+Authentication tests should cover first-run setup, duplicate setup, password verification, session creation and rotation, expiry, revocation, cookie attributes, logout, and rate limiting. External import authorization should cover bearer-token configuration, exact header matching, and streaming body limits.
 
 File and network boundaries should include oversized inputs, malformed containers, misleading MIME types, traversal attempts, redirects, DNS/IP policy changes, timeouts, and partial failures.
 
