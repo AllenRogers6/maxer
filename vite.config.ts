@@ -25,6 +25,12 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
-    coverage: { reporter: ['text', 'lcov'], include: ['src/lib/server/**/*.ts'] }
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'text-summary', 'lcov', 'html'],
+      reportsDirectory: './coverage',
+      include: ['src/lib/server/**/*.ts', 'src/routes/api/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/**/*.d.ts']
+    }
   }
 });
