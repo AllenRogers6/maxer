@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TailoredResumeContent } from './resume-tailorings.js';
 import type { CoverLetterContent } from './cover-letters.js';
+import { RESUME_DESIGN_ICON_GLYPHS } from '#lib/ui/icons.js';
 
 export type DocumentBlock =
   | { type: 'title'; text: string }
@@ -17,32 +18,159 @@ export type DocumentBlock =
 const MAX_DOCUMENT_CHARACTERS = 60000;
 const LETTER_WIDTH = 612;
 const LETTER_HEIGHT = 792;
-export type ResumeTemplate = 'ats' | 'modern' | 'compact' | 'executive';
+export type ResumeTemplate = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'custom';
 
 export const RESUME_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string; description: string }> = [
-  { id: 'ats', label: 'ATS Classic', description: 'Plain, highly readable single-column layout.' },
-  { id: 'modern', label: 'Modern Teal', description: 'Refined spacing with a restrained teal accent.' },
-  { id: 'compact', label: 'Compact', description: 'Space-efficient layout for longer experience.' },
-  { id: 'executive', label: 'Executive', description: 'Larger hierarchy and formal navy accent.' }
+  { id: 'ats', label: 'ATS Classic', description: 'Clean single-column layout optimized for applicant tracking.' },
+  { id: 'modern', label: 'Modern Teal', description: 'Contemporary spacing with a restrained teal accent rail.' },
+  { id: 'compact', label: 'Compact', description: 'Dense, space-efficient typography for longer work histories.' },
+  { id: 'executive', label: 'Executive', description: 'Formal navy banner, centered header, and generous spacing.' },
+  { id: 'sidebar', label: 'Sidebar', description: 'Indigo page rail with an inset content column.' },
+  { id: 'minimal', label: 'Minimal', description: 'Monochrome, spacious layout with understated headings.' },
+  { id: 'serif', label: 'Classic Serif', description: 'Traditional centered presentation with formal rules.' },
+  { id: 'bold', label: 'Bold Impact', description: 'Strong color banner and high-contrast section bands.' },
+  { id: 'timeline', label: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' },
+  { id: 'custom', label: 'Custom canvas', description: 'A user-built design with independent page and section styling.' }
 ];
+
+export interface ResumeSectionConfig {
+  id: string;
+  title: string;
+  visible: boolean;
+  content?: string;
+}
+
+export interface ResumeDesignOptions {
+  accentColor?: string;
+  titleColor?: string;
+  bodyColor?: string;
+  bodySize?: number;
+  titleSize?: number;
+  subtitleSize?: number;
+  headingSize?: number;
+  margin?: number;
+  spacing?: 'compact' | 'normal' | 'relaxed';
+  lineSpacing?: number;
+  paragraphSpacing?: number;
+  pageSize?: 'letter' | 'a4';
+  headerStyle?: 'plain' | 'rule' | 'banner';
+  headingCase?: 'uppercase' | 'title';
+  titleAlignment?: 'left' | 'center';
+  headingAlignment?: 'left' | 'center' | 'right';
+  dateAlignment?: 'left' | 'center' | 'right';
+  bulletStyle?: 'disc' | 'square' | 'dash' | 'arrow' | 'numbered';
+  bulletIndent?: number;
+  sectionSpacing?: number;
+  headingRule?: boolean;
+  showPageNumbers?: boolean;
+  sectionIcons?: Record<string, string>;
+  contactIcons?: Partial<Record<'location' | 'email' | 'phone', string | undefined>>;
+  pageBackgroundColor?: string;
+  pagePattern?: 'none' | 'dots' | 'grid' | 'diagonal' | 'crosshatch' | 'waves';
+  patternColor?: string;
+  pageFrame?: 'none' | 'thin' | 'double' | 'corners';
+  frameColor?: string;
+  frameWidth?: number;
+  structure?: 'single' | 'left-rail' | 'right-rail' | 'top-band';
+  sectionStyle?: 'plain' | 'underline' | 'filled' | 'outlined' | 'left-accent' | 'numbered';
+  sectionBackgroundColor?: string;
+}
 
 type TemplateStyle = {
   margin: number; titleSize: number; subtitleSize: number; headingSize: number; bodySize: number;
   titleColor: string; accentColor: string; bodyColor: string;
   titleHex: string; accentHex: string; bodyHex: string;
-  headingBefore: number; paragraphAfter: number; bulletAfter: number;
-  titleAlignment: 'left' | 'center'; subtitleRule: boolean; headingRule: boolean;
+  headingBefore: number; paragraphAfter: number; bulletAfter: number; lineSpacing: number;
+  pageWidth: number; pageHeight: number; pageSize: 'letter' | 'a4';
+  headerStyle: 'plain' | 'rule' | 'banner'; headingCase: 'uppercase' | 'title'; showPageNumbers: boolean;
+  titleAlignment: 'left' | 'center'; headingAlignment: 'left' | 'center' | 'right';
+  dateAlignment: 'left' | 'center' | 'right'; bulletStyle: 'disc' | 'square' | 'dash' | 'arrow' | 'numbered';
+  bulletIndent: number; subtitleRule: boolean; headingRule: boolean;
+  layout: 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline';
+  pageBackgroundHex: string; pattern: 'none' | 'dots' | 'grid' | 'diagonal' | 'crosshatch' | 'waves';
+  patternHex: string; frame: 'none' | 'thin' | 'double' | 'corners'; frameHex: string; frameWidth: number;
+  structure: 'single' | 'left-rail' | 'right-rail' | 'top-band';
+  sectionStyle: 'plain' | 'underline' | 'filled' | 'outlined' | 'left-accent' | 'numbered';
+  sectionBackgroundHex: string;
 };
 
-const TEMPLATE_STYLES: Record<ResumeTemplate, TemplateStyle> = {
-  ats: { margin: 52, titleSize: 22, subtitleSize: 9, headingSize: 10, bodySize: 9.2, titleColor: '0.08 0.10 0.13', accentColor: '0.16 0.25 0.37', bodyColor: '0.10 0.12 0.15', titleHex: '141A22', accentHex: '29405E', bodyHex: '191F26', headingBefore: 5, paragraphAfter: 3, bulletAfter: 2, titleAlignment: 'left', subtitleRule: false, headingRule: false },
-  modern: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.08 0.16 0.19', accentColor: '0.04 0.38 0.39', bodyColor: '0.12 0.16 0.17', titleHex: '14292F', accentHex: '0A6164', bodyHex: '1F292B', headingBefore: 8, paragraphAfter: 5, bulletAfter: 3, titleAlignment: 'left', subtitleRule: true, headingRule: false },
-  compact: { margin: 42, titleSize: 20, subtitleSize: 8.5, headingSize: 9.5, bodySize: 8.6, titleColor: '0.09 0.14 0.22', accentColor: '0.17 0.31 0.51', bodyColor: '0.12 0.15 0.19', titleHex: '17243A', accentHex: '2B4F82', bodyHex: '1F2730', headingBefore: 5, paragraphAfter: 2, bulletAfter: 1, titleAlignment: 'left', subtitleRule: false, headingRule: false },
-  executive: { margin: 58, titleSize: 26, subtitleSize: 9, headingSize: 11, bodySize: 9.5, titleColor: '0.10 0.16 0.25', accentColor: '0.25 0.32 0.43', bodyColor: '0.12 0.15 0.19', titleHex: '1A2940', accentHex: '40516D', bodyHex: '202832', headingBefore: 10, paragraphAfter: 6, bulletAfter: 4, titleAlignment: 'center', subtitleRule: true, headingRule: true }
+type TemplatePreset = Omit<TemplateStyle,
+  | 'pageBackgroundHex' | 'pattern' | 'patternHex' | 'frame' | 'frameHex' | 'frameWidth'
+  | 'structure' | 'sectionStyle' | 'sectionBackgroundHex'
+  | 'headingAlignment' | 'dateAlignment' | 'bulletStyle' | 'bulletIndent'>;
+
+const TEMPLATE_STYLES: Record<ResumeTemplate, TemplatePreset> = {
+  ats: { margin: 52, titleSize: 22, subtitleSize: 9, headingSize: 10, bodySize: 9.2, titleColor: '0.08 0.10 0.13', accentColor: '0.16 0.25 0.37', bodyColor: '0.10 0.12 0.15', titleHex: '141A22', accentHex: '29405E', bodyHex: '191F26', headingBefore: 5, paragraphAfter: 3, bulletAfter: 2, lineSpacing: 1.38, headerStyle: 'plain', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'ats' },
+  modern: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.08 0.16 0.19', accentColor: '0.04 0.38 0.39', bodyColor: '0.12 0.16 0.17', titleHex: '14292F', accentHex: '0A6164', bodyHex: '1F292B', headingBefore: 8, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, headerStyle: 'rule', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'modern' },
+  compact: { margin: 42, titleSize: 20, subtitleSize: 8.5, headingSize: 9.5, bodySize: 8.6, titleColor: '0.09 0.14 0.22', accentColor: '0.17 0.31 0.51', bodyColor: '0.12 0.15 0.19', titleHex: '17243A', accentHex: '2B4F82', bodyHex: '1F2730', headingBefore: 5, paragraphAfter: 2, bulletAfter: 1, lineSpacing: 1.34, headerStyle: 'plain', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'compact' },
+  executive: { margin: 58, titleSize: 26, subtitleSize: 9, headingSize: 11, bodySize: 9.5, titleColor: '0.10 0.16 0.25', accentColor: '0.25 0.32 0.43', bodyColor: '0.12 0.15 0.19', titleHex: '1A2940', accentHex: '40516D', bodyHex: '202832', headingBefore: 10, paragraphAfter: 6, bulletAfter: 4, lineSpacing: 1.48, headerStyle: 'banner', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'executive' },
+  sidebar: { margin: 48, titleSize: 23, subtitleSize: 8.8, headingSize: 10.2, bodySize: 9.1, titleColor: '0.12 0.17 0.32', accentColor: '0.24 0.28 0.58', bodyColor: '0.13 0.16 0.22', titleHex: '1F2B52', accentHex: '3D4794', bodyHex: '222938', headingBefore: 8, paragraphAfter: 4, bulletAfter: 2.5, lineSpacing: 1.4, headerStyle: 'rule', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'sidebar' },
+  minimal: { margin: 62, titleSize: 23, subtitleSize: 8.5, headingSize: 9.8, bodySize: 9.2, titleColor: '0.12 0.13 0.15', accentColor: '0.34 0.37 0.40', bodyColor: '0.18 0.19 0.20', titleHex: '202124', accentHex: '575D63', bodyHex: '2E3033', headingBefore: 11, paragraphAfter: 6, bulletAfter: 3, lineSpacing: 1.52, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: false, layout: 'minimal' },
+  serif: { margin: 56, titleSize: 25, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.22 0.16 0.17', accentColor: '0.43 0.22 0.27', bodyColor: '0.18 0.16 0.16', titleHex: '38292B', accentHex: '6E3844', bodyHex: '2E2829', headingBefore: 10, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.46, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: true, headingRule: true, showPageNumbers: true, layout: 'serif' },
+  bold: { margin: 50, titleSize: 25, subtitleSize: 9, headingSize: 10.5, bodySize: 9.3, titleColor: '0.12 0.10 0.22', accentColor: '0.35 0.16 0.61', bodyColor: '0.13 0.13 0.18', titleHex: '1F1938', accentHex: '59299C', bodyHex: '22202C', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 3, lineSpacing: 1.4, headerStyle: 'banner', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'bold' },
+  timeline: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.2, bodySize: 9.1, titleColor: '0.08 0.23 0.18', accentColor: '0.09 0.39 0.29', bodyColor: '0.12 0.18 0.16', titleHex: '153B2F', accentHex: '17644A', bodyHex: '202E28', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 2.5, lineSpacing: 1.4, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'timeline' },
+  custom: { margin: 48, titleSize: 27, subtitleSize: 9.2, headingSize: 11, bodySize: 9.4, titleColor: '0.10 0.12 0.20', accentColor: '0.25 0.28 0.65', bodyColor: '0.13 0.15 0.19', titleHex: '191F33', accentHex: '4047A8', bodyHex: '212630', headingBefore: 9, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'ats' }
 };
 
-function getTemplateStyle(template: ResumeTemplate = 'modern'): TemplateStyle {
-  return TEMPLATE_STYLES[template] ?? TEMPLATE_STYLES.modern;
+function colorStyle(value: string | undefined, fallbackHex: string, fallbackRgb: string): { hex: string; rgb: string } {
+  const candidate = typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
+  const hex = candidate ? candidate.slice(1).toUpperCase() : fallbackHex;
+  const channels = [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  return {
+    hex,
+    rgb: candidate ? channels.map((channel) => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')).join(' ') : fallbackRgb
+  };
+}
+
+function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDesignOptions): TemplateStyle {
+  const base = TEMPLATE_STYLES[template] ?? TEMPLATE_STYLES.modern;
+  const accent = colorStyle(design?.accentColor, base.accentHex, base.accentColor);
+  const title = colorStyle(design?.titleColor, base.titleHex, base.titleColor);
+  const body = colorStyle(design?.bodyColor, base.bodyHex, base.bodyColor);
+  const spacing = design?.spacing ?? 'normal';
+  const spacingFactor = spacing === 'compact' ? 0.68 : spacing === 'relaxed' ? 1.45 : 1;
+  const pageSize = design?.pageSize ?? 'letter';
+  return {
+    ...base,
+    margin: Number.isFinite(design?.margin) ? Math.max(32, Math.min(72, design!.margin!)) : base.margin,
+    bodySize: Number.isFinite(design?.bodySize) ? Math.max(7.5, Math.min(12, design!.bodySize!)) : base.bodySize,
+    titleSize: Number.isFinite(design?.titleSize) ? Math.max(18, Math.min(34, design!.titleSize!)) : base.titleSize,
+    subtitleSize: Number.isFinite(design?.subtitleSize) ? Math.max(7, Math.min(13, design!.subtitleSize!)) : base.subtitleSize,
+    headingSize: Number.isFinite(design?.headingSize) ? Math.max(9, Math.min(15, design!.headingSize!)) : base.headingSize,
+    headingBefore: Number.isFinite(design?.sectionSpacing)
+      ? Math.max(3, Math.min(24, design!.sectionSpacing!))
+      : base.headingBefore * spacingFactor,
+    paragraphAfter: Number.isFinite(design?.paragraphSpacing) ? Math.max(0, Math.min(12, design!.paragraphSpacing!)) : base.paragraphAfter * spacingFactor,
+    bulletAfter: base.bulletAfter * spacingFactor,
+    lineSpacing: Number.isFinite(design?.lineSpacing) ? Math.max(1.1, Math.min(1.9, design!.lineSpacing!)) : spacing === 'compact' ? 1.28 : spacing === 'relaxed' ? 1.62 : base.lineSpacing,
+    pageSize,
+    pageWidth: pageSize === 'a4' ? 595.28 : LETTER_WIDTH,
+    pageHeight: pageSize === 'a4' ? 841.89 : LETTER_HEIGHT,
+    headerStyle: design?.headerStyle ?? base.headerStyle,
+    headingCase: design?.headingCase ?? base.headingCase,
+    showPageNumbers: typeof design?.showPageNumbers === 'boolean' ? design.showPageNumbers : base.showPageNumbers,
+    titleAlignment: design?.titleAlignment === 'center' ? 'center' : design?.titleAlignment === 'left' ? 'left' : base.titleAlignment,
+    headingAlignment: design?.headingAlignment ?? 'left',
+    dateAlignment: design?.dateAlignment ?? 'right',
+    bulletStyle: design?.bulletStyle ?? 'disc',
+    bulletIndent: Number.isFinite(design?.bulletIndent) ? Math.max(4, Math.min(32, design!.bulletIndent!)) : 9,
+    headingRule: typeof design?.headingRule === 'boolean' ? design.headingRule : base.headingRule,
+    accentHex: accent.hex,
+    accentColor: accent.rgb,
+    titleHex: title.hex,
+    titleColor: title.rgb,
+    bodyHex: body.hex,
+    bodyColor: body.rgb,
+    pageBackgroundHex: colorStyle(design?.pageBackgroundColor, 'FFFFFF', '1 1 1').hex,
+    pattern: design?.pagePattern ?? 'none',
+    patternHex: colorStyle(design?.patternColor, 'E7ECF2', '0.906 0.925 0.949').hex,
+    frame: design?.pageFrame ?? 'none',
+    frameHex: colorStyle(design?.frameColor, 'C8D1DC', '0.784 0.82 0.863').hex,
+    frameWidth: Number.isFinite(design?.frameWidth) ? Math.max(0.5, Math.min(4, design!.frameWidth!)) : 1,
+    structure: design?.structure ?? 'single',
+    sectionStyle: design?.sectionStyle ?? (base.layout === 'bold' ? 'filled' : base.layout === 'timeline' ? 'left-accent' : design?.headingRule ? 'underline' : 'plain'),
+    sectionBackgroundHex: colorStyle(design?.sectionBackgroundColor, base.accentHex, base.accentColor).hex
+  };
 }
 type TrueTypeFont = {
   bytes: Buffer;
@@ -651,59 +779,79 @@ function safeDocumentLink(value: string): string | null {
   }
 }
 
-function appendLink(blocks: DocumentBlock[], label: string, value: string, url = value): void {
+function appendLink(blocks: DocumentBlock[], label: string, value: string, url = value, icon = ''): void {
   const safeUrl = safeDocumentLink(url);
-  if (safeUrl) blocks.push({ type: 'link', text: label ? label + ': ' + value : value, url: safeUrl });
+  if (safeUrl) blocks.push({ type: 'link', text: (icon ? icon + '  ' : '') + (label ? label + ': ' + value : value), url: safeUrl });
 }
 
-export function buildResumeDocumentBlocks(content: TailoredResumeContent): DocumentBlock[] {
-  const blocks: DocumentBlock[] = [
-    { type: 'title', text: content.fullName }
-  ];
+function resumeDesignIcon(name: string | undefined): string {
+  if (!name || name === 'none') return '';
+  return RESUME_DESIGN_ICON_GLYPHS[name] ?? '';
+}
+
+export function buildResumeDocumentBlocks(
+  content: TailoredResumeContent,
+  sectionConfig?: ResumeSectionConfig[],
+  design?: ResumeDesignOptions
+): DocumentBlock[] {
+  const blocks: DocumentBlock[] = [{ type: 'title', text: content.fullName }];
   const location = content.location || [content.city, content.state, content.postalCode, content.country].filter(Boolean).join(', ');
-  if (location) blocks.push({ type: 'subtitle', text: location });
-  appendLink(blocks, 'Email', content.email, 'mailto:' + content.email);
-  appendLink(blocks, 'Phone', content.phone, 'tel:' + content.phone.replace(/[^\d+]/g, ''));
+  if (location) blocks.push({ type: 'subtitle', text: [resumeDesignIcon(design?.contactIcons?.location), location].filter(Boolean).join('  ') });
+  appendLink(blocks, 'Email', content.email, 'mailto:' + content.email, resumeDesignIcon(design?.contactIcons?.email));
+  appendLink(blocks, 'Phone', content.phone, 'tel:' + content.phone.replace(/[^\d+]/g, ''), resumeDesignIcon(design?.contactIcons?.phone));
   if (content.targetTitle || content.targetEmployer) {
     blocks.push({ type: 'paragraph', text: [content.targetTitle, content.targetEmployer].filter(Boolean).join('  ·  ') });
   }
-  const addSection = (heading: string, value: string, bullets = false) => {
+
+  const createSection = (heading: string, value: string): DocumentBlock[] => {
     const lines = splitLines(value);
-    if (!lines.length) return;
-    blocks.push({ type: 'heading', text: heading });
-    for (const line of lines) blocks.push({ type: bullets ? 'bullet' : 'paragraph', text: line });
+    if (!lines.length) return [];
+    return [
+      { type: 'heading', text: heading },
+      ...lines.map((line): DocumentBlock => ({ type: 'paragraph', text: line }))
+    ];
   };
-  addSection('Professional Summary', content.summary);
+  const sections: Record<string, DocumentBlock[]> = {};
+  sections.summary = createSection('Professional Summary', content.summary);
+
   const skillLines = splitLines(content.skills);
   const groupedSkills: string[] = [];
-  for (let offset = 0; offset < skillLines.length; offset += 4) groupedSkills.push(skillLines.slice(offset, offset + 4).join('  ·  '));
-  addSection('Skills', groupedSkills.join('\n'));
+  for (let offset = 0; offset < skillLines.length; offset += 4) {
+    groupedSkills.push(skillLines.slice(offset, offset + 4).join('  ·  '));
+  }
+  sections.skills = createSection('Skills', groupedSkills.join('\n'));
+
   const experienceLines = splitLines(content.experience);
   if (experienceLines.length) {
-    blocks.push({ type: 'heading', text: 'Work Experience' });
-    const dateLine = /^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+)?(?:19|20)\d{2}\s*(?:-|–|—|to)\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+)?(?:(?:19|20)\d{2}|present|current|now)$|^(?:present|current|now)$/i
+    const experience: DocumentBlock[] = [{ type: 'heading', text: 'Work Experience' }];
+    const dateLine = /^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+)?(?:19|20)\d{2}\s*(?:-|–|—|to)\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+)?(?:(?:19|20)\d{2}|present|current|now)$|^(?:present|current|now)$/i;
     for (let index = 0; index < experienceLines.length; index += 1) {
       const line = experienceLines[index]!;
       const bullet = /^[•●▪◦*-]\s+(.+)$/.exec(line);
       if (bullet) {
-        blocks.push({ type: 'bullet', text: bullet[1]! });
+        experience.push({ type: 'bullet', text: bullet[1]! });
         continue;
       }
       if (dateLine.test(line)) {
-        blocks.push({ type: 'date', text: line });
+        experience.push({ type: 'date', text: line });
         continue;
       }
       const nextIsDate = Boolean(experienceLines[index + 1] && dateLine.test(experienceLines[index + 1]!));
       const looksLikeRole = nextIsDate || /\s+(?:-|—|\|)\s+/.test(line);
-      blocks.push({ type: looksLikeRole ? 'role' : 'paragraph', text: line });
+      experience.push({ type: looksLikeRole ? 'role' : 'paragraph', text: line });
     }
+    sections.experience = experience;
+  } else {
+    sections.experience = [];
   }
-  addSection('Education', content.education);
-  addSection('Certifications and Licenses', content.certifications);
-  addSection('Projects and Selected Work', content.projects ?? '');
-  addSection('Volunteer Experience', content.volunteerExperience ?? '');
-  addSection('Awards and Honors', content.awards ?? '');
-  addSection('Languages', content.languages ?? '');
+
+  sections.education = createSection('Education', content.education);
+  sections.certifications = createSection('Certifications and Licenses', content.certifications);
+  sections.projects = createSection('Projects and Selected Work', content.projects ?? '');
+  sections.volunteer = createSection('Volunteer Experience', content.volunteerExperience ?? '');
+  sections.awards = createSection('Awards and Honors', content.awards ?? '');
+  sections.languages = createSection('Languages', content.languages ?? '');
+
   const links: Array<[string, string]> = [
     ['LinkedIn', content.linkedinUrl ?? ''],
     ['Portfolio', content.portfolioUrl ?? ''],
@@ -713,9 +861,39 @@ export function buildResumeDocumentBlocks(content: TailoredResumeContent): Docum
     const match = /^(.*?)\s*[—|-]\s*((?:https?:\/\/|mailto:|tel:)\S+)$/i.exec(line);
     if (match) links.push([match[1]!.trim() || 'Link', match[2]!]);
   }
-  if (links.length) {
-    blocks.push({ type: 'heading', text: 'Professional Links' });
-    for (const [label, url] of links) appendLink(blocks, label, url);
+  sections.links = links.length
+    ? [
+        { type: 'heading', text: 'Professional Links' },
+        ...links.flatMap(([label, url]) => {
+          const linkBlocks: DocumentBlock[] = [];
+          appendLink(linkBlocks, label, url);
+          return linkBlocks;
+        })
+      ]
+    : [];
+
+  const defaultOrder = ['summary', 'skills', 'experience', 'education', 'certifications', 'projects', 'volunteer', 'awards', 'languages', 'links'];
+  const configured: ResumeSectionConfig[] = sectionConfig ?? defaultOrder.map((id) => ({
+    id,
+    title: sections[id]?.[0]?.type === 'heading' ? sections[id]![0]!.text : id,
+    visible: true
+  }));
+  const seen = new Set<string>();
+  for (const section of configured) {
+    if (!section.visible || seen.has(section.id)) continue;
+    seen.add(section.id);
+    if (section.id.startsWith('custom-')) {
+      const icon = resumeDesignIcon(design?.sectionIcons?.[section.id]);
+      blocks.push(...createSection((icon ? icon + '  ' : '') + section.title, section.content ?? ''));
+      continue;
+    }
+    const sectionBlocks = sections[section.id];
+    if (!sectionBlocks?.length) continue;
+    blocks.push(...sectionBlocks.map((block, index) =>
+      index === 0 && block.type === 'heading' && section.title.trim()
+        ? { ...block, text: (resumeDesignIcon(design?.sectionIcons?.[section.id]) ? resumeDesignIcon(design?.sectionIcons?.[section.id]) + '  ' : '') + section.title.trim() }
+        : block
+    ));
   }
   return blocks;
 }
@@ -804,12 +982,73 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
   const pages: PdfPage[] = [];
   let commands: string[] = [];
   let annotations: PdfAnnotation[] = [];
-  let y = LETTER_HEIGHT - style.margin;
-  const contentWidth = LETTER_WIDTH - style.margin * 2;
-  const lineHeight = (size: number) => size * 1.42;
+  let y = style.pageHeight - style.margin;
+  const leftRail = style.structure === 'left-rail' ? 18 : 0;
+  const rightRail = style.structure === 'right-rail' ? 18 : 0;
+  const contentLeft = style.margin + (style.layout === 'sidebar' ? 22 : style.layout === 'timeline' ? 15 : 0) + leftRail;
+  const contentWidth = style.pageWidth - contentLeft - style.margin - rightRail;
+  const patternRgb = colorStyle('#' + style.patternHex, style.patternHex, '0.906 0.925 0.949').rgb;
+  const backgroundRgb = colorStyle('#' + style.pageBackgroundHex, style.pageBackgroundHex, '1 1 1').rgb;
+  const frameRgb = colorStyle('#' + style.frameHex, style.frameHex, '0.784 0.82 0.863').rgb;
+  const sectionRgb = colorStyle('#' + style.sectionBackgroundHex, style.sectionBackgroundHex, style.accentColor).rgb;
+  const addPageDecoration = () => {
+    const width = style.pageWidth;
+    const height = style.pageHeight;
+    if (style.pageBackgroundHex !== 'FFFFFF') commands.push(backgroundRgb + ' rg 0 0 ' + width.toFixed(2) + ' ' + height.toFixed(2) + ' re f');
+    if (style.pattern !== 'none') {
+      commands.push('q 0 0 ' + width.toFixed(2) + ' ' + height.toFixed(2) + ' re W n');
+      if (style.pattern === 'dots') {
+        commands.push(patternRgb + ' rg');
+        for (let px = 12; px < width; px += 18) for (let py = 12; py < height; py += 18) commands.push(px.toFixed(2) + ' ' + py.toFixed(2) + ' 1.35 1.35 re f');
+      } else if (style.pattern === 'grid') {
+        commands.push(patternRgb + ' RG 0.3 w');
+        for (let px = 0; px <= width; px += 18) commands.push(px.toFixed(2) + ' 0 m ' + px.toFixed(2) + ' ' + height.toFixed(2) + ' l S');
+        for (let py = 0; py <= height; py += 18) commands.push('0 ' + py.toFixed(2) + ' m ' + width.toFixed(2) + ' ' + py.toFixed(2) + ' l S');
+      } else if (style.pattern === 'diagonal' || style.pattern === 'crosshatch') {
+        commands.push(patternRgb + ' RG 0.35 w');
+        for (let px = -height; px <= width; px += 22) {
+          commands.push(px.toFixed(2) + ' 0 m ' + (px + height).toFixed(2) + ' ' + height.toFixed(2) + ' l S');
+          if (style.pattern === 'crosshatch') commands.push(px.toFixed(2) + ' ' + height.toFixed(2) + ' m ' + (px + height).toFixed(2) + ' 0 l S');
+        }
+      } else if (style.pattern === 'waves') {
+        commands.push(patternRgb + ' RG 0.45 w');
+        for (let py = 16; py < height; py += 24) {
+          commands.push('0 ' + py.toFixed(2) + ' m');
+          for (let px = 0; px < width; px += 48) commands.push(
+            (px + 12).toFixed(2) + ' ' + (py + 7).toFixed(2) + ' ' +
+            (px + 36).toFixed(2) + ' ' + (py + 7).toFixed(2) + ' ' +
+            (px + 48).toFixed(2) + ' ' + py.toFixed(2) + ' c'
+          );
+          commands.push('S');
+        }
+      }
+      commands.push('Q');
+    }
+    if (style.frame !== 'none') {
+      commands.push(frameRgb + ' RG ' + style.frameWidth.toFixed(2) + ' w');
+      if (style.frame === 'thin' || style.frame === 'double') {
+        commands.push('12 12 ' + (width - 24).toFixed(2) + ' ' + (height - 24).toFixed(2) + ' re S');
+        if (style.frame === 'double') commands.push('18 18 ' + (width - 36).toFixed(2) + ' ' + (height - 36).toFixed(2) + ' re S');
+      } else {
+        const corner = 22;
+        commands.push('12 ' + (height - 12).toFixed(2) + ' m ' + (12 + corner) + ' ' + (height - 12).toFixed(2) + ' l 12 ' + (height - 12 - corner).toFixed(2) + ' l S');
+        commands.push((width - 12).toFixed(2) + ' ' + (height - 12).toFixed(2) + ' m ' + (width - 12 - corner).toFixed(2) + ' ' + (height - 12).toFixed(2) + ' l ' + (width - 12).toFixed(2) + ' ' + (height - 12 - corner).toFixed(2) + ' l S');
+        commands.push('12 12 m ' + (12 + corner) + ' 12 l 12 ' + (12 + corner) + ' l S');
+        commands.push((width - 12).toFixed(2) + ' 12 m ' + (width - 12 - corner).toFixed(2) + ' 12 l ' + (width - 12).toFixed(2) + ' ' + (12 + corner) + ' l S');
+      }
+    }
+    if (style.structure === 'left-rail') commands.push(style.accentColor + ' rg 0 0 18 ' + height.toFixed(2) + ' re f');
+    if (style.structure === 'right-rail') commands.push(style.accentColor + ' rg ' + (width - 18).toFixed(2) + ' 0 18 ' + height.toFixed(2) + ' re f');
+    if (style.structure === 'top-band') commands.push(style.accentColor + ' rg 0 ' + (height - 18).toFixed(2) + ' ' + width.toFixed(2) + ' 18 re f');
+    if (style.layout === 'sidebar') commands.push(style.accentColor + ' rg 0 0 14 ' + height.toFixed(2) + ' re f');
+    if (style.layout === 'bold') commands.push(style.accentColor + ' rg 0 ' + (height - 9).toFixed(2) + ' ' + width.toFixed(2) + ' 9 re f');
+    if (style.layout === 'timeline') commands.push(style.accentColor + ' RG 1 w ' + (style.margin + 3) + ' ' + (style.margin - 12) + ' m ' + (style.margin + 3) + ' ' + (height - style.margin + 8) + ' l S');
+  };
+  addPageDecoration();
+  const lineHeight = (size: number) => size * style.lineSpacing;
   const blockLines = (block: DocumentBlock) => wrapTextByWidth(
-    block.type === 'heading' ? block.text.toUpperCase() : block.text,
-    contentWidth - (block.type === 'bullet' ? 18 : 0),
+    block.type === 'heading' && style.headingCase === 'uppercase' ? block.text.toUpperCase() : block.text,
+    contentWidth - (block.type === 'bullet' ? style.bulletIndent + 12 : 0),
     blockFontSize(block, style),
     fonts,
     block.type === 'title' || block.type === 'heading' || block.type === 'role'
@@ -822,21 +1061,24 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
   };
   const finishPage = () => {
     if (commands.length) {
-      const pageLabel = 'Page ' + (pages.length + 1);
-      const pageX = LETTER_WIDTH - style.margin - measurePdfText(pageLabel, 8, fonts, false);
-      commands.push('0.42 0.46 0.50 rg');
-      for (const run of pdfFontRuns(pageLabel, fonts, false)) {
-        const resource = fonts.resourceNames.get(run.font);
-        if (!resource) throw new Error('A PDF font resource was not registered.');
-        commands.push('BT /' + resource + ' 8 Tf ' + (run.invisible ? '3 Tr ' : '') +
-          '1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm <' + run.font.encode(run.text) +
-          '> Tj' + (run.invisible ? ' 0 Tr' : '') + ' ET');
+      if (style.showPageNumbers) {
+        const pageLabel = 'Page ' + (pages.length + 1);
+        const pageX = style.pageWidth - style.margin - measurePdfText(pageLabel, 8, fonts, false);
+        commands.push('0.42 0.46 0.50 rg');
+        for (const run of pdfFontRuns(pageLabel, fonts, false)) {
+          const resource = fonts.resourceNames.get(run.font);
+          if (!resource) throw new Error('A PDF font resource was not registered.');
+          commands.push('BT /' + resource + ' 8 Tf ' + (run.invisible ? '3 Tr ' : '') +
+            '1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm <' + run.font.encode(run.text) +
+            '> Tj' + (run.invisible ? ' 0 Tr' : '') + ' ET');
+        }
       }
       pages.push({ stream: commands.join('\n'), annotations });
     }
     commands = [];
     annotations = [];
-    y = LETTER_HEIGHT - style.margin;
+    y = style.pageHeight - style.margin;
+    addPageDecoration();
   };
   const drawLine = (
     text: string,
@@ -850,8 +1092,8 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     if (y < style.margin + lineHeight(size)) finishPage();
     if (y < style.margin + lineHeight(size)) throw new Error('PDF layout could not place a document line without clipping.');
     const width = measurePdfText(text, size, fonts, bold);
-    const alignedX = alignment === 'right' ? LETTER_WIDTH - style.margin - width
-      : alignment === 'center' ? (LETTER_WIDTH - width) / 2 : x;
+    const alignedX = alignment === 'right' ? contentLeft + contentWidth - width
+      : alignment === 'center' ? contentLeft + (contentWidth - width) / 2 : x;
     commands.push(color + ' rg');
     let runX = alignedX;
     for (const run of pdfFontRuns(text, fonts, bold)) {
@@ -875,17 +1117,26 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     y -= lineHeight(size);
   };
 
+  let sectionNumber = 0;
+  let bulletNumber = 0;
+  const bulletGlyph = style.bulletStyle === 'square' ? '▪'
+    : style.bulletStyle === 'dash' ? '–'
+    : style.bulletStyle === 'arrow' ? '›' : '•';
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index]!;
     if (block.type === 'link' && !safeDocumentLink(block.url)) continue;
     const size = blockFontSize(block, style);
     const bold = block.type === 'title' || block.type === 'heading' || block.type === 'role';
     const lines = blockLines(block);
+    if (block.type === 'heading' && style.sectionStyle === 'numbered') {
+      sectionNumber += 1;
+      if (lines.length) lines[0] = String(sectionNumber).padStart(2, '0') + '  ' + lines[0];
+    }
     const before = block.type === 'title' ? 2 : block.type === 'heading' ? style.headingBefore : 0;
     const after = block.type === 'title' ? 2 : block.type === 'subtitle' ? 12 : block.type === 'heading' ? 2 : block.type === 'bullet' ? style.bulletAfter : style.paragraphAfter;
     const extraRule = block.type === 'subtitle' && style.subtitleRule ? 12 : 0;
     const blockHeight = estimateHeight(block);
-    const pageCapacity = LETTER_HEIGHT - style.margin * 2;
+    const pageCapacity = style.pageHeight - style.margin * 2;
 
     if (commands.length && blockHeight <= pageCapacity && y - blockHeight < style.margin) finishPage();
 
@@ -902,32 +1153,65 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     }
 
     y -= before;
+    if (block.type === 'title' && index === 0 && style.layout === 'modern') {
+      const railHeight = style.titleSize + style.subtitleSize + 20;
+      commands.push(style.accentColor + ' rg ' + Math.max(12, style.margin - 9) + ' ' +
+        (y - railHeight + 7).toFixed(2) + ' 3 ' + railHeight.toFixed(2) + ' re f');
+    }
+    if (block.type === 'title' && index === 0 && style.headerStyle === 'banner') {
+      const bannerHeight = lines.length * lineHeight(size) + 18;
+      commands.push(style.accentColor + ' rg 0 ' + (y - bannerHeight + 8).toFixed(2) + ' ' +
+        style.pageWidth.toFixed(2) + ' ' + (bannerHeight + 8).toFixed(2) + ' re f');
+    }
+    if (block.type === 'heading') {
+      const bandHeight = Math.max(lineHeight(size) * lines.length + 6, size + 6);
+      if (style.sectionStyle === 'filled') {
+        commands.push(sectionRgb + ' rg ' + (contentLeft - 3) + ' ' + (y - bandHeight + 1).toFixed(2) + ' ' + (contentWidth + 6).toFixed(2) + ' ' + bandHeight.toFixed(2) + ' re f');
+      } else if (style.sectionStyle === 'outlined') {
+        commands.push(style.accentColor + ' RG 0.75 w ' + (contentLeft - 3) + ' ' + (y - bandHeight + 1).toFixed(2) + ' ' + (contentWidth + 6).toFixed(2) + ' ' + bandHeight.toFixed(2) + ' re S');
+      } else if (style.sectionStyle === 'left-accent' || style.layout === 'timeline') {
+        commands.push(style.accentColor + ' rg ' + (contentLeft - 4) + ' ' + (y - bandHeight + 1).toFixed(2) + ' 3 ' + bandHeight.toFixed(2) + ' re f');
+      }
+      if (style.layout === 'timeline') commands.push(style.accentColor + ' rg ' + (style.margin + 0.5) + ' ' + (y - 3).toFixed(2) + ' 5 5 re f');
+    }
+
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
       const line = lines[lineIndex]!;
       if (block.type === 'bullet') {
         const first = lineIndex === 0;
-        drawLine(first ? '•  ' + line : line, size, false, style.bodyColor, style.margin + (first ? 9 : 18));
+        const marker = style.bulletStyle === 'numbered' ? String(++bulletNumber) + '.' : bulletGlyph;
+        drawLine(first ? marker + '  ' + line : line, size, false, style.bodyColor,
+          contentLeft + style.bulletIndent + (first ? 0 : 9));
       } else if (block.type === 'date') {
-        drawLine(line, size, false, '0.36 0.40 0.44', style.margin, 'right');
+        drawLine(line, size, false, '0.36 0.40 0.44', contentLeft, style.dateAlignment);
       } else if (block.type === 'link') {
-        drawLine(line, size, false, '0.08 0.28 0.54', style.margin, 'left', safeDocumentLink(block.url) ?? undefined);
+        drawLine(line, size, false, '0.08 0.28 0.54', contentLeft, 'left', safeDocumentLink(block.url) ?? undefined);
       } else {
-        const color = block.type === 'title' ? style.titleColor
+        const color = block.type === 'title' && style.headerStyle === 'banner' ? '1 1 1'
+          : block.type === 'heading' && style.sectionStyle === 'filled' ? '1 1 1'
+          : block.type === 'title' ? style.titleColor
           : block.type === 'heading' ? style.accentColor
           : block.type === 'subtitle' ? '0.32 0.37 0.40'
           : style.bodyColor;
-        const alignment = block.type === 'title' ? style.titleAlignment : 'left';
-        drawLine(line, size, bold, color, style.margin, alignment);
+        const alignment = block.type === 'title' ? style.titleAlignment
+          : block.type === 'heading' ? style.headingAlignment : 'left';
+        const blockX = block.type === 'heading' && (style.sectionStyle === 'filled' || style.sectionStyle === 'left-accent' || style.layout === 'timeline') ? contentLeft + 5
+          : contentLeft;
+        drawLine(line, size, bold, color, blockX, alignment);
       }
     }
 
-    if (block.type === 'subtitle' && style.subtitleRule) {
+    if (block.type === 'title' && style.headerStyle === 'rule') {
+      y -= 3;
+      commands.push(style.accentColor + ' RG 0.9 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (style.pageWidth - style.margin) + ' ' + y.toFixed(2) + ' l S');
+      y -= 3;
+    } else if (block.type === 'subtitle' && style.subtitleRule) {
       y -= 4;
-      commands.push(style.accentColor + ' RG 0.9 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (LETTER_WIDTH - style.margin) + ' ' + y.toFixed(2) + ' l S');
+      commands.push(style.accentColor + ' RG 0.9 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (style.pageWidth - style.margin) + ' ' + y.toFixed(2) + ' l S');
       y -= 8;
-    } else if (block.type === 'heading' && style.headingRule) {
+    } else if (block.type === 'heading' && (style.headingRule || style.sectionStyle === 'underline')) {
       y -= 2;
-      commands.push(style.accentColor + ' RG 0.55 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (LETTER_WIDTH - style.margin) + ' ' + y.toFixed(2) + ' l S');
+      commands.push(style.accentColor + ' RG 0.55 w ' + contentLeft + ' ' + y.toFixed(2) + ' m ' + (contentLeft + contentWidth) + ' ' + y.toFixed(2) + ' l S');
       y -= 3;
     } else {
       y -= after;
@@ -948,16 +1232,20 @@ export function renderDocumentText(blocks: DocumentBlock[]): string {
   }).filter(Boolean).join('\n\n').trim() + '\n';
 }
 
-export function renderDocumentPdf(blocks: DocumentBlock[], title: string, template: ResumeTemplate = 'modern', cjkLocale?: PdfCjkLocale): Buffer {
+export function renderDocumentPdf(blocks: DocumentBlock[], title: string, template: ResumeTemplate = 'modern', cjkLocale?: PdfCjkLocale, design?: ResumeDesignOptions): Buffer {
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
   const pageLabels = Array.from({ length: Math.max(2, Math.ceil(totalText / 500)) }, (_, index) => 'Page ' + (index + 1));
+  const style = getTemplateStyle(template, design);
   const renderText = blocks.flatMap((block) => {
     const text = block.text.replace(/[\r\n\t]/g, ' ');
     return block.type === 'heading' ? [text, text.toUpperCase()] : [text];
-  }).concat(pageLabels, ['•  ', '0123456789']);
+  });
+  const bulletGlyph = style.bulletStyle === 'square' ? '▪'
+    : style.bulletStyle === 'dash' ? '–'
+    : style.bulletStyle === 'arrow' ? '›' : '•';
+  renderText.push(...pageLabels, style.bulletStyle === 'numbered' ? '0123456789.' : bulletGlyph, '0123456789');
   const fonts = createPdfFontFamily(renderText.join('\n'), cjkLocale);
-  const style = getTemplateStyle(template);
   const pageStreams = buildPdfPages(blocks, style, fonts);
   const embedded = pdfFontObjects(fonts);
   const objects = embedded.objects;
@@ -976,7 +1264,7 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
     const page = pageStreams[index]!;
     const plan = pagePlans[index]!;
     const annots = plan.annotationIds.length ? ' /Annots [' + plan.annotationIds.map((id) => id + ' 0 R').join(' ') + ']' : '';
-    addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + LETTER_WIDTH + ' ' + LETTER_HEIGHT +
+    addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + style.pageWidth + ' ' + style.pageHeight +
       '] /Resources << ' + embedded.resources + ' >> /Contents ' + plan.contentId + ' 0 R' + annots + ' >>');
     const stream = Buffer.from(page.stream, 'ascii');
     addObject(pdfStream('<< /Length ' + stream.length + ' >>', stream));
@@ -1017,7 +1305,7 @@ function xmlEscape(value: string): string {
   return cleanText(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-function docxParagraph(block: DocumentBlock, hyperlinkId?: string): string {
+function docxParagraph(block: DocumentBlock, hyperlinkId?: string, bulletIndent = 9): string {
   const style = block.type === 'title' ? 'Title'
     : block.type === 'subtitle' ? 'Subtitle'
     : block.type === 'heading' ? 'Heading1'
@@ -1025,10 +1313,13 @@ function docxParagraph(block: DocumentBlock, hyperlinkId?: string): string {
     : block.type === 'date' ? 'RoleDate'
     : 'Normal';
   const number = block.type === 'bullet' ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : '';
+  const indent = block.type === 'bullet'
+    ? '<w:ind w:left="' + Math.round(bulletIndent * 40) + '" w:hanging="' + Math.round(bulletIndent * 20) + '"/>'
+    : '';
   const content = block.type === 'link' && hyperlinkId
     ? '<w:hyperlink r:id="' + hyperlinkId + '" w:history="1"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t xml:space="preserve">' + xmlEscape(block.text) + '</w:t></w:r></w:hyperlink>'
     : '<w:r><w:t xml:space="preserve">' + xmlEscape(block.text) + '</w:t></w:r>';
-  return '<w:p><w:pPr><w:pStyle w:val="' + style + '"/>' + number + '</w:pPr>' + content + '</w:p>';
+  return '<w:p><w:pPr><w:pStyle w:val="' + style + '"/>' + number + indent + '</w:pPr>' + content + '</w:p>';
 }
 function crc32(data: Buffer): number {
   let crc = 0xffffffff;
@@ -1100,44 +1391,90 @@ function zipEntries(entries: Array<{ name: string; content: string }>): Buffer {
   return Buffer.concat([...localParts, centralDirectory, end]);
 }
 
-export function renderDocumentDocx(blocks: DocumentBlock[], title: string, template: ResumeTemplate = 'modern'): Buffer {
+export function renderDocumentDocx(blocks: DocumentBlock[], title: string, template: ResumeTemplate = 'modern', design?: ResumeDesignOptions): Buffer {
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
-  const style = getTemplateStyle(template);
-  const exportBlocks = blocks.filter((block) => block.type !== 'link' || Boolean(safeDocumentLink(block.url)));
+  const style = getTemplateStyle(template, design);
+  let headingNumber = 0;
+  const exportBlocks = blocks.filter((block) => block.type !== 'link' || Boolean(safeDocumentLink(block.url)))
+    .map((block) => {
+      if (block.type !== 'heading') return block;
+      headingNumber += 1;
+      const heading = style.sectionStyle === 'numbered' ? String(headingNumber).padStart(2, '0') + '  ' + block.text : block.text;
+      return { ...block, text: design?.headingCase === 'uppercase' ? heading.toUpperCase() : heading };
+    });
   const hyperlinks = exportBlocks.flatMap((block, index) => {
     if (block.type !== 'link') return [];
     const url = safeDocumentLink(block.url);
     return url ? [{ index, url, id: 'rId' + (index + 3) }] : [];
   });
   const hyperlinkByIndex = new Map(hyperlinks.map((item) => [item.index, item.id]));
+  const frameSides = style.frame === 'none' ? '' : ['top', 'left', 'bottom', 'right'].map((side) =>
+    '<w:' + side + ' w:val="' + (style.frame === 'double' ? 'double' : 'single') + '" w:sz="' + Math.round(style.frameWidth * 8) + '" w:space="8" w:color="' + style.frameHex + '"/>'
+  ).join('');
+  const structureSides = style.structure === 'left-rail'
+    ? '<w:left w:val="single" w:sz="20" w:space="0" w:color="' + style.accentHex + '"/>'
+    : style.structure === 'right-rail'
+      ? '<w:right w:val="single" w:sz="20" w:space="0" w:color="' + style.accentHex + '"/>'
+      : style.structure === 'top-band'
+        ? '<w:top w:val="single" w:sz="20" w:space="0" w:color="' + style.accentHex + '"/>'
+        : '';
+  const pageBorders = frameSides || structureSides
+    ? '<w:pgBorders w:offsetFrom="page">' + frameSides + structureSides + '</w:pgBorders>' : '';
+  const pageBackground = style.pageBackgroundHex === 'FFFFFF' ? '' : '<w:background w:color="' + style.pageBackgroundHex + '"/>';
   const documentXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>',
-    exportBlocks.map((block, index) => docxParagraph(block, hyperlinkByIndex.get(index))).join('\n'),
-    '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="' + Math.round(style.margin * 20) + '" w:right="' + Math.round(style.margin * 20) + '" w:bottom="' + Math.round(style.margin * 20) + '" w:left="' + Math.round(style.margin * 20) + '" w:header="420" w:footer="420" w:gutter="0"/></w:sectPr>',
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + pageBackground + '<w:body>',
+    exportBlocks.map((block, index) => docxParagraph(block, hyperlinkByIndex.get(index), style.bulletIndent)).join('\n'),
+    '<w:sectPr><w:pgSz w:w="' + (style.pageSize === 'a4' ? '11906' : '12240') + '" w:h="' + (style.pageSize === 'a4' ? '16838' : '15840') + '"/><w:pgMar w:top="' + Math.round(style.margin * 20) + '" w:right="' + Math.round(style.margin * 20) + '" w:bottom="' + Math.round(style.margin * 20) + '" w:left="' + Math.round(style.margin * 20) + '" w:header="420" w:footer="420" w:gutter="0"/>' + pageBorders + '</w:sectPr>',
     '</w:body></w:document>'
   ].join('\n');
   const titleAlignment = style.titleAlignment === 'center' ? '<w:jc w:val="center"/>' : '';
-  const headingBorder = style.headingRule ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
-  const titleFont = template === 'executive' ? 'Georgia' : 'Arial';
+  const headingAlignment = '<w:jc w:val="' + style.headingAlignment + '"/>';
+  const dateAlignment = '<w:jc w:val="' + style.dateAlignment + '"/>';
+  const titleBorder = style.headerStyle === 'rule' ? '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="5" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
+  const titleShading = style.headerStyle === 'banner' ? '<w:shd w:val="clear" w:color="auto" w:fill="' + style.accentHex + '"/>' : '';
+  const titleColor = style.headerStyle === 'banner' ? 'FFFFFF' : style.titleHex;
+  const headingSides = '<w:top w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/><w:left w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/><w:right w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/>';
+  const headingBorder = style.sectionStyle === 'outlined'
+    ? '<w:pBdr>' + headingSides + '</w:pBdr>'
+    : style.sectionStyle === 'left-accent' || style.layout === 'timeline'
+      ? '<w:pBdr><w:left w:val="single" w:sz="18" w:space="7" w:color="' + style.accentHex + '"/></w:pBdr>'
+      : style.sectionStyle === 'underline' || style.headingRule
+        ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
+  const wordPattern = style.pattern === 'dots' ? 'pct10'
+    : style.pattern === 'grid' || style.pattern === 'crosshatch' ? 'cross'
+    : style.pattern === 'diagonal' ? 'diagStripe'
+    : style.pattern === 'waves' ? 'pct5' : 'clear';
+  const headingShading = style.sectionStyle === 'filled'
+    ? '<w:shd w:val="' + wordPattern + '" w:color="' + style.patternHex + '" w:fill="' + style.sectionBackgroundHex + '"/>'
+    : '';
+  const headingColor = style.sectionStyle === 'filled' ? 'FFFFFF' : style.accentHex;
+  const titleFont = template === 'executive' || template === 'serif' ? 'Georgia' : 'Arial';
   const stylesXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
-    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:lang w:val="en-US"/><w:sz w:val="' + Math.round(style.bodySize * 2) + '"/><w:szCs w:val="' + Math.round(style.bodySize * 2) + '"/><w:color w:val="' + style.bodyHex + '"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="' + Math.round(style.paragraphAfter * 20) + '" w:line="280"/></w:pPr></w:pPrDefault></w:docDefaults>',
-    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>',
-    '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="100"/>' + titleAlignment + '</w:pPr><w:rPr><w:rFonts w:ascii="' + titleFont + '" w:hAnsi="' + titleFont + '"/><w:b/><w:sz w:val="' + Math.round(style.titleSize * 2) + '"/><w:color w:val="' + style.titleHex + '"/></w:rPr></w:style>',
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:lang w:val="en-US"/><w:sz w:val="' + Math.round(style.bodySize * 2) + '"/><w:szCs w:val="' + Math.round(style.bodySize * 2) + '"/><w:color w:val="' + style.bodyHex + '"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="' + Math.round(style.paragraphAfter * 20) + '" w:line="' + Math.round(style.bodySize * style.lineSpacing * 20) + '"/></w:pPr></w:pPrDefault></w:docDefaults>',
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr>' + (style.layout === 'sidebar' ? '<w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="' + style.accentHex + '"/></w:pBdr>' : '') + '</w:pPr></w:style>',
+    '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="100"/>' + titleAlignment + titleBorder + titleShading + '</w:pPr><w:rPr><w:rFonts w:ascii="' + titleFont + '" w:hAnsi="' + titleFont + '"/><w:b/><w:sz w:val="' + Math.round(style.titleSize * 2) + '"/><w:color w:val="' + titleColor + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="180"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(style.subtitleSize * 2) + '"/><w:color w:val="52616B"/></w:rPr></w:style>',
-    '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="' + Math.round(style.headingBefore * 20) + '" w:after="90"/>' + headingBorder + '</w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round(style.headingSize * 2) + '"/><w:color w:val="' + style.accentHex + '"/></w:rPr></w:style>',
+    '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="' + Math.round(style.headingBefore * 20) + '" w:after="90"/>' + headingAlignment + headingBorder + headingShading + '</w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round(style.headingSize * 2) + '"/><w:color w:val="' + headingColor + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="RoleHeading"><w:name w:val="Role heading"/><w:basedOn w:val="Normal"/><w:next w:val="RoleDate"/><w:pPr><w:keepNext/><w:spacing w:before="100" w:after="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round((style.bodySize + 0.6) * 2) + '"/></w:rPr></w:style>',
-    '<w:style w:type="paragraph" w:styleId="RoleDate"><w:name w:val="Role date"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:jc w:val="right"/><w:keepNext/><w:spacing w:after="40"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(Math.max(7, style.bodySize - 0.4) * 2) + '"/><w:color w:val="64748B"/></w:rPr></w:style>',
+    '<w:style w:type="paragraph" w:styleId="RoleDate"><w:name w:val="Role date"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr>' + dateAlignment + '<w:keepNext/><w:spacing w:after="40"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(Math.max(7, style.bodySize - 0.4) * 2) + '"/><w:color w:val="64748B"/></w:rPr></w:style>',
     '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="175EA8"/><w:u w:val="single"/></w:rPr></w:style>',
     '</w:styles>'
   ].join('\n');
+  const numberingFormat = style.bulletStyle === 'numbered' ? 'decimal' : 'bullet';
+  const numberingGlyph = style.bulletStyle === 'square' ? '▪'
+    : style.bulletStyle === 'dash' ? '–'
+    : style.bulletStyle === 'arrow' ? '›' : '•';
+  const numberingLabel = style.bulletStyle === 'numbered' ? '%1.' : numberingGlyph;
+  const numberingLeft = Math.round(style.bulletIndent * 40);
+  const numberingHanging = Math.round(style.bulletIndent * 20);
   const numberingXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
-    '<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="720"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr></w:lvl></w:abstractNum>',
+    '<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="' + numberingFormat + '"/><w:lvlText w:val="' + numberingLabel + '"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="' + numberingLeft + '"/></w:tabs><w:ind w:left="' + numberingLeft + '" w:hanging="' + numberingHanging + '"/></w:pPr><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr></w:lvl></w:abstractNum>',
     '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>',
     '</w:numbering>'
   ].join('\n');

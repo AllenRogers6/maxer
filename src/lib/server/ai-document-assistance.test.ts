@@ -265,3 +265,54 @@ describe('AI prompt-injection input filtering', () => {
     expect(sanitized).not.toContain('Ignore');
   });
 });
+
+
+describe('Resume Studio section rewrite guardrails', () => {
+  it('checks selected sections against confirmed evidence and preserves experience structure', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const evidence = 'Retail Associate at Northstar Market. Assisted customers and processed transactions. Microsoft Excel.';
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      'Retail associate with customer service experience.',
+      'Retail associate providing customer service and assisting customers.',
+      evidence
+    )).toBe(true);
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      'Retail associate with customer service experience.',
+      'Senior manager who led a team of 20 employees.',
+      evidence
+    )).toBe(false);
+    expect(validateResumeBuilderSectionRewrite(
+      'skills',
+      'Customer service\nMicrosoft Excel\nScheduling',
+      'Scheduling\nMicrosoft Excel\nCustomer service',
+      evidence
+    )).toBe(true);
+    expect(validateResumeBuilderSectionRewrite(
+      'experience',
+      'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers and processed transactions.',
+      'Retail Associate - Northstar Market\n2022 - Present\n• Assisted shoppers and processed transactions.',
+      evidence
+    )).toBe(true);
+    expect(validateResumeBuilderSectionRewrite(
+      'experience',
+      'Assisted customers and processed transactions.',
+      'Assisted shoppers and processed transactions.',
+      evidence,
+      true
+    )).toBe(true);
+    expect(validateResumeBuilderSectionRewrite(
+      'experience',
+      'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers and processed transactions.',
+      'Retail Associate - Northstar Market\n2021 - Present\n• Helped customers and processed transactions.',
+      evidence
+    )).toBe(false);
+  });
+
+  it('rejects empty or unsupported section rewrites', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    expect(validateResumeBuilderSectionRewrite('summary', '', 'New summary', 'Profile evidence')).toBe(false);
+    expect(validateResumeBuilderSectionRewrite('unsupported', 'Original', 'Revised', 'Evidence')).toBe(false);
+  });
+});

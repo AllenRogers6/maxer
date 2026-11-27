@@ -38,6 +38,34 @@ const exportGolden = JSON.parse(readFileSync(
 };
 
 describe('shared document rendering and export', () => {
+  it('renders saved section and contact icons into every resume export format', () => {
+    const content = {
+      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      targetTitle: '', targetEmployer: '', summary: 'Customer support professional.',
+      skills: 'Customer service', experience: '', education: 'High School Diploma',
+      certifications: '', projects: '', volunteerExperience: '', awards: '', languages: '',
+      linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: ''
+    };
+    const design = {
+      sectionIcons: { summary: 'insights' },
+      contactIcons: { email: 'mail', phone: 'call', location: 'location_on' }
+    };
+    const blocks = buildResumeDocumentBlocks(content, [
+      { id: 'summary', title: 'Professional Summary', visible: true },
+      { id: 'skills', title: 'Skills', visible: false }
+    ], design);
+    expect(blocks).toContainEqual({ type: 'heading', text: '📈  Professional Summary' });
+    expect(blocks.some((block) => block.type === 'link' && block.text.startsWith('✉️  Email:'))).toBe(true);
+    expect(blocks.some((block) => block.type === 'link' && block.text.startsWith('📞  Phone:'))).toBe(true);
+    expect(blocks.some((block) => block.type === 'subtitle' && block.text.startsWith('📍  '))).toBe(true);
+    const plainText = renderDocumentText(blocks);
+    expect(plainText).toContain('📈  PROFESSIONAL SUMMARY');
+    expect(plainText).toContain('✉️  Email: jordan@example.com');
+    const docx = renderDocumentDocx(blocks, 'Icon resume');
+    expect(readDocxEntry(docx, 'word/document.xml')).toContain('📈');
+    expect(renderDocumentPdf(blocks, 'Icon resume').toString('latin1')).toContain('/Subtype /Type0');
+  });
+
   it('renders TXT from document blocks and omits empty sections', async () => {
     const blocks: DocumentBlock[] = [
       { type: 'title', text: 'Jordan Taylor' },
@@ -124,6 +152,93 @@ describe('shared document rendering and export', () => {
     expect(pdf).toContain('BT /F2 26 Tf');
   });
 
+  it('orders, hides, renames, and adds resume sections in the selected configuration', () => {
+    const content = {
+      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      targetTitle: '', targetEmployer: '', summary: 'A concise professional summary.',
+      skills: 'Customer service\nMicrosoft Excel',
+      experience: 'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers.',
+      education: 'High School Diploma', certifications: 'CPR and First Aid',
+      projects: 'Built a customer tracking spreadsheet.', volunteerExperience: '',
+      awards: '', languages: '', linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: ''
+    };
+    const blocks = buildResumeDocumentBlocks(content, [
+      { id: 'projects', title: 'Selected Projects', visible: true },
+      { id: 'skills', title: 'Core Skills', visible: false },
+      { id: 'custom-community', title: 'Community Work', visible: true, content: 'Organized a neighborhood donation drive.' },
+      { id: 'summary', title: 'Profile', visible: true },
+      { id: 'experience', title: 'Experience', visible: true }
+    ]);
+    const headings = blocks.filter((block) => block.type === 'heading').map((block) => block.text);
+    expect(headings).toEqual(['Selected Projects', 'Community Work', 'Profile', 'Experience']);
+    expect(blocks.some((block) => block.text.includes('Microsoft Excel'))).toBe(false);
+    expect(blocks.some((block) => block.text.includes('neighborhood donation drive'))).toBe(true);
+  });
+
+  it('applies custom typography, spacing, alignment, margins, and colors to PDF and DOCX', () => {
+    const blocks = buildResumeDocumentBlocks({
+      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      targetTitle: '', targetEmployer: '', summary: 'Customer service professional.',
+      skills: 'Customer service\nMicrosoft Excel', experience: '', education: 'High School Diploma',
+      certifications: '', projects: '', volunteerExperience: '', awards: '', languages: '',
+      linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: ''
+    });
+    blocks.push({ type: 'date', text: '2022 - Present' }, { type: 'bullet', text: 'Maintained accurate inventory records.' });
+    const design = {
+      accentColor: '#123456', titleColor: '#654321', bodyColor: '#112233',
+      bodySize: 11, headingSize: 13, margin: 60, spacing: 'relaxed' as const,
+      titleAlignment: 'center' as const, headingAlignment: 'right' as const,
+      dateAlignment: 'left' as const, bulletStyle: 'arrow' as const,
+      bulletIndent: 14, sectionSpacing: 16, headingRule: true
+    };
+    const pdf = renderDocumentPdf(blocks, 'Custom design', 'ats', undefined, design).toString('latin1');
+    expect(pdf).toContain('0.071 0.204 0.337 rg');
+    expect(pdf).toContain('0.396 0.263 0.129 rg');
+    expect(pdf).toContain('BT /F2 13 Tf');
+    const docx = renderDocumentDocx(blocks, 'Custom design', 'ats', design);
+    const styles = readDocxEntry(docx, 'word/styles.xml');
+    const documentXml = readDocxEntry(docx, 'word/document.xml');
+    expect(styles).toContain('w:color w:val="123456"');
+    expect(styles).toContain('w:color w:val="654321"');
+    expect(styles).toContain('w:sz w:val="22"');
+    expect(documentXml).toContain('<w:pgMar w:top="1200"');
+    expect(styles).toContain('<w:jc w:val="center"/>');
+    expect(styles).toContain('<w:jc w:val="right"/>');
+    expect(styles).toContain('<w:jc w:val="left"/>');
+    expect(styles).toContain('w:before="320"');
+    expect(readDocxEntry(docx, 'word/numbering.xml')).toContain('<w:lvlText w:val="›"/>');
+    expect(documentXml).toContain('<w:ind w:left="560" w:hanging="280"/>');
+  });
+
+  it('applies page size, header treatments, heading case, and optional page numbering', () => {
+    const blocks: DocumentBlock[] = [
+      { type: 'title', text: 'Jordan Taylor' },
+      { type: 'heading', text: 'Professional Summary' },
+      { type: 'paragraph', text: 'A concise professional summary.' }
+    ];
+    const design = {
+      titleSize: 30,
+      subtitleSize: 10,
+      pageSize: 'a4' as const,
+      headerStyle: 'banner' as const,
+      headingCase: 'title' as const,
+      lineSpacing: 1.7,
+      paragraphSpacing: 8,
+      showPageNumbers: false
+    };
+    const pdf = renderDocumentPdf(blocks, 'Custom layout', 'ats', undefined, design).toString('latin1');
+    expect(pdf).toContain('/MediaBox [0 0 595.28 841.89]');
+    expect(pdf).toContain(' re f');
+    expect(pdf).not.toContain('Page 1');
+    const docx = renderDocumentDocx(blocks, 'Custom layout', 'ats', design);
+    const documentXml = readDocxEntry(docx, 'word/document.xml');
+    const stylesXml = readDocxEntry(docx, 'word/styles.xml');
+    expect(documentXml).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
+    expect(documentXml).toContain('Professional Summary');
+    expect(stylesXml).toContain('w:sz w:val="60"');
+    expect(stylesXml).toContain('w:fill="');
+  });
+
   it('round-trips essential resume text through generated PDF and DOCX extraction', async () => {
     const blocks = buildResumeDocumentBlocks({
       fullName: 'Zoë Müller Яна 李雷 김민수', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
@@ -132,7 +247,14 @@ describe('shared document rendering and export', () => {
       skills: 'Customer service\nMicrosoft Excel',
       experience: 'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers and processed transactions.',
       education: 'High School Diploma - Northstar High School', certifications: 'CPR and First Aid',
-      projects: '', volunteerExperience: '', awards: '', languages: ''
+      projects: 'Built a stock-tracking spreadsheet for weekly counts.',
+      volunteerExperience: 'Organized monthly community food drives.',
+      awards: 'Recognized for reliable customer service.',
+      languages: 'English and Spanish',
+      linkedinUrl: 'https://www.linkedin.com/in/jordan-taylor',
+      portfolioUrl: 'https://jordan.example.com',
+      githubUrl: 'https://github.com/jordantaylor',
+      otherLinks: 'Blog — https://blog.example.com'
     });
     const pdf = await extractResumeText('application/pdf', renderDocumentPdf(blocks, 'Round-trip resume', 'ats'));
     const docx = await extractResumeText('application/vnd.openxmlformats-officedocument.wordprocessingml.document', renderDocumentDocx(blocks, 'Round-trip resume', 'ats'));
@@ -144,6 +266,14 @@ describe('shared document rendering and export', () => {
     }
     expect(pdf.profile.summary).toContain('Customer service professional');
     expect(pdf.profile.experience).toContain('Assisted customers');
+    expect(pdf.profile.projects).toContain('stock-tracking spreadsheet');
+    expect(pdf.profile.volunteerExperience).toContain('community food drives');
+    expect(pdf.profile.awards).toContain('reliable customer service');
+    expect(pdf.profile.languages).toContain('English and Spanish');
+    expect(pdf.profile.linkedinUrl).toContain('linkedin.com/in/jordan-taylor');
+    expect(pdf.profile.portfolioUrl).toContain('jordan.example.com');
+    expect(pdf.profile.githubUrl).toContain('github.com/jordantaylor');
+    expect(pdf.profile.otherLinks).toContain('blog.example.com');
     expect(docx.profile.fullName).toContain('Яна');
     expect(docx.profile.fullName).toContain('李雷');
     expect(docx.profile.fullName).toContain('김민수');
@@ -152,6 +282,14 @@ describe('shared document rendering and export', () => {
     }
     expect(docx.profile.summary).toContain('Customer service professional');
     expect(docx.profile.experience).toContain('Assisted customers');
+    expect(docx.profile.projects).toContain('stock-tracking spreadsheet');
+    expect(docx.profile.volunteerExperience).toContain('community food drives');
+    expect(docx.profile.awards).toContain('reliable customer service');
+    expect(docx.profile.languages).toContain('English and Spanish');
+    expect(docx.profile.linkedinUrl).toContain('linkedin.com/in/jordan-taylor');
+    expect(docx.profile.portfolioUrl).toContain('jordan.example.com');
+    expect(docx.profile.githubUrl).toContain('github.com/jordantaylor');
+    expect(docx.profile.otherLinks).toContain('blog.example.com');
   }, 30000);
 
   it('embeds regional CJK fonts and shaped color emoji images with extractable Unicode text', async () => {
@@ -255,5 +393,70 @@ describe('shared document rendering and export', () => {
     expect(documentXml).toContain('<w:hyperlink r:id=');
     expect(readDocxEntry(docxBytes, 'word/_rels/document.xml.rels')).toContain('Target="https://example.com/"');
   }, 30000);
+
+  it('renders the five additional Resume Studio designs distinctly in PDF and DOCX', () => {
+    const blocks = [
+      { type: 'title' as const, text: 'Jordan Taylor' },
+      { type: 'subtitle' as const, text: 'Minneapolis, MN · jordan@example.com' },
+      { type: 'heading' as const, text: 'Professional Summary' },
+      { type: 'paragraph' as const, text: 'Customer support professional with documented service experience.' },
+      { type: 'heading' as const, text: 'Work Experience' },
+      { type: 'role' as const, text: 'Support Associate — Example Company' },
+      { type: 'date' as const, text: '2022 - Present' },
+      { type: 'bullet' as const, text: 'Resolved customer requests and maintained accurate records.' }
+    ];
+    const templates = ['sidebar', 'minimal', 'serif', 'bold', 'timeline'] as const;
+    const pdfOutputs = templates.map((template) => renderDocumentPdf(blocks, 'Jordan Taylor Resume', template));
+    const docxOutputs = templates.map((template) => renderDocumentDocx(blocks, 'Jordan Taylor Resume', template));
+    expect(new Set(pdfOutputs.map((value) => value.toString('base64'))).size).toBe(5);
+    expect(new Set(docxOutputs.map((value) => value.toString('base64'))).size).toBe(5);
+    expect(pdfOutputs[0]!.toString('latin1')).toContain('0 0 14 792.00 re f');
+    expect(pdfOutputs[4]!.toString('latin1')).toContain(' RG 1 w ');
+    expect(readDocxEntry(docxOutputs[1]!, 'word/styles.xml')).toContain('w:before="');
+    expect(readDocxEntry(docxOutputs[2]!, 'word/styles.xml')).toContain('w:ascii="Georgia"');
+    expect(readDocxEntry(docxOutputs[3]!, 'word/styles.xml')).toContain('<w:shd');
+    expect(readDocxEntry(docxOutputs[4]!, 'word/styles.xml')).toContain('w:sz="18"');
+  });
+
+
+  it('renders custom canvas page patterns, structures, frames, and section styles in PDF and DOCX', () => {
+    const blocks: DocumentBlock[] = [
+      { type: 'title', text: 'Jordan Taylor' },
+      { type: 'subtitle', text: 'Minneapolis · jordan@example.com' },
+      { type: 'heading', text: 'Professional Summary' },
+      { type: 'paragraph', text: 'A concise professional summary.' },
+      { type: 'heading', text: 'Work Experience' },
+      { type: 'paragraph', text: 'Customer support associate.' }
+    ];
+    const design = {
+      accentColor: '#3147A8',
+      titleColor: '#17172E',
+      bodyColor: '#292A3D',
+      pageBackgroundColor: '#FCFCFF',
+      pagePattern: 'crosshatch' as const,
+      patternColor: '#DCE2F5',
+      pageFrame: 'double' as const,
+      frameColor: '#7282BD',
+      frameWidth: 2,
+      structure: 'right-rail' as const,
+      sectionStyle: 'filled' as const,
+      sectionBackgroundColor: '#3730A3'
+    };
+    const pdf = renderDocumentPdf(blocks, 'Custom canvas', 'custom', undefined, design).toString('latin1');
+    expect(pdf).toContain('/MediaBox [0 0 612 792]');
+    expect(pdf).toContain('0.863 0.886 0.961 RG 0.35 w');
+    expect(pdf).toContain('594.00 0 18 792.00 re f');
+    expect(pdf).toContain(' re S');
+    expect(pdf).toContain('0.216 0.188 0.639 rg');
+
+    const docx = renderDocumentDocx(blocks, 'Custom canvas', 'custom', design);
+    const documentXml = readDocxEntry(docx, 'word/document.xml');
+    const stylesXml = readDocxEntry(docx, 'word/styles.xml');
+    expect(documentXml).toContain('<w:background w:color="FCFCFF"/>');
+    expect(documentXml).toContain('<w:pgBorders');
+    expect(documentXml).toContain('w:val="double"');
+    expect(stylesXml).toContain('w:val="cross"');
+    expect(stylesXml).toContain('w:fill="3730A3"');
+  });
 
 });

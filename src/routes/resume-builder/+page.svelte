@@ -1,28 +1,727 @@
 <script lang="ts">
-  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+  import { afterUpdate, onDestroy, onMount } from 'svelte';
+  import ResumePdfViewer from '#lib/components/ResumePdfViewer.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
+  import { ICON_OPTIONS } from '#lib/ui/icons.js';
   import type { PageData } from './$types.js';
+
   export let data: PageData;
+
   type ResumeDraft = {
-    fullName: string; email: string; phone: string; location: string;
-    targetTitle: string; targetEmployer: string; summary: string; skills: string;
-    experience: string; education: string; certifications: string;
-    city: string; state: string; postalCode: string; country: string;
-    linkedinUrl: string; portfolioUrl: string; githubUrl: string; otherLinks: string;
-    projects: string; volunteerExperience: string; awards: string; languages: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    location: string;
+    city: string;
+    state: string;
+    postalCode: string;
+    country: string;
+    targetTitle: string;
+    targetEmployer: string;
+    linkedinUrl: string;
+    portfolioUrl: string;
+    githubUrl: string;
+    otherLinks: string;
+    summary: string;
+    skills: string;
+    experience: string;
+    education: string;
+    certifications: string;
+    projects: string;
+    volunteerExperience: string;
+    awards: string;
+    languages: string;
   };
-  let draft: ResumeDraft = { ...data.profile, targetTitle: '', targetEmployer: '', city: data.profile.city ?? '', state: data.profile.state ?? '', postalCode: data.profile.postalCode ?? '', country: data.profile.country ?? '', linkedinUrl: data.profile.linkedinUrl ?? '', portfolioUrl: data.profile.portfolioUrl ?? '', githubUrl: data.profile.githubUrl ?? '', otherLinks: data.profile.otherLinks ?? '', projects: data.profile.projects ?? '', volunteerExperience: data.profile.volunteerExperience ?? '', awards: data.profile.awards ?? '', languages: data.profile.languages ?? '' };
-  let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
+
+  type ResumeSection = {
+    id: string;
+    title: string;
+    visible: boolean;
+    content: string;
+  };
+
+  type ResumeDesign = {
+    accentColor: string;
+    titleColor: string;
+    bodyColor: string;
+    bodySize: number;
+    titleSize: number;
+    subtitleSize: number;
+    headingSize: number;
+    margin: number;
+    spacing: 'compact' | 'normal' | 'relaxed';
+    lineSpacing: number;
+    paragraphSpacing: number;
+    pageSize: 'letter' | 'a4';
+    headerStyle: 'plain' | 'rule' | 'banner';
+    headingCase: 'uppercase' | 'title';
+    titleAlignment: 'left' | 'center';
+    headingAlignment: 'left' | 'center' | 'right';
+    dateAlignment: 'left' | 'center' | 'right';
+    bulletStyle: 'disc' | 'square' | 'dash' | 'arrow' | 'numbered';
+    bulletIndent: number;
+    sectionSpacing: number;
+    headingRule: boolean;
+    showPageNumbers: boolean;
+    sectionIcons?: Record<string, string>;
+    contactIcons?: Partial<Record<'location' | 'email' | 'phone', string | undefined>>;
+    pageBackgroundColor: string;
+    pagePattern: 'none' | 'dots' | 'grid' | 'diagonal' | 'crosshatch' | 'waves';
+    patternColor: string;
+    pageFrame: 'none' | 'thin' | 'double' | 'corners';
+    frameColor: string;
+    frameWidth: number;
+    structure: 'single' | 'left-rail' | 'right-rail' | 'top-band';
+    sectionStyle: 'plain' | 'underline' | 'filled' | 'outlined' | 'left-accent' | 'numbered';
+    sectionBackgroundColor: string;
+  };
+
+  type SavedResumeDesign = {
+    id: string;
+    name: string;
+    description: string;
+    template: Template;
+    design: Partial<ResumeDesign>;
+    version: number;
+    createdAt: string;
+    updatedAt: string;
+  };
+
+  type ExportFormat = 'pdf' | 'docx' | 'txt';
+  type Template = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'custom';
+  type EditorTab = 'personal' | 'content' | 'ai' | 'design';
+  type PdfEditTarget =
+    | { kind: 'section-content'; sectionId: string; label: string; start: number; end: number; original: string; context?: string }
+    | { kind: 'section-title'; sectionId: string; label: string; start: number; end: number; original: string; context?: string }
+    | { kind: 'draft-field'; field: keyof ResumeDraft; label: string; start: number; end: number; original: string; context?: string };
+
+  const templateChoices: Array<{ id: Template; name: string; description: string }> = [
+    { id: 'ats', name: 'ATS Classic', description: 'Clean single-column layout optimized for applicant tracking.' },
+    { id: 'modern', name: 'Modern Teal', description: 'Contemporary spacing with a restrained teal accent rail.' },
+    { id: 'compact', name: 'Compact', description: 'Dense typography for longer work histories.' },
+    { id: 'executive', name: 'Executive', description: 'Formal navy banner and centered header.' },
+    { id: 'sidebar', name: 'Sidebar', description: 'Indigo page rail with an inset content column.' },
+    { id: 'minimal', name: 'Minimal', description: 'Monochrome, spacious layout with understated headings.' },
+    { id: 'serif', name: 'Classic Serif', description: 'Traditional centered presentation with formal rules.' },
+    { id: 'bold', name: 'Bold Impact', description: 'High-contrast color banner and section bands.' },
+    { id: 'timeline', name: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' },
+    { id: 'custom', name: 'Custom canvas', description: 'Start from a blank canvas and combine your own page structure, patterns, borders, and section treatments.' }
+  ];
+
+  const profile = data.profile;
+  let draft: ResumeDraft = {
+    fullName: profile.fullName ?? '',
+    email: profile.email ?? '',
+    phone: profile.phone ?? '',
+    location: profile.location ?? '',
+    city: profile.city ?? '',
+    state: profile.state ?? '',
+    postalCode: profile.postalCode ?? '',
+    country: profile.country ?? '',
+    targetTitle: '',
+    targetEmployer: '',
+    linkedinUrl: profile.linkedinUrl ?? '',
+    portfolioUrl: profile.portfolioUrl ?? '',
+    githubUrl: profile.githubUrl ?? '',
+    otherLinks: profile.otherLinks ?? '',
+    summary: profile.summary ?? '',
+    skills: profile.skills ?? '',
+    experience: profile.experience ?? '',
+    education: profile.education ?? '',
+    certifications: profile.certifications ?? '',
+    projects: profile.projects ?? '',
+    volunteerExperience: profile.volunteerExperience ?? '',
+    awards: profile.awards ?? '',
+    languages: profile.languages ?? '',
+    ...(data.initialContent as Partial<ResumeDraft> | undefined)
+  };
+
+  let sections: ResumeSection[] = data.initialSections?.map((section) => ({
+    ...section,
+    content: section.content ?? ''
+  })) ?? [
+    { id: 'summary', title: 'Professional Summary', visible: true, content: draft.summary },
+    { id: 'experience', title: 'Work Experience', visible: true, content: draft.experience },
+    { id: 'skills', title: 'Skills', visible: true, content: draft.skills },
+    { id: 'education', title: 'Education', visible: true, content: draft.education },
+    { id: 'certifications', title: 'Certifications and Licenses', visible: true, content: draft.certifications },
+    { id: 'projects', title: 'Projects and Selected Work', visible: Boolean(draft.projects), content: draft.projects },
+    { id: 'volunteer', title: 'Volunteer Experience', visible: Boolean(draft.volunteerExperience), content: draft.volunteerExperience },
+    { id: 'awards', title: 'Awards and Honors', visible: Boolean(draft.awards), content: draft.awards },
+    { id: 'languages', title: 'Languages', visible: Boolean(draft.languages), content: draft.languages },
+    { id: 'links', title: 'Professional Links', visible: true, content: '' }
+  ];
+
+  const contactIconFields: Array<{ id: 'location' | 'email' | 'phone'; label: string }> = [
+    { id: 'location', label: 'Location' },
+    { id: 'email', label: 'Email' },
+    { id: 'phone', label: 'Phone' }
+  ];
+
+  const sectionFields: Record<string, keyof ResumeDraft> = {
+    summary: 'summary',
+    experience: 'experience',
+    skills: 'skills',
+    education: 'education',
+    certifications: 'certifications',
+    projects: 'projects',
+    volunteer: 'volunteerExperience',
+    awards: 'awards',
+    languages: 'languages'
+  };
+
+  let template: Template = (data.initialTemplate as Template | undefined) ?? 'modern';
+  const defaultDesign: ResumeDesign = {
+    accentColor: '#0A6164',
+    titleColor: '#14292F',
+    bodyColor: '#1F292B',
+    bodySize: 9.4,
+    titleSize: 24,
+    subtitleSize: 9,
+    headingSize: 10.5,
+    margin: 50,
+    spacing: 'normal',
+    lineSpacing: 1.42,
+    paragraphSpacing: 5,
+    pageSize: 'letter',
+    headerStyle: 'rule',
+    headingCase: 'uppercase',
+    titleAlignment: 'left',
+    headingAlignment: 'left',
+    dateAlignment: 'right',
+    bulletStyle: 'disc',
+    bulletIndent: 9,
+    sectionSpacing: 8,
+    headingRule: false,
+    showPageNumbers: true,
+    sectionIcons: {},
+    contactIcons: {},
+    pageBackgroundColor: '#FFFFFF',
+    pagePattern: 'none',
+    patternColor: '#E7ECF2',
+    pageFrame: 'none',
+    frameColor: '#C8D1DC',
+    frameWidth: 1,
+    structure: 'single',
+    sectionStyle: 'plain',
+    sectionBackgroundColor: '#0A6164'
+  };
+  let design: ResumeDesign = {
+    ...defaultDesign,
+    ...(data.initialDesign as Partial<ResumeDesign> | undefined)
+  };
+  let savedDocumentId = data.savedDocumentId ?? '';
+  let savedDocumentVersion = data.savedDocumentVersion ?? 0;
+  let savedDesigns: SavedResumeDesign[] = data.savedDesigns ?? [];
+  let designName = '';
+  let designDescription = '';
+  let activeDesignId = '';
+  let activeDesignVersion = 0;
+  let designSaving = false;
+  let designError = '';
+  let designFeedback = '';
+  let saveSourceKind = data.sourceKind ?? 'profile';
+  let saveSourceId = data.sourceId ?? null;
+  let lastSavedSignature = '';
   let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
   let busy = false;
   let errorMessage = '';
   let notice = '';
+  let previewBlob: Blob | null = null;
+  let previewLoading = false;
+  let previewError = '';
+  let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  let previewController: AbortController | undefined;
+  let lastScheduledSignature = '';
+  let customSectionCount = 0;
+  let activeEditorTab: EditorTab = 'content';
+  let pdfEditTarget: PdfEditTarget | null = null;
+  let pdfEditMatches: PdfEditTarget[] = [];
+  let pdfEditValue = '';
+  let pdfEditError = '';
+  let aiSelectedSectionId = 'summary';
+  let aiSelectedExcerpt = '';
+  let aiSelectionTarget: PdfEditTarget | null = null;
+  let aiJobPostingId = '';
+  let aiInstruction = '';
+  let aiConsent = false;
+  let aiLoading = false;
+  let aiError = '';
+  let aiSuggestion = '';
+  let aiSuggestionProvider = '';
+  let aiSuggestionSectionId = '';
+  let aiSuggestionSource = '';
+  let aiSuggestionTarget: PdfEditTarget | null = null;
+  let aiRequestGeneration = 0;
 
-  async function download(format: 'pdf' | 'docx' | 'txt') {
-    busy = true; errorMessage = ''; notice = '';
+
+  function normalizeForSearch(value: string): { text: string; starts: number[]; ends: number[] } {
+    let text = '';
+    const starts: number[] = [];
+    const ends: number[] = [];
+    for (let index = 0; index < value.length;) {
+      const point = value.codePointAt(index)!;
+      const character = String.fromCodePoint(point);
+      const end = index + character.length;
+      const normalized = character.normalize('NFKC').toLocaleLowerCase('en-US');
+      if (/\s/.test(character)) {
+        if (text && !text.endsWith(' ')) {
+          text += ' ';
+          starts.push(index);
+          ends.push(end);
+        } else if (text.endsWith(' ')) {
+          ends[ends.length - 1] = end;
+        }
+      } else {
+        for (const unit of normalized) {
+          text += unit;
+          starts.push(index);
+          ends.push(end);
+        }
+      }
+      index = end;
+    }
+    const leading = text.match(/^\s*/)?.[0].length ?? 0;
+    const trailing = text.match(/\s*$/)?.[0].length ?? 0;
+    const finish = Math.max(leading, text.length - trailing);
+    return { text: text.slice(leading, finish), starts: starts.slice(leading, finish), ends: ends.slice(leading, finish) };
+  }
+
+  function findTextRanges(source: string, selectedText: string): Array<{ start: number; end: number }> {
+    const haystack = normalizeForSearch(source);
+    const needle = normalizeForSearch(selectedText);
+    if (!needle.text) return [];
+    const matches: Array<{ start: number; end: number }> = [];
+    for (let cursor = 0; cursor <= haystack.text.length - needle.text.length;) {
+      const position = haystack.text.indexOf(needle.text, cursor);
+      if (position < 0) break;
+      const start = haystack.starts[position];
+      const end = haystack.ends[position + needle.text.length - 1];
+      if (start !== undefined && end !== undefined) matches.push({ start, end });
+      cursor = position + needle.text.length;
+    }
+    return matches;
+  }
+
+  function describePdfEditTarget(source: string, target: PdfEditTarget): PdfEditTarget {
+    return {
+      ...target,
+      context: source.slice(Math.max(0, target.start - 36), Math.min(source.length, target.end + 36)).replace(/\s+/g, ' ').trim()
+    } as PdfEditTarget;
+  }
+
+  function choosePdfEditTarget(target: PdfEditTarget) {
+    pdfEditTarget = target;
+    pdfEditMatches = [];
+    pdfEditValue = target.original;
+    pdfEditError = '';
+  }
+
+  function openPdfTextEdit(selectedText: string) {
+    pdfEditError = '';
+    pdfEditTarget = null;
+    pdfEditMatches = [];
+    pdfEditValue = '';
+    const clean = selectedText.trim();
+    if (!clean) return;
+    const matches: PdfEditTarget[] = [];
+    for (const section of sections) {
+      for (const range of findTextRanges(section.title, clean)) {
+        matches.push(describePdfEditTarget(section.title, {
+          kind: 'section-title', sectionId: section.id, label: section.title, ...range,
+          original: section.title.slice(range.start, range.end)
+        }));
+      }
+    }
+    for (const section of sections) {
+      if (!section.visible || section.id === 'links') continue;
+      for (const range of findTextRanges(section.content, clean)) {
+        matches.push(describePdfEditTarget(section.content, {
+          kind: 'section-content', sectionId: section.id, label: section.title, ...range,
+          original: section.content.slice(range.start, range.end)
+        }));
+      }
+    }
+    const fields: Array<keyof ResumeDraft> = [
+      'fullName', 'email', 'phone', 'location', 'targetTitle', 'targetEmployer',
+      'linkedinUrl', 'portfolioUrl', 'githubUrl', 'otherLinks'
+    ];
+    for (const field of fields) {
+      const value = draft[field];
+      if (!value.trim()) continue;
+      for (const range of findTextRanges(value, clean)) {
+        matches.push(describePdfEditTarget(value, {
+          kind: 'draft-field', field, label: field, ...range,
+          original: value.slice(range.start, range.end)
+        }));
+      }
+    }
+    if (matches.length === 1) {
+      choosePdfEditTarget(matches[0]!);
+      return;
+    }
+    if (matches.length > 1) {
+      pdfEditMatches = matches.slice(0, 12);
+      return;
+    }
+    pdfEditError = 'That PDF text could not be matched to editable resume content. Try selecting a smaller phrase.';
+  }
+
+  function applyPdfTextEdit(remove = false) {
+    const target = pdfEditTarget;
+    if (!target) return;
+    if (target.kind === 'section-title') {
+      const section = sections.find((item) => item.id === target.sectionId);
+      if (!section) return;
+      if (section.title.slice(target.start, target.end) !== target.original) {
+        pdfEditError = 'This heading changed while the edit was open. Select the text again before applying your change.';
+        return;
+      }
+      const updatedTitle = section.title.slice(0, target.start) + (remove ? '' : pdfEditValue) + section.title.slice(target.end);
+      if (remove && !updatedTitle.trim()) updateSectionVisibility(section, false);
+      else updateSectionTitle(section, updatedTitle);
+    } else {
+      const source = target.kind === 'section-content'
+        ? sections.find((item) => item.id === target.sectionId)?.content ?? ''
+        : draft[target.field];
+      if (source.slice(target.start, target.end) !== target.original) {
+        pdfEditError = 'This resume content changed while the edit was open. Select the text again before applying your change.';
+        return;
+      }
+      let updated = source.slice(0, target.start) + (remove ? '' : pdfEditValue) + source.slice(target.end);
+      if (remove) {
+        const lineStart = updated.lastIndexOf('\n', Math.max(0, target.start - 1)) + 1;
+        const lineEnd = updated.indexOf('\n', target.start);
+        const boundedEnd = lineEnd < 0 ? updated.length : lineEnd;
+        const line = updated.slice(lineStart, boundedEnd);
+        if (!line.trim() || /^\s*[•●▪◦*-]\s*$/.test(line)) {
+          updated = updated.slice(0, lineStart > 0 ? lineStart - 1 : 0) +
+            updated.slice(lineEnd < 0 ? updated.length : lineEnd + 1);
+        }
+      }
+      if (target.kind === 'section-content') {
+        const section = sections.find((item) => item.id === target.sectionId);
+        if (section) updateSectionContent(section, updated);
+      } else {
+        draft = { ...draft, [target.field]: updated };
+      }
+    }
+    pdfEditTarget = null;
+    pdfEditMatches = [];
+    pdfEditValue = '';
+    pdfEditError = '';
+    notice = remove ? 'Selected PDF text was removed from the resume.' : 'Selected PDF text was updated.';
+  }
+
+  function resetAiRequest() {
+    aiRequestGeneration += 1;
+    aiLoading = false;
+    aiConsent = false;
+    aiSuggestion = '';
+    aiSuggestionSectionId = '';
+    aiSuggestionSource = '';
+    aiSuggestionTarget = null;
+  }
+
+  function openAiForSection(sectionId: string) {
+    resetAiRequest();
+    aiSelectedSectionId = sectionId;
+    aiSelectedExcerpt = '';
+    aiSelectionTarget = null;
+    activeEditorTab = 'ai';
+    aiError = '';
+  }
+
+  function openAiForPdfSelection() {
+    const target = pdfEditTarget;
+    if (!target || target.kind !== 'section-content') return;
+    resetAiRequest();
+    aiSelectedSectionId = target.sectionId;
+    aiSelectedExcerpt = target.original;
+    aiSelectionTarget = { ...target };
+    activeEditorTab = 'ai';
+    aiError = '';
+  }
+
+  function selectAiSection(sectionId: string) {
+    resetAiRequest();
+    aiSelectedSectionId = sectionId;
+    aiSelectedExcerpt = '';
+    aiSelectionTarget = null;
+    aiError = '';
+  }
+
+  function useFullAiSection() {
+    resetAiRequest();
+    aiSelectedExcerpt = '';
+    aiSelectionTarget = null;
+  }
+
+  async function requestAiRewrite() {
+    const section = sections.find((item) => item.id === aiSelectedSectionId);
+    if (!section || section.id === 'links') {
+      aiError = 'Choose a section with editable text.';
+      return;
+    }
+    if (!aiConsent) {
+      aiError = 'Confirm consent before sending this section to the configured AI provider.';
+      return;
+    }
+    const requestGeneration = ++aiRequestGeneration;
+    const requestSectionId = section.id;
+    const requestTitle = section.title;
+    const requestSource = section.content;
+    const requestExcerpt = aiSelectedExcerpt;
+    const requestTarget = aiSelectionTarget ? { ...aiSelectionTarget } : null;
+    const requestInstruction = aiInstruction;
+    const requestJobId = aiJobPostingId;
+    aiLoading = true;
+    aiError = '';
+    aiSuggestion = '';
+    aiSuggestionSectionId = '';
+    aiSuggestionSource = '';
+    aiSuggestionTarget = null;
+    try {
+      const response = await fetch('/api/resume-builder/ai-rewrite', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sectionId: requestSectionId,
+          sectionTitle: requestTitle,
+          content: requestExcerpt || requestSource,
+          selectionOnly: Boolean(requestExcerpt),
+          instruction: requestInstruction,
+          ...(requestJobId ? { jobPostingId: requestJobId } : {}),
+          consent: true
+        })
+      });
+      const result = await response.json() as { content?: string; provider?: string; error?: string };
+      if (!response.ok || typeof result.content !== 'string') {
+        throw new Error(result.error ?? 'The AI provider could not rewrite this section.');
+      }
+      if (requestGeneration !== aiRequestGeneration) return;
+      aiSuggestion = result.content;
+      aiSuggestionProvider = result.provider ?? data.ai.provider;
+      aiSuggestionSectionId = requestSectionId;
+      aiSuggestionSource = requestSource;
+      aiSuggestionTarget = requestTarget;
+    } catch (cause) {
+      if (requestGeneration === aiRequestGeneration) {
+        aiError = cause instanceof Error ? cause.message : 'AI assistance failed. Your draft has not been changed.';
+      }
+    } finally {
+      if (requestGeneration === aiRequestGeneration) {
+        aiLoading = false;
+        aiConsent = false;
+      }
+    }
+  }
+
+  function applyAiSuggestion() {
+    const section = sections.find((item) => item.id === aiSuggestionSectionId);
+    if (!section || !aiSuggestion) return;
+    if (aiSuggestionTarget?.kind === 'section-content') {
+      const target = aiSuggestionTarget;
+      if (section.content.slice(target.start, target.end) !== target.original) {
+        aiError = 'The selected text changed while the AI suggestion was being prepared. Select it again and retry.';
+        return;
+      }
+      updateSectionContent(section,
+        section.content.slice(0, target.start) + aiSuggestion + section.content.slice(target.end));
+      pdfEditTarget = null;
+      pdfEditValue = '';
+    } else {
+      if (section.content !== aiSuggestionSource) {
+        aiError = 'This section changed while the AI suggestion was being prepared. Generate a new suggestion before applying it.';
+        return;
+      }
+      updateSectionContent(section, aiSuggestion);
+    }
+    aiSuggestion = '';
+    aiInstruction = '';
+    aiError = '';
+    aiSelectedExcerpt = '';
+    aiSelectionTarget = null;
+    aiSuggestionSectionId = '';
+    aiSuggestionSource = '';
+    aiSuggestionTarget = null;
+    notice = 'The AI suggestion was applied to ' + section.title + '.';
+  }
+
+  function requestContent(): ResumeDraft {
+    const content = { ...draft };
+    for (const section of sections) {
+      const field = sectionFields[section.id];
+      if (field) content[field] = section.content;
+    }
+    return content;
+  }
+
+  function requestSections() {
+    const defaultTitles: Record<string, string> = {
+      summary: 'Professional Summary',
+      experience: 'Work Experience',
+      skills: 'Skills',
+      education: 'Education',
+      certifications: 'Certifications and Licenses',
+      projects: 'Projects and Selected Work',
+      volunteer: 'Volunteer Experience',
+      awards: 'Awards and Honors',
+      languages: 'Languages',
+      links: 'Professional Links'
+    };
+    return sections.map((section) => {
+      const title = section.title.trim() || (defaultTitles[section.id] ?? 'Additional Information');
+      return section.id.startsWith('custom-')
+        ? { id: section.id, title, visible: section.visible, content: section.content }
+        : { id: section.id, title, visible: section.visible };
+    });
+  }
+
+  function sectionMaxLength(id: string): number {
+    const limits: Record<string, number> = {
+      summary: 5000, skills: 5000, experience: 12000, education: 8000,
+      certifications: 8000, projects: 12000, volunteer: 8000, awards: 5000,
+      languages: 3000
+    };
+    return limits[id] ?? 10000;
+  }
+
+  function requestBody(format: ExportFormat) {
+    return {
+      format,
+      template,
+      cjkLocale: cjkLocale === 'auto' ? undefined : cjkLocale,
+      content: requestContent(),
+      sections: requestSections(),
+      design
+    };
+  }
+
+  function currentSaveSignature() {
+    return JSON.stringify({
+      title: [draft.fullName, draft.targetTitle || 'Resume'].filter(Boolean).join(' — ').slice(0, 180),
+      content: requestContent(),
+      sections: requestSections(),
+      template,
+      design,
+      sourceKind: saveSourceKind,
+      sourceId: saveSourceId
+    });
+  }
+
+  async function saveResume(): Promise<boolean> {
+    busy = true;
+    errorMessage = '';
+    notice = '';
+    const signature = currentSaveSignature();
+    try {
+      const response = await fetch('/api/resume-builder/documents', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ...(savedDocumentId ? { id: savedDocumentId, expectedVersion: savedDocumentVersion } : {}),
+          title: [draft.fullName, draft.targetTitle || 'Resume'].filter(Boolean).join(' — ').slice(0, 180),
+          content: requestContent(),
+          sections: requestSections(),
+          template,
+          design,
+          sourceKind: saveSourceKind,
+          sourceId: saveSourceId
+        })
+      });
+      const result = await response.json() as {
+        document?: { id: string; version: number };
+        error?: string;
+      };
+      if (!response.ok || !result.document) throw new Error(result.error ?? 'Resume could not be saved.');
+      savedDocumentId = result.document.id;
+      savedDocumentVersion = result.document.version;
+      lastSavedSignature = signature;
+      notice = 'Resume saved to Stored resumes.';
+      return true;
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Resume could not be saved.';
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
+
+
+  $: previewSignature = JSON.stringify({ draft, sections, template, design, cjkLocale });
+
+  afterUpdate(() => {
+    if (!previewSignature || previewSignature === lastScheduledSignature) return;
+    lastScheduledSignature = previewSignature;
+    schedulePreview();
+  });
+
+  onMount(() => {
+    if (savedDocumentId) lastSavedSignature = currentSaveSignature();
+    if (previewSignature && !lastScheduledSignature) {
+      lastScheduledSignature = previewSignature;
+      schedulePreview();
+    }
+  });
+
+  function schedulePreview() {
+    if (previewTimer) clearTimeout(previewTimer);
+    previewController?.abort();
+    previewTimer = setTimeout(() => {
+      void refreshPreview();
+    }, 650);
+  }
+
+  async function refreshPreview() {
+    const signature = previewSignature;
+    const controller = new AbortController();
+    previewController = controller;
+    previewLoading = true;
+    previewError = '';
     try {
       const response = await fetch('/api/resume-builder', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ format, template, cjkLocale: cjkLocale === 'auto' ? undefined : cjkLocale, content: draft })
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(requestBody('pdf')),
+        signal: controller.signal
+      });
+      if (!response.ok) {
+        const result = await response.json() as { error?: string };
+        throw new Error(result.error ?? 'The PDF preview could not be generated.');
+      }
+      const blob = await response.blob();
+      if (controller.signal.aborted || signature !== previewSignature) return;
+      previewBlob = blob;
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      previewError = error instanceof Error ? error.message : 'The PDF preview could not be generated.';
+    } finally {
+      if (previewController === controller) {
+        previewController = undefined;
+        previewLoading = false;
+      }
+    }
+  }
+
+  async function download(format: ExportFormat) {
+    if (!savedDocumentId || currentSaveSignature() !== lastSavedSignature) {
+      const saved = await saveResume();
+      if (!saved) return;
+      if (currentSaveSignature() !== lastSavedSignature) {
+        errorMessage = 'Resume content changed while saving. Save again before exporting.';
+        return;
+      }
+    }
+    busy = true;
+    errorMessage = '';
+    notice = '';
+    try {
+      const response = await fetch('/api/resume-builder', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(requestBody(format))
       });
       if (!response.ok) {
         const result = await response.json() as { error?: string };
@@ -36,99 +735,1098 @@
       document.body.append(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
-      notice = 'Resume generated from your confirmed local profile.';
-    } catch (error) { errorMessage = error instanceof Error ? error.message : 'Resume export failed.'; }
-    finally { busy = false; }
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notice = format.toUpperCase() + ' generated and saved to Stored resumes.';
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Resume export failed.';
+    } finally {
+      busy = false;
+    }
   }
+
+  function applyTemplate(value: Template) {
+    template = value;
+    const presets: Record<Template, Partial<ResumeDesign>> = {
+      ats: {
+        accentColor: '#29405E', titleColor: '#141A22', bodyColor: '#191F26',
+        bodySize: 9.2, titleSize: 22, subtitleSize: 9, headingSize: 10, margin: 52,
+        spacing: 'normal', lineSpacing: 1.38, paragraphSpacing: 3, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
+      },
+      modern: {
+        accentColor: '#0A6164', titleColor: '#14292F', bodyColor: '#1F292B',
+        bodySize: 9.4, titleSize: 24, subtitleSize: 9, headingSize: 10.5, margin: 50,
+        spacing: 'normal', lineSpacing: 1.42, paragraphSpacing: 5, pageSize: 'letter',
+        headerStyle: 'rule', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
+      },
+      compact: {
+        accentColor: '#2B4F82', titleColor: '#17243A', bodyColor: '#1F2730',
+        bodySize: 8.6, titleSize: 20, subtitleSize: 8.5, headingSize: 9.5, margin: 42,
+        spacing: 'compact', lineSpacing: 1.34, paragraphSpacing: 2, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
+      },
+      executive: {
+        accentColor: '#40516D', titleColor: '#1A2940', bodyColor: '#202832',
+        bodySize: 9.5, titleSize: 26, subtitleSize: 9, headingSize: 11, margin: 58,
+        spacing: 'relaxed', lineSpacing: 1.48, paragraphSpacing: 6, pageSize: 'letter',
+        headerStyle: 'banner', headingCase: 'uppercase', titleAlignment: 'center',
+        headingRule: true, showPageNumbers: true
+      },
+      sidebar: {
+        accentColor: '#3D4794', titleColor: '#1F2B52', bodyColor: '#222938',
+        bodySize: 9.1, titleSize: 23, subtitleSize: 8.8, headingSize: 10.2, margin: 48,
+        spacing: 'normal', lineSpacing: 1.4, paragraphSpacing: 4, pageSize: 'letter',
+        headerStyle: 'rule', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
+      },
+      minimal: {
+        accentColor: '#575D63', titleColor: '#202124', bodyColor: '#2E3033',
+        bodySize: 9.2, titleSize: 23, subtitleSize: 8.5, headingSize: 9.8, margin: 62,
+        spacing: 'relaxed', lineSpacing: 1.52, paragraphSpacing: 6, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'title', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: false
+      },
+      serif: {
+        accentColor: '#6E3844', titleColor: '#38292B', bodyColor: '#2E2829',
+        bodySize: 9.4, titleSize: 25, subtitleSize: 9, headingSize: 10.5, margin: 56,
+        spacing: 'normal', lineSpacing: 1.46, paragraphSpacing: 5, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'title', titleAlignment: 'center',
+        headingRule: true, showPageNumbers: true
+      },
+      bold: {
+        accentColor: '#59299C', titleColor: '#1F1938', bodyColor: '#22202C',
+        bodySize: 9.3, titleSize: 25, subtitleSize: 9, headingSize: 10.5, margin: 50,
+        spacing: 'normal', lineSpacing: 1.4, paragraphSpacing: 4.5, pageSize: 'letter',
+        headerStyle: 'banner', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
+      },
+      timeline: {
+        accentColor: '#17644A', titleColor: '#153B2F', bodyColor: '#202E28',
+        bodySize: 9.1, titleSize: 24, subtitleSize: 9, headingSize: 10.2, margin: 50,
+        spacing: 'normal', lineSpacing: 1.4, paragraphSpacing: 4.5, pageSize: 'letter',
+        headerStyle: 'rule', headingCase: 'title', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
+      },
+      custom: {
+        ...defaultDesign,
+        accentColor: '#4F46E5', titleColor: '#17172E', bodyColor: '#292A3D',
+        titleSize: 28, headingSize: 11, margin: 48,
+        pagePattern: 'dots', patternColor: '#E1E4F0',
+        structure: 'left-rail', sectionStyle: 'filled',
+        sectionBackgroundColor: '#3730A3', pageFrame: 'corners',
+        frameColor: '#A5B4FC'
+      }
+    };
+    design = {
+      ...defaultDesign,
+      ...presets[value],
+      sectionStyle: presets[value].sectionStyle ?? (value === 'bold' ? 'filled' : value === 'timeline' ? 'left-accent' : 'plain'),
+      sectionIcons: { ...(design.sectionIcons ?? {}) },
+      contactIcons: { ...(design.contactIcons ?? {}) }
+    };
+  }
+
+
+  function formatIconLabel(value: string): string {
+    return value.split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+  }
+
+  function applySavedDesign(saved: SavedResumeDesign) {
+    template = saved.template;
+    design = {
+      ...defaultDesign,
+      ...saved.design,
+      sectionIcons: { ...(saved.design.sectionIcons ?? {}) },
+      contactIcons: { ...(saved.design.contactIcons ?? {}) }
+    };
+    designName = saved.name;
+    designDescription = saved.description;
+    activeDesignId = saved.id;
+    activeDesignVersion = saved.version;
+    designError = '';
+    designFeedback = 'Loaded “' + saved.name + '”. Make changes and update the saved design, or save it as a new design.';
+  }
+
+  function duplicateSavedDesign(saved: SavedResumeDesign) {
+    applySavedDesign(saved);
+    activeDesignId = '';
+    activeDesignVersion = 0;
+    designName = (saved.name + ' copy').slice(0, 80);
+    designFeedback = 'A copy is ready to customize. Save it as a new design.';
+  }
+
+  function startNewDesign() {
+    activeDesignId = '';
+    activeDesignVersion = 0;
+    designName = '';
+    designDescription = '';
+    designError = '';
+    template = 'custom';
+    design = {
+      ...defaultDesign,
+      accentColor: '#4F46E5',
+      titleColor: '#17172E',
+      bodyColor: '#292A3D',
+      titleSize: 28,
+      headingSize: 11,
+      margin: 48,
+      pagePattern: 'dots',
+      patternColor: '#E1E4F0',
+      structure: 'left-rail',
+      sectionStyle: 'filled',
+      sectionBackgroundColor: '#3730A3',
+      pageFrame: 'corners',
+      frameColor: '#A5B4FC'
+    };
+    designFeedback = 'Blank custom canvas started. Combine structure, patterns, colors, frames, and section styles, then save it.';
+  }
+
+  async function saveCustomDesign(asNew = false) {
+    if (!designName.trim()) {
+      designError = 'Enter a name for this design.';
+      return;
+    }
+    designSaving = true;
+    designError = '';
+    designFeedback = '';
+    const updateId = asNew ? '' : activeDesignId;
+    try {
+      const response = await fetch('/api/resume-builder/designs', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ...(updateId ? { id: updateId, expectedVersion: activeDesignVersion } : {}),
+          name: designName.trim(),
+          description: designDescription.trim(),
+          template,
+          design
+        })
+      });
+      const result = await response.json() as { design?: SavedResumeDesign; error?: string };
+      if (!response.ok || !result.design) throw new Error(result.error ?? 'The design could not be saved.');
+      const saved = result.design;
+      savedDesigns = [saved, ...savedDesigns.filter((item) => item.id !== saved.id)]
+        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+      activeDesignId = saved.id;
+      activeDesignVersion = saved.version;
+      designName = saved.name;
+      designDescription = saved.description;
+      designFeedback = asNew ? 'New design saved to your design library.' : 'Design saved.';
+    } catch (cause) {
+      designError = cause instanceof Error ? cause.message : 'The design could not be saved.';
+    } finally {
+      designSaving = false;
+    }
+  }
+
+  async function deleteSavedDesign(saved: SavedResumeDesign) {
+    if (!window.confirm('Delete “' + saved.name + '”? This only removes the saved design preset, not resumes that use it.')) return;
+    designError = '';
+    designFeedback = '';
+    try {
+      const response = await fetch('/api/resume-builder/designs/' + encodeURIComponent(saved.id), { method: 'DELETE' });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'The design could not be deleted.');
+      savedDesigns = savedDesigns.filter((item) => item.id !== saved.id);
+      if (activeDesignId === saved.id) {
+        activeDesignId = '';
+        activeDesignVersion = 0;
+      }
+      designFeedback = 'Deleted “' + saved.name + '”. Existing resumes are unchanged.';
+    } catch (cause) {
+      designError = cause instanceof Error ? cause.message : 'The design could not be deleted.';
+    }
+  }
+
+  function updateDesignSectionIcon(sectionId: string, icon: string) {
+    design = { ...design, sectionIcons: { ...(design.sectionIcons ?? {}), [sectionId]: icon } };
+  }
+
+  function updateDesignContactIcon(field: 'location' | 'email' | 'phone', icon: string) {
+    design = { ...design, contactIcons: { ...(design.contactIcons ?? {}), [field]: icon } };
+  }
+
+  function moveSection(index: number, direction: -1 | 1) {
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= sections.length) return;
+    const next = [...sections];
+    [next[index], next[nextIndex]] = [next[nextIndex]!, next[index]!];
+    sections = next;
+  }
+
+  function jumpToSection(id: string) {
+    activeEditorTab = 'content';
+    document.getElementById('resume-section-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function addCustomSection() {
+    customSectionCount += 1;
+    sections = [...sections, {
+      id: 'custom-' + customSectionCount,
+      title: 'Additional Information',
+      visible: true,
+      content: ''
+    }];
+  }
+
+  function removeCustomSection(id: string) {
+    sections = sections.filter((section) => section.id !== id);
+  }
+
+  function updateSectionContent(section: ResumeSection, value: string) {
+    section.content = value;
+    sections = [...sections];
+  }
+
+  function updateSectionTitle(section: ResumeSection, value: string) {
+    section.title = value;
+    sections = [...sections];
+  }
+
+  function updateSectionVisibility(section: ResumeSection, value: boolean) {
+    section.visible = value;
+    sections = [...sections];
+  }
+
+  onDestroy(() => {
+    if (previewTimer) clearTimeout(previewTimer);
+    previewController?.abort();
+  });
 </script>
 
-<svelte:head><title>Resume builder · Maxer</title></svelte:head>
-<main class="content standalone">
+<svelte:head>
+  <title>Resume builder · Maxer</title>
+  <meta name="description" content="Build, customize, preview, and export a resume in Maxer." />
+</svelte:head>
+
+<main class="content resume-builder-page">
   <a class="back-link" href="/resumes">← Resumes</a>
-  <p class="eyebrow">GENERAL RESUME</p>
-  <h1>Generate a resume</h1>
-  <p class="muted">Start with your confirmed local profile, edit the content for this version, and export as PDF, DOCX, or TXT. Your confirmed profile is not changed.</p>
+  <div class="builder-heading">
+    <div>
+      <p class="eyebrow">RESUME STUDIO</p>
+      <h1>Build your resume</h1>
+      <p class="muted">Edit every section, rearrange the layout, customize the design, and see the PDF update as you work. Save this version to Stored resumes without changing your confirmed profile.</p>
+    </div>
+    <div class="builder-heading-actions">
+      <button class="secondary" type="button" onclick={saveResume} disabled={busy}>{savedDocumentId ? 'Save changes' : 'Save to resumes'}</button>
+      <button class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>Export DOCX</button>
+      <button class="primary" type="button" onclick={() => download('pdf')} disabled={busy}>{busy ? 'Preparing…' : 'Download PDF'}</button>
+    </div>
+  </div>
+
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
-  <form class="panel compact-form" onsubmit={(event) => { event.preventDefault(); void download('pdf'); }}>
-    <label>Full name<input bind:value={draft.fullName} maxlength="90" required /></label>
-    <div class="form-grid">
-      <label>Email<input type="email" bind:value={draft.email} maxlength="254" /></label>
-      <label>Phone<input bind:value={draft.phone} maxlength="40" /></label>
-      <label>Location<input bind:value={draft.location} maxlength="100" /></label>
+
+  <div class="resume-builder-grid">
+    <div class="resume-editor">
+      <nav class="editor-navigation" aria-label="Resume editor navigation">
+        <button type="button" aria-pressed={activeEditorTab === 'personal'} class:active={activeEditorTab === 'personal'} onclick={() => activeEditorTab = 'personal'}>Personal</button>
+        <button type="button" aria-pressed={activeEditorTab === 'content'} class:active={activeEditorTab === 'content'} onclick={() => activeEditorTab = 'content'}>Content</button>
+        <button type="button" aria-pressed={activeEditorTab === 'ai'} class:active={activeEditorTab === 'ai'} onclick={() => activeEditorTab = 'ai'}>AI help</button>
+        <button type="button" aria-pressed={activeEditorTab === 'design'} class:active={activeEditorTab === 'design'} onclick={() => activeEditorTab = 'design'}>Design</button>
+      </nav>
+      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'personal'} aria-label="Personal information">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">01 · CONTACT</p>
+            <h2>Personal information</h2>
+          </div>
+          <span class="fine-print">Shown at the top</span>
+        </div>
+        <label>Full name
+          <input bind:value={draft.fullName} maxlength="90" required autocomplete="name" />
+        </label>
+        <div class="form-grid">
+          <label>Email
+            <input type="email" bind:value={draft.email} maxlength="254" autocomplete="email" />
+          </label>
+          <label>Phone
+            <input bind:value={draft.phone} maxlength="40" autocomplete="tel" />
+          </label>
+          <label>Location
+            <input bind:value={draft.location} maxlength="100" placeholder="City, State" />
+          </label>
+        </div>
+        <details class="editor-details">
+          <summary>More contact details and links</summary>
+          <div class="form-grid">
+            <label>City<input bind:value={draft.city} maxlength="100" /></label>
+            <label>State / province<input bind:value={draft.state} maxlength="100" /></label>
+            <label>Postal code<input bind:value={draft.postalCode} maxlength="24" /></label>
+            <label>Country<input bind:value={draft.country} maxlength="100" /></label>
+            <label>LinkedIn URL<input type="url" bind:value={draft.linkedinUrl} maxlength="2048" placeholder="https://" /></label>
+            <label>Portfolio URL<input type="url" bind:value={draft.portfolioUrl} maxlength="2048" placeholder="https://" /></label>
+            <label>GitHub URL<input type="url" bind:value={draft.githubUrl} maxlength="2048" placeholder="https://" /></label>
+          </div>
+          <label>Other links
+            <textarea bind:value={draft.otherLinks} rows="3" maxlength="5000" placeholder="Project name — https://example.com"></textarea>
+          </label>
+        </details>
+        <details class="editor-details">
+          <summary>Target role (optional)</summary>
+          <div class="form-grid">
+            <label>Target title<input bind:value={draft.targetTitle} maxlength="250" /></label>
+            <label>Target employer<input bind:value={draft.targetEmployer} maxlength="250" /></label>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'content'} aria-label="Resume content">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">02 · CONTENT</p>
+            <h2>Resume sections</h2>
+          </div>
+          <span class="fine-print">{sections.filter((section) => section.visible).length} included</span>
+        </div>
+        <p class="muted">Turn sections on or off, rename headings, edit their content, and move them into the order you want. Changes are reflected in the PDF preview.</p>
+
+        <nav class="section-jump-nav" aria-label="Jump to a resume section">
+          {#each sections as section (section.id)}
+            <button type="button" class:excluded={!section.visible} onclick={() => jumpToSection(section.id)}>{section.title}</button>
+          {/each}
+        </nav>
+        <div class="resume-section-list">
+          {#each sections as section, index (section.id)}
+            <article id={'resume-section-' + section.id} class:section-hidden={!section.visible} class="resume-section-editor">
+              <div class="resume-section-controls">
+                <label class="include-section">
+                  <input type="checkbox" checked={section.visible} onchange={(event) => updateSectionVisibility(section, event.currentTarget.checked)} />
+                  <span>Include</span>
+                </label>
+                <input class="section-title-input" aria-label="Section heading" value={section.title} maxlength="80" oninput={(event) => updateSectionTitle(section, event.currentTarget.value)} />
+                <div class="section-order-actions">
+                  <button type="button" class="icon-button" aria-label="Move section up" title="Move up" onclick={() => moveSection(index, -1)} disabled={index === 0}>↑</button>
+                  <button type="button" class="icon-button" aria-label="Move section down" title="Move down" onclick={() => moveSection(index, 1)} disabled={index === sections.length - 1}>↓</button>
+                  {#if section.id.startsWith('custom-')}
+                    <button type="button" class="icon-button remove-section" aria-label="Remove section" title="Remove section" onclick={() => removeCustomSection(section.id)}>×</button>
+                  {/if}
+                </div>
+              </div>
+              {#if section.id === 'links'}
+                <p class="fine-print section-help">Uses the LinkedIn, portfolio, GitHub, and other links entered above.</p>
+              {:else}
+                <textarea
+                  aria-label={section.title + ' content'}
+                  rows={section.id === 'experience' || section.id === 'projects' ? 7 : section.id === 'summary' ? 4 : 3}
+                  maxlength={sectionMaxLength(section.id)}
+                  value={section.content}
+                  oninput={(event) => updateSectionContent(section, event.currentTarget.value)}
+                  disabled={!section.visible}
+                  placeholder="Add the information you want employers to see…"
+                ></textarea>
+              {/if}
+              {#if section.id !== 'links'}
+                <button type="button" class="secondary ai-inline-button" onclick={() => openAiForSection(section.id)}>Ask AI to rewrite</button>
+              {/if}
+            </article>
+          {/each}
+        </div>
+        <button class="secondary add-section-button" type="button" onclick={addCustomSection}>＋ Add custom section</button>
+      </section>
+
+      <section class="panel editor-panel ai-editor-panel" class:tab-hidden={activeEditorTab !== 'ai'} aria-label="AI resume assistant">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">03 · AI ASSISTANT</p>
+            <h2>Rewrite a selected section</h2>
+          </div>
+          <span class="fine-print">{data.ai.provider}</span>
+        </div>
+        {#if !data.ai.available}
+          <p class="muted">Your configured AI provider is not currently available. Enable a local model or configure OpenAI in AI Settings before using this tool.</p>
+        {:else}
+          <p class="muted">Choose a section, describe the result you want, and Maxer will return a suggestion. Nothing changes until you review and apply it.</p>
+          <label>Resume section
+            <select value={aiSelectedSectionId} disabled={aiLoading} onchange={(event) => selectAiSection((event.currentTarget as HTMLSelectElement).value)}>
+              {#each sections.filter((item) => item.id !== 'links') as section (section.id)}
+                <option value={section.id}>{section.title}</option>
+              {/each}
+            </select>
+          </label>
+          {#if aiSelectedExcerpt}
+            <div class="ai-selection-preview">
+              <p class="eyebrow">SELECTED PDF TEXT</p>
+              <p>{aiSelectedExcerpt}</p>
+              <button type="button" class="secondary" onclick={useFullAiSection}>Use the full section instead</button>
+            </div>
+          {/if}
+          <label>Use a saved job or application as context
+            <select bind:value={aiJobPostingId} disabled={aiLoading}>
+              <option value="">No job context</option>
+              {#each data.jobOptions as job (job.id)}
+                <option value={job.id}>{job.title} — {job.employerName} ({job.status.replaceAll('_', ' ')})</option>
+              {/each}
+            </select>
+          </label>
+          <p class="fine-print">Job details are shared only when the “Include job descriptions” permission is enabled in AI Settings. The posting can guide relevance but cannot be used as proof of your qualifications.</p>
+          <label>What should the AI change?
+            <textarea bind:value={aiInstruction} rows="5" maxlength="1500" disabled={aiLoading} placeholder="Example: Rewrite this summary for an entry-level help desk role. Keep it concise and emphasize the customer support experience already in my profile."></textarea>
+          </label>
+          <label class="include-section ai-consent">
+            <input type="checkbox" bind:checked={aiConsent} disabled={aiLoading} />
+            <span>I consent to sending this section and the profile information allowed by my AI settings to {data.ai.provider} for this rewrite.</span>
+          </label>
+          {#if aiError}<p class="error" role="alert">{aiError}</p>{/if}
+          <button type="button" class="primary" onclick={requestAiRewrite} disabled={aiLoading || !aiInstruction.trim() || !aiConsent}>
+            {aiLoading ? 'Generating suggestion…' : 'Generate rewrite'}
+          </button>
+          {#if aiSuggestion}
+            <div class="ai-suggestion">
+              <div class="panel-heading">
+                <div><p class="eyebrow">SUGGESTED REVISION</p><strong>{aiSuggestionProvider}</strong></div>
+                <span class="fine-print">Not applied yet</span>
+              </div>
+              <textarea aria-label="AI suggestion" rows="9" readonly value={aiSuggestion}></textarea>
+              <div class="ai-suggestion-actions">
+                <button type="button" class="primary" onclick={applyAiSuggestion}>Apply suggestion</button>
+                <button type="button" class="secondary" onclick={() => aiSuggestion = ''}>Discard</button>
+              </div>
+            </div>
+          {/if}
+        {/if}
+      </section>
+
+      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'design'} aria-label="Resume design">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">04 · DESIGN</p>
+            <h2>Style and layout</h2>
+          </div>
+        </div>
+
+        <div class="design-library">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">YOUR DESIGN LIBRARY</p>
+              <h3>Saved designs</h3>
+            </div>
+            <span class="fine-print">{savedDesigns.length} saved</span>
+          </div>
+          <p class="muted">Save your own combinations of layout, colors, typography, and icons. Load one to edit it or apply it to the current resume.</p>
+          {#if savedDesigns.length}
+            <div class="saved-design-grid">
+              {#each savedDesigns as saved (saved.id)}
+                <article class="saved-design-card" class:active={activeDesignId === saved.id}>
+                  <div class="saved-design-card-heading">
+                    <strong>{saved.name}</strong>
+                    {#if activeDesignId === saved.id}<span class="fine-print">Editing</span>{/if}
+                  </div>
+                  {#if saved.description}<p>{saved.description}</p>{:else}<p class="muted">No description</p>{/if}
+                  <small>{saved.template.toUpperCase()} · Updated {new Date(saved.updatedAt).toLocaleDateString()}</small>
+                  <div class="saved-design-actions">
+                    <button type="button" class="secondary" onclick={() => applySavedDesign(saved)}>Load &amp; edit</button>
+                    <button type="button" class="secondary" onclick={() => duplicateSavedDesign(saved)}>Duplicate</button>
+                    <button type="button" class="secondary danger-outline" onclick={() => deleteSavedDesign(saved)}>Delete</button>
+                  </div>
+                </article>
+              {/each}
+            </div>
+          {:else}
+            <p class="empty-designs">No custom designs saved yet. Customize the settings below and save your first design.</p>
+          {/if}
+          <div class="design-save-form">
+            <div class="form-grid">
+              <label>Design name
+                <input bind:value={designName} maxlength="80" placeholder="e.g. Clean blue technical resume" />
+              </label>
+              <label>Description
+                <input bind:value={designDescription} maxlength="240" placeholder="Optional notes about this design" />
+              </label>
+            </div>
+            {#if designError}<p class="error" role="alert">{designError}</p>{/if}
+            {#if designFeedback}<p class="notice" role="status">{designFeedback}</p>{/if}
+            <div class="saved-design-actions">
+              <button type="button" class="primary" onclick={() => saveCustomDesign(false)} disabled={designSaving}>
+                {designSaving ? 'Saving…' : activeDesignId ? 'Update saved design' : 'Save current design'}
+              </button>
+              <button type="button" class="secondary" onclick={() => saveCustomDesign(true)} disabled={designSaving}>Save as new</button>
+              <button type="button" class="secondary" onclick={startNewDesign}>Start from scratch</button>
+            </div>
+          </div>
+        </div>
+        <div class="template-grid" aria-label="Resume starting designs">
+          {#each templateChoices as choice (choice.id)}
+            <button
+              type="button"
+              class="template-option"
+              class:selected={template === choice.id}
+              aria-pressed={template === choice.id}
+              onclick={() => applyTemplate(choice.id)}
+            >
+              <span class={"template-sheet template-" + choice.id} aria-hidden="true">
+                {#if choice.id === 'sidebar'}
+                  <span class="template-mock-rail"></span>
+                  <span class="template-sidebar-preview">
+                    <span class="template-mock-name">Alex Morgan</span>
+                    <span class="template-mock-contact">CONTACT</span>
+                    <span class="template-sidebar-detail"></span><span class="template-sidebar-detail short"></span>
+                    <span class="template-mock-contact">CORE SKILLS</span>
+                    <span class="template-sidebar-detail"></span><span class="template-sidebar-detail"></span><span class="template-sidebar-detail short"></span>
+                  </span>
+                  <span class="template-sidebar-main">
+                    <span class="template-mock-section">PROFILE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
+                  </span>
+                {:else if choice.id === 'timeline'}
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span>
+                  <span class="template-timeline-row"><span class="template-timeline-node"></span><span class="template-mock-section">EXPERIENCE</span></span>
+                  <span class="template-timeline-entry"><span class="template-mock-line long"></span><span class="template-mock-line medium"></span></span>
+                  <span class="template-timeline-row"><span class="template-timeline-node"></span><span class="template-mock-section">EDUCATION</span></span>
+                  <span class="template-timeline-entry"><span class="template-mock-line medium"></span></span>
+                  <span class="template-timeline-row"><span class="template-timeline-node"></span><span class="template-mock-section">SKILLS</span></span>
+                {:else if choice.id === 'custom'}
+                  <span class="template-custom-accent"></span>
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">CUSTOM LAYOUT · YOUR STYLE</span>
+                  <span class="template-custom-columns">
+                    <span><span class="template-custom-block"></span><span class="template-mock-line long"></span><span class="template-mock-line short"></span></span>
+                    <span><span class="template-custom-block alt"></span><span class="template-mock-line medium"></span><span class="template-mock-line long"></span></span>
+                  </span>
+                  <span class="template-mock-section">YOUR SECTIONS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'executive'}
+                  <span class="template-mock-banner"><span class="template-mock-name">Alex Morgan</span><span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span></span>
+                  <span class="template-mock-section">LEADERSHIP PROFILE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">CAREER HIGHLIGHTS</span><span class="template-mock-line long"></span><span class="template-mock-line long"></span><span class="template-mock-line short"></span>
+                  <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'bold'}
+                  <span class="template-mock-banner"><span class="template-mock-name">ALEX MORGAN</span><span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span></span>
+                  <span class="template-bold-highlight">PROFILE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-bold-highlight">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line long"></span>
+                  <span class="template-bold-highlight">SKILLS</span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'serif'}
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span>
+                  <span class="template-serif-rule"></span>
+                  <span class="template-mock-section">PROFESSIONAL PROFILE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line short"></span>
+                  <span class="template-serif-rule"></span>
+                {:else if choice.id === 'minimal'}
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">Minneapolis · email · phone</span>
+                  <span class="template-minimal-gap"></span>
+                  <span class="template-mock-section">PROFILE</span><span class="template-mock-line medium"></span>
+                  <span class="template-minimal-gap"></span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'compact'}
+                  <span class="template-mock-name">Alex Morgan</span><span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span><span class="template-mock-line short"></span>
+                  <span class="template-mock-section">SKILLS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'modern'}
+                  <span class="template-mock-rail"></span>
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span>
+                  <span class="template-modern-accent"></span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span><span class="template-mock-line short"></span>
+                  <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">SKILLS</span><span class="template-mock-line long"></span>
+                {:else}
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">Minneapolis · email · phone</span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
+                {/if}
+              </span>
+              <span class="template-option-copy">
+                <strong>{choice.name}</strong>
+                <small>{choice.description}</small>
+              </span>
+            </button>
+          {/each}
+        </div>
+        <p class="fine-print">Presets are optional starting points. Use Custom canvas or Start from scratch to build a design that is not based on a Maxer preset.</p>
+        <div class="design-color-grid">
+          <label>Accent color
+            <input type="color" bind:value={design.accentColor} />
+          </label>
+          <label>Name color
+            <input type="color" bind:value={design.titleColor} />
+          </label>
+          <label>Body text color
+            <input type="color" bind:value={design.bodyColor} />
+          </label>
+        </div>
+        <div class="design-range">
+          <label for="resume-title-size">Name size <strong>{design.titleSize.toFixed(1)} pt</strong></label>
+          <input id="resume-title-size" type="range" min="18" max="34" step="0.5" bind:value={design.titleSize} />
+        </div>
+        <div class="design-range">
+          <label for="resume-subtitle-size">Contact line size <strong>{design.subtitleSize.toFixed(1)} pt</strong></label>
+          <input id="resume-subtitle-size" type="range" min="7" max="13" step="0.5" bind:value={design.subtitleSize} />
+        </div>
+        <div class="design-range">
+          <label for="resume-body-size">Body text size <strong>{design.bodySize.toFixed(1)} pt</strong></label>
+          <input id="resume-body-size" type="range" min="7.5" max="12" step="0.1" bind:value={design.bodySize} />
+        </div>
+        <div class="design-range">
+          <label for="resume-heading-size">Section heading size <strong>{design.headingSize.toFixed(1)} pt</strong></label>
+          <input id="resume-heading-size" type="range" min="9" max="15" step="0.5" bind:value={design.headingSize} />
+        </div>
+        <div class="design-range">
+          <label for="resume-margin">Page margins <strong>{design.margin} pt</strong></label>
+          <input id="resume-margin" type="range" min="32" max="72" step="2" bind:value={design.margin} />
+        </div>
+        <div class="design-range">
+          <label for="resume-line-spacing">Line spacing <strong>{design.lineSpacing.toFixed(2)}×</strong></label>
+          <input id="resume-line-spacing" type="range" min="1.1" max="1.9" step="0.05" bind:value={design.lineSpacing} />
+        </div>
+        <div class="design-range">
+          <label for="resume-paragraph-spacing">Paragraph spacing <strong>{design.paragraphSpacing.toFixed(1)} pt</strong></label>
+          <input id="resume-paragraph-spacing" type="range" min="0" max="12" step="0.5" bind:value={design.paragraphSpacing} />
+        </div>
+        <div class="design-range">
+          <label for="resume-section-spacing">Section spacing <strong>{design.sectionSpacing.toFixed(1)} pt</strong></label>
+          <input id="resume-section-spacing" type="range" min="3" max="24" step="0.5" bind:value={design.sectionSpacing} />
+        </div>
+        <div class="design-range">
+          <label for="resume-bullet-indent">Bullet indentation <strong>{design.bulletIndent.toFixed(1)} pt</strong></label>
+          <input id="resume-bullet-indent" type="range" min="4" max="32" step="1" bind:value={design.bulletIndent} />
+        </div>
+        <div class="custom-canvas-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">CUSTOM CANVAS</p>
+              <h3>Build a different visual identity</h3>
+            </div>
+            <span class="fine-print">Independent of presets</span>
+          </div>
+          <p class="muted">Combine page structure, decorative patterns, borders, and section treatments. The live PDF preview updates as you work, and saved designs retain every setting.</p>
+          <div class="form-grid">
+            <label>Page structure
+              <select bind:value={design.structure}>
+                <option value="single">Open single column</option>
+                <option value="left-rail">Left accent rail</option>
+                <option value="right-rail">Right accent rail</option>
+                <option value="top-band">Full-width top band</option>
+              </select>
+            </label>
+            <label>Section treatment
+              <select bind:value={design.sectionStyle}>
+                <option value="plain">Plain headings</option>
+                <option value="underline">Underlined headings</option>
+                <option value="filled">Filled color bands</option>
+                <option value="outlined">Outlined heading boxes</option>
+                <option value="left-accent">Side accent marker</option>
+                <option value="numbered">Numbered headings</option>
+              </select>
+            </label>
+            <label>Page pattern
+              <select bind:value={design.pagePattern}>
+                <option value="none">No pattern</option>
+                <option value="dots">Dot field</option>
+                <option value="grid">Technical grid</option>
+                <option value="diagonal">Diagonal lines</option>
+                <option value="crosshatch">Crosshatch</option>
+                <option value="waves">Wave lines</option>
+              </select>
+            </label>
+            <label>Page frame
+              <select bind:value={design.pageFrame}>
+                <option value="none">No frame</option>
+                <option value="thin">Thin border</option>
+                <option value="double">Double border</option>
+                <option value="corners">Corner marks</option>
+              </select>
+            </label>
+          </div>
+          <div class="design-color-grid">
+            <label>Page background
+              <input type="color" bind:value={design.pageBackgroundColor} />
+            </label>
+            <label>Pattern color
+              <input type="color" bind:value={design.patternColor} />
+            </label>
+            <label>Frame color
+              <input type="color" bind:value={design.frameColor} />
+            </label>
+            <label>Section fill
+              <input type="color" bind:value={design.sectionBackgroundColor} />
+            </label>
+          </div>
+          <div class="design-range">
+            <label for="resume-frame-width">Frame thickness <strong>{design.frameWidth.toFixed(1)} pt</strong></label>
+            <input id="resume-frame-width" type="range" min="0.5" max="4" step="0.25" bind:value={design.frameWidth} />
+          </div>
+        </div>
+        <div class="form-grid">
+          <label>Spacing preset
+            <select bind:value={design.spacing}>
+              <option value="compact">Compact</option>
+              <option value="normal">Balanced</option>
+              <option value="relaxed">Relaxed</option>
+            </select>
+          </label>
+          <label>Name alignment
+            <select bind:value={design.titleAlignment}>
+              <option value="left">Left</option>
+              <option value="center">Centered</option>
+            </select>
+          </label>
+          <label>Section heading alignment
+            <select bind:value={design.headingAlignment}>
+              <option value="left">Left</option>
+              <option value="center">Centered</option>
+              <option value="right">Right</option>
+            </select>
+          </label>
+          <label>Employment date alignment
+            <select bind:value={design.dateAlignment}>
+              <option value="left">Left</option>
+              <option value="center">Centered</option>
+              <option value="right">Right</option>
+            </select>
+          </label>
+          <label>Bullet marker
+            <select bind:value={design.bulletStyle}>
+              <option value="disc">Round</option>
+              <option value="square">Square</option>
+              <option value="dash">Dash</option>
+              <option value="arrow">Arrow</option>
+              <option value="numbered">Numbered</option>
+            </select>
+          </label>
+          <label>Page size
+            <select bind:value={design.pageSize}>
+              <option value="letter">US Letter</option>
+              <option value="a4">A4</option>
+            </select>
+          </label>
+          <label>Header treatment
+            <select bind:value={design.headerStyle}>
+              <option value="plain">Plain</option>
+              <option value="rule">Accent rule</option>
+              <option value="banner">Color banner</option>
+            </select>
+          </label>
+          <label>Section heading case
+            <select bind:value={design.headingCase}>
+              <option value="uppercase">UPPERCASE</option>
+              <option value="title">Title Case</option>
+            </select>
+          </label>
+        </div>
+        <label class="include-section design-toggle">
+          <input type="checkbox" bind:checked={design.headingRule} />
+          <span>Draw a line beneath section headings</span>
+        </label>
+        <label class="include-section design-toggle">
+          <input type="checkbox" bind:checked={design.showPageNumbers} />
+          <span>Show PDF page numbers</span>
+        </label>
+        <label>PDF character style
+          <select bind:value={cjkLocale}>
+            <option value="auto">Automatic language detection</option>
+            <option value="ja">Japanese</option>
+            <option value="zh-Hans">Simplified Chinese</option>
+            <option value="zh-Hant">Traditional Chinese</option>
+            <option value="ko">Korean</option>
+          </select>
+        </label>
+        <p class="fine-print">The regional option changes CJK glyph forms in PDF output only.</p>
+
+        <details class="editor-details design-icon-details">
+          <summary>Section and contact icons</summary>
+          <p class="fine-print">Choose from Maxer’s installed Material Symbols. Icons are included in the resume preview and document exports.</p>
+          <h3>Section heading icons</h3>
+          <div class="design-icon-grid">
+            {#each sections as section (section.id)}
+              {@const selectedIcon = design.sectionIcons?.[section.id] ?? 'none'}
+              <label class="design-icon-row">
+                <span>{section.title}</span>
+                <Icon name={selectedIcon === 'none' ? 'remove' : selectedIcon} size={20} />
+                <select value={selectedIcon} aria-label={section.title + ' icon'} onchange={(event) => updateDesignSectionIcon(section.id, (event.currentTarget as HTMLSelectElement).value)}>
+                  <option value="none">No icon</option>
+                  {#each ICON_OPTIONS as iconName (iconName)}
+                    <option value={iconName}>{formatIconLabel(iconName)}</option>
+                  {/each}
+                </select>
+              </label>
+            {/each}
+          </div>
+          <h3>Contact icons</h3>
+          <div class="design-icon-grid">
+            {#each contactIconFields as item (item.id)}
+              {@const selectedIcon = design.contactIcons?.[item.id] ?? 'none'}
+              <label class="design-icon-row">
+                <span>{item.label}</span>
+                <Icon name={selectedIcon === 'none' ? 'remove' : selectedIcon} size={20} />
+                <select value={selectedIcon} aria-label={item.label + ' icon'} onchange={(event) => updateDesignContactIcon(item.id, (event.currentTarget as HTMLSelectElement).value)}>
+                  <option value="none">No icon</option>
+                  {#each ICON_OPTIONS as iconName (iconName)}
+                    <option value={iconName}>{formatIconLabel(iconName)}</option>
+                  {/each}
+                </select>
+              </label>
+            {/each}
+          </div>
+        </details>
+
+      </section>
+
+      <div class="export-actions">
+        <button class="primary" type="button" onclick={() => download('pdf')} disabled={busy}>{busy ? 'Preparing…' : 'Download PDF'}</button>
+        <button class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>Download DOCX</button>
+        <button class="secondary" type="button" onclick={() => download('txt')} disabled={busy}>Download TXT</button>
+      </div>
     </div>
 
-    <label>Professional summary<textarea bind:value={draft.summary} rows="4" maxlength="5000"></textarea></label>
-    <label>Skills<textarea bind:value={draft.skills} rows="5" maxlength="5000"></textarea></label>
-    <label>Work experience<textarea bind:value={draft.experience} rows="8" maxlength="12000"></textarea></label>
-    <label>Education<textarea bind:value={draft.education} rows="5" maxlength="8000"></textarea></label>
-    <label>Certifications and licenses<textarea bind:value={draft.certifications} rows="4" maxlength="8000"></textarea></label>
-    <DisclosureSection id="resume-builder-links" title="More options" summary="Add a detailed location and professional links" tier="more">
-<h2>Location and professional links</h2>
-    <div class="form-grid">
-      <label>City<input bind:value={draft.city} maxlength="100" /></label>
-      <label>State / province<input bind:value={draft.state} maxlength="100" /></label>
-      <label>Postal code<input bind:value={draft.postalCode} maxlength="24" /></label>
-    </div>
-    <label>Country<input bind:value={draft.country} maxlength="100" /></label>
-    <div class="form-grid">
-      <label>LinkedIn URL<input type="url" bind:value={draft.linkedinUrl} maxlength="2048" /></label>
-      <label>Portfolio URL<input type="url" bind:value={draft.portfolioUrl} maxlength="2048" /></label>
-      <label>GitHub URL<input type="url" bind:value={draft.githubUrl} maxlength="2048" /></label>
-    </div>
-    <label>Other links<textarea bind:value={draft.otherLinks} rows="3" maxlength="5000" placeholder="Project name — https://…"></textarea></label>
-    
-</DisclosureSection>
-    <DisclosureSection id="resume-builder-additional-sections" title="More options" summary="Add projects, volunteering, awards, and languages" tier="more">
-<h2>Additional resume sections</h2>
-    <label>Projects and selected work<textarea bind:value={draft.projects} rows="5" maxlength="12000"></textarea></label>
-    <label>Volunteer experience<textarea bind:value={draft.volunteerExperience} rows="4" maxlength="8000"></textarea></label>
-    <label>Awards and honors<textarea bind:value={draft.awards} rows="3" maxlength="5000"></textarea></label>
-    <label>Languages<textarea bind:value={draft.languages} rows="3" maxlength="3000"></textarea></label>
-    
-</DisclosureSection>
-    <DisclosureSection id="resume-builder-refinements" title="More options" summary={template === 'ats' ? 'ATS Classic · optional target details and live preview' : template === 'compact' ? 'Compact · optional target details and live preview' : template === 'executive' ? 'Executive · optional target details and live preview' : 'Modern Teal · optional target details and live preview'} tier="more">
-    <div class="form-grid">
-      <label>Target role (optional)<input bind:value={draft.targetTitle} maxlength="250" /></label>
-      <label>Target employer (optional)<input bind:value={draft.targetEmployer} maxlength="250" /></label>
-    </div>
-    <label>Resume design
-      <select bind:value={template}>
-        <option value="ats">ATS Classic — plain single-column</option>
-        <option value="modern">Modern Teal — balanced visual hierarchy</option>
-        <option value="compact">Compact — space-efficient</option>
-        <option value="executive">Executive — formal navy styling</option>
-      </select>
-    </label>
-    <p class="fine-print">All templates use selectable text and a single-column layout. ATS Classic is the most conservative format for applicant tracking systems.</p>
-    <label>CJK regional glyph style
-      <select bind:value={cjkLocale} disabled={busy}>
-        <option value="auto">Automatic detection</option>
-        <option value="ja">Japanese</option>
-        <option value="zh-Hans">Simplified Chinese</option>
-        <option value="zh-Hant">Traditional Chinese</option>
-        <option value="ko">Korean</option>
-      </select>
-    </label>
-    <p class="fine-print">Choose a region when a name or Han-only text is ambiguous. This changes PDF glyph forms only.</p>
-    <section class="resume-live-preview" aria-label="Resume header preview">
-      <p class="eyebrow">LIVE HEADER PREVIEW</p>
-      <h2>{draft.fullName || 'Your name'}</h2>
-      <p>{[draft.email, draft.phone, draft.location, [draft.city, draft.state, draft.postalCode, draft.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || 'Contact details'}</p>
-      <p>{[draft.linkedinUrl, draft.portfolioUrl, draft.githubUrl].filter(Boolean).join(' · ')}</p>
-    </section>
-
-    </DisclosureSection>
-    <div class="job-actions">
-      <button class="primary" type="button" onclick={() => download('pdf')} disabled={busy}>{busy ? 'Generating…' : 'Download PDF'}</button>
-      <button class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>Download DOCX</button>
-      <button class="secondary" type="button" onclick={() => download('txt')} disabled={busy}>Download TXT</button>
-    </div>
-  </form>
-  <section class="panel section">
-    <h2>Tailor to a specific job</h2>
-    <p class="muted">Open a saved job and choose Standard or Aggressive keyword emphasis. Both modes use only facts from your confirmed profile.</p>
-    <a class="secondary" href="/">Find jobs to tailor for</a>
-  </section>
+    <aside class="resume-preview-panel">
+      <div class="preview-toolbar">
+        <div>
+          <p class="eyebrow">LIVE PREVIEW</p>
+          <h2>PDF document</h2>
+        </div>
+        <div class="preview-status" role="status" aria-live="polite">
+          {#if previewLoading}<span class="preview-dot updating"></span> Updating
+          {:else if previewError}<span class="preview-dot"></span> Needs attention
+          {:else if previewBlob}<span class="preview-dot ready"></span> Up to date
+          {:else}<span class="preview-dot"></span> Preparing
+          {/if}
+        </div>
+      </div>
+      {#if previewError}
+        <p class="error" role="alert">{previewError}</p>
+        <button class="secondary" type="button" onclick={() => { lastScheduledSignature = ''; schedulePreview(); }}>Retry preview</button>
+      {/if}
+      <ResumePdfViewer pdf={previewBlob} onTextClick={openPdfTextEdit} />
+      {#if pdfEditMatches.length}
+        <section class="pdf-edit-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">DIRECT PDF EDIT</p><h3>Choose where this text appears</h3></div>
+            <span class="fine-print">{pdfEditMatches.length} matching locations</span>
+          </div>
+          <p class="fine-print">The same text appears more than once. Choose the matching location before editing or deleting it.</p>
+          <div class="pdf-edit-match-list">
+            {#each pdfEditMatches as match, index}
+              <button type="button" class="pdf-edit-match" onclick={() => choosePdfEditTarget(match)}>
+                <strong>{match.label}</strong>
+                <span>{match.context || match.original}</span>
+                <small>Match {index + 1}</small>
+              </button>
+            {/each}
+          </div>
+          <button type="button" class="secondary" onclick={() => pdfEditMatches = []}>Cancel</button>
+        </section>
+      {:else if pdfEditTarget}
+        <section class="pdf-edit-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">DIRECT PDF EDIT</p><h3>Edit selected text</h3></div>
+            <span class="fine-print">{pdfEditTarget.label}</span>
+          </div>
+          <p class="fine-print">Selected text: “{pdfEditTarget.original}”</p>
+          {#if pdfEditTarget.kind === 'section-title' && pdfEditValue === pdfEditTarget.original}
+            <p class="fine-print">Deleting the entire heading removes its section. Deleting only part changes the heading text.</p>
+          {/if}
+          <textarea bind:value={pdfEditValue} rows="3" maxlength="12000" aria-label="Edit selected PDF text"></textarea>
+          {#if pdfEditError}<p class="error" role="alert">{pdfEditError}</p>{/if}
+          <div class="pdf-edit-actions">
+            {#if pdfEditTarget.kind === 'section-content'}
+              <button type="button" class="secondary" onclick={openAiForPdfSelection}>Rewrite this selection with AI</button>
+            {/if}
+            <button type="button" class="primary" onclick={() => applyPdfTextEdit(false)}>Apply edit</button>
+            <button type="button" class="secondary danger-outline" onclick={() => applyPdfTextEdit(true)}>Delete selected text</button>
+            <button type="button" class="secondary" onclick={() => { pdfEditTarget = null; pdfEditMatches = []; pdfEditValue = ''; pdfEditError = ''; }}>Cancel</button>
+          </div>
+        </section>
+      {:else if pdfEditError}
+        <p class="error pdf-edit-error" role="alert">{pdfEditError}</p>
+      {/if}
+      <p class="fine-print preview-footnote">Select Edit PDF, then click text to edit or delete it. Changes also update DOCX and TXT exports.</p>
+    </aside>
+  </div>
 </main>
+
+<style>
+  .resume-builder-page { max-width: 1540px; }
+  .builder-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; margin: 1rem 0 1.5rem; }
+  .builder-heading h1 { margin: 0.2rem 0 0.55rem; }
+  .builder-heading .muted { max-width: 760px; margin-bottom: 0; }
+  .builder-heading-actions, .export-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+  .resume-builder-grid { display: grid; grid-template-columns: minmax(360px, 0.9fr) minmax(460px, 1.1fr); align-items: start; gap: 1.25rem; }
+  .resume-editor { display: grid; gap: 1rem; min-width: 0; }
+  .editor-navigation { position: sticky; top: 0.4rem; z-index: 8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; padding: 0.35rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; background: var(--panel, #fff); box-shadow: 0 4px 14px rgba(15,23,42,.07); }
+  .editor-navigation button { min-height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--muted, #667085); cursor: pointer; font-size: 0.84rem; font-weight: 650; }
+  .editor-navigation button.active { background: var(--surface-muted, rgba(120,130,140,.10)); color: var(--text, #172b2e); box-shadow: inset 0 0 0 1px var(--border, #d8dee5); }
+  .editor-navigation button:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
+  .tab-hidden { display: none !important; }
+  .editor-panel { display: grid; gap: 0.85rem; }
+  .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+  .panel-heading h2, .preview-toolbar h2 { margin: 0; font-size: 1.15rem; }
+  .panel-heading .eyebrow, .preview-toolbar .eyebrow { margin-bottom: 0.25rem; }
+  .editor-panel label { display: grid; gap: 0.35rem; }
+  .editor-panel input:not([type="checkbox"]):not([type="color"]):not([type="range"]), .editor-panel textarea, .editor-panel select { width: 100%; min-width: 0; }
+  .editor-details { border-top: 1px solid var(--border, #d8dee5); padding-top: 0.75rem; }
+  .editor-details summary { cursor: pointer; font-weight: 600; }
+  .editor-details > :not(summary) { margin-top: 0.8rem; }
+  .section-jump-nav { position: sticky; top: 3.5rem; z-index: 5; display: flex; flex-wrap: nowrap; gap: 0.35rem; overflow-x: auto; padding: 0.45rem; border: 1px solid var(--border, #d8dee5); border-radius: 10px; background: var(--panel, #fff); scrollbar-width: thin; }
+  .section-jump-nav button { flex: 0 0 auto; min-height: 32px; padding: 0.35rem 0.6rem; border: 1px solid var(--border, #d8dee5); border-radius: 7px; background: var(--surface-muted, rgba(120,130,140,.06)); color: var(--text, #344054); cursor: pointer; font-size: 0.76rem; white-space: nowrap; }
+  .section-jump-nav button.excluded { opacity: 0.55; text-decoration: line-through; }
+  .section-jump-nav button:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
+  .resume-section-list { display: grid; gap: 0.7rem; }
+  .resume-section-editor { scroll-margin-top: 6.5rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; padding: 0.75rem; display: grid; gap: 0.65rem; min-width: 0; }
+  .resume-section-editor.section-hidden { opacity: 0.72; background: var(--surface-muted, rgba(120, 130, 140, 0.06)); }
+  .resume-section-controls { display: grid; grid-template-columns: auto minmax(100px, 1fr) auto; align-items: center; gap: 0.55rem; }
+  .include-section { display: flex !important; align-items: center; gap: 0.45rem !important; white-space: nowrap; }
+  .include-section input { width: auto !important; }
+  .section-title-input { font-weight: 650; }
+  .section-order-actions { display: flex; gap: 0.2rem; }
+  .icon-button { border: 1px solid var(--border, #d8dee5); background: transparent; color: inherit; width: 30px; height: 30px; border-radius: 7px; cursor: pointer; font-size: 1rem; }
+  .icon-button:disabled { opacity: 0.32; cursor: not-allowed; }
+  .remove-section { color: #b42318; }
+  .resume-section-editor textarea { min-height: 82px; resize: vertical; }
+  .section-help { margin: 0; }
+  .ai-inline-button { justify-self: start; min-height: 32px; padding: 0.35rem 0.65rem; font-size: 0.78rem; }
+  .ai-editor-panel .ai-consent { align-items: flex-start; white-space: normal; }
+  .ai-editor-panel .ai-consent input { margin-top: 0.2rem; }
+  .ai-suggestion { display: grid; gap: 0.7rem; padding: 0.85rem; border: 1px solid var(--border, #d8dee5); border-radius: 11px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .ai-selection-preview { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border, #d8dee5); border-radius: 9px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .ai-selection-preview p { margin: 0; overflow-wrap: anywhere; }
+  .ai-selection-preview button { justify-self: start; }
+  .ai-suggestion-actions, .pdf-edit-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .add-section-button { justify-self: start; }
+  .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+  .template-option { display: grid; gap: 0.65rem; justify-items: stretch; padding: 0.6rem; border: 1px solid var(--border, #d8dee5); border-radius: 11px; text-align: left; color: inherit; background: transparent; cursor: pointer; min-width: 0; }
+  .template-option.selected { border-color: var(--accent, #0A6164); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #0A6164) 20%, transparent); background: var(--surface-muted, rgba(120,130,140,.05)); }
+  .template-option:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
+  .template-option-copy { display: grid; gap: 0.2rem; }
+  .template-option-copy strong { font-size: 0.88rem; }
+  .template-option-copy small { color: var(--muted, #667085); font-size: 0.75rem; line-height: 1.35; }
+  .template-sheet { position: relative; display: grid; align-content: start; gap: 4px; width: 100%; aspect-ratio: 0.78; padding: 9px 10px; overflow: hidden; border: 1px solid #d8dee5; border-radius: 4px; background: #fff; color: #1f2937; box-shadow: 0 2px 7px rgba(15,23,42,.08); }
+  .template-mock-name { display: block; color: #17243a; font-size: clamp(0.55rem, 1vw, 0.76rem); line-height: 1.1; font-weight: 800; }
+  .template-mock-contact { display: block; color: #667085; font-size: clamp(0.28rem, .58vw, 0.42rem); white-space: nowrap; }
+  .template-mock-section { display: block; margin-top: 7px; padding-bottom: 2px; border-bottom: 1px solid #d7dde4; color: #29405e; font-size: clamp(0.34rem, .65vw, 0.48rem); font-weight: 800; letter-spacing: .06em; }
+  .template-mock-line { display: block; width: 80%; height: 3px; border-radius: 3px; background: #d9dfe6; }
+  .template-mock-line.long { width: 100%; }
+  .template-mock-line.medium { width: 90%; }
+  .template-mock-line.short { width: 62%; }
+  .template-ats .template-mock-name { font-family: Georgia, 'Times New Roman', serif; color: #111827; font-weight: 600; }
+  .template-ats .template-mock-section { color: #111827; border-color: #111827; letter-spacing: 0; }
+  .template-modern { padding-left: 17px; border-top: 3px solid #0a6164; }
+  .template-modern .template-mock-rail { position: absolute; top: 9px; bottom: 10px; left: 7px; width: 3px; border-radius: 3px; background: #0a6164; }
+  .template-modern .template-mock-name { color: #0a6164; }
+  .template-modern .template-mock-contact { margin-bottom: 4px; }
+  .template-modern .template-mock-section { color: #0a6164; border-color: #0a6164; }
+  .template-compact { gap: 2px; padding: 8px; }
+  .template-compact .template-mock-name { font-size: clamp(.48rem, .82vw, .61rem); letter-spacing: .02em; }
+  .template-compact .template-mock-contact { font-size: clamp(.26rem, .48vw, .34rem); }
+  .template-compact .template-mock-section { margin-top: 3px; font-size: clamp(.29rem, .56vw, .4rem); padding-bottom: 1px; }
+  .template-compact .template-mock-line { height: 2px; }
+  .template-compact .template-mock-line.short { width: 48%; }
+  .template-executive { padding: 12px 10px; gap: 5px; }
+  .template-mock-banner { display: grid; gap: 3px; padding: 8px 3px; margin: -3px -2px 3px; border-radius: 2px; background: #40516d; }
+  .template-executive .template-mock-name, .template-executive .template-mock-contact { text-align: center; color: #fff; }
+  .template-executive .template-mock-name { font-size: clamp(.56rem, 1vw, .74rem); }
+  .template-executive .template-mock-contact { font-size: clamp(.25rem, .52vw, .37rem); }
+  .template-executive .template-mock-section { color: #40516d; border: 0; border-bottom: 1px solid #40516d; text-align: center; letter-spacing: .12em; }
+  .template-sidebar { padding-left: 21px; border-left: 12px solid #3d4794; }
+  .template-sidebar .template-mock-rail { position: absolute; left: 15px; top: 10px; bottom: 10px; width: 2px; background: #3d4794; }
+  .template-sidebar .template-mock-name { color: #1f2b52; }
+  .template-sidebar .template-mock-section { color: #3d4794; border-bottom: 2px solid #3d4794; }
+  .template-minimal { padding: 13px 14px; gap: 6px; border-color: #e4e4e7; }
+  .template-minimal .template-mock-name { color: #202124; font-weight: 500; letter-spacing: .03em; }
+  .template-minimal .template-mock-section { color: #575d63; border-bottom: 1px solid #a1a1aa; letter-spacing: 0; }
+  .template-minimal .template-mock-line { height: 2px; background: #d4d4d8; }
+  .template-serif { padding: 13px 12px; gap: 5px; }
+  .template-serif .template-mock-name, .template-serif .template-mock-contact { text-align: center; font-family: Georgia, 'Times New Roman', serif; }
+  .template-serif .template-mock-name { color: #38292b; font-weight: 600; }
+  .template-serif .template-mock-section { color: #6e3844; font-family: Georgia, 'Times New Roman', serif; border-bottom: 1px solid #6e3844; letter-spacing: 0; }
+  .template-bold { padding: 8px 10px; border-top: 7px solid #59299c; }
+  .template-bold .template-mock-banner { background: #59299c; margin-top: -2px; padding: 8px 5px; }
+  .template-bold .template-mock-section { padding: 3px 4px; color: #fff; background: #59299c; border: 0; letter-spacing: .08em; }
+  .template-timeline { padding-left: 17px; }
+  .template-timeline .template-mock-timeline { position: absolute; top: 12px; bottom: 12px; left: 9px; width: 2px; background: #17644a; }
+  .template-timeline .template-mock-section { position: relative; color: #17644a; border: 0; }
+  .template-timeline .template-mock-section::before { content: ''; position: absolute; left: -10px; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: #17644a; }
+  .template-sidebar-preview { display: grid; align-content: start; gap: 5px; position: absolute; inset: 10px auto 10px 22px; width: 27%; padding-right: 4px; border-right: 1px solid #d8dee5; }
+  .template-sidebar-preview .template-mock-name { font-size: clamp(.4rem, .7vw, .55rem); overflow-wrap: anywhere; }
+  .template-sidebar-detail { display: block; width: 100%; height: 2px; border-radius: 2px; background: #c7cbd8; }
+  .template-sidebar-detail.short { width: 65%; }
+  .template-sidebar-main { display: grid; align-content: start; gap: 4px; margin-left: 34%; }
+  .template-sidebar-main .template-mock-section { margin-top: 3px; }
+  .template-timeline-row { position: relative; display: flex; align-items: center; gap: 5px; margin-top: 5px; padding-left: 8px; }
+  .template-timeline-node { position: absolute; left: 0; width: 5px; height: 5px; border-radius: 50%; background: #17644a; }
+  .template-timeline-row .template-mock-section { margin: 0; }
+  .template-timeline-entry { display: grid; gap: 3px; margin-left: 8px; padding-left: 5px; border-left: 1px solid #9bb8aa; }
+  .template-custom-accent { position: absolute; inset: 0 0 auto; height: 5px; background: linear-gradient(90deg, #0a6164 0 38%, #c28c52 38% 66%, #5d65a3 66%); }
+  .template-custom-columns { display: grid; grid-template-columns: .85fr 1.15fr; gap: 7px; margin-top: 8px; }
+  .template-custom-columns > span { display: grid; align-content: start; gap: 4px; }
+  .template-custom-block { display: block; height: 30px; border-radius: 3px; background: #dbe9e8; }
+  .template-custom-block.alt { background: #e9e3f1; }
+  .template-bold-highlight { display: block; margin-top: 6px; padding: 3px 5px; border-radius: 2px; background: #59299c; color: #fff; font-size: clamp(.29rem, .55vw, .4rem); font-weight: 800; letter-spacing: .08em; }
+  .template-serif .template-mock-name, .template-serif .template-mock-contact { text-align: center; }
+  .template-serif-rule { display: block; width: 100%; height: 3px; margin: 2px 0; border-top: 1px solid #6e3844; border-bottom: 1px solid #6e3844; }
+  .template-minimal-gap { display: block; height: 9px; }
+  .template-modern-accent { display: block; width: 35%; height: 3px; margin-top: 3px; border-radius: 2px; background: #0a6164; }
+  .custom-canvas-panel { display: grid; gap: 0.8rem; padding: 0.9rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .custom-canvas-panel h3 { margin: 0; font-size: 1rem; }
+  .custom-canvas-panel > p { margin: 0; }
+  .design-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+  .design-color-grid input[type="color"] { width: 100%; height: 42px; padding: 0.15rem; border: 1px solid var(--border, #d8dee5); border-radius: 8px; background: transparent; }
+  .design-range { display: grid; gap: 0.25rem; }
+  .design-range label { display: flex; align-items: center; justify-content: space-between; }
+  .design-range input { width: 100%; }
+  .design-toggle { margin-top: 0.25rem; }
+  .export-actions { padding-bottom: 1rem; }
+  .resume-preview-panel { position: sticky; top: 1rem; min-width: 0; border: 1px solid var(--border, #d8dee5); border-radius: 14px; overflow: hidden; background: var(--panel, #fff); box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08); }
+  .preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--border, #d8dee5); }
+  .preview-status { display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--muted, #667085); white-space: nowrap; }
+  .preview-dot { width: 8px; height: 8px; border-radius: 50%; background: #98a2b3; }
+  .preview-dot.ready { background: #12b76a; }
+  .preview-dot.updating { background: #f79009; }
+
+  .pdf-edit-panel { display: grid; gap: 0.65rem; padding: 0.9rem; border-top: 1px solid var(--border, #d8dee5); background: var(--panel, #fff); }
+  .pdf-edit-panel h3 { margin: 0; font-size: 1rem; }
+  .pdf-edit-panel .panel-heading { align-items: center; }
+  .pdf-edit-panel textarea { width: 100%; min-width: 0; }
+  .pdf-edit-match-list { display: grid; gap: 0.45rem; max-height: 280px; overflow: auto; }
+  .pdf-edit-match { display: grid; gap: 0.25rem; padding: 0.65rem; border: 1px solid var(--border, #d8dee5); border-radius: 8px; background: var(--surface-muted, rgba(120,130,140,.04)); color: var(--text, #344054); text-align: left; cursor: pointer; }
+  .pdf-edit-match span { font-size: 0.78rem; font-weight: 400; color: var(--muted, #667085); overflow-wrap: anywhere; }
+  .pdf-edit-match small { font-size: 0.7rem; color: var(--muted, #667085); }
+  .pdf-edit-match:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
+  .pdf-edit-error { margin: 0.7rem; }
+  .preview-footnote { padding: 0.65rem 0.9rem; margin: 0; border-top: 1px solid var(--border, #d8dee5); }
+  @media (max-width: 1050px) {
+    .resume-builder-grid { grid-template-columns: minmax(0, 1fr); }
+    .resume-preview-panel { position: static; }
+
+  }
+  @media (max-width: 680px) {
+    .builder-heading { align-items: flex-start; flex-direction: column; }
+    .builder-heading-actions { width: 100%; }
+    .builder-heading-actions button, .export-actions button { flex: 1 1 auto; }
+    .resume-section-controls { grid-template-columns: auto minmax(90px, 1fr); }
+    .section-order-actions { grid-column: 1 / -1; justify-self: end; }
+   .design-color-grid { grid-template-columns: 1fr; }
+    .template-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .editor-navigation { top: 0.2rem; }
+    .editor-navigation button { font-size: 0.75rem; }
+    .pdf-edit-actions button { flex: 1 1 auto; }
+
+  }
+
+  .design-library { display: grid; gap: 0.75rem; padding: 0.9rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .design-library h3 { margin: 0; font-size: 1rem; }
+  .saved-design-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.65rem; }
+  .saved-design-card { display: grid; align-content: start; gap: 0.45rem; min-width: 0; padding: 0.75rem; border: 1px solid var(--border, #d8dee5); border-radius: 10px; background: var(--panel, #fff); }
+  .saved-design-card.active { border-color: var(--accent, #0A6164); box-shadow: 0 0 0 1px var(--accent, #0A6164); }
+  .saved-design-card p { min-height: 2.3em; margin: 0; color: var(--muted, #667085); font-size: 0.82rem; }
+  .saved-design-card small { color: var(--muted, #667085); font-size: 0.72rem; }
+  .saved-design-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .saved-design-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .saved-design-actions button { min-height: 34px; padding: 0.35rem 0.55rem; font-size: 0.78rem; }
+  .design-save-form { display: grid; gap: 0.65rem; border-top: 1px solid var(--border, #d8dee5); padding-top: 0.8rem; }
+  .empty-designs { margin: 0; color: var(--muted, #667085); font-size: 0.86rem; }
+  .design-icon-details { display: grid; gap: 0.8rem; }
+  .design-icon-details h3 { margin: 0.35rem 0 0; font-size: 0.92rem; }
+  .design-icon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.55rem; }
+  .design-icon-row { display: grid !important; grid-template-columns: minmax(70px, 1fr) 26px minmax(110px, 1.1fr); align-items: center; gap: 0.5rem !important; padding: 0.55rem; border: 1px solid var(--border, #d8dee5); border-radius: 9px; }
+  .design-icon-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
+  .design-icon-row select { min-height: 34px; font-size: 0.76rem; }
+
+</style>

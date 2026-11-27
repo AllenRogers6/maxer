@@ -2,14 +2,32 @@
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import ResumePdfViewer from '#lib/components/ResumePdfViewer.svelte';
+  import ResumePdfThumbnail from '#lib/components/ResumePdfThumbnail.svelte';
   export let data: PageData;
   let resumeSearch = '';
   let resumes = [...data.resumes];
+  let libraryItems = [...data.libraryItems];
+  const libraryPageSize = 6;
+  let libraryPageNumber = 1;
+  let previewItem: PageData['libraryItems'][number] | null = null;
+  let previewBlob: Blob | null = null;
+  let previewOpen = false;
+  let previewBusy = false;
+  let previewError = '';
   let pendingResumeDelete: PageData['resumes'][number] | null = null;
   let deleteDialogOpen = false;
-  let selectedResume: PageData['resumes'][number] | null = null;
-  let resumeDialogOpen = false;
-  $: filteredResumes = resumes.filter((resume) => resume.filename.toLowerCase().includes(resumeSearch.trim().toLowerCase()));
+  $: filteredLibraryItems = libraryItems.filter((item) =>
+    [item.name, item.details, item.previewName, item.previewHeading].some((value) =>
+      value.toLowerCase().includes(resumeSearch.trim().toLowerCase())
+    )
+  );
+  $: libraryPageCount = Math.max(1, Math.ceil(filteredLibraryItems.length / libraryPageSize));
+  $: if (libraryPageNumber > libraryPageCount) libraryPageNumber = libraryPageCount;
+  $: pagedLibraryItems = filteredLibraryItems.slice(
+    (libraryPageNumber - 1) * libraryPageSize,
+    libraryPageNumber * libraryPageSize
+  );
 
   type ProfileDraft = {
     fullName: string;
@@ -124,6 +142,28 @@
 
   function display(value: string): string {
     return value.trim() || 'Not provided';
+  }
+
+  function updateResumeSearch(value: string) {
+    resumeSearch = value;
+    libraryPageNumber = 1;
+  }
+
+  async function previewResume(item: PageData['libraryItems'][number]) {
+    previewItem = item;
+    previewBlob = null;
+    previewError = '';
+    previewOpen = true;
+    previewBusy = true;
+    try {
+      const response = await fetch(item.previewUrl, { headers: { accept: 'application/pdf' } });
+      if (!response.ok) throw new Error('Preview could not be loaded. ' + response.status);
+      previewBlob = await response.blob();
+    } catch (error) {
+      previewError = error instanceof Error ? error.message : 'Resume preview could not be loaded.';
+    } finally {
+      previewBusy = false;
+    }
   }
 
   async function upload(event: SubmitEvent) {
@@ -252,8 +292,8 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Resume could not be deleted.');
       resumes = resumes.filter((resume) => resume.id !== target.id);
+      libraryItems = libraryItems.filter((item) => !(item.kind === 'uploaded' && item.id === target.id));
       if (activeResumeId === target.id) discardDraft();
-      if (selectedResume?.id === target.id) { selectedResume = null; resumeDialogOpen = false; }
       notice = 'Resume deleted.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be deleted.';
@@ -426,54 +466,67 @@
     </section>
   {/if}
 
-  <section class="section">
-    <div class="section-heading"><div><p class="eyebrow">LOCAL FILES</p><h2>Stored resumes</h2></div><span class="fine-print">{data.resumes.length} / 20 files</span></div>
-    <label class="resume-search" for="resume-search">Find a resume<input id="resume-search" bind:value={resumeSearch} placeholder="Search file names…" /></label>
-    {#if data.resumes.length === 0}
-      <div class="empty-state"><h3>No resumes uploaded</h3><p>Your original files remain unchanged. Upload a PDF or DOCX to extract profile suggestions.</p></div>
+  <section class="section stored-resume-library">
+    <div class="section-heading">
+      <div><p class="eyebrow">RESUME LIBRARY</p><h2>Stored resumes</h2><p class="fine-print">Imported originals, saved Resume Studio versions, and job-tailored resumes.</p></div>
+      <div class="library-counts"><strong>{libraryItems.length}</strong><span>saved</span><small>{resumes.length} / 20 imported files</small></div>
+    </div>
+    <label class="resume-search" for="resume-search">Find a resume
+      <input id="resume-search" value={resumeSearch} oninput={(event) => updateResumeSearch(event.currentTarget.value)} placeholder="Search names, employers, or job titles…" />
+    </label>
+    {#if libraryItems.length === 0}
+      <div class="empty-state">
+        <h3>No saved resumes yet</h3>
+        <p>Upload a PDF or DOCX, generate a resume in Resume Studio and save it, or create a job-tailored resume.</p>
+        <a class="secondary" href="/resume-builder">Open Resume Studio</a>
+      </div>
+    {:else if filteredLibraryItems.length === 0}
+      <div class="empty-state"><h3>No resumes match</h3><p>Try another name, employer, or job title.</p></div>
     {:else}
-      {#if filteredResumes.length}
-      <div class="resume-card-grid">
-        {#each filteredResumes as resume (resume.id)}
-          <article class="job-card">
-            <div class="job-main">
-              <h3>{resume.filename}</h3>
-              <p>{resume.contentType === 'application/pdf' ? 'PDF' : 'DOCX'} · {formatSize(resume.sizeBytes)}</p>
-              <p class="fine-print">Uploaded {new Date(resume.createdAt).toLocaleString()} · SHA-256 {resume.sha256.slice(0, 12)}…</p>
+      <div class="resume-card-grid library-card-grid">
+        {#each pagedLibraryItems as item (item.kind + ':' + item.id)}
+          <article class="job-card library-resume-card">
+            <div class="library-preview-sheet" role="button" tabindex="0" aria-label={'Preview ' + item.name}
+              onclick={() => previewResume(item)}
+              onkeydown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  void previewResume(item);
+                }
+              }}>
+              <ResumePdfThumbnail src={item.previewUrl} />
+              <span class="library-preview-label">First page · click to preview full document</span>
             </div>
-            <div class="job-actions">
-              <button class="secondary" type="button" onclick={() => { selectedResume = resume; resumeDialogOpen = true; }}>View / manage</button>
-              <a href={'/api/resumes/' + resume.id}>Download</a>
-              <button class="secondary" type="button" onclick={() => extractResume(resume.id, resume.filename)} disabled={busy}>{busy ? 'Working…' : 'Extract details'}</button>
-              <DisclosureSection id={'resume-delete-' + resume.id} title="Advanced" summary="Delete this uploaded resume" tier="advanced" description="This permanently removes the original uploaded file from local storage. The confirmed profile is managed separately.">
-                <button class="danger-button" type="button" onclick={() => requestRemoveResume(resume.id)} disabled={busy}>Delete</button>
-              </DisclosureSection>
+            <div class="library-resume-copy">
+              <div class="library-item-meta">
+                <span class={'library-kind library-kind-' + item.kind}>{item.kind === 'uploaded' ? 'Imported' : item.kind === 'builder' ? 'Resume Studio' : 'Job tailored'}</span>
+                <span>{item.format}</span>
+              </div>
+              <h3>{item.name}</h3>
+              <p class="fine-print">{item.details}</p>
+              <p class="fine-print">Updated {new Date(item.updatedAt).toLocaleString()}</p>
+              <div class="job-actions library-actions">
+                <button class="secondary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}>Preview</button>
+                <a class="secondary" href={item.editUrl}>{item.kind === 'builder' ? 'Edit resume' : 'Edit a copy'}</a>
+                {#if item.kind === 'uploaded'}
+                  <a href={'/api/resumes/' + item.id}>Download original</a>
+                  <button class="quiet-button" type="button" onclick={() => extractResume(item.id, item.name)} disabled={busy}>Extract details</button>
+                  <DisclosureSection id={'resume-delete-' + item.id} title="Advanced" summary="Delete original file" tier="advanced" description="This permanently removes the original uploaded file from local storage. Saved and tailored resume copies are managed separately.">
+                    <button class="danger-button" type="button" onclick={() => requestRemoveResume(item.id)} disabled={busy}>Delete file</button>
+                  </DisclosureSection>
+                {/if}
+              </div>
             </div>
           </article>
         {/each}
       </div>
-      {:else}
-        <div class="empty-state"><h3>No resumes match</h3><p>Try a different file name.</p></div>
-      {/if}
+      <nav class="library-pagination" aria-label="Resume library pages">
+        <button class="secondary" type="button" onclick={() => libraryPageNumber = Math.max(1, libraryPageNumber - 1)} disabled={libraryPageNumber <= 1}>Previous</button>
+        <span>Page <strong>{libraryPageNumber}</strong> of {libraryPageCount} <small>· {filteredLibraryItems.length} resumes</small></span>
+        <button class="secondary" type="button" onclick={() => libraryPageNumber = Math.min(libraryPageCount, libraryPageNumber + 1)} disabled={libraryPageNumber >= libraryPageCount}>Next</button>
+      </nav>
     {/if}
   </section>
-  <Dialog bind:open={resumeDialogOpen} title={selectedResume?.filename ?? 'Resume details'} description="Original resume files are stored locally. Review extracted information before using it.">
-    {#if selectedResume}
-      <div class="resume-dialog-details">
-        <p><strong>Format:</strong> {selectedResume.contentType === 'application/pdf' ? 'PDF' : 'DOCX'}</p>
-        <p><strong>Size:</strong> {formatSize(selectedResume.sizeBytes)}</p>
-        <p><strong>Uploaded:</strong> {new Date(selectedResume.createdAt).toLocaleString()}</p>
-        <p class="fine-print">SHA-256 {selectedResume.sha256}</p>
-        <div class="account-form-actions">
-          <a class="secondary" href={'/api/resumes/' + selectedResume.id}>Download original</a>
-          <button class="primary" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; void extractResume(item.id, item.filename); }} disabled={busy}>Extract details</button>
-          <DisclosureSection id="resume-delete-file" title="Advanced" summary="Delete the original uploaded file" tier="advanced" description="This permanently removes the uploaded file from local resume storage. Extracted profile information is managed separately.">
-            <button class="danger-button" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; requestRemoveResume(item.id); }} disabled={busy}>Delete file</button>
-          </DisclosureSection>
-        </div>
-      </div>
-    {/if}
-  </Dialog>
   <Dialog bind:open={deleteDialogOpen} title="Delete resume?" description="This permanently removes the original file from local resume storage.">
     {#if pendingResumeDelete}
       <p>Delete <strong>{pendingResumeDelete.filename}</strong>?</p>
@@ -483,4 +536,50 @@
       </div>
     {/if}
   </Dialog>
+  <Dialog bind:open={previewOpen} title={previewItem?.name ?? 'Resume preview'} description={previewItem?.details ?? 'Preview of the selected resume.'}>
+    {#if previewBusy}
+      <p class="fine-print" role="status">Preparing PDF preview…</p>
+    {:else if previewError}
+      <p class="error" role="alert">{previewError}</p>
+    {:else if previewBlob}
+      <ResumePdfViewer pdf={previewBlob} />
+    {/if}
+    {#if previewItem}
+      <div class="job-actions library-preview-actions">
+        <a class="secondary" href={previewItem.editUrl}>{previewItem.kind === 'builder' ? 'Edit resume' : 'Create editable copy'}</a>
+        {#if previewItem.kind === 'uploaded'}<a href={'/api/resumes/' + previewItem.id}>Download original</a>{/if}
+      </div>
+    {/if}
+  </Dialog>
 </main>
+
+<style>
+  .stored-resume-library { display: grid; gap: 1rem; }
+  .stored-resume-library > .section-heading { align-items: flex-start; }
+  .library-counts { display: grid; justify-items: end; gap: .1rem; color: var(--muted, #667085); font-size: .75rem; }
+  .library-counts strong { color: var(--text, #172b2e); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .library-counts small { margin-top: .25rem; }
+  .library-card-grid { align-items: stretch; }
+  .library-resume-card { display: grid; grid-template-columns: minmax(105px, .34fr) minmax(0, 1fr); gap: .9rem; min-width: 0; }
+  .library-preview-sheet { display: grid; justify-items: center; align-content: start; gap: .4rem; min-width: 0; padding: .55rem; border: 1px solid var(--border, #d8dee5); border-radius: 10px; background: var(--surface-muted, rgba(120,130,140,.05)); color: inherit; cursor: pointer; text-align: center; }
+  .library-preview-label { color: var(--muted, #667085); font-size: .68rem; }
+  .library-resume-copy { display: grid; align-content: start; gap: .35rem; min-width: 0; }
+  .library-resume-copy h3 { margin: 0; overflow-wrap: anywhere; font-size: 1rem; }
+  .library-resume-copy p { margin: 0; overflow-wrap: anywhere; }
+  .library-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; color: var(--muted, #667085); font-size: .7rem; }
+  .library-kind { display: inline-flex; padding: .2rem .45rem; border-radius: 5px; background: var(--surface-muted, rgba(120,130,140,.1)); color: var(--text, #344054); font-weight: 700; }
+  .library-kind-builder { background: rgba(10,97,100,.1); color: #0a6164; }
+  .library-kind-tailored { background: rgba(109,74,160,.1); color: #6d4aa0; }
+  .library-actions { align-items: center; margin-top: .35rem; gap: .45rem; }
+  .library-actions button, .library-actions a { min-height: 32px; padding: .35rem .6rem; font-size: .76rem; }
+  .library-pagination { display: flex; justify-content: center; align-items: center; gap: .8rem; padding: .75rem 0; color: var(--muted, #667085); font-size: .82rem; }
+  .library-pagination span { min-width: 150px; text-align: center; }
+  .library-pagination small { display: block; font-size: .7rem; }
+  .library-preview-actions { margin-top: .7rem; }
+  @media (max-width: 620px) {
+    .library-resume-card { grid-template-columns: 92px minmax(0, 1fr); gap: .65rem; padding: .7rem; }
+    .library-preview-sheet { padding: .35rem; }
+    .resume-thumbnail { min-height: 135px; }
+    .library-pagination { gap: .45rem; }
+  }
+</style>

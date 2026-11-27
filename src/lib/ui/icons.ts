@@ -40,7 +40,8 @@ export const ICON_OPTIONS = [
   'folder', 'folder_open', 'folder_managed', 'lock', 'lock_open', 'settings', 'tune', 'build', 'bookmark',
   'bookmark_add', 'edit', 'edit_note', 'delete', 'delete_outline', 'upload_file', 'file_upload',
   'check_circle', 'task_alt', 'send', 'open_in_new', 'category', 'sell', 'filter_list',
-  'notifications', 'home', 'dashboard', 'language', 'link', 'visibility', 'verified_user'
+  'notifications', 'home', 'dashboard', 'language', 'link', 'visibility', 'verified_user',
+  'mail', 'call', 'location_on', 'school', 'code', 'emoji_events', 'star', 'palette', 'format_quote', 'public', 'schedule', 'groups', 'support_agent', 'payments'
 ] as const;
 
 export const DEFAULT_ICONS: IconPreferences = {
@@ -87,3 +88,22 @@ export function loadIconPreferences(storage?: Pick<Storage, 'getItem'>): IconPre
 export function saveIconPreferences(value: IconPreferences, storage?: Pick<Storage, 'setItem'>): void {
   try { storage?.setItem(ICON_STORAGE_KEY, JSON.stringify(value)); } catch { /* Storage may be unavailable. */ }
 }
+
+
+export const RESUME_DESIGN_ICON_GLYPHS: Record<string, string> = {
+  work: '💼', work_outline: '💼', business_center: '💼',
+  search: '🔎', manage_search: '🔎', travel_explore: '🌐',
+  insights: '📈', query_stats: '📊', analytics: '📊',
+  assignment: '📋', assignment_turned_in: '✅', fact_check: '☑️',
+  account_circle: '👤', manage_accounts: '👥', person: '👤', person_search: '🔎',
+  description: '📄', article: '📰', folder: '📁', folder_open: '📂', folder_managed: '🗂️',
+  lock: '🔒', lock_open: '🔓', settings: '⚙️', tune: '🎚️', build: '🛠️',
+  bookmark: '🔖', bookmark_add: '🔖', edit: '✏️', edit_note: '📝', delete: '🗑️',
+  delete_outline: '🗑️', upload_file: '📤', file_upload: '📤', check_circle: '✅',
+  task_alt: '☑️', send: '📨', open_in_new: '↗️', category: '🗂️', sell: '🏷️',
+  filter_list: '☷', notifications: '🔔', home: '🏠', dashboard: '▦', language: '🌐',
+  link: '🔗', visibility: '👁️', verified_user: '🛡️', mail: '✉️', call: '📞',
+  location_on: '📍', school: '🎓', code: '💻', emoji_events: '🏆', star: '⭐',
+  palette: '🎨', format_quote: '❝', public: '🌍', schedule: '🕒', groups: '👥',
+  support_agent: '🎧', payments: '💳'
+};

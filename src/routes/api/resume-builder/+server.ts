@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
 import { createDocumentDownload, resumeExportBlocks } from '#lib/server/document-export.js';
+import { resumeDesignOptionsSchema } from '#lib/server/resume-builder-designs.js';
 
 const contentSchema = z.object({
   fullName: z.string().trim().min(1).max(90),
@@ -29,10 +30,30 @@ const contentSchema = z.object({
   languages: z.string().trim().max(3000).optional().default('')
 }).strict();
 
+const sectionsSchema = z.array(z.object({
+  id: z.string().regex(/^(summary|skills|experience|education|certifications|projects|volunteer|awards|languages|links|custom-[a-z0-9-]{1,40})$/),
+  title: z.string().trim().min(1).max(80),
+  visible: z.boolean(),
+  content: z.string().max(10000).optional()
+}).strict()).max(20).superRefine((sections, context) => {
+  const seen = new Set<string>();
+  sections.forEach((section, index) => {
+    if (seen.has(section.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: 'Resume section identifiers must be unique.' });
+    }
+    seen.add(section.id);
+    if (!section.id.startsWith('custom-') && section.content !== undefined) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'content'], message: 'Only custom sections accept custom content.' });
+    }
+  });
+});
+
 const schema = z.object({
   format: z.enum(['pdf', 'docx', 'txt']),
-  template: z.enum(['ats', 'modern', 'compact', 'executive']).optional().default('modern'),
+  template: z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline', 'custom']).optional().default('modern'),
   cjkLocale: z.enum(['ja', 'ko', 'zh-Hans', 'zh-Hant']).optional(),
+  sections: sectionsSchema.optional(),
+  design: resumeDesignOptionsSchema.optional(),
   content: contentSchema
 }).strict();
 
@@ -44,6 +65,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Correct the resume content before exporting.' }, { status: 400 });
   const content = parsed.data.content;
+  const sections = parsed.data.sections?.map(({ content: sectionContent, ...section }) =>
+    sectionContent === undefined ? section : { ...section, content: sectionContent }
+  );
   const text = [
     content.fullName,
     [content.email, content.phone, content.location].filter(Boolean).join(' | '),
@@ -53,7 +77,16 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     [content.linkedinUrl, content.portfolioUrl, content.githubUrl, content.otherLinks].filter(Boolean).join('\n')
   ].filter(Boolean).join('\n\n');
   try {
-    return createDocumentDownload(parsed.data.format, content.fullName + '-resume', 'Resume', text, resumeExportBlocks(content), parsed.data.template, parsed.data.cjkLocale);
+    return createDocumentDownload(
+      parsed.data.format,
+      content.fullName + '-resume',
+      'Resume',
+      text,
+      resumeExportBlocks(content, sections, parsed.data.design),
+      parsed.data.template,
+      parsed.data.cjkLocale,
+      parsed.data.design
+    );
   } catch {
     return json({ error: 'Resume could not be generated.' }, { status: 422 });
   }
