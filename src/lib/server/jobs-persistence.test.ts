@@ -17,7 +17,7 @@ vi.mock('node:dns/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:dns/promises')>();
   return {
     ...actual,
-    lookup: vi.fn(async () => [
+    lookup: vi.fn<(...args: unknown[]) => Promise<Array<{ address: string; family: number }>>>(async () => [
       { address: '93.184.216.34', family: 4 }
     ]) as unknown as typeof actual.lookup
   };
@@ -178,7 +178,7 @@ describe('multi-source retailer search', () => {
       displayName: 'Second Retailer',
       identifier: 'second-retailer-board'
     });
-    const request = vi.fn((input: string | URL | Request) => {
+    const request = vi.fn<typeof globalThis.fetch>((input) => {
       const url = String(input);
       const firstBoard = url.includes('/first-retailer-board/');
       const employer = firstBoard ? 'First Retailer' : 'Second Retailer';
@@ -1030,7 +1030,7 @@ describe('incremental job description updates', () => {
  
 describe('conditional HTTP source caching', () => {
   it('sends ETag validators and reuses the persisted response after HTTP 304', async () => {
-    const request = vi.fn()
+    const request = vi.fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ jobs: [{ id: 'cached-job' }] }), {
         status: 200,
         headers: { 'content-type': 'application/json', etag: '"jobs-v1"' }

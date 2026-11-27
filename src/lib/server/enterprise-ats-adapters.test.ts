@@ -2,12 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SourceConfig } from './sources.js';
 
 const mocks = vi.hoisted(() => ({
-  json: vi.fn(),
-  html: vi.fn(),
-  crawler: vi.fn(),
-  htmlPages: vi.fn(),
-  jsonPages: vi.fn(),
-  structured: vi.fn(() => [] as unknown[])
+  json: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  html: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  crawler: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  htmlPages: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  jsonPages: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  structured: vi.fn<(...args: unknown[]) => unknown[]>(() => [])
 }));
 
 vi.mock('./public-pages.js', () => ({
@@ -16,7 +16,7 @@ vi.mock('./public-pages.js', () => ({
   fetchApprovedSourceJsonPages: mocks.jsonPages,
   fetchApprovedSourceHtml: mocks.html,
   fetchApprovedSourceHtmlPages: mocks.htmlPages,
-  fetchApprovedSourceText: vi.fn(),
+  fetchApprovedSourceText: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   fetchPublicPageJobs: mocks.crawler
 }));
 

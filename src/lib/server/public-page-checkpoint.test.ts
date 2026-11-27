@@ -8,14 +8,14 @@ import { addSource } from './jobs.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 import { collectPublicPageJobs, verifyDiscoveredEmployerPage } from './public-pages.js';
 
-const mockHttpsRequest = vi.hoisted(() => vi.fn());
+const mockHttpsRequest = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>());
 vi.mock('node:https', () => ({ request: mockHttpsRequest }));
 vi.mock('node:dns/promises', () => ({
-  lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }])
+  lookup: vi.fn<(...args: unknown[]) => Promise<Array<{ address: string; family: number }>>>(async () => [{ address: '93.184.216.34', family: 4 }])
 }));
 vi.mock('./source-http-cache.js', () => ({
-  recordSourceHttpHostResponse: vi.fn(),
-  waitForSourceHttpHost: vi.fn(async () => {})
+  recordSourceHttpHostResponse: vi.fn<(...args: unknown[]) => void>(),
+  waitForSourceHttpHost: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {})
 }));
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;

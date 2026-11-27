@@ -181,7 +181,7 @@ describe('mailbox OAuth refresh and IMAP/POP3 XOAUTH2 exchanges', () => {
     process.env.MAXER_EMAIL_IMAP_OAUTH_REFRESH_TOKEN = 'refresh-token';
     process.env.MAXER_EMAIL_IMAP_OAUTH_CLIENT_ID = 'public-client';
     delete process.env.MAXER_EMAIL_IMAP_OAUTH_CLIENT_SECRET;
-    const fetchMock = vi.fn(async (_input: URL | RequestInfo, init?: RequestInit) => {
+    const fetchMock = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
       const body = String(init?.body ?? '');
       assert.ok(body.includes('grant_type=refresh_token'));
       assert.ok(body.includes('client_id=public-client'));
