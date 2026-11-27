@@ -50,8 +50,14 @@ describe('session and vault idle-timeout policy', () => {
   });
 
   it('falls back safely when persisted values are outside the allowed set', () => {
-    getDatabase().sqlite.prepare('UPDATE preferences SET session_idle_timeout_minutes = 999, vault_idle_timeout_minutes = -1 WHERE id = 1').run();
-    expect(getSessionIdleTimeoutMs()).toBe(30 * 60_000);
-    expect(getVaultIdleTimeoutMs()).toBe(5 * 60_000);
+    const database = getDatabase().sqlite;
+    database.exec('PRAGMA ignore_check_constraints = ON');
+    try {
+      database.prepare('UPDATE preferences SET session_idle_timeout_minutes = 999, vault_idle_timeout_minutes = -1 WHERE id = 1').run();
+      expect(getSessionIdleTimeoutMs()).toBe(30 * 60_000);
+      expect(getVaultIdleTimeoutMs()).toBe(5 * 60_000);
+    } finally {
+      database.exec('PRAGMA ignore_check_constraints = OFF');
+    }
   });
 });
