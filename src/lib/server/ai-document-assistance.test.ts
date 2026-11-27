@@ -292,7 +292,7 @@ describe('Resume Studio section rewrite guardrails', () => {
     expect(validateResumeBuilderSectionRewrite(
       'experience',
       'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers and processed transactions.',
-      'Retail Associate - Northstar Market\n2022 - Present\n• Helped customers and processed transactions.',
+      'Retail Associate - Northstar Market\n2022 - Present\n• Assisted shoppers and processed transactions.',
       evidence
     )).toBe(true);
     expect(validateResumeBuilderSectionRewrite(
