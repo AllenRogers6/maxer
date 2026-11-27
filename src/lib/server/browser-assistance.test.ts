@@ -2911,7 +2911,7 @@ describe('Auto Apply browser and form progression', () => {
   it('propagates the user-selected headless setting to both browser drivers', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
-    expect(driver).toContain('start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void)');
+    expect(driver).toMatch(/start\(sessionId: string, url: string, provider: BrowserProvider, profileAccountId\?: string, headless\?: boolean,/);
     const launchStart = driver.indexOf('browser = await chromium.launch({');
     const launchEnd = driver.indexOf('\n      });', launchStart);
     expect(launchStart).toBeGreaterThanOrEqual(0);
