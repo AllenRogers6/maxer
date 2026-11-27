@@ -373,6 +373,12 @@
     aiError = '';
   }
 
+  function useFullAiSection() {
+    resetAiRequest();
+    aiSelectedExcerpt = '';
+    aiSelectionTarget = null;
+  }
+
   async function requestAiRewrite() {
     const section = sections.find((item) => item.id === aiSelectedSectionId);
     if (!section || section.id === 'links') {
@@ -825,7 +831,7 @@
         {:else}
           <p class="muted">Choose a section, describe the result you want, and Maxer will return a suggestion. Nothing changes until you review and apply it.</p>
           <label>Resume section
-            <select value={aiSelectedSectionId} disabled={aiLoading} onchange={(event) => selectAiSection((event.currentTarget as HTMLSelectElement).value)>
+            <select value={aiSelectedSectionId} disabled={aiLoading} onchange={(event) => selectAiSection((event.currentTarget as HTMLSelectElement).value)}>
               {#each sections.filter((item) => item.id !== 'links') as section (section.id)}
                 <option value={section.id}>{section.title}</option>
               {/each}
@@ -835,7 +841,7 @@
             <div class="ai-selection-preview">
               <p class="eyebrow">SELECTED PDF TEXT</p>
               <p>{aiSelectedExcerpt}</p>
-              <button type="button" class="secondary" onclick={() => { aiSelectedExcerpt = ''; aiSelectionTarget = null; }}>Use the full section instead</button>
+              <button type="button" class="secondary" onclick={useFullAiSection}>Use the full section instead</button>
             </div>
           {/if}
           <label>Use a saved job or application as context
