@@ -62,8 +62,7 @@
     "test:api": "svelte-kit sync && vitest run src/routes/api src/lib/server/api.*.test.ts",
     "test:security": "svelte-kit sync && vitest run src/routes/api/auth/auth-api.test.ts src/routes/api/vault/vault-api.test.ts src/routes/api/extension/extension-api.test.ts src/lib/server/external-import-auth.test.ts src/lib/server/security-settings.test.ts src/lib/server/request-origin.test.ts src/lib/server/secure-public-fetch.test.ts src/lib/server/db/database-crypto.test.ts src/lib/server/vault.test.ts src/lib/server/api.resumes.test.ts src/lib/server/data-management.test.ts",
     "test:application": "svelte-kit sync && vitest run src/lib/server/application-field-evidence.test.ts src/lib/server/application-form-model.test.ts src/lib/server/application-workflow.test.ts src/lib/server/application-submission-approval.test.ts src/lib/server/application-submissions.test.ts src/lib/server/application-workflow-preferences.test.ts src/lib/server/application-outcome-snapshot.test.ts src/lib/server/application-value-normalization.test.ts src/lib/application-adapters.test.ts src/lib/application-adapter-config.test.ts",
-    "test:api-security": "playwright test e2e/api-security.spec.ts",
-    "test:coverage": "svelte-kit sync && vitest run --coverage"
+    "test:api-security": "playwright test e2e/api-security.spec.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
@@ -83,7 +82,6 @@
     "@playwright/test": "^1.56.1",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@types/node": "^26.0.0",
-    "@vitest/coverage-v8": "5.1.0",
     "oxlint": "1.95.0",
     "prettier": "^3.6.2",
     "prettier-plugin-svelte": "^3.4.0",
