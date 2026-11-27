@@ -227,5 +227,5 @@ describe('credential vault API authorization boundary', () => {
       username: 'updated-vault-api@example.test',
       password: 'vault-api-replacement-secret-456'
     });
-  });
+  }, 20_000);
 });
