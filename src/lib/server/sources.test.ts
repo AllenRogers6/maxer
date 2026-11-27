@@ -447,7 +447,7 @@ describe('additional public ATS adapters', () => {
   });
 
   it('uses SmartRecruiters public postings and reads full job descriptions', async () => {
-    const request = vi.fn<typeof fetch>().mockImplementation((url: URL | string) => {
+    const request = vi.fn<typeof fetch>().mockImplementation((url) => {
       const value = String(url);
       if (value.includes('/postings?')) {
         return jsonResponse({ content: [{
