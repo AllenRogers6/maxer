@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, extname, relative, resolve, sep } from 'node:path';
+import { dirname, extname, relative, resolve } from 'node:path';
 
 const root = process.cwd();
 const ignoredDirectories = new Set([
@@ -77,7 +77,7 @@ function headingAnchors(markdown) {
     heading = heading
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/<[^>]*>/g, '')
-      .replace(/\*\*?|__?|~~|(`+)/g, '')
+      .replace(/\*\*|__|~~|(`+)/g, '')
       .trim()
       .toLowerCase();
 
