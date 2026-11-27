@@ -34,7 +34,9 @@
     "desktop-runtime/**",
     "release-desktop/**",
     "static/fonts/generated/**",
-    "worker.mjs"
+    "worker.mjs",
+    ".stryker-tmp/**",
+    "**/.stryker-tmp/**"
   ],
   "overrides": [
     {

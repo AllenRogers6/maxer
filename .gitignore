@@ -38,3 +38,5 @@ venv/
 
 # Mutation testing artifacts
 stryker-tmp/
+
+.stryker-tmp/
