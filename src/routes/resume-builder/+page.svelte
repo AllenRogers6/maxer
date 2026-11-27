@@ -554,6 +554,7 @@
     busy = true;
     errorMessage = '';
     notice = '';
+    const signature = currentSaveSignature();
     try {
       const response = await fetch('/api/resume-builder/documents', {
         method: 'POST',
@@ -576,7 +577,7 @@
       if (!response.ok || !result.document) throw new Error(result.error ?? 'Resume could not be saved.');
       savedDocumentId = result.document.id;
       savedDocumentVersion = result.document.version;
-      lastSavedSignature = currentSaveSignature();
+      lastSavedSignature = signature;
       notice = 'Resume saved to Stored resumes.';
       return true;
     } catch (error) {
@@ -648,6 +649,10 @@
     if (!savedDocumentId || currentSaveSignature() !== lastSavedSignature) {
       const saved = await saveResume();
       if (!saved) return;
+      if (currentSaveSignature() !== lastSavedSignature) {
+        errorMessage = 'Resume content changed while saving. Save again before exporting.';
+        return;
+      }
     }
     busy = true;
     errorMessage = '';
