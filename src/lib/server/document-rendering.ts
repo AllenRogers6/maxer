@@ -791,7 +791,7 @@ export function buildResumeDocumentBlocks(
     : [];
 
   const defaultOrder = ['summary', 'skills', 'experience', 'education', 'certifications', 'projects', 'volunteer', 'awards', 'languages', 'links'];
-  const configured = sectionConfig ?? defaultOrder.map((id) => ({
+  const configured: ResumeSectionConfig[] = sectionConfig ?? defaultOrder.map((id) => ({
     id,
     title: sections[id]?.[0]?.type === 'heading' ? sections[id]![0]!.text : id,
     visible: true

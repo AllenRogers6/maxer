@@ -76,6 +76,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Correct the resume content before exporting.' }, { status: 400 });
   const content = parsed.data.content;
+  const sections = parsed.data.sections?.map(({ content: sectionContent, ...section }) =>
+    sectionContent === undefined ? section : { ...section, content: sectionContent }
+  );
   const text = [
     content.fullName,
     [content.email, content.phone, content.location].filter(Boolean).join(' | '),
@@ -90,7 +93,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       content.fullName + '-resume',
       'Resume',
       text,
-      resumeExportBlocks(content, parsed.data.sections),
+      resumeExportBlocks(content, sections),
       parsed.data.template,
       parsed.data.cjkLocale,
       parsed.data.design
