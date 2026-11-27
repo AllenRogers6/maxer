@@ -1258,26 +1258,79 @@
               onclick={() => applyTemplate(choice.id)}
             >
               <span class={"template-sheet template-" + choice.id} aria-hidden="true">
-                {#if choice.id === 'modern' || choice.id === 'sidebar'}<span class="template-mock-rail"></span>{/if}
-                {#if choice.id === 'timeline'}<span class="template-mock-timeline"></span>{/if}
-                {#if choice.id === 'executive' || choice.id === 'bold'}
+                {#if choice.id === 'sidebar'}
+                  <span class="template-mock-rail"></span>
+                  <span class="template-sidebar-preview">
+                    <span class="template-mock-name">Alex Morgan</span>
+                    <span class="template-mock-contact">CONTACT</span>
+                    <span class="template-sidebar-detail"></span><span class="template-sidebar-detail short"></span>
+                    <span class="template-mock-contact">CORE SKILLS</span>
+                    <span class="template-sidebar-detail"></span><span class="template-sidebar-detail"></span><span class="template-sidebar-detail short"></span>
+                  </span>
+                  <span class="template-sidebar-main">
+                    <span class="template-mock-section">PROFILE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
+                  </span>
+                {:else if choice.id === 'timeline'}
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span>
+                  <span class="template-timeline-row"><span class="template-timeline-node"></span><span class="template-mock-section">EXPERIENCE</span></span>
+                  <span class="template-timeline-entry"><span class="template-mock-line long"></span><span class="template-mock-line medium"></span></span>
+                  <span class="template-timeline-row"><span class="template-timeline-node"></span><span class="template-mock-section">EDUCATION</span></span>
+                  <span class="template-timeline-entry"><span class="template-mock-line medium"></span></span>
+                  <span class="template-timeline-row"><span class="template-timeline-node"></span><span class="template-mock-section">SKILLS</span></span>
+                {:else if choice.id === 'custom'}
+                  <span class="template-custom-accent"></span>
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">CUSTOM LAYOUT · YOUR STYLE</span>
+                  <span class="template-custom-columns">
+                    <span><span class="template-custom-block"></span><span class="template-mock-line long"></span><span class="template-mock-line short"></span></span>
+                    <span><span class="template-custom-block alt"></span><span class="template-mock-line medium"></span><span class="template-mock-line long"></span></span>
+                  </span>
+                  <span class="template-mock-section">YOUR SECTIONS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'executive'}
                   <span class="template-mock-banner"><span class="template-mock-name">Alex Morgan</span><span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span></span>
+                  <span class="template-mock-section">LEADERSHIP PROFILE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">CAREER HIGHLIGHTS</span><span class="template-mock-line long"></span><span class="template-mock-line long"></span><span class="template-mock-line short"></span>
+                  <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'bold'}
+                  <span class="template-mock-banner"><span class="template-mock-name">ALEX MORGAN</span><span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span></span>
+                  <span class="template-bold-highlight">PROFILE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-bold-highlight">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line long"></span>
+                  <span class="template-bold-highlight">SKILLS</span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'serif'}
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span>
+                  <span class="template-serif-rule"></span>
+                  <span class="template-mock-section">PROFESSIONAL PROFILE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line short"></span>
+                  <span class="template-serif-rule"></span>
+                {:else if choice.id === 'minimal'}
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">Minneapolis · email · phone</span>
+                  <span class="template-minimal-gap"></span>
+                  <span class="template-mock-section">PROFILE</span><span class="template-mock-line medium"></span>
+                  <span class="template-minimal-gap"></span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'compact'}
+                  <span class="template-mock-name">Alex Morgan</span><span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span><span class="template-mock-line short"></span>
+                  <span class="template-mock-section">SKILLS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
+                {:else if choice.id === 'modern'}
+                  <span class="template-mock-rail"></span>
+                  <span class="template-mock-name">Alex Morgan</span>
+                  <span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span>
+                  <span class="template-modern-accent"></span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span><span class="template-mock-line short"></span>
+                  <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">SKILLS</span><span class="template-mock-line long"></span>
                 {:else}
                   <span class="template-mock-name">Alex Morgan</span>
                   <span class="template-mock-contact">Minneapolis · email · phone</span>
-                {/if}
-                {#if choice.id === 'compact'}
-                  <span class="template-mock-section">EXPERIENCE</span>
-                  <span class="template-mock-line long"></span><span class="template-mock-line medium"></span><span class="template-mock-line short"></span>
-                  <span class="template-mock-section">SKILLS</span>
-                  <span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
-                  <span class="template-mock-section">EDUCATION</span>
-                  <span class="template-mock-line medium"></span>
-                {:else}
-                  <span class="template-mock-section">EXPERIENCE</span>
-                  <span class="template-mock-line long"></span><span class="template-mock-line medium"></span><span class="template-mock-line"></span>
-                  <span class="template-mock-section">EDUCATION</span>
-                  <span class="template-mock-line medium"></span><span class="template-mock-line short"></span>
+                  <span class="template-mock-section">EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                  <span class="template-mock-section">EDUCATION</span><span class="template-mock-line medium"></span>
                 {/if}
               </span>
               <span class="template-option-copy">
@@ -1690,6 +1743,26 @@
   .template-timeline .template-mock-timeline { position: absolute; top: 12px; bottom: 12px; left: 9px; width: 2px; background: #17644a; }
   .template-timeline .template-mock-section { position: relative; color: #17644a; border: 0; }
   .template-timeline .template-mock-section::before { content: ''; position: absolute; left: -10px; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: #17644a; }
+  .template-sidebar-preview { display: grid; align-content: start; gap: 5px; position: absolute; inset: 10px auto 10px 22px; width: 27%; padding-right: 4px; border-right: 1px solid #d8dee5; }
+  .template-sidebar-preview .template-mock-name { font-size: clamp(.4rem, .7vw, .55rem); overflow-wrap: anywhere; }
+  .template-sidebar-detail { display: block; width: 100%; height: 2px; border-radius: 2px; background: #c7cbd8; }
+  .template-sidebar-detail.short { width: 65%; }
+  .template-sidebar-main { display: grid; align-content: start; gap: 4px; margin-left: 34%; }
+  .template-sidebar-main .template-mock-section { margin-top: 3px; }
+  .template-timeline-row { position: relative; display: flex; align-items: center; gap: 5px; margin-top: 5px; padding-left: 8px; }
+  .template-timeline-node { position: absolute; left: 0; width: 5px; height: 5px; border-radius: 50%; background: #17644a; }
+  .template-timeline-row .template-mock-section { margin: 0; }
+  .template-timeline-entry { display: grid; gap: 3px; margin-left: 8px; padding-left: 5px; border-left: 1px solid #9bb8aa; }
+  .template-custom-accent { position: absolute; inset: 0 0 auto; height: 5px; background: linear-gradient(90deg, #0a6164 0 38%, #c28c52 38% 66%, #5d65a3 66%); }
+  .template-custom-columns { display: grid; grid-template-columns: .85fr 1.15fr; gap: 7px; margin-top: 8px; }
+  .template-custom-columns > span { display: grid; align-content: start; gap: 4px; }
+  .template-custom-block { display: block; height: 30px; border-radius: 3px; background: #dbe9e8; }
+  .template-custom-block.alt { background: #e9e3f1; }
+  .template-bold-highlight { display: block; margin-top: 6px; padding: 3px 5px; border-radius: 2px; background: #59299c; color: #fff; font-size: clamp(.29rem, .55vw, .4rem); font-weight: 800; letter-spacing: .08em; }
+  .template-serif .template-mock-name, .template-serif .template-mock-contact { text-align: center; }
+  .template-serif-rule { display: block; width: 100%; height: 3px; margin: 2px 0; border-top: 1px solid #6e3844; border-bottom: 1px solid #6e3844; }
+  .template-minimal-gap { display: block; height: 9px; }
+  .template-modern-accent { display: block; width: 35%; height: 3px; margin-top: 3px; border-radius: 2px; background: #0a6164; }
   .custom-canvas-panel { display: grid; gap: 0.8rem; padding: 0.9rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; background: var(--surface-muted, rgba(120,130,140,.04)); }
   .custom-canvas-panel h3 { margin: 0; font-size: 1rem; }
   .custom-canvas-panel > p { margin: 0; }
