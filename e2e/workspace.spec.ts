@@ -147,6 +147,55 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(JSON.stringify(vaultBackup)).not.toContain(vaultSecret);
   expect(JSON.stringify(vaultBackup)).not.toContain('e2e-vault-user@example.test');
 
+  await page.goto('/resume-builder');
+  await expect(page.getByRole('heading', { name: 'Build your resume' })).toBeVisible();
+  await expect(page.getByLabel('Full name')).toHaveValue('Morgan Lee');
+  const resumePreviewStatus = page.locator('.preview-status');
+  await expect(resumePreviewStatus).toContainText('Up to date', { timeout: 20000 });
+
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await page.locator('#resume-section-summary textarea').fill(
+    'Customer support candidate with retail experience, clear communication, and a focus on resolving customer questions accurately.'
+  );
+  await page.getByRole('button', { name: /Add custom section/ }).click();
+  const customResumeSection = page.locator('.resume-section-editor').last();
+  await customResumeSection.locator('input.section-title-input').fill('Community Projects');
+  await customResumeSection.locator('textarea').fill(
+    'Created a local project portfolio and documented setup steps, troubleshooting, and user-facing improvements.'
+  );
+
+  await page.getByRole('button', { name: 'Design', exact: true }).click();
+  await page.getByRole('button', { name: /Custom canvas/ }).click();
+  await page.getByRole('button', { name: 'Start from scratch' }).click();
+  await page.getByLabel('Page structure').selectOption('top-band');
+  await page.getByLabel('Section treatment').selectOption('outlined');
+  await page.getByLabel('Page pattern').selectOption('waves');
+  await page.getByLabel('Page frame').selectOption('double');
+  await page.getByLabel('Design name').fill('E2E Independent Canvas');
+  await page.getByLabel('Description').fill('Custom page structure, pattern, frame, and section styling.');
+  await page.getByRole('button', { name: 'Save as new' }).click();
+  await expect(page.getByText('New design saved to your design library.')).toBeVisible();
+
+  await expect(resumePreviewStatus).toContainText('Up to date', { timeout: 20000 });
+  await page.getByRole('button', { name: 'Save to resumes' }).click();
+  await expect(page.getByText('Resume saved to Stored resumes.')).toBeVisible();
+
+  const builderPdfDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download PDF' }).first().click();
+  const builderPdfDownload = await builderPdfDownloadPromise;
+  expect(builderPdfDownload.suggestedFilename()).toMatch(/Morgan-Lee-resume\.pdf$/);
+  const builderPdfPath = await builderPdfDownload.path();
+  expect(builderPdfPath).not.toBeNull();
+  expect((await readFile(builderPdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
+
+  const builderDocxDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download DOCX' }).click();
+  const builderDocxDownload = await builderDocxDownloadPromise;
+  expect(builderDocxDownload.suggestedFilename()).toMatch(/Morgan-Lee-resume\.docx$/);
+  const builderDocxPath = await builderDocxDownload.path();
+  expect(builderDocxPath).not.toBeNull();
+  expect((await readFile(builderDocxPath!)).readUInt32LE(0)).toBe(0x04034b50);
+
   await page.goto('/');
   await page.goto('/__maxer-missing-route__');
   await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();

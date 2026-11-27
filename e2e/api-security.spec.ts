@@ -1,135 +1,140 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
 import { expect, test } from '@playwright/test';
 
+const apiRoot = resolve(process.cwd(), 'src/routes/api');
 const resourceId = '00000000-0000-4000-8000-000000000001';
 
-const protectedReadRoutes = [
-  '/api/accounts',
-  '/api/application-adapters',
-  '/api/application-sessions',
-  '/api/applications',
-  '/api/browser-profiles',
-  '/api/career-assessments',
-  '/api/career-learning-resources',
-  '/api/career-workspace',
-  '/api/categories',
-  '/api/cluster/status',
-  '/api/credential-providers',
-  '/api/custom-boards',
-  '/api/custom-feeds',
-  '/api/data/export',
-  '/api/desktop/preferences',
-  '/api/employer-boards',
-  '/api/extension/connections',
-  '/api/jobs',
-  '/api/local-ai',
-  '/api/notifications',
-  '/api/plugins',
-  '/api/preferences',
-  '/api/progress',
-  '/api/resume-snippets',
-  '/api/resumes',
-  '/api/sources',
-  '/api/vault',
-  '/api/employer-boards',
-  '/api/exchange-rates',
-  '/api/search-presets',
-  '/api/ai/consent-events',
-  '/api/application-replies',
-  '/api/notification-settings',
-  '/api/resumes/' + resourceId,
-  '/api/resumes/' + resourceId + '/preview',
-  '/api/sources/' + resourceId + '/policy',
-  '/api/sources/' + resourceId + '/history',
-  '/api/plugins/' + resourceId + '/storage',
-  '/api/jobs/' + resourceId + '/categories'
-] as const;
+type AccessPolicy = 'owner-session' | 'extension-token' | 'bearer-token' | 'cluster-signature';
+interface ApiOperation {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
+  route: string;
+  requestPath: string;
+  policy: AccessPolicy;
+}
 
-const protectedMutationRoutes = [
-  { method: 'POST', path: '/api/applications' },
-  { method: 'POST', path: '/api/career-assessments' },
-  { method: 'POST', path: '/api/custom-boards' },
-  { method: 'POST', path: '/api/custom-feeds' },
-  { method: 'POST', path: '/api/data/delete' },
-  { method: 'PUT', path: '/api/desktop/preferences' },
-  { method: 'POST', path: '/api/extension/connections' },
-  { method: 'POST', path: '/api/jobs' },
-  { method: 'PATCH', path: '/api/local-ai' },
-  { method: 'POST', path: '/api/onboarding' },
-  { method: 'POST', path: '/api/plugins' },
-  { method: 'PUT', path: '/api/preferences' },
-  { method: 'PUT', path: '/api/profile' },
-  { method: 'PUT', path: '/api/progress' },
-  { method: 'POST', path: '/api/resume-snippets' },
-  { method: 'POST', path: '/api/resumes' },
-  { method: 'POST', path: '/api/vault' },
-  { method: 'POST', path: '/api/vault/credentials' },
-  { method: 'POST', path: '/api/searches' },
-  { method: 'PUT', path: '/api/schedule' },
-  { method: 'POST', path: '/api/analytics' },
-  { method: 'POST', path: '/api/ai/improve' },
-  { method: 'POST', path: '/api/sources/bulk' },
-  { method: 'POST', path: '/api/exchange-rates' },
-  { method: 'POST', path: '/api/search-presets' },
-  { method: 'POST', path: '/api/onboarding/skip' },
-  { method: 'POST', path: '/api/local-ai/setup' },
-  { method: 'POST', path: '/api/local-ai/search' },
-  { method: 'POST', path: '/api/local-ai/discover' },
-  { method: 'POST', path: '/api/plugins/install' },
-  { method: 'POST', path: '/api/plugins/inspect' },
-  { method: 'POST', path: '/api/jobs/import' },
-  { method: 'POST', path: '/api/diagnostics/client' },
-  { method: 'PUT', path: '/api/progress/cosmetics' },
-  { method: 'PATCH', path: '/api/jobs/' + resourceId },
-  { method: 'DELETE', path: '/api/jobs/' + resourceId },
-  { method: 'PATCH', path: '/api/plugins/' + resourceId },
-  { method: 'DELETE', path: '/api/plugins/' + resourceId },
-  { method: 'PATCH', path: '/api/sources/' + resourceId },
-  { method: 'DELETE', path: '/api/sources/' + resourceId },
-  { method: 'PATCH', path: '/api/accounts/' + resourceId },
-  { method: 'DELETE', path: '/api/accounts/' + resourceId },
-  { method: 'PATCH', path: '/api/categories/' + resourceId },
-  { method: 'DELETE', path: '/api/categories/' + resourceId },
-  { method: 'PATCH', path: '/api/custom-feeds/' + resourceId },
-  { method: 'DELETE', path: '/api/custom-feeds/' + resourceId },
-  { method: 'PATCH', path: '/api/custom-boards/' + resourceId },
-  { method: 'DELETE', path: '/api/custom-boards/' + resourceId },
-  { method: 'PATCH', path: '/api/notifications/' + resourceId },
-  { method: 'PUT', path: '/api/sources/' + resourceId + '/policy' },
-  { method: 'PUT', path: '/api/plugins/' + resourceId + '/storage' },
-  { method: 'PUT', path: '/api/jobs/' + resourceId + '/categories' },
-  { method: 'POST', path: '/api/search-presets/' + resourceId },
-  { method: 'DELETE', path: '/api/search-presets/' + resourceId },
-  { method: 'PUT', path: '/api/cover-letters/' + resourceId },
-  { method: 'PATCH', path: '/api/resume-snippets/' + resourceId },
-  { method: 'PATCH', path: '/api/employer-boards/' + resourceId },
-  { method: 'POST', path: '/api/resumes/' + resourceId + '/extract' },
-  { method: 'PUT', path: '/api/resumes/' + resourceId + '/extract' },
-  { method: 'PATCH', path: '/api/jobs/' + resourceId + '/disposition' },
-  { method: 'POST', path: '/api/jobs/' + resourceId + '/cover-letter' },
-  { method: 'POST', path: '/api/jobs/' + resourceId + '/tailor' },
-  { method: 'DELETE', path: '/api/local-ai/managed' }
-] as const;
+const publicAuthOperations = new Map([
+  ['GET /api/auth/status', 'Intentionally reports only initialization and current-session state.'],
+  ['POST /api/auth/setup', 'First-run owner bootstrap validates password confirmation and rejects repeat setup.'],
+  ['POST /api/auth/login', 'Password-authenticated login issues a new owner session.'],
+  ['POST /api/auth/logout', 'Logout only revokes the presented session and clears authentication cookies.'],
+  ['POST /api/auth/guest', 'Creates a restricted guest session with no owner privileges.']
+]);
 
-test.describe('unauthenticated API access', () => {
-  for (const path of protectedReadRoutes) {
-    test('GET ' + path + ' requires a local owner session', async ({ request }) => {
-      const response = await request.get(path);
-      expect(response.status(), path + ' must not expose workspace data').toBe(401);
-    });
+function walk(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return walk(path);
+    return entry.isFile() && entry.name === '+server.ts' ? [path] : [];
+  });
+}
+
+function toRequestPath(route: string): string {
+  return route.replace(/\[([^\]]+)\]/g, (_match, parameter: string) => {
+    if (parameter === 'version') return '1';
+    if (parameter === 'code') return '15-1252';
+    return resourceId;
+  });
+}
+
+function classifyAccessPolicy(source: string, operation: string): AccessPolicy | null {
+  if (/authenticateBrowserExtension\s*\(/.test(source)) return 'extension-token';
+  if (/hasValidBearerToken\s*\(/.test(source)) return 'bearer-token';
+  if (/verifyClusterRequest\s*\(/.test(source)) return 'cluster-signature';
+  if (/locals\.ownerId/.test(source) && /status\s*:\s*401/.test(source)) return 'owner-session';
+  if (publicAuthOperations.has(operation)) return null;
+  throw new Error(
+    'API operation has no recognized access-control policy: ' + operation +
+    '. Add an explicit authorization policy or document it in publicAuthOperations.'
+  );
+}
+
+function discoverProtectedApiOperations(): ApiOperation[] {
+  const operations: ApiOperation[] = [];
+  const files = walk(apiRoot).sort();
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    const route = '/api/' + relative(apiRoot, file)
+      .split(sep)
+      .join('/')
+      .replace(/\/\+server\.ts$/, '');
+    const declarations = [...source.matchAll(
+      /export const\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS)\s*:\s*RequestHandler\b/g
+    )];
+
+    for (let index = 0; index < declarations.length; index += 1) {
+      const declaration = declarations[index]!;
+      const method = declaration[1] as ApiOperation['method'];
+      const start = declaration.index ?? 0;
+      const end = declarations[index + 1]?.index ?? source.length;
+      const operation = method + ' ' + route;
+      const policy = classifyAccessPolicy(source.slice(start, end), operation);
+      if (policy) {
+        operations.push({
+          method,
+          route,
+          requestPath: toRequestPath(route),
+          policy
+        });
+      }
+    }
   }
 
-  for (const route of protectedMutationRoutes) {
-    test(route.method + ' ' + route.path + ' requires a local owner session', async ({ request }) => {
-      const response = await request.fetch(route.path, {
-        method: route.method,
-        data: {}
+  if (files.length === 0) throw new Error('No SvelteKit API route handlers were discovered.');
+  return operations;
+}
+
+const protectedApiOperations = discoverProtectedApiOperations();
+
+test.describe('complete unauthenticated API access matrix', () => {
+  for (const operation of protectedApiOperations) {
+    test(operation.method + ' ' + operation.route + ' enforces ' + operation.policy, async ({ request }) => {
+      const response = await request.fetch(operation.requestPath, {
+        method: operation.method,
+        ...(operation.method === 'GET' || operation.method === 'OPTIONS' || operation.method === 'DELETE'
+          ? {}
+          : { data: {} })
       });
-      expect(response.status(), route.method + ' ' + route.path + ' must reject unauthenticated writes').toBe(401);
+
+      switch (operation.policy) {
+        case 'owner-session':
+        case 'extension-token':
+        case 'cluster-signature':
+          expect(
+            response.status(),
+            operation.method + ' ' + operation.route + ' must reject missing credentials'
+          ).toBe(401);
+          break;
+        case 'bearer-token':
+          expect(
+            [401, 503],
+            operation.method + ' ' + operation.route + ' must reject requests without its import token'
+          ).toContain(response.status());
+          break;
+      }
     });
   }
+});
 
-  test('extension status requires a valid extension connection token', async ({ request }) => {
-    const response = await request.get('/api/extension/status');
-    expect(response.status()).toBe(401);
+test.describe('intentional public authentication endpoints', () => {
+  test('auth status exposes only initialization and authentication booleans', async ({ request }) => {
+    const response = await request.get('/api/auth/status');
+    expect(response.status()).toBe(200);
+    const status = await response.json() as { initialized: boolean; authenticated: boolean };
+    expect(status.authenticated).toBe(false);
+    expect(typeof status.initialized).toBe('boolean');
+  });
+
+  test('guest access creates a restricted guest session, not an owner session', async ({ request }) => {
+    const response = await request.post('/api/auth/guest');
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, guest: true });
+    const cookie = response.headers()['set-cookie'] ?? '';
+    expect(cookie).toContain('maxer_guest=');
+    expect(cookie.toLowerCase()).toContain('httponly');
+    expect(cookie.toLowerCase()).toContain('samesite=strict');
+
+    const ownerData = await request.get('/api/jobs');
+    expect(ownerData.status(), 'a guest cookie must not grant owner API access').toBe(401);
   });
 });

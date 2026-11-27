@@ -40,6 +40,7 @@ Run focused suites while iterating:
 
 ```bash
 npm run test:api
+npm run test:api-security
 npm run test:security
 npm run test:application
 npm run test:ats-hermetic
@@ -95,7 +96,7 @@ File and network boundaries should include oversized inputs, malformed container
 
 ### User-workflow expectations
 
-Critical journeys should be exercised through the running application, not only by helper tests. Maintain browser coverage for setup, onboarding, job capture, application tracking, profile extraction and confirmation, job-specific resume tailoring, cover-letter creation, document export, data export, and permanent deletion.
+Critical journeys should be exercised through the running application, not only by helper tests. Maintain browser coverage for setup, onboarding, authenticated page navigation, connected-account creation, vault initialization and lock/recovery workflows, resume content editing and custom-design persistence, PDF/DOCX exports, job capture, application tracking, profile extraction and confirmation, job-specific resume tailoring, cover-letter creation, data export, and permanent deletion.
 
 UI checks should use accessible labels and roles. Include narrow viewport checks for primary screens and assert that route loads do not produce server errors or uncaught browser exceptions.
 
