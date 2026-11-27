@@ -126,8 +126,12 @@
     currentPage = Math.min(restorePage, pageCount);
     const activePage = pageNodes[currentPage - 1];
     if (activePage) {
-      container.scrollTop = pagesRoot.offsetTop + activePage.offsetTop - 12;
+      container.scrollTop = getScrollTop(activePage) - 12;
     }
+  }
+
+  function getScrollTop(element: HTMLElement): number {
+    return element.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
   }
 
   function updatePageFromScroll() {
@@ -135,7 +139,7 @@
     const marker = container.scrollTop + container.clientHeight * 0.36;
     let visiblePage = 1;
     for (let index = 0; index < pageNodes.length; index += 1) {
-      const top = pagesRoot.offsetTop + pageNodes[index]!.offsetTop;
+      const top = getScrollTop(pageNodes[index]!);
       if (top <= marker) visiblePage = index + 1;
       else break;
     }
@@ -146,7 +150,7 @@
     const target = pageNodes[page - 1];
     if (!target || !container) return;
     currentPage = page;
-    container.scrollTo({ top: pagesRoot.offsetTop + target.offsetTop - 12, behavior: 'smooth' });
+    container.scrollTo({ top: getScrollTop(target) - 12, behavior: 'smooth' });
   }
 
   function changeZoom(amount: number) {

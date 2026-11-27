@@ -625,7 +625,7 @@
         <div class="preview-status" role="status" aria-live="polite">
           {#if previewLoading}<span class="preview-dot updating"></span> Updating
           {:else if previewError}<span class="preview-dot"></span> Needs attention
-          {:else if previewUrl}<span class="preview-dot ready"></span> Up to date
+          {:else if previewBlob}<span class="preview-dot ready"></span> Up to date
           {:else}<span class="preview-dot"></span> Preparing
           {/if}
         </div>

@@ -1037,7 +1037,6 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
         const color = block.type === 'title' && style.headerStyle === 'banner' ? '1 1 1'
           : block.type === 'title' ? style.titleColor
           : block.type === 'heading' ? style.accentColor
-          : block.type === 'subtitle' && style.headerStyle === 'banner' ? '0.95 0.97 0.98'
           : block.type === 'subtitle' ? '0.32 0.37 0.40'
           : style.bodyColor;
         const alignment = block.type === 'title' ? style.titleAlignment : 'left';
