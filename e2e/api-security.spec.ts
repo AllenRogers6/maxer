@@ -3,6 +3,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 const apiRoot = resolve(process.cwd(), 'src/routes/api');
+const localOrigin = 'http://127.0.0.1:4173';
 const resourceId = '00000000-0000-4000-8000-000000000001';
 
 type AccessPolicy = 'owner-session' | 'extension-token' | 'bearer-token' | 'cluster-signature';
@@ -91,6 +92,7 @@ test.describe('complete unauthenticated API access matrix', () => {
     test(operation.method + ' ' + operation.route + ' enforces ' + operation.policy, async ({ request }) => {
       const response = await request.fetch(operation.requestPath, {
         method: operation.method,
+        headers: { origin: localOrigin },
         ...(operation.method === 'GET' || operation.method === 'OPTIONS' || operation.method === 'DELETE'
           ? {}
           : { data: {} })
@@ -126,7 +128,9 @@ test.describe('intentional public authentication endpoints', () => {
   });
 
   test('guest access creates a restricted guest session, not an owner session', async ({ request }) => {
-    const response = await request.post('/api/auth/guest');
+    const response = await request.post('/api/auth/guest', {
+      headers: { origin: localOrigin }
+    });
     expect(response.status()).toBe(200);
     expect(await response.json()).toEqual({ ok: true, guest: true });
     const cookie = response.headers()['set-cookie'] ?? '';
