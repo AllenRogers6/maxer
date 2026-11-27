@@ -1,6 +1,6 @@
 <script lang="ts">
   import { afterUpdate, onDestroy, onMount } from 'svelte';
-  import ResumePdfViewer from '$lib/components/ResumePdfViewer.svelte';
+  import ResumePdfViewer from '#lib/components/ResumePdfViewer.svelte';
   import type { PageData } from './$types.js';
 
   export let data: PageData;

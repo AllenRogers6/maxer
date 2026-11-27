@@ -219,8 +219,8 @@
   .pdf-zoom-controls .fit-width { width: auto; padding: 0 0.55rem; font-size: 0.75rem; }
   .pdf-scroll-region { position: relative; height: min(1180px, calc(100vh - 205px)); min-height: 640px; overflow: auto; padding: 1rem 0.65rem; background: #e8eaed; overscroll-behavior: contain; }
   .pdf-pages { display: grid; justify-items: center; gap: 1rem; min-width: max-content; }
-  .pdf-page { display: grid; justify-items: center; padding: 0; margin: 0; background: #fff; box-shadow: 0 2px 9px rgba(15,23,42,.18); }
-  .pdf-page-canvas { display: block; max-width: none; }
+  :global(.pdf-page) { display: grid; justify-items: center; padding: 0; margin: 0; background: #fff; box-shadow: 0 2px 9px rgba(15,23,42,.18); }
+  :global(.pdf-page-canvas) { display: block; max-width: none; }
   .pdf-viewer-placeholder { display: grid; place-items: center; min-height: 560px; color: #667085; text-align: center; }
   .pdf-refresh-indicator { position: sticky; top: 0.5rem; z-index: 2; width: max-content; max-width: 100%; margin: 0 auto 0.6rem; padding: 0.35rem 0.7rem; border: 1px solid #d0d5dd; border-radius: 20px; background: rgba(255,255,255,.94); color: #475467; font-size: 0.75rem; box-shadow: 0 2px 8px rgba(15,23,42,.08); }
   .pdf-viewer-error { position: sticky; bottom: 0; margin: 0.5rem auto 0; padding: 0.65rem; border: 1px solid #fecdca; border-radius: 8px; background: #fff4f2; color: #b42318; font-size: 0.85rem; }
