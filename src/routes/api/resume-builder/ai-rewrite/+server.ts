@@ -11,6 +11,7 @@ const schema = z.object({
   content: z.string().trim().min(1).max(12000),
   instruction: z.string().trim().min(5).max(1500),
   jobPostingId: z.string().trim().min(1).max(128).optional(),
+  selectionOnly: z.boolean().optional(),
   consent: z.literal(true)
 }).strict();
 
@@ -39,6 +40,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       sectionTitle: parsed.data.sectionTitle,
       content: parsed.data.content,
       instruction: parsed.data.instruction,
+      selectionOnly: parsed.data.selectionOnly,
       profile: profile as unknown as Record<string, unknown>,
       job
     });
