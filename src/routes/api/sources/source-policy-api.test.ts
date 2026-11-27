@@ -28,13 +28,13 @@ function event(method: string, path: string, ownerId: number | null, id = '', bo
 }
 
 async function createPublicPageSource(): Promise<string> {
-  const identifier = 'https://careers.example.test/policy-test-' + (++sourceSequence);
+  const identifier = 'https://careers.policy-fixture.example.com/policy-test-' + (++sourceSequence);
   const response = await createSource(event('POST', '/api/sources', 1, '', {
     kind: 'public_page',
     displayName: 'Policy test ' + sourceSequence,
     identifier
   }));
-  expect(response.status).toBe(201);
+  expect(response.status, await response.text()).toBe(201);
   const row = getDatabase().sqlite.prepare(
     'SELECT id FROM source_configurations WHERE kind=? AND identifier=?'
   ).get('public_page', identifier) as { id: string } | undefined;
