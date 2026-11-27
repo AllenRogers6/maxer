@@ -93,7 +93,8 @@ describe('plugin management and capability storage APIs', () => {
       sourceCode, permissions: ['storage', 'jobs.read'], enabled: true
     }, id));
     expect(enabled.status).toBe(200);
-    expect((await listPlugins(event('GET', '/api/plugins', 1)).then(response => response.json())).plugins)
+    const updatedListing = await listPlugins(event('GET', '/api/plugins', 1));
+    expect((await updatedListing.json()).plugins)
       .toEqual([expect.objectContaining({ id, enabled: true })]);
   });
 
@@ -110,13 +111,13 @@ describe('plugin management and capability storage APIs', () => {
       key: 'profile.preferences', value: { theme: 'dark', pinned: ['jobs', 'career'] }
     }, id));
     expect(saved.status).toBe(200);
-    await expect(getStorage(event('GET', '/api/plugins/' + id + '/storage?key=profile.preferences', 1, undefined, id)).then(r => r.json()))
-      .resolves.toEqual({ value: { theme: 'dark', pinned: ['jobs', 'career'] } });
+    const stored = await getStorage(event('GET', '/api/plugins/' + id + '/storage?key=profile.preferences', 1, undefined, id));
+    expect(await stored.json()).toEqual({ value: { theme: 'dark', pinned: ['jobs', 'career'] } });
 
     const removed = await deleteStorage(event('DELETE', '/api/plugins/' + id + '/storage', 1, { key: 'profile.preferences' }, id));
     expect(await removed.json()).toMatchObject({ ok: true, removed: true });
-    expect((await getStorage(event('GET', '/api/plugins/' + id + '/storage?key=profile.preferences', 1, undefined, id)).then(r => r.json())))
-      .toEqual({ value: null });
+    const afterRemoval = await getStorage(event('GET', '/api/plugins/' + id + '/storage?key=profile.preferences', 1, undefined, id));
+    expect(await afterRemoval.json()).toEqual({ value: null });
   });
 
   it('atomically rejects storage writes when SQLite fails and does not leave a partial value', async () => {
@@ -174,6 +175,7 @@ describe('plugin management and capability storage APIs', () => {
     expect((await getStorage(event('GET', '/api/plugins/' + missing + '/storage?key=private', 1, undefined, missing))).status).toBe(404);
     const id = await createStoragePlugin();
     expect((await deletePlugin(event('DELETE', '/api/plugins/' + id, 1, undefined, id))).status).toBe(200);
-    expect((await listPlugins(event('GET', '/api/plugins', 1)).then(response => response.json())).plugins).toEqual([]);
+    const remaining = await listPlugins(event('GET', '/api/plugins', 1));
+    expect((await remaining.json()).plugins).toEqual([]);
   });
 });
