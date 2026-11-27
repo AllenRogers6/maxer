@@ -62,7 +62,7 @@ npm run test:employer-refresh-workers
 npm run test:document-exports
 ```
 
-Run broad verification:
+Run broad verification (including the full Playwright E2E suite):
 
 ```bash
 npm run verify
