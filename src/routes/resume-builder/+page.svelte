@@ -59,7 +59,7 @@
   };
 
   type ExportFormat = 'pdf' | 'docx' | 'txt';
-  type Template = 'ats' | 'modern' | 'compact' | 'executive';
+  type Template = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline';
   type EditorTab = 'personal' | 'content' | 'ai' | 'design';
   type PdfEditTarget =
     | { kind: 'section-content'; sectionId: string; label: string; start: number; end: number; original: string; context?: string }
@@ -67,10 +67,15 @@
     | { kind: 'draft-field'; field: keyof ResumeDraft; label: string; start: number; end: number; original: string; context?: string };
 
   const templateChoices: Array<{ id: Template; name: string; description: string }> = [
-    { id: 'ats', name: 'ATS Classic', description: 'Clean single-column layout for straightforward scanning.' },
-    { id: 'modern', name: 'Modern Teal', description: 'Contemporary hierarchy with restrained color and a top rule.' },
-    { id: 'compact', name: 'Compact', description: 'Tighter spacing for experience-heavy resumes.' },
-    { id: 'executive', name: 'Executive', description: 'Centered name and stronger section hierarchy.' }
+    { id: 'ats', name: 'ATS Classic', description: 'Clean single-column layout optimized for applicant tracking.' },
+    { id: 'modern', name: 'Modern Teal', description: 'Contemporary spacing with a restrained teal accent rail.' },
+    { id: 'compact', name: 'Compact', description: 'Dense typography for longer work histories.' },
+    { id: 'executive', name: 'Executive', description: 'Formal navy banner and centered header.' },
+    { id: 'sidebar', name: 'Sidebar', description: 'Indigo page rail with an inset content column.' },
+    { id: 'minimal', name: 'Minimal', description: 'Monochrome, spacious layout with understated headings.' },
+    { id: 'serif', name: 'Classic Serif', description: 'Traditional centered presentation with formal rules.' },
+    { id: 'bold', name: 'Bold Impact', description: 'High-contrast color banner and section bands.' },
+    { id: 'timeline', name: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' }
   ];
 
   const profile = data.profile;
@@ -97,10 +102,14 @@
     projects: profile.projects ?? '',
     volunteerExperience: profile.volunteerExperience ?? '',
     awards: profile.awards ?? '',
-    languages: profile.languages ?? ''
+    languages: profile.languages ?? '',
+    ...(data.initialContent as Partial<ResumeDraft> | undefined)
   };
 
-  let sections: ResumeSection[] = [
+  let sections: ResumeSection[] = data.initialSections?.map((section) => ({
+    ...section,
+    content: section.content ?? ''
+  })) ?? [
     { id: 'summary', title: 'Professional Summary', visible: true, content: draft.summary },
     { id: 'experience', title: 'Work Experience', visible: true, content: draft.experience },
     { id: 'skills', title: 'Skills', visible: true, content: draft.skills },
@@ -125,8 +134,8 @@
     languages: 'languages'
   };
 
-  let template: Template = 'modern';
-  let design: ResumeDesign = {
+  let template: Template = (data.initialTemplate as Template | undefined) ?? 'modern';
+  const defaultDesign: ResumeDesign = {
     accentColor: '#0A6164',
     titleColor: '#14292F',
     bodyColor: '#1F292B',
@@ -145,6 +154,15 @@
     headingRule: false,
     showPageNumbers: true
   };
+  let design: ResumeDesign = {
+    ...defaultDesign,
+    ...(data.initialDesign as Partial<ResumeDesign> | undefined)
+  };
+  let savedDocumentId = data.savedDocumentId ?? '';
+  let savedDocumentVersion = data.savedDocumentVersion ?? 0;
+  let saveSourceKind = data.sourceKind ?? 'profile';
+  let saveSourceId = data.sourceId ?? null;
+  let lastSavedSignature = '';
   let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
   let busy = false;
   let errorMessage = '';
@@ -520,6 +538,57 @@
     };
   }
 
+  function currentSaveSignature() {
+    return JSON.stringify({
+      title: [draft.fullName, draft.targetTitle || 'Resume'].filter(Boolean).join(' — ').slice(0, 180),
+      content: requestContent(),
+      sections: requestSections(),
+      template,
+      design,
+      sourceKind: saveSourceKind,
+      sourceId: saveSourceId
+    });
+  }
+
+  async function saveResume(): Promise<boolean> {
+    busy = true;
+    errorMessage = '';
+    notice = '';
+    try {
+      const response = await fetch('/api/resume-builder/documents', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ...(savedDocumentId ? { id: savedDocumentId, expectedVersion: savedDocumentVersion } : {}),
+          title: [draft.fullName, draft.targetTitle || 'Resume'].filter(Boolean).join(' — ').slice(0, 180),
+          content: requestContent(),
+          sections: requestSections(),
+          template,
+          design,
+          sourceKind: saveSourceKind,
+          sourceId: saveSourceId
+        })
+      });
+      const result = await response.json() as {
+        document?: { id: string; version: number };
+        error?: string;
+      };
+      if (!response.ok || !result.document) throw new Error(result.error ?? 'Resume could not be saved.');
+      savedDocumentId = result.document.id;
+      savedDocumentVersion = result.document.version;
+      lastSavedSignature = currentSaveSignature();
+      notice = 'Resume saved to Stored resumes.';
+      return true;
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Resume could not be saved.';
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
+
+
   $: previewSignature = JSON.stringify({ draft, sections, template, design, cjkLocale });
 
   afterUpdate(() => {
@@ -529,6 +598,7 @@
   });
 
   onMount(() => {
+    if (savedDocumentId) lastSavedSignature = currentSaveSignature();
     if (previewSignature && !lastScheduledSignature) {
       lastScheduledSignature = previewSignature;
       schedulePreview();
@@ -575,6 +645,10 @@
   }
 
   async function download(format: ExportFormat) {
+    if (!savedDocumentId || currentSaveSignature() !== lastSavedSignature) {
+      const saved = await saveResume();
+      if (!saved) return;
+    }
     busy = true;
     errorMessage = '';
     notice = '';
@@ -597,7 +671,7 @@
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notice = format.toUpperCase() + ' generated using the current resume content and design.';
+      notice = format.toUpperCase() + ' generated and saved to Stored resumes.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume export failed.';
     } finally {
@@ -635,6 +709,41 @@
         spacing: 'relaxed', lineSpacing: 1.48, paragraphSpacing: 6, pageSize: 'letter',
         headerStyle: 'banner', headingCase: 'uppercase', titleAlignment: 'center',
         headingRule: true, showPageNumbers: true
+      },
+      sidebar: {
+        accentColor: '#3D4794', titleColor: '#1F2B52', bodyColor: '#222938',
+        bodySize: 9.1, titleSize: 23, subtitleSize: 8.8, headingSize: 10.2, margin: 48,
+        spacing: 'normal', lineSpacing: 1.4, paragraphSpacing: 4, pageSize: 'letter',
+        headerStyle: 'rule', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
+      },
+      minimal: {
+        accentColor: '#575D63', titleColor: '#202124', bodyColor: '#2E3033',
+        bodySize: 9.2, titleSize: 23, subtitleSize: 8.5, headingSize: 9.8, margin: 62,
+        spacing: 'relaxed', lineSpacing: 1.52, paragraphSpacing: 6, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'title', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: false
+      },
+      serif: {
+        accentColor: '#6E3844', titleColor: '#38292B', bodyColor: '#2E2829',
+        bodySize: 9.4, titleSize: 25, subtitleSize: 9, headingSize: 10.5, margin: 56,
+        spacing: 'normal', lineSpacing: 1.46, paragraphSpacing: 5, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'title', titleAlignment: 'center',
+        headingRule: true, showPageNumbers: true
+      },
+      bold: {
+        accentColor: '#59299C', titleColor: '#1F1938', bodyColor: '#22202C',
+        bodySize: 9.3, titleSize: 25, subtitleSize: 9, headingSize: 10.5, margin: 50,
+        spacing: 'normal', lineSpacing: 1.4, paragraphSpacing: 4.5, pageSize: 'letter',
+        headerStyle: 'banner', headingCase: 'uppercase', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
+      },
+      timeline: {
+        accentColor: '#17644A', titleColor: '#153B2F', bodyColor: '#202E28',
+        bodySize: 9.1, titleSize: 24, subtitleSize: 9, headingSize: 10.2, margin: 50,
+        spacing: 'normal', lineSpacing: 1.4, paragraphSpacing: 4.5, pageSize: 'letter',
+        headerStyle: 'rule', headingCase: 'title', titleAlignment: 'left',
+        headingRule: false, showPageNumbers: true
       }
     };
     design = { ...presets[value] };
@@ -699,9 +808,10 @@
     <div>
       <p class="eyebrow">RESUME STUDIO</p>
       <h1>Build your resume</h1>
-      <p class="muted">Edit every section, rearrange the layout, customize the design, and see the PDF update as you work. Changes here do not overwrite your confirmed profile.</p>
+      <p class="muted">Edit every section, rearrange the layout, customize the design, and see the PDF update as you work. Save this version to Stored resumes without changing your confirmed profile.</p>
     </div>
     <div class="builder-heading-actions">
+      <button class="secondary" type="button" onclick={saveResume} disabled={busy}>{savedDocumentId ? 'Save changes' : 'Save to resumes'}</button>
       <button class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>Export DOCX</button>
       <button class="primary" type="button" onclick={() => download('pdf')} disabled={busy}>{busy ? 'Preparing…' : 'Download PDF'}</button>
     </div>
@@ -897,8 +1007,9 @@
               onclick={() => applyTemplate(choice.id)}
             >
               <span class={"template-sheet template-" + choice.id} aria-hidden="true">
-                {#if choice.id === 'modern'}<span class="template-mock-rail"></span>{/if}
-                {#if choice.id === 'executive'}
+                {#if choice.id === 'modern' || choice.id === 'sidebar'}<span class="template-mock-rail"></span>{/if}
+                {#if choice.id === 'timeline'}<span class="template-mock-timeline"></span>{/if}
+                {#if choice.id === 'executive' || choice.id === 'bold'}
                   <span class="template-mock-banner"><span class="template-mock-name">Alex Morgan</span><span class="template-mock-contact">MINNEAPOLIS · EMAIL · PHONE</span></span>
                 {:else}
                   <span class="template-mock-name">Alex Morgan</span>
@@ -1174,6 +1285,25 @@
   .template-executive .template-mock-name { font-size: clamp(.56rem, 1vw, .74rem); }
   .template-executive .template-mock-contact { font-size: clamp(.25rem, .52vw, .37rem); }
   .template-executive .template-mock-section { color: #40516d; border: 0; border-bottom: 1px solid #40516d; text-align: center; letter-spacing: .12em; }
+  .template-sidebar { padding-left: 21px; border-left: 12px solid #3d4794; }
+  .template-sidebar .template-mock-rail { position: absolute; left: 15px; top: 10px; bottom: 10px; width: 2px; background: #3d4794; }
+  .template-sidebar .template-mock-name { color: #1f2b52; }
+  .template-sidebar .template-mock-section { color: #3d4794; border-bottom: 2px solid #3d4794; }
+  .template-minimal { padding: 13px 14px; gap: 6px; border-color: #e4e4e7; }
+  .template-minimal .template-mock-name { color: #202124; font-weight: 500; letter-spacing: .03em; }
+  .template-minimal .template-mock-section { color: #575d63; border-bottom: 1px solid #a1a1aa; letter-spacing: 0; }
+  .template-minimal .template-mock-line { height: 2px; background: #d4d4d8; }
+  .template-serif { padding: 13px 12px; gap: 5px; }
+  .template-serif .template-mock-name, .template-serif .template-mock-contact { text-align: center; font-family: Georgia, 'Times New Roman', serif; }
+  .template-serif .template-mock-name { color: #38292b; font-weight: 600; }
+  .template-serif .template-mock-section { color: #6e3844; font-family: Georgia, 'Times New Roman', serif; border-bottom: 1px solid #6e3844; letter-spacing: 0; }
+  .template-bold { padding: 8px 10px; border-top: 7px solid #59299c; }
+  .template-bold .template-mock-banner { background: #59299c; margin-top: -2px; padding: 8px 5px; }
+  .template-bold .template-mock-section { padding: 3px 4px; color: #fff; background: #59299c; border: 0; letter-spacing: .08em; }
+  .template-timeline { padding-left: 17px; }
+  .template-timeline .template-mock-timeline { position: absolute; top: 12px; bottom: 12px; left: 9px; width: 2px; background: #17644a; }
+  .template-timeline .template-mock-section { position: relative; color: #17644a; border: 0; }
+  .template-timeline .template-mock-section::before { content: ''; position: absolute; left: -10px; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: #17644a; }
   .design-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
   .design-color-grid input[type="color"] { width: 100%; height: 42px; padding: 0.15rem; border: 1px solid var(--border, #d8dee5); border-radius: 8px; background: transparent; }
   .design-range { display: grid; gap: 0.25rem; }

@@ -78,4 +78,13 @@ The new API routes are:
 - `PATCH /api/resume-snippets/:id` to confirm a reviewed source diff
 - `POST /api/resume-snippets/:id/reuse`
 
-Workspace export format version 22 includes the tailoring cache and reusable snippets. Workspace deletion removes both tables.
+Workspace export format version 26 includes the tailoring cache, reusable snippets, and saved Resume Studio documents. Workspace deletion removes both tables.
+
+
+## Resume Studio library
+
+The Resumes page combines imported PDF/DOCX originals, saved Resume Studio documents, and saved job-tailored resumes in one searchable library. The list is paginated and provides a first-page PDF thumbnail plus a full PDF preview. Imported files remain unchanged; editing an imported or tailored resume opens an editable Resume Studio copy. Resume Studio saves content, section ordering and visibility, template, design settings, source reference, and an optimistic-concurrency version to the local database.
+
+Resume Studio offers nine distinct layouts: ATS Classic, Modern Teal, Compact, Executive, Sidebar, Minimal, Classic Serif, Bold Impact, and Timeline. The PDF and DOCX renderers apply the corresponding layout treatments.
+
+PDF, DOCX, and TXT exports from Resume Studio are automatically saved to the library before download. The explicit Save action is also available for drafts that are not being exported. Older Resume Studio downloads created before this persistence feature were not stored by Maxer and cannot be reconstructed from the database.\n\nThe saved Resume Studio document API is `POST /api/resume-builder/documents`. A new document is created without an `id`; updates must include the saved `id` and its latest `expectedVersion`. Previews are provided by `GET /api/resume-builder/documents/:id/preview`, `GET /api/resumes/:id/preview`, and `GET /api/resume-tailorings/:id/preview`.

@@ -17,13 +17,18 @@ export type DocumentBlock =
 const MAX_DOCUMENT_CHARACTERS = 60000;
 const LETTER_WIDTH = 612;
 const LETTER_HEIGHT = 792;
-export type ResumeTemplate = 'ats' | 'modern' | 'compact' | 'executive';
+export type ResumeTemplate = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline';
 
 export const RESUME_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string; description: string }> = [
-  { id: 'ats', label: 'ATS Classic', description: 'Plain, highly readable single-column layout.' },
-  { id: 'modern', label: 'Modern Teal', description: 'Refined spacing with a restrained teal accent.' },
-  { id: 'compact', label: 'Compact', description: 'Space-efficient layout for longer experience.' },
-  { id: 'executive', label: 'Executive', description: 'Larger hierarchy and formal navy accent.' }
+  { id: 'ats', label: 'ATS Classic', description: 'Clean single-column layout optimized for applicant tracking.' },
+  { id: 'modern', label: 'Modern Teal', description: 'Contemporary spacing with a restrained teal accent rail.' },
+  { id: 'compact', label: 'Compact', description: 'Dense, space-efficient typography for longer work histories.' },
+  { id: 'executive', label: 'Executive', description: 'Formal navy banner, centered header, and generous spacing.' },
+  { id: 'sidebar', label: 'Sidebar', description: 'Indigo page rail with an inset content column.' },
+  { id: 'minimal', label: 'Minimal', description: 'Monochrome, spacious layout with understated headings.' },
+  { id: 'serif', label: 'Classic Serif', description: 'Traditional centered presentation with formal rules.' },
+  { id: 'bold', label: 'Bold Impact', description: 'Strong color banner and high-contrast section bands.' },
+  { id: 'timeline', label: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' }
 ];
 
 export interface ResumeSectionConfig {
@@ -61,14 +66,19 @@ type TemplateStyle = {
   pageWidth: number; pageHeight: number; pageSize: 'letter' | 'a4';
   headerStyle: 'plain' | 'rule' | 'banner'; headingCase: 'uppercase' | 'title'; showPageNumbers: boolean;
   titleAlignment: 'left' | 'center'; subtitleRule: boolean; headingRule: boolean;
-  layout: 'ats' | 'modern' | 'compact' | 'executive';
+  layout: 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline';
 };
 
 const TEMPLATE_STYLES: Record<ResumeTemplate, TemplateStyle> = {
   ats: { margin: 52, titleSize: 22, subtitleSize: 9, headingSize: 10, bodySize: 9.2, titleColor: '0.08 0.10 0.13', accentColor: '0.16 0.25 0.37', bodyColor: '0.10 0.12 0.15', titleHex: '141A22', accentHex: '29405E', bodyHex: '191F26', headingBefore: 5, paragraphAfter: 3, bulletAfter: 2, lineSpacing: 1.38, headerStyle: 'plain', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'ats' },
   modern: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.08 0.16 0.19', accentColor: '0.04 0.38 0.39', bodyColor: '0.12 0.16 0.17', titleHex: '14292F', accentHex: '0A6164', bodyHex: '1F292B', headingBefore: 8, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, headerStyle: 'rule', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'modern' },
   compact: { margin: 42, titleSize: 20, subtitleSize: 8.5, headingSize: 9.5, bodySize: 8.6, titleColor: '0.09 0.14 0.22', accentColor: '0.17 0.31 0.51', bodyColor: '0.12 0.15 0.19', titleHex: '17243A', accentHex: '2B4F82', bodyHex: '1F2730', headingBefore: 5, paragraphAfter: 2, bulletAfter: 1, lineSpacing: 1.34, headerStyle: 'plain', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'compact' },
-  executive: { margin: 58, titleSize: 26, subtitleSize: 9, headingSize: 11, bodySize: 9.5, titleColor: '0.10 0.16 0.25', accentColor: '0.25 0.32 0.43', bodyColor: '0.12 0.15 0.19', titleHex: '1A2940', accentHex: '40516D', bodyHex: '202832', headingBefore: 10, paragraphAfter: 6, bulletAfter: 4, lineSpacing: 1.48, headerStyle: 'banner', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'executive' }
+  executive: { margin: 58, titleSize: 26, subtitleSize: 9, headingSize: 11, bodySize: 9.5, titleColor: '0.10 0.16 0.25', accentColor: '0.25 0.32 0.43', bodyColor: '0.12 0.15 0.19', titleHex: '1A2940', accentHex: '40516D', bodyHex: '202832', headingBefore: 10, paragraphAfter: 6, bulletAfter: 4, lineSpacing: 1.48, headerStyle: 'banner', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'executive' },
+  sidebar: { margin: 48, titleSize: 23, subtitleSize: 8.8, headingSize: 10.2, bodySize: 9.1, titleColor: '0.12 0.17 0.32', accentColor: '0.24 0.28 0.58', bodyColor: '0.13 0.16 0.22', titleHex: '1F2B52', accentHex: '3D4794', bodyHex: '222938', headingBefore: 8, paragraphAfter: 4, bulletAfter: 2.5, lineSpacing: 1.4, headerStyle: 'rule', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'sidebar' },
+  minimal: { margin: 62, titleSize: 23, subtitleSize: 8.5, headingSize: 9.8, bodySize: 9.2, titleColor: '0.12 0.13 0.15', accentColor: '0.34 0.37 0.40', bodyColor: '0.18 0.19 0.20', titleHex: '202124', accentHex: '575D63', bodyHex: '2E3033', headingBefore: 11, paragraphAfter: 6, bulletAfter: 3, lineSpacing: 1.52, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: false, layout: 'minimal' },
+  serif: { margin: 56, titleSize: 25, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.22 0.16 0.17', accentColor: '0.43 0.22 0.27', bodyColor: '0.18 0.16 0.16', titleHex: '38292B', accentHex: '6E3844', bodyHex: '2E2829', headingBefore: 10, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.46, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: true, headingRule: true, showPageNumbers: true, layout: 'serif' },
+  bold: { margin: 50, titleSize: 25, subtitleSize: 9, headingSize: 10.5, bodySize: 9.3, titleColor: '0.12 0.10 0.22', accentColor: '0.35 0.16 0.61', bodyColor: '0.13 0.13 0.18', titleHex: '1F1938', accentHex: '59299C', bodyHex: '22202C', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 3, lineSpacing: 1.4, headerStyle: 'banner', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'bold' },
+  timeline: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.2, bodySize: 9.1, titleColor: '0.08 0.23 0.18', accentColor: '0.09 0.39 0.29', bodyColor: '0.12 0.18 0.16', titleHex: '153B2F', accentHex: '17644A', bodyHex: '202E28', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 2.5, lineSpacing: 1.4, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'timeline' }
 };
 
 function colorStyle(value: string | undefined, fallbackHex: string, fallbackRgb: string): { hex: string; rgb: string } {
@@ -920,7 +930,14 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
   let commands: string[] = [];
   let annotations: PdfAnnotation[] = [];
   let y = style.pageHeight - style.margin;
-  const contentWidth = style.pageWidth - style.margin * 2;
+  const contentLeft = style.margin + (style.layout === 'sidebar' ? 22 : style.layout === 'timeline' ? 15 : 0);
+  const contentWidth = style.pageWidth - contentLeft - style.margin;
+  const addPageDecoration = () => {
+    if (style.layout === 'sidebar') commands.push(style.accentColor + ' rg 0 0 14 ' + style.pageHeight.toFixed(2) + ' re f');
+    if (style.layout === 'bold') commands.push(style.accentColor + ' rg 0 ' + (style.pageHeight - 9).toFixed(2) + ' ' + style.pageWidth.toFixed(2) + ' 9 re f');
+    if (style.layout === 'timeline') commands.push(style.accentColor + ' RG 1 w ' + (style.margin + 3) + ' ' + (style.margin - 12) + ' m ' + (style.margin + 3) + ' ' + (style.pageHeight - style.margin + 8) + ' l S');
+  };
+  addPageDecoration();
   const lineHeight = (size: number) => size * style.lineSpacing;
   const blockLines = (block: DocumentBlock) => wrapTextByWidth(
     block.type === 'heading' && style.headingCase === 'uppercase' ? block.text.toUpperCase() : block.text,
@@ -954,6 +971,7 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     commands = [];
     annotations = [];
     y = style.pageHeight - style.margin;
+    addPageDecoration();
   };
   const drawLine = (
     text: string,
@@ -1029,24 +1047,35 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
       commands.push(style.accentColor + ' rg 0 ' + (y - bannerHeight + 8).toFixed(2) + ' ' +
         style.pageWidth.toFixed(2) + ' ' + (bannerHeight + 8).toFixed(2) + ' re f');
     }
+    if (block.type === 'heading' && style.layout === 'bold') {
+      const bandHeight = Math.max(lineHeight(size) * lines.length + 5, size + 5);
+      commands.push(style.accentColor + ' rg ' + (contentLeft - 3) + ' ' + (y - bandHeight + 1).toFixed(2) + ' ' + (contentWidth + 6).toFixed(2) + ' ' + bandHeight.toFixed(2) + ' re f');
+    }
+    if (block.type === 'heading' && style.layout === 'timeline') {
+      commands.push(style.accentColor + ' rg ' + (style.margin + 0.5) + ' ' + (y - 3).toFixed(2) + ' 5 5 re f');
+    }
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
       const line = lines[lineIndex]!;
       if (block.type === 'bullet') {
         const first = lineIndex === 0;
-        drawLine(first ? '•  ' + line : line, size, false, style.bodyColor, style.margin + (first ? 9 : 18));
+        drawLine(first ? '•  ' + line : line, size, false, style.bodyColor, contentLeft + (first ? 9 : 18));
       } else if (block.type === 'date') {
         drawLine(line, size, false, '0.36 0.40 0.44', style.margin, 'right');
       } else if (block.type === 'link') {
-        drawLine(line, size, false, '0.08 0.28 0.54', style.margin, 'left', safeDocumentLink(block.url) ?? undefined);
+        drawLine(line, size, false, '0.08 0.28 0.54', contentLeft, 'left', safeDocumentLink(block.url) ?? undefined);
       } else {
         const color = block.type === 'title' && style.headerStyle === 'banner' ? '1 1 1'
+          : block.type === 'heading' && style.layout === 'bold' ? '1 1 1'
           : block.type === 'title' ? style.titleColor
           : block.type === 'heading' ? style.accentColor
           : block.type === 'subtitle' ? '0.32 0.37 0.40'
           : style.bodyColor;
         const alignment = block.type === 'title' ? style.titleAlignment : 'left';
-        drawLine(line, size, bold, color, style.margin, alignment);
+        const blockX = block.type === 'heading' && style.layout === 'bold' ? contentLeft + 5
+          : block.type === 'heading' && style.layout === 'timeline' ? contentLeft + 4
+          : contentLeft;
+        drawLine(line, size, bold, color, blockX, alignment);
       }
     }
 
@@ -1258,16 +1287,20 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
   const titleBorder = style.headerStyle === 'rule' ? '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="5" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
   const titleShading = style.headerStyle === 'banner' ? '<w:shd w:val="clear" w:color="auto" w:fill="' + style.accentHex + '"/>' : '';
   const titleColor = style.headerStyle === 'banner' ? 'FFFFFF' : style.titleHex;
-  const headingBorder = style.headingRule ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
-  const titleFont = template === 'executive' ? 'Georgia' : 'Arial';
+  const headingBorder = style.layout === 'timeline'
+    ? '<w:pBdr><w:left w:val="single" w:sz="18" w:space="7" w:color="' + style.accentHex + '"/></w:pBdr>'
+    : style.headingRule ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
+  const headingShading = style.layout === 'bold' ? '<w:shd w:val="clear" w:color="auto" w:fill="' + style.accentHex + '"/>' : '';
+  const headingColor = style.layout === 'bold' ? 'FFFFFF' : style.accentHex;
+  const titleFont = template === 'executive' || template === 'serif' ? 'Georgia' : 'Arial';
   const stylesXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
     '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:lang w:val="en-US"/><w:sz w:val="' + Math.round(style.bodySize * 2) + '"/><w:szCs w:val="' + Math.round(style.bodySize * 2) + '"/><w:color w:val="' + style.bodyHex + '"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="' + Math.round(style.paragraphAfter * 20) + '" w:line="' + Math.round(style.bodySize * style.lineSpacing * 20) + '"/></w:pPr></w:pPrDefault></w:docDefaults>',
-    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>',
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr>' + (style.layout === 'sidebar' ? '<w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="' + style.accentHex + '"/></w:pBdr>' : '') + '</w:pPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="100"/>' + titleAlignment + titleBorder + titleShading + '</w:pPr><w:rPr><w:rFonts w:ascii="' + titleFont + '" w:hAnsi="' + titleFont + '"/><w:b/><w:sz w:val="' + Math.round(style.titleSize * 2) + '"/><w:color w:val="' + titleColor + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="180"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(style.subtitleSize * 2) + '"/><w:color w:val="52616B"/></w:rPr></w:style>',
-    '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="' + Math.round(style.headingBefore * 20) + '" w:after="90"/>' + headingBorder + '</w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round(style.headingSize * 2) + '"/><w:color w:val="' + style.accentHex + '"/></w:rPr></w:style>',
+    '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="' + Math.round(style.headingBefore * 20) + '" w:after="90"/>' + headingBorder + headingShading + '</w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round(style.headingSize * 2) + '"/><w:color w:val="' + headingColor + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="RoleHeading"><w:name w:val="Role heading"/><w:basedOn w:val="Normal"/><w:next w:val="RoleDate"/><w:pPr><w:keepNext/><w:spacing w:before="100" w:after="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round((style.bodySize + 0.6) * 2) + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="RoleDate"><w:name w:val="Role date"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:jc w:val="right"/><w:keepNext/><w:spacing w:after="40"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(Math.max(7, style.bodySize - 0.4) * 2) + '"/><w:color w:val="64748B"/></w:rPr></w:style>',
     '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="175EA8"/><w:u w:val="single"/></w:rPr></w:style>',

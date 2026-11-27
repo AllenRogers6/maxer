@@ -69,7 +69,7 @@ const designSchema = z.object({
 
 const schema = z.object({
   format: z.enum(['pdf', 'docx', 'txt']),
-  template: z.enum(['ats', 'modern', 'compact', 'executive']).optional().default('modern'),
+  template: z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline']).optional().default('modern'),
   cjkLocale: z.enum(['ja', 'ko', 'zh-Hans', 'zh-Hant']).optional(),
   sections: sectionsSchema.optional(),
   design: designSchema.optional(),

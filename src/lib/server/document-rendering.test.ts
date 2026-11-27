@@ -335,4 +335,28 @@ describe('shared document rendering and export', () => {
     expect(readDocxEntry(docxBytes, 'word/_rels/document.xml.rels')).toContain('Target="https://example.com/"');
   }, 30000);
 
+  it('renders the five additional Resume Studio designs distinctly in PDF and DOCX', () => {
+    const blocks = [
+      { type: 'title' as const, text: 'Jordan Taylor' },
+      { type: 'subtitle' as const, text: 'Minneapolis, MN · jordan@example.com' },
+      { type: 'heading' as const, text: 'Professional Summary' },
+      { type: 'paragraph' as const, text: 'Customer support professional with documented service experience.' },
+      { type: 'heading' as const, text: 'Work Experience' },
+      { type: 'role' as const, text: 'Support Associate — Example Company' },
+      { type: 'date' as const, text: '2022 - Present' },
+      { type: 'bullet' as const, text: 'Resolved customer requests and maintained accurate records.' }
+    ];
+    const templates = ['sidebar', 'minimal', 'serif', 'bold', 'timeline'] as const;
+    const pdfOutputs = templates.map((template) => renderDocumentPdf(blocks, 'Jordan Taylor Resume', template));
+    const docxOutputs = templates.map((template) => renderDocumentDocx(blocks, 'Jordan Taylor Resume', template));
+    expect(new Set(pdfOutputs.map((value) => value.toString('base64'))).size).toBe(5);
+    expect(new Set(docxOutputs.map((value) => value.toString('base64'))).size).toBe(5);
+    expect(pdfOutputs[0]!.toString('latin1')).toContain('0 0 14 792.00 re f');
+    expect(pdfOutputs[4]!.toString('latin1')).toContain(' RG 1 w ');
+    expect(readDocxEntry(docxOutputs[1]!, 'word/styles.xml')).toContain('w:before="');
+    expect(readDocxEntry(docxOutputs[2]!, 'word/styles.xml')).toContain('w:ascii="Georgia"');
+    expect(readDocxEntry(docxOutputs[3]!, 'word/styles.xml')).toContain('<w:shd');
+    expect(readDocxEntry(docxOutputs[4]!, 'word/styles.xml')).toContain('w:sz="18"');
+  });
+
 });

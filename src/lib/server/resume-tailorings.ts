@@ -604,6 +604,24 @@ function attachStaleness(record: ResumeTailoring, row: TailoringRow): ResumeTail
   return { ...record, stale: { profileChanged, jobChanged, sourceSnapshotPurged, isStale: profileChanged || jobChanged } };
 }
 
+export interface ResumeTailoringLibraryItem {
+  id: string;
+  jobTitle: string;
+  employerName: string;
+  status: 'draft' | 'confirmed';
+  version: number;
+  updatedAt: string;
+}
+
+export function listResumeTailoringLibraryItems(): ResumeTailoringLibraryItem[] {
+  return getDatabase().sqlite.prepare(
+    'SELECT r.id, j.title AS jobTitle, j.employer_name AS employerName, r.status, ' +
+    'COALESCE((SELECT MAX(v.version) FROM resume_tailoring_revisions v WHERE v.resume_tailoring_id = r.id), 1) AS version, ' +
+    'r.updated_at AS updatedAt FROM resume_tailorings r ' +
+    'JOIN job_postings j ON j.id = r.job_posting_id ORDER BY r.updated_at DESC, r.id DESC'
+  ).all() as ResumeTailoringLibraryItem[];
+}
+
 export function listResumeTailorings(jobId: string): ResumeTailoring[] {
   const rows = getDatabase().sqlite.prepare(
     TAILORING_SELECT + ' WHERE r.job_posting_id = ? ORDER BY r.created_at DESC LIMIT 20'
