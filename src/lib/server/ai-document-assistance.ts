@@ -451,7 +451,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
   }
   const original = sanitizeUntrustedSourceText(input.content).trim();
   if (!original) throw new AiAssistanceError('Add content to this section before asking AI to rewrite it.', 400);
-  const instruction = sanitizeUntrustedSourceText(input.instruction).trim();
+  const instruction = input.instruction.replace(/\u0000/g, '').trim();
   if (instruction.length < 5 || instruction.length > 1500) {
     throw new AiAssistanceError('Describe the change you want in 5 to 1,500 characters.', 400);
   }
