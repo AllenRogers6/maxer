@@ -125,6 +125,7 @@ describe('local SearXNG endpoint containment', () => {
 });
 
 
+describe('local SearXNG provider failure handling', () => {
   it('fails closed on local search provider outages and filters unsafe result URLs', async () => {
     const previous = getLocalAiSettings();
     const fetchMock = vi.spyOn(globalThis, 'fetch');
@@ -144,7 +145,7 @@ describe('local SearXNG endpoint containment', () => {
 
       fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
         results: [
-          { title: 'Valid result', url: 'https://jobs.example.test/support', content: '  Helpful\\n support resource  ' },
+          { title: 'Valid result', url: 'https://jobs.example.test/support', content: '  Helpful\n support resource  ' },
           { title: 'Script URL', url: 'javascript:alert(1)', content: 'Must be dropped.' },
           { title: 'Credential URL', url: 'https://user:password@jobs.example.test/private', content: 'Must be dropped.' },
           { url: 'https://jobs.example.test/missing-title', content: 'Must be dropped.' }
@@ -163,6 +164,7 @@ describe('local SearXNG endpoint containment', () => {
       await updateLocalAiSettings(previous);
     }
   });
+});
 
 describe('local inference operating-system isolation', () => {
   it('launches Linux inference in a transient systemd service with network and filesystem isolation', () => {
