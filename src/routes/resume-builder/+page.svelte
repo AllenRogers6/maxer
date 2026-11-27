@@ -302,12 +302,20 @@
     if (target.kind === 'section-title') {
       const section = sections.find((item) => item.id === target.sectionId);
       if (!section) return;
+      if (section.title.slice(target.start, target.end) !== target.original) {
+        pdfEditError = 'This heading changed while the edit was open. Select the text again before applying your change.';
+        return;
+      }
       if (remove) updateSectionVisibility(section, false);
       else updateSectionTitle(section, section.title.slice(0, target.start) + pdfEditValue + section.title.slice(target.end));
     } else {
       const source = target.kind === 'section-content'
         ? sections.find((item) => item.id === target.sectionId)?.content ?? ''
         : draft[target.field];
+      if (source.slice(target.start, target.end) !== target.original) {
+        pdfEditError = 'This resume content changed while the edit was open. Select the text again before applying your change.';
+        return;
+      }
       let updated = source.slice(0, target.start) + (remove ? '' : pdfEditValue) + source.slice(target.end);
       if (remove) {
         const lineStart = updated.lastIndexOf('\n', Math.max(0, target.start - 1)) + 1;
@@ -406,15 +414,12 @@
     if (!section || !aiSuggestion) return;
     if (aiSelectedExcerpt && aiSelectionTarget?.kind === 'section-content') {
       const target = aiSelectionTarget;
-      const range = section.content.slice(target.start, target.end) === target.original
-        ? { start: target.start, end: target.end }
-        : findTextRange(section.content, target.original);
-      if (!range) {
+      if (section.content.slice(target.start, target.end) !== target.original) {
         aiError = 'The selected text changed while the AI suggestion was being prepared. Select it again and retry.';
         return;
       }
       updateSectionContent(section,
-        section.content.slice(0, range.start) + aiSuggestion + section.content.slice(range.end));
+        section.content.slice(0, target.start) + aiSuggestion + section.content.slice(target.end));
       pdfEditTarget = null;
       pdfEditValue = '';
     } else {
