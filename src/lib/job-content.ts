@@ -293,7 +293,7 @@ function unescapeMarkup(input: string): string {
 
 function splitInlineBullets(line: string): string[] {
   if (!/\s(?:[•·▪◦‣➢►●■]|✅|✓|🔹|🔸|⭐|➡️|👉|➤)\s/u.test(line)) return [line];
-  return line.split(/\s+[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤]\s+/u).map((part) => part.trim()).filter(Boolean);
+  return line.split(/\s+(?:[•·▪◦‣➢►●■]|✅|✓|🔹|🔸|⭐|➡️|👉|➤)\s+/u).map((part) => part.trim()).filter(Boolean);
 }
 
 function stripBoilerplate(lines: ParsedLine[]): ParsedLine[] {

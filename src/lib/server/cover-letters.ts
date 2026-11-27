@@ -165,19 +165,19 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   ].filter((item, index, all) => all.findIndex((candidate) => includesPhrase(candidate.text, item.text) &&
     includesPhrase(item.text, candidate.text)) === index);
   const evidenceSources = structuredEntries.flatMap((entry) => {
-      const source = entry.entryType === 'experience_bullet' ? 'experience'
-        : entry.section === 'skills' ? 'skills'
-        : entry.section === 'education' ? 'education'
-        : entry.section === 'certifications' ? 'certifications'
-        : entry.section === 'projects' ? 'projects'
-        : entry.section === 'volunteer' ? 'volunteer'
-        : null;
-      if (!source || entry.entryType === 'experience') return [];
-      const text = entry.entryType === 'experience_bullet'
-        ? entry.sourceText.replace(/^\s*[•●▪◦*-]\s+/, '').trim()
-        : entry.value;
-      return text ? [{ id: entry.id, text, source }] : [];
-    });
+    const source = entry.entryType === 'experience_bullet' ? 'experience'
+      : entry.section === 'skills' ? 'skills'
+      : entry.section === 'education' ? 'education'
+      : entry.section === 'certifications' ? 'certifications'
+      : entry.section === 'projects' ? 'projects'
+      : entry.section === 'volunteer' ? 'volunteer'
+      : null;
+    if (!source || entry.entryType === 'experience') return [];
+    const text = entry.entryType === 'experience_bullet'
+      ? entry.sourceText.replace(/^\s*[•●▪◦*-]\s+/, '').trim()
+      : entry.value;
+    return text ? [{ id: entry.id, text, source }] : [];
+  });
   const mappedEvidence = rankRequirementEvidence(weightedRequirements, evidenceSources);
   const availableEvidence = mappedEvidence.filter((item) => item.id && includesPhrase(item.text, item.requirement))
     .filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
@@ -220,7 +220,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
         ? 'I am applying for the ' + job.title + ' position at ' + job.employerName + '. My background includes ' + matchedSkills.slice(0, 2).join(' and ') + ', which are relevant to this role.'
         : 'I am interested in the ' + job.title + ' role at ' + job.employerName + '. I would bring experience with ' + matchedSkills.slice(0, 2).join(' and ') + '.')
       : 'I am interested in the ' + job.title + ' opportunity at ' + job.employerName + ' and would welcome consideration.';
-  const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:\-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/iu)?.[1];
+  const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/iu)?.[1];
   const recipient = namedRecipient ?? 'Hiring Team';
   const greeting = namedRecipient ? (options.tone === 'formal' ? 'Dear ' : 'Hello ') + namedRecipient + ',' : (options.tone === 'formal' ? 'Dear Hiring Team,' : 'Hello Hiring Team,');
   const closing = options.tone === 'formal'
