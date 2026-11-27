@@ -31,7 +31,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       'SELECT j.title, j.employer_name AS employerName, j.description_text AS description ' +
       'FROM job_postings j LEFT JOIN applications a ON a.job_posting_id = j.id ' +
       'LEFT JOIN job_dispositions d ON d.job_posting_id = j.id ' +
-      'WHERE j.id = ? AND (a.id IS NOT NULL OR d.state = \'saved\') LIMIT 1'
+      'WHERE j.id = ? AND (a.id IS NOT NULL OR d.state IN (\'saved\', \'applied\')) LIMIT 1'
     ).get(parsed.data.jobPostingId) as { title: string; employerName: string; description: string | null } | undefined;
     if (!row) return json({ error: 'That job is not in your saved or application history.' }, { status: 404 });
     job = { title: row.title, employerName: row.employerName, description: row.description ?? '' };
