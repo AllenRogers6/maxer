@@ -712,13 +712,13 @@
 
   <div class="resume-builder-grid">
     <div class="resume-editor">
-      <nav class="editor-navigation" role="tablist" aria-label="Resume editor navigation">
-        <button type="button" role="tab" aria-selected={activeEditorTab === 'personal'} class:active={activeEditorTab === 'personal'} onclick={() => activeEditorTab = 'personal'}>Personal</button>
-        <button type="button" role="tab" aria-selected={activeEditorTab === 'content'} class:active={activeEditorTab === 'content'} onclick={() => activeEditorTab = 'content'}>Content</button>
-        <button type="button" role="tab" aria-selected={activeEditorTab === 'ai'} class:active={activeEditorTab === 'ai'} onclick={() => activeEditorTab = 'ai'}>AI help</button>
-        <button type="button" role="tab" aria-selected={activeEditorTab === 'design'} class:active={activeEditorTab === 'design'} onclick={() => activeEditorTab = 'design'}>Design</button>
+      <nav class="editor-navigation" aria-label="Resume editor navigation">
+        <button type="button" aria-pressed={activeEditorTab === 'personal'} class:active={activeEditorTab === 'personal'} onclick={() => activeEditorTab = 'personal'}>Personal</button>
+        <button type="button" aria-pressed={activeEditorTab === 'content'} class:active={activeEditorTab === 'content'} onclick={() => activeEditorTab = 'content'}>Content</button>
+        <button type="button" aria-pressed={activeEditorTab === 'ai'} class:active={activeEditorTab === 'ai'} onclick={() => activeEditorTab = 'ai'}>AI help</button>
+        <button type="button" aria-pressed={activeEditorTab === 'design'} class:active={activeEditorTab === 'design'} onclick={() => activeEditorTab = 'design'}>Design</button>
       </nav>
-      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'personal'} role="tabpanel" aria-label="Personal information">
+      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'personal'} aria-label="Personal information">
         <div class="panel-heading">
           <div>
             <p class="eyebrow">01 · CONTACT</p>
@@ -764,7 +764,7 @@
         </details>
       </section>
 
-      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'content'} role="tabpanel" aria-label="Resume content">
+      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'content'} aria-label="Resume content">
         <div class="panel-heading">
           <div>
             <p class="eyebrow">02 · CONTENT</p>
@@ -818,7 +818,7 @@
         <button class="secondary add-section-button" type="button" onclick={addCustomSection}>＋ Add custom section</button>
       </section>
 
-      <section class="panel editor-panel ai-editor-panel" class:tab-hidden={activeEditorTab !== 'ai'} role="tabpanel" aria-label="AI resume assistant">
+      <section class="panel editor-panel ai-editor-panel" class:tab-hidden={activeEditorTab !== 'ai'} aria-label="AI resume assistant">
         <div class="panel-heading">
           <div>
             <p class="eyebrow">03 · AI ASSISTANT</p>
@@ -880,7 +880,7 @@
         {/if}
       </section>
 
-      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'design'} role="tabpanel" aria-label="Resume design">
+      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'design'} aria-label="Resume design">
         <div class="panel-heading">
           <div>
             <p class="eyebrow">04 · DESIGN</p>
