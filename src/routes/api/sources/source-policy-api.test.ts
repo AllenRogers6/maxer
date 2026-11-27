@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from '#lib/server/db/index.js';
+import { assertSourceCapabilities } from '#lib/server/source-access.js';
 import { POST as createSource } from './+server.js';
 import { GET as getPolicy, PUT as putPolicy } from './[id]/policy/+server.js';
 
@@ -26,17 +27,17 @@ function event(method: string, path: string, ownerId: number | null, id = '', bo
   } as never;
 }
 
-async function createGreenhouseSource(): Promise<string> {
-  const identifier = 'policy-test-' + (++sourceSequence);
+async function createPublicPageSource(): Promise<string> {
+  const identifier = 'https://careers.example.test/policy-test-' + (++sourceSequence);
   const response = await createSource(event('POST', '/api/sources', 1, '', {
-    kind: 'greenhouse',
+    kind: 'public_page',
     displayName: 'Policy test ' + sourceSequence,
     identifier
   }));
   expect(response.status).toBe(201);
   const row = getDatabase().sqlite.prepare(
     'SELECT id FROM source_configurations WHERE kind=? AND identifier=?'
-  ).get('greenhouse', identifier) as { id: string } | undefined;
+  ).get('public_page', identifier) as { id: string } | undefined;
   expect(row?.id).toBeTruthy();
   return row!.id;
 }
@@ -78,7 +79,7 @@ afterAll(() => {
 
 describe('source access policy API', () => {
   it('requires an owner session and does not disclose unknown policies', async () => {
-    const id = await createGreenhouseSource();
+    const id = await createPublicPageSource();
     expect((await getPolicy(event('GET', '/api/sources/' + id + '/policy', null, id))).status).toBe(401);
     expect((await putPolicy(event('PUT', '/api/sources/' + id + '/policy', null, id, {}))).status).toBe(401);
     expect((await getPolicy(event('GET', '/api/sources/00000000-0000-4000-8000-000000000099/policy', 1,
@@ -86,12 +87,12 @@ describe('source access policy API', () => {
   });
 
   it('initializes a least-privilege policy and persists explicit restrictions', async () => {
-    const id = await createGreenhouseSource();
+    const id = await createPublicPageSource();
     const initial = await getPolicy(event('GET', '/api/sources/' + id + '/policy', 1, id));
     expect(initial.status).toBe(200);
     const policy = (await initial.json()).policy as Record<string, unknown>;
     expect(policy).toMatchObject({ sourceConfigurationId: id, status: 'unreviewed' });
-    expect((policy.capabilities as Array<{ allowed: boolean }>).every((item) => !item.allowed)).toBe(true);
+    expect(() => assertSourceCapabilities(id, ['jobs.discover'])).toThrow(/not approved/i);
 
     const saved = await putPolicy(event('PUT', '/api/sources/' + id + '/policy', 1, id, restrictedPolicy(policy)));
     expect(saved.status).toBe(200);
@@ -107,7 +108,7 @@ describe('source access policy API', () => {
   });
 
   it('rejects approvals without permission basis, HTTPS evidence, or a valid capability identifier', async () => {
-    const id = await createGreenhouseSource();
+    const id = await createPublicPageSource();
     const response = await getPolicy(event('GET', '/api/sources/' + id + '/policy', 1, id));
     const policy = (await response.json()).policy as Record<string, unknown>;
     const base = restrictedPolicy(policy);
@@ -115,7 +116,7 @@ describe('source access policy API', () => {
     capabilities[0] = { ...capabilities[0], allowed: true };
 
     const missingBasis = await putPolicy(event('PUT', '/api/sources/' + id + '/policy', 1, id, {
-      ...base, status: 'approved', evidenceUrl: 'https://docs.example.test/terms'
+      ...base, status: 'approved', evidenceUrl: 'https://docs.example.test/terms', capabilities
     }));
     expect(missingBasis.status).toBe(400);
     expect((await missingBasis.json()).error).toMatch(/permission basis/i);
@@ -144,7 +145,7 @@ describe('source access policy API', () => {
   });
 
   it('requires exact capability grants and revokes them when policy is revoked', async () => {
-    const id = await createGreenhouseSource();
+    const id = await createPublicPageSource();
     const response = await getPolicy(event('GET', '/api/sources/' + id + '/policy', 1, id));
     const policy = (await response.json()).policy as Record<string, unknown>;
     const base = restrictedPolicy(policy);
@@ -190,7 +191,7 @@ describe('source access policy API', () => {
   });
 
   it('rejects malformed bodies, out-of-range rate limits, and unknown fields', async () => {
-    const id = await createGreenhouseSource();
+    const id = await createPublicPageSource();
     expect((await putPolicy(event('PUT', '/api/sources/' + id + '/policy', 1, id, {
       ...restrictedPolicy({ capabilities: [] }),
       requestsPerMinute: 121
