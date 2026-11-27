@@ -29,10 +29,42 @@ const contentSchema = z.object({
   languages: z.string().trim().max(3000).optional().default('')
 }).strict();
 
+const sectionsSchema = z.array(z.object({
+  id: z.string().regex(/^(summary|skills|experience|education|certifications|projects|volunteer|awards|languages|links|custom-[a-z0-9-]{1,40})$/),
+  title: z.string().trim().min(1).max(80),
+  visible: z.boolean(),
+  content: z.string().max(10000).optional()
+}).strict()).max(20).superRefine((sections, context) => {
+  const seen = new Set<string>();
+  sections.forEach((section, index) => {
+    if (seen.has(section.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: 'Resume section identifiers must be unique.' });
+    }
+    seen.add(section.id);
+    if (!section.id.startsWith('custom-') && section.content !== undefined) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'content'], message: 'Only custom sections accept custom content.' });
+    }
+  });
+});
+
+const designSchema = z.object({
+  accentColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  titleColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  bodyColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  bodySize: z.number().min(7.5).max(12),
+  headingSize: z.number().min(9).max(15),
+  margin: z.number().min(32).max(72),
+  spacing: z.enum(['compact', 'normal', 'relaxed']),
+  titleAlignment: z.enum(['left', 'center']),
+  headingRule: z.boolean()
+}).strict();
+
 const schema = z.object({
   format: z.enum(['pdf', 'docx', 'txt']),
   template: z.enum(['ats', 'modern', 'compact', 'executive']).optional().default('modern'),
   cjkLocale: z.enum(['ja', 'ko', 'zh-Hans', 'zh-Hant']).optional(),
+  sections: sectionsSchema.optional(),
+  design: designSchema.optional(),
   content: contentSchema
 }).strict();
 
@@ -53,7 +85,16 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     [content.linkedinUrl, content.portfolioUrl, content.githubUrl, content.otherLinks].filter(Boolean).join('\n')
   ].filter(Boolean).join('\n\n');
   try {
-    return createDocumentDownload(parsed.data.format, content.fullName + '-resume', 'Resume', text, resumeExportBlocks(content), parsed.data.template, parsed.data.cjkLocale);
+    return createDocumentDownload(
+      parsed.data.format,
+      content.fullName + '-resume',
+      'Resume',
+      text,
+      resumeExportBlocks(content, parsed.data.sections),
+      parsed.data.template,
+      parsed.data.cjkLocale,
+      parsed.data.design
+    );
   } catch {
     return json({ error: 'Resume could not be generated.' }, { status: 422 });
   }

@@ -124,6 +124,56 @@ describe('shared document rendering and export', () => {
     expect(pdf).toContain('BT /F2 26 Tf');
   });
 
+  it('orders, hides, renames, and adds resume sections in the selected configuration', () => {
+    const content = {
+      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      targetTitle: '', targetEmployer: '', summary: 'A concise professional summary.',
+      skills: 'Customer service\nMicrosoft Excel',
+      experience: 'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers.',
+      education: 'High School Diploma', certifications: 'CPR and First Aid',
+      projects: 'Built a customer tracking spreadsheet.', volunteerExperience: '',
+      awards: '', languages: '', linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: ''
+    };
+    const blocks = buildResumeDocumentBlocks(content, [
+      { id: 'projects', title: 'Selected Projects', visible: true },
+      { id: 'skills', title: 'Core Skills', visible: false },
+      { id: 'custom-community', title: 'Community Work', visible: true, content: 'Organized a neighborhood donation drive.' },
+      { id: 'summary', title: 'Profile', visible: true },
+      { id: 'experience', title: 'Experience', visible: true }
+    ]);
+    const headings = blocks.filter((block) => block.type === 'heading').map((block) => block.text);
+    expect(headings).toEqual(['Selected Projects', 'Community Work', 'Profile', 'Experience']);
+    expect(blocks.some((block) => block.text.includes('Microsoft Excel'))).toBe(false);
+    expect(blocks.some((block) => block.text.includes('neighborhood donation drive'))).toBe(true);
+  });
+
+  it('applies custom typography, spacing, alignment, margins, and colors to PDF and DOCX', () => {
+    const blocks = buildResumeDocumentBlocks({
+      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      targetTitle: '', targetEmployer: '', summary: 'Customer service professional.',
+      skills: 'Customer service\nMicrosoft Excel', experience: '', education: 'High School Diploma',
+      certifications: '', projects: '', volunteerExperience: '', awards: '', languages: '',
+      linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: ''
+    });
+    const design = {
+      accentColor: '#123456', titleColor: '#654321', bodyColor: '#112233',
+      bodySize: 11, headingSize: 13, margin: 60, spacing: 'relaxed' as const,
+      titleAlignment: 'center' as const, headingRule: true
+    };
+    const pdf = renderDocumentPdf(blocks, 'Custom design', 'ats', undefined, design).toString('latin1');
+    expect(pdf).toContain('0.071 0.204 0.337 rg');
+    expect(pdf).toContain('0.396 0.263 0.129 rg');
+    expect(pdf).toContain('BT /F2 13 Tf');
+    const docx = renderDocumentDocx(blocks, 'Custom design', 'ats', design);
+    const styles = readDocxEntry(docx, 'word/styles.xml');
+    const documentXml = readDocxEntry(docx, 'word/document.xml');
+    expect(styles).toContain('w:color w:val="123456"');
+    expect(styles).toContain('w:color w:val="654321"');
+    expect(styles).toContain('w:sz w:val="22"');
+    expect(documentXml).toContain('<w:pgMar w:top="1200"');
+    expect(styles).toContain('<w:jc w:val="center"/>');
+  });
+
   it('round-trips essential resume text through generated PDF and DOCX extraction', async () => {
     const blocks = buildResumeDocumentBlocks({
       fullName: 'Zoë Müller Яна 李雷 김민수', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',

@@ -5,7 +5,9 @@ import {
   renderDocumentPdf,
   renderDocumentText,
   type ResumeTemplate,
-  type PdfCjkLocale
+  type PdfCjkLocale,
+  type ResumeDesignOptions,
+  type ResumeSectionConfig
 } from './document-rendering.js';
 
 export type ExportFormat = 'txt' | 'pdf' | 'docx';
@@ -41,17 +43,18 @@ export function createDocumentDownload(
   _textContent: string,
   blocks: Parameters<typeof renderDocumentPdf>[0],
   template: ResumeTemplate = 'modern',
-  cjkLocale?: PdfCjkLocale
+  cjkLocale?: PdfCjkLocale,
+  design?: ResumeDesignOptions
 ): Response {
   let content: Buffer | string;
   let extension: ExportFormat;
   let contentType: string;
   if (format === 'pdf') {
-    content = renderDocumentPdf(blocks, title, template, cjkLocale);
+    content = renderDocumentPdf(blocks, title, template, cjkLocale, design);
     extension = 'pdf';
     contentType = 'application/pdf';
   } else if (format === 'docx') {
-    content = renderDocumentDocx(blocks, title, template);
+    content = renderDocumentDocx(blocks, title, template, design);
     extension = 'docx';
     contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   } else if (format === 'txt') {
@@ -76,8 +79,11 @@ export function createDocumentDownload(
   });
 }
 
-export function resumeExportBlocks(content: Parameters<typeof buildResumeDocumentBlocks>[0]) {
-  return buildResumeDocumentBlocks(content);
+export function resumeExportBlocks(
+  content: Parameters<typeof buildResumeDocumentBlocks>[0],
+  sections?: ResumeSectionConfig[]
+) {
+  return buildResumeDocumentBlocks(content, sections);
 }
 
 export function coverLetterExportBlocks(content: Parameters<typeof buildCoverLetterDocumentBlocks>[0]) {
