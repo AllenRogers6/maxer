@@ -101,7 +101,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const value = parsed.data;
   try {
     const document = saveResumeBuilderDocument({
-      ...(value.id ? { id: value.id, expectedVersion: value.expectedVersion } : {}),
+      ...(value.id ? { id: value.id } : {}),
+      ...(value.id && value.expectedVersion !== undefined ? { expectedVersion: value.expectedVersion } : {}),
       title: value.title,
       content: value.content,
       sections: value.sections.map(({ content: sectionContent, ...section }) =>
