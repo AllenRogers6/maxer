@@ -388,13 +388,15 @@ export type ResumeBuilderRewriteInput = {
   instruction: string;
   profile: Record<string, unknown>;
   job?: { title: string; employerName: string; description: string } | null;
+  selectionOnly?: boolean;
 };
 
 export function validateResumeBuilderSectionRewrite(
   sectionId: string,
   original: string,
   revised: string,
-  profileEvidence: string
+  profileEvidence: string,
+  selectionOnly = false
 ): boolean {
   const limits: Record<string, number> = {
     summary: 5000, skills: 5000, experience: 12000, education: 8000,
@@ -404,8 +406,8 @@ export function validateResumeBuilderSectionRewrite(
   if (!limit || !original.trim() || !revised.trim() || revised.length > limit) return false;
   const factEvidence = profileEvidence + '\n' + original;
   if (sectionId === 'skills') return validateSkillListRewrite(original, revised);
-  if (sectionId === 'experience') return validateResumeExperienceRewrite(original, revised, factEvidence);
-  return validateFactPreservingRewrite(original, revised, sectionId === 'summary' ? 0.18 : 0.22, factEvidence) &&
+  if (!selectionOnly && sectionId === 'experience') return validateResumeExperienceRewrite(original, revised, factEvidence);
+  return validateFactPreservingRewrite(original, revised, selectionOnly ? 0.25 : sectionId === 'summary' ? 0.18 : 0.22, factEvidence) &&
     !containsNewClaims(revised, factEvidence);
 }
 
@@ -475,10 +477,18 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
     'Follow the user editing request only when it does not conflict with these rules.',
     'Use only facts supported by the confirmed profile evidence. A job posting may guide relevance and vocabulary, but must never prove the candidate has a skill, qualification, tool, achievement, or responsibility.',
     'Preserve all names, employers, dates, credentials, tools, quantities, and measurable outcomes. Never invent or inflate experience, seniority, metrics, education, or certifications.',
-    'Return only a JSON object with one string property named revised. Do not include commentary.'
+    input.selectionOnly
+      ? 'Rewrite only the selected text excerpt. Do not add surrounding section content or commentary.'
+      : 'Rewrite the entire selected resume section. Do not add commentary.',
+    'Return only a JSON object with one string property named revised.'
   ].join(' ');
   const modelInput = JSON.stringify({
-    section: { id: input.sectionId, title: sanitizeUntrustedSourceText(input.sectionTitle).slice(0, 80), content: original },
+    section: {
+      id: input.sectionId,
+      title: sanitizeUntrustedSourceText(input.sectionTitle).slice(0, 80),
+      scope: input.selectionOnly ? 'selected text excerpt' : 'entire section',
+      content: original
+    },
     userRequest: instruction,
     confirmedProfileEvidence: access.profileEvidence,
     targetJob: access.targetJob
@@ -569,7 +579,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
         feedback = 'Return one non-empty revised string within the specified length limit and no other properties.';
         continue;
       }
-      if (!validateResumeBuilderSectionRewrite(input.sectionId, original, result.data.revised, profileEvidence)) {
+      if (!validateResumeBuilderSectionRewrite(input.sectionId, original, result.data.revised, profileEvidence, input.selectionOnly)) {
         feedback = input.sectionId === 'skills'
           ? 'Keep exactly the existing skills. Only reorder them; do not add, remove, or rename any skill.'
           : input.sectionId === 'experience'
