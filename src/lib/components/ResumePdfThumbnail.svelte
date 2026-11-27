@@ -26,6 +26,18 @@
   let activeRender: { cancel(): void } | null = null;
   let generation = 0;
   let disposed = false;
+  const taskDestructions = new WeakMap<object, Promise<void>>();
+
+  function destroyTask(task: LoadingTask | null): Promise<void> {
+    if (!task) return Promise.resolve();
+    const pending = taskDestructions.get(task);
+    if (pending) return pending;
+    const destruction = Promise.resolve().then(async () => {
+      if (typeof task.destroy === 'function') await task.destroy();
+    }).catch(() => undefined);
+    taskDestructions.set(task, destruction);
+    return destruction;
+  }
 
   onMount(() => {
     observer = new IntersectionObserver((entries) => {
@@ -42,7 +54,7 @@
       try { activeRender?.cancel(); } catch { /* The render may already be complete. */ }
       const task = activeTask;
       activeTask = null;
-      if (task) void task.destroy().catch(() => undefined);
+      if (task) void destroyTask(task);
     };
   });
 
@@ -73,12 +85,13 @@
       activeRender = render;
       await render.promise;
       if (current === generation && !disposed) status = '';
+      if (activeRender === render) activeRender = null;
     } catch {
       if (current === generation && !disposed) status = 'Preview unavailable';
     } finally {
       if (activeTask === task) {
         activeTask = null;
-        if (task) await task.destroy().catch(() => undefined);
+        if (task) await destroyTask(task);
       }
     }
   }

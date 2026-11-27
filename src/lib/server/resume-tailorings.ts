@@ -402,23 +402,11 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
   ].join('\n');
   const preferredText = requirements.preferred.join('\n');
   const skills = splitSkills(profile.skills);
-  const jobTokens = new Set(meaningfulTokens(jobText));
-  const skillScore = (skill: string): number => {
-    const phrases = skillPhrases(skill);
-    if (phraseMatchesAny(jobText, phrases)) return 1;
-    const overlap = phrases.map((phrase) => {
-      const tokens = [...new Set(meaningfulTokens(phrase))];
-      if (!tokens.length) return 0;
-      const matched = tokens.filter((token) => jobTokens.has(token));
-      if (tokens.length > 1 && matched.length < 2) return 0;
-      return matched.length / tokens.length;
-    });
-    return Math.max(0, ...overlap);
-  };
+  const skillScore = (skill: string): number =>
+    phraseMatchesAny(jobText, skillPhrases(skill)) ? 1 : 0;
   const requiredMatch = (skill: string) => phraseMatchesAny(requiredText, skillPhrases(skill));
   const preferredMatch = (skill: string) => phraseMatchesAny(preferredText, skillPhrases(skill));
-  const matchThreshold = intensity === 'extreme' ? 0.45 : 0.72;
-  const matchedSkills = skills.filter((skill) => skillScore(skill) >= matchThreshold)
+  const matchedSkills = skills.filter((skill) => skillScore(skill) > 0)
     .sort((left, right) =>
       Number(requiredMatch(right)) - Number(requiredMatch(left)) ||
       Number(preferredMatch(right)) - Number(preferredMatch(left)) ||

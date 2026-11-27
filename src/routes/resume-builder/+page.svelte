@@ -56,6 +56,11 @@
     headerStyle: 'plain' | 'rule' | 'banner';
     headingCase: 'uppercase' | 'title';
     titleAlignment: 'left' | 'center';
+    headingAlignment: 'left' | 'center' | 'right';
+    dateAlignment: 'left' | 'center' | 'right';
+    bulletStyle: 'disc' | 'square' | 'dash' | 'arrow' | 'numbered';
+    bulletIndent: number;
+    sectionSpacing: number;
     headingRule: boolean;
     showPageNumbers: boolean;
     sectionIcons?: Record<string, string>;
@@ -182,6 +187,11 @@
     headerStyle: 'rule',
     headingCase: 'uppercase',
     titleAlignment: 'left',
+    headingAlignment: 'left',
+    dateAlignment: 'right',
+    bulletStyle: 'disc',
+    bulletIndent: 9,
+    sectionSpacing: 8,
     headingRule: false,
     showPageNumbers: true,
     sectionIcons: {},
@@ -1317,6 +1327,14 @@
           <label for="resume-paragraph-spacing">Paragraph spacing <strong>{design.paragraphSpacing.toFixed(1)} pt</strong></label>
           <input id="resume-paragraph-spacing" type="range" min="0" max="12" step="0.5" bind:value={design.paragraphSpacing} />
         </div>
+        <div class="design-range">
+          <label for="resume-section-spacing">Section spacing <strong>{design.sectionSpacing.toFixed(1)} pt</strong></label>
+          <input id="resume-section-spacing" type="range" min="3" max="24" step="0.5" bind:value={design.sectionSpacing} />
+        </div>
+        <div class="design-range">
+          <label for="resume-bullet-indent">Bullet indentation <strong>{design.bulletIndent.toFixed(1)} pt</strong></label>
+          <input id="resume-bullet-indent" type="range" min="4" max="32" step="1" bind:value={design.bulletIndent} />
+        </div>
         <div class="custom-canvas-panel">
           <div class="panel-heading">
             <div>
@@ -1395,6 +1413,29 @@
             <select bind:value={design.titleAlignment}>
               <option value="left">Left</option>
               <option value="center">Centered</option>
+            </select>
+          </label>
+          <label>Section heading alignment
+            <select bind:value={design.headingAlignment}>
+              <option value="left">Left</option>
+              <option value="center">Centered</option>
+              <option value="right">Right</option>
+            </select>
+          </label>
+          <label>Employment date alignment
+            <select bind:value={design.dateAlignment}>
+              <option value="left">Left</option>
+              <option value="center">Centered</option>
+              <option value="right">Right</option>
+            </select>
+          </label>
+          <label>Bullet marker
+            <select bind:value={design.bulletStyle}>
+              <option value="disc">Round</option>
+              <option value="square">Square</option>
+              <option value="dash">Dash</option>
+              <option value="arrow">Arrow</option>
+              <option value="numbered">Numbered</option>
             </select>
           </label>
           <label>Page size

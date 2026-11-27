@@ -173,7 +173,8 @@ export async function extractPdfText(bytes: Buffer): Promise<{ text: string; pag
   }
 }
 
-type ResumeSection = 'summary' | 'skills' | 'experience' | 'education' | 'certifications';
+type ResumeSection = 'summary' | 'skills' | 'experience' | 'education' | 'certifications' |
+  'projects' | 'volunteer' | 'awards' | 'languages' | 'links';
 
 function classifySection(value: string): ResumeSection | null {
   const heading = value.toLowerCase().replace(/&/g, ' and ').replace(/[|:/()[\],.]+/g, ' ').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -182,6 +183,11 @@ function classifySection(value: string): ResumeSection | null {
   if (/^(professional |work |employment |career |relevant )?(experience|history)$/.test(heading)) return 'experience';
   if (/^(education|academic background|academic history|educational background|education and training|degrees)$/.test(heading)) return 'education';
   if (/^(professional )?(certifications|certificates|licenses|licences|certifications and licenses|licenses and certifications|licenses and certificates|training and certifications)$/.test(heading)) return 'certifications';
+  if (/^(selected |personal |academic |professional )?(projects|projects and selected work|selected work|project experience|portfolio)$/.test(heading)) return 'projects';
+  if (/^(volunteer( experience)?|community involvement|community service|volunteering)$/.test(heading)) return 'volunteer';
+  if (/^(awards|honors|honours|awards and honors|awards and achievements|recognition)$/.test(heading)) return 'awards';
+  if (/^(additional )?languages$|^language skills$/.test(heading)) return 'languages';
+  if (/^(professional links|links|websites|online profiles|social profiles)$/.test(heading)) return 'links';
   return null;
 }
 
@@ -205,7 +211,10 @@ function normalizeSkillItems(lines: string[]): string {
 
 function extractFields(text: string): ExtractedResumeProfile {
   const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-  const sections: Record<ResumeSection, string[]> = { summary: [], skills: [], experience: [], education: [], certifications: [] };
+  const sections: Record<ResumeSection, string[]> = {
+    summary: [], skills: [], experience: [], education: [], certifications: [],
+    projects: [], volunteer: [], awards: [], languages: [], links: []
+  };
   let active: ResumeSection | null = null;
   for (const line of lines) {
     const heading = readSectionHeading(line);
@@ -223,13 +232,35 @@ function extractFields(text: string): ExtractedResumeProfile {
   const email = text.match(/[a-z0-9.!#$%&'*+/=?^_{}|~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+/i)?.[0] ?? '';
   const phone = text.match(/(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b/)?.[0] ?? '';
   const location = lines.find((line) => line.length <= 100 && /^[\p{L}][\p{L} .'-]{1,55},\s*[A-Z]{2}(?:\s+\d{5}(?:-\d{4})?)?$/u.test(line)) ?? '';
+  const urls = [...new Set((text.match(/(?:https?:\/\/|www\.)[^\s<>()]+/gi) ?? [])
+    .map((value) => value.replace(/[),.;]+$/g, ''))
+    .flatMap((value) => {
+      try {
+        const url = new URL(/^https?:\/\//i.test(value) ? value : 'https://' + value);
+        return url.protocol === 'http:' || url.protocol === 'https:' ? [url.toString()] : [];
+      } catch { return []; }
+    }))];
+  const linkedinUrl = urls.find((value) => new URL(value).hostname.toLowerCase().includes('linkedin.com')) ?? '';
+  const githubUrl = urls.find((value) => new URL(value).hostname.toLowerCase().includes('github.com')) ?? '';
+  const portfolioUrl = urls.find((value) => value !== linkedinUrl && value !== githubUrl) ?? '';
+  const primaryUrls = new Set([linkedinUrl, githubUrl, portfolioUrl].filter(Boolean));
+  const otherLinks = urls.filter((value) => !primaryUrls.has(value)).map((value) => {
+    const sourceLine = lines.find((line) => line.includes(value)) ?? '';
+    const label = sourceLine.replace(value, '').replace(/[\s:—|-]+$/g, '').trim() || 'Link';
+    return label + ' — ' + value;
+  }).join('\n');
   return {
     fullName: fullName.replace(/^[•●▪◦*-]\s*/, ''), email, phone, location,
     summary: sections.summary.join('\n').slice(0, 5000),
     skills: normalizeSkillItems(sections.skills),
     experience: sections.experience.join('\n').slice(0, 12000),
     education: sections.education.join('\n').slice(0, 8000),
-    certifications: sections.certifications.join('\n').slice(0, 8000)
+    certifications: sections.certifications.join('\n').slice(0, 8000),
+    projects: sections.projects.join('\n').slice(0, 12000),
+    volunteerExperience: sections.volunteer.join('\n').slice(0, 8000),
+    awards: sections.awards.join('\n').slice(0, 5000),
+    languages: sections.languages.join('\n').slice(0, 3000),
+    linkedinUrl, githubUrl, portfolioUrl, otherLinks
   };
 }
 export async function extractResumeText(contentType: string, bytes: Buffer): Promise<ResumeTextExtraction> {

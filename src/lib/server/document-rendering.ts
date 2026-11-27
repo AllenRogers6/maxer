@@ -56,6 +56,11 @@ export interface ResumeDesignOptions {
   headerStyle?: 'plain' | 'rule' | 'banner';
   headingCase?: 'uppercase' | 'title';
   titleAlignment?: 'left' | 'center';
+  headingAlignment?: 'left' | 'center' | 'right';
+  dateAlignment?: 'left' | 'center' | 'right';
+  bulletStyle?: 'disc' | 'square' | 'dash' | 'arrow' | 'numbered';
+  bulletIndent?: number;
+  sectionSpacing?: number;
   headingRule?: boolean;
   showPageNumbers?: boolean;
   sectionIcons?: Record<string, string>;
@@ -78,7 +83,9 @@ type TemplateStyle = {
   headingBefore: number; paragraphAfter: number; bulletAfter: number; lineSpacing: number;
   pageWidth: number; pageHeight: number; pageSize: 'letter' | 'a4';
   headerStyle: 'plain' | 'rule' | 'banner'; headingCase: 'uppercase' | 'title'; showPageNumbers: boolean;
-  titleAlignment: 'left' | 'center'; subtitleRule: boolean; headingRule: boolean;
+  titleAlignment: 'left' | 'center'; headingAlignment: 'left' | 'center' | 'right';
+  dateAlignment: 'left' | 'center' | 'right'; bulletStyle: 'disc' | 'square' | 'dash' | 'arrow' | 'numbered';
+  bulletIndent: number; subtitleRule: boolean; headingRule: boolean;
   layout: 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline';
   pageBackgroundHex: string; pattern: 'none' | 'dots' | 'grid' | 'diagonal' | 'crosshatch' | 'waves';
   patternHex: string; frame: 'none' | 'thin' | 'double' | 'corners'; frameHex: string; frameWidth: number;
@@ -89,7 +96,8 @@ type TemplateStyle = {
 
 type TemplatePreset = Omit<TemplateStyle,
   | 'pageBackgroundHex' | 'pattern' | 'patternHex' | 'frame' | 'frameHex' | 'frameWidth'
-  | 'structure' | 'sectionStyle' | 'sectionBackgroundHex'>;
+  | 'structure' | 'sectionStyle' | 'sectionBackgroundHex'
+  | 'headingAlignment' | 'dateAlignment' | 'bulletStyle' | 'bulletIndent'>;
 
 const TEMPLATE_STYLES: Record<ResumeTemplate, TemplatePreset> = {
   ats: { margin: 52, titleSize: 22, subtitleSize: 9, headingSize: 10, bodySize: 9.2, titleColor: '0.08 0.10 0.13', accentColor: '0.16 0.25 0.37', bodyColor: '0.10 0.12 0.15', titleHex: '141A22', accentHex: '29405E', bodyHex: '191F26', headingBefore: 5, paragraphAfter: 3, bulletAfter: 2, lineSpacing: 1.38, headerStyle: 'plain', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'ats' },
@@ -129,7 +137,9 @@ function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDe
     titleSize: Number.isFinite(design?.titleSize) ? Math.max(18, Math.min(34, design!.titleSize!)) : base.titleSize,
     subtitleSize: Number.isFinite(design?.subtitleSize) ? Math.max(7, Math.min(13, design!.subtitleSize!)) : base.subtitleSize,
     headingSize: Number.isFinite(design?.headingSize) ? Math.max(9, Math.min(15, design!.headingSize!)) : base.headingSize,
-    headingBefore: base.headingBefore * spacingFactor,
+    headingBefore: Number.isFinite(design?.sectionSpacing)
+      ? Math.max(3, Math.min(24, design!.sectionSpacing!))
+      : base.headingBefore * spacingFactor,
     paragraphAfter: Number.isFinite(design?.paragraphSpacing) ? Math.max(0, Math.min(12, design!.paragraphSpacing!)) : base.paragraphAfter * spacingFactor,
     bulletAfter: base.bulletAfter * spacingFactor,
     lineSpacing: Number.isFinite(design?.lineSpacing) ? Math.max(1.1, Math.min(1.9, design!.lineSpacing!)) : spacing === 'compact' ? 1.28 : spacing === 'relaxed' ? 1.62 : base.lineSpacing,
@@ -140,6 +150,10 @@ function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDe
     headingCase: design?.headingCase ?? base.headingCase,
     showPageNumbers: typeof design?.showPageNumbers === 'boolean' ? design.showPageNumbers : base.showPageNumbers,
     titleAlignment: design?.titleAlignment === 'center' ? 'center' : design?.titleAlignment === 'left' ? 'left' : base.titleAlignment,
+    headingAlignment: design?.headingAlignment ?? 'left',
+    dateAlignment: design?.dateAlignment ?? 'right',
+    bulletStyle: design?.bulletStyle ?? 'disc',
+    bulletIndent: Number.isFinite(design?.bulletIndent) ? Math.max(4, Math.min(32, design!.bulletIndent!)) : 9,
     headingRule: typeof design?.headingRule === 'boolean' ? design.headingRule : base.headingRule,
     accentHex: accent.hex,
     accentColor: accent.rgb,
@@ -1034,7 +1048,7 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
   const lineHeight = (size: number) => size * style.lineSpacing;
   const blockLines = (block: DocumentBlock) => wrapTextByWidth(
     block.type === 'heading' && style.headingCase === 'uppercase' ? block.text.toUpperCase() : block.text,
-    contentWidth - (block.type === 'bullet' ? 18 : 0),
+    contentWidth - (block.type === 'bullet' ? style.bulletIndent + 12 : 0),
     blockFontSize(block, style),
     fonts,
     block.type === 'title' || block.type === 'heading' || block.type === 'role'
@@ -1078,8 +1092,8 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     if (y < style.margin + lineHeight(size)) finishPage();
     if (y < style.margin + lineHeight(size)) throw new Error('PDF layout could not place a document line without clipping.');
     const width = measurePdfText(text, size, fonts, bold);
-    const alignedX = alignment === 'right' ? style.pageWidth - style.margin - width
-      : alignment === 'center' ? (style.pageWidth - width) / 2 : x;
+    const alignedX = alignment === 'right' ? contentLeft + contentWidth - width
+      : alignment === 'center' ? contentLeft + (contentWidth - width) / 2 : x;
     commands.push(color + ' rg');
     let runX = alignedX;
     for (const run of pdfFontRuns(text, fonts, bold)) {
@@ -1104,6 +1118,10 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
   };
 
   let sectionNumber = 0;
+  let bulletNumber = 0;
+  const bulletGlyph = style.bulletStyle === 'square' ? '▪'
+    : style.bulletStyle === 'dash' ? '–'
+    : style.bulletStyle === 'arrow' ? '›' : '•';
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index]!;
     if (block.type === 'link' && !safeDocumentLink(block.url)) continue;
@@ -1161,9 +1179,11 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
       const line = lines[lineIndex]!;
       if (block.type === 'bullet') {
         const first = lineIndex === 0;
-        drawLine(first ? '•  ' + line : line, size, false, style.bodyColor, contentLeft + (first ? 9 : 18));
+        const marker = style.bulletStyle === 'numbered' ? String(++bulletNumber) + '.' : bulletGlyph;
+        drawLine(first ? marker + '  ' + line : line, size, false, style.bodyColor,
+          contentLeft + style.bulletIndent + (first ? 0 : 9));
       } else if (block.type === 'date') {
-        drawLine(line, size, false, '0.36 0.40 0.44', style.margin, 'right');
+        drawLine(line, size, false, '0.36 0.40 0.44', contentLeft, style.dateAlignment);
       } else if (block.type === 'link') {
         drawLine(line, size, false, '0.08 0.28 0.54', contentLeft, 'left', safeDocumentLink(block.url) ?? undefined);
       } else {
@@ -1173,7 +1193,8 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
           : block.type === 'heading' ? style.accentColor
           : block.type === 'subtitle' ? '0.32 0.37 0.40'
           : style.bodyColor;
-        const alignment = block.type === 'title' ? style.titleAlignment : 'left';
+        const alignment = block.type === 'title' ? style.titleAlignment
+          : block.type === 'heading' ? style.headingAlignment : 'left';
         const blockX = block.type === 'heading' && (style.sectionStyle === 'filled' || style.sectionStyle === 'left-accent' || style.layout === 'timeline') ? contentLeft + 5
           : contentLeft;
         drawLine(line, size, bold, color, blockX, alignment);
@@ -1219,7 +1240,11 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   const renderText = blocks.flatMap((block) => {
     const text = block.text.replace(/[\r\n\t]/g, ' ');
     return block.type === 'heading' ? [text, text.toUpperCase()] : [text];
-  }).concat(pageLabels, ['•  ', '0123456789']);
+  });
+  const bulletGlyph = style.bulletStyle === 'square' ? '▪'
+    : style.bulletStyle === 'dash' ? '–'
+    : style.bulletStyle === 'arrow' ? '›' : '•';
+  renderText.push(...pageLabels, style.bulletStyle === 'numbered' ? '0123456789.' : bulletGlyph, '0123456789');
   const fonts = createPdfFontFamily(renderText.join('\n'), cjkLocale);
   const pageStreams = buildPdfPages(blocks, style, fonts);
   const embedded = pdfFontObjects(fonts);
@@ -1280,7 +1305,7 @@ function xmlEscape(value: string): string {
   return cleanText(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-function docxParagraph(block: DocumentBlock, hyperlinkId?: string): string {
+function docxParagraph(block: DocumentBlock, hyperlinkId?: string, bulletIndent = 9): string {
   const style = block.type === 'title' ? 'Title'
     : block.type === 'subtitle' ? 'Subtitle'
     : block.type === 'heading' ? 'Heading1'
@@ -1288,10 +1313,13 @@ function docxParagraph(block: DocumentBlock, hyperlinkId?: string): string {
     : block.type === 'date' ? 'RoleDate'
     : 'Normal';
   const number = block.type === 'bullet' ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : '';
+  const indent = block.type === 'bullet'
+    ? '<w:ind w:left="' + Math.round(bulletIndent * 40) + '" w:hanging="' + Math.round(bulletIndent * 20) + '"/>'
+    : '';
   const content = block.type === 'link' && hyperlinkId
     ? '<w:hyperlink r:id="' + hyperlinkId + '" w:history="1"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t xml:space="preserve">' + xmlEscape(block.text) + '</w:t></w:r></w:hyperlink>'
     : '<w:r><w:t xml:space="preserve">' + xmlEscape(block.text) + '</w:t></w:r>';
-  return '<w:p><w:pPr><w:pStyle w:val="' + style + '"/>' + number + '</w:pPr>' + content + '</w:p>';
+  return '<w:p><w:pPr><w:pStyle w:val="' + style + '"/>' + number + indent + '</w:pPr>' + content + '</w:p>';
 }
 function crc32(data: Buffer): number {
   let crc = 0xffffffff;
@@ -1397,11 +1425,13 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
   const documentXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + pageBackground + '<w:body>',
-    exportBlocks.map((block, index) => docxParagraph(block, hyperlinkByIndex.get(index))).join('\n'),
+    exportBlocks.map((block, index) => docxParagraph(block, hyperlinkByIndex.get(index), style.bulletIndent)).join('\n'),
     '<w:sectPr><w:pgSz w:w="' + (style.pageSize === 'a4' ? '11906' : '12240') + '" w:h="' + (style.pageSize === 'a4' ? '16838' : '15840') + '"/><w:pgMar w:top="' + Math.round(style.margin * 20) + '" w:right="' + Math.round(style.margin * 20) + '" w:bottom="' + Math.round(style.margin * 20) + '" w:left="' + Math.round(style.margin * 20) + '" w:header="420" w:footer="420" w:gutter="0"/>' + pageBorders + '</w:sectPr>',
     '</w:body></w:document>'
   ].join('\n');
   const titleAlignment = style.titleAlignment === 'center' ? '<w:jc w:val="center"/>' : '';
+  const headingAlignment = '<w:jc w:val="' + style.headingAlignment + '"/>';
+  const dateAlignment = '<w:jc w:val="' + style.dateAlignment + '"/>';
   const titleBorder = style.headerStyle === 'rule' ? '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="5" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
   const titleShading = style.headerStyle === 'banner' ? '<w:shd w:val="clear" w:color="auto" w:fill="' + style.accentHex + '"/>' : '';
   const titleColor = style.headerStyle === 'banner' ? 'FFFFFF' : style.titleHex;
@@ -1428,16 +1458,23 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr>' + (style.layout === 'sidebar' ? '<w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="' + style.accentHex + '"/></w:pBdr>' : '') + '</w:pPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="100"/>' + titleAlignment + titleBorder + titleShading + '</w:pPr><w:rPr><w:rFonts w:ascii="' + titleFont + '" w:hAnsi="' + titleFont + '"/><w:b/><w:sz w:val="' + Math.round(style.titleSize * 2) + '"/><w:color w:val="' + titleColor + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="180"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(style.subtitleSize * 2) + '"/><w:color w:val="52616B"/></w:rPr></w:style>',
-    '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="' + Math.round(style.headingBefore * 20) + '" w:after="90"/>' + headingBorder + headingShading + '</w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round(style.headingSize * 2) + '"/><w:color w:val="' + headingColor + '"/></w:rPr></w:style>',
+    '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="' + Math.round(style.headingBefore * 20) + '" w:after="90"/>' + headingAlignment + headingBorder + headingShading + '</w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round(style.headingSize * 2) + '"/><w:color w:val="' + headingColor + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="RoleHeading"><w:name w:val="Role heading"/><w:basedOn w:val="Normal"/><w:next w:val="RoleDate"/><w:pPr><w:keepNext/><w:spacing w:before="100" w:after="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round((style.bodySize + 0.6) * 2) + '"/></w:rPr></w:style>',
-    '<w:style w:type="paragraph" w:styleId="RoleDate"><w:name w:val="Role date"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:jc w:val="right"/><w:keepNext/><w:spacing w:after="40"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(Math.max(7, style.bodySize - 0.4) * 2) + '"/><w:color w:val="64748B"/></w:rPr></w:style>',
+    '<w:style w:type="paragraph" w:styleId="RoleDate"><w:name w:val="Role date"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr>' + dateAlignment + '<w:keepNext/><w:spacing w:after="40"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(Math.max(7, style.bodySize - 0.4) * 2) + '"/><w:color w:val="64748B"/></w:rPr></w:style>',
     '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="175EA8"/><w:u w:val="single"/></w:rPr></w:style>',
     '</w:styles>'
   ].join('\n');
+  const numberingFormat = style.bulletStyle === 'numbered' ? 'decimal' : 'bullet';
+  const numberingGlyph = style.bulletStyle === 'square' ? '▪'
+    : style.bulletStyle === 'dash' ? '–'
+    : style.bulletStyle === 'arrow' ? '›' : '•';
+  const numberingLabel = style.bulletStyle === 'numbered' ? '%1.' : numberingGlyph;
+  const numberingLeft = Math.round(style.bulletIndent * 40);
+  const numberingHanging = Math.round(style.bulletIndent * 20);
   const numberingXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
-    '<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="720"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr></w:lvl></w:abstractNum>',
+    '<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="' + numberingFormat + '"/><w:lvlText w:val="' + numberingLabel + '"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="' + numberingLeft + '"/></w:tabs><w:ind w:left="' + numberingLeft + '" w:hanging="' + numberingHanging + '"/></w:pPr><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr></w:lvl></w:abstractNum>',
     '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>',
     '</w:numbering>'
   ].join('\n');

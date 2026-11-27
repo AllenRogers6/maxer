@@ -183,10 +183,13 @@ describe('shared document rendering and export', () => {
       certifications: '', projects: '', volunteerExperience: '', awards: '', languages: '',
       linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: ''
     });
+    blocks.push({ type: 'date', text: '2022 - Present' }, { type: 'bullet', text: 'Maintained accurate inventory records.' });
     const design = {
       accentColor: '#123456', titleColor: '#654321', bodyColor: '#112233',
       bodySize: 11, headingSize: 13, margin: 60, spacing: 'relaxed' as const,
-      titleAlignment: 'center' as const, headingRule: true
+      titleAlignment: 'center' as const, headingAlignment: 'right' as const,
+      dateAlignment: 'left' as const, bulletStyle: 'arrow' as const,
+      bulletIndent: 14, sectionSpacing: 16, headingRule: true
     };
     const pdf = renderDocumentPdf(blocks, 'Custom design', 'ats', undefined, design).toString('latin1');
     expect(pdf).toContain('0.071 0.204 0.337 rg');
@@ -200,6 +203,11 @@ describe('shared document rendering and export', () => {
     expect(styles).toContain('w:sz w:val="22"');
     expect(documentXml).toContain('<w:pgMar w:top="1200"');
     expect(styles).toContain('<w:jc w:val="center"/>');
+    expect(styles).toContain('<w:jc w:val="right"/>');
+    expect(styles).toContain('<w:jc w:val="left"/>');
+    expect(styles).toContain('w:before="320"');
+    expect(readDocxEntry(docx, 'word/numbering.xml')).toContain('<w:lvlText w:val="›"/>');
+    expect(documentXml).toContain('<w:ind w:left="560" w:hanging="280"/>');
   });
 
   it('applies page size, header treatments, heading case, and optional page numbering', () => {
@@ -239,7 +247,14 @@ describe('shared document rendering and export', () => {
       skills: 'Customer service\nMicrosoft Excel',
       experience: 'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers and processed transactions.',
       education: 'High School Diploma - Northstar High School', certifications: 'CPR and First Aid',
-      projects: '', volunteerExperience: '', awards: '', languages: ''
+      projects: 'Built a stock-tracking spreadsheet for weekly counts.',
+      volunteerExperience: 'Organized monthly community food drives.',
+      awards: 'Recognized for reliable customer service.',
+      languages: 'English and Spanish',
+      linkedinUrl: 'https://www.linkedin.com/in/jordan-taylor',
+      portfolioUrl: 'https://jordan.example.com',
+      githubUrl: 'https://github.com/jordantaylor',
+      otherLinks: 'Blog — https://blog.example.com'
     });
     const pdf = await extractResumeText('application/pdf', renderDocumentPdf(blocks, 'Round-trip resume', 'ats'));
     const docx = await extractResumeText('application/vnd.openxmlformats-officedocument.wordprocessingml.document', renderDocumentDocx(blocks, 'Round-trip resume', 'ats'));
@@ -251,6 +266,14 @@ describe('shared document rendering and export', () => {
     }
     expect(pdf.profile.summary).toContain('Customer service professional');
     expect(pdf.profile.experience).toContain('Assisted customers');
+    expect(pdf.profile.projects).toContain('stock-tracking spreadsheet');
+    expect(pdf.profile.volunteerExperience).toContain('community food drives');
+    expect(pdf.profile.awards).toContain('reliable customer service');
+    expect(pdf.profile.languages).toContain('English and Spanish');
+    expect(pdf.profile.linkedinUrl).toContain('linkedin.com/in/jordan-taylor');
+    expect(pdf.profile.portfolioUrl).toContain('jordan.example.com');
+    expect(pdf.profile.githubUrl).toContain('github.com/jordantaylor');
+    expect(pdf.profile.otherLinks).toContain('blog.example.com');
     expect(docx.profile.fullName).toContain('Яна');
     expect(docx.profile.fullName).toContain('李雷');
     expect(docx.profile.fullName).toContain('김민수');
@@ -259,6 +282,14 @@ describe('shared document rendering and export', () => {
     }
     expect(docx.profile.summary).toContain('Customer service professional');
     expect(docx.profile.experience).toContain('Assisted customers');
+    expect(docx.profile.projects).toContain('stock-tracking spreadsheet');
+    expect(docx.profile.volunteerExperience).toContain('community food drives');
+    expect(docx.profile.awards).toContain('reliable customer service');
+    expect(docx.profile.languages).toContain('English and Spanish');
+    expect(docx.profile.linkedinUrl).toContain('linkedin.com/in/jordan-taylor');
+    expect(docx.profile.portfolioUrl).toContain('jordan.example.com');
+    expect(docx.profile.githubUrl).toContain('github.com/jordantaylor');
+    expect(docx.profile.otherLinks).toContain('blog.example.com');
   }, 30000);
 
   it('embeds regional CJK fonts and shaped color emoji images with extractable Unicode text', async () => {

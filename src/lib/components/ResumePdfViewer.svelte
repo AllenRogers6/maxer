@@ -34,7 +34,7 @@
   let renderGeneration=0;
   let isDestroyed=false;
   let renderTasks:Array<{cancel():void}>=[];
-  const destroyedTasks=new WeakSet<object>();
+  const taskDestructions=new WeakMap<object,Promise<void>>();
 
   $: if(pdf!==previousPdf){
     previousPdf=pdf;
@@ -42,10 +42,15 @@
     else void clearDocument();
   }
 
-  async function destroyTask(task:LoadingTask|null){
-    if(!task||destroyedTasks.has(task))return;
-    destroyedTasks.add(task);
-    try{await task.destroy();}catch{return;}
+  function destroyTask(task:LoadingTask|null):Promise<void>{
+    if(!task)return Promise.resolve();
+    const pending=taskDestructions.get(task);
+    if(pending)return pending;
+    const destruction=Promise.resolve().then(async()=>{
+      if(typeof task.destroy==='function')await task.destroy();
+    }).catch(()=>undefined);
+    taskDestructions.set(task,destruction);
+    return destruction;
   }
 
   function cancelRenders(){
@@ -54,18 +59,18 @@
   }
 
   async function clearDocument(){
-    generation+=1;
+    const clearGeneration=++generation;
     renderGeneration+=1;
     cancelRenders();
     pdfDocument=null;
     pages=[];
     pageCount=0;
     pagesRoot?.replaceChildren();
-    const pending=pendingTask,active=activeTask;
+    const tasks=[...new Set([pendingTask,activeTask].filter((task):task is LoadingTask=>Boolean(task)))];
     pendingTask=null;
     activeTask=null;
-    await Promise.all([destroyTask(pending),destroyTask(active)]);
-    loading=false;
+    await Promise.all(tasks.map(destroyTask));
+    if(clearGeneration===generation)loading=false;
   }
 
   async function getPdfJs():Promise<PdfJs>{
@@ -81,10 +86,15 @@
     const requestGeneration=++generation;
     loading=true;
     error='';
-    const stalePending=pendingTask;
-    pendingTask=null;
-    await destroyTask(stalePending);
     try{
+      const staleTasks=[...new Set([pendingTask,activeTask].filter((task):task is LoadingTask=>Boolean(task)))];
+      pendingTask=null;
+      activeTask=null;
+      pdfDocument=null;
+      renderGeneration+=1;
+      cancelRenders();
+      await Promise.all(staleTasks.map(destroyTask));
+      if(requestGeneration!==generation||isDestroyed)return;
       const module=await getPdfJs();
       if(requestGeneration!==generation||isDestroyed)return;
       const task=module.getDocument({data:new Uint8Array(await blob.arrayBuffer())});
@@ -101,14 +111,12 @@
         await destroyTask(task);
         return;
       }
-      const previousTask=activeTask;
       activeTask=task;
       pendingTask=null;
       pdfDocument=nextDocument;
       pageCount=nextDocument.numPages;
       currentPage=Math.min(Math.max(1,currentPage),pageCount||1);
-      try{await renderPages();}
-      finally{if(previousTask&&previousTask!==task)await destroyTask(previousTask);}
+      await renderPages();
     }catch(cause){
       if(requestGeneration===generation&&!isDestroyed)error=cause instanceof Error?cause.message:'The PDF preview could not be displayed.';
     }finally{
