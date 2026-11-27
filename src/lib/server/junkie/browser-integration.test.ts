@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildBrowserApplicationQuestions } from '../browser-assistance-questions.js';
+import { buildBrowserApplicationQuestions, type BrowserQuestionControl } from '../browser-assistance-questions.js';
 import { JUNKIE_CUSTOM_CONTROL_SELECTOR } from './selectors.js';
 
 const questionWorkflowSource = readFileSync(new URL('../browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
 const profileAutofillSource = readFileSync(new URL('../browser-assistance-autofill.ts', import.meta.url), 'utf8');
 const validitySource = readFileSync(new URL('../browser-assistance-widgets.ts', import.meta.url), 'utf8');
 const browserDriverSource = readFileSync(new URL('../browser-driver.ts', import.meta.url), 'utf8');
-import type { BrowserQuestionControl } from '../browser-assistance-questions.js';
+
 
 describe('Junkie application question integration', () => {
   it('groups provider-neutral ARIA radio controls into one reviewed question', () => {

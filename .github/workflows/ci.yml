@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Typecheck, tests (2 passes), and production build
+    name: Lint, typecheck, tests (2 passes), and production build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -46,6 +46,12 @@ jobs:
 
       - name: Install locked dependencies and generate SvelteKit config
         run: npm ci --no-audit --no-fund
+
+      - name: Validate local documentation links and anchors
+        run: npm run docs:check
+
+      - name: Lint JavaScript, TypeScript, and Svelte script blocks
+        run: npm run lint
 
       - name: Validate Electron desktop entry points and tests
         run: |

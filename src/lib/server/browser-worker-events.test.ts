@@ -7,10 +7,10 @@ const sessionB = '20000000-0000-4000-8000-000000000002';
 describe('Nodriver browser event channel', () => {
   it('routes navigation and response events to the matching session', () => {
     const channel = new BrowserWorkerEventChannel();
-    const navigationA = vi.fn();
-    const responseA = vi.fn();
-    const navigationB = vi.fn();
-    const responseB = vi.fn();
+    const navigationA = vi.fn<() => void>();
+    const responseA = vi.fn<(status: number) => void>();
+    const navigationB = vi.fn<() => void>();
+    const responseB = vi.fn<(status: number) => void>();
     channel.subscribe(sessionA, { onNavigation: navigationA, onRelevantResponse: responseA });
     channel.subscribe(sessionB, { onNavigation: navigationB, onRelevantResponse: responseB });
 
@@ -33,7 +33,7 @@ describe('Nodriver browser event channel', () => {
 
   it('removes listeners on cleanup', () => {
     const channel = new BrowserWorkerEventChannel();
-    const onNavigation = vi.fn();
+    const onNavigation = vi.fn<() => void>();
     const unsubscribe = channel.subscribe(sessionA, { onNavigation });
     unsubscribe();
     channel.dispatch({ sessionId: sessionA, type: 'navigation' });

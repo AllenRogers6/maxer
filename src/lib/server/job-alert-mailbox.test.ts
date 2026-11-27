@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Duplex } from 'node:stream';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -180,11 +181,11 @@ describe('mailbox OAuth refresh and IMAP/POP3 XOAUTH2 exchanges', () => {
     process.env.MAXER_EMAIL_IMAP_OAUTH_REFRESH_TOKEN = 'refresh-token';
     process.env.MAXER_EMAIL_IMAP_OAUTH_CLIENT_ID = 'public-client';
     delete process.env.MAXER_EMAIL_IMAP_OAUTH_CLIENT_SECRET;
-    const fetchMock = vi.fn(async (_input: URL | RequestInfo, init?: RequestInit) => {
+    const fetchMock = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
       const body = String(init?.body ?? '');
-      expect(body).toContain('grant_type=refresh_token');
-      expect(body).toContain('client_id=public-client');
-      expect(body).toContain('refresh_token=refresh-token');
+      assert.ok(body.includes('grant_type=refresh_token'));
+      assert.ok(body.includes('client_id=public-client'));
+      assert.ok(body.includes('refresh_token=refresh-token'));
       return new Response(JSON.stringify({ access_token: 'fresh-access-token', expires_in: 3600 }), {
         status: 200,
         headers: { 'content-type': 'application/json' }
@@ -264,15 +265,14 @@ describe('mailbox OAuth refresh and IMAP/POP3 XOAUTH2 exchanges', () => {
     const commands: string[] = [];
     let awaitingPayload = false;
     setMailboxSocketFactoryForTests(async (host, port) => {
-      expect(host).toBe('imap.mock.test');
-      expect(port).toBe(993);
+      assert.equal(host, 'imap.mock.test');
+      assert.equal(port, 993);
       return createMockMailboxSocket('* OK mock IMAP ready\r\n', (command, send) => {
         commands.push(command);
         if (command === 'M0001 AUTHENTICATE XOAUTH2') { awaitingPayload = true; send('+ \r\n'); }
         else if (awaitingPayload) {
           awaitingPayload = false;
-          expect(Buffer.from(command, 'base64').toString('utf8'))
-            .toBe('user=mailbox@example.com\x01auth=Bearer mock-imap-token\x01\x01');
+          assert.equal(Buffer.from(command, 'base64').toString('utf8'), 'user=mailbox@example.com\x01auth=Bearer mock-imap-token\x01\x01');
           send('M0001 OK authenticated\r\n');
         } else if (command === 'M0002 SELECT "INBOX"') {
           send('* 0 EXISTS\r\n* OK [UIDVALIDITY 77] UIDs valid\r\nM0002 OK selected\r\n');
@@ -295,15 +295,14 @@ describe('mailbox OAuth refresh and IMAP/POP3 XOAUTH2 exchanges', () => {
     const commands: string[] = [];
     let awaitingPayload = false;
     setMailboxSocketFactoryForTests(async (host, port) => {
-      expect(host).toBe('pop.mock.test');
-      expect(port).toBe(995);
+      assert.equal(host, 'pop.mock.test');
+      assert.equal(port, 995);
       return createMockMailboxSocket('+OK mock POP3 ready\r\n', (command, send) => {
         commands.push(command);
         if (command === 'AUTH XOAUTH2') { awaitingPayload = true; send('+ \r\n'); }
         else if (awaitingPayload) {
           awaitingPayload = false;
-          expect(Buffer.from(command, 'base64').toString('utf8'))
-            .toBe('user=mailbox@example.com\x01auth=Bearer mock-pop3-token\x01\x01');
+          assert.equal(Buffer.from(command, 'base64').toString('utf8'), 'user=mailbox@example.com\x01auth=Bearer mock-pop3-token\x01\x01');
           send('+OK authenticated\r\n');
         } else if (command === 'UIDL') send('+OK UID list follows\r\n.\r\n');
         else if (command === 'QUIT') send('+OK goodbye\r\n');

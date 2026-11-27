@@ -28,13 +28,13 @@ describe('career resource discovery', () => {
       occupationCode: '15-1252.00',
       provider: 'unknown',
       consent: true
-    })).toThrow();
+    })).toThrow(Error);
     expect(() => parseCareerResourceDiscoveryInput({
       occupationCode: '15-1252.00',
       provider: 'brave',
       consent: true,
       resumeText: 'must never be accepted'
-    })).toThrow();
+    })).toThrow(Error);
   });
 
   it('accepts only HTTPS public search links and removes duplicate destinations', () => {

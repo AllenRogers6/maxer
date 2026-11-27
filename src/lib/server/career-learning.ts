@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { CareerDetail } from './career-discovery.js';
-import { getCareerDetail } from './career-discovery.js';
+import { getCareerDetail, type CareerDetail } from './career-discovery.js';
 import { getDatabase } from './db/index.js';
 import {
   EXPANDED_GENERAL_RESOURCES,

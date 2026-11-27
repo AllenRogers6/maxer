@@ -5,7 +5,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('per-hop public redirect validation', () => {
   it('rejects a redirect to a private numeric address before making the second request', async () => {
-    const fetch = vi.fn().mockResolvedValue(new Response('', {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response('', {
       status: 302,
       headers: { location: 'https://2130706433/admin' }
     }));
@@ -20,7 +20,7 @@ describe('per-hop public redirect validation', () => {
   });
 
   it('revalidates and resolves each allowed redirect hop', async () => {
-    const fetch = vi.fn()
+    const fetch = vi.fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(new Response('', { status: 302, headers: { location: '/next' } }))
       .mockResolvedValueOnce(new Response('verified', { status: 200 }));
     vi.stubGlobal('fetch', fetch);

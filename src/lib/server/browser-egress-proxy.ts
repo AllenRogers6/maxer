@@ -53,6 +53,7 @@ function parseConnectRequest(header: Buffer): ConnectRequest | null {
     if (colon <= 0) return null;
     const name = line.slice(0, colon).trim().toLowerCase();
     const value = line.slice(colon + 1).trim();
+    // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
     if (!/^[a-z0-9-]{1,80}$/.test(name) || headers.has(name) || /[\x00-\x08\x0a-\x1f\x7f]/.test(value)) return null;
     headers.set(name, value);
   }
@@ -407,7 +408,7 @@ export async function createBrowserEgressProxy(options: BrowserEgressProxyOption
         : Buffer.alloc(0);
       if (suppliedAuthorization.length !== expectedAuthorization.length ||
           !timingSafeEqual(suppliedAuthorization, expectedAuthorization)) {
-        respond(client, 407, 'Proxy Authentication Required', 'Proxy-Authenticate: Basic realm=\"Maxer\"\r\n');
+        respond(client, 407, 'Proxy Authentication Required', 'Proxy-Authenticate: Basic realm="Maxer"\r\n');
         return;
       }
 

@@ -61,7 +61,7 @@ describe('source access policy registry', () => {
     expect(policy?.host).toBe('boards-api.greenhouse.io');
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
     expect(listSourceAccessPolicies().some((item) => item.sourceConfigurationId === source.id)).toBe(false);
-    expect(() => assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display'])).not.toThrow();
+    expect(() => assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display'])).not.toThrow(Error);
   });
 
   it('applies global source defaults and keeps trusted-source overrides independent', () => {
@@ -92,7 +92,7 @@ describe('source access policy registry', () => {
       allowed: false
     });
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
-    expect(() => assertSourceCapabilities(source.id, ['jobs.discover'])).toThrow();
+    expect(() => assertSourceCapabilities(source.id, ['jobs.discover'])).toThrow(Error);
 
     saveSourceAccessDefaults({ ...defaults, 'jobs.fetch_details': false });
     expect(isSourceCapabilityAllowed(source.id, 'jobs.fetch_details')).toBe(false);
@@ -124,7 +124,7 @@ describe('source access policy registry', () => {
       .get(source.id) as { enabled: number };
     expect(configured.enabled).toBe(0);
     expect(isSourceCapabilityAllowed(source.id, 'jobs.store')).toBe(false);
-    expect(() => updateSourceEnabled(source.id, true)).toThrow();
+    expect(() => updateSourceEnabled(source.id, true)).toThrow(Error);
     saveSourceAccessDefaults(defaults);
   });
 
@@ -229,7 +229,7 @@ describe('source access policy registry', () => {
       expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
       expect(() => assertSourceCapabilities(source.id, [
         'jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display'
-      ])).not.toThrow();
+      ])).not.toThrow(Error);
       expect(listSourceAccessPolicies().some((policy) => policy.sourceConfigurationId === source.id)).toBe(false);
     }
   });
@@ -278,7 +278,7 @@ describe('source access policy registry', () => {
     expect(Date.parse(saved.approvalExpiresAt!) > Date.now()).toBe(true);
     expect(saved.capabilities.every((item) => item.allowed && item.permissionBasis === 'written_authorization')).toBe(true);
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
-    expect(() => assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.store', 'jobs.display'])).not.toThrow();
+    expect(() => assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.store', 'jobs.display'])).not.toThrow(Error);
 
     const revoked = saveSourceAccessPolicy(source.id, {
       status: 'revoked',
@@ -294,7 +294,7 @@ describe('source access policy registry', () => {
     expect(revoked.status).toBe('revoked');
     expect(revoked.capabilities.every((item) => !item.allowed)).toBe(true);
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
-    expect(() => assertSourceCapabilities(source.id, ['jobs.discover'])).toThrow();
+    expect(() => assertSourceCapabilities(source.id, ['jobs.discover'])).toThrow(Error);
   });
 
   it('does not permit grants outside an adapter declared capability set', () => {

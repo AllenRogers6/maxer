@@ -32,25 +32,37 @@ import {
   parseInternationalPhoneValue,
   validateInternationalPhoneValue,
   phoneWidgetNationalValue,
-  confirmedProfileReadbackMatches
+  confirmedProfileReadbackMatches,
+  type BrowserControlValidity
 } from './browser-assistance-widgets.js';
-import type { BrowserControlValidity } from './browser-assistance-widgets.js';
+
 export { shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, resolveConfirmedPhoneCountryPreference, waitForBrowserControlValidity, parseInternationalPhoneValue, validateInternationalPhoneValue } from './browser-assistance-widgets.js';
-import { BrowserAssistanceError, BrowserSubmissionPayloadRejectedError } from './browser-assistance-errors.js';
-import type { BrowserAssistanceErrorCode } from './browser-assistance-errors.js';
+import {
+  BrowserAssistanceError,
+  BrowserSubmissionPayloadRejectedError,
+  type BrowserAssistanceErrorCode
+} from './browser-assistance-errors.js';
+
 import { captureBrowserApiSubmissionPayloadForSession, submitReviewedBrowserApplicationForSession } from './browser-assistance-submission.js';
 import type { BrowserSubmissionRuntime, BrowserAutofillRuntime } from './browser-assistance-runtime.js';
-import { handoffExternalCredentialToActiveBrowserForSession } from './browser-assistance-credentials.js';
-import type { BrowserCredentialRuntime } from './browser-assistance-credentials.js';
-import { getBrowserFinalApplicationReviewForSession } from './browser-assistance-review-workflow.js';
-import type { BrowserReviewWorkflowRuntime } from './browser-assistance-review-workflow.js';
+import {
+  handoffExternalCredentialToActiveBrowserForSession,
+  type BrowserCredentialRuntime
+} from './browser-assistance-credentials.js';
+
+import {
+  getBrowserFinalApplicationReviewForSession,
+  type BrowserReviewWorkflowRuntime
+} from './browser-assistance-review-workflow.js';
+
 export { buildBrowserReviewValueFingerprints } from './browser-assistance-review.js';
 
-import { fillReviewedApplicationAnswersForSession, getApplicationBrowserQuestionsForSession } from './browser-assistance-question-workflow.js';
-import type { BrowserQuestionCache, BrowserQuestionWorkflowRuntime } from './browser-assistance-question-workflow.js';
-
-
-
+import {
+  fillReviewedApplicationAnswersForSession,
+  getApplicationBrowserQuestionsForSession,
+  type BrowserQuestionCache,
+  type BrowserQuestionWorkflowRuntime
+} from './browser-assistance-question-workflow.js';
 
 import {
   advanceToApplicationFormForSession,
@@ -58,20 +70,25 @@ import {
   hasBrowserFormAdvanced,
   createBrowserFormCheckpointHash,
   getApplicationFormCheckpointHashForSession,
-  advanceApplicationFormStepForSession
+  advanceApplicationFormStepForSession,
+  type BrowserFormProgressState,
+  type BrowserFormCheckpointControlIdentity,
+  type BrowserProgressRuntime
 } from './browser-assistance-progress.js';
-import type { BrowserFormProgressState, BrowserFormCheckpointControlIdentity, BrowserProgressRuntime } from './browser-assistance-progress.js';
+
 export { hasNewBrowserFormValidation, hasBrowserFormAdvanced, createBrowserFormCheckpointHash } from './browser-assistance-progress.js';
 export type { BrowserFormProgressState, BrowserFormCheckpointControlIdentity } from './browser-assistance-progress.js';
 
-import { attachSelectedApplicationDocumentsForSession } from './browser-assistance-attachments.js';
-import type { VerifiedEmployerAttachment, PendingEmployerAttachment, BrowserAttachmentRuntime } from './browser-assistance-attachments.js';
 import {
+  attachSelectedApplicationDocumentsForSession,
   isEmployerFileInputAvailable,
   shouldClearUnconfirmedEmployerFileSelection,
   resolveEmployerAttachmentReviewFiles,
   hasSuccessfulGreenhouseUploadStorageResponse,
-  isConfirmedGreenhouseUploadAttachment
+  isConfirmedGreenhouseUploadAttachment,
+  type VerifiedEmployerAttachment,
+  type PendingEmployerAttachment,
+  type BrowserAttachmentRuntime
 } from './browser-assistance-attachments.js';
 export {
   isEmployerFileInputAvailable,
@@ -83,38 +100,86 @@ export {
   isConfirmedGreenhouseUploadAttachment
 } from './browser-assistance-attachments.js';
 
-import { autofillConfirmedProfileForSession, triggerEmployerResumeAutofillForSession } from './browser-assistance-autofill.js';
-import type { BrowserAutofillResult, EmployerResumeAutofillResult } from './browser-assistance-autofill.js';
+import {
+  autofillConfirmedProfileForSession,
+  triggerEmployerResumeAutofillForSession,
+  type BrowserAutofillResult,
+  type EmployerResumeAutofillResult
+} from './browser-assistance-autofill.js';
+
 export { triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, isConfirmedProfileRepairAllowed } from './browser-assistance-autofill.js';
 export type { BrowserAutofillResult, EmployerResumeAutofillResult } from './browser-assistance-autofill.js';
 
 import {
-  cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, classifyConfirmedProfileField,
-  isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, profileLocationParts,
-  formatProfileDateForControl, profileCollectionValues, confirmedProfileOptionMatches,
-  confirmedProfileFieldValueForControl, resolveConfirmedProfileControlIndex
+  cleanBrowserLabel,
+  fieldSignal,
+  isCurrentEmploymentCheckbox,
+  classifyConfirmedProfileField,
+  isConfirmedPhoneCountryControl,
+  isConfirmedCurrentResidenceCountry,
+  profileLocationParts,
+  formatProfileDateForControl,
+  profileCollectionValues,
+  confirmedProfileOptionMatches,
+  confirmedProfileFieldValueForControl,
+  resolveConfirmedProfileControlIndex,
+  type ConfirmedProfileField,
+  type BrowserFormField,
+  type ConfirmedProfileControlIdentity
 } from './browser-assistance-profile.js';
-import type { ConfirmedProfileField, BrowserFormField, ConfirmedProfileControlIdentity } from './browser-assistance-profile.js';
+
 import {
-  cleanQuestionText, humanizeQuestionName, buildBrowserApplicationQuestions, normalizeApplicationAnswerOption,
-  applicationCityOptionMatches, normalizeApplicationCountryOption, applicationCountryOptionMatches, confirmedProfileValueForMaxLength,
-  browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer,
-  applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices, resolveApplicationFormFieldSelector
+  cleanQuestionText,
+  humanizeQuestionName,
+  buildBrowserApplicationQuestions,
+  normalizeApplicationAnswerOption,
+  applicationCityOptionMatches,
+  normalizeApplicationCountryOption,
+  applicationCountryOptionMatches,
+  confirmedProfileValueForMaxLength,
+  browserTextValueFitsMaxLength,
+  reviewedApplicationValueReadbackMatches,
+  splitApplicationMultiSelectAnswer,
+  applicationAnswerMatchesOption,
+  resolveBrowserQuestionControlIndices,
+  resolveApplicationFormFieldSelector,
+  type BrowserApplicationQuestionKind,
+  type BrowserQuestionControlIdentity,
+  type BrowserApplicationQuestion,
+  type BrowserQuestionControl
 } from './browser-assistance-questions.js';
-import type { BrowserApplicationQuestionKind, BrowserQuestionControlIdentity, BrowserApplicationQuestion, BrowserQuestionControl } from './browser-assistance-questions.js';
+
 import {
-  detectBrowserVerification, getBrowserPageControlSignals, classifyBrowserPageKind,
-  resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, isPermittedBrowserRequestUrl
+  detectBrowserVerification,
+  getBrowserPageControlSignals,
+  classifyBrowserPageKind,
+  resolveSupportedApplicationUrl,
+  resolveSupportedApplicationUrlFromCandidates,
+  isPermittedBrowserRequestUrl,
+  type BrowserVerificationKind,
+  type BrowserVerificationAttention,
+  type BrowserPageKind,
+  type BrowserPageControlSignal
 } from './browser-assistance-page.js';
-import type { BrowserVerificationKind, BrowserVerificationAttention, BrowserPageKind, BrowserPageControlSignal } from './browser-assistance-page.js';
-import { parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
-import type { GreenhouseSchemaField, GreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
+
 import {
-  createBrowserReviewValueFingerprint, buildBrowserReviewValueFingerprints, buildBrowserReviewFields,
-  findMissingRequiredGreenhouseSchemaFields
-} from './browser-assistance-review.js';
-import type {
-  BrowserReviewFieldStatus, BrowserReviewField, BrowserReviewAttachmentField, BrowserFinalApplicationReview, BrowserReviewControl
+  parseGreenhouseJobBoardSchema,
+  resolveGreenhouseBoardJobIdentifiers,
+  loadGreenhouseApplicationSchema,
+  type GreenhouseSchemaField,
+  type GreenhouseApplicationSchema
+} from './browser-assistance-greenhouse.js';
+
+import {
+  createBrowserReviewValueFingerprint,
+  buildBrowserReviewValueFingerprints,
+  buildBrowserReviewFields,
+  findMissingRequiredGreenhouseSchemaFields,
+  type BrowserReviewFieldStatus,
+  type BrowserReviewField,
+  type BrowserReviewAttachmentField,
+  type BrowserFinalApplicationReview,
+  type BrowserReviewControl
 } from './browser-assistance-review.js';
 
 export { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, isExplicitManualEmploymentQuestion, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, isConfirmedLocationAutocompleteControl, parseConfirmedProfileName, parseProfileMonthYear, formatProfileDateForControl, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, confirmedProfileFieldValue, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
@@ -417,7 +482,6 @@ registerVaultLockHandler(async () => {
   catch { /* Driver cleanup still runs; vault lock remains mandatory. */ }
 });
 
-
 interface BrowserTargetSourceRecord {
   kind: 'source' | 'feed' | 'federated';
   applyUrl: string | null;
@@ -562,7 +626,6 @@ export function setApplicationBrowserAssistanceUrl(applicationId: string, value:
   if (result.changes === 0) throw new BrowserAssistanceError('Application was not found.', 404);
   return savedUrl;
 }
-
 
 export async function reopenApplicationBrowserAssistanceVisible(
   applicationId: string,
@@ -770,8 +833,6 @@ export async function resumeApplicationBrowserAssistance(applicationId: string):
   return current.details;
 }
 
-
-
 const browserReviewWorkflowRuntime: BrowserReviewWorkflowRuntime = {
   getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
   requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
@@ -852,8 +913,6 @@ export async function submitReviewedBrowserApplication(
   );
 }
 
-
-
 export async function attachSelectedApplicationDocuments(applicationId: string) {
   return attachSelectedApplicationDocumentsForSession(applicationId, {
     getSession: (id) => sessionManager.activeSession?.details.applicationId === id ? sessionManager.activeSession : null,
@@ -872,9 +931,6 @@ export async function autofillConfirmedProfile(
 export async function triggerEmployerResumeAutofill(applicationId: string): Promise<EmployerResumeAutofillResult> {
   return triggerEmployerResumeAutofillForSession(applicationId, browserAutofillRuntime);
 }
-
-
-
 
 const browserCredentialRuntime: BrowserCredentialRuntime = {
   getSession: () => sessionManager.activeSession,

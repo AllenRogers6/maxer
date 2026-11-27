@@ -381,8 +381,8 @@ describe('shared document rendering and export', () => {
     ]);
 
     for (const [format, parsed] of [['PDF', pdf], ['DOCX', docx]] as const) {
-      expect(parsed.profile.summary, format + ' summary').toContain(exportGolden.requiredSummary);
-      expect(parsed.profile.experience, format + ' experience').toContain(exportGolden.requiredExperience);
+      expect(parsed.profile.summary).toContain(exportGolden.requiredSummary);
+      expect(parsed.profile.experience).toContain(exportGolden.requiredExperience);
     }
 
     const pdfSource = pdfBytes.toString('latin1');

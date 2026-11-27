@@ -8,14 +8,14 @@ import { addSource } from './jobs.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 import { collectPublicPageJobs, verifyDiscoveredEmployerPage } from './public-pages.js';
 
-const mockHttpsRequest = vi.hoisted(() => vi.fn());
+const mockHttpsRequest = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>());
 vi.mock('node:https', () => ({ request: mockHttpsRequest }));
 vi.mock('node:dns/promises', () => ({
-  lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }])
+  lookup: vi.fn<(...args: unknown[]) => Promise<Array<{ address: string; family: number }>>>(async () => [{ address: '93.184.216.34', family: 4 }])
 }));
 vi.mock('./source-http-cache.js', () => ({
-  recordSourceHttpHostResponse: vi.fn(),
-  waitForSourceHttpHost: vi.fn(async () => {})
+  recordSourceHttpHostResponse: vi.fn<(...args: unknown[]) => void>(),
+  waitForSourceHttpHost: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {})
 }));
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -251,10 +251,9 @@ describe('public-page interruption recovery', () => {
     expect(arrivals).toBe(2);
     expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
     const rejected = outcomes.find((outcome) => outcome.status === 'rejected');
-    expect(rejected?.status).toBe('rejected');
-    if (rejected?.status === 'rejected') {
-      expect(String(rejected.reason)).toContain('refusing to overwrite another worker');
-    }
+    expect(rejected).toMatchObject({ status: 'rejected' });
+    expect(rejected?.status === 'rejected' ? String(rejected.reason) : '')
+      .toContain('refusing to overwrite another worker');
     const client = getDatabase().sqlite;
     expect(client.prepare('SELECT COUNT(*) AS count FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?')
       .get(source.id)).toEqual({ count: 1 });

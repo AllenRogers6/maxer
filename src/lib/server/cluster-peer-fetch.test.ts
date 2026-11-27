@@ -40,9 +40,13 @@ describe('cluster peer network pinning', () => {
   });
 
   it('pins the first validated DNS answer for the process lifetime', async () => {
-    const resolver = vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]);
+    const resolver = vi.fn<() => Promise<Array<{ address: string; family: number }>>>(
+      async () => [{ address: '93.184.216.34', family: 4 }]
+    );
     const first = await resolvePinnedClusterPeerAddress('stable-peer.example', resolver);
-    const reboundResolver = vi.fn(async () => [{ address: '127.0.0.1', family: 4 }]);
+    const reboundResolver = vi.fn<() => Promise<Array<{ address: string; family: number }>>>(
+      async () => [{ address: '127.0.0.1', family: 4 }]
+    );
     const second = await resolvePinnedClusterPeerAddress('stable-peer.example', reboundResolver);
     expect(second).toEqual(first);
     expect(resolver).toHaveBeenCalledTimes(1);
@@ -51,7 +55,7 @@ describe('cluster peer network pinning', () => {
 
   it('coalesces simultaneous first-time DNS resolutions for one hostname', async () => {
     let release: ((value: Array<{ address: string; family: number }>) => void) | undefined;
-    const resolver = vi.fn(() => new Promise<Array<{ address: string; family: number }>>((resolve) => {
+    const resolver = vi.fn<() => Promise<Array<{ address: string; family: number }>>>(() => new Promise<Array<{ address: string; family: number }>>((resolve) => {
       release = resolve;
     }));
     const first = resolvePinnedClusterPeerAddress('concurrent-peer.example', resolver);

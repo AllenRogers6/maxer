@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -513,7 +514,7 @@ describe('Hugging Face GGUF integrity metadata', () => {
       }
       if (init?.method === 'HEAD') {
         headRequests += 1;
-        expect(init.redirect).toBe('manual');
+        assert.equal(init.redirect, 'manual');
         return new Response(null, {
           status: 302,
           headers: { 'x-linked-etag': '"' + sha256 + '"', 'x-linked-size': size }

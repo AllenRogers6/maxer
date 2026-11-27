@@ -228,7 +228,7 @@ describe('local credential vault', () => {
     getDatabase().sqlite.exec('DELETE FROM vault_config;');
     const tampered = { ...backup, encrypted: String(backup.encrypted) + 'x' };
 
-    expect(() => restoreVaultBackup(tampered, recoveryKey)).toThrow();
+    expect(() => restoreVaultBackup(tampered, recoveryKey)).toThrow(Error);
     expect(getVaultStatus().configured).toBe(false);
   });
 });

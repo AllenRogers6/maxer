@@ -1,14 +1,20 @@
 # Live provider verification
 
-Fixture-based adapter tests validate request construction and parsing. Live verification is separate: it makes bounded, read-only requests only to provider boards explicitly listed by the operator and checks whether each adapter normalizes real job records.
+Fixture-based tests validate provider request construction and response parsing without contacting external services. Live verification is a separate, opt-in check. It makes bounded, read-only requests only to boards explicitly listed by the operator.
 
-## Supported providers
+## Inspect the provider catalog
 
-Use `npm run verify:live-sources -- --list` to list every provider adapter, its endpoint host, official documentation link, required permission review, and required API credentials. The matrix covers Greenhouse, Lever, Ashby, SmartRecruiters, Breezy, Recruitee, Teamtailor, Workday, Workable, Personio, Jobicy, Remote OK, Adzuna, USAJOBS, CareerOneStop, Jooble, BambooHR, JazzHR, Rippling, Paylocity, UKG, Oracle Recruiting, SuccessFactors, iCIMS, and NEOGOV. Generic `public_page` sources are intentionally excluded.
+The adapter catalog in the code is the source of truth for supported provider kinds, endpoint hosts, documentation links, required credentials, and permission requirements. Do not maintain a second static provider list here.
 
-## Run live verification
+```bash
+npm run verify:live-sources -- --list
+```
 
-Set `.env` to the exact boards you are authorized to test:
+Use the output to inspect a provider before configuring a board. Adapter recognition or a successful request does not authorize collection; review the source's terms and required access policy first. See [source access review](source-access-review.md).
+
+## Configure an authorized test
+
+Add only board identifiers you are authorized to test to the local, untracked `.env` file:
 
 ```env
 MAXER_LIVE_SOURCE_TESTS=1
@@ -19,25 +25,25 @@ MAXER_LIVE_SOURCE_REQUIRE_RESULTS=1
 MAXER_LIVE_SOURCE_REPORT_PATH=var/reports/live-source-verification.json
 ```
 
-Then run `npm run verify:live-sources`. The board list is semicolon-separated `kind=identifier` pairs, with a maximum of 50 entries. The adapters validate each identifier and use their provider-specific endpoints.
+The board list is semicolon-separated `kind=identifier` pairs, with a maximum of 50 entries. Use identifiers and kinds shown by the provider catalog; the examples are illustrative.
 
-BambooHR, JazzHR, Rippling, Paylocity, UKG, Oracle Recruiting, SuccessFactors, iCIMS, and NEOGOV require approved source-access capabilities. An existing policy may be used as-is. Otherwise, a disabled source can receive a one-hour temporary approval only when `MAXER_LIVE_SOURCE_AUTHORIZED=true`, `MAXER_LIVE_SOURCE_POLICY_EVIDENCE_URL` is HTTPS, and `MAXER_LIVE_SOURCE_PERMISSION_BASIS` identifies the permission basis. An enabled source without an approved policy is not temporarily approved by this script. Test sources are created disabled and are never automatically enabled.
+Run:
 
-Adzuna, USAJOBS, CareerOneStop, and Jooble require their respective API credential environment variables. Missing credentials are reported by variable name; values are never included in the report.
+```bash
+npm run verify:live-sources
+```
 
-## Report statuses
+Some providers require credentials or separately reviewed source-access capabilities. The verifier reports missing prerequisites without printing secret values. Its temporary authorization behavior is limited and must be backed by current HTTPS evidence; it does not override provider terms or destination restrictions. Test sources are not automatically enabled.
 
-- `ok`: at least one record was returned and normalized. This counts as a verified live board.
-- `empty`: request completed, but no matching records were returned. Endpoint reachability was confirmed; parser verification was not. Set `MAXER_LIVE_SOURCE_REQUIRE_RESULTS=1` to fail on empty boards.
-- `parse-warning`: records were returned but none were normalized.
-- `credentials-required` / `policy-required`: the provider was not queried.
-- `failed`: provider request or response processing failed.
+## Interpret results
+
+- `ok`: at least one record was returned and normalized for the tested board.
+- `empty`: the request completed but returned no matching records. This proves reachability only, not parser coverage.
+- `parse-warning`: records were returned but none could be normalized.
+- `credentials-required` / `policy-required`: the board was not queried because a prerequisite is missing.
+- `failed`: the request or response processing failed.
 - `invalid` / `duplicate`: the board specification needs correction.
 
-The JSON report contains per-board counts, durations, redacted errors, and a provider coverage matrix. An optional report file is written with owner-only permissions. Credentials, secrets, and sensitive query parameters are redacted.
+The optional JSON report includes per-board counts, durations, redacted errors, and coverage results. Store it as operational evidence for that exact board and test date. A past successful test is not a permanent guarantee that a provider or board remains available.
 
-The script does not submit applications, enable sources, or run broad employer discovery. It tests only the explicitly listed boards. Keep the resulting report as evidence of live provider coverage.
-
-## Current evidence
-
-One public Rippling board has previously been reported as verified. No other provider should be marked live-verified until its own board produces an `ok` result. Other providers still need their own authorized board identifiers and, where required, permission evidence or API credentials.
+The verifier does not submit applications, enable sources, or perform broad employer discovery. Run it only against explicitly listed boards you are authorized to test.

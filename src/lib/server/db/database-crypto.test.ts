@@ -64,7 +64,7 @@ describe('SQLCipher database encryption', () => {
 
     const wrongKeyDatabase = new Database(path);
     try {
-      expect(() => configureDatabaseEncryption(wrongKeyDatabase, randomBytes(32))).toThrow();
+      expect(() => configureDatabaseEncryption(wrongKeyDatabase, randomBytes(32))).toThrow(Error);
     } finally {
       wrongKeyDatabase.close();
     }

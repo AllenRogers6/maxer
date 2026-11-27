@@ -307,7 +307,7 @@ describe('workspace data management', () => {
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_builder_documents', 'resume_builder_designs', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
     ]) {
       const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };
-      expect(row.count, table).toBe(0);
+      expect(row.count).toBe(0);
     }
 
     const permissionDefaults = client.prepare('SELECT capability, allowed FROM source_access_defaults ORDER BY capability').all() as Array<{ capability: string; allowed: number }>;

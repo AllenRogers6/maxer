@@ -25,7 +25,8 @@ function safeFilename(value: string): string {
 }
 
 function safeUnicodeFilename(value: string): string {
-  return value.normalize('NFC').replace(/[\u0000-\u001f\u007f"\/]/g, '-')
+  // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
+  return value.normalize('NFC').replace(/[\u0000-\u001f\u007f"/]/g, '-')
     .replace(/\s+/g, ' ').trim().slice(0, 120) || 'document';
 }
 

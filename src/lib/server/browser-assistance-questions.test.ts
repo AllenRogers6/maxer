@@ -34,11 +34,9 @@ describe('browser application question identity and answer formats', () => {
       }])[0];
       expect(question?.kind).toBe('date');
       expect(question?.answerFormat).toBe(item.format);
-      if (item.type === 'time') {
-        expect(question?.min).toBe('09:00');
-        expect(question?.max).toBe('17:00');
-        expect(question?.step).toBe(900);
-      }
+      expect(question?.min).toBe(item.type === 'time' ? '09:00' : undefined);
+      expect(question?.max).toBe(item.type === 'time' ? '17:00' : undefined);
+      expect(question?.step).toBe(item.type === 'time' ? 900 : undefined);
     }
   });
 

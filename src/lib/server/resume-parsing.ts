@@ -29,6 +29,7 @@ export const MAX_RESUME_TEXT_CHARS = 100_000;
 const MAX_DOCX_XML_BYTES = 25 * 1024 * 1024;
 
 function normalizeText(value: string): string {
+  // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
   return value.replace(/\u0000/g, '').replace(/\u00a0/g, ' ')
     .replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n')
     .replace(/\n[ \t]+/g, '\n').replace(/[ \t]{2,}/g, ' ')

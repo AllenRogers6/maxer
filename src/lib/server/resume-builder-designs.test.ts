@@ -116,12 +116,10 @@ describe('saved Resume Studio designs', () => {
 
   it('accepts a blank custom canvas and defaults missing new options for older designs', () => {
     const parsed = resumeDesignOptionsSchema.safeParse(design);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.pagePattern).toBe('none');
-      expect(parsed.data.structure).toBe('single');
-      expect(parsed.data.sectionStyle).toBe('plain');
-    }
+    expect(parsed).toMatchObject({
+      success: true,
+      data: { pagePattern: 'none', structure: 'single', sectionStyle: 'plain' }
+    });
     const custom = saveResumeBuilderDesign({
       name: 'Independent canvas',
       description: 'Not based on a preset.',

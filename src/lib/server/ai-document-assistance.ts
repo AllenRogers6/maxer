@@ -261,6 +261,7 @@ export function sanitizeUntrustedSourceText(value: string): string {
   const cleaned = value
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<\s*(?:script|style|iframe|object)\b[^>]*>[\s\S]*?<\s*\/\s*(?:script|style|iframe|object)\s*>/gi, ' ')
+    // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ');
   const output: string[] = [];
   for (const line of cleaned.split(/\r?\n/)) {
@@ -274,6 +275,7 @@ export function sanitizeUntrustedSourceText(value: string): string {
       .some((candidate) => {
         try {
           const decodedPayload = Buffer.from(candidate, 'base64').toString('utf8');
+          // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
           return /^[\x09\x0a\x0d\x20-\x7e]+$/.test(decodedPayload) &&
             blocked.some((pattern) => pattern.test(decodePromptText(decodedPayload)));
         } catch {
@@ -451,6 +453,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
   }
   const original = sanitizeUntrustedSourceText(input.content).trim();
   if (!original) throw new AiAssistanceError('Add content to this section before asking AI to rewrite it.', 400);
+  // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
   const instruction = input.instruction.replace(/\u0000/g, '').trim();
   if (instruction.length < 5 || instruction.length > 1500) {
     throw new AiAssistanceError('Describe the change you want in 5 to 1,500 characters.', 400);

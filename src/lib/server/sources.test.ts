@@ -172,7 +172,7 @@ describe('Rippling public ATS feed', () => {
 
 describe('Greenhouse source adapter', () => {
   it('normalizes job fields and strips markup from descriptions', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       jobs: [{
         id: 42,
         title: 'Warehouse Associate',
@@ -200,7 +200,7 @@ describe('Greenhouse source adapter', () => {
 
   it('preserves long descriptions and paragraph/list structure beyond the old excerpt ceiling', async () => {
     const longDescription = '<p>Responsibilities</p><ul><li>Support customers</li><li>Resolve account issues</li></ul>' + 'Detailed duties. '.repeat(2400);
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       jobs: [{
         id: 48,
         title: 'Customer Support Specialist',
@@ -218,7 +218,7 @@ describe('Greenhouse source adapter', () => {
   });
 
   it('retries oversized boards without descriptions and accepts documented null metadata', async () => {
-    const request = vi.fn()
+    const request = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response('{"jobs":[]}', {
         status: 200,
         headers: { 'content-type': 'application/json', 'content-length': String(6 * 1024 * 1024) }
@@ -252,7 +252,7 @@ describe('Greenhouse source adapter', () => {
   });
 
   it('accepts nullable Greenhouse fields and skips malformed individual postings', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       jobs: [
         {
           id: 45,
@@ -285,7 +285,7 @@ describe('Greenhouse source adapter', () => {
   });
 
   it('extracts explicit hourly pay from compensation metadata', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       jobs: [{
         id: 43,
         title: 'Customer Service Representative',
@@ -302,7 +302,7 @@ describe('Greenhouse source adapter', () => {
   });
 
   it('does not treat annual compensation as hourly pay', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       jobs: [{
         id: 44,
         title: 'Operations Associate',
@@ -316,7 +316,7 @@ describe('Greenhouse source adapter', () => {
   });
 
   it('rejects invalid board identifiers before making a request', async () => {
-    const request = vi.fn();
+    const request = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', request);
 
     await expect(fetchGreenhouse({ ...greenhouse, identifier: '../private' }))
@@ -325,7 +325,7 @@ describe('Greenhouse source adapter', () => {
   });
 
   it('rejects malformed job-board payloads', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ jobs: 'not-an-array' })));
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ jobs: 'not-an-array' })));
 
     await expect(fetchGreenhouse(greenhouse))
       .rejects.toThrow('Greenhouse response did not match the expected format.');
@@ -334,7 +334,7 @@ describe('Greenhouse source adapter', () => {
 
 describe('Lever source adapter', () => {
   it('normalizes postings and ignores non-HTTPS listing links', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([{
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([{
       id: 'posting-7',
       text: 'Customer Support Associate',
       hostedUrl: 'javascript:alert(1)',
@@ -365,7 +365,7 @@ describe('Lever source adapter', () => {
   });
 
   it('rejects invalid site identifiers before making a request', async () => {
-    const request = vi.fn();
+    const request = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', request);
 
     await expect(fetchLever({ ...lever, identifier: 'example site' }))
@@ -374,7 +374,7 @@ describe('Lever source adapter', () => {
   });
 
   it('rejects HTTPS listing links containing embedded credentials', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([{
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([{
       id: 'credential-url',
       text: 'Credential URL Test',
       hostedUrl: 'https://trusted.example@evil.example/posting',
@@ -388,7 +388,7 @@ describe('Lever source adapter', () => {
   });
 
   it('rejects malformed postings', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([{ id: 'missing-title' }])));
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([{ id: 'missing-title' }])));
 
     await expect(fetchLever(lever))
       .rejects.toThrow('Lever response did not match the expected format.');
@@ -397,7 +397,7 @@ describe('Lever source adapter', () => {
 
 describe('additional public ATS adapters', () => {
   it('normalizes published Ashby postings without including unlisted jobs', async () => {
-    const request = vi.fn().mockResolvedValue(jsonResponse({
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       jobs: [
         {
           title: 'Support Specialist',
@@ -447,7 +447,7 @@ describe('additional public ATS adapters', () => {
   });
 
   it('uses SmartRecruiters public postings and reads full job descriptions', async () => {
-    const request = vi.fn().mockImplementation((url: URL | string) => {
+    const request = vi.fn<typeof fetch>().mockImplementation((url) => {
       const value = String(url);
       if (value.includes('/postings?')) {
         return jsonResponse({ content: [{
@@ -495,7 +495,7 @@ describe('additional public ATS adapters', () => {
   });
 
   it('rejects invalid public ATS board identifiers without network access', async () => {
-    const request = vi.fn();
+    const request = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', request);
     await expect(fetchAshby({ ...greenhouse, kind: 'ashby', identifier: '../private' }))
       .rejects.toThrow('Invalid Ashby job board identifier.');
@@ -508,7 +508,7 @@ describe('additional public ATS adapters', () => {
 
 describe('additional job feed adapters', () => {
   it('normalizes Jobicy public feed results and retains the original listing link', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       jobs: [{
         id: 901,
         jobTitle: 'Customer Support Associate',
@@ -539,7 +539,7 @@ describe('additional job feed adapters', () => {
   });
 
   it('normalizes Remote OK entries and marks them as remote', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([
       { legal: 'feed metadata' },
       {
         id: 902, position: 'Remote Support Specialist', company: 'Example Remote',
@@ -561,7 +561,7 @@ describe('additional job feed adapters', () => {
   it('uses Adzuna credentials and normalized search preferences', async () => {
     vi.stubEnv('ADZUNA_APP_ID', 'test-id');
     vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
-    const request = vi.fn().mockResolvedValue(jsonResponse({
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       results: [{
         id: '903',
         title: 'Operations Associate',
@@ -592,7 +592,7 @@ describe('additional job feed adapters', () => {
   it('counts overlapping aggregator query results as provider-level duplicates', async () => {
     vi.stubEnv('ADZUNA_APP_ID', 'test-id');
     vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
-    const request = vi.fn((input: string | URL | Request) => {
+    const request = vi.fn<typeof fetch>((input) => {
       const query = new URL(String(input)).searchParams.get('what') ?? '';
       return Promise.resolve(jsonResponse({
         results: [{
@@ -618,7 +618,7 @@ describe('additional job feed adapters', () => {
   it('paginates Adzuna results beyond the first 100 postings', async () => {
     vi.stubEnv('ADZUNA_APP_ID', 'test-id');
     vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
-    const request = vi.fn((input: string | URL | Request) => {
+    const request = vi.fn<typeof fetch>((input) => {
       const page = Number(new URL(String(input)).pathname.split('/').at(-1));
       const count = page === 1 ? 100 : 4;
       return Promise.resolve(jsonResponse({
@@ -644,7 +644,7 @@ describe('additional job feed adapters', () => {
   it('expands retail target titles into bounded distinct search variants', async () => {
     vi.stubEnv('ADZUNA_APP_ID', 'test-id');
     vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
-    const request = vi.fn((input: string | URL | Request) => {
+    const request = vi.fn<typeof fetch>((input) => {
       const query = new URL(String(input)).searchParams.get('what') ?? '';
       return Promise.resolve(jsonResponse({
         results: [{
@@ -671,7 +671,7 @@ describe('additional job feed adapters', () => {
   it('expands aggregator searches across nearby postal codes within a bounded request budget', async () => {
     vi.stubEnv('ADZUNA_APP_ID', 'test-id');
     vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
-    const request = vi.fn((input: string | URL | Request) => {
+    const request = vi.fn<typeof fetch>((input) => {
       const url = new URL(String(input));
       const location = url.searchParams.get('where') ?? 'unknown';
       const query = url.searchParams.get('what') ?? 'all';
@@ -702,7 +702,7 @@ describe('additional job feed adapters', () => {
   it('does not exceed ten provider requests when all aggregator pages are full', async () => {
     vi.stubEnv('ADZUNA_APP_ID', 'test-id');
     vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
-    const request = vi.fn((input: string | URL | Request) => {
+    const request = vi.fn<typeof fetch>((input) => {
       const url = new URL(String(input));
       const page = url.pathname.split('/').at(-1);
       const location = url.searchParams.get('where') ?? 'unknown';
@@ -732,7 +732,7 @@ describe('additional job feed adapters', () => {
   it('uses the authenticated public-search USAJOBS contract', async () => {
     vi.stubEnv('USAJOBS_API_KEY', 'test-key');
     vi.stubEnv('USAJOBS_USER_AGENT_EMAIL', 'maxer@example.com');
-    const request = vi.fn().mockResolvedValue(jsonResponse({
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       SearchResult: {
         SearchResultItems: [{
           MatchedObjectId: '904',
@@ -770,7 +770,7 @@ describe('additional job feed adapters', () => {
   it('paginates USAJOBS search results and honors the API page count', async () => {
     vi.stubEnv('USAJOBS_API_KEY', 'test-key');
     vi.stubEnv('USAJOBS_USER_AGENT_EMAIL', 'maxer@example.com');
-    const request = vi.fn((input: string | URL | Request) => {
+    const request = vi.fn<typeof fetch>((input) => {
       const page = Number(new URL(String(input)).searchParams.get('Page'));
       const count = page === 1 ? 100 : 3;
       return Promise.resolve(jsonResponse({
@@ -804,7 +804,7 @@ describe('additional job feed adapters', () => {
 
 describe('expanded public employer board adapters', () => {
   it('reads Breezy public JSON feeds and normalizes published roles', async () => {
-    const request = vi.fn().mockResolvedValue(jsonResponse([{
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([{
       id: 'breezy-101',
       name: 'Customer Support Associate',
       url: 'https://example.breezy.hr/p/breezy-101',
@@ -829,7 +829,7 @@ describe('expanded public employer board adapters', () => {
   });
 
   it('reads Recruitee public offers and preserves structured location and description', async () => {
-    const request = vi.fn().mockResolvedValue(jsonResponse({ offers: [{
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ offers: [{
       id: 202,
       title: 'Operations Coordinator',
       location: 'Minneapolis, MN',
@@ -854,7 +854,7 @@ describe('expanded public employer board adapters', () => {
   });
 
   it('reads Teamtailor jobs.json and uses schema.org location fields', async () => {
-    const request = vi.fn().mockResolvedValue(jsonResponse({ items: [{
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ items: [{
       id: 'teamtailor-303',
       title: 'Technical Support Engineer',
       url: 'https://example.teamtailor.com/jobs/303',
@@ -884,14 +884,14 @@ describe('expanded public employer board adapters', () => {
   });
 
   it('accepts dotted Ashby board slugs from the complete directory', async () => {
-    const request = vi.fn().mockResolvedValue(jsonResponse({ jobs: [] }));
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ jobs: [] }));
     vi.stubGlobal('fetch', request);
     await expect(fetchAshby({ ...greenhouse, kind: 'ashby', identifier: 'mistral.ai' })).resolves.toEqual([]);
     expect(String(request.mock.calls[0]?.[0])).toContain('/job-board/mistral.ai?');
   });
 
   it('rejects invalid added-provider identifiers without network access', async () => {
-    const request = vi.fn();
+    const request = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', request);
     await expect(fetchBreezy({ ...greenhouse, kind: 'breezy', identifier: '../private' }))
       .rejects.toThrow('Invalid Breezy board identifier.');
@@ -906,7 +906,7 @@ describe('expanded public employer board adapters', () => {
 
 describe('Workable and Personio public job adapters', () => {
   it('normalizes the Workable public jobs widget, description, dates and destination links', async () => {
-    const request = vi.fn()
+    const request = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, {
         status: 302,
         headers: { location: 'https://apply.workable.com/api/v1/widget/accounts/example-retail?details=true' }
@@ -951,7 +951,7 @@ describe('Workable and Personio public job adapters', () => {
   });
 
   it('rejects Workable redirects to hosts outside the public widget endpoint', async () => {
-    const request = vi.fn().mockResolvedValue(new Response(null, {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, {
       status: 302,
       headers: { location: 'https://attacker.example/api/v1/widget/accounts/example-retail?details=true' }
     }));
@@ -962,7 +962,7 @@ describe('Workable and Personio public job adapters', () => {
   });
 
   it('rejects invalid Workable account names before making a request', async () => {
-    const request = vi.fn();
+    const request = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', request);
     await expect(fetchWorkable({ ...greenhouse, kind: 'workable', identifier: '../private' }))
       .rejects.toThrow('Invalid Workable account identifier.');
@@ -993,7 +993,7 @@ describe('Workable and Personio public job adapters', () => {
           <createdAt>2026-11-12T10:00:00Z</createdAt>
         </position>
       </workzag-jobs>`;
-    const request = vi.fn().mockResolvedValue(new Response(xml, {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(xml, {
       status: 200,
       headers: { 'content-type': 'application/xml; charset=utf-8' }
     }));
@@ -1015,7 +1015,7 @@ describe('Workable and Personio public job adapters', () => {
   });
 
   it('rejects Personio XML entity declarations and invalid account names', async () => {
-    const request = vi.fn().mockResolvedValue(new Response('<!DOCTYPE x [<!ENTITY secret "x">]><workzag-jobs/>', {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response('<!DOCTYPE x [<!ENTITY secret "x">]><workzag-jobs/>', {
       status: 200,
       headers: { 'content-type': 'application/xml' }
     }));
@@ -1030,7 +1030,7 @@ describe('Workable and Personio public job adapters', () => {
 
 describe('retail ATS adapters', () => {
   it('queries Workday and normalizes its public job posting feed', async () => {
-    const request = vi.fn()
+    const request = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({
         total: 1,
         jobPostings: [{
@@ -1073,7 +1073,7 @@ describe('retail ATS adapters', () => {
   });
 
   it('rejects invalid tenant hosts before making network requests', async () => {
-    const request = vi.fn();
+    const request = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', request);
     await expect(fetchWorkday({ ...greenhouse, kind: 'workday', identifier: '127.0.0.1/internal' }, {
       searchQuery: '', targetTitles: [], locationLabel: ''
@@ -1087,7 +1087,7 @@ describe('CareerOneStop official Jobs V2 adapter', () => {
   it('uses Bearer auth and tags clearly identified public employers', async () => {
     vi.stubEnv('CAREERONESTOP_API_TOKEN', 'test-token');
     vi.stubEnv('CAREERONESTOP_USER_ID', 'maxer-test');
-    const request = vi.fn().mockResolvedValue(jsonResponse({
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       TotalJobCount: 1,
       Jobs: [{
         JvId: 'cos-123', JobTitle: 'Library Assistant', Company: 'City of Bloomington',
@@ -1112,7 +1112,7 @@ describe('CareerOneStop official Jobs V2 adapter', () => {
   it('does not tag a private employer as government', async () => {
     vi.stubEnv('CAREERONESTOP_API_TOKEN', 'test-token');
     vi.stubEnv('CAREERONESTOP_USER_ID', 'maxer-test');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       TotalJobCount: 1,
       Jobs: [{ JvId: 'cos-456', JobTitle: 'Sales Associate', Company: 'State Farm', URL: 'https://jobs.example.com/456' }]
     })));
@@ -1127,7 +1127,7 @@ describe('CareerOneStop official Jobs V2 adapter', () => {
 describe('Jooble public search API', () => {
   it('sends the documented POST request and normalizes job results', async () => {
     vi.stubEnv('JOOBLE_API_KEY', 'test-jooble-key');
-    const request = vi.fn().mockResolvedValue(jsonResponse({
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       totalCount: 1,
       jobs: [{
         id: 12345,

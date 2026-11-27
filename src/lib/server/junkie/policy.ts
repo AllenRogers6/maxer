@@ -1,6 +1,5 @@
 import { validateJunkieAnswerFormat } from './intent.js';
-import { validateJunkieFieldConstraints } from './constraints.js';
-import type { JunkieFieldConstraints } from './constraints.js';
+import { validateJunkieFieldConstraints, type JunkieFieldConstraints } from './constraints.js';
 import type { JunkieControlAssessment, JunkieProfileField } from './types.js';
 
 export type JunkieValueSource = 'confirmed_profile' | 'reviewed_answer';

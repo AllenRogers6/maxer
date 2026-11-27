@@ -758,6 +758,7 @@ const CP1252: Record<number, number> = {
 };
 
 function cleanText(value: string): string {
+  // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
   return value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, MAX_DOCUMENT_CHARACTERS);
 }
 
@@ -767,6 +768,7 @@ function splitLines(value: string): string[] {
 
 function safeDocumentLink(value: string): string | null {
   const candidate = value.trim();
+  // oxlint-disable-next-line eslint/no-control-regex -- intentional control-character sanitization
   if (!candidate || /[\u0000-\u001f\u007f]/.test(candidate)) return null;
   if (/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(candidate)) return candidate;
   if (/^tel:\+?[0-9(). -]{7,}$/i.test(candidate)) return candidate.replace(/[(). -]/g, '');

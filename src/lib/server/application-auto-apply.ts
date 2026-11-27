@@ -29,6 +29,7 @@ import {
   getBrowserFinalApplicationReview,
   reopenApplicationBrowserAssistanceVisible,
   resumeApplicationBrowserAssistance,
+  BrowserAssistanceError,
   pauseApplicationBrowserAssistance,
   startApplicationBrowserAssistance,
   type BrowserFinalApplicationReview
@@ -39,7 +40,6 @@ import { getSearchPreferences } from './jobs.js';
 import { getApplicationWorkflowPreferences } from './application-workflow-preferences.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import { recordException } from './diagnostics.js';
-import { BrowserAssistanceError } from './browser-assistance.js';
 import { getConfirmedResumeProfile, getConfirmedResumeSourceDocumentId } from './resumes.js';
 import { createResumeTailoring, listResumeTailorings } from './resume-tailorings.js';
 import { isVaultUnlocked, requireRecentVaultAuthentication } from './vault.js';

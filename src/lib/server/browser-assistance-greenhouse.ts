@@ -55,7 +55,7 @@ export function parseGreenhouseJobBoardSchema(payload: unknown): GreenhouseAppli
       for (const rawField of question.fields.slice(0, 20)) {
         if (!rawField || typeof rawField !== 'object' || Array.isArray(rawField)) continue;
         const field = rawField as Record<string, unknown>;
-        const name = typeof field.name === 'string' && /^[a-zA-Z0-9_\[\].-]{1,160}$/.test(field.name)
+        const name = typeof field.name === 'string' && /^[a-zA-Z0-9_[\].-]{1,160}$/.test(field.name)
           ? field.name
           : '';
         if (!name) continue;
