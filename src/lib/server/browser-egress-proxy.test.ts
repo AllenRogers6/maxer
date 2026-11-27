@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createConnection, createServer, type Server } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createBrowserEgressProxy, probeLocalTorSocks, resolvePinnedPublicAddress } from './browser-egress-proxy.js';
@@ -108,7 +109,7 @@ describe('browser egress proxy', () => {
       socket.on('data', (chunk) => {
         buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
         if (stage === 0 && buffer.length >= 3) {
-          expect([...buffer.subarray(0, 3)]).toEqual([5, 1, 0]);
+          assert.deepEqual([...buffer.subarray(0, 3)], [5, 1, 0]);
           buffer = buffer.subarray(3);
           stage = 1;
           socket.write(Buffer.from([5, 0]));
@@ -120,14 +121,14 @@ describe('browser egress proxy', () => {
         const request = buffer.subarray(0, requestLength);
         buffer = buffer.subarray(requestLength);
         if (request[1] === 0xf0) {
-          expect(addressType).toBe(0x03);
+          assert.equal(addressType, 0x03);
           resolvedHost = request.subarray(5, 5 + request[4]!).toString('ascii');
           socket.write(Buffer.from([5, 0, 0, 1, 1, 1, 1, 1, 0, 0]));
           socket.end();
           stage = 2;
           return;
         }
-        expect(request[1]).toBe(0x01);
+        assert.equal(request[1], 0x01);
         expect(addressType).toBe(0x01);
         connectedAddress = [...request.subarray(4, 8)].join('.');
         connectedPort = request.readUInt16BE(8);
@@ -174,7 +175,7 @@ describe('browser egress proxy', () => {
           return;
         }
         if (stage === 1 && buffer.length >= 5) {
-          expect(buffer[1]).toBe(0xf0);
+          assert.equal(buffer[1], 0xf0);
           socket.write(Buffer.from([5, 0, 0, 1, 127, 0, 0, 1, 0, 0]));
           stage = 2;
         } else if (stage === 2 && buffer.length >= 4) {

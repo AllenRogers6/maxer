@@ -251,10 +251,9 @@ describe('public-page interruption recovery', () => {
     expect(arrivals).toBe(2);
     expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
     const rejected = outcomes.find((outcome) => outcome.status === 'rejected');
-    expect(rejected?.status).toBe('rejected');
-    if (rejected?.status === 'rejected') {
-      expect(String(rejected.reason)).toContain('refusing to overwrite another worker');
-    }
+    expect(rejected).toMatchObject({ status: 'rejected' });
+    expect(rejected?.status === 'rejected' ? String(rejected.reason) : '')
+      .toContain('refusing to overwrite another worker');
     const client = getDatabase().sqlite;
     expect(client.prepare('SELECT COUNT(*) AS count FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?')
       .get(source.id)).toEqual({ count: 1 });
