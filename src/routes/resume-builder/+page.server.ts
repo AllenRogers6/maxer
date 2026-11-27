@@ -13,7 +13,7 @@ export const load: PageServerLoad = ({ locals }) => {
     'SELECT j.id, j.title, j.employer_name AS employerName, COALESCE(a.status, \'saved\') AS status ' +
     'FROM job_postings j LEFT JOIN applications a ON a.job_posting_id = j.id ' +
     'LEFT JOIN job_dispositions d ON d.job_posting_id = j.id ' +
-    'WHERE a.id IS NOT NULL OR d.state = \'saved\' ' +
+    'WHERE a.id IS NOT NULL OR d.state IN (\'saved\', \'applied\') ' +
     'ORDER BY COALESCE(a.updated_at, d.updated_at) DESC LIMIT 50'
   ).all() as Array<{ id: string; title: string; employerName: string; status: string }>;
   return {
