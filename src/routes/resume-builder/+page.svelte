@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { afterUpdate, onDestroy } from 'svelte';
+  import { afterUpdate, onDestroy, onMount } from 'svelte';
   import type { PageData } from './$types.js';
 
   export let data: PageData;
@@ -138,9 +138,21 @@
   }
 
   function requestSections() {
-    return sections.map((section) => section.id.startsWith('custom-')
-      ? { id: section.id, title: section.title, visible: section.visible, content: section.content }
-      : { id: section.id, title: section.title, visible: section.visible });
+    return sections.map((section) => {
+      const title = section.title.trim() || (section.id.startsWith('custom-') ? 'Additional Information' : section.id);
+      return section.id.startsWith('custom-')
+        ? { id: section.id, title, visible: section.visible, content: section.content }
+        : { id: section.id, title, visible: section.visible };
+    });
+  }
+
+  function sectionMaxLength(id: string): number {
+    const limits: Record<string, number> = {
+      summary: 5000, skills: 5000, experience: 12000, education: 8000,
+      certifications: 8000, projects: 12000, volunteer: 8000, awards: 5000,
+      languages: 3000
+    };
+    return limits[id] ?? 10000;
   }
 
   function requestBody(format: ExportFormat) {
@@ -160,6 +172,13 @@
     if (!previewSignature || previewSignature === lastScheduledSignature) return;
     lastScheduledSignature = previewSignature;
     schedulePreview();
+  });
+
+  onMount(() => {
+    if (previewSignature && !lastScheduledSignature) {
+      lastScheduledSignature = previewSignature;
+      schedulePreview();
+    }
   });
 
   function schedulePreview() {
@@ -408,7 +427,7 @@
                 <textarea
                   aria-label={section.title + ' content'}
                   rows={section.id === 'experience' || section.id === 'projects' ? 7 : section.id === 'summary' ? 4 : 3}
-                  maxlength="12000"
+                  maxlength={sectionMaxLength(section.id)}
                   value={section.content}
                   oninput={(event) => updateSectionContent(section, event.currentTarget.value)}
                   disabled={!section.visible}
@@ -506,6 +525,7 @@
         </div>
         <div class="preview-status" role="status" aria-live="polite">
           {#if previewLoading}<span class="preview-dot updating"></span> Updating
+          {:else if previewError}<span class="preview-dot"></span> Needs attention
           {:else if previewUrl}<span class="preview-dot ready"></span> Up to date
           {:else}<span class="preview-dot"></span> Preparing
           {/if}

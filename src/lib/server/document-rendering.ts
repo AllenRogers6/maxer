@@ -61,12 +61,12 @@ const TEMPLATE_STYLES: Record<ResumeTemplate, TemplateStyle> = {
 };
 
 function colorStyle(value: string | undefined, fallbackHex: string, fallbackRgb: string): { hex: string; rgb: string } {
-  const valid = typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
-  const hex = valid ? value.slice(1).toUpperCase() : fallbackHex;
+  const candidate = typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
+  const hex = candidate ? candidate.slice(1).toUpperCase() : fallbackHex;
   const channels = [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
   return {
     hex,
-    rgb: valid ? channels.map((channel) => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')).join(' ') : fallbackRgb
+    rgb: candidate ? channels.map((channel) => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')).join(' ') : fallbackRgb
   };
 }
 
