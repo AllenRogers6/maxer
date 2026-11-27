@@ -43,7 +43,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       sectionTitle: parsed.data.sectionTitle,
       content: parsed.data.content,
       instruction: parsed.data.instruction,
-      selectionOnly: parsed.data.selectionOnly,
+      ...(parsed.data.selectionOnly !== undefined ? { selectionOnly: parsed.data.selectionOnly } : {}),
       profile: profile as unknown as Record<string, unknown>,
       job
     });
