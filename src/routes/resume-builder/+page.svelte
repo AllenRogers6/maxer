@@ -1027,6 +1027,7 @@
             <p class="fine-print">Deleting the entire heading removes its section. Deleting only part changes the heading text.</p>
           {/if}
           <textarea bind:value={pdfEditValue} rows="3" maxlength="12000" aria-label="Edit selected PDF text"></textarea>
+          {#if pdfEditError}<p class="error" role="alert">{pdfEditError}</p>{/if}
           <div class="pdf-edit-actions">
             {#if pdfEditTarget.kind === 'section-content'}
               <button type="button" class="secondary" onclick={openAiForPdfSelection}>Rewrite this selection with AI</button>
