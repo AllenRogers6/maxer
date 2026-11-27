@@ -166,13 +166,19 @@ describe('source access policy API', () => {
     expect(approvedPolicy.status).toBe('approved');
     expect(approvedPolicy.capabilities.filter((item: { allowed: boolean }) => item.allowed)).toHaveLength(1);
 
-    const expired = await putPolicy(event('PUT', '/api/sources/' + id + '/policy', 1, id, {
+    const invalidPastExpiry = await putPolicy(event('PUT', '/api/sources/' + id + '/policy', 1, id, {
       ...base,
       status: 'approved',
       evidenceUrl: 'https://docs.example.test/greenhouse',
       approvalExpiresAt: new Date(Date.now() - 60_000).toISOString(),
       capabilities
     }));
+    expect(invalidPastExpiry.status).toBe(400);
+
+    getDatabase().sqlite.prepare(
+      'UPDATE source_access_policies SET approval_expires_at=? WHERE source_configuration_id=?'
+    ).run(new Date(Date.now() - 60_000).toISOString(), id);
+    const expired = await getPolicy(event('GET', '/api/sources/' + id + '/policy', 1, id));
     expect(expired.status).toBe(200);
     const expiredPolicy = (await expired.json()).policy;
     expect(expiredPolicy.status).toBe('expired');
