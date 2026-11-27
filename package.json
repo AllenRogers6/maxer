@@ -63,7 +63,8 @@
     "test:security": "svelte-kit sync && vitest run src/routes/api/auth/auth-api.test.ts src/routes/api/vault/vault-api.test.ts src/routes/api/extension/extension-api.test.ts src/lib/server/external-import-auth.test.ts src/lib/server/security-settings.test.ts src/lib/server/request-origin.test.ts src/lib/server/secure-public-fetch.test.ts src/lib/server/db/database-crypto.test.ts src/lib/server/vault.test.ts src/lib/server/api.resumes.test.ts src/lib/server/data-management.test.ts",
     "test:application": "svelte-kit sync && vitest run src/lib/server/application-field-evidence.test.ts src/lib/server/application-form-model.test.ts src/lib/server/application-workflow.test.ts src/lib/server/application-submission-approval.test.ts src/lib/server/application-submissions.test.ts src/lib/server/application-workflow-preferences.test.ts src/lib/server/application-outcome-snapshot.test.ts src/lib/server/application-value-normalization.test.ts src/lib/application-adapters.test.ts src/lib/application-adapter-config.test.ts",
     "test:api-security": "playwright test e2e/api-security.spec.ts",
-    "test:feature-journeys": "playwright test e2e/cross-feature-journey.spec.ts e2e/toast-host.spec.ts e2e/z-ui-components.spec.ts"
+    "test:feature-journeys": "playwright test e2e/cross-feature-journey.spec.ts e2e/toast-host.spec.ts e2e/z-ui-components.spec.ts",
+    "pretest:api": "npm run prepare:pdf-fonts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
