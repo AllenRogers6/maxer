@@ -10,7 +10,7 @@ export const load: PageServerLoad = ({ locals }) => {
   if (!profile) throw redirect(303, '/resumes');
   const ai = getAiProviderInfo();
   const jobOptions = getDatabase().sqlite.prepare(
-    'SELECT j.id, j.title, j.employer_name AS employerName, COALESCE(a.status, \'saved\') AS status ' +
+    'SELECT j.id, j.title, j.employer_name AS employerName, COALESCE(a.status, d.state, \'saved\') AS status ' +
     'FROM job_postings j LEFT JOIN applications a ON a.job_posting_id = j.id ' +
     'LEFT JOIN job_dispositions d ON d.job_posting_id = j.id ' +
     'WHERE a.id IS NOT NULL OR d.state IN (\'saved\', \'applied\') ' +
