@@ -35,6 +35,7 @@ Run the narrowest relevant tests while developing, then validate the broader cha
 
 ```bash
 npm run lint
+npm run docs:check
 npm run check
 npx vitest run src/lib/server/example.test.ts
 npm run test:twice
@@ -104,7 +105,7 @@ Use the pull request template. Keep the title specific; a conventional prefix su
 
 ## Documentation contributions
 
-Prefer the existing topic guide over adding another overlapping document. Add new material to the [documentation index](docs/README.md), verify relative links, and remove instructions that no longer match the implementation. Keep examples minimal and safe to copy. Configuration names must match `.env.example` or the code that reads them.
+Prefer the existing topic guide over adding another overlapping document. Add new material to the [documentation index](docs/README.md), run `npm run docs:check` to validate local links and heading anchors, and remove instructions that no longer match the implementation. Keep examples minimal and safe to copy. Configuration names must match `.env.example` or the code that reads them.
 
 ## Review and merge
 

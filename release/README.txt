@@ -1,6 +1,12 @@
 MAXER — PORTABLE LOCAL RELEASE
 
-This guide applies to the portable archives produced by the GitHub release workflow. It does not describe the separately packaged Electron desktop application.
+This guide applies to the portable archives produced by the GitHub release workflow. It does not describe the separately packaged Electron desktop application. For Electron installation, development, packaging, keyring requirements, and desktop troubleshooting, see:
+
+https://github.com/AllenRogers6/maxer/blob/main/docs/desktop.md
+
+For the full environment-variable reference, see:
+
+https://github.com/AllenRogers6/maxer/blob/main/docs/configuration.md
 
 START
 

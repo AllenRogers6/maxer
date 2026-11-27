@@ -57,7 +57,8 @@
     "verify": "npm run lint && npm run check && npm run test:twice && npm run build && npm run test:ats-hermetic && npm run test:backup-restore && npm run test:browser-worker && npm run test:desktop",
     "test:ats-browser-fixtures": "playwright install chromium && playwright test --config=playwright.ats.config.ts",
     "lint": "oxlint",
-    "lint:fix": "oxlint --fix"
+    "lint:fix": "oxlint --fix",
+    "docs:check": "node scripts/check-doc-links.mjs"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",

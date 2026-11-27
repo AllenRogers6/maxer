@@ -45,6 +45,8 @@ Start at the [documentation index](docs/README.md).
 | Need | Guide |
 | --- | --- |
 | Set up a development environment | [Development](docs/development.md) |
+| Configure environment variables and integrations | [Configuration reference](docs/configuration.md) |
+| Use or build the Electron application | [Desktop guide](docs/desktop.md) |
 | Understand modules and runtime boundaries | [Architecture](docs/architecture.md) |
 | Contribute code or documentation | [Contributing](CONTRIBUTING.md) |
 | Report a security issue | [Security policy](SECURITY.md) |

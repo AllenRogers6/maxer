@@ -41,6 +41,7 @@ Configuration belongs in the untracked `.env` file. Start from [.env.example](..
 | `npm run worker` | Start the scheduled/background worker |
 | `npm run lint` | Run Oxlint across JavaScript, TypeScript, and Svelte script blocks |
 | `npm run lint:fix` | Apply safe automatic Oxlint fixes |
+| `npm run docs:check` | Check local Markdown links and heading anchors |
 | `npm run check` | Run Svelte and TypeScript checks, including component-template diagnostics |
 | `npm test` | Run the Vitest suite once |
 | `npm run test:twice` | Run the full Vitest suite twice |
@@ -75,7 +76,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The document-export test requires LibreOffice and Poppler on the host. CI also installs the font-subsetting Python requirements from `requirements-pdf-fonts.txt`. The broad `npm run verify` command runs checks, the test suite twice, production build, ATS/browser fixture tests, backup/restore rehearsal, browser-worker tests, and desktop tests. CI adds dependency auditing and end-to-end validation.
+The document-export test requires LibreOffice and Poppler on the host. CI also installs the font-subsetting Python requirements from `requirements-pdf-fonts.txt`. Run `npm run docs:check` after editing documentation. It checks local Markdown destinations and heading anchors without requiring network access; external links are not fetched. The broad `npm run verify` command runs checks, the test suite twice, production build, ATS/browser fixture tests, backup/restore rehearsal, browser-worker tests, and desktop tests. CI adds dependency auditing and end-to-end validation.
 
 Run dependency review after changing dependencies:
 

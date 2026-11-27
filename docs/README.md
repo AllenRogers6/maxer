@@ -7,6 +7,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 - [Project overview and quick start](../README.md)
 - [Contributing](../CONTRIBUTING.md)
 - [Development environment and tests](development.md)
+- [Environment and runtime configuration](configuration.md)
 - [Architecture and runtime boundaries](architecture.md)
 - [Security policy and vulnerability reporting](../SECURITY.md)
 - [Security threat model](security/threat-model.md)
@@ -41,7 +42,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 ## Extension and release references
 
 - [Chromium browser extension](../browser-extension/README.md)
-- [Desktop release launcher instructions](../release/README.txt)
+- [Portable release launcher instructions](../release/README.txt)
 - [Algorithm inventory and evaluation guidance](algorithm-audit.md)
 - [Junkie form-analysis internals](../src/lib/server/junkie/README.md)
 - [Security review triggers and residual risks](security/threat-model.md)
