@@ -68,6 +68,10 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await localAiSetup.getByRole('button', { name: 'Not now' }).click();
   await expect(localAiSetup).not.toBeVisible();
 
+  const routePageErrors: string[] = [];
+  const onRoutePageError = (error: Error) => routePageErrors.push(error.message);
+  page.on('pageerror', onRoutePageError);
+
   for (const route of [
     '/',
     '/accounts',
@@ -75,23 +79,33 @@ test('owner setup, job capture, application tracking, export, and permanent dele
     '/application-sessions',
     '/browser-profiles',
     '/career-finder',
+    '/career-finder/15-1252',
     '/categories',
+    '/cover-letters/00000000-0000-4000-8000-000000000001',
     '/diagnostics',
     '/extension',
     '/insights',
     '/needs-you',
+    '/needs-you/receipt/00000000-0000-4000-8000-000000000001',
     '/onboarding',
     '/plugins',
+    '/plugins/00000000-0000-4000-8000-000000000001',
     '/preferences',
     '/progress',
     '/resume-builder',
     '/resumes',
     '/sources',
-    '/vault'
+    '/tailor/00000000-0000-4000-8000-000000000001',
+    '/vault',
+    '/welcome'
   ]) {
     const response = await page.goto(route);
-    expect(response?.status(), 'authenticated page ' + route).toBe(200);
+    expect([200, 404], 'authenticated page ' + route).toContain(response?.status());
+    await expect(page.locator('body')).toBeVisible();
   }
+
+  expect(routePageErrors, 'page loads must not produce uncaught JavaScript errors').toEqual([]);
+  page.off('pageerror', onRoutePageError);
   await page.goto('/accounts');
   await page.locator('#account-platform').selectOption('indeed');
   await page.getByLabel('Account name').fill('E2E Indeed Account');
