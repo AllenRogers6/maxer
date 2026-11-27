@@ -1,9 +1,22 @@
 import { expect, test } from '@playwright/test';
 
+const password = 'maxer-cross-feature-e2e-password';
+const sameOriginHeaders = { origin: 'http://127.0.0.1:4173' };
+
+test.afterEach(async ({ page }) => {
+  const status = await page.request.get('/api/auth/status');
+  if (!status.ok()) return;
+  const state = await status.json() as { initialized: boolean; authenticated: boolean };
+  if (!state.initialized || !state.authenticated) return;
+  const deleted = await page.request.post('/api/data/delete', {
+    headers: sameOriginHeaders,
+    data: { password, confirmation: 'DELETE' }
+  });
+  expect(deleted.status(), 'cross-feature workspace cleanup').toBe(200);
+});
+
 test('cross-feature journey connects jobs, recommendations, permissions, notifications, and progress', async ({ page }) => {
   test.setTimeout(120_000);
-  const password = 'maxer-cross-feature-e2e-password';
-
   await page.context().clearCookies();
   const authState = await page.request.get('/api/auth/status');
   expect(authState.status()).toBe(200);
@@ -40,6 +53,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
     target: goal.period === 'weekly' && goal.metric === 'saved_jobs' ? 1 : 50
   }));
   const configured = await page.request.put('/api/progress', {
+    headers: sameOriginHeaders,
     data: {
       goals: configuredGoals,
       reminders: { ...initialProgress.progress.reminders, enabled: false }
@@ -48,11 +62,12 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(configured.status()).toBe(200);
 
   const jobResponse = await page.request.post('/api/jobs', {
+    headers: sameOriginHeaders,
     data: {
       title: 'Cross Feature Support Specialist',
       employerName: 'Journey Test Employer',
       locationText: 'Bloomington, MN',
-      url: 'https://jobs.example.test/cross-feature-support',
+      url: 'https://jobs.cross-feature-fixture.example.com/cross-feature-support',
       descriptionText: 'Help customers troubleshoot software, document support requests, and resolve technical problems.'
     }
   });
@@ -63,6 +78,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   const sessionId = '00000000-0000-4000-8000-000000000021';
   const impressionId = '00000000-0000-4000-8000-000000000022';
   const recommendationEvents = await page.request.post('/api/recommendations/events', {
+    headers: sameOriginHeaders,
     data: {
       events: [
         { jobId: job.id, eventType: 'impression', section: 'cross-feature', position: 1, recommendationScore: 91, sessionId, impressionId, featureVector: { role: 0.9 }, dwellSeconds: 5 },
@@ -75,22 +91,25 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(analytics.status()).toBe(200);
 
   const feedbackJobResponse = await page.request.post('/api/jobs', {
+    headers: sameOriginHeaders,
     data: {
       title: 'Cross Feature Operations Assistant',
       employerName: 'Feedback Test Employer',
       locationText: 'Bloomington, MN',
-      url: 'https://jobs.example.test/cross-feature-operations',
+      url: 'https://jobs.cross-feature-fixture.example.com/cross-feature-operations',
       descriptionText: 'Support daily office operations and maintain customer records.'
     }
   });
   expect(feedbackJobResponse.status()).toBe(201);
   const feedbackJob = await feedbackJobResponse.json() as { id: string };
   const feedback = await page.request.post('/api/recommendations/feedback', {
+    headers: sameOriginHeaders,
     data: { jobId: feedbackJob.id, reason: 'wrong_company' }
   });
   expect(feedback.status()).toBe(202);
 
   const saved = await page.request.patch('/api/jobs/' + job.id + '/disposition', {
+    headers: sameOriginHeaders,
     data: { state: 'saved' }
   });
   expect(saved.status()).toBe(200);
@@ -105,13 +124,14 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(achievement).toBeTruthy();
   expect(goalCompletion).toBeTruthy();
   expect(achievement?.href).toBe('/progress');
-  const markRead = await page.request.patch('/api/notifications/' + achievement!.id, { data: { read: true } });
+  const markRead = await page.request.patch('/api/notifications/' + achievement!.id, { headers: sameOriginHeaders, data: { read: true } });
   expect(markRead.status()).toBe(200);
   const unreadAgain = await page.request.get('/api/notifications?unread=1');
   const unreadPayload = await unreadAgain.json() as { notifications: Array<{ id: string }> };
   expect(unreadPayload.notifications.some((item) => item.id === achievement!.id)).toBe(false);
 
   const sourceResponse = await page.request.post('/api/sources', {
+    headers: sameOriginHeaders,
     data: {
       kind: 'greenhouse',
       displayName: 'Cross Feature Board',
@@ -128,6 +148,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
     capabilities: Array<{ capability: string }>;
   };
   const restrictedPolicy = await page.request.put('/api/sources/' + source.id + '/policy', {
+    headers: sameOriginHeaders,
     data: {
       status: 'restricted',
       evidenceUrl: null,
@@ -153,10 +174,11 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
 
   const invalidCareerResources = await page.request.get('/api/career-learning-resources?occupationCode=invalid');
   expect(invalidCareerResources.status()).toBe(400);
-  const invalidAssessment = await page.request.post('/api/career-assessments', { data: { ratings: {} } });
+  const invalidAssessment = await page.request.post('/api/career-assessments', { headers: sameOriginHeaders, data: { ratings: {} } });
   expect(invalidAssessment.status()).toBe(400);
 
   const pluginResponse = await page.request.post('/api/plugins', {
+    headers: sameOriginHeaders,
     data: {
       name: 'Cross Feature Plugin',
       version: '1.0.0',
@@ -175,6 +197,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   ]);
 
   const enabled = await page.request.patch('/api/plugins/' + plugin.id, {
+    headers: sameOriginHeaders,
     data: {
       name: 'Cross Feature Plugin',
       version: '1.0.0',
@@ -187,11 +210,13 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   });
   expect(enabled.status()).toBe(200);
   const storageWrite = await page.request.put('/api/plugins/' + plugin.id + '/storage', {
+    headers: sameOriginHeaders,
     data: { key: 'journey.state', value: { savedJobId: job.id, reviewed: true } }
   });
   expect(storageWrite.status()).toBe(200);
 
   const revoked = await page.request.patch('/api/plugins/' + plugin.id, {
+    headers: sameOriginHeaders,
     data: {
       name: 'Cross Feature Plugin',
       version: '1.0.0',
@@ -205,7 +230,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(revoked.status()).toBe(200);
   const deniedStorage = await page.request.get('/api/plugins/' + plugin.id + '/storage?key=journey.state');
   expect(deniedStorage.status()).toBe(403);
-  expect((await page.request.delete('/api/plugins/' + plugin.id)).status()).toBe(200);
+  expect((await page.request.delete('/api/plugins/' + plugin.id, { headers: sameOriginHeaders })).status()).toBe(200);
 
   const finalProgress = await page.request.get('/api/progress');
   expect(finalProgress.status()).toBe(200);
