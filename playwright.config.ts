@@ -28,7 +28,8 @@ export default defineConfig({
       PORT: '4173',
       ORIGIN: baseURL,
       COOKIE_SECURE: 'false',
-      MAXER_DATA_DIR: process.env.PLAYWRIGHT_DATA_DIR ?? resolve('.playwright-data')
+      MAXER_DATA_DIR: process.env.PLAYWRIGHT_DATA_DIR ?? resolve('.playwright-data'),
+      MAXER_TEST_COMPONENT_HARNESS: '1'
     }
   }
 });
