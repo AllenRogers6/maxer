@@ -62,9 +62,9 @@
   type Template = 'ats' | 'modern' | 'compact' | 'executive';
   type EditorTab = 'personal' | 'content' | 'ai' | 'design';
   type PdfEditTarget =
-    | { kind: 'section-content'; sectionId: string; label: string; start: number; end: number; original: string }
-    | { kind: 'section-title'; sectionId: string; label: string; start: number; end: number; original: string }
-    | { kind: 'draft-field'; field: keyof ResumeDraft; label: string; start: number; end: number; original: string };
+    | { kind: 'section-content'; sectionId: string; label: string; start: number; end: number; original: string; context?: string }
+    | { kind: 'section-title'; sectionId: string; label: string; start: number; end: number; original: string; context?: string }
+    | { kind: 'draft-field'; field: keyof ResumeDraft; label: string; start: number; end: number; original: string; context?: string };
 
   const templateChoices: Array<{ id: Template; name: string; description: string }> = [
     { id: 'ats', name: 'ATS Classic', description: 'Clean single-column layout for straightforward scanning.' },
@@ -158,6 +158,7 @@
   let customSectionCount = 0;
   let activeEditorTab: EditorTab = 'content';
   let pdfEditTarget: PdfEditTarget | null = null;
+  let pdfEditMatches: PdfEditTarget[] = [];
   let pdfEditValue = '';
   let pdfEditError = '';
   let aiSelectedSectionId = 'summary';
@@ -215,31 +216,59 @@
     return start === undefined || end === undefined ? null : { start, end };
   }
 
+  function findTextRanges(source: string, selectedText: string): Array<{ start: number; end: number }> {
+    const haystack = normalizeForSearch(source);
+    const needle = normalizeForSearch(selectedText);
+    if (!needle.text) return [];
+    const matches: Array<{ start: number; end: number }> = [];
+    for (let cursor = 0; cursor <= haystack.text.length - needle.text.length;) {
+      const position = haystack.text.indexOf(needle.text, cursor);
+      if (position < 0) break;
+      const start = haystack.starts[position];
+      const end = haystack.ends[position + needle.text.length - 1];
+      if (start !== undefined && end !== undefined) matches.push({ start, end });
+      cursor = position + needle.text.length;
+    }
+    return matches;
+  }
+
+  function describePdfEditTarget(source: string, target: Omit<PdfEditTarget, 'context'>): PdfEditTarget {
+    return {
+      ...target,
+      context: source.slice(Math.max(0, target.start - 36), Math.min(source.length, target.end + 36)).replace(/\s+/g, ' ').trim()
+    } as PdfEditTarget;
+  }
+
+  function choosePdfEditTarget(target: PdfEditTarget) {
+    pdfEditTarget = target;
+    pdfEditMatches = [];
+    pdfEditValue = target.original;
+    pdfEditError = '';
+  }
+
   function openPdfTextEdit(selectedText: string) {
     pdfEditError = '';
+    pdfEditTarget = null;
+    pdfEditMatches = [];
+    pdfEditValue = '';
     const clean = selectedText.trim();
     if (!clean) return;
+    const matches: PdfEditTarget[] = [];
     for (const section of sections) {
-      const range = findTextRange(section.title, clean);
-      if (range) {
-        pdfEditTarget = {
+      for (const range of findTextRanges(section.title, clean)) {
+        matches.push(describePdfEditTarget(section.title, {
           kind: 'section-title', sectionId: section.id, label: section.title, ...range,
           original: section.title.slice(range.start, range.end)
-        };
-        pdfEditValue = pdfEditTarget.original;
-        return;
+        }));
       }
     }
     for (const section of sections) {
       if (!section.visible || section.id === 'links') continue;
-      const range = findTextRange(section.content, clean);
-      if (range) {
-        pdfEditTarget = {
+      for (const range of findTextRanges(section.content, clean)) {
+        matches.push(describePdfEditTarget(section.content, {
           kind: 'section-content', sectionId: section.id, label: section.title, ...range,
           original: section.content.slice(range.start, range.end)
-        };
-        pdfEditValue = pdfEditTarget.original;
-        return;
+        }));
       }
     }
     const fields: Array<keyof ResumeDraft> = [
@@ -247,19 +276,23 @@
       'linkedinUrl', 'portfolioUrl', 'githubUrl', 'otherLinks'
     ];
     for (const field of fields) {
-      const source = draft[field];
-      if (!source.trim()) continue;
-      const range = findTextRange(source, clean);
-      if (range) {
-        pdfEditTarget = {
+      const value = draft[field];
+      if (!value.trim()) continue;
+      for (const range of findTextRanges(value, clean)) {
+        matches.push(describePdfEditTarget(value, {
           kind: 'draft-field', field, label: field, ...range,
-          original: source.slice(range.start, range.end)
-        };
-        pdfEditValue = pdfEditTarget.original;
-        return;
+          original: value.slice(range.start, range.end)
+        }));
       }
     }
-    pdfEditTarget = null;
+    if (matches.length === 1) {
+      choosePdfEditTarget(matches[0]!);
+      return;
+    }
+    if (matches.length > 1) {
+      pdfEditMatches = matches.slice(0, 12);
+      return;
+    }
     pdfEditError = 'That PDF text could not be matched to editable resume content. Try selecting a smaller phrase.';
   }
 
@@ -294,6 +327,7 @@
       }
     }
     pdfEditTarget = null;
+    pdfEditMatches = [];
     pdfEditValue = '';
     pdfEditError = '';
     notice = remove ? 'Selected PDF text was removed from the resume.' : 'Selected PDF text was updated.';
@@ -969,7 +1003,25 @@
         <button class="secondary" type="button" onclick={() => { lastScheduledSignature = ''; schedulePreview(); }}>Retry preview</button>
       {/if}
       <ResumePdfViewer pdf={previewBlob} onTextClick={openPdfTextEdit} />
-      {#if pdfEditTarget}
+      {#if pdfEditMatches.length}
+        <section class="pdf-edit-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">DIRECT PDF EDIT</p><h3>Choose where this text appears</h3></div>
+            <span class="fine-print">{pdfEditMatches.length} matching locations</span>
+          </div>
+          <p class="fine-print">The same text appears more than once. Choose the matching location before editing or deleting it.</p>
+          <div class="pdf-edit-match-list">
+            {#each pdfEditMatches as match, index}
+              <button type="button" class="pdf-edit-match" onclick={() => choosePdfEditTarget(match)}>
+                <strong>{match.label}</strong>
+                <span>{match.context || match.original}</span>
+                <small>Match {index + 1}</small>
+              </button>
+            {/each}
+          </div>
+          <button type="button" class="secondary" onclick={() => pdfEditMatches = []}>Cancel</button>
+        </section>
+      {:else if pdfEditTarget}
         <section class="pdf-edit-panel">
           <div class="panel-heading">
             <div><p class="eyebrow">DIRECT PDF EDIT</p><h3>Edit selected text</h3></div>
@@ -986,7 +1038,7 @@
             {/if}
             <button type="button" class="primary" onclick={() => applyPdfTextEdit(false)}>Apply edit</button>
             <button type="button" class="secondary danger-outline" onclick={() => applyPdfTextEdit(true)}>Delete selected text</button>
-            <button type="button" class="secondary" onclick={() => { pdfEditTarget = null; pdfEditValue = ''; pdfEditError = ''; }}>Cancel</button>
+            <button type="button" class="secondary" onclick={() => { pdfEditTarget = null; pdfEditMatches = []; pdfEditValue = ''; pdfEditError = ''; }}>Cancel</button>
           </div>
         </section>
       {:else if pdfEditError}
@@ -1097,6 +1149,11 @@
   .pdf-edit-panel h3 { margin: 0; font-size: 1rem; }
   .pdf-edit-panel .panel-heading { align-items: center; }
   .pdf-edit-panel textarea { width: 100%; min-width: 0; }
+  .pdf-edit-match-list { display: grid; gap: 0.45rem; max-height: 280px; overflow: auto; }
+  .pdf-edit-match { display: grid; gap: 0.25rem; padding: 0.65rem; border: 1px solid var(--border, #d8dee5); border-radius: 8px; background: var(--surface-muted, rgba(120,130,140,.04)); color: var(--text, #344054); text-align: left; cursor: pointer; }
+  .pdf-edit-match span { font-size: 0.78rem; font-weight: 400; color: var(--muted, #667085); overflow-wrap: anywhere; }
+  .pdf-edit-match small { font-size: 0.7rem; color: var(--muted, #667085); }
+  .pdf-edit-match:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
   .pdf-edit-error { margin: 0.7rem; }
   .preview-footnote { padding: 0.65rem 0.9rem; margin: 0; border-top: 1px solid var(--border, #d8dee5); }
   @media (max-width: 1050px) {
