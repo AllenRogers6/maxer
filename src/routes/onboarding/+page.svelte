@@ -309,7 +309,6 @@
 
 <main class="content standalone onboarding-page">
   <PageHeader
-    eyebrow="WELCOME TO MAXER"
     title="Set up your job search"
     description="A few details help Maxer find relevant roles, understand your experience, and prepare more accurate job applications. You can change everything later."
   >
