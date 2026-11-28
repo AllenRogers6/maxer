@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('isolated disclosure component persists keyboard and advanced-mode state', async ({ page }) => {
   const disclosureKey = 'maxer-disclosure-v1:component-test-disclosure';
 
-  await page.goto('/__test/components');
+  await page.goto('/test-harness/components');
   await expect(page.getByTestId('component-harness')).toBeVisible();
   await expect(page.locator('.toast-viewport')).toHaveAttribute('data-ready', 'true');
 

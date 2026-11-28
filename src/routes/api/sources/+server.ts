@@ -46,7 +46,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       return json({ ok: true, ...created, kind: detected.kind, identifier: detected.identifier, enabled: false }, { status: 201 });
     }
     const created = addSource(parsed.data);
-    return json({ ok: true, ...created }, { status: 201 });
+    const enabled = listSources().find((source) => source.id === created.id)?.enabled ?? false;
+    return json({ ok: true, ...created, enabled }, { status: 201 });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Unable to save this source.' }, { status: 409 });
   }
