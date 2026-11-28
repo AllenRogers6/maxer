@@ -300,7 +300,7 @@
   .inbox-overview-link { display: inline-flex; min-height: 44px; align-items: center; gap: 7px; color: var(--mx-accent-strong); font-size: 12px; font-weight: 750; white-space: nowrap; }
   .inbox-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   .inbox-metric { display: grid; min-width: 0; gap: 5px; padding: 14px 15px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface); color: var(--mx-text); text-decoration: none; transition: border-color var(--mx-motion-fast), transform var(--mx-motion-fast), background var(--mx-motion-fast); }
-  .inbox-metric:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-text); transform: translateY(-1px); }
+  .inbox-metric:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-text); transform: translateY(-1px); }
   .inbox-metric-label { color: var(--mx-muted); font-size: 12px; font-weight: 720; }
   .inbox-metric strong { color: var(--mx-text); font-size: 28px; font-weight: 800; letter-spacing: -.06em; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .inbox-metric small { color: var(--mx-muted); font-size: 11px; }
