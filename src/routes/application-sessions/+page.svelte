@@ -716,7 +716,7 @@
   .session-safety-note p strong { color: var(--mx-info); }
   .session-safety-note a { color: var(--mx-info); font-size: 10px; font-weight: 800; white-space: nowrap; }
   .session-jump-links { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 20px; }
-  .session-jump-links > a { display: inline-flex; min-height: 38px; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-text); font-size: 10px; font-weight: 750; text-decoration: none; }
+  .session-jump-links > a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-text); font-size: 10px; font-weight: 750; text-decoration: none; }
   .session-jump-links > a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
   .session-jump-links > a > :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 17px; }
   .session-jump-links :global(.ui-badge) { margin-left: 2px; }
