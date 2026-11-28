@@ -1,5 +1,8 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import DocumentDiff from '#lib/components/ui/DocumentDiff.svelte';
 import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
@@ -141,13 +144,30 @@ function openVersion(letter:Letter) {
 }
 </script>
 
-<svelte:head><title>Cover letter · {data.job.title} · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">JOB-SPECIFIC COVER LETTER</p>
-  <h1>{data.job.title}</h1>
-  <p class="muted">{data.job.employerName} · {data.job.locationText ?? 'Location not disclosed'}</p>
-  <p class="fine-print">The draft uses your confirmed profile and this saved posting. It does not invent work history, achievements, qualifications, or employer-specific details.</p>
+<svelte:head>
+  <title>Cover letter · {data.job.title} · Maxer</title>
+  <meta name="description" content="Create, review, and version a cover letter from your confirmed profile and saved job details." />
+</svelte:head>
+<main class="content standalone cover-letter-page">
+  <PageHeader
+    eyebrow="DOCUMENT STUDIO"
+    title="Cover letter"
+    description={data.job.title + ' · ' + data.job.employerName + ' · ' + (data.job.locationText ?? 'Location not disclosed')}
+  >
+    <a slot="actions" class="secondary" href="/applications">Applications</a>
+    <a slot="actions" class="quiet-button" href={'/tailor/' + data.job.id}>Tailor resume</a>
+    {#if current}<Badge slot="actions" tone={current.status === 'confirmed' ? 'success' : 'warning'}>{current.status === 'confirmed' ? 'Confirmed version' : 'Draft saved'}</Badge>{/if}
+  </PageHeader>
+
+  <div class="cover-letter-integrity-note"><Icon name="verified_user" size={18} /><p><strong>Evidence-based content only.</strong> Your letter uses your confirmed profile and this saved posting. It does not invent work history, achievements, qualifications, or employer-specific details.</p></div>
+
+  <nav class="document-workflow-nav" aria-label="Cover letter workflow">
+    <a href="#cover-letter-preferences"><span>01</span>Writing preferences</a>
+    <a href="#cover-letter-evidence"><span>02</span>Profile evidence</a>
+    <a href="#cover-letter-editor"><span>03</span>Edit draft</a>
+    <a href="#cover-letter-review"><span>04</span>Final review</a>
+    <a href="#cover-letter-history"><span>05</span>Version history</a>
+  </nav>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if !data.hasConfirmedProfile}
@@ -352,4 +372,26 @@ function openVersion(letter:Letter) {
   {/if}
 </main>
 <style>
+  .cover-letter-page { display: grid; gap: 15px; }
+  .cover-letter-page :global(.ui-page-header) { margin-bottom: 0; }
+  .cover-letter-page :global(.ui-page-description) { max-width: 760px; }
+  .cover-letter-integrity-note { display: grid; grid-template-columns: 28px minmax(0,1fr); align-items: center; gap: 9px; padding: 12px 14px; border: 1px solid color-mix(in srgb,var(--mx-success) 28%,var(--mx-border)); border-radius: 12px; background: var(--mx-success-soft); }
+  .cover-letter-integrity-note > :global(.material-symbols-outlined) { color: var(--mx-success); }
+  .cover-letter-integrity-note p { margin: 0; color: var(--mx-text); font-size: 11px; line-height: 1.5; }
+  .cover-letter-integrity-note strong { color: var(--mx-success); }
+  .document-workflow-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); }
+  .document-workflow-nav a { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
+  .document-workflow-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .document-workflow-nav a span { color: var(--mx-accent); font-size: 9px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .cover-letter-page #cover-letter-preferences,.cover-letter-page #cover-letter-evidence,.cover-letter-page #cover-letter-editor,.cover-letter-page #cover-letter-review,.cover-letter-page #cover-letter-history { scroll-margin-top: 24px; }
+  .cover-letter-page .cover-letter-preview { padding: clamp(18px,3vw,30px); border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); color: var(--mx-text); }
+  .cover-letter-page .cover-letter-preview p { color: var(--mx-text); line-height: 1.65; }
+  @media (max-width: 700px) {
+    .cover-letter-page :global(.ui-page-actions) { width: 100%; }
+    .cover-letter-page :global(.ui-page-actions a) { flex: 1; }
+    .document-workflow-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .document-workflow-nav a { flex: 0 0 auto; }
+  }
 </style>
+
+
