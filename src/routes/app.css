@@ -129,7 +129,7 @@ small, .fine-print { color: var(--mx-muted); font-size: 11px; }
 .health-events li { padding: 10px 0; border-top: 1px solid var(--mx-border); }
 .health-event-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .health-event-heading strong { color: var(--mx-success); font-size: 12px; }
-.health-events .health-failure .health-event-heading strong { .health-events .health-failure .health-event-heading strong { color: var(--mx-danger); }
+.health-events .health-failure .health-event-heading strong { color: var(--mx-danger); }
 .health-event-heading time, .health-events li p, .health-events li small { color: var(--mx-muted); font-size: 11px; }
 .health-events li p { margin: 4px 0 0; }
 .health-events li small { display: block; margin-top: 5px; line-height: 1.45; }
