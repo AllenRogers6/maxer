@@ -37,6 +37,12 @@ const skeleton = readFileSync(new URL('../components/ui/Skeleton.svelte', import
 const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svelte', import.meta.url), 'utf8');
 const onboardingChecklist = readFileSync(new URL('../components/ui/OnboardingChecklist.svelte', import.meta.url), 'utf8');
 const resumeBuilderPage = readFileSync(new URL('../../routes/resume-builder/+page.svelte', import.meta.url), 'utf8');
+const coverLettersPage = readFileSync(new URL('../../routes/cover-letters/[jobId]/+page.svelte', import.meta.url), 'utf8');
+const diagnosticsPage = readFileSync(new URL('../../routes/diagnostics/+page.svelte', import.meta.url), 'utf8');
+const extensionPage = readFileSync(new URL('../../routes/extension/+page.svelte', import.meta.url), 'utf8');
+const needsYouPage = readFileSync(new URL('../../routes/needs-you/+page.svelte', import.meta.url), 'utf8');
+const tailorPage = readFileSync(new URL('../../routes/tailor/[jobId]/+page.svelte', import.meta.url), 'utf8');
+const vaultPage = readFileSync(new URL('../../routes/vault/+page.svelte', import.meta.url), 'utf8');
 const documentDiff = readFileSync(new URL('../components/ui/DocumentDiff.svelte', import.meta.url), 'utf8');
 
 function luminance(hex: string): number {
@@ -270,6 +276,24 @@ describe('application UI consistency', () => {
     expect(progressPage).toContain('<Icon name="radio_button_unchecked" size={17} />');
     expect(welcomePage).toContain('<Icon name="check" size={15} />');
     expect(welcomePage).not.toContain("? '✓' :");
+  });
+
+  it('keeps compact route navigation and actions at the shared 44px target size', () => {
+    expect(homePage).toContain('.workspace-shortcuts a{display:inline-flex;align-items:center;gap:5px;min-height:44px;');
+    expect(sessionsPage).toContain('.session-jump-links > a { display: inline-flex; min-height: 44px;');
+    expect(coverLettersPage).toContain('.document-workflow-nav a { display: inline-flex; min-height: 44px;');
+    expect(diagnosticsPage).toContain('.diagnostic-toolbar-status button { min-height: 44px;');
+    expect(extensionPage).toContain('.extension-section-nav a { display: inline-flex; min-height: 44px;');
+    expect(extensionPage).toContain('.extension-connections button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px;');
+    expect(insightsPage).toContain('.insights-section-nav a { display: inline-flex; flex: 0 0 auto; align-items: center; min-height: 44px;');
+    expect(needsYouPage).toContain('.inbox-action { display: inline-flex; min-height: 44px;');
+    expect(preferencesPage).toContain('.settings-anchor-nav a { display: flex; width: 100%; min-height: 44px;');
+    expect(progressPage).toContain('.progress-section-nav a { display: inline-flex; min-height: 44px;');
+    expect(resumeBuilderPage).toContain('.section-jump-nav button { flex: 0 0 auto; min-height: 44px;');
+    expect(resumesPage).toContain('min-height: 44px;');
+    expect(sourcesPage).toContain('.source-connected-filters button { align-self:end; min-width:62px; min-height:44px; height:44px;');
+    expect(tailorPage).toContain('.document-workflow-nav a { display: inline-flex; min-height: 44px;');
+    expect(vaultPage).toContain('.vault-section-nav a { display: inline-flex; min-height: 44px;');
   });
 
   it('uses the sidebar settings workspace and responsive grouped navigation', () => {
