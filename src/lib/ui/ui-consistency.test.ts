@@ -15,6 +15,8 @@ const homePage = readFileSync(new URL('../../routes/+page.svelte', import.meta.u
 const preferencesPage = readFileSync(new URL('../../routes/preferences/+page.svelte', import.meta.url), 'utf8');
 const resumesPage = readFileSync(new URL('../../routes/resumes/+page.svelte', import.meta.url), 'utf8');
 const sourcesPage = readFileSync(new URL('../../routes/sources/+page.svelte', import.meta.url), 'utf8');
+const progressPage = readFileSync(new URL('../../routes/progress/+page.svelte', import.meta.url), 'utf8');
+const welcomePage = readFileSync(new URL('../../routes/welcome/+page.svelte', import.meta.url), 'utf8');
 const insightsPage = readFileSync(new URL('../../routes/insights/+page.svelte', import.meta.url), 'utf8');
 const layout = readFileSync(new URL('../../routes/+layout.svelte', import.meta.url), 'utf8');
 const careerActionPlan = readFileSync(new URL('../components/career/CareerActionPlan.svelte', import.meta.url), 'utf8');
@@ -252,6 +254,22 @@ describe('application UI consistency', () => {
     expect(resumeBuilderPage).toContain('<Icon name="arrow_upward" size={16} />');
     expect(resumeBuilderPage).toContain('<Icon name="arrow_downward" size={16} />');
     expect(resumeBuilderPage).toContain('<Icon name="close" size={16} />');
+  });
+
+  it('keeps navigation, setup, and source disclosures consistent and touch-friendly', () => {
+    expect(layout).toContain('class="nav-more-chevron"');
+    expect(layout).toContain('<Icon name="expand_more" size={18} />');
+    expect(themeOverrides).toContain('.global-nav nav .nav-more-chevron');
+    expect(themeOverrides).not.toContain("content: '⌄'");
+    expect(sourcesPage).toContain('class="source-disclosure-chevron"');
+    expect(sourcesPage).toContain('<Icon name="expand_more" size={18} />');
+    expect(sourcesPage).toContain('min-height:44px; padding:10px 13px;');
+    expect(sourcesPage).toContain('min-height:44px; font-size:10px;');
+    expect(preferencesPage).toContain('min-height: 44px; align-items: center; gap: 8px;');
+    expect(progressPage).toContain('<Icon name="check_circle" size={17} />');
+    expect(progressPage).toContain('<Icon name="radio_button_unchecked" size={17} />');
+    expect(welcomePage).toContain('<Icon name="check" size={15} />');
+    expect(welcomePage).not.toContain("? '✓' :");
   });
 
   it('uses the sidebar settings workspace and responsive grouped navigation', () => {
