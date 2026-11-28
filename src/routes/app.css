@@ -19,7 +19,7 @@ h3 { margin-bottom: 6px; font-size: 16px; letter-spacing: -.015em; }
 .muted { color: var(--mx-muted); line-height: 1.55; }
 .auth-card .muted { margin-bottom: 28px; }
 label { display: grid; gap: 7px; margin-bottom: 8px; color: var(--mx-text); font-size: 13px; font-weight: 650; }
-input, select, textarea { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-control); outline: none; background: var(--mx-surface); color: var(--mx-text); }
+input, select, textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-control); outline: none; background: var(--mx-surface); color: var(--mx-text); }
 input:focus, select:focus, textarea:focus { border-color: var(--mx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mx-accent) 16%, transparent); }
 small, .fine-print { color: var(--mx-muted); font-size: 11px; }
 .auth-card form { display: grid; gap: 11px; }
@@ -867,7 +867,7 @@ input[type=color]{min-height:36px}
 .preset-save-row>label,.preset-load-row>label{min-width:0;margin:0}
 .preset-save-row input,.preset-load-row select{width:100%;min-width:0}
 .preset-save-row>.job-actions,.preset-load-row>.job-actions{display:flex;align-items:center;justify-content:flex-end;min-width:0;margin:0}
-.preset-save-row>.job-actions button,.preset-load-row>.job-actions button{height:42px;min-height:42px;white-space:nowrap}
+.preset-save-row>.job-actions button,.preset-load-row>.job-actions button{height:44px;min-height:44px;white-space:nowrap}
 @media(max-width:760px){.saved-presets-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){.preset-save-row,.preset-load-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.preset-save-row>.job-actions button,.preset-load-row>.job-actions button{padding-inline:11px}}
 
