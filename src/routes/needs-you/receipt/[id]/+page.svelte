@@ -150,7 +150,7 @@
   .receipt-note strong { color: var(--mx-text); }
   .receipt-metadata { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 13px 0 0; }
   .receipt-metadata div { display: grid; gap: 3px; }
-  .receipt-metadata dt { color: var(--mx-muted); font-size: 9px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+  .receipt-metadata dt { color: var(--mx-muted); font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
   .receipt-metadata dd { margin: 0; color: var(--mx-text); font-size: 11px; overflow-wrap: anywhere; }
   .receipt-event-card blockquote { margin: 12px 0 0; padding: 11px 13px; border-left: 3px solid var(--mx-accent); border-radius: 0 9px 9px 0; background: var(--mx-surface-muted); color: var(--mx-text); font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
   .receipt-evidence-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 11px; font-size: 11px; }
