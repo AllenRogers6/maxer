@@ -1093,9 +1093,12 @@
     title="Applications"
     description="Track every application, see what needs attention, and keep the next step clear."
   >
-    <a slot="actions" class="secondary" href="/">Find jobs</a>
-    <a slot="actions" class="quiet-button" href="/needs-you">Needs you</a>
-    <a slot="actions" class="quiet-button" href="/application-sessions">Queue & permissions</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/">Find jobs</a>
+    <a  class="quiet-button" href="/needs-you">Needs you</a>
+    <a  class="quiet-button" href="/application-sessions">Queue & permissions</a>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="application-summary" aria-label="Application overview">
