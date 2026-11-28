@@ -181,7 +181,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? (editingAdapterId ? 'Permission record could not be updated.' : 'Permission record could not be saved.'));
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Permission record could not be saved.'; }
     finally { busy = false; }
   }
@@ -212,7 +212,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Session update failed.');
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Session update failed.'; }
     finally { busy = false; }
   }
@@ -227,7 +227,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Queue item update failed.');
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Queue item update failed.'; }
     finally { busy = false; }
   }
@@ -242,7 +242,7 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Manual submission could not be recorded.');
       notice = 'Your manual submission confirmation was recorded.';
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Manual submission could not be recorded.'; }
     finally { busy = false; }
   }
@@ -305,7 +305,7 @@
         : result.result?.status === 'blocked'
           ? 'Maxer blocked the outgoing request before it was sent. Reload the employer form before retrying or submitting manually.'
           : 'Submission outcome is uncertain. Verify directly with the employer; Maxer will not retry.';
-      location.reload();
+      await invalidateAll();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Application submission failed.';
     } finally { submissionBusyId = ''; }
@@ -321,7 +321,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'The submission outcome could not be resolved.');
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'The submission outcome could not be resolved.'; }
     finally { busy = false; }
   }
@@ -474,7 +474,7 @@
       <p class="fine-print">Permissions apply only to this exact employer and host. Workspace defaults are inherited unless you choose a board-specific override. These are your permissions for Maxer, not employer-issued authorization; destination terms and restrictions still apply. Auto Apply treats your one-click action as per-application consent only when the workspace and exact employer both permit Submit; every live-form validation must still pass.</p>
       <div class="account-card-actions">
         <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
-        {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => location.reload()}>Cancel edit</button>{/if}
+        {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => { void invalidateAll(); }}>Cancel edit</button>{/if}
       </div>
     </form>
     {#if data.adapters.length}
