@@ -109,12 +109,14 @@
       event.preventDefault();
       activeIndex = filteredCommands.length - 1;
       scrollActiveOptionIntoView();
-    } else if (event.key === 'PageDown') {
+    } else if (event.key === 'PageDown' && filteredCommands.length) {
       event.preventDefault();
-      moveActive(6);
-    } else if (event.key === 'PageUp') {
+      activeIndex = Math.min(filteredCommands.length - 1, activeIndex + 6);
+      scrollActiveOptionIntoView();
+    } else if (event.key === 'PageUp' && filteredCommands.length) {
       event.preventDefault();
-      moveActive(-6);
+      activeIndex = Math.max(0, activeIndex - 6);
+      scrollActiveOptionIntoView();
     } else if (event.key === 'Enter') {
       event.preventDefault();
       const command = filteredCommands[activeIndex];
@@ -175,10 +177,10 @@
           <span class="command-enter" aria-hidden="true">↵</span>
         </button>
       {/each}
-      {#if filteredCommands.length === 0}
-        <p class="command-empty">No matching pages. Try another search.</p>
-      {/if}
     </div>
+    {#if filteredCommands.length === 0}
+      <p class="command-empty" role="status">No matching pages. Try another search.</p>
+    {/if}
   </div>
 </Dialog>
 
