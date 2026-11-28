@@ -620,18 +620,19 @@ export async function fillReviewedApplicationAnswersForSession(
           const matches = primaryMeta.options.filter((option) =>
             applicationAnswerMatchesOption(question.prompt, saved.answer, option.label, option.value)
           );
-          if (matches.length !== 1) {
+          const selectedOption = matches[0];
+          if (matches.length !== 1 || !selectedOption) {
             skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
             continue;
           }
-          await primaryLocator.selectOption(matches[0]!.value, { timeout: 2500 });
+          await primaryLocator.selectOption(selectedOption.value, { timeout: 2500 });
           await primaryLocator.evaluate((element) => (element as HTMLElement).blur());
           const validity = await waitForBrowserControlValidity(primaryLocator);
           const [retainedValue, selectedLabel] = await Promise.all([
             primaryLocator.inputValue({ timeout: 1500 }),
             primaryLocator.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.label ?? '')
           ]);
-          if (retainedValue !== matches[0]!.value ||
+          if (retainedValue !== selectedOption.value ||
               !applicationAnswerMatchesOption(question.prompt, saved.answer, selectedLabel, retainedValue) ||
               !validity.valid) {
             skipped.push({ prompt: question.prompt, reason: 'The selected employer option did not retain the reviewed answer or failed validation.' });
@@ -646,12 +647,18 @@ export async function fillReviewedApplicationAnswersForSession(
         }
         const matches = question.controlOptionLabels.map((label, index) => ({ label, index }))
           .filter((item) => normalizeApplicationAnswerOption(item.label) === target);
-        if (matches.length !== 1) {
+        const selectedOption = matches[0];
+        if (matches.length !== 1 || !selectedOption) {
           skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
           continue;
         }
-        const optionIndex = matches[0]!.index;
-        const option = await locators[optionIndex]!.evaluate((element) => ({
+        const optionIndex = selectedOption.index;
+        const optionLocator = locators[optionIndex];
+        if (!optionLocator) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer option changed before it could be safely selected.' });
+          continue;
+        }
+        const option = await optionLocator.evaluate((element) => ({
           type: element instanceof HTMLInputElement ? element.type.toLowerCase() : '',
           tagName: element.tagName.toLowerCase(),
           role: element.getAttribute('role') ?? ''
@@ -661,10 +668,10 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported radio option.' });
           continue;
         }
-        await locators[optionIndex]!.click({ timeout: 1500 });
-        await locators[optionIndex]!.evaluate((element) => (element as HTMLElement).blur());
-        const validity = await waitForBrowserControlValidity(locators[optionIndex]!);
-        const checked = await locators[optionIndex]!.evaluate((element) =>
+        await optionLocator.click({ timeout: 1500 });
+        await optionLocator.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await waitForBrowserControlValidity(optionLocator);
+        const checked = await optionLocator.evaluate((element) =>
           element instanceof HTMLInputElement ? element.checked :
             element.getAttribute('aria-checked') === 'true' || element.getAttribute('aria-pressed') === 'true'
         );
@@ -719,7 +726,11 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'Every saved response must exactly match one available employer option. Separate choices with new lines or semicolons.' });
           continue;
         }
-        const requestedValues = matches.map((options) => options[0]!.value);
+        const requestedValues = matches.flatMap((options) => options[0] ? [options[0].value] : []);
+        if (requestedValues.length !== requested.length) {
+          skipped.push({ prompt: question.prompt, reason: 'Every saved response must exactly match one available employer option.' });
+          continue;
+        }
         const existingValues = primaryMeta.options.filter((option) => option.selected).map((option) => option.value);
         const expectedValues = mergeReviewedApplicationOptionValues(existingValues, requestedValues, repairInvalid);
         await primaryLocator.selectOption(expectedValues, { timeout: 2500 });
@@ -750,8 +761,14 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'The saved answer does not exactly identify a checkbox choice.' });
           continue;
         }
-        const targetControls = await Promise.all(targets.map((item) =>
-          locators[item.index]!.evaluate((element) => ({
+        const targetLocators = targets.map((item) => locators[item.index]);
+        if (targetLocators.some((locator) => !locator)) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer checkbox controls changed before selection.' });
+          continue;
+        }
+        const availableTargetLocators = targetLocators.filter((locator): locator is NonNullable<typeof locator> => Boolean(locator));
+        const targetControls = await Promise.all(availableTargetLocators.map((locator) =>
+          locator.evaluate((element) => ({
             tagName: element.tagName.toLowerCase(),
             type: element instanceof HTMLInputElement ? element.type.toLowerCase() : '',
             role: element.getAttribute('role') ?? ''
@@ -765,23 +782,38 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         const targetIndexes = new Set(targets.map((item) => item.index));
-        for (let index = 0; index < locators.length; index += 1) {
-          const shouldBeChecked = shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid);
-          if (meta[index]!.checked !== shouldBeChecked) {
-            await locators[index]!.click({ timeout: 1500 });
+        const controls = locators.flatMap((locator, index) => {
+          const controlMeta = meta[index];
+          return locator && controlMeta ? [{ index, locator, meta: controlMeta }] : [];
+        });
+        if (controls.length !== locators.length) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer checkbox group changed before selection.' });
+          continue;
+        }
+        for (const control of controls) {
+          const shouldBeChecked = shouldRetainReviewedApplicationCheckbox(control.meta.checked, targetIndexes.has(control.index), repairInvalid);
+          if (control.meta.checked !== shouldBeChecked) {
+            await control.locator.click({ timeout: 1500 });
           }
         }
-        await locators[targets[0]!.index]!.evaluate((element) => (element as HTMLElement).blur());
-        const validity = await waitForBrowserControlValidity(locators[targets[0]!.index]!);
-        const checked = await Promise.all(locators.map((locator) =>
+        const firstTarget = targets[0];
+        const firstTargetLocator = firstTarget ? locators[firstTarget.index] : undefined;
+        if (!firstTarget || !firstTargetLocator) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer checkbox target could not be identified.' });
+          continue;
+        }
+        await firstTargetLocator.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await waitForBrowserControlValidity(firstTargetLocator);
+        const checked = await Promise.all(controls.map(({ locator }) =>
           locator.evaluate((element) => element instanceof HTMLInputElement
             ? element.checked
             : element.getAttribute('aria-checked') === 'true' || element.getAttribute('aria-selected') === 'true' ||
               element.getAttribute('aria-pressed') === 'true')
         ));
-        if (checked.some((value, index) =>
-          value !== shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid)
-        ) || !validity.valid) {
+        if (checked.some((value, index) => {
+          const control = controls[index];
+          return !control || value !== shouldRetainReviewedApplicationCheckbox(control.meta.checked, targetIndexes.has(control.index), repairInvalid);
+        }) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain every reviewed checkbox selection or the group failed validation.' });
           continue;
         }
@@ -860,7 +892,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
 
   const fieldSelector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
   const questionSelectorSignature = fieldSelector + '|' + JUNKIE_CUSTOM_CONTROL_SELECTOR;
-  const pageUrl = (await session.page.url()).split('#', 1)[0]!;
+  const pageUrl = (await session.page.url()).split('#', 1)[0] ?? '';
   const mutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
   const cachedQuestions = session.questionCache;
   if (mutationVersion && cachedQuestions?.pageUrl === pageUrl &&
