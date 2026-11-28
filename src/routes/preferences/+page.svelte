@@ -2266,7 +2266,7 @@
   .settings-nav-label { padding: 0 9px 4px; color: var(--mx-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
   .settings-anchor-nav a { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; color: var(--mx-muted); font-size: 12px; font-weight: 650; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast), border-color var(--mx-motion-fast); }
   .settings-anchor-nav a:hover, .settings-anchor-nav a:focus-visible { border-color: color-mix(in srgb, var(--mx-accent) 22%, var(--mx-border)); background: var(--mx-accent-soft); color: var(--mx-accent-strong); outline: none; }
-  .settings-anchor-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 12px; }
+  .settings-anchor-nav a :global(.material-symbols-outlined) { color: var(--mx-accent-strong); font-size: 12px; }
   .settings-sidebar-footer { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px; border-top: 1px solid var(--mx-border); color: var(--mx-accent-strong); font-size: 12px; font-weight: 750; text-decoration: none; }
   .settings-content { display: grid; align-content: start; gap: 16px; min-width: 0; }
   .settings-content > .panel, .settings-content > .settings-utility-grid > .panel, .settings-content > .preferences-form > .panel { min-width: 0; padding: clamp(17px, 2vw, 24px); border-radius: 16px; }
@@ -2281,8 +2281,8 @@
   .settings-profile-summary span { color: var(--mx-muted); font-size: 12px; overflow-wrap: anywhere; }
   .settings-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .settings-overview a { display: flex; min-width: 0; min-height: 44px; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-muted); text-decoration: none; transition: border-color var(--mx-motion-fast), background var(--mx-motion-fast), color var(--mx-motion-fast); }
-  .settings-overview a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
-  .settings-overview a :global(.material-symbols-outlined) { flex: 0 0 auto; color: var(--mx-accent); font-size: 17px; }
+  .settings-overview a:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .settings-overview a :global(.material-symbols-outlined) { flex: 0 0 auto; color: var(--mx-accent-strong); font-size: 17px; }
   .settings-overview strong { overflow: hidden; color: inherit; font-size: 11px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
   .settings-content .preferences-form { display: grid; gap: 14px; max-width: none; margin: 0; }
   .settings-content .preferences-form > .panel { margin: 0; }
