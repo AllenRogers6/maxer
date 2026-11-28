@@ -32,6 +32,7 @@ const sharedCard = readFileSync(new URL('../components/ui/Card.svelte', import.m
 const dialog = readFileSync(new URL('../components/ui/Dialog.svelte', import.meta.url), 'utf8');
 const toastHost = readFileSync(new URL('../components/ui/ToastHost.svelte', import.meta.url), 'utf8');
 const textInput = readFileSync(new URL('../components/ui/TextInput.svelte', import.meta.url), 'utf8');
+const legacyAppStyles = readFileSync(new URL('../../routes/app.css', import.meta.url), 'utf8');
 const select = readFileSync(new URL('../components/ui/Select.svelte', import.meta.url), 'utf8');
 const skeleton = readFileSync(new URL('../components/ui/Skeleton.svelte', import.meta.url), 'utf8');
 const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svelte', import.meta.url), 'utf8');
@@ -215,6 +216,10 @@ describe('application UI consistency', () => {
 
   it('keeps shared controls accessible and gives surfaces one elevation treatment', () => {
     expect(sharedButton).toContain('min-height:44px');
+    expect(legacyAppStyles).toContain('.primary, .secondary, .quiet-button { min-height: 44px;');
+    expect(themeOverrides).toContain('background: var(--mx-background);');
+    expect(themeOverrides).not.toContain('radial-gradient(ellipse at 70% -18%');
+    expect(themeOverrides).toContain('min-height: 44px;\n  align-items: center;\n  padding: 8px 10px;');
     expect(sharedButton).toContain('disabled={disabled || loading}');
     expect(sharedButton).toContain('aria-busy={loading}');
     expect(sharedButton).toContain(':active:not(:disabled)');
@@ -227,6 +232,10 @@ describe('application UI consistency', () => {
     expect(designStyles).toContain('scrollbar-color: var(--mx-border-strong) var(--mx-surface-muted)');
     expect(designStyles).toContain('::selection { background: var(--mx-accent-soft)');
     expect(designStyles).toContain('input, textarea { caret-color: var(--mx-accent); }');
+    expect(designStyles).toContain('box-shadow: none;');
+    expect(designStyles).toContain('transition: background var(--mx-motion-fast) var(--mx-ease-standard), border-color var(--mx-motion-fast) var(--mx-ease-standard), box-shadow var(--mx-motion-fast) var(--mx-ease-standard), color var(--mx-motion-fast) var(--mx-ease-standard);');
+    expect(designStyles).not.toContain('rgb(255 255 255 / 12%)');
+    expect(designStyles).not.toContain('box-shadow: 0 4px 14px color-mix(in srgb, var(--mx-accent) 20%, transparent);');
     expect(designStyles).toContain('input[aria-invalid="true"]');
     expect(designStyles).toContain('.panel, .metrics article, .job-card, .account-card, .application-preparation, .ui-card {');
     expect(designStyles).toContain('box-shadow: none;');
