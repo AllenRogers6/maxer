@@ -138,8 +138,11 @@
     title="Account manager"
     description="Keep the job boards and hiring platforms you use organized. Account records identify a destination; they do not sign in or prove that a session is active."
   >
-    <a slot="actions" class="secondary" href="/vault">Credential vault</a>
-    <a slot="actions" class="quiet-button" href="/browser-profiles">Browser profiles</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/vault">Credential vault</a>
+    <a  class="quiet-button" href="/browser-profiles">Browser profiles</a>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="account-summary" aria-label="Account overview">
