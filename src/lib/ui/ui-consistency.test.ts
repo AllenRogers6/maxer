@@ -228,6 +228,7 @@ describe('application UI consistency', () => {
     expect(legacyAppStyles).toContain('.compact-form input, .compact-form select { min-height: 44px;');
     expect(legacyAppStyles).toContain('.danger-button { min-height: 44px;');
     expect(legacyAppStyles).toContain('.theme-preset{display:inline-flex;align-items:center;gap:8px;min-height:44px;');
+    expect(legacyAppStyles).toContain('.theme-color-grid input[type=color]{width:100%;height:44px;min-height:44px;');
     expect(legacyAppStyles).toContain('.job-select-actions button{box-sizing:border-box;height:44px;min-height:44px;');
     expect(legacyAppStyles).toContain('.job-select-actions .icon-only-action{display:inline-flex;flex:0 0 44px;');
     expect(legacyAppStyles).toContain('.pagination-gap-input{box-sizing:border-box;flex:0 0 44px;width:44px;');
