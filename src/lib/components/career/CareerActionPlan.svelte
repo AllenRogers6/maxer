@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import {
     buildCareerActionPlan,
     CAREER_INTERVIEW_QUESTIONS,
@@ -21,6 +22,8 @@
   let notes = workspace?.notes ?? '';
   let saving = false;
   let errorMessage = '';
+  let removeCareerDialogOpen = false;
+  let removeCareerError = '';
   let notice = '';
   let similarCareerLoading = false;
   let similarCareerError = '';
@@ -163,7 +166,7 @@
 
   async function removeCareer() {
     if (!currentWorkspace || saving) return;
-    if (!window.confirm('Remove this career from your comparison list and delete its saved plan progress and notes?')) return;
+    removeCareerError = '';
     saving = true;
     errorMessage = '';
     notice = '';
@@ -176,8 +179,10 @@
       taskRatings = {};
       notes = '';
       notice = 'Career, task reactions, and saved plan were removed.';
+      removeCareerDialogOpen = false;
     } catch (error) {
-      errorMessage = error instanceof Error ? error.message : 'Career could not be removed.';
+      removeCareerError = error instanceof Error ? error.message : 'Career could not be removed.';
+      errorMessage = removeCareerError;
     } finally {
       saving = false;
     }
@@ -194,7 +199,7 @@
     <div class="career-action-plan-actions">
       {#if currentWorkspace}
         <span class="career-plan-saved">Saved for comparison</span>
-        <button type="button" class="danger-quiet" disabled={saving} onclick={removeCareer}>Remove career</button>
+        <button type="button" class="danger-quiet" disabled={saving} onclick={() => { removeCareerError = ''; removeCareerDialogOpen = true; }}>Remove career</button>
       {:else}
         <button type="button" class="secondary" disabled={saving} onclick={saveCareer}>Save career to compare</button>
       {/if}
@@ -301,9 +306,18 @@
   </details>
 
   {#if notice}<p class="career-plan-notice" role="status">{notice}</p>{/if}
-  {#if errorMessage}<p class="career-error" role="alert">{errorMessage}</p>{/if}
+  {#if errorMessage && !removeCareerDialogOpen}<p class="career-error" role="alert">{errorMessage}</p>{/if}
   <p class="fine-print">Your saved careers, checklist progress, and notes are private to your Maxer account. They are not sent to search or AI providers.</p>
 </section>
+
+<Dialog bind:open={removeCareerDialogOpen} title="Remove saved career?" description="This removes the career and its saved plan from your private comparison list.">
+  <p>Saved checklist progress, task reactions, and private notes for {career.title} will be deleted. This cannot be undone.</p>
+  {#if removeCareerError}<p class="career-error" role="alert">{removeCareerError}</p>{/if}
+  <div slot="footer" class="dialog-actions">
+    <button type="button" class="quiet-button" onclick={() => removeCareerDialogOpen = false} disabled={saving}>Keep career</button>
+    <button type="button" class="danger-button" onclick={removeCareer} disabled={saving}>{saving ? 'Removing…' : 'Remove career and progress'}</button>
+  </div>
+</Dialog>
 
 <style>
   .career-action-plan { display: grid; gap: 1rem; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: 1rem; background: var(--mx-surface); }
