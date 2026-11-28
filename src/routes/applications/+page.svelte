@@ -1111,7 +1111,7 @@
   <aside class="automation-policy-note" aria-label="Application submission safeguards">
     <span><Icon name="verified_user" size={19} /></span>
     <p><strong>Submission remains permission-gated.</strong> Maxer may submit only when the exact employer host has documented submit permission and you separately approve that specific application. Unsupported or unapproved destinations remain manual.</p>
-    <a href="/preferences#application-permissions">Review controls</a>
+    <a href="/application-sessions#employer-adapter-permissions">Review controls</a>
   </aside>
 
   <section class="panel application-filters" aria-label="Filter applications">
