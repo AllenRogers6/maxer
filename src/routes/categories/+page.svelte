@@ -74,7 +74,7 @@
 </script>
 <svelte:head><title>Job categories · Maxer</title></svelte:head>
 <main class="content standalone category-page">
-  <PageHeader eyebrow="ORGANIZE YOUR JOB SEARCH" title="Job categories" description="Group job postings into built-in and custom categories. Maxer suggests built-in categories from job titles and descriptions; you control your own assignments.">
+  <PageHeader title="Job categories" description="Group job postings into built-in and custom categories. Maxer suggests built-in categories from job titles and descriptions; you control your own assignments.">
     <svelte:fragment slot="actions">
 
     <a  class="primary" href="#create-category">Create category</a>
