@@ -824,7 +824,7 @@
   .vault-overview strong { color: var(--mx-text); font-size: 18px; font-weight: 820; overflow-wrap: anywhere; }
   .vault-overview small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
   .vault-section-nav { position: sticky; top: 10px; z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--mx-border); border-radius: 13px; background: color-mix(in srgb,var(--mx-surface) 92%,transparent); backdrop-filter: blur(14px); box-shadow: var(--mx-shadow-soft); }
-  .vault-section-nav a { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
+  .vault-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
   .vault-section-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .vault-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 16px; }
   .vault-page .vault-panel { scroll-margin-top: 82px; }
