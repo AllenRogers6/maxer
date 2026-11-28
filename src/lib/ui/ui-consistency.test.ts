@@ -34,6 +34,8 @@ const toastHost = readFileSync(new URL('../components/ui/ToastHost.svelte', impo
 const textInput = readFileSync(new URL('../components/ui/TextInput.svelte', import.meta.url), 'utf8');
 const legacyAppStyles = readFileSync(new URL('../../routes/app.css', import.meta.url), 'utf8');
 const select = readFileSync(new URL('../components/ui/Select.svelte', import.meta.url), 'utf8');
+const commandPalette = readFileSync(new URL('../components/ui/CommandPalette.svelte', import.meta.url), 'utf8');
+const badge = readFileSync(new URL('../components/ui/Badge.svelte', import.meta.url), 'utf8');
 const skeleton = readFileSync(new URL('../components/ui/Skeleton.svelte', import.meta.url), 'utf8');
 const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svelte', import.meta.url), 'utf8');
 const onboardingChecklist = readFileSync(new URL('../components/ui/OnboardingChecklist.svelte', import.meta.url), 'utf8');
@@ -66,7 +68,49 @@ function listSvelteFiles(directory: string): string[] {
     const path = directory + '/' + entry.name;
     if (entry.isDirectory()) return listSvelteFiles(path);
     return entry.isFile() && entry.name.endsWith('.svelte') ? [path] : [];
+  
+  it('keeps command navigation complete, searchable, and keyboard-first', () => {
+    expect(commandPalette).toContain("href: '/career-finder'");
+    expect(commandPalette).toContain("href: '/resume-builder'");
+    expect(commandPalette).toContain("href: '/progress'");
+    expect(commandPalette).toContain('return terms.every((term) => haystack.includes(term));');
+    expect(commandPalette).toContain("replace(/[\\u0300-\\u036f]/g, '')");
+    expect(commandPalette).toContain("scrollIntoView({ block: 'nearest' })");
+    expect(commandPalette).toContain("event.key === 'PageDown'");
+    expect(commandPalette).toContain('tabindex="-1"');
+    expect(commandPalette).toContain('aria-activedescendant={filteredCommands.length ?');
   });
+
+  it('keeps custom selects validation-aware and usable without a pointer', () => {
+    expect(select).toContain('export let required=false;');
+    expect(select).toContain('export let invalid=false;');
+    expect(select).toContain('export let describedBy='); 
+    expect(select).toContain("aria-required={required?'true':undefined}");
+    expect(select).toContain("aria-invalid={invalid?'true':undefined}");
+    expect(select).toContain('function searchByTyping(key:string)');
+    expect(select).toContain("setActive(enabled[next]!);");
+    expect(select).toContain("scrollIntoView({block:'nearest'})");
+    expect(select).toContain("onmouseenter={()=>{if(!option.disabled)activeIndex=index}}");
+    expect(select).toContain('min-height:44px;padding:11px 12px;');
+    expect(select).toContain('onDestroy(()=>{if(typeaheadTimer)clearTimeout(typeaheadTimer)});');
+  });
+
+  it('keeps navigation menus dismissible and announces secondary active routes', () => {
+    expect(layout).toContain('bind:open={navMoreOpen}');
+    expect(layout).toContain('onkeydown={handleNavigationKeydown}');
+    expect(layout).toContain('if (closeMobileMenu) mobileMenuToggle?.focus();');
+    expect(layout).toContain('else if (closeMoreMenu) navMoreSummary?.focus();');
+    expect(layout).toContain("aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined}");
+    expect(layout).toContain('navMoreOpen = false;');
+  });
+
+  it('keeps shared status and form assistance text readable', () => {
+    expect(badge).toContain('.ui-badge--sm{padding:4px 8px;font-size:11px}');
+    expect(textInput).toContain('.ui-field-hint{color:var(--mx-muted);font-size:12px;');
+    expect(textInput).toContain('.ui-field-error{color:var(--mx-danger);font-size:12px}');
+  });
+
+});
 }
 
 const routePages = listSvelteFiles(routeRoot).filter((path) => path.endsWith('/+page.svelte'));
