@@ -744,8 +744,16 @@
   .career-resource-card > button { grid-column: 2; grid-row: 1; align-self: start; }
   .career-resource-meta { display: grid; gap: .2rem; grid-column: 1; }
   .career-resource-access { display: inline-flex; width: fit-content; padding: .18rem .5rem; border: 1px solid var(--mx-border); border-radius: 999px; font-size: .75rem; font-weight: 700; }
-  .career-resource-access.cost-free { color: var(--mx-success, #16803c); }
-  .career-resource-access.cost-freemium { color: var(--mx-warning, #9a6700); }
+  .career-resource-access.cost-free {
+    border-color: color-mix(in srgb, var(--mx-success) 28%, var(--mx-border));
+    background: var(--mx-success-soft);
+    color: var(--mx-success);
+  }
+  .career-resource-access.cost-freemium {
+    border-color: color-mix(in srgb, var(--mx-warning) 28%, var(--mx-border));
+    background: var(--mx-warning-soft);
+    color: var(--mx-warning);
+  }
   .career-resource-access.cost-paid, .career-resource-access.cost-unknown { color: var(--mx-muted); }
   .career-hidden-recommendations { margin-top: 1rem; padding: .8rem; border: 1px dashed var(--mx-border); border-radius: .7rem; }
   .career-hidden-recommendations > summary { cursor: pointer; font-weight: 650; }
@@ -759,8 +767,8 @@
   .career-resource-form label { display: grid; gap: .35rem; color: var(--mx-muted); font-size: .85rem; }
   .career-resource-form label:last-of-type { grid-column: 1/-1; }
   .career-resource-form-actions { grid-column: 1/-1; }
-  .career-resource-error { color: var(--mx-danger, #b42318); }
-  .career-resource-notice { color: var(--mx-success, #16803c); }
+  .career-resource-error { color: var(--mx-danger); }
+  .career-resource-notice { color: var(--mx-success); }
   .career-user-resource-list { margin-top: 1rem; }
   .career-user-resource { grid-template-columns: minmax(0,1fr) auto auto; align-items: start; }
   .career-user-resource a { display: grid; gap: .25rem; min-width: 0; color: inherit; overflow-wrap: anywhere; }
