@@ -15,6 +15,11 @@
   function closeWhenOutside(event:PointerEvent){
     if(open&&root&&event.target instanceof Node&&!root.contains(event.target))open=false;
   }
+  function closeWhenFocusLeaves(event:FocusEvent){
+    const next=event.relatedTarget;
+    if(next instanceof Node&&root?.contains(next))return;
+    open=false;
+  }
   function openMenu(){
     open=true;
     activeIndex=options.findIndex(option=>option.value===value&&!option.disabled);
@@ -44,7 +49,7 @@
     return ()=>document.removeEventListener('pointerdown',closeWhenOutside);
   });
 </script>
-<div class="ui-select" bind:this={root}>
+<div class="ui-select" bind:this={root} onfocusout={closeWhenFocusLeaves}>
   {#if label}<span class="ui-select-label" id={id+'-label'}>{label}</span>{/if}
   <button type="button" class="ui-select-trigger" {disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={id+'-listbox'} aria-labelledby={label?id+'-label':undefined} aria-label={label?undefined:placeholder} aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined} onclick={()=>open?open=false:openMenu()} onkeydown={handleKeydown}>
     <span>{selected?.label??placeholder}</span><span class:rotated={open} class="ui-select-chevron" aria-hidden="true"></span>
