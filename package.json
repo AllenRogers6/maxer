@@ -66,7 +66,8 @@
     "test:feature-journeys": "playwright test e2e/cross-feature-journey.spec.ts e2e/toast-host.spec.ts e2e/z-ui-components.spec.ts",
     "pretest:feature-journeys": "npm run build",
     "pretest:api": "npm run prepare:pdf-fonts",
-    "test:coverage": "svelte-kit sync && vitest run --coverage"
+    "test:coverage": "svelte-kit sync && vitest run --coverage",
+    "test:component-dom": "svelte-kit sync && vitest run src/lib/components/ui/DisclosureSection.dom.test.ts src/lib/components/ui/ToastHost.dom.test.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
@@ -95,7 +96,8 @@
     "typescript": "^6.0.0",
     "vite": "8.3.7",
     "vitest": "5.1.0",
-    "@vitest/coverage-v8": "5.1.0"
+    "@vitest/coverage-v8": "5.1.0",
+    "happy-dom": "21.0.4"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

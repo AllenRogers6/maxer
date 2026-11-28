@@ -89,6 +89,52 @@ describe('employer board freshness refresh', () => {
     expect(attempted).not.toContain(candidate.identifier);
     expect(Date.parse(afterFailure.lastAttemptedAt)).toBeGreaterThan(Date.now() - 60_000);
   });
+  it('records discovery timeouts, releases the lease, and recovers on a later retry', async () => {
+    const client = getDatabase().sqlite;
+    const domain = 'provider-timeout.refresh-test.example';
+    const sampleUrl = 'https://' + domain + '/jobs/123';
+    const timestamp = new Date().toISOString();
+    client.prepare(
+      'INSERT INTO employer_board_discoveries (domain, sample_url, job_posting_records, samples_json, files_json, source_release, first_seen_at, last_seen_at) ' +
+      "VALUES (?, ?, 1, ?, '[]', 'outage-fixture', ?, ?)"
+    ).run(domain, sampleUrl, JSON.stringify([sampleUrl]), timestamp, timestamp);
+
+    const failed = await refreshEmployerBoardDirectory(20, async () => [], async () => {
+      throw new Error('Simulated discovery-provider timeout.');
+    });
+    expect(failed.failed).toBeGreaterThan(0);
+    const afterFailure = client.prepare(
+      'SELECT status, last_error AS lastError FROM employer_board_verifications WHERE directory_id = ?'
+    ).get('wdc:' + domain) as { status: string; lastError: string };
+    expect(afterFailure).toMatchObject({
+      status: 'unreachable',
+      lastError: 'Simulated discovery-provider timeout.'
+    });
+    expect(client.prepare(
+      'SELECT directory_id FROM employer_board_verification_leases WHERE directory_id = ?'
+    ).get('wdc:' + domain)).toBeUndefined();
+
+    const staleAttempt = new Date(Date.now() - 2 * 86400000).toISOString();
+    client.prepare(
+      'UPDATE employer_board_verifications SET last_attempted_at = ? WHERE directory_id = ?'
+    ).run(staleAttempt, 'wdc:' + domain);
+
+    const recovered = await refreshEmployerBoardDirectory(20, async () => [], async (url, verifiedDomain) => ({
+      companyName: 'Recovered Test Employer',
+      nameSource: 'title',
+      canonicalCareersUrl: 'https://' + verifiedDomain + '/careers',
+      detectedBoard: null,
+      openJobs: 0
+    }));
+    expect(recovered.empty).toBeGreaterThan(0);
+    const afterRecovery = client.prepare(
+      'SELECT status, last_error AS lastError, last_verified_at AS lastVerifiedAt FROM employer_board_verifications WHERE directory_id = ?'
+    ).get('wdc:' + domain) as { status: string; lastError: string | null; lastVerifiedAt: string | null };
+    expect(afterRecovery.status).toBe('empty');
+    expect(afterRecovery.lastError).toBeNull();
+    expect(afterRecovery.lastVerifiedAt).toBeTruthy();
+  });
+
   it('refreshes enabled enterprise tenants only after every read capability has approved evidence', async () => {
     const source = addSource({
       kind: 'bamboohr',

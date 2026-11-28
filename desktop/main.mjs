@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { isAllowedExternalUrl } from './url-policy.mjs';
 import { getQueueAttentionChanges } from './queue-status.mjs';
 import { getLinuxKeyringBackend } from './linux-keyring.mjs';
+import { stopChildProcesses } from './child-process-lifecycle.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
 const linuxKeyringBackend = getLinuxKeyringBackend();
@@ -228,6 +229,7 @@ async function startServer() {
     throw new Error('The Maxer database encryption key must be exactly 64 hexadecimal characters.');
   }
   delete process.env.MAXER_DATABASE_KEY;
+  if (quitting) throw new Error('Maxer is shutting down.');
   const env = {
     ...process.env,
     HOST: '127.0.0.1',
@@ -265,6 +267,7 @@ async function startServer() {
 
   await waitForServer(origin, serverProcess);
 
+  if (quitting) throw new Error('Maxer is shutting down.');
   if (!app.isPackaged) {
     workerProcess = spawn(nodePath, [
       '--env-file-if-exists=.env',
@@ -459,18 +462,14 @@ ipcMain.handle('maxer:configure-database-encryption', async (event, enabled) => 
   return { restartScheduled: true };
 });
 
-async function stopServerAndWorker() {
-  const children = [serverProcess, workerProcess].filter((child) => child && child.exitCode === null);
-  for (const child of children) child.kill('SIGTERM');
-  await Promise.all(children.map((child) => new Promise((resolvePromise) => {
-    if (child.exitCode !== null) return resolvePromise();
-    const forceStop = setTimeout(() => {
-      if (child.exitCode === null) child.kill('SIGKILL');
-      resolvePromise();
-    }, 12000);
-    forceStop.unref();
-    child.once('exit', () => { clearTimeout(forceStop); resolvePromise(); });
-  })));
+let shutdownPromise;
+function stopServerAndWorker() {
+  if (shutdownPromise) return shutdownPromise;
+  shutdownPromise = stopChildProcesses([serverProcess, workerProcess]).finally(() => {
+    serverProcess = undefined;
+    workerProcess = undefined;
+  });
+  return shutdownPromise;
 }
 
 function stopServer() {
@@ -511,15 +510,21 @@ if (!gotLock) {
       createWindow(origin);
     } catch (error) {
       console.error(error);
-      stopServer();
+      await stopServerAndWorker();
       app.exit(1);
     }
   });
 }
 
-app.on('before-quit', () => {
+let quitAfterShutdown = false;
+app.on('before-quit', (event) => {
+  if (quitAfterShutdown) return;
+  event.preventDefault();
   quitting = true;
-  stopServer();
+  void stopServerAndWorker().finally(() => {
+    quitAfterShutdown = true;
+    app.quit();
+  });
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
