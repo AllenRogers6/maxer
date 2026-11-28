@@ -88,8 +88,11 @@
     title="Browser profiles"
     description="Each destination account uses an isolated browser profile. Saved browser state is encrypted with your local vault key."
   >
-    <a slot="actions" class="secondary" href="/accounts">Manage accounts</a>
-    <a slot="actions" class="quiet-button" href="/vault">Open credential vault</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/accounts">Manage accounts</a>
+    <a  class="quiet-button" href="/vault">Open credential vault</a>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="profile-overview" aria-label="Browser profile overview">
