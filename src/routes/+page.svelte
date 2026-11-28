@@ -19,6 +19,9 @@
   let authError = '';
   let working = false;
   let notice = '';
+  let shareDialogOpen = false;
+  let shareUrl = '';
+  let shareCopyNotice = '';
   let sourceKind: 'greenhouse' | 'lever' = 'greenhouse';
   let sourceName = '';
   let sourceIdentifier = '';
@@ -250,6 +253,16 @@
     return matched.slice('Resume skills match: '.length).split(',').map((item) => item.trim()).filter(Boolean).slice(0, 5);
   }
 
+  async function copySharedJobUrl() {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable.');
+      await navigator.clipboard.writeText(shareUrl);
+      shareCopyNotice = 'Job link copied to clipboard.';
+    } catch {
+      shareCopyNotice = 'Clipboard access is blocked. Select the link below and copy it manually.';
+    }
+  }
+
   function trackApplyOpen(jobId: string) {
     void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_apply_opened', jobId, origin: 'external-apply-link' }) }).catch(() => undefined);
   }
@@ -266,7 +279,9 @@
         await navigator.clipboard.writeText(url);
         notice = 'Job link copied to clipboard.';
       } else {
-        window.prompt('Copy this job link', url);
+        shareUrl = url;
+        shareCopyNotice = 'Select the link below and copy it. Clipboard access is unavailable in this browser context.';
+        shareDialogOpen = true;
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return;
@@ -1756,7 +1771,17 @@
         </DisclosureSection>
 
       </div>
-    </main>
+      <Dialog bind:open={shareDialogOpen} title="Share this job" description="Copy the public job link to share it with someone.">
+    <label class="share-link-field">Job link
+      <input value={shareUrl} readonly onfocus={(event) => event.currentTarget.select()} />
+    </label>
+    <p class="fine-print" role="status">{shareCopyNotice}</p>
+    <div class="job-actions">
+      <button class="primary" type="button" onclick={copySharedJobUrl}>Copy link</button>
+      <button class="secondary" type="button" onclick={() => shareDialogOpen = false}>Close</button>
+    </div>
+  </Dialog>
+</main>
     <footer class="footer">Maxer · Local-first job discovery · Phase 1 foundation</footer>
   </div>
 {/if}
