@@ -49,7 +49,7 @@
   --mx-shadow: 0 12px 36px rgb(21 55 51 / 8%);
   --mx-shadow-soft: 0 6px 22px rgb(21 55 51 / 5%);
   --mx-shadow-popover: 0 18px 48px rgb(21 55 51 / 16%);
-  --mx-gradient-surface: linear-gradient(120deg, #FFFFFF, #EDF3F3);
+  --mx-gradient-surface: var(--mx-surface-muted);
   --mx-dialog-width: 640px;
   --mx-dialog-max-height: 900px;
   --mx-dialog-backdrop: var(--mx-overlay);
@@ -106,6 +106,9 @@ input:not([type=checkbox]):not([type=radio]), select, textarea {
   transition: transform var(--mx-motion-fast) var(--mx-ease-standard), opacity var(--mx-motion-fast) var(--mx-ease-standard);
 }
 input:not([type=checkbox]):not([type=radio]):hover, select:hover, textarea:hover { border-color: var(--mx-border-strong); }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--mx-danger); }
+input[aria-invalid="true"]:focus-visible, select[aria-invalid="true"]:focus-visible, textarea[aria-invalid="true"]:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--mx-danger) 18%, transparent); }
+::placeholder { color: var(--mx-muted); opacity: 1; }
 input:not([type=checkbox]):not([type=radio]):focus-visible, select:focus-visible, textarea:focus-visible {
   border-color: var(--mx-focus);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--mx-focus) 18%, transparent);
@@ -125,6 +128,8 @@ label { color: var(--mx-text); line-height: 1.4; }
 .quiet-button { border-color: var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
 .danger-button { border-color: var(--mx-danger); background: var(--mx-danger); color: var(--mx-danger-foreground); }
 .danger-button:hover:not(:disabled) { filter: brightness(.92); transform: translateY(-1px); }
+.primary:active:not(:disabled), .secondary:active:not(:disabled), .quiet-button:active:not(:disabled), .danger-button:active:not(:disabled) { transform: translateY(1px); }
+.primary:focus-visible, .secondary:focus-visible, .quiet-button:focus-visible, .danger-button:focus-visible { outline: 3px solid var(--mx-focus); outline-offset: 3px; }
 .panel, .metrics article, .job-card, .account-card, .application-preparation, .ui-card {
   border-color: var(--mx-border);
   border-radius: var(--mx-radius-card);
