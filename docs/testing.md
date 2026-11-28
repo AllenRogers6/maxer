@@ -123,6 +123,7 @@ The expanded branch includes focused regression suites for these stateful bounda
 | Application sessions | API-level queue creation, duplicate-application rejection, pause/resume, concurrency enforcement, preparation failure/retry, stopped-session behavior, and submission review/approval gates |
 | Employer application adapters | Exact-host creation/update, capability defaults, persistence, invalid platforms/hosts, and owner authentication |
 | Application workflow | Partial preference updates, bounded defaults, reply-proposal acceptance/dismissal, and the resulting application-state transitions |
+| Job disposition | Saved/hidden/seen/applied state persistence, authentication, malformed requests, and missing-job behavior |
 | Toast UI | Duplicate suppression, four-message queue bound, dismissal, assertive error announcements, and action success/failure handling; isolated DOM tests cover queue overflow and rejected actions |
 | Disclosure UI | Keyboard operation, ARIA state, persisted expansion state, advanced-mode defaults, and explicit user-choice precedence in a guarded component-only Playwright harness |
 | Cross-feature workflow | Job capture, recommendation impression/click/feedback, progress goal completion, achievement notifications, source restriction, plugin storage permission grant/revocation, and authenticated page rendering |
