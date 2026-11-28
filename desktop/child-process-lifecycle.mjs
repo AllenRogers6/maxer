@@ -20,9 +20,13 @@ export async function stopChildProcesses(children, { gracePeriodMs = 12_000 } = 
       settled = true;
       clearTimeout(forceStop);
       child.removeListener('exit', onExit);
+      child.removeListener('close', onClose);
+      child.removeListener('error', onError);
       resolve();
     };
     const onExit = () => finish();
+    const onClose = () => finish();
+    const onError = () => finish();
     const forceStop = setTimeout(() => {
       if (child.exitCode === null) {
         try {
@@ -35,6 +39,8 @@ export async function stopChildProcesses(children, { gracePeriodMs = 12_000 } = 
     }, Math.max(0, gracePeriodMs));
     forceStop.unref?.();
     child.once('exit', onExit);
+    child.once('close', onClose);
+    child.once('error', onError);
     if (child.exitCode !== null) finish();
   })));
 }

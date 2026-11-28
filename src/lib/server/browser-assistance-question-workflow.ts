@@ -137,7 +137,7 @@ export async function fillReviewedApplicationAnswersForSession(
     }
     const targetIds = question.controlIdentities.map((identity) => identity.reviewedUid ?? '');
     const currentCaptureContext = async () => ({
-      pageUrl: (await session.page.url()).split('#', 1)[0]!,
+      pageUrl: (await session.page.url()).split('#', 1)[0] ?? '',
       mutationVersion: await session.page.getMutationVersion?.().catch(() => null) ?? null
     });
     const captureIsCurrent = async () => validateJunkieFillTargets(
@@ -222,9 +222,8 @@ export async function fillReviewedApplicationAnswersForSession(
             control.hasAttribute('aria-pressed') ? 'switch' : '');
         const treeRoot = control.getRootNode() as Document | ShadowRoot;
         const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
-        const controlledList = control.getAttribute('aria-controls')
-          ? findById(control.getAttribute('aria-controls')!)
-          : null;
+        const controlledId = control.getAttribute('aria-controls');
+        const controlledList = controlledId ? findById(controlledId) : null;
         const multiple = element instanceof HTMLSelectElement ? element.multiple :
           control.getAttribute('aria-multiselectable') === 'true' ||
           controlledList?.getAttribute('aria-multiselectable') === 'true' ||
@@ -322,7 +321,8 @@ export async function fillReviewedApplicationAnswersForSession(
         currentValidity[repairValidityIndex]?.valid ?? true
       );
       const identityMismatch = meta.some((item, index) => {
-        const expected = question.controlIdentities[index]!;
+        const expected = question.controlIdentities[index];
+        if (!expected) return true;
         return item.reviewedUid !== expected.reviewedUid ||
           item.id !== expected.id ||
           item.name !== expected.name ||
@@ -923,7 +923,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             ...repeaterItemAttributes.map((attribute) => repeaterItem.getAttribute(attribute)),
             repeaterItem.id
           ].find((value) => Boolean(value?.trim()) &&
-            !['true', 'false'].includes(value!.trim().toLowerCase()) &&
+            !['true', 'false'].includes(value?.trim().toLowerCase() ?? '') &&
             repeaterSiblings.filter((sibling) => [
               ...repeaterItemAttributes.map((attribute) => sibling.getAttribute(attribute)),
               sibling.id
@@ -1228,7 +1228,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             ...repeaterItemAttributes.map((attribute) => repeaterItem.getAttribute(attribute)),
             repeaterItem.id
           ].find((value) => Boolean(value?.trim()) &&
-            !['true', 'false'].includes(value!.trim().toLowerCase()) &&
+            !['true', 'false'].includes(value?.trim().toLowerCase() ?? '') &&
             repeaterSiblings.filter((sibling) => [
               ...repeaterItemAttributes.map((attribute) => sibling.getAttribute(attribute)),
               sibling.id
@@ -1394,7 +1394,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const names = [control.name, control.id].filter(Boolean);
       const matches = schema.fields.filter((field) => names.includes(field.name));
       if (matches.length !== 1) continue;
-      const schemaField = matches[0]!;
+      const schemaField = matches[0];
+      if (!schemaField) continue;
       control.required ||= schemaField.required;
       if (!control.choices?.length && schemaField.options.length) control.choices = schemaField.options;
       if (schemaField.options.length && control.tagName === 'input' && control.type === 'text') {
@@ -1602,7 +1603,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             ...repeaterItemAttributes.map((attribute) => repeaterItem.getAttribute(attribute)),
             repeaterItem.id
           ].find((value) => Boolean(value?.trim()) &&
-            !['true', 'false'].includes(value!.trim().toLowerCase()) &&
+            !['true', 'false'].includes(value?.trim().toLowerCase() ?? '') &&
             repeaterSiblings.filter((sibling) => [
               ...repeaterItemAttributes.map((attribute) => sibling.getAttribute(attribute)),
               sibling.id

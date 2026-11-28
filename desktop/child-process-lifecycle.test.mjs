@@ -143,3 +143,11 @@ test('stops polling immediately when application shutdown begins', async () => {
   );
   assert.equal(request.mock.calls.length, 0);
 });
+
+
+test('settles shutdown when a spawned child emits an error without an exit event', async () => {
+  const child = fakeChild(() => undefined);
+  child.emit('error', new Error('spawn failed'));
+  await stopChildProcesses([child], { gracePeriodMs: 5 });
+  assert.deepEqual(child.signals, ['SIGTERM']);
+});
