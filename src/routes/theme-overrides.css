@@ -429,11 +429,6 @@ html[data-motion="off"] *::after {
 }
 
 
-/* Legacy selector bridge: old page rules remain supported, but never own theme colors. */
-:root {
-  background: var(--mx-background);
-  color: var(--mx-text);
-}
 html, body { background-color: var(--mx-background); color: var(--mx-text); }
 html[data-theme] .auth-shell {
   background: radial-gradient(circle at 15% 10%,var(--mx-accent-soft),transparent 36%),var(--mx-background);
