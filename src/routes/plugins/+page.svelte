@@ -363,17 +363,17 @@ Maxer.on('jobs.decorate', (job) => ({
   .plugin-capability-diff ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
   .plugin-capability-diff li{display:grid;gap:3px}
   .plugin-capability-diff li strong{font-size:12px}
-  .plugin-capability-diff li small{color:var(--mx-muted);font-size:11px}
+  .plugin-capability-diff li small{color:var(--mx-muted);font-size:12px}
   .plugin-package-review{display:grid;gap:14px;min-width:0}
   .plugin-package-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .plugin-package-heading>div{display:grid;gap:4px;min-width:0}
   .plugin-package-heading strong{font-size:15px;overflow-wrap:anywhere}
-  .plugin-package-heading small{color:var(--mx-muted);font-size:11px}
+  .plugin-package-heading small{color:var(--mx-muted);font-size:12px}
   .plugin-package-review>p{margin:0;overflow-wrap:anywhere}
   .plugin-package-review section{display:grid;gap:8px;padding:12px;border:1px solid var(--mx-border);border-radius:11px;background:var(--mx-surface-muted)}
   .plugin-package-review h3{margin:0;font-size:12px}
-  .plugin-package-review ul{display:grid;gap:5px;margin:0;padding-left:18px;font-size:11px;overflow-wrap:anywhere}
+  .plugin-package-review ul{display:grid;gap:5px;margin:0;padding-left:18px;font-size:12px;overflow-wrap:anywhere}
   .plugin-source-review{border:1px solid var(--mx-border);border-radius:10px;overflow:hidden}
-  .plugin-source-review>summary{padding:11px 12px;background:var(--mx-surface-muted);font-size:11px;font-weight:750;cursor:pointer}
-  .plugin-source-review pre{max-height:360px;overflow:auto;margin:0;padding:12px;background:var(--mx-surface);font:11px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+  .plugin-source-review>summary{display:flex;min-height:44px;align-items:center;padding:11px 12px;background:var(--mx-surface-muted);font-size:12px;font-weight:750;cursor:pointer}
+  .plugin-source-review pre{max-height:360px;overflow:auto;margin:0;padding:12px;background:var(--mx-surface);font:12px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
