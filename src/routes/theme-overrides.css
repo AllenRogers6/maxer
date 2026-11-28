@@ -256,7 +256,7 @@ body {
   margin: 22px 24px 0 276px;
 }
 @media (min-width: 1101px) {
-  body:has(.global-nav.sidebar-collapsed) .onboarding-panel {
+  body:has(:is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav)) .onboarding-panel {
     width: calc(100% - 124px);
     margin-left: 100px;
   }
@@ -301,15 +301,6 @@ html[data-theme="dark"] :is(.job-safety-check--elevated,.warning-callout) {
 }
 
 html[data-ui-mode="simple"] .ui-advanced-only { display: none !important; }
-html[data-motion="off"] *,
-html[data-motion="off"] *::before,
-html[data-motion="off"] *::after {
-  scroll-behavior: auto !important;
-  animation-duration: .01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: .01ms !important;
-}
-
 @media (max-width: 1100px) {
   .global-nav .sidebar-collapse-toggle { display:none; }
   .global-nav .sidebar-brand-row { display:contents; }
@@ -317,20 +308,20 @@ html[data-motion="off"] *::after {
 
 @media (min-width: 1101px) {
   .global-nav { transition:none; }
-  .global-nav.sidebar-collapsed {
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) {
     width:84px;
     overflow:visible;
     padding:18px 9px;
   }
-  .global-nav.sidebar-collapsed .sidebar-brand-row { flex-direction:column; justify-content:center; gap:8px; }
-  .global-nav.sidebar-collapsed .brand { min-width:34px; justify-content:center; gap:0; padding:0; }
-  .global-nav.sidebar-collapsed .brand-mark { width:34px; height:34px; }
-  .global-nav.sidebar-collapsed .brand-name,
-  .global-nav.sidebar-collapsed .nav-section-label,
-  .global-nav.sidebar-collapsed nav > a .nav-label,
-  .global-nav.sidebar-collapsed nav .nav-more > summary .nav-label,
-  .global-nav.sidebar-collapsed .command-trigger span,
-  .global-nav.sidebar-collapsed .command-trigger kbd {
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .sidebar-brand-row { flex-direction:column; justify-content:center; gap:8px; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .brand { min-width:34px; justify-content:center; gap:0; padding:0; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .brand-mark { width:34px; height:34px; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .brand-name,
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .nav-section-label,
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav > a .nav-label,
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav .nav-more > summary .nav-label,
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .command-trigger span,
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .command-trigger kbd {
     position:absolute;
     width:1px;
     height:1px;
@@ -338,19 +329,19 @@ html[data-motion="off"] *::after {
     clip:rect(0,0,0,0);
     white-space:nowrap;
   }
-  .global-nav.sidebar-collapsed .sidebar-collapse-toggle { width:44px; min-width:44px; min-height:44px; }
-  .global-nav.sidebar-collapsed nav { align-items:center; gap:7px; overflow:visible; padding-inline:0; }
-  .global-nav.sidebar-collapsed nav > a,
-  .global-nav.sidebar-collapsed nav .nav-more > summary {
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .sidebar-collapse-toggle { width:44px; min-width:44px; min-height:44px; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav { align-items:center; gap:7px; overflow:visible; padding-inline:0; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav > a,
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav .nav-more > summary {
     width:46px;
     min-width:46px;
     justify-content:center;
     gap:0;
     padding:0;
   }
-  .global-nav.sidebar-collapsed nav .nav-more { position:relative; width:46px; }
-  .global-nav.sidebar-collapsed nav .nav-more-chevron { display:none; }
-  .global-nav.sidebar-collapsed nav .nav-more .nav-more-menu {
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav .nav-more { position:relative; width:46px; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav .nav-more-chevron { display:none; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav .nav-more .nav-more-menu {
     position:absolute;
     z-index:140;
     top:0;
@@ -363,10 +354,10 @@ html[data-motion="off"] *::after {
     background:var(--mx-surface);
     box-shadow:var(--mx-shadow-popover);
   }
-  .global-nav.sidebar-collapsed .nav-tools { display:grid; justify-items:center; gap:8px; padding:12px 0 0; }
-  .global-nav.sidebar-collapsed .command-tools { display:grid; width:46px; gap:8px; }
-  .global-nav.sidebar-collapsed .command-trigger { width:46px; min-width:46px; justify-content:center; padding:0; }
-  .global-nav.sidebar-collapsed .shortcuts-trigger { width:46px; min-width:46px; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .nav-tools { display:grid; justify-items:center; gap:8px; padding:12px 0 0; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .command-tools { display:grid; width:46px; gap:8px; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .command-trigger { width:46px; min-width:46px; justify-content:center; padding:0; }
+  :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) .shortcuts-trigger { width:46px; min-width:46px; }
 }
 
 @media (max-width: 1100px) {
@@ -976,3 +967,12 @@ html[data-theme] .custom-swatch {
 }
 html[data-theme] .job-safety-check--elevated .job-safety-heading > strong,
 html[data-theme] .job-safety-severity--warning { color: var(--mx-warning); }
+
+
+/* Apply the user's saved collapsed navigation state before client hydration. */
+@media (min-width: 1101px) {
+  html[data-sidebar-collapsed="true"] body:has(.global-nav) .onboarding-panel {
+    width: calc(100% - 124px);
+    margin-left: 100px;
+  }
+}
