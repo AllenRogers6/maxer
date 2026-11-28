@@ -1713,7 +1713,7 @@
   .include-section input { width: auto !important; }
   .section-title-input { font-weight: 650; }
   .section-order-actions { display: flex; gap: 0.2rem; }
-  .icon-button { border: 1px solid var(--mx-border); background: transparent; color: inherit; width: 30px; height: 30px; border-radius: 7px; cursor: pointer; font-size: 1rem; }
+  .icon-button { display:inline-flex; align-items:center; justify-content:center; border: 1px solid var(--mx-border); background: transparent; color: inherit; width: 44px; min-width:44px; height: 44px; min-height:44px; border-radius: 9px; cursor: pointer; font-size: 1rem; }
   .icon-button:disabled { opacity: 0.32; cursor: not-allowed; }
   .remove-section { color: var(--mx-danger); }
   .resume-section-editor textarea { min-height: 82px; resize: vertical; }
@@ -1803,7 +1803,7 @@
   .custom-canvas-panel h3 { margin: 0; font-size: 1rem; }
   .custom-canvas-panel > p { margin: 0; }
   .design-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
-  .design-color-grid input[type="color"] { width: 100%; height: 42px; padding: 0.15rem; border: 1px solid var(--mx-border); border-radius: 8px; background: transparent; }
+  .design-color-grid input[type="color"] { width: 100%; height: 44px; min-height:44px; padding: 0.15rem; border: 1px solid var(--mx-border); border-radius: 8px; background: transparent; }
   .design-range { display: grid; gap: 0.25rem; }
   .design-range label { display: flex; align-items: center; justify-content: space-between; }
   .design-range input { width: 100%; }
