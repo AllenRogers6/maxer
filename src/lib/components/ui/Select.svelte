@@ -68,7 +68,7 @@
   }
   function handleKeydown(event:KeyboardEvent){
     if(disabled)return;
-    if(!event.altKey&&!event.ctrlKey&&!event.metaKey&&/^[\\p{L}\\p{N}]$/u.test(event.key)){
+    if(!event.altKey&&!event.ctrlKey&&!event.metaKey&&Array.from(event.key).length===1&&event.key!==' '.trim()){
       event.preventDefault();
       searchByTyping(event.key);
       return;
