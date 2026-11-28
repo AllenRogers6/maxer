@@ -5,6 +5,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import { APPLICATION_PLATFORM_CATALOG } from '#lib/application-platforms.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   export let data: PageData;
   type HealthEvent = PageData['sources'][number]['healthHistory']['events'][number];
   type HistoryState = { events: HealthEvent[]; hasMore: boolean; loading: boolean; error: string };
@@ -919,7 +920,7 @@
       <span class="fine-print">Search all enabled, permission-approved career pages together and review the returned postings in your job list.</span>
     </div>
 <details class="source-directory-import">
-      <summary>Import employer discovery data <span>Optional · JSON</span></summary>
+      <summary>Import employer discovery data <span>Optional · JSON</span><span class="source-disclosure-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
             <div class="compact-form">
             <label for="employer-discovery-file">Import Web Data Commons discoveries
               <input id="employer-discovery-file" type="file" accept=".json,application/json" onchange={importEmployerDiscoveries} disabled={employerDiscoveryBusy || employerBoardSearchBusy} />
@@ -1015,7 +1016,7 @@
       <button class="secondary" type="button" disabled={employerBoardSearchBusy || employerBoardPage >= employerBoardPageCount} onclick={() => changeEmployerBoardPage(employerBoardPage + 1)}>Next</button>
     </div>
     <details class="source-directory-notes">
-      <summary>Directory coverage, verification and usage notes</summary>
+      <summary>Directory coverage, verification and usage notes <span class="source-disclosure-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
       <p class="fine-print">Directory snapshot: {data.employerBoardDirectoryAsOf}. The catalog contains all live and empty boards in the <a href={data.employerBoardSourceUrl} target="_blank" rel="noopener noreferrer">Open ATS Feed</a> snapshot; 80 unverified Lever candidates are excluded. Workday entries use employer-specific public job endpoints. Company names for Greenhouse, Lever, and Ashby are attributed to <a href={data.employerBoardNamesUrl} target="_blank" rel="noopener noreferrer">LastRound AI's ATS directory</a> and its <a href={data.employerBoardAttributionUrl} target="_blank" rel="noopener noreferrer">salary transparency study</a>, reused under the <a href={data.employerBoardLicenseUrl} target="_blank" rel="noopener noreferrer">CC BY 4.0 license</a>. Where no company name was provided for Breezy, Recruitee, Teamtailor, or an unmatched board, the label is derived from its board identifier. Snapshot availability can change.</p>
       <p class="fine-print">Importable ATS boards connect their public job-postings endpoints. Official career pages can be added for permission-reviewed extraction of structured JobPosting data; many portals do not publish this data or may restrict collection. They must be tested, explicitly approved, enabled, and searched manually. These job-feed permissions do not authorize application automation.</p>
     </details>
@@ -1037,7 +1038,7 @@
       </form>
     </div>
     <details class="source-bulk-controls">
-      <summary>Bulk source actions <span>Applies to connected sources and feeds only</span></summary>
+      <summary>Bulk source actions <span>Applies to connected sources and feeds only</span><span class="source-disclosure-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
       <div class="bulk-source-actions">
       <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(true)} disabled={bulkSaving || data.sourceEnabledTotal === data.sourceConfiguredTotal && data.customFeeds.every((feed) => feed.enabled)}>{bulkSaving ? 'Updating…' : 'Enable all added sources'}</button>
       <button class="secondary" type="button" onclick={() => setAllSourcesEnabled(false)} disabled={bulkSaving || data.sourceEnabledTotal === 0 && data.customFeeds.every((feed) => !feed.enabled)}>{bulkSaving ? 'Updating…' : 'Disable all added sources'}</button>
@@ -1103,7 +1104,7 @@
               <small>{source.lastSuccessAt ? 'Last successful retrieval: ' + new Date(source.lastSuccessAt).toLocaleString() : 'Not searched yet'}</small>
               {#if source.lastErrorAt}<small class="error">Most recent failure: {source.lastErrorCode ?? 'Unknown error'}</small>{/if}
               <details class="source-ingestion-details">
-                <summary>Ingestion activity · Last {source.ingestionStats.periodDays} days</summary>
+                <summary>Ingestion activity · Last {source.ingestionStats.periodDays} days <span class="source-disclosure-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
                 <div class="source-ingestion-funnel">
                 <small>{source.ingestionStats.fetchAttempts} attempts · {source.ingestionStats.successfulFetches} successful · {source.ingestionStats.failedFetches} failed</small>
                 <small>{source.ingestionStats.jobsDiscovered.toLocaleString()} discovered · {source.ingestionStats.jobsFetched.toLocaleString()} fetched · {source.ingestionStats.jobsParsed.toLocaleString()} parsed · {source.ingestionStats.jobsInserted.toLocaleString()} inserted · {source.ingestionStats.jobsMerged.toLocaleString()} merged</small>
@@ -1575,10 +1576,10 @@
   .source-directory-callout button { flex:0 0 auto; min-height:38px; }
   .source-directory-callout .fine-print { margin:0; color:var(--mx-muted); font-size:10px; line-height:1.5; }
   .source-directory-import,.source-directory-notes,.source-bulk-controls,.source-ingestion-details { min-width:0; border:1px solid var(--mx-border); border-radius:11px; background:var(--mx-surface-muted); }
-  .source-directory-import>summary,.source-directory-notes>summary,.source-bulk-controls>summary,.source-ingestion-details>summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:42px; padding:10px 13px; color:var(--mx-text); cursor:pointer; font-size:10px; font-weight:780; list-style:none; }
+  .source-directory-import>summary,.source-directory-notes>summary,.source-bulk-controls>summary,.source-ingestion-details>summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; padding:10px 13px; color:var(--mx-text); cursor:pointer; font-size:10px; font-weight:780; list-style:none; }
   .source-directory-import>summary::-webkit-details-marker,.source-directory-notes>summary::-webkit-details-marker,.source-bulk-controls>summary::-webkit-details-marker,.source-ingestion-details>summary::-webkit-details-marker { display:none; }
-  .source-directory-import>summary::after,.source-directory-notes>summary::after,.source-bulk-controls>summary::after,.source-ingestion-details>summary::after { flex:0 0 auto; color:var(--mx-muted); content:"+"; font-size:16px; line-height:1; }
-  .source-directory-import[open]>summary::after,.source-directory-notes[open]>summary::after,.source-bulk-controls[open]>summary::after,.source-ingestion-details[open]>summary::after { content:"−"; }
+  .source-disclosure-chevron { display:inline-flex; flex:0 0 auto; color:var(--mx-muted); transition:transform var(--mx-motion-standard) var(--mx-ease-standard); }
+  .source-directory-import[open] .source-disclosure-chevron,.source-directory-notes[open] .source-disclosure-chevron,.source-bulk-controls[open] .source-disclosure-chevron,.source-ingestion-details[open] .source-disclosure-chevron { transform:rotate(180deg); }
   .source-directory-import>summary span,.source-bulk-controls>summary span { color:var(--mx-muted); font-size:9px; font-weight:600; }
   .source-directory-import>.compact-form { margin:0; padding:0 13px 13px; }
   .source-directory-import .fine-print { margin-bottom:0; }
@@ -1640,7 +1641,7 @@
   .source-card-actions .status-dot.status-on { border-color:color-mix(in srgb,var(--mx-success) 36%,var(--mx-border)); background:var(--mx-success-soft); color:var(--mx-success); }
   .source-card-actions button { width:100%; min-width:0; min-height:36px; height:auto; padding:8px 9px; white-space:normal; line-height:1.3; font-size:9px; }
   .source-ingestion-details { padding:0; }
-  .source-ingestion-details>summary { justify-content:flex-start; min-height:36px; padding:8px 10px; font-size:9px; }
+  .source-ingestion-details>summary { justify-content:flex-start; min-height:44px; padding:8px 10px; font-size:9px; }
   .source-ingestion-funnel { display:grid; gap:6px; padding:0 11px 11px; }
   .source-ingestion-funnel small { color:var(--mx-muted); font-size:9px; line-height:1.5; }
   .source-feed-preview { display:grid; gap:8px; min-width:0; padding:12px; border:1px solid var(--mx-border); border-radius:11px; background:var(--mx-surface-muted); }
