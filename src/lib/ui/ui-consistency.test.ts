@@ -11,6 +11,9 @@ const appStyles = readFileSync(new URL('../../routes/app.css', import.meta.url),
 const designStyles = readFileSync(new URL('../../routes/design-system.css', import.meta.url), 'utf8');
 const themeOverrides = readFileSync(new URL('../../routes/theme-overrides.css', import.meta.url), 'utf8');
 const homePage = readFileSync(new URL('../../routes/+page.svelte', import.meta.url), 'utf8');
+const preferencesPage = readFileSync(new URL('../../routes/preferences/+page.svelte', import.meta.url), 'utf8');
+const resumesPage = readFileSync(new URL('../../routes/resumes/+page.svelte', import.meta.url), 'utf8');
+const sourcesPage = readFileSync(new URL('../../routes/sources/+page.svelte', import.meta.url), 'utf8');
 const layout = readFileSync(new URL('../../routes/+layout.svelte', import.meta.url), 'utf8');
 const careerActionPlan = readFileSync(new URL('../components/career/CareerActionPlan.svelte', import.meta.url), 'utf8');
 const applicationsPage = readFileSync(new URL('../../routes/applications/+page.svelte', import.meta.url), 'utf8');
@@ -141,6 +144,38 @@ describe('application UI consistency', () => {
     expect(contrastRatio(foreground!, accent!)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('keeps stored resume metadata and original-file actions within the hover preview', () => {
+    expect(resumesPage).toContain('class="library-preview-overlay"');
+    expect(resumesPage).toContain('class="library-resume-copy"');
+    expect(resumesPage).toContain('class="library-preview-details">{item.details}</p>');
+    expect(resumesPage).toContain('title="Delete original"');
+    expect(resumesPage).toContain('{#if libraryPageCount > 1}');
+    expect(resumesPage).not.toContain('class="library-copy-actions"');
+  });
+
+  it('uses the sidebar settings workspace and responsive grouped navigation', () => {
+    expect(preferencesPage).toContain('class="settings-layout"');
+    expect(preferencesPage).toContain('class="settings-sidebar"');
+    expect(preferencesPage).toContain('class="settings-content"');
+    expect(preferencesPage).toContain('class="settings-utility-grid"');
+    expect(preferencesPage).toContain('Search and matching');
+    expect(preferencesPage).toContain('Automation');
+  });
+
+  it('keeps employer directory descriptions readable beside a constrained action button', () => {
+    expect(sourcesPage).toContain('class="check-option employer-board-directory-entry"');
+    expect(sourcesPage).toContain('grid-column: 1 / -1');
+    expect(sourcesPage).toContain('grid-template-columns: minmax(0, 1fr) minmax(132px, 160px)');
+    expect(sourcesPage).toContain('word-break: normal');
+  });
+
+  it('selects the job from empty card surfaces and keeps the detail pane a stable size', () => {
+    expect(homePage).toContain('onclick={(event) => { const target = event.target;');
+    expect(homePage).toContain('target.closest(\'button, a, input, select, textarea, label, summary, [role="button"]\')');
+    expect(homePage).toContain('class="job-category-chip"');
+    expect(appStyles).toContain('.job-detail-panel { width: 100%; min-width: 0; height: clamp(480px, calc(100dvh - 150px), 820px)');
+    expect(appStyles).toContain('.job-detail-title-row h2 { max-width: 100%');
+  });
   it('uses semantic theme colors for safety and risk indicators', () => {
     expect(appStyles).toContain('.job-risk-chip--critical,.job-risk-chip--high{border-color:color-mix(in srgb,var(--mx-danger)');
     expect(appStyles).toContain('background:var(--mx-danger-soft);color:var(--mx-danger)');
