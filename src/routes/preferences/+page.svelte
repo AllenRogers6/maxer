@@ -1311,10 +1311,28 @@
             <label class="motion-style-option" class:chosen={interfacePreferences.motionStyle === style.value} data-motion-style={style.value}>
               <input type="radio" name="motion-style" value={style.value} bind:group={interfacePreferences.motionStyle} onchange={persistInterfacePreferences} />
               <span class="motion-style-preview" aria-hidden="true">
-                <span class="motion-preview-rail"></span>
-                <span class="motion-preview-item motion-preview-item--one"></span>
-                <span class="motion-preview-item motion-preview-item--two"></span>
-                <span class="motion-preview-dot"></span>
+                <span class="motion-preview-heading">
+                  <span class="motion-preview-brand"></span>
+                  <span class="motion-preview-heading-line"></span>
+                  <span class="motion-preview-count"></span>
+                </span>
+                <span class="motion-preview-results">
+                  <span class="motion-preview-card">
+                    <span class="motion-preview-company motion-preview-company--one"></span>
+                    <span class="motion-preview-copy"><span></span><span></span></span>
+                    <span class="motion-preview-badge"></span>
+                  </span>
+                  <span class="motion-preview-card">
+                    <span class="motion-preview-company motion-preview-company--two"></span>
+                    <span class="motion-preview-copy"><span></span><span></span></span>
+                    <span class="motion-preview-badge"></span>
+                  </span>
+                  <span class="motion-preview-card">
+                    <span class="motion-preview-company motion-preview-company--three"></span>
+                    <span class="motion-preview-copy"><span></span><span></span></span>
+                    <span class="motion-preview-badge"></span>
+                  </span>
+                </span>
               </span>
               <span class="motion-style-copy"><strong>{style.label}</strong><small>{style.description}</small></span>
             </label>
