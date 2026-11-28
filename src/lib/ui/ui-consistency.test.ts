@@ -459,6 +459,7 @@ describe('application UI consistency', () => {
     expect(select).toContain("aria-required={required?'true':undefined}");
     expect(select).toContain("aria-invalid={invalid?'true':undefined}");
     expect(select).toContain('function searchByTyping(key:string)');
+    expect(select).toContain("Array.from(event.key).length===1&&event.key!==' '");
     expect(select).toContain("setActive(enabled[next]!);");
     expect(select).toContain("scrollIntoView({block:'nearest'})");
     expect(select).toContain("onmouseenter={()=>{if(!option.disabled)activeIndex=index}}");
@@ -468,6 +469,9 @@ describe('application UI consistency', () => {
 
   it('keeps navigation menus dismissible and announces secondary active routes', () => {
     expect(layout).toContain('bind:open={navMoreOpen}');
+    expect(layout).toContain('class:active={moreDestinationActive}');
+    expect(layout).toContain('aria-current={page.url.pathname === \'/plugins/\' + pluginPage.pluginId && activePluginPageId === pluginPage.id ? \'page\' : undefined}');
+    expect(themeOverrides).toContain('.global-nav nav .nav-more > summary.active');
     expect(layout).toContain('onkeydown={handleNavigationKeydown}');
     expect(layout).toContain('if (closeMobileMenu) mobileMenuToggle?.focus();');
     expect(layout).toContain('else if (closeMoreMenu) navMoreSummary?.focus();');
@@ -481,6 +485,17 @@ describe('application UI consistency', () => {
     expect(textInput).toContain('.ui-field-error{color:var(--mx-danger);font-size:12px}');
   });
 
+
+  it('keeps compact data labels readable across navigation and key workflows', () => {
+    expect(appStyles).toContain('.match-score-indicator small{color:var(--mx-muted);font-size:10px;');
+    expect(appStyles).toContain('.requirement-accordion-copy>small{color:var(--mx-muted);font-size:11px;');
+    expect(designStyles).toContain('.mobile-bottom-nav a { display: grid; min-width: 0; min-height: 48px; align-content: center; justify-items: center; gap: 3px; border-radius: 10px; color: var(--mx-muted); font-size:10px;');
+    expect(themeOverrides).toContain('.nav-section-label {');
+    expect(themeOverrides).toContain('font-size: 10px;');
+    for (const page of [insightsPage, sourcesPage, progressPage]) {
+      expect(page).not.toMatch(/font-size\\s*:\\s*(?:[0-9](?:\\.[0-9]+)?px|0\\.[0-9]+rem)\\b/);
+    }
+  });
 
   it('uses accessible iconography and readable content in onboarding, career, and plugin review', () => {
     expect(onboardingPage).toContain('<Icon name="check" size={16} />');
