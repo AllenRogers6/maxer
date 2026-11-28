@@ -759,7 +759,7 @@ async function confirmVersion() {
   .document-workflow-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); }
   .document-workflow-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
   .document-workflow-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
-  .document-workflow-nav a span { color: var(--mx-accent); font-size: 9px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .document-workflow-nav a span { color: var(--mx-accent); font-size: 10px; font-weight: 900; font-variant-numeric: tabular-nums; }
   .tailor-page #tailor-resume-design,.tailor-page #tailor-job-posting,.tailor-page #tailor-profile-match,.tailor-page #tailor-resume-editor,.tailor-page #tailor-resume-review,.tailor-page #tailor-version-history { scroll-margin-top: 24px; }
   .tailor-page .panel { border-color: var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
   .tailor-page .requirement-review { border-color: var(--mx-border); }
