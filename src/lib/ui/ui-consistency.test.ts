@@ -204,7 +204,8 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('.source-card-grid { grid-template-columns:max-content; justify-content:start; }');
     expect(sourcesPage).toContain('.source-directory-results { grid-template-columns:repeat(2,minmax(0,1fr)); }');
     expect(sourcesPage).toContain('.source-directory-results { grid-template-columns:minmax(0,1fr); }');
-    expect(sourcesPage).toContain('.source-setup-section { display:grid; gap:14px; width:100%; max-width:1120px;');
+    expect(sourcesPage).toContain('.source-setup-section { display:grid; gap:14px; width:100%; max-width:none;');
+    expect(sourcesPage).toContain('.source-setup-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:18px; width:100%;');
     expect(sourcesPage).toContain('Application-form permissions are separate from job-feed permissions.');
     expect(sourcesPage).toContain('function approveSelectedSourcePolicies()');
     expect(sourcesPage).toContain('async function saveAccessPolicy(id: string');
