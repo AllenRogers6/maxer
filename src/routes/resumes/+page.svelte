@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidateAll } from '$app/navigation';
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -186,7 +187,9 @@
       if (!response.ok) throw new Error(result.error ?? 'Resume could not be uploaded.');
       selectedFile = null;
       notice = 'Resume uploaded and saved locally.';
-      location.reload();
+      await invalidateAll();
+      resumes = [...data.resumes];
+      libraryItems = [...data.libraryItems];
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be uploaded.';
     } finally {
