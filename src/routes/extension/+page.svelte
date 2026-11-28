@@ -4,6 +4,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
 
   export let data: PageData;
 
@@ -23,6 +24,8 @@
   let notice = '';
   let newToken = '';
   let createdName = '';
+  let pendingRevokeId = '';
+  let revokeDialogOpen = false;
   $: activeConnectionCount = data.connections.filter((connection) => !connection.revokedAt).length;
   $: revokedConnectionCount = data.connections.length - activeConnectionCount;
   $: activePermissions = new Set(data.connections.filter((connection) => !connection.revokedAt).flatMap((connection) => connection.permissions)).size;
@@ -58,8 +61,15 @@
     }
   }
 
-  async function revokeConnection(id: string) {
-    if (!confirm('Revoke this browser extension connection? The extension will immediately lose access to Maxer.')) return;
+  function revokeConnection(id: string) {
+    pendingRevokeId = id;
+    revokeDialogOpen = true;
+  }
+
+  async function confirmRevokeConnection() {
+    if (!pendingRevokeId || busy) return;
+    const id = pendingRevokeId;
+    revokeDialogOpen = false;
     busy = true;
     errorMessage = '';
     notice = '';
@@ -69,6 +79,7 @@
       if (!response.ok) throw new Error(result.error ?? 'The connection could not be revoked.');
       if (newToken) newToken = '';
       notice = 'Extension connection revoked.';
+      pendingRevokeId = '';
       await invalidateAll();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'The connection could not be revoked.';
@@ -177,6 +188,15 @@
     <p>Autofill does not answer screening questions, enter passwords, attach files, or submit forms. Marking a job as applied updates your Maxer application tracker only; it never submits anything to the employer.</p>
     <p>Resume documents, vault credentials, account passwords, cookies, and application submission controls are not exposed to the extension.</p>
   </section>
+  <Dialog bind:open={revokeDialogOpen} title="Revoke extension connection?" description="This immediately removes the selected extension's access to Maxer. The connection token will no longer work.">
+    {#if pendingRevokeId}
+      <p>Revoke <strong>{data.connections.find((connection) => connection.id === pendingRevokeId)?.name ?? 'this connection'}</strong>? The external browser extension will need a new connection token to reconnect.</p>
+    {/if}
+    <div class="job-actions">
+      <button class="danger-button" type="button" onclick={confirmRevokeConnection} disabled={busy}>Revoke connection</button>
+      <button class="secondary" type="button" onclick={() => { revokeDialogOpen = false; pendingRevokeId = ''; }} disabled={busy}>Cancel</button>
+    </div>
+  </Dialog>
 </main>
 
 <style>
