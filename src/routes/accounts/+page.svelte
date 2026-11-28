@@ -280,7 +280,7 @@
   .account-summary strong { color: var(--mx-text); font-size: 25px; font-weight: 820; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
   .account-summary small { color: var(--mx-muted); font-size: 11px; }
   .account-explainer { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; align-items: center; gap: 10px; margin: 0 0 21px; padding: 13px 15px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface-muted); color: var(--mx-text); }
-  .account-explainer > span { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 9px; background: var(--mx-accent-soft); color: var(--mx-accent); }
+  .account-explainer > span { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 9px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .account-explainer p { margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.55; }
   .account-explainer p strong { color: var(--mx-text); }
   .account-explainer a { display: inline-flex; align-items: center; gap: 4px; color: var(--mx-accent-strong); font-size: 11px; font-weight: 800; white-space: nowrap; }
