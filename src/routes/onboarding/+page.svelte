@@ -313,8 +313,11 @@
     title="Set up your job search"
     description="A few details help Maxer find relevant roles, understand your experience, and prepare more accurate job applications. You can change everything later."
   >
-    <Badge slot="actions" tone="info">Step {step} of {steps.length}</Badge>
-    <a slot="actions" class="quiet-button" href="/">Return to jobs</a>
+    <svelte:fragment slot="actions">
+
+    <Badge  tone="info">Step {step} of {steps.length}</Badge>
+    <a  class="quiet-button" href="/">Return to jobs</a>
+    </svelte:fragment>
   </PageHeader>
 
   <div class="onboarding-progress" role="progressbar" aria-label="Setup progress" aria-valuemin="1" aria-valuemax={steps.length} aria-valuenow={step}>
