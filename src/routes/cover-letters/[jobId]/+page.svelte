@@ -150,7 +150,6 @@ function openVersion(letter:Letter) {
 </svelte:head>
 <main class="content standalone cover-letter-page">
   <PageHeader
-    eyebrow="DOCUMENT STUDIO"
     title="Cover letter"
     description={data.job.title + ' · ' + data.job.employerName + ' · ' + (data.job.locationText ?? 'Location not disclosed')}
   >
