@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '#lib/components/ui/Icon.svelte';
   export let open = false;
   export let title = 'Dialog';
   export let description = '';
@@ -38,7 +39,7 @@
       <h2>{title}</h2>
       {#if description}<p>{description}</p>{/if}
     </div>
-    <button type="button" class="ui-dialog-close" aria-label="Close dialog" onclick={close}>×</button>
+    <button type="button" class="ui-dialog-close" aria-label="Close dialog" onclick={close}><Icon name="close" size={19} /></button>
   </header>
   <div class="ui-dialog-content"><slot /></div>
   <slot name="footer" />
