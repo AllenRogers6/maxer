@@ -1789,7 +1789,7 @@
   .application-page :global(.ui-page-header) { margin-bottom: 20px; }
   .application-page :global(.ui-page-description) { max-width: 680px; }
   .application-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin-bottom: 17px; }
-  .application-metric { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
+  .application-metric { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); box-shadow: none; }
   .application-metric span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
   .application-metric strong { color: var(--mx-text); font-size: 26px; font-weight: 820; letter-spacing: -.05em; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .application-metric small { color: var(--mx-muted); font-size: 10px; }
@@ -2073,7 +2073,7 @@
   .application-summary { margin-bottom: 0; }
   .application-filters { gap: 12px; padding: clamp(14px, 2vw, 20px); }
   .application-page .application-list { gap: 12px; }
-  .application-page .application-card { border-radius: 16px; padding: clamp(14px, 1.8vw, 20px); box-shadow: var(--mx-shadow-soft); }
+  .application-page .application-card { border-radius: 16px; padding: clamp(14px, 1.8vw, 20px); box-shadow: none; }
   .application-page .application-card-heading h3 { font-size: 1rem; line-height: 1.35; }
   .application-page .application-card-heading p { margin: 4px 0 0; font-size: .82rem; }
   .application-page .application-activity { gap: 6px 14px; font-size: .75rem; }
