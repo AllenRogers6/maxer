@@ -56,8 +56,18 @@
         failures.push(error instanceof Error ? error.message : 'Session could not be updated.');
       }
     }
-    await invalidateAll();
-    if (failures.length) {
+    let refreshFailed = false;
+    try {
+      await invalidateAll();
+    } catch {
+      refreshFailed = true;
+    }
+
+    if (refreshFailed) {
+      errorMessage = failures.length
+        ? 'Workspace refresh failed. ' + updated + ' session(s) updated; ' + failures.length + ' could not be changed. Reload to confirm the current queue state.'
+        : 'Sessions were updated, but Maxer could not refresh the workspace. Reload to confirm the queue state.';
+    } else if (failures.length) {
       errorMessage = updated
         ? updated + ' session(s) updated; ' + failures.length + ' could not be changed. Review the individual session controls.'
         : failures[0]!;
