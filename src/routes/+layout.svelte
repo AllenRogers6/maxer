@@ -4,6 +4,8 @@
   import { page } from '$app/state';
   import './app.css';
   import './design-system.css';
+  import './theme-overrides.css';
+  import './shell-layout.css';
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
   import ToastHost from '#lib/components/ui/ToastHost.svelte';
   import LocalAiSetupPrompt from '#lib/components/LocalAiSetupPrompt.svelte';
@@ -233,6 +235,10 @@
     window.addEventListener('storage', syncActivity);
     document.addEventListener('visibilitychange', checkOnReturn);
     window.addEventListener('maxer-ui-preferences-change', syncVisualPreferences);
+    const syncStoredVisualPreferences = (event: StorageEvent) => {
+      if (event.key === 'maxer-theme-v1' || event.key === 'maxer-interface-preferences-v1' || event.key === 'maxer-animations') syncVisualPreferences();
+    };
+    window.addEventListener('storage', syncStoredVisualPreferences);
     darkMode.addEventListener('change', updateTheme);
     window.addEventListener('scroll', updateScroll, { passive: true });
     updateScroll();
@@ -247,6 +253,7 @@
       document.removeEventListener('visibilitychange', checkOnReturn);
       darkMode.removeEventListener('change', updateTheme);
       window.removeEventListener('maxer-ui-preferences-change', syncVisualPreferences);
+      window.removeEventListener('storage', syncStoredVisualPreferences);
       window.removeEventListener('scroll', updateScroll);
       window.removeEventListener('error', onClientError);
       window.removeEventListener('error', onResourceError, true);
@@ -258,7 +265,6 @@
 <svelte:head>
   <title>Maxer — Job search, organized</title>
   <meta name="description" content="A private, local-first job discovery and application tracker." />
-  <meta name="theme-color" content="#F4F7F8" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1&display=block" />
 </svelte:head>
 
@@ -273,6 +279,7 @@
       <Icon name={menuOpen ? 'close' : 'menu'} size={19} />
     </button>
     <nav id="primary-navigation" class:open={menuOpen} aria-label="Main navigation">
+      <span class="nav-section-label">WORKSPACE</span>
       <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/"><Icon iconKey="jobs" name="work" />Jobs</a>
       <a class:active={page.url.pathname.startsWith('/career-finder')} aria-current={page.url.pathname.startsWith('/career-finder') ? 'page' : undefined} href="/career-finder"><Icon iconKey="insights" name="insights" />Find My Career</a>
       <a class:active={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions')} aria-current={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/applications"><Icon iconKey="applications" name="assignment" />Applications</a>
@@ -280,6 +287,7 @@
       <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" />Documents</a>
       <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" />Sources</a>
       <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences"><Icon iconKey="settings" name="settings" />Preferences</a>
+      <span class="nav-section-label">MANAGE</span>
       <details class="nav-more">
         <summary aria-label="More destinations">More</summary>
         <div class="nav-more-menu">
@@ -306,7 +314,7 @@
   <nav class="mobile-bottom-nav" aria-label="Quick navigation">
     <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/"><Icon iconKey="jobs" name="work" size={20} /><span>Jobs</span></a>
     <a class:active={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions')} aria-current={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/applications"><Icon iconKey="applications" name="assignment" size={20} /><span>Apps</span></a>
-    <a class:active={page.url.pathname.startsWith('/progress')} aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress"><Icon iconKey="progress" name="emoji_events" size={20} /><span>Progress</span></a>
+    <a class:active={page.url.pathname.startsWith('/needs-you')} aria-current={page.url.pathname.startsWith('/needs-you') ? 'page' : undefined} href="/needs-you"><Icon name="inbox" size={20} /><span>Needs you</span></a>
     <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" size={20} /><span>Sources</span></a>
     <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" size={20} /><span>Resumes</span></a>
     <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences"><Icon iconKey="settings" name="settings" size={20} /><span>Settings</span></a>

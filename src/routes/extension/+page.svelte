@@ -179,8 +179,8 @@
   .permission-option span{display:grid;gap:.15rem}
   .permission-option small,.connection-row small{color:var(--muted,GrayText)}
   button,.secondary{display:inline-flex;justify-content:center;align-items:center;border:0;border-radius:8px;padding:.65rem .9rem;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
-  button:not(.secondary):not(.danger-button){background:var(--accent,#0d9488);color:white}
-  .secondary{background:var(--surface-raised,rgba(128,128,128,.15));color:inherit}
+  button:not(.secondary):not(.danger-button){background:var(--mx-accent);color:var(--mx-accent-foreground)}
+  .secondary{border:1px solid var(--mx-border);background:var(--mx-surface-muted);color:var(--mx-text)}
   .danger-button{background:transparent;color:var(--danger,#b42318);border:1px solid currentColor}
   button:disabled{opacity:.55;cursor:not-allowed}
   .token-panel{display:grid;gap:.6rem;margin-top:1rem;padding:1rem;border:1px solid var(--accent,#0d9488);border-radius:10px}

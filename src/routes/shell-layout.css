@@ -1,0 +1,15 @@
+@media (min-width: 1101px) {
+  body:has(.global-nav) #main-content.route-transition {
+    width: calc(100% - 252px);
+    margin-left: 252px;
+  }
+}
+@media (max-width: 1100px) {
+  body:has(.global-nav) #main-content.route-transition {
+    width: 100%;
+    margin-left: 0;
+  }
+  body:not(:has(.mobile-bottom-nav)) #main-content.route-transition {
+    padding-bottom: 40px;
+  }
+}

@@ -1,0 +1,39 @@
+# Maxer UI system
+
+## Application shell
+
+Authenticated pages use one desktop navigation rail and a compact mobile navigation bar. The desktop rail groups the primary work paths (Jobs, Career, Applications, Needs you, Documents, Sources) separately from management destinations. The command palette remains available from the shell on both layouts.
+
+The content shell owns the page width, spacing, typography, and responsive behavior. Individual pages should provide page-specific structure, not re-create the global shell.
+
+## Theme and first paint
+
+\`src/app.html\` contains a synchronous bootstrap after the generated head and before the body. It reads \`maxer-theme-v1\`, resolves system color preference, computes the initial color tokens, and updates the browser theme-color metadata before the first page paint. \`+layout.svelte\` reapplies the same preferences after hydration and listens for local preference changes and cross-tab storage updates.
+
+\`src/lib/ui/theme.ts\` is the source of truth for runtime theme tokens and available accent palettes. The app-template bootstrap mirrors the small set of theme calculations needed before hydration; keep the preset keys and values synchronized. The \`theme-bootstrap.test.ts\` test protects script order and preset coverage.
+
+## Tokens
+
+New UI should consume \`--mx-*\` tokens:
+
+- Surfaces: \`--mx-background\`, \`--mx-surface\`, \`--mx-surface-muted\`, \`--mx-surface-elevated\`
+- Text: \`--mx-text\`, \`--mx-muted\`
+- Accent: \`--mx-accent\`, \`--mx-accent-strong\`, \`--mx-accent-soft\`, \`--mx-accent-foreground\`
+- Borders and focus: \`--mx-border\`, \`--mx-border-strong\`, \`--mx-focus\`
+- Status: \`--mx-success\`, \`--mx-warning\`, \`--mx-danger\`, \`--mx-info\` and their soft backgrounds
+- Elevation: \`--mx-shadow\`, \`--mx-shadow-soft\`, \`--mx-shadow-popover\`
+
+Compatibility aliases (\`--surface\`, \`--surface-muted\`, \`--background\`, \`--text\`, \`--muted\`, \`--border\`, \`--accent\`, and semantic status aliases) are emitted by \`theme.ts\` for older page styles. Prefer the \`--mx-*\` names in new or edited components. Avoid hard-coded foreground/background colors except for user-authored document output, data visualization, and explicitly meaningful status/risk palettes.
+
+## Page workflow guidelines
+
+- Put the primary task and the next meaningful action near the top of each page.
+- Keep secondary controls in clearly named, collapsible sections; do not hide required safety/review actions.
+- Use common page headings, button variants, cards, fields, empty states, and status badges.
+- Keep job discovery, career exploration, application work, and document editing as distinct flows, but make their transitions explicit.
+- Design mobile layouts around the most common actions and preserve 44px interaction targets.
+- Respect reduced-motion settings and never rely on color alone for status.
+
+## UI review checklist
+
+When changing a route, check light, dark, and at least one non-default accent theme; inspect initial load before and after hydration; test narrow mobile and wide desktop layouts; check disabled, error, warning, empty, and loading states; and verify keyboard focus and text contrast. Prefer semantic tokens over adding route-specific dark-mode exceptions.

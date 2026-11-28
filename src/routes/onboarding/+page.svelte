@@ -493,8 +493,8 @@
   .onboarding-steps button { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: .8rem; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); }
   .onboarding-steps button:disabled { opacity: 1; }
   .onboarding-steps button.active { border-color: var(--accent); background: var(--surface-raised, var(--surface)); }
-  .onboarding-steps button.complete .step-number { background: var(--accent); color: white; }
-  .step-number { display: grid; place-items: center; flex: 0 0 2rem; width: 2rem; height: 2rem; border-radius: 50%; background: var(--surface-muted, #edf1f3); font-weight: 700; }
+  .onboarding-steps button.complete .step-number { background: var(--mx-accent); color: var(--mx-accent-foreground); }
+  .step-number { display: grid; place-items: center; flex: 0 0 2rem; width: 2rem; height: 2rem; border-radius: 50%; background: var(--mx-surface-muted); font-weight: 700; }
   .onboarding-steps strong, .onboarding-steps small { display: block; }
   .onboarding-steps strong { font-size: .9rem; }
   .onboarding-steps small { margin-top: .15rem; color: var(--muted); font-size: .72rem; }
@@ -513,7 +513,7 @@
   .existing-resumes { display: grid; gap: .35rem; margin-top: .8rem; }
   .resume-choice { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); text-align: left; }
   .resume-choice span:last-child, .text-button { color: var(--accent); font-weight: 600; }
-  .import-success { margin: .6rem 0 0; color: var(--success, #15803d); font-size: .85rem; }
+  .import-success { margin: .6rem 0 0; color: var(--mx-success); font-size: .85rem; }
   .section-heading { margin-top: .6rem; }
   .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
   .preference-group { display: grid; gap: .6rem; }

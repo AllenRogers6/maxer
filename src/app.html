@@ -5,6 +5,127 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f8fafc" />
     %sveltekit.head%
+    <script id="maxer-theme-bootstrap">
+    (() => {
+      const root = document.documentElement;
+      const defaults = { accent: '#0D9488', background: '#F4F7F8', surface: '#FFFFFF', surfaceMuted: '#EDF3F3', text: '#152428', muted: '#52666A', border: '#D9E4E3' };
+      const presets = {
+        teal: '#0D9488', ocean: '#2563EB', forest: '#23835B', violet: '#7656C8',
+        rose: '#C34F74', cobalt: '#3B5CCC', mint: '#15846B', amber: '#A16207',
+        coral: '#C65D42', plum: '#8B5CF6', graphite: '#475569', ruby: '#B93854'
+      };
+      const validHex = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+      const channel = value => {
+        const v = parseInt(value, 16) / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      const luminance = value => {
+        const h = value.slice(1);
+        return .2126 * channel(h.slice(0, 2)) + .7152 * channel(h.slice(2, 4)) + .0722 * channel(h.slice(4, 6));
+      };
+      const contrast = (a, b) => {
+        const x = luminance(a), y = luminance(b);
+        return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+      };
+      const mix = (a, b, amount) => {
+        const x = a.slice(1).match(/.{2}/g).map(v => parseInt(v, 16));
+        const y = b.slice(1).match(/.{2}/g).map(v => parseInt(v, 16));
+        return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * amount).toString(16).padStart(2, '0')).join('').toUpperCase();
+      };
+      const ensureContrast = (foreground, background, minimum = 4.5) => {
+        if (contrast(foreground, background) >= minimum) return foreground;
+        const target = contrast('#000000', background) >= contrast('#FFFFFF', background) ? '#000000' : '#FFFFFF';
+        for (let i = 1; i <= 20; i += 1) {
+          const candidate = mix(foreground, target, i / 20);
+          if (contrast(candidate, background) >= minimum) return candidate;
+        }
+        return target;
+      };
+      const ensureContrastOnAll = (foreground, backgrounds) => {
+        if (backgrounds.every(background => contrast(foreground, background) >= 4.5)) return foreground;
+        return ['#000000', '#FFFFFF'].sort((a, b) =>
+          Math.min(...backgrounds.map(background => contrast(b, background))) -
+          Math.min(...backgrounds.map(background => contrast(a, background)))
+        )[0];
+      };
+      try {
+        const raw = window.localStorage.getItem('maxer-theme-v1');
+        const value = raw ? JSON.parse(raw) : {};
+        const saved = value && typeof value === 'object' ? value : {};
+        const mode = saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'system';
+        const preset = Object.prototype.hasOwnProperty.call(presets, saved.preset) || saved.preset === 'custom' ? saved.preset : 'teal';
+        const custom = saved.custom && typeof saved.custom === 'object' ? saved.custom : {};
+        const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const dark = mode === 'dark' || (mode === 'system' && systemDark);
+        const selected = preset === 'custom'
+          ? {
+              accent: validHex(custom.accent) ? custom.accent : defaults.accent,
+              background: validHex(custom.background) ? custom.background : defaults.background,
+              surface: validHex(custom.surface) ? custom.surface : defaults.surface,
+              surfaceMuted: validHex(custom.surfaceMuted) ? custom.surfaceMuted : defaults.surfaceMuted,
+              text: validHex(custom.text) ? custom.text : defaults.text,
+              muted: validHex(custom.muted) ? custom.muted : defaults.muted,
+              border: validHex(custom.border) ? custom.border : defaults.border
+            }
+          : {
+              ...defaults, accent: presets[preset],
+              background: dark ? '#10191D' : '#F4F7F8',
+              surface: dark ? '#182428' : '#FFFFFF',
+              surfaceMuted: dark ? '#202F34' : '#EDF3F3',
+              text: dark ? '#EAF2F2' : '#152428',
+              muted: dark ? '#B1C1C3' : '#52666A',
+              border: dark ? '#33454A' : '#D9E4E3'
+            };
+        const surfaces = [selected.background, selected.surface, selected.surfaceMuted];
+        const text = ensureContrastOnAll(selected.text, surfaces);
+        const muted = ensureContrastOnAll(selected.muted, surfaces);
+        const accentSoft = mix(selected.surface, selected.accent, .12);
+        const accentStrong = ensureContrast(selected.accent, accentSoft);
+        const accentForeground = ensureContrast('#FFFFFF', selected.accent);
+        const success = dark ? '#B9E9C8' : '#17633F';
+        const warning = dark ? '#F0D3A2' : '#81520B';
+        const danger = dark ? '#F3C1C5' : '#A52A31';
+        const info = dark ? '#C5D8FC' : '#244F9E';
+        const tokens = {
+          '--mx-accent': selected.accent, '--mx-accent-foreground': accentForeground,
+          '--mx-accent-soft': accentSoft, '--mx-accent-strong': accentStrong,
+          '--mx-accent-hover': 'color-mix(in srgb, ' + selected.accent + ' 86%, #000000)',
+          '--mx-background': selected.background, '--mx-surface': selected.surface,
+          '--mx-surface-muted': selected.surfaceMuted, '--mx-surface-elevated': selected.surface,
+          '--mx-text': text, '--mx-muted': muted, '--mx-border': selected.border,
+          '--mx-border-strong': 'color-mix(in srgb, ' + selected.border + ' 68%, ' + selected.text + ')',
+          '--mx-focus': ensureContrast(selected.accent, selected.surface, 3),
+          '--mx-success': success, '--mx-success-soft': dark ? '#193D2D' : '#E7F5EC',
+          '--mx-warning': warning, '--mx-warning-soft': dark ? '#44331A' : '#FFF4E5',
+          '--mx-danger': danger, '--mx-danger-foreground': ensureContrast('#FFFFFF', danger),
+          '--mx-danger-soft': dark ? '#482326' : '#FCEBEC',
+          '--mx-info': info, '--mx-info-soft': dark ? '#1D3150' : '#EAF2FF',
+          '--mx-overlay': dark ? 'rgb(0 0 0 / 68%)' : 'rgb(14 30 34 / 48%)',
+          '--mx-shadow': dark ? '0 16px 48px rgb(0 0 0 / 30%)' : '0 12px 36px rgb(21 55 51 / 8%)',
+          '--mx-shadow-soft': dark ? '0 6px 22px rgb(0 0 0 / 22%)' : '0 6px 22px rgb(21 55 51 / 5%)',
+          '--mx-shadow-popover': dark ? '0 20px 60px rgb(0 0 0 / 42%)' : '0 18px 48px rgb(21 55 51 / 16%)',
+          '--mx-gradient-surface': 'linear-gradient(120deg, ' + selected.surface + ', ' + selected.surfaceMuted + ')',
+          '--ink': text, '--canvas': selected.background, '--accent': selected.accent,
+          '--accent-strong': accentStrong, '--line': selected.border,
+          '--shadow-card': dark ? '0 8px 28px rgb(0 0 0 / 20%)' : '0 8px 28px rgb(21 55 51 / 5%)',
+          '--background': selected.background, '--surface': selected.surface,
+          '--surface-raised': selected.surface, '--surface-muted': selected.surfaceMuted,
+          '--text': text, '--muted': muted, '--border': selected.border,
+          '--border-color': selected.border, '--success': success,
+          '--warning': warning, '--danger': danger, '--info': info
+        };
+        for (const [name, token] of Object.entries(tokens)) root.style.setProperty(name, token);
+        root.dataset.theme = dark ? 'dark' : 'light';
+        root.dataset.themePreset = preset;
+        root.style.colorScheme = dark ? 'dark' : 'light';
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', selected.background);
+      } catch {
+        root.dataset.theme = 'light';
+        root.dataset.themePreset = 'teal';
+      }
+    })();
+    </script>
   </head>
   <body data-sveltekit-preload-data="hover">
     <div style="display: contents">%sveltekit.body%</div>
