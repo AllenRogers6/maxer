@@ -3,6 +3,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   export let data: PageData;
   let skipDialogOpen = false;
 
@@ -325,7 +326,7 @@
   <nav class="onboarding-steps" aria-label="Setup progress">
     {#each steps as item, index}
       <button type="button" class:active={step === index + 1} class:complete={step > index + 1} aria-current={step === index + 1 ? 'step' : undefined} onclick={() => goToStep(index + 1)}>
-        <span class="step-number">{step > index + 1 ? '✓' : index + 1}</span>
+        <span class="step-number">{#if step > index + 1}<Icon name="check" size={16} />{:else}{index + 1}{/if}</span>
         <span><strong>{item.title}</strong><small>{item.description}</small></span>
       </button>
     {/each}
@@ -536,7 +537,7 @@
   .step-number { display: grid; place-items: center; flex: 0 0 2rem; width: 2rem; height: 2rem; border-radius: 50%; background: var(--mx-surface-muted); font-weight: 700; }
   .onboarding-steps strong, .onboarding-steps small { display: block; }
   .onboarding-steps strong { font-size: .9rem; }
-  .onboarding-steps small { margin-top: .15rem; color: var(--mx-muted); font-size: .72rem; }
+  .onboarding-steps small { margin-top: .15rem; color: var(--mx-muted); font-size: 12px; }
   .wizard-panel { display: grid; gap: 1rem; }
   .wizard-panel > h2 { margin: -.65rem 0 0; }
   .wizard-panel h3 { margin: 0; }
