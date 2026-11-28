@@ -324,7 +324,6 @@ async function confirmVersion() {
 </svelte:head>
 <main class="content standalone tailor-page">
   <PageHeader
-    eyebrow="DOCUMENT STUDIO"
     title="Job-specific resume"
     description={data.job.title + ' · ' + data.job.employerName + ' · ' + (data.job.locationText ?? 'Location not disclosed')}
   >
