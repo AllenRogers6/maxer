@@ -16,6 +16,11 @@ const careerActionPlan = readFileSync(new URL('../components/career/CareerAction
 const applicationsPage = readFileSync(new URL('../../routes/applications/+page.svelte', import.meta.url), 'utf8');
 const sessionsPage = readFileSync(new URL('../../routes/application-sessions/+page.svelte', import.meta.url), 'utf8');
 const pipelineComponent = readFileSync(new URL('../components/ui/ApplicationPipeline.svelte', import.meta.url), 'utf8');
+const pluginRuntime = readFileSync(new URL('../components/PluginRuntime.svelte', import.meta.url), 'utf8');
+const resumeThumbnail = readFileSync(new URL('../components/ResumePdfThumbnail.svelte', import.meta.url), 'utf8');
+const resumeViewer = readFileSync(new URL('../components/ResumePdfViewer.svelte', import.meta.url), 'utf8');
+const checkbox = readFileSync(new URL('../components/ui/Checkbox.svelte', import.meta.url), 'utf8');
+const documentDiff = readFileSync(new URL('../components/ui/DocumentDiff.svelte', import.meta.url), 'utf8');
 
 function listSvelteFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -92,5 +97,16 @@ describe('application UI consistency', () => {
     expect(applicationsPage).toContain('<BulkApplicationActions applications={data.applications} />');
     expect(sessionsPage).toContain('<GlobalQueueControl sessions={data.sessions} />');
     expect(pipelineComponent).toContain('export let showStats = true');
+  });
+
+  it('themes application controls while preserving the printable resume page', () => {
+    expect(pluginRuntime).toContain('border: 1px solid var(--mx-border)');
+    expect(checkbox).toContain('border-bottom:2px solid var(--mx-accent-foreground)');
+    expect(documentDiff).toContain('var(--mx-danger-soft)');
+    expect(documentDiff).toContain('var(--mx-success-soft)');
+    expect(resumeThumbnail).toContain('background: var(--mx-surface-muted)');
+    expect(resumeViewer).toContain('background: var(--mx-surface-muted)');
+    expect(resumeViewer).toContain('background: #fff');
+    expect(resumeViewer).not.toMatch(/var\(--(?:border|panel|muted|text|accent)\b/);
   });
 });
