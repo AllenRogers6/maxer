@@ -7,6 +7,8 @@
   import { loadInterfacePreferences } from '#lib/ui/preferences.js';
   import { parseJobRequirements } from '#lib/job-content.js';
   import Icon from '#lib/components/ui/Icon.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
   import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
   import type { PageData } from './$types.js';
   export let data: PageData;
@@ -40,6 +42,7 @@
   let filterDescription = data.searchFilters.hasDescription ? '1' : '';
   let filterCategoryIds: string[] = [...(data.searchFilters.categoryIds ?? [])];
   $: advancedFilterCount = [Boolean(filterSourceId), filterSort !== 'relevance', Number(filterMinScore) > 0, filterDescription === '1', filterCategoryIds.length > 0, Number(filterPageSize) !== Number(data.searchFilters.pageSize)].filter(Boolean).length;
+  $: activeSearchFilterCount = [filterQuery.trim(), filterLocation.trim(), filterEmploymentType, filterWorkArrangement, filterPostedDays].filter(Boolean).length + advancedFilterCount;
   let presetName = '';
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
@@ -1058,12 +1061,25 @@
 {:else}
   <div class="app-shell">
       <main class="content">
-      <section class="page-heading">
-        <div><p class="eyebrow">YOUR SEARCH WORKSPACE</p><h1>Find your next job.</h1><p class="muted">Relevant openings, ranked transparently. Review matches, compare details, and prepare applications without losing control of submission.</p></div>
-        <button class="primary" onclick={runSearch} disabled={working}>{working ? 'Searching…' : 'Run search'}</button>
-      </section>
+      <PageHeader
+        eyebrow="YOUR SEARCH WORKSPACE"
+        title="Find your next job."
+        description="Relevant openings, ranked transparently. Review matches, compare details, and prepare applications without losing control of submission."
+      >
+        <button slot="actions" class="primary" type="button" onclick={runSearch} disabled={working}>
+          <Icon name="search" size={17} />{working ? 'Searching…' : 'Run search'}
+        </button>
+        <a slot="actions" class="quiet-button" href="/needs-you">Needs you</a>
+      </PageHeader>
+      <nav class="workspace-shortcuts" aria-label="Job search workspace shortcuts">
+        <a href="#search-filters"><Icon name="tune" size={16} />Search filters</a>
+        <a href="#job-results"><Icon name="work" size={16} />Job results</a>
+        <a href="/applications"><Icon name="assignment" size={16} />Applications</a>
+        <a href="/sources"><Icon name="travel_explore" size={16} />Job sources</a>
+        <Badge>{activeSearchFilterCount} active {activeSearchFilterCount === 1 ? 'filter' : 'filters'}</Badge>
+      </nav>
       {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-      <section class="panel">
+      <section class="panel" id="search-filters">
         <div class="section-heading">
           <div>
             <p class="eyebrow">UNIFIED JOB SEARCH</p>
@@ -1173,7 +1189,7 @@
         </div>
       </section>
 </DisclosureSection>
-      <section class="metrics">
+      <section class="metrics" id="workspace-metrics" aria-label="Job search workspace metrics">
         <article><span>Configured sources</span><strong>{data.searchSources.length}</strong></article>
         <article><span>Postings retrieved</span><strong>{data.matchSummary.totalPostings.toLocaleString()}</strong></article>
         <article><span>Eligible matches</span><strong>{data.matchSummary.matchedPostings.toLocaleString()}</strong></article>
@@ -1741,6 +1757,15 @@
 
 
 <style>
+  .workspace-shortcuts{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:-8px 0 15px;padding:8px;border:1px solid var(--mx-border);border-radius:13px;background:var(--mx-surface-muted)}
+  .workspace-shortcuts a{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:6px 9px;border-radius:8px;color:var(--mx-muted);font-size:10px;font-weight:750;text-decoration:none;transition:background var(--mx-motion-fast),color var(--mx-motion-fast)}
+  .workspace-shortcuts a:hover{background:var(--mx-accent-soft);color:var(--mx-accent-strong)}
+  .workspace-shortcuts a :global(.material-symbols-outlined){color:var(--mx-accent);font-size:17px}
+  .workspace-shortcuts :global(.ui-badge){margin-left:auto;font-variant-numeric:tabular-nums}
+  .content > :global(.ui-page-header){margin-bottom:17px}
+  .content > :global(.ui-page-header .ui-page-description){max-width:760px}
+  .content #search-filters,.content #workspace-metrics,.content #job-results{scroll-margin-top:22px}
+  @media(max-width:680px){.content > :global(.ui-page-header .ui-page-actions){width:100%}.content > :global(.ui-page-header .ui-page-actions button),.content > :global(.ui-page-header .ui-page-actions a){flex:1}.workspace-shortcuts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.workspace-shortcuts a{flex:0 0 auto}.workspace-shortcuts :global(.ui-badge){margin-left:0}}
   .guest-intro{max-width:560px;margin:0 auto;text-align:center}
   .guest-intro h1{margin:.35rem 0}
   .guest-actions{display:flex;justify-content:center;gap:.65rem;flex-wrap:wrap;margin-top:1rem}
