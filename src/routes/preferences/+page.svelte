@@ -843,7 +843,7 @@
       const response = await fetch('/api/document-privacy/purge-source-snapshots', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ retentionDays: snapshotRetentionDays })
+        body: JSON.stringify({ retentionDays })
       });
       const result = await response.json() as { result?: { resumeSnapshotsPurged: number; coverLetterSnapshotsPurged: number }; error?: string };
       if (!response.ok || !result.result) throw new Error(result.error ?? 'Profile snapshots could not be purged.');
