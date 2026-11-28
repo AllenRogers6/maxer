@@ -515,7 +515,7 @@
   .onboarding-steps button:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
   .onboarding-steps button.active { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
   .onboarding-steps button.active .step-number { background: var(--mx-accent); color: var(--mx-accent-foreground); }
-  .onboarding-page .wizard-panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .onboarding-page .wizard-panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .onboarding-page .wizard-panel .muted,.onboarding-page .wizard-panel .fine-print { color: var(--mx-muted); }
   .onboarding-page .wizard-panel input:not([type=checkbox]),.onboarding-page .wizard-panel textarea,.onboarding-page .wizard-panel select { border-color: var(--mx-border); border-radius: var(--mx-radius-control); background: var(--mx-surface-muted); color: var(--mx-text); }
   .onboarding-page input[type=checkbox],.onboarding-page input[type=radio] { accent-color: var(--mx-accent); }
