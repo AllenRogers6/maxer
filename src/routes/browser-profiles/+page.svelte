@@ -190,7 +190,7 @@
   .browser-profiles-page :global(.ui-page-header) { margin-bottom: 20px; }
   .browser-profiles-page :global(.ui-page-description) { max-width: 730px; }
   .profile-overview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 11px; margin-bottom: 18px; }
-  .profile-overview article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
+  .profile-overview article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); box-shadow: none; }
   .profile-overview span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
   .profile-overview strong { color: var(--mx-text); font-size: 23px; font-weight: 820; letter-spacing: -.05em; }
   .profile-overview small { color: var(--mx-muted); font-size: 10px; }
@@ -209,7 +209,7 @@
   .profile-filters { display: grid; grid-template-columns: minmax(220px,1.5fr) minmax(180px,1fr) auto; align-items: end; gap: 12px; padding: 15px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface-muted); }
   .profile-filters label { margin: 0; font-size: 11px; }
   .profile-card-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 13px; margin-top: 13px; }
-  .profile-card { display: grid; align-content: start; gap: 13px; min-width: 0; padding: 17px; border: 1px solid var(--mx-border); border-radius: 16px; background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .profile-card { display: grid; align-content: start; gap: 13px; min-width: 0; padding: 17px; border: 1px solid var(--mx-border); border-radius: 16px; background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .profile-card-heading { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; align-items: center; gap: 10px; }
   .profile-platform-icon { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 11px; background: var(--mx-accent-soft); color: var(--mx-accent); }
   .profile-card-heading h3 { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
