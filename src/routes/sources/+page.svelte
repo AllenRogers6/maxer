@@ -1522,7 +1522,6 @@
           <a class="text-link" href="/">Go to dashboard to add a board</a>
         </section>
       </DisclosureSection>
-        </div>
     </div>
   </section>
   <Dialog bind:open={bulkConfirmationOpen} title={pendingBulkEnabled ? 'Enable all eligible sources?' : 'Disable all configured sources?'} description={pendingBulkEnabled ? 'This enables sources and feeds already added to your workspace. Sources requiring permission review, capability approval, or a successful test remain disabled.' : 'This stops new listings from all configured sources and feeds until you enable them again.'}>
