@@ -133,9 +133,9 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   const sourceResponse = await page.request.post('/api/sources', {
     headers: sameOriginHeaders,
     data: {
-      kind: 'greenhouse',
+      kind: 'detect_url',
       displayName: 'Cross Feature Board',
-      identifier: 'cross-feature-board'
+      url: 'https://boards.greenhouse.io/cross-feature-board/jobs/123'
     }
   });
   expect(sourceResponse.status()).toBe(201);

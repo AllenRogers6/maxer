@@ -336,7 +336,7 @@ function normalizePostingUrl(value: string | null | undefined): string | null {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password) return null;
     url.hash = '';
-    for (const key of [...url.searchParams.keys()]) {
+    for (const key of Array.from(url.searchParams.keys())) {
       if (/^(?:utm_|fbclid$|gclid$|mc_[ce]id$|source$|ref$)/i.test(key)) url.searchParams.delete(key);
     }
     url.hostname = url.hostname.toLowerCase();

@@ -534,7 +534,7 @@ function profileRecordIndex(
   const signal = fieldSignal(control);
   const identifiers = [control.name, control.id, control.dataAutomationId, control.dataTestId, control.dataTest, control.dataQa]
     .filter(Boolean).join(' ');
-  const zeroBased = /(?:experience|employment|work|job|position|role|education|academic|school|skill|certification|certificate)[a-z_-]{0,24}[_\[](\d{1,2})(?:[\]_-]|$)/i.exec(identifiers);
+  const zeroBased = /(?:experience|employment|work|job|position|role|education|academic|school|skill|certification|certificate)[a-z_-]{0,24}(?:_|\[)(\d{1,2})(?:[\]_-]|$)/i.exec(identifiers);
   if (zeroBased) {
     const index = Number(zeroBased[1]);
     return index < recordCount ? index : null;
@@ -625,7 +625,7 @@ function profileCollectionValueForControl(
   }
   const signal = fieldSignal(control);
   const peers = controls.filter((candidate) => classifyConfirmedProfileField(candidate) === field);
-  const indexed = /(?:skill|certification|certificate)[a-z_-]{0,24}[_\[]\d{1,2}(?:[\]_-]|$)/i.test(
+  const indexed = /(?:skill|certification|certificate)[a-z_-]{0,24}(?:_|\[)\d{1,2}(?:[\]_-]|$)/i.test(
     [control.name, control.id, control.dataAutomationId, control.dataTestId, control.dataTest, control.dataQa].filter(Boolean).join(' ')
   );
   const singular = field === 'skillsSummary'
