@@ -167,6 +167,8 @@ describe('application UI consistency', () => {
   });
 
   it('keeps stored resume metadata and original-file actions within the hover preview', () => {
+    expect(resumesPage).toContain('font-size: .68rem;\n    font-weight: 700;');
+    expect(resumesPage).toContain('color: #fff; font-size: .7rem; font-weight: 750;');
     expect(resumesPage).toContain('class="library-preview-overlay"');
     expect(resumesPage).toContain('class="library-resume-copy"');
     expect(resumesPage).toContain('class="library-preview-details">{item.details}</p>');
@@ -339,7 +341,9 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('.source-card-status { display:inline-flex; align-items:center; justify-content:center; justify-self:start; width:max-content;');
     expect(sourcesPage).toContain('.source-card-status.status-on { border-color:color-mix(in srgb,var(--mx-success) 36%,var(--mx-border));');
     expect(sourcesPage).not.toContain('<span class="status-dot" class:status-on={source.enabled}>{source.enabled ? \'Enabled\' : \'Disabled\'}</span>');
-    expect(sourcesPage).toContain('.source-card-actions .status-dot { grid-column:1/-1;');
+    expect(sourcesPage).not.toContain('.source-card-actions .status-dot');
+    expect(sourcesPage).toContain('.source-card-heading p,.source-card-heading small,.source-card-heading a { max-width:100%; min-width:0; margin:0; color:var(--mx-muted); font-size:11px;');
+    expect(sourcesPage).toContain('.source-card-actions button { width:100%; min-width:0; min-height:44px; height:auto; padding:8px 9px; white-space:normal; line-height:1.3; font-size:11px;');
     expect(sourcesPage).toContain('.source-card-actions button { width:100%; min-width:0;');
     expect(sourcesPage).toContain('.source-results-column { position:static; top:auto; display:grid;');
     expect(sourcesPage).toContain('max-width:none; max-height:none; height:auto; min-width:0; overflow:visible;');
