@@ -2,6 +2,7 @@
   import { goto, invalidateAll } from '$app/navigation';
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import { APPLICATION_PLATFORM_CATALOG } from '#lib/application-platforms.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
@@ -825,15 +826,31 @@
   }
 </script>
 
-<svelte:head><title>Sources · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">SOURCE COVERAGE</p>
-  <h1>Job sources</h1>
-  <p class="muted">Connect documented ATS APIs and feeds, or add an employer career page for permission-reviewed collection of public JobPosting data. Public career pages are fetched only when you explicitly search that source; scheduled searches never crawl them.</p>
+<svelte:head>
+  <title>Sources · Maxer</title>
+  <meta name="description" content="Manage connected job boards, employer ATS integrations, and permission-reviewed career-page sources." />
+</svelte:head>
+<main class="content standalone source-page">
+  <PageHeader
+    eyebrow="SOURCE COVERAGE"
+    title="Job sources"
+    description="Manage where Maxer searches for jobs. Directory discovery, source permissions, and enabled imports remain separate steps."
+  >
+    <a slot="actions" class="secondary" href="#directory">Browse directory</a>
+    <a slot="actions" class="quiet-button" href="#sources-add-ats">Add a source</a>
+    <a slot="actions" class="quiet-button" href="#your-sources">Your sources</a>
+  </PageHeader>
+
+  <section class="source-summary" aria-label="Source overview">
+    <article class="source-metric"><span>Employer boards</span><strong>{employerBoardTotal.toLocaleString()}</strong><small>Available in the directory</small></article>
+    <article class="source-metric"><span>Connected sources</span><strong>{data.sourceConfiguredTotal.toLocaleString()}</strong><small>Added to this workspace</small></article>
+    <article class="source-metric"><span>Enabled sources</span><strong>{data.sourceEnabledTotal.toLocaleString()}</strong><small>Included when searched</small></article>
+    <article class="source-metric"><span>Verified with jobs</span><strong>{data.employerBoardLiveCount.toLocaleString()}</strong><small>In the latest directory snapshot</small></article>
+  </section>
+
   <div class="source-manager-layout">
     <div class="source-tools-column">
-  <section class="panel">
+  <section class="panel" id="directory">
     <div class="section-heading">
       <div>
         <h2>Employer board directory</h2>
@@ -1234,7 +1251,7 @@
   </section>
 </DisclosureSection>
   </div>
-  <div class="source-results-column">
+  <div class="source-results-column" id="your-sources">
     <div class="source-results-heading">
       <div><p class="eyebrow">CONNECTED SOURCES</p><h2>Your sources</h2><p class="fine-print">{data.sourceTotal.toLocaleString()} matching · {data.sourceConfiguredTotal.toLocaleString()} configured sources</p></div>
       <form class="source-list-filters" method="GET">
@@ -1441,4 +1458,24 @@
       </div>
     {/if}
   </Dialog>
+<style>
+  .source-page :global(.ui-page-header) { margin-bottom: 19px; }
+  .source-page :global(.ui-page-description) { max-width: 760px; }
+  .source-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 11px; margin-bottom: 22px; }
+  .source-metric { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .source-metric span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
+  .source-metric strong { color: var(--mx-text); font-size: 25px; font-weight: 820; letter-spacing: -.05em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .source-metric small { color: var(--mx-muted); font-size: 10px; }
+  .source-page #directory,.source-page #sources-add-ats,.source-page #your-sources { scroll-margin-top: 24px; }
+  .source-page .source-tools-column > .panel { scroll-margin-top: 24px; }
+  @media (max-width: 900px) { .source-summary { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+  @media (max-width: 560px) {
+    .source-page :global(.ui-page-actions) { width: 100%; }
+    .source-page :global(.ui-page-actions a) { flex: 1 1 auto; }
+    .source-summary { gap: 8px; }
+    .source-metric { padding: 12px; }
+    .source-metric strong { font-size: 22px; }
+  }
+</style>
+
 </main>
