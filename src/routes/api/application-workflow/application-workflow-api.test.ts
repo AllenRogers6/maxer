@@ -57,7 +57,6 @@ function createAppliedApplication() {
     title,
     employerName,
     input: {
-      senderDomain,
       mailboxKey: 'workflow-api-mailbox-' + suffix,
       uid: 'workflow-api-message-' + suffix,
       contentHash: randomUUID().replaceAll('-', '').padEnd(64, '0'),
@@ -158,7 +157,9 @@ describe('application workflow HTTP APIs', () => {
     const listed = await listReplyProposals(event(1, 'GET', '/api/application-replies'));
     expect(listed.status).toBe(200);
     const proposals = (await listed.json()).proposals as Array<{ id: string; status: string }>;
-    const acceptedProposal = proposals.find((proposal) => proposal.status === 'pending');
+    const acceptedProposal = proposals.find((proposal) =>
+      proposal.applicationId === acceptedApplication.applicationId && proposal.status === 'pending'
+    );
     expect(acceptedProposal).toBeTruthy();
     if (!acceptedProposal) throw new Error('Expected a pending application reply proposal.');
 
@@ -172,7 +173,9 @@ describe('application workflow HTTP APIs', () => {
 
     const remaining = (await listReplyProposals(event(1, 'GET', '/api/application-replies'))).json();
     const pending = (await remaining).proposals as Array<{ id: string; status: string }>;
-    const dismissedProposal = pending.find((proposal) => proposal.status === 'pending');
+    const dismissedProposal = pending.find((proposal) =>
+      proposal.applicationId === dismissedApplication.applicationId && proposal.status === 'pending'
+    );
     expect(dismissedProposal).toBeTruthy();
     if (!dismissedProposal) throw new Error('Expected the second reply proposal to remain pending.');
 
