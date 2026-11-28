@@ -11,9 +11,6 @@
   import LocalAiSetupPrompt from '#lib/components/LocalAiSetupPrompt.svelte';
   import CommandPalette from '#lib/components/ui/CommandPalette.svelte';
   import OnboardingChecklist from '#lib/components/ui/OnboardingChecklist.svelte';
-  import ApplicationPipeline from '#lib/components/ui/ApplicationPipeline.svelte';
-  import BulkApplicationActions from '#lib/components/ui/BulkApplicationActions.svelte';
-  import GlobalQueueControl from '#lib/components/ui/GlobalQueueControl.svelte';
   import PluginRuntime from '#lib/components/PluginRuntime.svelte';
   import { pluginPages } from '#lib/ui/plugin-runtime.js';
   import Icon from '#lib/components/ui/Icon.svelte';
@@ -23,31 +20,12 @@
 
   export let data: LayoutData;
 
-  interface ApplicationRecord {
-    id: string;
-    title: string;
-    employerName: string;
-    status: string;
-    updatedAt?: string;
-    history?: Array<{ occurredAt: string; fromStatus: string | null; toStatus: string }>;
-    followUpAt?: string | null;
-    preparation?: { missing?: string[]; checklistComplete?: boolean };
-  }
-
-  interface SessionRecord {
-    id: string;
-    status: string;
-    items?: Array<{ status: string }>;
-  }
-
   let menuOpen = false;
   let showTop = false;
   let animationsEnabled = true;
   let announcement = '';
   let interfacePreferences: InterfacePreferences = { animations: true, suggestedSearches: true, mode: 'simple' };
   let pageData: Record<string, unknown> = {};
-  let dashboardApplications: ApplicationRecord[] = [];
-  let applicationSessions: SessionRecord[] = [];
   let firstSearchComplete = false;
   let activePluginId = '';
   let activePluginPageId = '';
@@ -57,8 +35,6 @@
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
   $: pageData = page.data as unknown as Record<string, unknown>;
-  $: dashboardApplications = Array.isArray(pageData.applications) ? pageData.applications as ApplicationRecord[] : [];
-  $: applicationSessions = Array.isArray(pageData.sessions) ? pageData.sessions as SessionRecord[] : [];
   $: firstSearchComplete = Boolean(
     pageData.suggestions &&
     typeof pageData.suggestions === 'object' &&
@@ -324,16 +300,6 @@
 {#if data.authenticated && data.onboardingComplete && page.url.pathname === '/' && data.onboarding}
   <OnboardingChecklist progress={data.onboarding} hasSearched={firstSearchComplete} />
 {/if}
-{#if data.authenticated && page.url.pathname === '/applications'}
-  <ApplicationPipeline applications={dashboardApplications} />
-  {#if dashboardApplications.length}
-    <BulkApplicationActions applications={dashboardApplications} />
-  {/if}
-{/if}
-{#if data.authenticated && page.url.pathname === '/application-sessions' && applicationSessions.length}
-  <GlobalQueueControl sessions={applicationSessions} />
-{/if}
-
 <p class="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
 <div id="main-content" class="route-transition" tabindex="-1">
   <slot />
