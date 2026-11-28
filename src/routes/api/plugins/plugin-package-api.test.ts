@@ -37,7 +37,9 @@ function packageBytes(source = sourceCode): Buffer {
 
 function upload(ownerId: number | null, bytes: Buffer, filename = 'fixture.maxer-plugin', install = false, token = '', permissions = ['jobs.read']): never {
   const form = new FormData();
-  form.set('package', new File([bytes], filename, { type: 'application/zip' }));
+  const fileBytes = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(fileBytes).set(bytes);
+  form.set('package', new File([fileBytes], filename, { type: 'application/zip' }));
   if (install) {
     form.set('inspectionToken', token);
     form.set('permissions', JSON.stringify(permissions));

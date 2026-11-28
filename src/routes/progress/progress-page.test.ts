@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getDatabase } from '#lib/server/db/index.js';
 import { getProgressSnapshot } from '#lib/server/gamification.js';
 import ProgressPage from './+page.svelte';
+import type { PageData } from './$types.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -26,7 +27,17 @@ afterAll(() => {
 describe('progress page component rendering', () => {
   it('renders the progress dashboard, quests, career campaign, and achievement sections from its snapshot', () => {
     const progress = getProgressSnapshot();
-    const { body, head } = render(ProgressPage, { props: { data: { progress } } });
+    const data: PageData = {
+      sessionIdleTimeoutMinutes: 30,
+      browserNotificationsEnabled: false,
+      plugins: [],
+      authenticated: false,
+      onboardingComplete: false,
+      localAiSetupPending: false,
+      onboarding: null,
+      progress
+    };
+    const { body, head } = render(ProgressPage, { props: { data } });
 
     expect(head).toContain('Progress &amp; achievements');
     expect(body).toContain('Progress &amp; achievements');
