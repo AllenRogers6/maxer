@@ -398,6 +398,6 @@
 </div>
 
 <style>
-  .plugin-runtime iframe { display: none; width: 100%; min-height: 680px; border: 1px solid var(--border, #d7e0e4); border-radius: 14px; background: transparent; }
+  .plugin-runtime iframe { display: none; width: 100%; min-height: 680px; border: 1px solid var(--mx-border); border-radius: 14px; background: transparent; }
   .plugin-runtime iframe.active { display: block; }
 </style>
