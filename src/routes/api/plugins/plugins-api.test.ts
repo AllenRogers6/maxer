@@ -167,7 +167,23 @@ describe('plugin management and capability storage APIs', () => {
     expect((await listing.json()).plugins).toEqual([expect.objectContaining({
       id, enabled: false, permissions: ['jobs.read']
     })]);
-    expect((await getStorage(event('GET', '/api/plugins/' + id + '/storage?key=private', 1, undefined, id))).status).toBe(409);
+    const disabledStorage = await getStorage(event('GET', '/api/plugins/' + id + '/storage?key=private', 1, undefined, id));
+    expect(disabledStorage.status).toBe(409);
+    expect(await disabledStorage.json()).toMatchObject({
+      error: expect.stringMatching(/enable the plugin/i)
+    });
+
+    const reenabledWithoutStorage = await updatePlugin(event('PATCH', '/api/plugins/' + id, 1, {
+      name: 'Storage permission fixture', version: '1.0.0',
+      description: 'Storage access remains revoked.', rules,
+      sourceCode, permissions: ['jobs.read'], enabled: true
+    }, id));
+    expect(reenabledWithoutStorage.status).toBe(200);
+    const forbiddenStorage = await getStorage(event('GET', '/api/plugins/' + id + '/storage?key=private', 1, undefined, id));
+    expect(forbiddenStorage.status).toBe(403);
+    expect(await forbiddenStorage.json()).toMatchObject({
+      error: expect.stringMatching(/storage permission/i)
+    });
   });
 
   it('returns not-found for unknown plugin resources and deletes an installed plugin', async () => {
