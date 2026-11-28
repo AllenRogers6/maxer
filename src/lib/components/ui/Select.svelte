@@ -18,7 +18,7 @@
   let typeaheadTimer:ReturnType<typeof setTimeout>|undefined;
   $: selected=options.find(option=>option.value===value);
   function optionId(index:number){return id+'-option-'+index}
-  function normalizeOptionText(value:string){return value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase()}
+  function normalizeOptionText(value:string){return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
   function setActive(index:number){
     activeIndex=index;
     void tick().then(()=>{
