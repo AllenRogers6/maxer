@@ -717,8 +717,8 @@
   .session-safety-note a { color: var(--mx-info); font-size: 12px; font-weight: 800; white-space: nowrap; }
   .session-jump-links { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 20px; }
   .session-jump-links > a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-text); font-size: 11px; font-weight: 750; text-decoration: none; }
-  .session-jump-links > a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
-  .session-jump-links > a > :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 11px; }
+  .session-jump-links > a:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); }
+  .session-jump-links > a > :global(.material-symbols-outlined) { color: var(--mx-accent-strong); font-size: 11px; }
   .session-jump-links :global(.ui-badge) { margin-left: 2px; }
   .session-overview,.session-safety-note,.session-jump-links,.sessions-page #session-outcomes,.sessions-page #employer-adapter-permissions,.sessions-page #queue,.sessions-page #saved-sessions { scroll-margin-top: 24px; }
   .sessions-page .session-outcomes .form-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
