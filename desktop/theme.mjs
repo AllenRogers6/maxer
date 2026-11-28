@@ -120,8 +120,7 @@ export function recolorTrayPng(template, accent) {
   };
   const accentLuminance = 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
   const whiteContrast = 1.05 / (accentLuminance + 0.05);
-  const darkContrast = (accentLuminance + 0.05) / 0.05;
-  const markColor = whiteContrast >= darkContrast ? [255, 255, 255] : [16, 32, 36];
+  const markColor = whiteContrast >= 3 ? [255, 255, 255] : [16, 32, 36];
 
   for (let index = 0; index < pixels.length; index += 4) {
     if (pixels[index + 3] === 0) continue;
