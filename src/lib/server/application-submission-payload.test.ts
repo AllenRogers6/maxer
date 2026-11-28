@@ -192,7 +192,7 @@ describe('application submission payload gate', () => {
 
   it('matches multipart fields and the exact attachment bytes', () => {
     const file = Buffer.from('%PDF-1.7\nresume payload\r\n--maxer-test-boundaryX-not-a-boundary\n%%EOF', 'utf8');
-    const expected = snapshot('multipart/form-data', [
+    const expected = createFixtureSnapshot('multipart/form-data', [
       { name: 'name', kind: 'text', fingerprint: fingerprint('Ada Lovelace') },
       {
         name: 'resume',
