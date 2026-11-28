@@ -14,6 +14,7 @@ const homePage = readFileSync(new URL('../../routes/+page.svelte', import.meta.u
 const preferencesPage = readFileSync(new URL('../../routes/preferences/+page.svelte', import.meta.url), 'utf8');
 const resumesPage = readFileSync(new URL('../../routes/resumes/+page.svelte', import.meta.url), 'utf8');
 const sourcesPage = readFileSync(new URL('../../routes/sources/+page.svelte', import.meta.url), 'utf8');
+const insightsPage = readFileSync(new URL('../../routes/insights/+page.svelte', import.meta.url), 'utf8');
 const layout = readFileSync(new URL('../../routes/+layout.svelte', import.meta.url), 'utf8');
 const careerActionPlan = readFileSync(new URL('../components/career/CareerActionPlan.svelte', import.meta.url), 'utf8');
 const applicationsPage = readFileSync(new URL('../../routes/applications/+page.svelte', import.meta.url), 'utf8');
@@ -198,6 +199,25 @@ describe('application UI consistency', () => {
     expect(appStyles).toContain('grid-template-columns: 44px minmax(0, 1fr)');
     expect(appStyles).toContain('text-overflow: ellipsis');
   });
+  it('organizes Insights into responsive work areas without removing analytics or local tools', () => {
+    for (const anchor of ['insights-overview', 'insights-fit', 'insights-recommendations', 'insights-market', 'insights-search', 'insights-system']) {
+      expect(insightsPage).toContain(`id="${anchor}"`);
+      expect(insightsPage).toContain(`href="#${anchor}"`);
+    }
+    expect(insightsPage).toContain('Your search at a glance');
+    expect(insightsPage).toContain('Profile signals and data quality');
+    expect(insightsPage).toContain('How recommendations perform');
+    expect(insightsPage).toContain('Career market and opportunity signals');
+    expect(insightsPage).toContain('Model and processing diagnostics');
+    expect(insightsPage).toContain('runVectorBenchmark');
+    expect(insightsPage).toContain('rerankLocalJobs');
+    expect(insightsPage).toContain('Recommendation conversion funnel');
+    expect(insightsPage).toContain('Fastest-growing U.S. occupations');
+    expect(insightsPage).toContain('Skills appearing in job descriptions');
+    expect(insightsPage).toContain('@media (max-width: 820px)');
+    expect(insightsPage).toContain('@media (max-width: 560px)');
+  });
+
   it('uses semantic theme colors for safety and risk indicators', () => {
     expect(appStyles).toContain('.job-risk-chip--critical,.job-risk-chip--high{border-color:color-mix(in srgb,var(--mx-danger)');
     expect(appStyles).toContain('background:var(--mx-danger-soft);color:var(--mx-danger)');
