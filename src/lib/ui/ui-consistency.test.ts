@@ -34,6 +34,7 @@ const select = readFileSync(new URL('../components/ui/Select.svelte', import.met
 const skeleton = readFileSync(new URL('../components/ui/Skeleton.svelte', import.meta.url), 'utf8');
 const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svelte', import.meta.url), 'utf8');
 const onboardingChecklist = readFileSync(new URL('../components/ui/OnboardingChecklist.svelte', import.meta.url), 'utf8');
+const resumeBuilderPage = readFileSync(new URL('../../routes/resume-builder/+page.svelte', import.meta.url), 'utf8');
 const documentDiff = readFileSync(new URL('../components/ui/DocumentDiff.svelte', import.meta.url), 'utf8');
 
 function luminance(hex: string): number {
@@ -240,6 +241,17 @@ describe('application UI consistency', () => {
     expect(onboardingChecklist).toContain('<Icon name="arrow_forward" size={15} />');
     expect(onboardingChecklist).not.toContain('✓');
     expect(onboardingChecklist).not.toContain('→');
+  });
+
+  it('uses consistent iconography for job details and resume section controls', () => {
+    expect(homePage).toContain('<Icon name="arrow_forward" size={15} />');
+    expect(homePage).toContain('<Icon name="arrow_back" size={17} />');
+    expect(homePage).toContain('<Icon name="expand_more" size={20} />');
+    expect(homePage).toContain('<Icon name="check_circle" size={15} />');
+    expect(homePage).not.toContain('aria-hidden="true">⌄</span>');
+    expect(resumeBuilderPage).toContain('<Icon name="arrow_upward" size={16} />');
+    expect(resumeBuilderPage).toContain('<Icon name="arrow_downward" size={16} />');
+    expect(resumeBuilderPage).toContain('<Icon name="close" size={16} />');
   });
 
   it('uses the sidebar settings workspace and responsive grouped navigation', () => {
