@@ -3,7 +3,6 @@
   import { onMount } from 'svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
-  import Badge from '#lib/components/ui/Badge.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import type { PageData } from './$types.js';
 
