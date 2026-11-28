@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from '#lib/server/db/index.js';
 import { addManualJob, createApplication } from '#lib/server/jobs.js';
-import { createApplicationSession } from '#lib/server/application-automation.js';
+import { createApplicationSession, updateApplicationSessionItem } from '#lib/server/application-automation.js';
+import { updateApplicationReview } from '#lib/server/application-preparation.js';
 import { GET as getSubmissionPreview, POST as submitApplication } from './[id]/items/[itemId]/submission/+server.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -39,18 +40,20 @@ afterAll(() => {
 });
 
 describe('application submission review and approval API', () => {
-  it('returns a blocked review for a queued item and requires explicit, current approval', async () => {
+  it('blocks submission when employer permission and assisted-browser review are missing', async () => {
     const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
     const job = addManualJob({
       title: 'Customer Support Specialist',
       employerName: 'Submission API Fixture ' + suffix,
       locationText: 'Minneapolis, MN',
-      url: 'https://jobs.example.com/' + suffix + '/support'
+      url: 'https://boards.greenhouse.io/submission-fixture-' + suffix + '/jobs/123'
     });
     const application = createApplication(job.id);
     const session = createApplicationSession({ applicationIds: [application.id], mode: 'prepare' });
     const item = session.items[0];
     if (!item) throw new Error('Expected the application queue item to exist.');
+    updateApplicationReview(application.id, 'approve');
+    updateApplicationSessionItem(item.id, 'awaiting_approval');
 
     expect((await getSubmissionPreview(event(null, 'GET', session.id, item.id))).status).toBe(401);
     expect((await submitApplication(event(null, 'POST', session.id, item.id, {}))).status).toBe(401);
@@ -63,6 +66,7 @@ describe('application submission review and approval API', () => {
     expect(previewBody.preview.canSubmit).toBe(false);
     expect(previewBody.preview.approvalToken).toBeNull();
     expect(previewBody.preview.blockers.length).toBeGreaterThan(0);
+    expect(previewBody.preview.blockers.map((blocker) => blocker.code)).toContain('permission_missing');
     expect(previewBody.preview.reviewHash).toMatch(/^[a-f0-9]{64}$/);
 
     const missingReview = await submitApplication(event(1, 'POST', session.id, item.id, {
@@ -91,7 +95,7 @@ describe('application submission review and approval API', () => {
       manualReviewConfirmed: true
     }));
     expect(attemptedApproval.status).toBe(409);
-    expect((await attemptedApproval.json()).error).toMatch(/changed after review|not ready|expired|already used/i);
+    expect((await attemptedApproval.json()).error).toMatch(/not enabled|assisted browser/i);
 
     const captureWithoutBrowser = await submitApplication(event(1, 'POST', session.id, item.id, {
       action: 'capture_api_payload'
