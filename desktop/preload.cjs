@@ -13,6 +13,11 @@ contextBridge.exposeInMainWorld('maxerDesktop', {
       submittedCount: status.submittedCount
     });
   },
+  updateTheme(theme) {
+    const isHexColor = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+    if (!theme || typeof theme !== 'object' || !isHexColor(theme.accent) || !isHexColor(theme.background)) return;
+    ipcRenderer.send('maxer:theme', { accent: theme.accent, background: theme.background });
+  },
   openNeedsYou() {
     ipcRenderer.send('maxer:open-needs-you');
   },

@@ -37,6 +37,17 @@
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
 
+  function syncDesktopTheme(): void {
+    const root = document.documentElement;
+    const desktop = window as Window & {
+      maxerDesktop?: { updateTheme?: (theme: { accent: string; background: string }) => void };
+    };
+    desktop.maxerDesktop?.updateTheme?.({
+      accent: root.style.getPropertyValue('--mx-accent').trim(),
+      background: root.style.getPropertyValue('--mx-background').trim()
+    });
+  }
+
   function handleNavigationKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || (!menuOpen && !navMoreOpen)) return;
     const closeMobileMenu = menuOpen;
@@ -78,16 +89,21 @@
     applyInterfaceMode(interfacePreferences.mode);
     let themePreferences = loadThemePreferences(window.localStorage);
     applyThemePreferences(themePreferences, darkMode.matches);
+    syncDesktopTheme();
     const syncVisualPreferences = () => {
       themePreferences = loadThemePreferences(window.localStorage);
       interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion.matches);
       animationsEnabled = interfacePreferences.animations;
       applyThemePreferences(themePreferences, darkMode.matches);
+      syncDesktopTheme();
       applyMotionPreference(animationsEnabled);
       applyInterfaceMode(interfacePreferences.mode);
     };
     const updateTheme = (event: MediaQueryListEvent) => {
-      if (themePreferences.mode === 'system') applyThemePreferences(themePreferences, event.matches);
+      if (themePreferences.mode === 'system') {
+        applyThemePreferences(themePreferences, event.matches);
+        syncDesktopTheme();
+      }
     };
     const updateScroll = () => showTop = window.scrollY > 480;
     const activityKey = 'maxer:session-last-activity';
@@ -258,7 +274,9 @@
 <svelte:head>
   <title>Maxer — Job search, organized</title>
   <meta name="description" content="A private, local-first job discovery and application tracker." />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1&display=block" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1&display=swap" />
 </svelte:head>
 
 <svelte:window onkeydown={handleNavigationKeydown} />

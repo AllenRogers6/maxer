@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, ipcMain, safeStorage, autoUpdater } from 'electron';
+import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, nativeTheme, ipcMain, safeStorage, autoUpdater } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync, linkSync, renameSync, unlinkSync } from 'node:fs';
@@ -9,6 +9,7 @@ import { isAllowedExternalUrl } from './url-policy.mjs';
 import { getQueueAttentionChanges } from './queue-status.mjs';
 import { getLinuxKeyringBackend } from './linux-keyring.mjs';
 import { stopChildProcesses, waitForHttpServer } from './child-process-lifecycle.mjs';
+import { createTrayIconDataUrl, normalizeDesktopTheme } from './theme.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
 const linuxKeyringBackend = getLinuxKeyringBackend();
@@ -23,6 +24,9 @@ let tray;
 let queueStatus = { pausedCount: 0, uncertainCount: 0, preparedCount: 0, submittedCount: 0 };
 let queueStatusInitialized = false;
 let databaseKey = null;
+let desktopTheme = normalizeDesktopTheme({
+  background: nativeTheme.shouldUseDarkColors ? '#10191D' : '#F4F7F8'
+});
 
 function getDataDirectory() {
   if (process.env.MAXER_DATA_DIR?.trim()) return resolve(process.env.MAXER_DATA_DIR);
@@ -304,7 +308,7 @@ function openExternal(rawUrl) {
   void shell.openExternal(rawUrl);
 }
 
-function createWindow(origin) {
+function createWindow(origin, route = '/') {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -312,7 +316,7 @@ function createWindow(origin) {
     minHeight: 680,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#f8fafc',
+    backgroundColor: desktopTheme.background,
     webPreferences: {
       preload: join(APP_ROOT, 'desktop', 'preload.cjs'),
       contextIsolation: true,
@@ -335,7 +339,10 @@ function createWindow(origin) {
     openExternal(url);
   });
 
-  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.once('ready-to-show', () => {
+    createTray();
+    mainWindow?.show();
+  });
   mainWindow.on('close', (event) => {
     if (!quitting) {
       event.preventDefault();
@@ -343,19 +350,20 @@ function createWindow(origin) {
     }
   });
   mainWindow.on('closed', () => { mainWindow = undefined; });
-  void mainWindow.loadURL(origin);
+  void mainWindow.loadURL(new URL(route, origin).toString());
 }
 
 
 function openNeedsYou() {
   if (!appOrigin) return;
   if (!mainWindow || mainWindow.isDestroyed()) {
-    createWindow(appOrigin);
+    createWindow(appOrigin, '/needs-you');
+    return;
   }
-  if (mainWindow?.isMinimized()) mainWindow.restore();
-  mainWindow?.show();
-  mainWindow?.focus();
-  void mainWindow?.loadURL(new URL('/needs-you', appOrigin).toString());
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  void mainWindow.loadURL(new URL('/needs-you', appOrigin).toString());
 }
 
 function refreshTray() {
@@ -373,9 +381,23 @@ function refreshTray() {
   ]));
 }
 
+function createTrayImage() {
+  const themed = nativeImage.createFromDataURL(createTrayIconDataUrl(desktopTheme.accent));
+  return themed.isEmpty()
+    ? nativeImage.createFromPath(join(APP_ROOT, 'desktop', 'maxer-tray.png'))
+    : themed;
+}
+
+function applyDesktopTheme(theme) {
+  desktopTheme = normalizeDesktopTheme(theme, desktopTheme);
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(desktopTheme.background);
+  if (tray) tray.setImage(createTrayImage());
+}
+
 function createTray() {
   if (tray) return;
-  const icon = nativeImage.createFromPath(join(APP_ROOT, 'desktop', 'maxer-tray.png'));
+  const icon = createTrayImage();
+  icon.setTemplateImage(false);
   tray = new Tray(icon);
   tray.on('click', openNeedsYou);
   refreshTray();
@@ -388,6 +410,11 @@ function isTrustedDesktopFrame(event) {
     return false;
   }
 }
+
+ipcMain.on('maxer:theme', (event, theme) => {
+  if (!isTrustedDesktopFrame(event)) return;
+  applyDesktopTheme(theme);
+});
 
 ipcMain.on('maxer:queue-status', (event, status) => {
   if (!isTrustedDesktopFrame(event) || !status || typeof status !== 'object') return;
@@ -481,7 +508,6 @@ if (!gotLock) {
       configureAutomaticUpdates();
       const origin = await startServer();
       if (quitting) return;
-      createTray();
       createWindow(origin);
     } catch (error) {
       if (!quitting) console.error(error);
@@ -511,8 +537,8 @@ app.on('activate', () => {
     mainWindow.focus();
     return;
   }
-  if (appOrigin) { createTray(); createWindow(appOrigin); }
-  else void startServer().then((origin) => { createTray(); createWindow(origin); }).catch((error) => {
+  if (appOrigin) createWindow(appOrigin);
+  else void startServer().then((origin) => createWindow(origin)).catch((error) => {
     console.error(error);
     app.quit();
   });

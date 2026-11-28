@@ -12,6 +12,7 @@
   onMount(() => {
     const update = () => {
       const preferences = loadIconPreferences(window.localStorage);
+      document.documentElement.dataset.iconStyle = preferences.style;
       currentName = iconKey ? preferences[iconKey] : name;
       currentStyle = preferences.style;
     };

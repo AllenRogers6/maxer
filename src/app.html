@@ -7,6 +7,14 @@
     <script id="maxer-theme-bootstrap" nonce="%sveltekit.nonce%">
     (() => {
       const root = document.documentElement;
+      try {
+        const iconPreferences = JSON.parse(window.localStorage.getItem('maxer-material-icons-v1') || 'null');
+        root.dataset.iconStyle = iconPreferences?.style === 'outlined' || iconPreferences?.style === 'sharp'
+          ? iconPreferences.style
+          : 'rounded';
+      } catch {
+        root.dataset.iconStyle = 'rounded';
+      }
       const defaults = { accent: '#0D9488', background: '#F4F7F8', surface: '#FFFFFF', surfaceMuted: '#EDF3F3', text: '#152428', muted: '#52666A', border: '#D9E4E3' };
       const presets = {
         teal: '#0D9488', ocean: '#2563EB', forest: '#23835B', violet: '#7656C8',
@@ -127,6 +135,11 @@
         root.style.colorScheme = dark ? 'dark' : 'light';
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', selected.background);
+        try {
+          window.maxerDesktop?.updateTheme?.({ accent: selected.accent, background: selected.background });
+        } catch {
+          // Browser mode has no desktop bridge.
+        }
       } catch {
         root.dataset.theme = 'light';
         root.dataset.themePreset = 'teal';

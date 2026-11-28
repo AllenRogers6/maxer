@@ -1277,3 +1277,8 @@ input[type=color]{min-height:44px}
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+
+/* The saved icon family is applied in the document-head bootstrap, before hydration. */
+html[data-icon-style="outlined"] .mx-icon { font-family: "Material Symbols Outlined"; }
+html[data-icon-style="sharp"] .mx-icon { font-family: "Material Symbols Sharp"; }
