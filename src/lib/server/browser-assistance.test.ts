@@ -933,7 +933,7 @@ describe('confirmed-profile autofill field selection', () => {
     );
     const workflow = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     const source = widgets + autofill + workflow;
-    expect(combobox).toContain('[class*=\"select__option\"]');
+    expect(combobox).toContain('[class*="select__option"]');
     expect(combobox).toContain('[data-option-index]');
     expect(combobox).toContain('[data-value]');
     expect(combobox).toContain('keyboardOpenRetried');

@@ -1304,7 +1304,7 @@ describe('cross-source near-duplicate ingestion', () => {
         job_posting_id, employer_key, title_key, location_key,
         title_tokens_json, description_tokens_json, description_hash, updated_at
       ) VALUES (?, 'northstar retail', 'store associate', 'minneapolis mn',
-        '[\"store\",\"associate\"]', '[\"inventory\",\"customer\",\"service\",\"retail\"]', NULL, ?)
+        '["store","associate"]', '["inventory","customer","service","retail"]', NULL, ?)
     `);
     client.transaction(() => {
       for (let index = 0; index < 50000; index++) {

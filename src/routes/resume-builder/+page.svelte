@@ -824,8 +824,8 @@
       ...defaultDesign,
       ...presets[value],
       sectionStyle: presets[value].sectionStyle ?? (value === 'bold' ? 'filled' : value === 'timeline' ? 'left-accent' : 'plain'),
-      sectionIcons: { ...(design.sectionIcons ?? {}) },
-      contactIcons: { ...(design.contactIcons ?? {}) }
+      sectionIcons: { ...design.sectionIcons },
+      contactIcons: { ...design.contactIcons }
     };
   }
 
@@ -839,8 +839,8 @@
     design = {
       ...defaultDesign,
       ...saved.design,
-      sectionIcons: { ...(saved.design.sectionIcons ?? {}) },
-      contactIcons: { ...(saved.design.contactIcons ?? {}) }
+      sectionIcons: { ...saved.design.sectionIcons },
+      contactIcons: { ...saved.design.contactIcons }
     };
     designName = saved.name;
     designDescription = saved.description;
@@ -942,11 +942,11 @@
   }
 
   function updateDesignSectionIcon(sectionId: string, icon: string) {
-    design = { ...design, sectionIcons: { ...(design.sectionIcons ?? {}), [sectionId]: icon } };
+    design = { ...design, sectionIcons: { ...design.sectionIcons, [sectionId]: icon } };
   }
 
   function updateDesignContactIcon(field: 'location' | 'email' | 'phone', icon: string) {
-    design = { ...design, contactIcons: { ...(design.contactIcons ?? {}), [field]: icon } };
+    design = { ...design, contactIcons: { ...design.contactIcons, [field]: icon } };
   }
 
   function moveSection(index: number, direction: -1 | 1) {

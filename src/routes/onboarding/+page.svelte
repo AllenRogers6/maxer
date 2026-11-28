@@ -60,7 +60,7 @@
   let step = 1;
   let profileDraft: ProfileDraft = {
     ...emptyProfile,
-    ...(data.profile ?? {}),
+    ...data.profile,
     city: data.profile?.city ?? '',
     state: data.profile?.state ?? '',
     postalCode: data.profile?.postalCode ?? '',
