@@ -537,8 +537,14 @@
   <nav class="vault-section-nav" aria-label="Credential vault sections">
     <a href="#vault-status"><Icon name="lock" size={15} />Status and unlock</a>
     <a href="#vault-password-manager-integrations"><Icon name="key" size={15} />Password managers</a>
-    <a href="#saved-credentials"><Icon name="password" size={15} />Saved credentials</a>
-    <a href="#vault-recovery-backup"><Icon name="backup" size={15} />Recovery and backup</a>
+    {#if unlocked}<a href="#saved-credentials"><Icon name="password" size={15} />Saved credentials</a>{/if}
+    {#if unlocked}
+      <a href="#vault-recovery-backup"><Icon name="backup" size={15} />Recovery and backup</a>
+    {:else if configured}
+      <a href="#vault-recovery-key"><Icon name="backup" size={15} />Recovery and backup</a>
+    {:else}
+      <a href="#vault-restore-backup"><Icon name="backup" size={15} />Recovery and backup</a>
+    {/if}
   </nav>
 
   {#if notice}<p class="notice vault-feedback" role="status">{notice}</p>{/if}
@@ -694,7 +700,7 @@
 </DisclosureSection>
 
   {#if unlocked}
-    <section class="panel vault-panel">
+    <section class="panel vault-panel" id="saved-credentials">
       <div class="vault-heading">
         <div><h2>Credentials</h2><p class="fine-print">{credentials.length} saved password{credentials.length === 1 ? '' : 's'}</p></div>
       </div>
