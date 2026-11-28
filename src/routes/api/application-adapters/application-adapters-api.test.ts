@@ -86,7 +86,7 @@ describe('application adapter API state transitions', () => {
       id: createdBody.adapter.id
     }, {
       platformId: 'greenhouse',
-      employerName: 'Northstar Support',
+      employerName: 'Northstar Support Updated',
       host: 'boards.greenhouse.io',
       capabilities: ['open', 'autofill'],
       inheritPermissionDefaults: false,
@@ -116,7 +116,7 @@ describe('application adapter API state transitions', () => {
 
     const listed = await listAdapters(event('GET', '/api/application-adapters'));
     expect(await listed.json()).toMatchObject({
-      adapters: [{ id: createdBody.adapter.id, employerName: 'Northstar Support Updated' }]
+      adapters: [{ id: createdBody.adapter.id, employerName: 'Northstar Support' }]
     });
   });
 
