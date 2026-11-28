@@ -6,6 +6,8 @@
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import ApplicationPipeline from '#lib/components/ui/ApplicationPipeline.svelte';
+  import BulkApplicationActions from '#lib/components/ui/BulkApplicationActions.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
   import { showToast } from '#lib/ui/toasts.js';
   import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
@@ -1111,6 +1113,8 @@
     {/each}
   </section>
 
+  <ApplicationPipeline applications={data.applications} showStats={false} />
+
   <aside class="automation-policy-note" aria-label="Application submission safeguards">
     <span><Icon name="verified_user" size={19} /></span>
     <p><strong>Submission remains permission-gated.</strong> Maxer may submit only when the exact employer host has documented submit permission and you separately approve that specific application. Unsupported or unapproved destinations remain manual.</p>
@@ -1144,6 +1148,9 @@
       <span>applications shown</span>
     </div>
   </section>
+  {#if data.applications.length}
+    <BulkApplicationActions applications={data.applications} />
+  {/if}
   <DisclosureSection id="applications-auto-apply-guide" title="More options" summary="Understand preparation, review, and approval" tier="more">
 <section class="panel application-preparation" aria-label="How to use Auto Apply">
     <h2>How Auto Apply works</h2>
