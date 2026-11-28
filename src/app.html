@@ -7,6 +7,11 @@
     <script id="maxer-theme-bootstrap" nonce="%sveltekit.nonce%">
     (() => {
       const root = document.documentElement;
+      try {
+        root.dataset.sidebarCollapsed = window.localStorage.getItem('maxer-sidebar-collapsed-v1') === 'true' ? 'true' : 'false';
+      } catch {
+        root.dataset.sidebarCollapsed = 'false';
+      }
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       try {
         const interfacePreferences = JSON.parse(window.localStorage.getItem('maxer-interface-preferences-v1') || 'null');
