@@ -472,6 +472,8 @@ describe('application UI consistency', () => {
     expect(layout).toContain('class:active={moreDestinationActive}');
     expect(layout).toContain('aria-current={page.url.pathname === \'/plugins/\' + pluginPage.pluginId && activePluginPageId === pluginPage.id ? \'page\' : undefined}');
     expect(themeOverrides).toContain('.global-nav nav .nav-more > summary.active');
+    expect(layout).toContain('aria-current={page.url.pathname === \'/plugins/\' + pluginPage.pluginId && activePluginPageId === pluginPage.id ? \'page\' : undefined}');
+    expect(themeOverrides).toContain('.global-nav nav .nav-more > summary.active');
     expect(layout).toContain('onkeydown={handleNavigationKeydown}');
     expect(layout).toContain('if (closeMobileMenu) mobileMenuToggle?.focus();');
     expect(layout).toContain('else if (closeMoreMenu) navMoreSummary?.focus();');
@@ -489,11 +491,12 @@ describe('application UI consistency', () => {
   it('keeps compact data labels readable across navigation and key workflows', () => {
     expect(appStyles).toContain('.match-score-indicator small{color:var(--mx-muted);font-size:10px;');
     expect(appStyles).toContain('.requirement-accordion-copy>small{color:var(--mx-muted);font-size:11px;');
+    expect(appStyles).toContain('.job-select-button > .job-card-categories span');
     expect(designStyles).toContain('.mobile-bottom-nav a { display: grid; min-width: 0; min-height: 48px; align-content: center; justify-items: center; gap: 3px; border-radius: 10px; color: var(--mx-muted); font-size:10px;');
     expect(themeOverrides).toContain('.nav-section-label {');
     expect(themeOverrides).toContain('font-size: 10px;');
     for (const page of [insightsPage, sourcesPage, progressPage]) {
-      expect(page).not.toMatch(/font-size\\s*:\\s*(?:[0-9](?:\\.[0-9]+)?px|0\\.[0-9]+rem)\\b/);
+      expect(page).not.toMatch(/font-size\s*:\s*(?:[0-9](?:\.[0-9]+)?px|0\.[0-9]+rem)\b/);
     }
   });
 
