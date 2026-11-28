@@ -272,7 +272,7 @@ body {
   border-radius: var(--mx-radius-card);
   background: var(--mx-gradient-surface);
   color: var(--mx-text);
-  box-shadow: var(--mx-shadow-soft);
+  box-shadow: none;
 }
 .back-to-top { right: 26px; bottom: 26px; }
 
