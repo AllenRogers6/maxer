@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
+import { randomUUID } from 'node:crypto';
+import { recordSourceHttpHostResponse } from './source-http-cache.js';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
 import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
 import { countUkgSearchRows, mergeRipplingJobRows, parsePaylocityJobFeed, parseUkgSearchResults } from './sources-enterprise.js';
@@ -48,6 +50,7 @@ function jsonResponse(payload: unknown): Response {
 }
 
 afterEach(() => {
+  getDatabase().sqlite.prepare('DELETE FROM source_http_host_limits WHERE host = ?').run('boards-api.greenhouse.io');
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -1173,5 +1176,50 @@ describe('Jooble public search API', () => {
     await expect(fetchJooble({ ...greenhouse, kind: 'jooble', identifier: 'us' }, {
       searchQuery: '', targetTitles: [], locationLabel: 'United States'
     })).rejects.toThrow('Set JOOBLE_API_KEY');
+  });
+});
+
+
+describe('deterministic provider outage handling', () => {
+  it.each([429, 503])('surfaces HTTP %s and records a host cooldown', async (status) => {
+    const config = { ...greenhouse, identifier: 'outage-' + randomUUID().replaceAll('-', '') };
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response('{"error":"temporarily unavailable"}', {
+      status,
+      headers: { 'content-type': 'application/json', 'retry-after': '1' }
+    }));
+    vi.stubGlobal('fetch', request);
+
+    await expect(fetchGreenhouse(config)).rejects.toThrow('Source returned HTTP ' + status + '.');
+    expect(request).toHaveBeenCalledOnce();
+
+    const throttle = getDatabase().sqlite.prepare(
+      'SELECT throttle_streak AS streak, cooldown_until AS cooldownUntil FROM source_http_host_limits WHERE host = ?'
+    ).get('boards-api.greenhouse.io') as { streak: number; cooldownUntil: string | null } | undefined;
+    expect(throttle?.streak).toBe(1);
+    expect(Date.parse(throttle?.cooldownUntil ?? '')).toBeGreaterThan(Date.now());
+  });
+
+  it('preserves transport failures instead of reporting an empty result', async () => {
+    const config = { ...greenhouse, identifier: 'transport-' + randomUUID().replaceAll('-', '') };
+    const request = vi.fn<typeof fetch>().mockRejectedValue(new Error('Simulated provider connection reset.'));
+    vi.stubGlobal('fetch', request);
+
+    await expect(fetchGreenhouse(config)).rejects.toThrow('Simulated provider connection reset.');
+    expect(request).toHaveBeenCalledOnce();
+    expect(getDatabase().sqlite.prepare(
+      'SELECT throttle_streak FROM source_http_host_limits WHERE host = ?'
+    ).get('boards-api.greenhouse.io')).toBeUndefined();
+  });
+
+  it('distinguishes a provider maintenance page from a valid empty jobs response', async () => {
+    const config = { ...greenhouse, identifier: 'invalid-json-' + randomUUID().replaceAll('-', '') };
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response('<html>Maintenance</html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html' }
+    }));
+    vi.stubGlobal('fetch', request);
+
+    await expect(fetchGreenhouse(config)).rejects.toThrow('Source returned invalid JSON.');
+    expect(request).toHaveBeenCalledOnce();
   });
 });

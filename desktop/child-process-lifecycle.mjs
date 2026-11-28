@@ -38,3 +38,42 @@ export async function stopChildProcesses(children, { gracePeriodMs = 12_000 } = 
     if (child.exitCode !== null) finish();
   })));
 }
+
+export async function waitForHttpServer(url, child, {
+  fetchImpl = globalThis.fetch,
+  timeoutMs = 30_000,
+  requestTimeoutMs = 1_200,
+  pollIntervalMs = 250,
+  shouldStop = () => false
+} = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+
+  while (Date.now() < deadline) {
+    if (shouldStop()) throw new Error('Maxer is shutting down.');
+    if (child?.exitCode !== null && child?.exitCode !== undefined) {
+      throw new Error(`Maxer server exited with code ${child.exitCode}.`);
+    }
+
+    try {
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(requestTimeoutMs) });
+      if (response.status < 500) {
+        await response.body?.cancel().catch(() => undefined);
+        return;
+      }
+      lastError = new Error('HTTP ' + response.status);
+      await response.body?.cancel().catch(() => undefined);
+    } catch (error) {
+      lastError = error;
+    }
+
+    if (shouldStop()) throw new Error('Maxer is shutting down.');
+    if (child?.exitCode !== null && child?.exitCode !== undefined) {
+      throw new Error(`Maxer server exited with code ${child.exitCode}.`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, pollIntervalMs)));
+  }
+
+  const detail = lastError instanceof Error ? ' Last error: ' + lastError.message : '';
+  throw new Error(`Maxer server did not become ready within ${timeoutMs} milliseconds.${detail}`);
+}

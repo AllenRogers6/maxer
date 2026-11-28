@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { isAllowedExternalUrl } from './url-policy.mjs';
 import { getQueueAttentionChanges } from './queue-status.mjs';
 import { getLinuxKeyringBackend } from './linux-keyring.mjs';
-import { stopChildProcesses } from './child-process-lifecycle.mjs';
+import { stopChildProcesses, waitForHttpServer } from './child-process-lifecycle.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
 const linuxKeyringBackend = getLinuxKeyringBackend();
@@ -187,21 +187,6 @@ function reservePort(preferred = 4173) {
   });
 }
 
-async function waitForServer(url, child) {
-  const deadline = Date.now() + 30000;
-  while (Date.now() < deadline) {
-    if (child?.exitCode !== null && child?.exitCode !== undefined) {
-      throw new Error(`Maxer server exited with code ${child.exitCode}.`);
-    }
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(1200) });
-      if (response.status < 500) return;
-    } catch {}
-    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
-  }
-  throw new Error('Maxer server did not become ready within 30 seconds.');
-}
-
 async function startServer() {
   if (appOrigin) return appOrigin;
   if (DEV_URL) {
@@ -210,7 +195,7 @@ async function startServer() {
     if (!process.env.MAXER_DATABASE_KEY?.trim() && !encryptionDisabled) {
       throw new Error('An external encrypted development server must use the matching MAXER_DATABASE_KEY. Run npm run desktop:dev to load the key from the OS keychain.');
     }
-    await waitForServer(DEV_URL);
+    await waitForHttpServer(DEV_URL, undefined, { shouldStop: () => quitting });
     appOrigin = DEV_URL;
     return appOrigin;
   }
@@ -265,7 +250,7 @@ async function startServer() {
   serverProcess.stderr.on('data', (chunk) => process.stderr.write(chunk));
   serverProcess.once('error', (error) => console.error('Maxer server failed to start:', error));
 
-  await waitForServer(origin, serverProcess);
+  await waitForHttpServer(origin, serverProcess, { shouldStop: () => quitting });
 
   if (quitting) throw new Error('Maxer is shutting down.');
   if (!app.isPackaged) {
