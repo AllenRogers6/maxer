@@ -213,14 +213,14 @@ label { color: var(--mx-text); line-height: 1.4; }
 .shortcut-list > div { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--mx-border); color: var(--mx-text); font-size: 13px; }
 .shortcut-list > div:last-child { border-bottom: 0; }
 .onboarding-panel, .application-pipeline, .global-queue-panel {
-  width: min(1360px, calc(100% - 56px));
-  margin: 24px auto 0;
   padding: clamp(17px, 2.2vw, 26px);
   border: 1px solid var(--mx-border);
   border-radius: 20px;
   background: var(--mx-gradient-surface);
   box-shadow: var(--mx-shadow-soft);
 }
+.onboarding-panel { width: min(1360px, calc(100% - 56px)); margin: 24px auto 0; }
+.application-pipeline, .global-queue-panel { width: 100%; margin: 18px 0 0; }
 .onboarding-header, .pipeline-heading, .global-queue-panel { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .onboarding-header > div:first-child { max-width: 680px; }
 .onboarding-header h2, .pipeline-heading h2, .global-queue-copy h2 { margin: 0 0 6px; }
@@ -327,7 +327,7 @@ label { color: var(--mx-text); line-height: 1.4; }
   .mobile-bottom-nav a.active { background: var(--mx-accent-soft); color: var(--mx-accent); }
   .mobile-bottom-nav .mx-icon { font-size: 19px !important; }
   .route-transition { min-height: calc(100vh - 62px); padding-bottom: 88px; }
-  .onboarding-panel, .application-pipeline, .global-queue-panel { width: calc(100% - 28px); margin-top: 16px; }
+  .onboarding-panel { width: calc(100% - 28px); margin-top: 16px; }
   .onboarding-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pipeline-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .global-queue-panel { align-items: flex-start; }
@@ -352,7 +352,7 @@ label { color: var(--mx-text); line-height: 1.4; }
   .shortcuts-trigger { min-width: 44px; min-height: 44px; }
 }
 @media (max-width: 360px) {
-  .content, .content.standalone, .onboarding-panel, .application-pipeline, .global-queue-panel { width: calc(100% - 20px); }
+  .content, .content.standalone, .onboarding-panel { width: calc(100% - 20px); }
   .global-nav { padding-inline: 10px; }
   .global-nav .brand { font-size: 16px; }
   .pipeline-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
