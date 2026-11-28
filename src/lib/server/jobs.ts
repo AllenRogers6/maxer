@@ -394,7 +394,7 @@ const DEDUP_DESCRIPTION_STOP_WORDS = new Set([
 function identityTokens(value: string | null | undefined, stopWords = DEDUP_TITLE_STOP_WORDS): string[] {
   const tokens = (value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/&/g, ' and ').match(/[a-z0-9]+/g) ?? [];
-  return [...new Set(tokens.filter((token) => token.length >= 2 && !stopWords.has(token)))].sort();
+  return [...new Set(tokens.filter((token) => token.length >= 2 && !stopWords.has(token)))].toSorted();
 }
 
 function employerDedupKey(value: string): string {
@@ -409,7 +409,7 @@ function locationDedupKey(value: string | null): string {
 }
 
 function titleDedupTokens(value: string): string[] {
-  return identityTokens(value).map((token) => JOB_TITLE_TOKEN_ALIASES.get(token) ?? token).sort();
+  return identityTokens(value).map((token) => JOB_TITLE_TOKEN_ALIASES.get(token) ?? token).toSorted();
 }
 
 function descriptionDedupTokens(value: string | null): string[] {
@@ -1326,7 +1326,7 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
           exclusionReasons = Object.entries(parsed as Record<string, unknown>)
             .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isSafeInteger(entry[1]) && entry[1] > 0)
             .map(([reason, count]) => ({ reason, count }))
-            .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+            .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
         }
       } catch { /* Older or malformed event data has no exclusion breakdown. */ }
       return { ...event, exclusionReasons };
@@ -1433,7 +1433,7 @@ export function getSourceIngestionStats(sourceId: string, periodDays = 30): Sour
     rejectedJobs: aggregate.rejectedJobs ?? 0,
     jobsShown,
     exclusionReasons: [...reasonCounts].map(([reason, count]) => ({ reason, count }))
-      .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)).slice(0, 10),
+      .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)).slice(0, 10),
     lastFetchedAt: aggregate.lastFetchedAt
   };
 }
@@ -1660,7 +1660,7 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     : getSemanticRecommendationCandidates(800);
   const fused = reciprocalRankFusion([ftsIds, semanticCandidates.map((item) => item.id)]);
   const searchRankRows = [...fused.entries()]
-    .sort((left, right) => right[1] - left[1])
+    .toSorted((left, right) => right[1] - left[1])
     .slice(0, 1200);
   const searchRankCte = searchRankRows.length
     ? 'search_rank(id, score) AS (VALUES ' + searchRankRows.map(() => '(?, ?)').join(',') + ')'
@@ -2540,7 +2540,7 @@ export async function runSearch(input: {
       resultStats.jobsExcluded = funnel.jobsExcluded;
       resultStats.rejectedJobs = funnel.rejectedJobs;
       resultStats.exclusionReasons = [...exclusionReasons].map(([reason, count]) => ({ reason, count }))
-        .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+        .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
     }
     if (!result.customFeed) {
       client.prepare(`
@@ -2856,7 +2856,7 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
       AND j.currency = 'USD' AND j.pay_period = 'hour' AND j.pay_min_cents > 0
     ORDER BY payMinCents
   `).all(behaviorResetAt, behaviorResetAt) as Array<{ payMinCents: number }>;
-  const sortedSavedPay = savedPaySamples.map((item) => item.payMinCents).sort((a, b) => a - b);
+  const sortedSavedPay = savedPaySamples.map((item) => item.payMinCents).toSorted((a, b) => a - b);
   const savedPayBaselineCents = sortedSavedPay.length
     ? sortedSavedPay[Math.floor(sortedSavedPay.length / 2)] ?? null
     : null;

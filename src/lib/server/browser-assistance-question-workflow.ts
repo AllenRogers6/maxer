@@ -737,7 +737,7 @@ export async function fillReviewedApplicationAnswersForSession(
         await primaryLocator.evaluate((element) => (element as HTMLElement).blur());
         const validity = await waitForBrowserControlValidity(primaryLocator);
         const selectedValues = await primaryLocator.evaluate((element) =>
-          Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).sort()
+          Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).toSorted()
         );
         if (!reviewedApplicationValueReadbackMatches(expectedValues.join('|'), selectedValues.join('|')) ||
             !requestedValues.every((value) => selectedValues.includes(value)) || !validity.valid) {

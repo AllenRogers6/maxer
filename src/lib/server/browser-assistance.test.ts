@@ -2736,7 +2736,7 @@ describe('Auto Apply browser and form progression', () => {
     ];
     const permutations = [
       options,
-      [...options].reverse(),
+      options.toReversed(),
       [options[1]!, options[2]!, options[0]!]
     ];
 
