@@ -1,5 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
   import { onMount } from 'svelte';
   import { applyThemePreferences, defaultThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemeMode, type ThemePreset } from '#lib/ui/theme.js';
   import { applyInterfaceMode, applyMotionPreference, defaultInterfacePreferences, saveInterfacePreferences, type InterfaceMode } from '#lib/ui/preferences.js';
@@ -172,12 +174,18 @@
 </svelte:head>
 
 <main class="welcome content standalone">
-  <header class="intro">
-    <p class="eyebrow">MAXER FIRST-RUN SETUP</p>
-    <h1>Set up your workspace before creating an account.</h1>
-    <p class="muted">Choose your appearance, connect files you already have, and add job sources. This setup is optional; every choice can be changed later.</p>
-    <button class="skip-link" type="button" onclick={() => finish(true)} disabled={busy}>Skip setup and create an account</button>
-  </header>
+  <PageHeader
+    eyebrow="MAXER FIRST-RUN SETUP"
+    title="Set up your workspace"
+    description="Choose your appearance, connect files you already have, and add job sources. This setup is optional; every choice can be changed later."
+  >
+    <Badge slot="actions" tone="info">Step {step} of 3</Badge>
+    <button slot="actions" class="quiet-button" type="button" onclick={() => finish(true)} disabled={busy}>Skip setup</button>
+  </PageHeader>
+
+  <div class="welcome-progress" role="progressbar" aria-label="First-run setup progress" aria-valuemin="1" aria-valuemax="3" aria-valuenow={step}>
+    <span style={'width:' + (step / 3 * 100) + '%'}></span>
+  </div>
 
   <nav class="steps" aria-label="Setup steps">
     {#each ['Appearance', 'Local AI', 'Job sources'] as label, index}
@@ -294,27 +302,31 @@
 </main>
 
 <style>
-  .welcome{max-width:880px;margin:auto;padding:2rem 1rem 4rem;display:grid;gap:1rem}
+  .welcome{max-width:1080px;margin:auto;padding:2rem 1rem 4rem;display:grid;gap:1rem}
+  .welcome :global(.ui-page-header){margin-bottom:0}
+  .welcome :global(.ui-page-description){max-width:720px}
+  .welcome-progress{height:7px;overflow:hidden;border-radius:99px;background:var(--mx-border)}
+  .welcome-progress span{display:block;height:100%;border-radius:inherit;background:var(--mx-accent);transition:width var(--mx-motion-standard)}
   .intro{text-align:center;max-width:680px;margin:1rem auto}
   .intro h1{font-size:clamp(2rem,5vw,3rem);line-height:1.1;margin:.4rem 0 .8rem}
-  .skip-link{display:inline-block;margin-top:.5rem;padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}
+  .skip-link{display:inline-block;margin-top:.5rem;padding:0;border:0;background:transparent;color:var(--mx-accent);font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}
   .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
-  .steps button{display:flex;align-items:center;gap:.6rem;padding:.8rem;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:inherit}
-  .steps button span{display:grid;place-items:center;width:1.8rem;height:1.8rem;border-radius:50%;background:var(--surface-muted)}
-  .steps button.active{border-color:var(--accent)}.steps button.done span{background:var(--accent);color:white}
-  .panel{padding:1.25rem;border:1px solid var(--border);border-radius:14px;background:var(--surface);display:grid;gap:1rem}
+  .steps button{display:flex;align-items:center;gap:.6rem;padding:.8rem;border:1px solid var(--mx-border);border-radius:10px;background:var(--mx-surface);color:inherit}
+  .steps button span{display:grid;place-items:center;width:1.8rem;height:1.8rem;border-radius:50%;background:var(--mx-surface-muted)}
+  .steps button.active{border-color:var(--mx-accent);background:var(--mx-accent-soft)}.steps button.done span{background:var(--mx-accent);color:var(--mx-accent-foreground)}
+  .panel{padding:1.25rem;border:1px solid var(--mx-border);border-radius:14px;background:var(--mx-surface);display:grid;gap:1rem}
   .panel h2{margin:-.5rem 0 0}
   .field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
   .panel label{display:grid;gap:.4rem;font-weight:600}
-  .panel input:not([type=checkbox]),.panel select{width:100%;min-width:0;padding:.7rem;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:inherit;font:inherit}
+  .panel input:not([type=checkbox]),.panel select{width:100%;min-width:0;padding:.7rem;border:1px solid var(--mx-border);border-radius:9px;background:var(--mx-surface);color:inherit;font:inherit}
   .panel input:disabled,.panel select:disabled{opacity:.55}
   .panel .check{display:flex;align-items:flex-start;gap:.6rem;font-weight:500}
   .check input{margin-top:.25rem}
-  .fine{font-size:.84rem;color:var(--muted);margin:0}
+  .fine{font-size:.84rem;color:var(--mx-muted);margin:0}
   .source-list{display:grid;gap:.5rem}
-  .source-list>div{display:flex;justify-content:space-between;gap:1rem;border-top:1px solid var(--border);padding:.7rem 0}
-  .source-list small{display:block;color:var(--muted)}
-  .text-button{background:transparent;border:0;color:var(--accent);cursor:pointer}
+  .source-list>div{display:flex;justify-content:space-between;gap:1rem;border-top:1px solid var(--mx-border);padding:.7rem 0}
+  .source-list small{display:block;color:var(--mx-muted)}
+  .text-button{background:transparent;border:0;color:var(--mx-accent);cursor:pointer}
   .actions{display:flex;align-items:center;gap:.7rem;justify-content:space-between;flex-wrap:wrap}
-  @media(max-width:650px){.steps{grid-template-columns:1fr}.field-grid{grid-template-columns:1fr}}
+  @media(max-width:650px){.welcome :global(.ui-page-actions){width:100%}.welcome :global(.ui-page-actions button){flex:1}.steps{grid-template-columns:1fr}.field-grid{grid-template-columns:1fr}}
 </style>
