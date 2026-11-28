@@ -155,7 +155,7 @@
     {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   </section>
 
-  <section class="panel">
+  <section class="panel" id="connection-list">
     <div class="section-heading">
       <div><h2>Existing connections</h2><p>Revoke devices or browser profiles that you no longer use.</p></div>
     </div>
