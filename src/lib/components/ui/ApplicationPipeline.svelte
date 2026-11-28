@@ -18,6 +18,8 @@
 
   export let applications: ApplicationRecord[] = [];
   export let showStats = true;
+  export let showQuickActions = true;
+  export let showViewAllLink = true;
 
   const stageGroups = [
     { id: 'queued', label: 'Queued', statuses: ['saved', 'preparing', 'ready'] },
@@ -68,10 +70,12 @@
       <h2 id="application-pipeline-title">Your pipeline</h2>
       <p class="muted">A quick view of where each opportunity stands.</p>
     </div>
+    {#if showQuickActions}
     <div class="pipeline-quick-actions">
       <a class="secondary" href="/application-sessions">Review queue</a>
       <a class="primary" href="/">Find jobs</a>
     </div>
+    {/if}
   </div>
   {#if showStats}
     <div class="pipeline-stats">
@@ -92,7 +96,10 @@
     {/each}
   </div>
   <section class="pipeline-recent" aria-labelledby="pipeline-recent-title">
-    <div class="pipeline-recent-heading"><h3 id="pipeline-recent-title">Recent activity</h3><a href="/applications">View all applications</a></div>
+    <div class="pipeline-recent-heading">
+      <h3 id="pipeline-recent-title">Recent activity</h3>
+      {#if showViewAllLink}<a href="/applications">View all applications</a>{/if}
+    </div>
     {#if recentActivity.length}
       <ol>
         {#each recentActivity as application (application.id)}
