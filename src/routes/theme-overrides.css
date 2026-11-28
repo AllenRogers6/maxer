@@ -15,9 +15,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   overflow-x: clip;
-  background:
-    radial-gradient(ellipse at 70% -18%, color-mix(in srgb,var(--mx-accent-soft) 52%,transparent), transparent 48%),
-    var(--mx-background);
+  background: var(--mx-background);
   color: var(--mx-text);
 }
 
@@ -224,7 +222,7 @@ body {
 }
 .global-nav nav .nav-more .nav-more-menu a {
   display: flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   padding: 8px 10px;
   border: 1px solid transparent;
