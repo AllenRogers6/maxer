@@ -56,7 +56,6 @@
 
 <main class="content standalone inbox-page">
   <PageHeader
-    eyebrow="WORKFLOW INBOX"
     title="Needs you"
     description="A focused queue for decisions, application preparation, submission verification, and employer replies."
   >
