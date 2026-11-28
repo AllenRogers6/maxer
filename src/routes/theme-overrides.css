@@ -1,8 +1,4 @@
 /* Shared application refresh: token-first surfaces, navigation, and responsive layout. */
-:root {
-  background: var(--mx-background);
-  color: var(--mx-text);
-}
 
 html {
   min-width: 320px;
