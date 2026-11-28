@@ -223,6 +223,16 @@
     void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_view', jobId: id, origin: 'jobs-list' }) }).catch(() => undefined);
   }
 
+  function selectJobFromCard(node: HTMLElement, jobId: string) {
+    const handleClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('button, a, input, select, textarea, label, summary, [role="button"]')) return;
+      selectJob(jobId);
+    };
+    node.addEventListener('click', handleClick);
+    return { destroy: () => node.removeEventListener('click', handleClick) };
+  }
+
   async function saveSelectedJobCategories() {
     if (!selectedJob) return;
     categorySaving = true;
@@ -1413,7 +1423,7 @@
                   {@const decoration = pluginDecorations[job.id]}
                   {@const displayScore = Math.max(0, Math.min(100, (job.score ?? 0) + (decoration?.scoreAdjustment ?? 0)))}
                   {@const displayBadges = [...new Set([...pluginBadges(reasons), ...(decoration?.badges ?? [])])].slice(0, 5)}
-                  <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)} onclick={(event) => { const target = event.target; if (target instanceof Element && target.closest('button, a, input, select, textarea, label, summary, [role="button"]')) return; selectJob(job.id); }}>
+                  <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)} use:selectJobFromCard={job.id}>
                     {#if data.authenticated}
                       <label class="check-option bulk-job-select"><input type="checkbox" checked={selectedBulkJobIds.has(job.id)} disabled={alreadyTracked || bulkApplying || (!selectedBulkJobIds.has(job.id) && selectedBulkJobIds.size >= 25)} onchange={(event) => toggleBulkJob(job.id, event.currentTarget.checked)} /><span>{alreadyTracked ? 'Already tracked' : 'Add to batch'}</span></label>
                     {/if}

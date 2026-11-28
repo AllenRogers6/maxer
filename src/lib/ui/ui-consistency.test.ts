@@ -171,7 +171,8 @@ describe('application UI consistency', () => {
   });
 
   it('selects the job from empty card surfaces and keeps the detail pane a stable size', () => {
-    expect(homePage).toContain('onclick={(event) => { const target = event.target;');
+    expect(homePage).toContain('function selectJobFromCard(node: HTMLElement, jobId: string)');
+    expect(homePage).toContain('use:selectJobFromCard={job.id}');
     expect(homePage).toContain('target.closest(\'button, a, input, select, textarea, label, summary, [role="button"]\')');
     expect(homePage).toContain('class="job-category-chip"');
     expect(appStyles).toContain('.job-detail-panel { width: 100%; min-width: 0; height: clamp(480px, calc(100dvh - 150px), 820px)');
