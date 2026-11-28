@@ -85,14 +85,16 @@
   </section>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <Card padding="lg" className="category-create-panel" id="create-category">
-    <h2>Create a custom category</h2>
-    <form class="create-category-form" onsubmit={create}>
-      <label>Category name<input bind:value={name} maxlength="60" placeholder="e.g. Entry-level security roles" required/></label>
-      <label>Color<input type="color" bind:value={color}/></label>
-      <button class="primary" type="submit" disabled={busy||!name.trim()}>{busy?'Creating…':'Create category'}</button>
-    </form>
-  </Card>
+  <div id="create-category" class="category-create-anchor">
+    <Card padding="lg" className="category-create-panel">
+      <h2>Create a custom category</h2>
+      <form class="create-category-form" onsubmit={create}>
+        <label>Category name<input bind:value={name} maxlength="60" placeholder="e.g. Entry-level security roles" required/></label>
+        <label>Color<input type="color" bind:value={color}/></label>
+        <button class="primary" type="submit" disabled={busy||!name.trim()}>{busy?'Creating…':'Create category'}</button>
+      </form>
+    </Card>
+  </div>
   <section class="category-grid" id="category-list" aria-label="Available job categories">
     {#each categories as category (category.id)}
       <Card padding="md" className="category-card">
