@@ -1098,6 +1098,7 @@
         <article class="job-card source-card" id={'source-' + source.id}>
           <div class="source-card-heading">
             <div>
+              <span class="status-dot source-card-status" class:status-on={source.enabled}>{source.enabled ? 'Enabled' : 'Disabled'}</span>
               <h3>{source.displayName}</h3>
               <p>{source.kind} · {source.identifier}</p>
               <small>{source.lastSuccessAt ? 'Last successful retrieval: ' + new Date(source.lastSuccessAt).toLocaleString() : 'Not searched yet'}</small>
@@ -1115,7 +1116,6 @@
               </details>
             </div>
             <div class="job-actions source-card-actions">
-              <span class="status-dot" class:status-on={source.enabled}>{source.enabled ? 'Enabled' : 'Disabled'}</span>
               {#if source.kind === 'public_page'}
                 <button class="secondary" type="button" disabled={testingPublicPageId === source.id} onclick={() => testPublicPage(source.id)}>{testingPublicPageId === source.id ? 'Testing…' : 'Test & preview'}</button>
                 {#if source.enabled}
@@ -1635,6 +1635,8 @@
   .source-card-heading p,.source-card-heading small,.source-card-heading a { max-width:100%; min-width:0; margin:0; color:var(--mx-muted); font-size:9px; line-height:1.5; overflow-wrap:anywhere; word-break:normal; }
   .source-card-heading .error { color:var(--mx-danger); }
   .source-card-actions { display:grid; grid-template-columns:repeat(2,minmax(0,148px)); align-items:center; gap:7px; width:fit-content; max-width:100%; min-width:0; margin:0; }
+  .source-card-status { display:inline-flex; align-items:center; justify-content:center; justify-self:start; width:max-content; min-height:27px; margin-bottom:3px; padding:0 10px; border:1px solid var(--mx-border); border-radius:999px; color:var(--mx-muted); font-size:9px; font-weight:760; white-space:nowrap; }
+  .source-card-status.status-on { border-color:color-mix(in srgb,var(--mx-success) 36%,var(--mx-border)); background:var(--mx-success-soft); color:var(--mx-success); }
   .source-card-actions .status-dot { grid-column:1/-1; display:inline-flex; align-items:center; justify-content:center; justify-self:start; min-height:27px; padding:0 10px; border:1px solid var(--mx-border); border-radius:999px; color:var(--mx-muted); font-size:9px; font-weight:760; white-space:nowrap; }
   .source-card-actions .status-dot.status-on { border-color:color-mix(in srgb,var(--mx-success) 36%,var(--mx-border)); background:var(--mx-success-soft); color:var(--mx-success); }
   .source-card-actions button { width:100%; min-width:0; min-height:36px; height:auto; padding:8px 9px; white-space:normal; line-height:1.3; font-size:9px; }
