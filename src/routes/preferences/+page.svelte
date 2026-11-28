@@ -1180,7 +1180,6 @@
     <svelte:fragment slot="actions">
 
     <a  class="secondary" href="/">Back to jobs</a>
-    <a  class="quiet-button" href="/onboarding?edit=1">Setup wizard</a>
     </svelte:fragment>
   </PageHeader>
   {#if notice}<p class="notice settings-feedback" role="status">{notice}</p>{/if}
@@ -2251,6 +2250,8 @@
       <div class="job-actions"><button class="danger-button" type="button" onclick={confirmDeletePreset}>Delete preset</button><button class="secondary" type="button" onclick={() => { presetDeleteDialogOpen=false; pendingPreset=null; }}>Cancel</button></div>
     {/if}
   </Dialog>
+    </div>
+  </div>
 <style>
   .settings-page { width: min(1460px, calc(100% - 48px)); max-width: none; margin-inline: auto; padding-top: clamp(22px, 3vw, 38px); }
   .settings-page :global(.ui-page-header) { margin-bottom: 2px; }
@@ -2301,8 +2302,6 @@
   @media (max-width: 560px) { .settings-page { width: calc(100% - 32px); padding-top: 24px; } .settings-page :global(.ui-page-actions) { width: 100%; } .settings-page :global(.ui-page-actions a) { flex: 1; } .settings-anchor-nav { grid-template-columns: minmax(0, 1fr); } .settings-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .settings-content > .panel, .settings-content > .settings-utility-grid > .panel, .settings-content > .preferences-form > .panel { padding: 15px; } .settings-content .preferences-form > .primary[type="submit"] { width: 100%; justify-self: stretch; } }
 </style>
 
-    </div>
-  </div>
   <Dialog bind:open={preferenceConfirmationOpen} title={pendingPreferenceConfirmation?.title ?? 'Confirm change'} description={pendingPreferenceConfirmation?.description ?? 'Review this change before continuing.'}>
     {#if pendingPreferenceConfirmation}
       <div class="job-actions">

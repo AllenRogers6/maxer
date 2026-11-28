@@ -160,6 +160,7 @@ describe('application UI consistency', () => {
     expect(preferencesPage).toContain('class="settings-utility-grid"');
     expect(preferencesPage).toContain('Search and matching');
     expect(preferencesPage).toContain('Automation');
+    expect(preferencesPage.indexOf('</div>\n  </div>\n<style>')).toBeGreaterThan(0);
   });
 
   it('keeps employer directory descriptions readable beside a constrained action button', () => {
