@@ -117,7 +117,7 @@
   }
 </script>
 
-<section class="bulk-applications" aria-label="Bulk application actions">
+<section class="bulk-applications panel" aria-label="Bulk application actions">
   <div class="bulk-applications-copy">
     <div><p class="eyebrow">POWER TOOLS</p><h2>Bulk update</h2></div>
     <p class="muted">Select several tracker records and update their Maxer stage together. This never submits or withdraws employer applications.</p>
