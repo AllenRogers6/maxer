@@ -20,6 +20,7 @@
   export let data: LayoutData;
 
   let menuOpen = false;
+  let sidebarCollapsed = false;
   let showTop = false;
   let animationsEnabled = true;
   let announcement = '';
@@ -32,6 +33,13 @@
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
 
+  function toggleSidebar(): void {
+    sidebarCollapsed = !sidebarCollapsed;
+    try {
+      window.localStorage.setItem('maxer-sidebar-collapsed-v1', String(sidebarCollapsed));
+    } catch { /* The sidebar remains usable when storage is unavailable. */ }
+  }
+
   afterNavigate(async () => {
     if (typeof document === 'undefined') return;
     await tick();
@@ -43,6 +51,9 @@
   });
 
   onMount(() => {
+    try {
+      sidebarCollapsed = window.localStorage.getItem('maxer-sidebar-collapsed-v1') === 'true';
+    } catch { sidebarCollapsed = false; }
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const darkMode = window.matchMedia('(prefers-color-scheme: dark)');
     interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion.matches);
@@ -239,23 +250,28 @@
 {#if data.authenticated && data.onboardingComplete}
   <NotificationBridge data={data} />
   <LocalAiSetupPrompt setupPending={data.localAiSetupPending} />
-  <header class="global-nav">
-    <a class="brand" href="/" aria-label="Maxer home"><span class="brand-mark small">M</span><span>Maxer</span></a>
+  <header class="global-nav" class:sidebar-collapsed={sidebarCollapsed}>
+    <div class="sidebar-brand-row">
+      <a class="brand" href="/" aria-label="Maxer home"><span class="brand-mark small">M</span><span class="brand-name">Maxer</span></a>
+      <button class="sidebar-collapse-toggle" type="button" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!sidebarCollapsed} aria-controls="primary-navigation" title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onclick={toggleSidebar}>
+        <Icon name={sidebarCollapsed ? 'chevron_right' : 'chevron_left'} size={18} />
+      </button>
+    </div>
     <button class="mobile-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="primary-navigation" onclick={() => menuOpen = !menuOpen}>
       <Icon name={menuOpen ? 'close' : 'menu'} size={19} />
     </button>
     <nav id="primary-navigation" class:open={menuOpen} aria-label="Main navigation">
       <span class="nav-section-label">WORKSPACE</span>
-      <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/"><Icon iconKey="jobs" name="work" />Jobs</a>
-      <a class:active={page.url.pathname.startsWith('/career-finder')} aria-current={page.url.pathname.startsWith('/career-finder') ? 'page' : undefined} href="/career-finder"><Icon iconKey="insights" name="insights" />Find My Career</a>
-      <a class:active={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions')} aria-current={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/applications"><Icon iconKey="applications" name="assignment" />Applications</a>
-      <a class:active={page.url.pathname.startsWith('/needs-you')} aria-current={page.url.pathname.startsWith('/needs-you') ? 'page' : undefined} href="/needs-you"><Icon name="inbox" />Needs you</a>
-      <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" />Documents</a>
-      <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" />Sources</a>
-      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences"><Icon iconKey="settings" name="settings" />Preferences</a>
+      <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/"><Icon iconKey="jobs" name="work" /><span class="nav-label">Jobs</span></a>
+      <a class:active={page.url.pathname.startsWith('/career-finder')} aria-current={page.url.pathname.startsWith('/career-finder') ? 'page' : undefined} href="/career-finder"><Icon iconKey="insights" name="insights" /><span class="nav-label">Find My Career</span></a>
+      <a class:active={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions')} aria-current={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/applications"><Icon iconKey="applications" name="assignment" /><span class="nav-label">Applications</span></a>
+      <a class:active={page.url.pathname.startsWith('/needs-you')} aria-current={page.url.pathname.startsWith('/needs-you') ? 'page' : undefined} href="/needs-you"><Icon name="inbox" /><span class="nav-label">Needs you</span></a>
+      <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" /><span class="nav-label">Documents</span></a>
+      <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" /><span class="nav-label">Sources</span></a>
+      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences"><Icon iconKey="settings" name="settings" /><span class="nav-label">Preferences</span></a>
       <span class="nav-section-label">MANAGE</span>
       <details class="nav-more">
-        <summary aria-label="More destinations">More</summary>
+        <summary aria-label="More destinations" title="More destinations"><Icon name="more_horiz" /><span class="nav-label">More</span></summary>
         <div class="nav-more-menu">
           <a class:active={page.url.pathname.startsWith('/progress')} href="/progress">Progress</a>
           <a class:active={page.url.pathname.startsWith('/insights')} href="/insights">Insights</a>
@@ -267,7 +283,7 @@
           <a class:active={page.url.pathname.startsWith('/plugins')} href="/plugins">Plugins</a>
           <a class:active={page.url.pathname.startsWith('/extension')} href="/extension">Browser extension</a>
           {#each $pluginPages.filter((item) => data.plugins.some((plugin) => plugin.id === item.pluginId && plugin.permissions.includes('ui.navigation'))) as pluginPage (pluginPage.pluginId + ':' + pluginPage.id)}
-            <a class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id} href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)}>{pluginPage.title}</a>
+            <a class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id} href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)} title={pluginPage.title}><Icon name="extension" /><span class="nav-label">{pluginPage.title}</span></a>
           {/each}
           <a class:active={page.url.pathname.startsWith('/vault')} href="/vault">Credential vault</a>
 
