@@ -544,7 +544,7 @@
 <style>
   .progress-page :global(.ui-page-header) { align-items: center; }
   .progress-page :global(.ui-page-description) { max-width: 760px; }
-  .progress-section-nav { position: sticky; top: 12px; z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 9px; border: 1px solid var(--mx-border); border-radius: 14px; background: color-mix(in srgb,var(--mx-surface) 90%,transparent); backdrop-filter: blur(14px); box-shadow: var(--mx-shadow-soft); }
+  .progress-section-nav { position: sticky; top: 12px; z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 9px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); backdrop-filter: none; box-shadow: none; }
   .progress-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; transition: color var(--mx-motion-fast),background var(--mx-motion-fast); }
   .progress-section-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .progress-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 16px; }
