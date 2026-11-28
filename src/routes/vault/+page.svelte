@@ -2,6 +2,9 @@
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { onMount } from 'svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import type { PageData } from './$types.js';
 
   export let data: PageData;
@@ -17,6 +20,8 @@
   let configured = false;
   let unlocked = false;
   let credentials: Credential[] = [];
+  $: linkedCredentialAccounts = new Set(credentials.map((credential) => credential.accountId)).size;
+  $: vaultStatusLabel = !configured ? 'Not initialized' : unlocked ? 'Unlocked' : 'Locked';
   let credentialSearch = '';
   $: filteredCredentials = credentials.filter((credential) => {
     const query = credentialSearch.trim().toLowerCase();
@@ -497,16 +502,50 @@
   <meta name="description" content="Manage locally encrypted job-platform credentials." />
 </svelte:head>
 
-<main class="content standalone">
-  <a class="back-link" href="/accounts">← Accounts</a>
-  <p class="eyebrow">LOCAL SECURITY</p>
-  <h1>Credential vault</h1>
-  <p class="muted">Passwords are encrypted on this device and are never included in ordinary workspace exports.</p>
+<main class="content standalone vault-page">
+  <PageHeader
+    eyebrow="LOCAL SECURITY"
+    title="Credential vault"
+    description="Manage passwords encrypted on this device. Credentials are excluded from ordinary workspace exports and are never exposed to browser extensions."
+  >
+    <a slot="actions" class="secondary" href="/accounts">Destination accounts</a>
+    <a slot="actions" class="quiet-button" href="/browser-profiles">Browser profiles</a>
+  </PageHeader>
 
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  <section class="vault-overview" aria-label="Credential vault status">
+    <article>
+      <span>Vault status</span>
+      <strong>{vaultStatusLabel}</strong>
+      <small>{#if !configured}Create a separate master password{:else if unlocked}Credential access is available{:else}Credentials remain encrypted while locked{/if}</small>
+    </article>
+    <article>
+      <span>Saved credentials</span>
+      <strong>{unlocked ? credentials.length : '—'}</strong>
+      <small>{unlocked ? 'Encrypted login records' : 'Unlock to view counts'}</small>
+    </article>
+    <article>
+      <span>Linked accounts</span>
+      <strong>{unlocked ? linkedCredentialAccounts : '—'}</strong>
+      <small>{unlocked ? 'Destination accounts with a saved login' : 'Unlock to view links'}</small>
+    </article>
+    <article>
+      <span>Inactivity lock</span>
+      <strong>{configured ? idleTimeoutSeconds === 0 ? 'Disabled' : Math.round(idleTimeoutSeconds / 60) + ' min' : '—'}</strong>
+      <small>{configured ? 'Configured vault timeout' : 'Set after initialization'}</small>
+    </article>
+  </section>
 
-  <section class="panel vault-panel">
+  <nav class="vault-section-nav" aria-label="Credential vault sections">
+    <a href="#vault-status"><Icon name="lock" size={15} />Status and unlock</a>
+    <a href="#vault-password-manager-integrations"><Icon name="key" size={15} />Password managers</a>
+    <a href="#saved-credentials"><Icon name="password" size={15} />Saved credentials</a>
+    <a href="#vault-recovery-backup"><Icon name="backup" size={15} />Recovery and backup</a>
+  </nav>
+
+  {#if notice}<p class="notice vault-feedback" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error vault-feedback" role="alert">{errorMessage}</p>{/if}
+
+  <section class="panel vault-panel" id="vault-status">
     <div class="vault-heading">
       <div>
         <h2>Vault status</h2>
@@ -768,4 +807,35 @@
       <div class="job-actions"><button class="danger-button" type="button" onclick={confirmRemoveCredential} disabled={!recentAuth}>Delete credential</button><button class="secondary" type="button" onclick={() => { credentialDeleteDialogOpen=false; pendingCredentialDelete=null; }}>Cancel</button></div>
     {/if}
   </Dialog>
+<style>
+  .vault-page { display: grid; gap: 16px; }
+  .vault-page :global(.ui-page-header) { margin-bottom: 0; }
+  .vault-page :global(.ui-page-description) { max-width: 760px; }
+  .vault-overview { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+  .vault-overview article { display: grid; gap: 5px; min-width: 0; padding: 14px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .vault-overview span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
+  .vault-overview strong { color: var(--mx-text); font-size: 18px; font-weight: 820; overflow-wrap: anywhere; }
+  .vault-overview small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .vault-section-nav { position: sticky; top: 10px; z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--mx-border); border-radius: 13px; background: color-mix(in srgb,var(--mx-surface) 92%,transparent); backdrop-filter: blur(14px); box-shadow: var(--mx-shadow-soft); }
+  .vault-section-nav a { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
+  .vault-section-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .vault-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 16px; }
+  .vault-page .vault-panel { scroll-margin-top: 82px; }
+  .vault-page #vault-status,.vault-page #vault-password-manager-integrations,.vault-page #saved-credentials,.vault-page #vault-recovery-backup { scroll-margin-top: 82px; }
+  .vault-feedback { display: flex; align-items: center; gap: 8px; margin: 0; }
+  .vault-feedback :global(.material-symbols-outlined) { flex: 0 0 auto; }
+  .vault-page .vault-panel,.vault-page .provider-panel { border-color: var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
+  .vault-page input,.vault-page select { background: var(--mx-surface-muted); color: var(--mx-text); border-color: var(--mx-border); }
+  @media (max-width: 900px) { .vault-overview { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+  @media (max-width: 640px) {
+    .vault-page :global(.ui-page-actions) { width: 100%; }
+    .vault-page :global(.ui-page-actions a) { flex: 1; }
+    .vault-overview { gap: 7px; }
+    .vault-overview article { padding: 11px; }
+    .vault-overview strong { font-size: 16px; }
+    .vault-section-nav { position: static; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .vault-section-nav a { flex: 0 0 auto; }
+  }
+</style>
+
 </main>
