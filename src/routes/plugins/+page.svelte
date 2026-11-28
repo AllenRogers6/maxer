@@ -80,6 +80,7 @@ Maxer.on('jobs.decorate', (job) => ({
   let grantedPermissions:PluginPermission[]=[];
   let pendingPlugin: Plugin | null = null;
   let deleteDialogOpen = false;
+  let starterCodeDialogOpen = false;
   const lines=(value:string)=>value.split(/\r?\n/).map(item=>item.trim()).filter(Boolean).slice(0,20);
   function openPlugin(plugin:Plugin){
     selected={...plugin,rules:{...plugin.rules}};
@@ -202,7 +203,14 @@ Maxer.on('jobs.decorate', (job) => ({
   }
     function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];sourceCode='';permissions=[];dialogOpen=true}
   function togglePermission(permission:PluginPermission,checked:boolean){permissions=checked?[...new Set([...permissions,permission])]:permissions.filter((item)=>item!==permission)}
-  function loadStarterCode(){if(!sourceCode.trim()||window.confirm('Replace the current plugin code with the starter example?'))sourceCode=starterCode}
+  function loadStarterCode(){
+    if (!sourceCode.trim()) sourceCode = starterCode;
+    else starterCodeDialogOpen = true;
+  }
+  function confirmStarterCode(){
+    sourceCode = starterCode;
+    starterCodeDialogOpen = false;
+  }
 </script>
 <svelte:head><title>User plugins · Maxer</title></svelte:head>
 <main class="content standalone plugins-page">
@@ -332,6 +340,13 @@ Maxer.on('jobs.decorate', (job) => ({
         <div class="job-actions"><button class="primary" type="button" onclick={installPackage} disabled={packageImporting||!packageInspection.compatibility.compatible||(packageInspection.sourceCode.trim().length>0&&grantedPermissions.length===0)}>{packageImporting?'Installing…':'Install plugin'}</button><button class="quiet-button" type="button" onclick={()=>{packageDialogOpen=false;packageFile=null;packageInspection=null;}}>Cancel</button></div>
       </div>
     {/if}
+  </Dialog>
+  <Dialog bind:open={starterCodeDialogOpen} title="Replace plugin code with starter example?" description="The editor contents will be replaced. Your installed plugin will not change until you save the editor.">
+    <p>Any unsaved code currently in the editor will be overwritten. This does not change an installed plugin until you save your changes.</p>
+    <div class="job-actions">
+      <button class="primary" type="button" onclick={confirmStarterCode}>Replace editor code</button>
+      <button class="secondary" type="button" onclick={() => starterCodeDialogOpen = false}>Keep current code</button>
+    </div>
   </Dialog>
   <Dialog bind:open={deleteDialogOpen} title="Delete plugin?" description="This plugin's code, permissions, and rules will be removed.">
     {#if pendingPlugin}
