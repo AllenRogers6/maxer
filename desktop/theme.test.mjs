@@ -64,3 +64,12 @@ test('uses the safe default accent when the requested tray color is invalid', ()
   const { pixels } = readPixels(recolorTrayPng(template, 'url(javascript:alert(1))'));
   assert.ok(pixels.some((_, index) => index % 4 === 0 && pixels[index] === 0x0d));
 });
+
+test('uses a dark mark when a custom accent is too light for a white mark', () => {
+  const { pixels } = readPixels(recolorTrayPng(template, '#FFF4E5'));
+  let darkMarkPixels = 0;
+  for (let index = 0; index < pixels.length; index += 4) {
+    if (pixels[index] === 16 && pixels[index + 1] === 32 && pixels[index + 2] === 36 && pixels[index + 3] > 0) darkMarkPixels += 1;
+  }
+  assert.ok(darkMarkPixels > 20);
+});

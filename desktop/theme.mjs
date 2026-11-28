@@ -114,13 +114,22 @@ export function recolorTrayPng(template, accent) {
   const color = isHexColor(accent) ? accent : DEFAULT_ACCENT;
   const [red, green, blue] = color.slice(1).match(/.{2}/g).map((channel) => parseInt(channel, 16));
 
+  const channel = (value) => {
+    const normalized = value / 255;
+    return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+  };
+  const accentLuminance = 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+  const whiteContrast = 1.05 / (accentLuminance + 0.05);
+  const darkContrast = (accentLuminance + 0.05) / 0.05;
+  const markColor = whiteContrast >= darkContrast ? [255, 255, 255] : [16, 32, 36];
+
   for (let index = 0; index < pixels.length; index += 4) {
     if (pixels[index + 3] === 0) continue;
     const isWhiteMark = pixels[index] >= 245 && pixels[index + 1] >= 245 && pixels[index + 2] >= 245;
-    if (isWhiteMark) continue;
-    pixels[index] = red;
-    pixels[index + 1] = green;
-    pixels[index + 2] = blue;
+    const color = isWhiteMark ? markColor : [red, green, blue];
+    pixels[index] = color[0];
+    pixels[index + 1] = color[1];
+    pixels[index + 2] = color[2];
   }
 
   const stride = width * 4;
