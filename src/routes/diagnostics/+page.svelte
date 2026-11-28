@@ -196,10 +196,10 @@
   .diagnostic-toolbar-heading .eyebrow { margin: 0 0 .25rem; }
   .diagnostic-toolbar-heading h2 { margin: 0; font-size: 1rem; }
   .diagnostic-toolbar-status { display: flex; align-items: center; gap: .5rem; }
-  .diagnostic-toolbar-status button { min-height: 44px; padding: 6px 9px; font-size: 10px; }
+  .diagnostic-toolbar-status button { min-height: 44px; padding: 6px 9px; font-size: 11px; }
   .diagnostic-toolbar label { display: grid; gap: .35rem; min-width: 0; color: var(--mx-text); font-size: .8rem; font-weight: 650; }
   .diagnostic-toolbar select { width: 100%; min-height: 2.65rem; }
-  .diagnostic-toolbar > p { grid-column: 1 / -1; margin: 0; font-size: .72rem; }
+  .diagnostic-toolbar > p { grid-column: 1 / -1; margin: 0; font-size: 12px; }
   .diagnostic-feedback { display: flex; align-items: center; gap: 8px; margin: 0; }
   .diagnostic-events { display: grid; gap: .75rem; }
   .diagnostic-event { padding: 1rem; }
