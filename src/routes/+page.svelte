@@ -1332,7 +1332,7 @@
                           <a class="suggestion-link-card" href={suggestionHref(suggestion.query)}>
                             <strong>{suggestion.query}</strong>
                             <small>{suggestion.reason}</small>
-                            <span>Search again <span aria-hidden="true">→</span></span>
+                            <span>Search again <Icon name="arrow_forward" size={15} /></span>
                           </a>
                         {/each}
                       </div>
@@ -1451,7 +1451,7 @@
                       <p class="job-select-snippet">{(job.descriptionText ?? 'The employer did not provide a description.').replace(/\s+/g, ' ').slice(0, 150)}{(job.descriptionText ?? '').length > 150 ? '…' : ''}</p>
                       {#if skills.length}
                         <div class="qualification-chips" aria-label="Matched resume qualifications">
-                          {#each skills as skill}<span>✓ {skill}</span>{/each}
+                          {#each skills as skill}<span><Icon name="check" size={13} />{skill}</span>{/each}
                         </div>
                       {/if}
                       {#if displayBadges.length}
@@ -1483,7 +1483,7 @@
             {@const selectedRequirementMatches = matchRequirementResults(selectedJob.requirementMatchesJson)}
             {@const jobRequirements = parseJobRequirements(selectedJob.descriptionText)}
             <section class="job-detail-panel" class:mobile-open={mobileDetailOpen} aria-label="Selected job details">
-              <button type="button" class="mobile-detail-back" onclick={() => mobileDetailOpen = false}>← Back to results</button>
+              <button type="button" class="mobile-detail-back" onclick={() => mobileDetailOpen = false}><Icon name="arrow_back" size={17} />Back to results</button>
               <div class="job-detail-summary">
                 <div class="job-detail-title-row">
                   <div><p class="eyebrow">JOB DETAILS</p><h2 aria-label="Selected job details" aria-describedby="selected-job-title-description">{selectedJob.title}</h2>
@@ -1561,19 +1561,19 @@
                   <div class="job-requirements-extras" aria-label="Additional job information">
                     {#if jobRequirements.responsibilities.length}
                       <details class="requirement-accordion">
-                        <summary><span class="requirement-accordion-copy"><strong>Responsibilities</strong><small>Key duties and expectations</small></span><span class="requirement-accordion-meta">{jobRequirements.responsibilities.length}</span><span class="requirement-accordion-chevron" aria-hidden="true">⌄</span></summary>
+                        <summary><span class="requirement-accordion-copy"><strong>Responsibilities</strong><small>Key duties and expectations</small></span><span class="requirement-accordion-meta">{jobRequirements.responsibilities.length}</span><span class="requirement-accordion-chevron" aria-hidden="true"><Icon name="expand_more" size={20} /></span></summary>
                         <div class="requirement-accordion-content"><ul>{#each jobRequirements.responsibilities as requirement}<li>{requirement}</li>{/each}</ul></div>
                       </details>
                     {/if}
                     {#if jobRequirements.compensation.length}
                       <details class="requirement-accordion" open>
-                        <summary><span class="requirement-accordion-copy"><strong>Compensation</strong><small>Pay, bonuses, and other rewards</small></span><span class="requirement-accordion-meta">{jobRequirements.compensation.length}</span><span class="requirement-accordion-chevron" aria-hidden="true">⌄</span></summary>
+                        <summary><span class="requirement-accordion-copy"><strong>Compensation</strong><small>Pay, bonuses, and other rewards</small></span><span class="requirement-accordion-meta">{jobRequirements.compensation.length}</span><span class="requirement-accordion-chevron" aria-hidden="true"><Icon name="expand_more" size={20} /></span></summary>
                         <div class="requirement-accordion-content"><ul>{#each jobRequirements.compensation as value}<li>{value}</li>{/each}</ul></div>
                       </details>
                     {/if}
                     {#if jobRequirements.benefits.length}
                       <details class="requirement-accordion">
-                        <summary><span class="requirement-accordion-copy"><strong>Benefits</strong><small>Perks and employee benefits</small></span><span class="requirement-accordion-meta">{jobRequirements.benefits.length}</span><span class="requirement-accordion-chevron" aria-hidden="true">⌄</span></summary>
+                        <summary><span class="requirement-accordion-copy"><strong>Benefits</strong><small>Perks and employee benefits</small></span><span class="requirement-accordion-meta">{jobRequirements.benefits.length}</span><span class="requirement-accordion-chevron" aria-hidden="true"><Icon name="expand_more" size={20} /></span></summary>
                         <div class="requirement-accordion-content"><ul>{#each jobRequirements.benefits as benefit}<li>{benefit}</li>{/each}</ul></div>
                       </details>
                     {/if}
@@ -1617,7 +1617,7 @@
                 <section>
                   <h3>Your match</h3>
                   {#if qualificationChips(selectedReasons).length}
-                    <div class="qualification-chips detail-qualifications">{#each qualificationChips(selectedReasons) as skill}<span>✓ {skill}</span>{/each}</div>
+                    <div class="qualification-chips detail-qualifications">{#each qualificationChips(selectedReasons) as skill}<span><Icon name="check" size={13} />{skill}</span>{/each}</div>
                   {/if}
                   {#if [...new Set([...pluginBadges(selectedReasons), ...(pluginDecorations[selectedJob?.id ?? '']?.badges ?? [])])].length}
                     <div class="plugin-result-badges" aria-label="Plugin labels">
@@ -1633,7 +1633,7 @@
                       <ul class="match-reasons">
                         {#each selectedRequirementMatches as requirement}
                           <li>
-                            {requirement.status === 'matched' ? '✓' : requirement.status === 'not_matched' ? '×' : '?'}
+                            {#if requirement.status === 'matched'}<Icon name="check_circle" size={15} />{:else if requirement.status === 'not_matched'}<Icon name="cancel" size={15} />{:else}<Icon name="help_outline" size={15} />{/if}
                             {requirement.requirement}
                             <small> · {requirement.importance === 'must' ? 'Required' : requirement.importance === 'should' ? 'Preferred' : 'Nice to have'}
                             · {requirement.status === 'matched' ? 'Found in confirmed resume' : requirement.status === 'not_matched' ? 'Not found in confirmed resume' : 'Not enough resume data'}
@@ -1648,7 +1648,7 @@
                     <details class="match-details">
                       <summary>
                         <span class="match-summary-copy"><strong>Score breakdown</strong><small>See how your experience compares to this role</small></span>
-                        <span class="match-summary-score"><strong>{selectedJob.score ?? 0}</strong><span>/100</span><span class="match-summary-chevron" aria-hidden="true">⌄</span></span>
+                        <span class="match-summary-score"><strong>{selectedJob.score ?? 0}</strong><span>/100</span><span class="match-summary-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></span>
                       </summary>
                       <div class="match-details-content">
                         <div class="match-overview">
