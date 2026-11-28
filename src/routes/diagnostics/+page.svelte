@@ -184,7 +184,7 @@
   .diagnostics-page :global(.ui-page-actions) { align-items: center; }
   .diagnostics-clear { color: var(--mx-danger); }
   .diagnostic-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .75rem; }
-  .diagnostic-summary article,.diagnostic-event,.diagnostic-toolbar { min-width: 0; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .diagnostic-summary article,.diagnostic-event,.diagnostic-toolbar { min-width: 0; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); }
   .diagnostic-summary article { display: grid; gap: .35rem; padding: 1rem; }
   .diagnostic-summary span,.diagnostic-summary small,.diagnostic-meta,.diagnostic-event time { color: var(--mx-muted); font-size: .78rem; }
   .diagnostic-summary strong { color: var(--mx-text); font-size: 1.35rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
