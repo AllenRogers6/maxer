@@ -706,7 +706,7 @@
     border-radius: 7px;
     background: rgb(255 255 255 / 6%);
     color: rgb(255 255 255 / 88%);
-    font-size: .62rem;
+    font-size: .68rem;
     font-weight: 700;
     line-height: 1.2;
     text-align: center;
@@ -715,8 +715,8 @@
   .library-preview-secondary-actions :global(.mx-icon) { flex: 0 0 auto; }
   .library-preview-secondary-actions button:disabled { opacity: .55; cursor: wait; }
   .library-preview-delete { display: grid; gap: 6px; padding-top: 7px; border-top: 1px solid rgb(255 255 255 / 13%); }
-  .library-preview-delete p { margin: 0; color: rgb(255 255 255 / 62%); font-size: .62rem; line-height: 1.35; }
-  .library-preview-overlay .library-preview-delete .danger-button { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-height: 44px; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--mx-danger) 68%, white); border-radius: 7px; background: color-mix(in srgb, var(--mx-danger) 84%, transparent); color: #fff; font-size: .63rem; font-weight: 750; }
+  .library-preview-delete p { margin: 0; color: rgb(255 255 255 / 62%); font-size: .68rem; line-height: 1.4; }
+  .library-preview-overlay .library-preview-delete .danger-button { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-height: 44px; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--mx-danger) 68%, white); border-radius: 7px; background: color-mix(in srgb, var(--mx-danger) 84%, transparent); color: #fff; font-size: .7rem; font-weight: 750; }
   .library-kind { display: inline-flex; padding: .2rem .45rem; border-radius: 5px; background: var(--mx-surface-muted); color: var(--mx-text); font-weight: 700; }
   .library-kind-builder { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .library-kind-tailored { background: var(--mx-info-soft); color: var(--mx-info); }
