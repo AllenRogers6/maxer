@@ -13,3 +13,9 @@
     padding-bottom: 40px;
   }
 }
+@media (min-width: 1101px) {
+  body:has(.global-nav.sidebar-collapsed) #main-content.route-transition {
+    width: calc(100% - 84px);
+    margin-left: 84px;
+  }
+}
