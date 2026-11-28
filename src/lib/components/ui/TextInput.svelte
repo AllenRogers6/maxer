@@ -15,6 +15,6 @@
   {#if error}<span class="ui-field-error" id={id+'-help'}>{error}</span>{:else if hint}<span class="ui-field-hint" id={id+'-help'}>{hint}</span>{/if}
 </label>
 <style>
-.ui-field{display:grid;gap:7px;color:var(--mx-text);font-size:13px;font-weight:650}.ui-field input{width:100%;min-width:0;min-height:42px;padding:10px 12px;border:1px solid var(--mx-border);border-radius:var(--mx-radius-control);background:var(--mx-surface);color:var(--mx-text)}
+.ui-field{display:grid;gap:7px;color:var(--mx-text);font-size:13px;font-weight:650}.ui-field input{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--mx-border);border-radius:var(--mx-radius-control);background:var(--mx-surface);color:var(--mx-text)}
 .ui-field input:focus-visible{outline:3px solid color-mix(in srgb,var(--mx-focus) 30%,transparent);outline-offset:1px;border-color:var(--mx-focus)}.ui-field-hint{color:var(--mx-muted);font-size:11px;font-weight:400}.ui-field-error{color:var(--mx-danger);font-size:11px}
 </style>
