@@ -1724,7 +1724,7 @@
                 </div>
                 <div class="job-actions">
                   {#if job.sourceUrl}<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
-                  <button class="secondary" onclick={() => setDisposition(job.id, 'seen')}>Restore job</button>
+                  <button type="button" class="secondary" onclick={() => setDisposition(job.id, 'seen')}>Restore job</button>
                 </div>
               </article>
             {/each}
@@ -1745,7 +1745,7 @@
             <label for="source-kind">Source type</label><select id="source-kind" bind:value={sourceKind}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option></select>
             <label for="source-name">Employer name</label><input id="source-name" bind:value={sourceName} maxlength="100" required placeholder="Employer" />
             <label for="source-id">Board identifier</label><input id="source-id" bind:value={sourceIdentifier} maxlength="80" required placeholder="employer-board-id" />
-            <button class="secondary" disabled={working}>Add employer board</button>
+            <button type="submit" class="secondary" disabled={working}>Add employer board</button>
           </form>
         </section>
 </DisclosureSection>
@@ -1757,7 +1757,7 @@
             <label for="manual-employer">Employer</label><input id="manual-employer" bind:value={manualEmployer} required maxlength="200" />
             <label for="manual-location">Location</label><input id="manual-location" bind:value={manualLocation} maxlength="250" />
             <label for="manual-url">Posting URL (HTTPS)</label><input id="manual-url" type="url" bind:value={manualUrl} required placeholder="https://" />
-            <button class="secondary" disabled={working}>Save job</button>
+            <button type="submit" class="secondary" disabled={working}>Save job</button>
           </form>
         </section>
 </DisclosureSection>
@@ -1774,7 +1774,7 @@
               <label for="bulk-job-import-file">Import file</label>
               <input id="bulk-job-import-file" type="file" accept={bulkImportFormat === 'csv' ? '.csv,text/csv' : '.html,text/html'} required />
               <p class="muted">CSV columns: title, url, company, location, description. Up to 500 jobs and 2 MiB per file.</p>
-              <button class="secondary" disabled={bulkImporting}>{bulkImporting ? 'Importing…' : 'Import jobs'}</button>
+              <button type="submit" class="secondary" disabled={bulkImporting}>{bulkImporting ? 'Importing…' : 'Import jobs'}</button>
               {#if bulkImportNotice}<p class="notice" role="status">{bulkImportNotice}</p>{/if}
               {#if bulkImportError}<p class="error" role="alert">{bulkImportError}</p>{/if}
             </form>
