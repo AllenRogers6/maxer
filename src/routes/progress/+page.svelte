@@ -545,7 +545,7 @@
   .progress-page :global(.ui-page-header) { align-items: center; }
   .progress-page :global(.ui-page-description) { max-width: 760px; }
   .progress-section-nav { position: sticky; top: 12px; z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 9px; border: 1px solid var(--mx-border); border-radius: 14px; background: color-mix(in srgb,var(--mx-surface) 90%,transparent); backdrop-filter: blur(14px); box-shadow: var(--mx-shadow-soft); }
-  .progress-section-nav a { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; transition: color var(--mx-motion-fast),background var(--mx-motion-fast); }
+  .progress-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; transition: color var(--mx-motion-fast),background var(--mx-motion-fast); }
   .progress-section-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .progress-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 16px; }
   .progress-page #quests,.progress-page #career-campaign,.progress-page #journey,.progress-page #profile-customization,.progress-page #goals,.progress-page #achievements,.progress-page #activity-calendar,.progress-page #reminders,.progress-page #xp-history { scroll-margin-top: 88px; }
@@ -696,7 +696,7 @@
   .goal-editor-grid legend { padding: 0 5px; font-size: 13px; font-weight: 750; }
   .goal-editor-grid label { margin-bottom: 12px; font-size: 11px; }
   .goal-editor-grid label:last-child { margin-bottom: 0; }
-  .goal-editor-grid input { min-height: 37px; }
+  .goal-editor-grid input { min-height: 44px; }
   .progress-reminder-settings { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--mx-border); }
   .check-option { display: flex; grid-template-columns: auto 1fr; align-items: center; gap: 9px; width: fit-content; }
   .check-option input { width: 17px; min-height: 17px; margin: 0; }
