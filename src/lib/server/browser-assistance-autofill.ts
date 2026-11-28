@@ -143,7 +143,9 @@ export async function triggerEmployerResumeAutofillForSession(
     return { triggered: false, reason };
   }
 
-  await session.page.locator(selector).nth(matches[0]!.index).click({ timeout: 2000 });
+  const matchedControl = matches[0];
+  if (!matchedControl) return { triggered: false, reason: 'The employer resume-autofill action could not be safely identified.' };
+  await session.page.locator(selector).nth(matchedControl.index).click({ timeout: 2000 });
   session.questionCache = null;
   await new Promise((resolve) => setTimeout(resolve, 500));
   recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'employer native resume autofill triggered', {
@@ -393,7 +395,7 @@ export async function autofillConfirmedProfileForSession(
     const schemaMatches = greenhouseSchema?.fields.filter((field) =>
       field.name === control.name || field.name === control.id
     ) ?? [];
-    const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]!.name : undefined;
+    const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]?.name : undefined;
     const signals = buildBrowserFieldIdentitySignals(control, exactSchemaName);
     const profileField = profileFieldForControl(control);
     const explicitlyApprovedRepair = Boolean(profileField && (
@@ -473,12 +475,13 @@ export async function autofillConfirmedProfileForSession(
     const schemaMatches = greenhouseSchema?.fields.filter((field) =>
       field.name === control.name || field.name === control.id
     ) ?? [];
-    if (schemaMatches.length === 1 && schemaMatches[0]!.options.length &&
+    if ((schemaMatches[0]?.options.length ?? 0) > 0 &&
+        schemaMatches.length === 1 &&
         control.tagName.toLowerCase() === 'input' && control.type.toLowerCase() === 'text') {
       control.role = 'combobox';
     }
   }
-  const orderedControls = [...controls].sort((left, right) =>
+  const orderedControls = controls.toSorted((left, right) =>
     Number(right.role === 'combobox') - Number(left.role === 'combobox')
   );
   for (const control of orderedControls) {
@@ -551,9 +554,10 @@ export async function autofillConfirmedProfileForSession(
     const schemaMatches = greenhouseSchema?.fields.filter((schemaField) =>
       schemaField.name === control.name || schemaField.name === control.id
     ) ?? [];
-    const exactSchemaField = schemaMatches.length === 1 && controls.filter((candidate) =>
-      candidate.name === schemaMatches[0]!.name || candidate.id === schemaMatches[0]!.name
-    ).length === 1 ? schemaMatches[0] : undefined;
+    const schemaMatch = schemaMatches[0];
+    const exactSchemaField = schemaMatches.length === 1 && schemaMatch && controls.filter((candidate) =>
+      candidate.name === schemaMatch.name || candidate.id === schemaMatch.name
+    ).length === 1 ? schemaMatch : undefined;
     const identitySignals = buildBrowserFieldIdentitySignals(control, exactSchemaField?.name);
     const fieldId = 'field-' + createHash('sha256').update(JSON.stringify([
       applicationId, session.details.provider, exactSchemaField?.name ?? '', control.name, control.id, field, fieldLabel
@@ -723,7 +727,7 @@ export async function autofillConfirmedProfileForSession(
           const candidateSchema = greenhouseSchema?.fields.filter((field) =>
             field.name === candidate.name || field.name === candidate.id
           ) ?? [];
-          if (candidateSchema.length === 1 && candidateSchema[0]!.options.length &&
+          if ((candidateSchema[0]?.options.length ?? 0) > 0 && candidateSchema.length === 1 &&
               candidate.tagName === 'input' && candidate.type === 'text') {
             candidate.role = 'combobox';
           }
@@ -734,7 +738,7 @@ export async function autofillConfirmedProfileForSession(
           if (control.required) skipped.push({ field: fieldLabel, reason: 'Maxer could not uniquely match this employer field after the form updated.' });
           continue;
         }
-        currentMaxLength = currentControls[controlIndex]!.maxLength;
+        currentMaxLength = currentControls[controlIndex]?.maxLength ?? control.maxLength;
         locator = session.page.locator(selector).nth(controlIndex);
       }
       if (!(await locator.isVisible()) || !(await locator.isEnabled())) {
@@ -823,18 +827,27 @@ export async function autofillConfirmedProfileForSession(
           });
           continue;
         }
-        const selectedValues = matches.map((items) => items[0]!.value);
+        const selectedOptions = matches.map((items) => items[0]);
+        if (selectedOptions.some((option) => !option)) {
+          if (control.required) skipped.push({
+            field: fieldLabel,
+            reason: 'Maxer could not safely identify every selected employer option. The field was left unchanged.'
+          });
+          continue;
+        }
+        const availableOptions = selectedOptions.filter((option): option is NonNullable<typeof option> => Boolean(option));
+        const selectedValues = availableOptions.map((option) => option.value);
         attemptedWrite = true;
-        evidenceMappingRule = matches.every((items, index) =>
-          [items[0]!.label, items[0]!.value].some((candidate) =>
-            normalizeApplicationAnswerOption(candidate) === normalizeApplicationAnswerOption(requested[index]!)
+        evidenceMappingRule = availableOptions.every((option, index) =>
+          [option.label, option.value].some((candidate) =>
+            normalizeApplicationAnswerOption(candidate) === normalizeApplicationAnswerOption(requested[index] ?? '')
           )
         ) ? 'exact_option' : 'closed_alias';
         await locator.selectOption(selectedValues, { timeout: 2500 });
         const selected = await locator.evaluate((element) =>
           Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.label || option.textContent || '')
         );
-        const expected = matches.map((items) => normalizeApplicationAnswerOption(items[0]!.label));
+        const expected = availableOptions.map((option) => normalizeApplicationAnswerOption(option.label));
         readbackMatchesSource = selected.length === expected.length &&
           expected.every((item) => selected.map(normalizeApplicationAnswerOption).includes(item));
         retainedValue = selected.join(', ');
@@ -872,12 +885,13 @@ export async function autofillConfirmedProfileForSession(
           applicationAnswerMatchesOption(fieldLabel, optionMatchValue, option.label ?? '', option.value ?? '') ||
           confirmedProfileOptionMatches(field, optionMatchValue, option.label ?? '', option.value ?? '', control)
         );
-        if (matches.length !== 1) {
+        const matchedOption = matches[0];
+        if (matches.length !== 1 || !matchedOption) {
           if (control.required) skipped.push({ field: fieldLabel, reason: 'Your confirmed profile country does not uniquely match an available employer option.' });
           continue;
         }
         attemptedWrite = true;
-        await locator.selectOption(matches[0]!.value, { timeout: 2500 });
+        await locator.selectOption(matchedOption.value, { timeout: 2500 });
         retainedValue = (await locator.inputValue()).trim();
         const selectedLabel = await locator.evaluate((element) =>
           (element as HTMLSelectElement).selectedOptions[0]?.label ?? ''
