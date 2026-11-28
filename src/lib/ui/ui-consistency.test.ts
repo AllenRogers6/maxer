@@ -33,6 +33,7 @@ const textInput = readFileSync(new URL('../components/ui/TextInput.svelte', impo
 const select = readFileSync(new URL('../components/ui/Select.svelte', import.meta.url), 'utf8');
 const skeleton = readFileSync(new URL('../components/ui/Skeleton.svelte', import.meta.url), 'utf8');
 const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svelte', import.meta.url), 'utf8');
+const onboardingChecklist = readFileSync(new URL('../components/ui/OnboardingChecklist.svelte', import.meta.url), 'utf8');
 const documentDiff = readFileSync(new URL('../components/ui/DocumentDiff.svelte', import.meta.url), 'utf8');
 
 function luminance(hex: string): number {
@@ -235,6 +236,10 @@ describe('application UI consistency', () => {
     expect(skeleton).toContain('@media(prefers-reduced-motion:reduce)');
     expect(disclosure).toContain('<Icon name="expand_more" size={20} />');
     expect(disclosure).not.toContain('>⌄</span>');
+    expect(onboardingChecklist).toContain('<Icon name="check" size={17} />');
+    expect(onboardingChecklist).toContain('<Icon name="arrow_forward" size={15} />');
+    expect(onboardingChecklist).not.toContain('✓');
+    expect(onboardingChecklist).not.toContain('→');
   });
 
   it('uses the sidebar settings workspace and responsive grouped navigation', () => {
