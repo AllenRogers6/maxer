@@ -211,7 +211,7 @@
   .extension-summary strong { color: var(--mx-text); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
   .extension-summary small { color: var(--mx-muted); font-size: .72rem; }
   .extension-section-nav { display: flex; flex-wrap: wrap; gap: .45rem; }
-  .extension-section-nav a { display: inline-flex; min-height: 36px; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); color: var(--mx-muted); font-size: .72rem; font-weight: 700; text-decoration: none; }
+  .extension-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); color: var(--mx-muted); font-size: .72rem; font-weight: 700; text-decoration: none; }
   .extension-section-nav a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .extension-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 17px; }
   .extension-connections #connection-create,.extension-connections #connection-list,.extension-connections #extension-safety { scroll-margin-top: 24px; }
@@ -227,7 +227,7 @@
   .permission-option input { margin-top: .25rem; accent-color: var(--mx-accent); }
   .permission-option span { display: grid; gap: .15rem; }
   .permission-option small,.connection-row small { color: var(--mx-muted); line-height: 1.45; }
-  .extension-connections button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 38px; border: 1px solid transparent; border-radius: 9px; padding: .6rem .85rem; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+  .extension-connections button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; border: 1px solid transparent; border-radius: 9px; padding: .6rem .85rem; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
   .extension-connections button:not(.secondary):not(.danger-button) { background: var(--mx-accent); color: var(--mx-accent-foreground); }
   .extension-connections .secondary { border: 1px solid var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
   .extension-connections .danger-button { background: var(--mx-danger-soft); color: var(--mx-danger); border: 1px solid color-mix(in srgb,var(--mx-danger) 30%,var(--mx-border)); }
