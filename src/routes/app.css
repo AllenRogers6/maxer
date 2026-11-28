@@ -435,8 +435,8 @@ html[data-motion="on"] .job-list > .job-card { animation: card-in .22s ease both
 .job-list-pagination .fine-print{margin:0;font-size:10px}
 .job-list-pagination .pagination-controls{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px;min-width:0}
 .job-list-pagination .pagination-controls a{min-width:30px;padding:6px 8px;font-size:10px}
-.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 38px;width:38px;min-width:38px;min-height:38px;padding:6px;text-align:center}
-.job-list-pagination .pagination-controls a.secondary{flex:0 0 auto;min-width:48px;min-height:38px;white-space:nowrap}
+.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:6px;text-align:center}
+.job-list-pagination .pagination-controls a.secondary{flex:0 0 auto;min-width:48px;min-height:44px;white-space:nowrap}
 .pagination-gap-input{box-sizing:border-box;flex:0 0 38px;width:38px;min-width:38px;max-width:38px;min-height:38px;padding:6px 2px;border:1px solid var(--mx-border);border-radius:8px;background:var(--mx-surface);color:var(--mx-text);font:inherit;font-size:11px;text-align:center}
 .pagination-gap-input::placeholder{color:var(--mx-muted);opacity:1}
 .pagination-gap-input{-moz-appearance:textfield}
@@ -511,7 +511,7 @@ html[data-motion="on"] .job-list-pagination{animation:pagination-enter .3s cubic
 .compact-form textarea,.account-form textarea,.vault-form textarea{min-height:88px;resize:vertical}
 input[type=checkbox]{accent-color:var(--mx-accent)}
 input[type=color]{min-height:36px}
-.primary,.secondary,.quiet-button,.danger-button{min-height:38px;border-radius:9px;font-weight:700}
+.primary,.secondary,.quiet-button,.danger-button{min-height:44px;border-radius:var(--mx-radius-control);font-weight:700}
 .primary{border:1px solid var(--mx-accent);background:var(--mx-accent);color:var(--mx-accent-foreground)}
 .secondary{border:1px solid var(--mx-border);background:var(--mx-accent-soft);color:var(--mx-text)}
 .quiet-button{border:1px solid var(--mx-border);background:var(--mx-surface);color:var(--mx-muted)}
@@ -750,7 +750,7 @@ input[type=color]{min-height:36px}
 
 .job-detail-secondary-actions{align-items:center}
 .job-detail-secondary-actions>a,.job-detail-secondary-actions>button{display:inline-flex;align-items:center;justify-content:center;min-height:32px;box-sizing:border-box;line-height:1.2;vertical-align:middle}
-.job-detail-actions>a.quiet-button{height:38px;min-height:38px;box-sizing:border-box}
+.job-detail-actions>a.quiet-button{height:auto;min-height:44px;box-sizing:border-box}
 .job-detail-secondary-actions .dismiss-job-button{transition:color .16s ease,border-color .16s ease,background .16s ease}
 .job-detail-secondary-actions .dismiss-job-button:hover,.job-detail-secondary-actions .dismiss-job-button:focus-visible{border-color:var(--mx-danger);background:var(--mx-danger-soft);color:var(--mx-danger)}
 .job-dismiss-dialog-actions{display:flex;justify-content:flex-end;gap:10px;padding:0 var(--mx-space-6) var(--mx-space-5)}
