@@ -2,6 +2,7 @@
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { invalidateAll } from '$app/navigation';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import GlobalQueueControl from '#lib/components/ui/GlobalQueueControl.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, isApplicationAdapterCapabilitySupported } from '#lib/application-adapters.js';
@@ -396,6 +397,9 @@
       </article>
     {/each}
   </section>
+  {#if data.sessions.length}
+    <GlobalQueueControl sessions={data.sessions} />
+  {/if}
 
   <div class="session-safety-note">
     <span><Icon name="verified_user" size={19} /></span>
