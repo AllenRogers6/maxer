@@ -129,7 +129,7 @@
   .category-page :global(.ui-page-header) { margin-bottom: 0; }
   .category-page :global(.ui-page-description) { max-width: 760px; }
   .category-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
-  .category-summary article { display: grid; gap: 5px; padding: 14px 16px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
+  .category-summary article { display: grid; gap: 5px; padding: 14px 16px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); }
   .category-summary span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
   .category-summary strong { color: var(--mx-text); font-size: 24px; font-weight: 820; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
   .category-summary small { color: var(--mx-muted); font-size: 10px; }
