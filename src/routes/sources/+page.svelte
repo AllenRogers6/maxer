@@ -877,7 +877,6 @@
 </svelte:head>
 <main class="content standalone source-page source-workspace">
   <PageHeader
-    eyebrow="SOURCE COVERAGE"
     title="Job sources"
     description="Find employer job boards, connect approved sources, and monitor what each source contributes to your search."
   >
