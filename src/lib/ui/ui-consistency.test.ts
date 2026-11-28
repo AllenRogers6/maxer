@@ -151,6 +151,11 @@ describe('application UI consistency', () => {
     expect(resumesPage).toContain('<details class="library-preview-more">');
     expect(resumesPage).toContain('Removes only this imported original. Saved and tailored copies remain.');
     expect(resumesPage).toContain('>Delete original</button>');
+    expect(resumesPage).toContain('class="library-preview-topline"');
+    expect(resumesPage).toContain('<Icon name="visibility" size={16} />Preview</button>');
+    expect(resumesPage).toContain('class="library-preview-format">{item.format}</span>');
+    expect(resumesPage).toContain('grid-template-rows: auto auto minmax(0, 1fr) auto auto auto');
+    expect(resumesPage).toContain('color-mix(in srgb, var(--mx-accent) 30%, transparent)');
     expect(resumesPage).toContain('{#if libraryPageCount > 1}');
     expect(resumesPage).not.toContain('class="library-copy-actions"');
     expect(resumesPage).toContain('grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px))');

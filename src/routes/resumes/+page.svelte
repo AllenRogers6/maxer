@@ -530,28 +530,28 @@
               </button>
               <div class="library-preview-overlay">
                 <div class="library-resume-copy">
-                  <strong class="library-preview-name" title={item.name}>{item.name}</strong>
-                  <div class="library-item-meta">
-                    <span class={'library-kind library-kind-' + item.kind}>{item.kind === 'uploaded' ? 'Imported' : item.kind === 'builder' ? 'Resume Studio' : 'Job tailored'}</span>
-                    <span>{item.format}</span>
+                  <div class="library-preview-topline">
+                    <span class="library-preview-kind"><Icon name="description" size={14} />Resume</span>
+                    <span class="library-preview-format">{item.format}</span>
                   </div>
+                  <strong class="library-preview-name" title={item.name}>{item.name}</strong>
                   <p class="library-preview-details">{item.details}</p>
-                  <p class="library-preview-updated">Updated {new Date(item.updatedAt).toLocaleDateString()}</p>
+                  <div class="library-preview-updated"><Icon name="schedule" size={13} /><span>Updated {new Date(item.updatedAt).toLocaleDateString()}</span></div>
                   <div class="library-preview-actions">
-                    <button class="library-preview-primary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}>Preview</button>
-                    <a class="library-preview-edit" href={item.editUrl}>{item.kind === 'builder' ? 'Edit resume' : 'Edit a copy'}</a>
+                    <button class="library-preview-primary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}><Icon name="visibility" size={16} />Preview</button>
+                    <a class="library-preview-edit" href={item.editUrl}><Icon name="edit" size={16} />{item.kind === 'builder' ? 'Edit resume' : 'Edit copy'}</a>
                   </div>
                   {#if item.kind === 'uploaded'}
                     <details class="library-preview-more">
-                      <summary>More actions</summary>
+                      <summary><span><Icon name="more_horiz" size={16} />More actions</span></summary>
                       <div class="library-preview-more-content">
                         <div class="library-preview-secondary-actions">
-                          <a href={'/api/resumes/' + item.id}>Download original</a>
-                          <button type="button" onclick={() => extractResume(item.id, item.name)} disabled={busy}>Extract details</button>
+                          <a href={'/api/resumes/' + item.id}><Icon name="download" size={14} />Download original</a>
+                          <button type="button" onclick={() => extractResume(item.id, item.name)} disabled={busy}><Icon name="auto_fix_high" size={14} />Extract details</button>
                         </div>
                         <div class="library-preview-delete">
                           <p>Removes only this imported original. Saved and tailored copies remain.</p>
-                          <button class="danger-button" type="button" onclick={() => requestRemoveResume(item.id)} disabled={busy}>Delete original</button>
+                          <button class="danger-button" type="button" onclick={() => requestRemoveResume(item.id)} disabled={busy}><Icon name="delete_outline" size={14} />Delete original</button>
                         </div>
                       </div>
                     </details>
@@ -626,32 +626,98 @@
   .library-preview-open { display: grid; place-items: center; width: 100%; min-width: 0; min-height: 320px; padding: 12px; overflow: hidden; border: 0; border-radius: inherit; background: var(--mx-surface-muted); cursor: zoom-in; }
   .library-preview-open :global(.resume-thumbnail) { width: 100%; max-width: 212px; height: 278px; min-height: 278px; aspect-ratio: .76; }
   .library-preview-open :global(canvas) { width: 100%; height: auto; max-width: 100%; max-height: 100%; }
-  .library-preview-overlay { position: absolute; inset: 0; z-index: 2; display: grid; align-content: start; padding: 14px; overflow-y: auto; background: linear-gradient(150deg, rgb(9 24 28 / 97%), rgb(20 42 45 / 95%)); color: #fff; opacity: 0; visibility: hidden; transition: opacity var(--mx-motion-fast), visibility var(--mx-motion-fast); }
-  .library-preview-sheet:hover .library-preview-overlay, .library-preview-sheet:focus-within .library-preview-overlay { opacity: 1; visibility: visible; }
-  .library-resume-copy { display: grid; align-content: start; gap: 9px; width: 100%; min-width: 0; }
-  .library-preview-name { display: -webkit-box; overflow: hidden; color: #fff; font-size: .92rem; font-weight: 800; line-height: 1.28; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .library-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: rgb(255 255 255 / 78%); font-size: .68rem; }
-  .library-item-meta .library-kind { background: rgb(255 255 255 / 13%); color: #fff; }
-  .library-preview-details { display: -webkit-box; overflow: hidden; margin: 0; color: rgb(255 255 255 / 82%); font-size: .72rem; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .library-preview-updated { overflow: hidden; margin: -3px 0 0; color: rgb(255 255 255 / 62%); font-size: .65rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+  .library-preview-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    align-content: stretch;
+    padding: 15px;
+    overflow-y: auto;
+    background:
+      radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--mx-accent) 30%, transparent), transparent 48%),
+      linear-gradient(155deg, rgb(8 23 27 / 97%), rgb(19 39 43 / 96%));
+    color: #fff;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(5px);
+    transition: opacity var(--mx-motion-fast), visibility var(--mx-motion-fast), transform var(--mx-motion-fast);
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 30%) transparent;
+  }
+  .library-preview-sheet:hover .library-preview-overlay,
+  .library-preview-sheet:focus-within .library-preview-overlay { opacity: 1; visibility: visible; transform: translateY(0); }
+  .library-preview-sheet { transition: box-shadow var(--mx-motion-fast), border-color var(--mx-motion-fast); }
+  .library-preview-sheet:hover { box-shadow: 0 12px 30px rgb(5 20 24 / 20%); }
+  .library-resume-copy { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; align-content: stretch; gap: 10px; width: 100%; min-width: 0; height: 100%; }
+  .library-preview-topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  .library-preview-kind { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: rgb(255 255 255 / 76%); font-size: .64rem; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
+  .library-preview-kind :global(.mx-icon) { color: var(--mx-accent); font-size: 16px; }
+  .library-preview-format { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 7px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 6px; background: rgb(255 255 255 / 8%); color: rgb(255 255 255 / 76%); font-size: .62rem; font-weight: 800; letter-spacing: .04em; }
+  .library-preview-name { display: -webkit-box; overflow: hidden; margin: 1px 0 0; color: #fff; font-size: 1.02rem; font-weight: 820; letter-spacing: -.025em; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .library-preview-details { display: -webkit-box; overflow: hidden; align-self: start; margin: 0; color: rgb(255 255 255 / 77%); font-size: .72rem; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .library-preview-updated { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; color: rgb(255 255 255 / 62%); font-size: .65rem; line-height: 1.3; }
+  .library-preview-updated :global(.mx-icon) { flex: 0 0 auto; color: rgb(255 255 255 / 58%); }
   .library-preview-overlay .library-preview-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 0; }
-  .library-preview-overlay .library-preview-actions a, .library-preview-overlay .library-preview-actions button { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: 36px; padding: 7px 8px; border: 1px solid rgb(255 255 255 / 28%); border-radius: 8px; background: rgb(255 255 255 / 9%); color: #fff; font-size: .7rem; font-weight: 750; line-height: 1.2; text-align: center; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent); background: var(--mx-accent); color: var(--mx-accent-foreground); }
-  .library-preview-overlay .library-preview-actions a:hover, .library-preview-overlay .library-preview-actions button:hover { background: rgb(255 255 255 / 18%); color: #fff; }
-  .library-preview-overlay .library-preview-primary:hover { background: var(--mx-accent-hover); color: var(--mx-accent-foreground); }
-  .library-preview-overlay .library-preview-actions button:disabled { opacity: .55; cursor: wait; }
-  .library-preview-more { min-width: 0; border-top: 1px solid rgb(255 255 255 / 18%); padding-top: 7px; }
-  .library-preview-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 27px; color: rgb(255 255 255 / 84%); cursor: pointer; font-size: .69rem; font-weight: 750; list-style: none; }
+  .library-preview-overlay .library-preview-actions a,
+  .library-preview-overlay .library-preview-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    min-height: 39px;
+    padding: 7px 8px;
+    border: 1px solid rgb(255 255 255 / 22%);
+    border-radius: 9px;
+    background: rgb(255 255 255 / 8%);
+    color: #fff;
+    font-size: .69rem;
+    font-weight: 760;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background var(--mx-motion-fast), border-color var(--mx-motion-fast), transform var(--mx-motion-fast);
+  }
+  .library-preview-overlay .library-preview-actions :global(.mx-icon) { flex: 0 0 auto; }
+  .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent); background: var(--mx-accent); color: var(--mx-accent-foreground); box-shadow: 0 3px 10px color-mix(in srgb, var(--mx-accent) 24%, transparent); }
+  .library-preview-overlay .library-preview-actions a:hover,
+  .library-preview-overlay .library-preview-actions button:hover { border-color: rgb(255 255 255 / 42%); background: rgb(255 255 255 / 16%); color: #fff; transform: translateY(-1px); }
+  .library-preview-overlay .library-preview-primary:hover { border-color: var(--mx-accent-hover); background: var(--mx-accent-hover); color: var(--mx-accent-foreground); }
+  .library-preview-overlay .library-preview-actions button:disabled { opacity: .55; cursor: wait; transform: none; }
+  .library-preview-more { min-width: 0; border-top: 1px solid rgb(255 255 255 / 16%); padding-top: 5px; }
+  .library-preview-more > summary { display: flex; align-items: center; min-height: 28px; color: rgb(255 255 255 / 75%); cursor: pointer; font-size: .67rem; font-weight: 740; list-style: none; }
   .library-preview-more > summary::-webkit-details-marker { display: none; }
-  .library-preview-more > summary::after { content: "+"; color: rgb(255 255 255 / 70%); font-size: 1rem; }
-  .library-preview-more[open] > summary::after { content: "−"; }
-  .library-preview-more-content { display: grid; gap: 8px; padding-top: 7px; }
+  .library-preview-more > summary span { display: inline-flex; align-items: center; gap: 5px; }
+  .library-preview-more > summary:hover { color: #fff; }
+  .library-preview-more-content { display: grid; gap: 8px; padding-top: 6px; }
   .library-preview-secondary-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .library-preview-secondary-actions a, .library-preview-secondary-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 0; min-height: 31px; padding: 5px 6px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 7px; background: rgb(255 255 255 / 8%); color: #fff; font-size: .64rem; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none; }
+  .library-preview-secondary-actions a,
+  .library-preview-secondary-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 31px;
+    padding: 5px 6px;
+    border: 1px solid rgb(255 255 255 / 18%);
+    border-radius: 7px;
+    background: rgb(255 255 255 / 6%);
+    color: rgb(255 255 255 / 88%);
+    font-size: .62rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+  }
+  .library-preview-secondary-actions :global(.mx-icon) { flex: 0 0 auto; }
   .library-preview-secondary-actions button:disabled { opacity: .55; cursor: wait; }
-  .library-preview-delete { display: grid; gap: 6px; padding-top: 7px; border-top: 1px solid rgb(255 255 255 / 16%); }
-  .library-preview-delete p { margin: 0; color: rgb(255 255 255 / 72%); font-size: .64rem; line-height: 1.35; }
-  .library-preview-overlay .library-preview-delete .danger-button { justify-self: start; min-height: 30px; padding: 5px 9px; border: 1px solid color-mix(in srgb, var(--mx-danger) 70%, white); border-radius: 7px; background: color-mix(in srgb, var(--mx-danger) 88%, transparent); color: white; font-size: .66rem; font-weight: 750; }
+  .library-preview-delete { display: grid; gap: 6px; padding-top: 7px; border-top: 1px solid rgb(255 255 255 / 13%); }
+  .library-preview-delete p { margin: 0; color: rgb(255 255 255 / 62%); font-size: .62rem; line-height: 1.35; }
+  .library-preview-overlay .library-preview-delete .danger-button { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-height: 29px; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--mx-danger) 68%, white); border-radius: 7px; background: color-mix(in srgb, var(--mx-danger) 84%, transparent); color: #fff; font-size: .63rem; font-weight: 750; }
   .library-kind { display: inline-flex; padding: .2rem .45rem; border-radius: 5px; background: var(--mx-surface-muted); color: var(--mx-text); font-weight: 700; }
   .library-kind-builder { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .library-kind-tailored { background: var(--mx-info-soft); color: var(--mx-info); }
@@ -672,14 +738,15 @@
     .library-preview-open { min-height: 250px; }
     .library-preview-open :global(.resume-thumbnail) { height: 230px; min-height: 230px; max-height: 230px; }
     .library-preview-overlay { position: relative; inset: auto; opacity: 1; visibility: visible; padding: 14px; border-top: 1px solid var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
+    .library-preview-overlay { background: var(--mx-surface); color: var(--mx-text); }
+    .library-preview-kind, .library-preview-details, .library-preview-updated { color: var(--mx-muted); }
+    .library-preview-kind :global(.mx-icon), .library-preview-updated :global(.mx-icon) { color: var(--mx-accent); }
+    .library-preview-format { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-muted); }
     .library-preview-name { color: var(--mx-text); }
-    .library-item-meta { color: var(--mx-muted); }
-    .library-item-meta .library-kind { background: var(--mx-surface-muted); color: var(--mx-text); }
-    .library-preview-details, .library-preview-updated { color: var(--mx-muted); }
-    .library-preview-overlay .library-preview-actions a, .library-preview-overlay .library-preview-actions button { border-color: var(--mx-border); background: var(--mx-accent-soft); color: var(--mx-text); }
+    .library-preview-overlay .library-preview-actions a, .library-preview-overlay .library-preview-actions button { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
     .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent); background: var(--mx-accent); color: var(--mx-accent-foreground); }
     .library-preview-more { border-color: var(--mx-border); }
-    .library-preview-more > summary, .library-preview-more > summary::after { color: var(--mx-muted); }
+    .library-preview-more > summary { color: var(--mx-muted); }
     .library-preview-secondary-actions a, .library-preview-secondary-actions button { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
     .library-preview-delete { border-color: var(--mx-border); }
     .library-preview-delete p { color: var(--mx-muted); }
