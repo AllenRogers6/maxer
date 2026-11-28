@@ -34,6 +34,15 @@ Compatibility aliases (`--surface`, `--panel`, `--surface-muted`, `--background`
 - Design mobile layouts around the most common actions and preserve 44px interaction targets.
 - Respect reduced-motion settings and never rely on color alone for status.
 
+## Interaction patterns
+
+- Use the shared `PageHeader` for route titles, descriptions, and primary page actions. Keep navigation shortcuts close to the workflow they serve.
+- Section shortcuts must target an element that exists in the current state. For conditional sections, hide unavailable shortcuts or provide a stable anchor near the corresponding next action.
+- Use the shared `Dialog` for destructive or consequential confirmation. Do not use browser-native `confirm()`, `prompt()`, or `alert()`; dialogs should explain what changes, what remains untouched, and expose a clear cancel action.
+- After successful mutations, refresh data in place with SvelteKit invalidation or update the local state. Reserve full-page navigation for authentication transitions and actions that genuinely require a fresh document.
+- Keep distinct permission layers visible. Adding a source is not approval, enabling a feed is not employer submission permission, and preparing an application is not consent to submit it.
+- Keep empty, loading, success, and error feedback near the control that initiated the action. Disable duplicate submissions while an operation is pending and preserve user-entered form state when the operation fails.
+
 ## UI review checklist
 
 When changing a route, check light, dark, and at least one non-default accent theme; inspect initial load before and after hydration; test narrow mobile and wide desktop layouts; check disabled, error, warning, empty, and loading states; and verify keyboard focus and text contrast. Prefer semantic tokens over adding route-specific dark-mode exceptions.
