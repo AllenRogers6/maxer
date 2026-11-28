@@ -379,9 +379,12 @@
     title="Application sessions"
     description="Prepare applications in a resumable queue, inspect the live employer form, and review each permitted submission individually."
   >
-    <a slot="actions" class="secondary" href="#queue">Create session</a>
-    <a slot="actions" class="quiet-button" href="/applications">Application tracker</a>
-    <a slot="actions" class="quiet-button" href="/needs-you">Needs you</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="#queue">Create session</a>
+    <a  class="quiet-button" href="/applications">Application tracker</a>
+    <a  class="quiet-button" href="/needs-you">Needs you</a>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="session-overview" aria-label="Session and submission overview">
