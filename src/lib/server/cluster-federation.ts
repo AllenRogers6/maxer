@@ -1,8 +1,7 @@
 import { getHealthyClusterPeers, isClusterManaged, makeClusterAuthHeaders, refreshClusterMembership } from './cluster.js';
 import { fetchClusterPeer, readClusterPeerResponseText } from './cluster-peer-fetch.js';
 import { classifyStoredJobs } from './categories.js';
-import { invalidateRecommendationCache } from './jobs.js';
-import { listJobs, listLocalJobsForFederation, saveFederatedJobMirror, type FederatedJobPayload, type JobListItem, type JobSearchFilters } from './jobs.js';
+import { invalidateRecommendationCache, listJobs, listLocalJobsForFederation, saveFederatedJobMirror, type FederatedJobPayload, type JobListItem, type JobSearchFilters } from './jobs.js';
 import {
   applyFederatedJobTombstone,
   applyFederatedSourceTombstone,

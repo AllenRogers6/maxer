@@ -34,7 +34,9 @@ async function createPublicPageSource(): Promise<string> {
     displayName: 'Policy test ' + sourceSequence,
     identifier
   }));
-  expect(response.status, await response.text()).toBe(201);
+  if (response.status !== 201) {
+    throw new Error('Expected source creation to return HTTP 201; received ' + response.status + ': ' + await response.text());
+  }
   const row = getDatabase().sqlite.prepare(
     'SELECT id FROM source_configurations WHERE kind=? AND identifier=?'
   ).get('public_page', identifier) as { id: string } | undefined;

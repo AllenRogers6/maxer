@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  // oxlint-disable-next-line import/default -- Vite's ?url query exposes a default asset URL.
   import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
   type Viewport = { width: number; height: number };
