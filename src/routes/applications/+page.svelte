@@ -1113,7 +1113,9 @@
     {/each}
   </section>
 
-  <ApplicationPipeline applications={data.applications} showStats={false} />
+  {#if data.applications.length}
+    <ApplicationPipeline applications={data.applications} showStats={false} />
+  {/if}
 
   <aside class="automation-policy-note" aria-label="Application submission safeguards">
     <span><Icon name="verified_user" size={19} /></span>
