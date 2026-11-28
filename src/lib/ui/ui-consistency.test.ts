@@ -233,6 +233,13 @@ describe('application UI consistency', () => {
     expect(legacyAppStyles).toContain('.pagination-gap-input{box-sizing:border-box;flex:0 0 44px;width:44px;');
     expect(legacyAppStyles).toContain('.source-list-filters input,.source-list-filters select,.account-filters input,.account-filters select,.application-filters input,.application-filters select,.resume-search input{width:100%;min-width:0;min-height:44px;');
     expect(legacyAppStyles).toContain('.import-plugin-control{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;');
+    expect(legacyAppStyles).toContain('.vault-credential-actions button, .vault-panel .vault-actions button { min-height: 44px;');
+    expect(legacyAppStyles).toContain('.account-card-actions button{min-height:44px;');
+    expect(legacyAppStyles).toContain('.category-actions button{min-height:44px;');
+    expect(legacyAppStyles).toContain('.suggested-job-actions button{min-height:44px;');
+    expect(legacyAppStyles).toContain('.suggestion-feedback>summary{display:inline-flex;min-height:44px;');
+    expect(legacyAppStyles).toContain('.suggestion-feedback-options button{min-height:44px;');
+    expect(legacyAppStyles).not.toMatch(/(?:primary|secondary|quiet-button|danger-button|suggested-job-actions|category-actions)[^{]*\{[^}]*min-height:\s*(?:30|32|34|36|38|40)px/);
     expect(themeOverrides).toContain('background: var(--mx-background);');
     expect(themeOverrides).not.toContain('radial-gradient(ellipse at 70% -18%');
     expect(themeOverrides).toContain('min-height: 44px;\n  align-items: center;\n  padding: 8px 10px;');
