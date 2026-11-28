@@ -17,6 +17,7 @@
   }
 
   export let applications: ApplicationRecord[] = [];
+  export let showStats = true;
 
   const stageGroups = [
     { id: 'queued', label: 'Queued', statuses: ['saved', 'preparing', 'ready'] },
@@ -60,7 +61,7 @@
   ).slice(0, 3);
 </script>
 
-<section class="application-pipeline content standalone" aria-labelledby="application-pipeline-title">
+<section class="application-pipeline" aria-labelledby="application-pipeline-title">
   <div class="pipeline-heading">
     <div>
       <p class="eyebrow">APPLICATION OVERVIEW</p>
@@ -72,13 +73,15 @@
       <a class="primary" href="/">Find jobs</a>
     </div>
   </div>
-  <div class="pipeline-stats">
-    <article><span>Active opportunities</span><strong>{activeCount}</strong></article>
-    <article><span>Applied</span><strong>{countFor(stageGroups[1]!.statuses)}</strong></article>
-    <article><span>Interviewing</span><strong>{interviewCount}</strong></article>
-    <article><span>Offers</span><strong>{offerCount}</strong></article>
-    <article><span>Needs attention</span><strong>{needsAttention}</strong></article>
-  </div>
+  {#if showStats}
+    <div class="pipeline-stats">
+      <article><span>Active opportunities</span><strong>{activeCount}</strong></article>
+      <article><span>Applied</span><strong>{countFor(stageGroups[1]!.statuses)}</strong></article>
+      <article><span>Interviewing</span><strong>{interviewCount}</strong></article>
+      <article><span>Offers</span><strong>{offerCount}</strong></article>
+      <article><span>Needs attention</span><strong>{needsAttention}</strong></article>
+    </div>
+  {/if}
   <div class="pipeline-track" role="list" aria-label="Application stages">
     {#each stageGroups as stage, index}
       <div class="pipeline-stage" role="listitem">
