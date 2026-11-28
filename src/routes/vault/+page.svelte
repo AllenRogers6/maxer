@@ -503,7 +503,6 @@
 
 <main class="content standalone vault-page">
   <PageHeader
-    eyebrow="LOCAL SECURITY"
     title="Credential vault"
     description="Manage passwords encrypted on this device. Credentials are excluded from ordinary workspace exports and are never exposed to browser extensions."
   >
