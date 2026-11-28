@@ -294,6 +294,8 @@ describe('application UI consistency', () => {
     expect(resumeBuilderPage).toContain('<Icon name="arrow_upward" size={16} />');
     expect(resumeBuilderPage).toContain('<Icon name="arrow_downward" size={16} />');
     expect(resumeBuilderPage).toContain('<Icon name="close" size={16} />');
+    expect(resumeBuilderPage).toContain('width: 44px; min-width:44px; height: 44px; min-height:44px;');
+    expect(resumeBuilderPage).toContain('height: 44px; min-height:44px; padding: 0.15rem;');
   });
 
   it('keeps navigation, setup, and source disclosures consistent and touch-friendly', () => {
