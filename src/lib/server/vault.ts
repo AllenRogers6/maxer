@@ -721,9 +721,8 @@ export async function rotateVaultDataKey(masterPassword: string, recoveryKey: st
   const recoveryWrappingKey = deriveRecoveryKey(recoveryKey, recoverySalt);
   const masterCandidate = verifyWrappedKey(config.master_wrapped_key, masterWrappingKey);
   const recoveryCandidate = verifyWrappedKey(config.recovery_wrapped_key, recoveryWrappingKey);
-  const authorized = Boolean(masterCandidate && recoveryCandidate &&
-    timingSafeEqual(masterCandidate, previousKey) && timingSafeEqual(recoveryCandidate, previousKey));
-  if (!authorized) {
+  if (!masterCandidate || !recoveryCandidate ||
+      !timingSafeEqual(masterCandidate, previousKey) || !timingSafeEqual(recoveryCandidate, previousKey)) {
     masterWrappingKey.fill(0);
     recoveryWrappingKey.fill(0);
     masterCandidate?.fill(0);
@@ -739,8 +738,10 @@ export async function rotateVaultDataKey(masterPassword: string, recoveryKey: st
   let nextMasterWrappingKey: Buffer | undefined;
   let nextRecoveryWrappingKey: Buffer | undefined;
   try {
-    nextMasterWrappingKey = await deriveScrypt(masterPassword, nextMasterSalt, parameters);
-    nextRecoveryWrappingKey = deriveRecoveryKey(recoveryKey, nextRecoverySalt);
+    const replacementMasterWrappingKey = await deriveScrypt(masterPassword, nextMasterSalt, parameters);
+    const replacementRecoveryWrappingKey = deriveRecoveryKey(recoveryKey, nextRecoverySalt);
+    nextMasterWrappingKey = replacementMasterWrappingKey;
+    nextRecoveryWrappingKey = replacementRecoveryWrappingKey;
     const client = getDatabase().sqlite;
     const timestamp = nextVaultConfigTimestamp(config.updated_at);
     client.transaction(() => {
@@ -795,8 +796,8 @@ export async function rotateVaultDataKey(masterPassword: string, recoveryKey: st
       const applicationUpdate = client.prepare('UPDATE application_answer_drafts SET ciphertext = ?, updated_at = ? WHERE application_id = ? AND question_key = ?');
       for (const row of rotatedApplications) applicationUpdate.run(row.ciphertext, timestamp, row.applicationId, row.questionKey);
       const configChanged = client.prepare('UPDATE vault_config SET master_salt = ?, master_wrapped_key = ?, recovery_salt = ?, recovery_wrapped_key = ?, updated_at = ? WHERE id = 1 AND updated_at = ?')
-        .run(nextMasterSalt.toString('base64url'), seal(nextMasterWrappingKey!, nextKey, WRAP_AAD),
-          nextRecoverySalt.toString('base64url'), seal(nextRecoveryWrappingKey!, nextKey, WRAP_AAD), timestamp, config.updated_at).changes;
+        .run(nextMasterSalt.toString('base64url'), seal(replacementMasterWrappingKey, nextKey, WRAP_AAD),
+          nextRecoverySalt.toString('base64url'), seal(replacementRecoveryWrappingKey, nextKey, WRAP_AAD), timestamp, config.updated_at).changes;
       if (configChanged !== 1) throw new Error('Vault configuration changed in another Maxer process. Unlock and retry.');
     }).immediate();
     setUnlockedKey(nextKey, timestamp);
@@ -805,8 +806,8 @@ export async function rotateVaultDataKey(masterPassword: string, recoveryKey: st
   } finally {
     masterWrappingKey.fill(0);
     recoveryWrappingKey.fill(0);
-    masterCandidate!.fill(0);
-    recoveryCandidate!.fill(0);
+    masterCandidate?.fill(0);
+    recoveryCandidate?.fill(0);
     nextMasterWrappingKey?.fill(0);
     nextRecoveryWrappingKey?.fill(0);
     nextKey.fill(0);

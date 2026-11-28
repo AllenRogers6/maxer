@@ -137,7 +137,7 @@ export async function fillReviewedApplicationAnswersForSession(
     }
     const targetIds = question.controlIdentities.map((identity) => identity.reviewedUid ?? '');
     const currentCaptureContext = async () => ({
-      pageUrl: (await session.page.url()).split('#', 1)[0]!,
+      pageUrl: (await session.page.url()).split('#', 1)[0] ?? '',
       mutationVersion: await session.page.getMutationVersion?.().catch(() => null) ?? null
     });
     const captureIsCurrent = async () => validateJunkieFillTargets(
@@ -222,9 +222,8 @@ export async function fillReviewedApplicationAnswersForSession(
             control.hasAttribute('aria-pressed') ? 'switch' : '');
         const treeRoot = control.getRootNode() as Document | ShadowRoot;
         const findById = (id: string) => treeRoot.getElementById(id) ?? document.getElementById(id);
-        const controlledList = control.getAttribute('aria-controls')
-          ? findById(control.getAttribute('aria-controls')!)
-          : null;
+        const controlledId = control.getAttribute('aria-controls');
+        const controlledList = controlledId ? findById(controlledId) : null;
         const multiple = element instanceof HTMLSelectElement ? element.multiple :
           control.getAttribute('aria-multiselectable') === 'true' ||
           controlledList?.getAttribute('aria-multiselectable') === 'true' ||
@@ -312,6 +311,12 @@ export async function fillReviewedApplicationAnswersForSession(
               })()
         };
       })));
+      const primaryMeta = meta[0];
+      const primaryLocator = locators[0];
+      if (!primaryMeta || !primaryLocator) {
+        skipped.push({ prompt: question.prompt, reason: 'The employer control could not be uniquely inspected. Rescan the current form before retrying this answer.' });
+        continue;
+      }
       const currentValidity = await Promise.all(locators.map((locator) =>
         locator.evaluate(readBrowserControlValidity)
       ));
@@ -322,7 +327,8 @@ export async function fillReviewedApplicationAnswersForSession(
         currentValidity[repairValidityIndex]?.valid ?? true
       );
       const identityMismatch = meta.some((item, index) => {
-        const expected = question.controlIdentities[index]!;
+        const expected = question.controlIdentities[index];
+        if (!expected) return true;
         return item.reviewedUid !== expected.reviewedUid ||
           item.id !== expected.id ||
           item.name !== expected.name ||
@@ -451,13 +457,13 @@ export async function fillReviewedApplicationAnswersForSession(
         continue;
       }
       if (question.kind === 'short-text' || question.kind === 'long-text' || question.kind === 'date' || question.kind === 'number') {
-        if (locators.length !== 1 || meta[0]!.tagName === 'select' || meta[0]!.type === 'radio' ||
-            meta[0]!.type === 'checkbox' || (!['input', 'textarea'].includes(meta[0]!.tagName) &&
-              !meta[0]!.contentEditable && !['textbox', 'searchbox', 'spinbutton'].includes(meta[0]!.role))) {
+        if (locators.length !== 1 || primaryMeta.tagName === 'select' || primaryMeta.type === 'radio' ||
+            primaryMeta.type === 'checkbox' || (!['input', 'textarea'].includes(primaryMeta.tagName) &&
+              !primaryMeta.contentEditable && !['textbox', 'searchbox', 'spinbutton'].includes(primaryMeta.role))) {
           skipped.push({ prompt: question.prompt, reason: 'The employer form uses an unsupported control for this saved response.' });
           continue;
         }
-        if (meta[0]!.value.trim() && !repairInvalid) {
+        if (primaryMeta.value.trim() && !repairInvalid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer field already contains a value; it was not overwritten.' });
           continue;
         }
@@ -477,7 +483,7 @@ export async function fillReviewedApplicationAnswersForSession(
           'datetime-local': 'datetime-local'
         };
         if (question.kind === 'date' &&
-            actualTemporalFormat[meta[0]!.type] !== question.answerFormat) {
+            actualTemporalFormat[primaryMeta.type] !== question.answerFormat) {
           skipped.push({
             prompt: question.prompt,
             reason: 'The live employer date/time control no longer matches the scanned response format. Rescan the form before filling it.'
@@ -492,28 +498,28 @@ export async function fillReviewedApplicationAnswersForSession(
         const constraints = validateJunkieFieldConstraints({
           value: expectedValue,
           constraints: {
-            type: meta[0]!.type,
-            ...(meta[0]!.min !== undefined ? { min: meta[0]!.min } : {}),
-            ...(meta[0]!.max !== undefined ? { max: meta[0]!.max } : {}),
-            ...(meta[0]!.step !== undefined ? { step: meta[0]!.step } : {}),
-            ...(meta[0]!.stepBase !== undefined ? { stepBase: meta[0]!.stepBase } : {}),
-            ...(meta[0]!.minLength >= 0 ? { minLength: meta[0]!.minLength } : {}),
-            ...(meta[0]!.maxLength >= 0 ? { maxLength: meta[0]!.maxLength } : {})
+            type: primaryMeta.type,
+            ...(primaryMeta.min !== undefined ? { min: primaryMeta.min } : {}),
+            ...(primaryMeta.max !== undefined ? { max: primaryMeta.max } : {}),
+            ...(primaryMeta.step !== undefined ? { step: primaryMeta.step } : {}),
+            ...(primaryMeta.stepBase !== undefined ? { stepBase: primaryMeta.stepBase } : {}),
+            ...(primaryMeta.minLength >= 0 ? { minLength: primaryMeta.minLength } : {}),
+            ...(primaryMeta.maxLength >= 0 ? { maxLength: primaryMeta.maxLength } : {})
           }
         });
         if (!constraints.valid) {
           skipped.push({ prompt: question.prompt, reason: constraints.reason ?? 'The answer does not meet employer field constraints.' });
           continue;
         }
-        if (!browserTextValueFitsMaxLength(expectedValue, meta[0]!.maxLength)) {
+        if (!browserTextValueFitsMaxLength(expectedValue, primaryMeta.maxLength)) {
           skipped.push({ prompt: question.prompt, reason: 'The reviewed answer exceeds the employer field character limit. Maxer did not truncate it.' });
           continue;
         }
-        await locators[0]!.fill(expectedValue, { timeout: 2500 });
+        await primaryLocator.fill(expectedValue, { timeout: 2500 });
         await new Promise((resolve) => setTimeout(resolve, 300));
-        await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
+        await primaryLocator.evaluate((element) => (element as HTMLElement).blur());
         const [retainedValue, validity] = await Promise.all([
-          locators[0]!.evaluate((element) => {
+          primaryLocator.evaluate((element) => {
             if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
                 element instanceof HTMLSelectElement) return element.value;
             const target = element as HTMLElement;
@@ -522,7 +528,7 @@ export async function fillReviewedApplicationAnswersForSession(
                 (target.innerText || target.textContent || '')
               : '';
           }),
-          locators[0]!.evaluate(readBrowserControlValidity)
+          primaryLocator.evaluate(readBrowserControlValidity)
         ]);
         if (!reviewedApplicationValueReadbackMatches(expectedValue, retainedValue) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer field did not retain the reviewed answer or failed validation after blur.' });
@@ -537,10 +543,10 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'The saved answer is empty.' });
           continue;
         }
-        if (locators.length === 1 && meta[0]!.role === 'combobox' && meta[0]!.tagName !== 'input') {
+        if (locators.length === 1 && primaryMeta.role === 'combobox' && primaryMeta.tagName !== 'input') {
           const selected = await selectJunkieAriaOptions(
             session.page,
-            locators[0]!,
+            primaryLocator,
             [saved.answer],
             false,
             repairInvalid,
@@ -556,7 +562,7 @@ export async function fillReviewedApplicationAnswersForSession(
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The custom employer choice could not be verified.' });
             continue;
           }
-          const validity = await waitForBrowserControlValidity(locators[0]!);
+          const validity = await waitForBrowserControlValidity(primaryLocator);
           if (!validity.valid) {
             skipped.push({ prompt: question.prompt, reason: validity.message || 'The custom employer choice failed validation after selection.' });
             continue;
@@ -565,15 +571,15 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         if (locators.length === 1 && (
-          meta[0]!.role === 'combobox' ||
-          (meta[0]!.tagName === 'input' && meta[0]!.type === 'text' && question.options.length > 0)
+          primaryMeta.role === 'combobox' ||
+          (primaryMeta.tagName === 'input' && primaryMeta.type === 'text' && question.options.length > 0)
         )) {
-          if (meta[0]!.selectedValue && !repairInvalid) {
+          if (primaryMeta.selectedValue && !repairInvalid) {
             skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
             continue;
           }
           const selected = await selectBrowserComboboxOption(
-            session.page, locators[0]!, question.prompt, saved.answer,
+            session.page, primaryLocator, question.prompt, saved.answer,
             undefined, undefined, undefined, repairInvalid
           );
           if (selected.stage !== 'ok' || !selected.selected) {
@@ -586,7 +592,7 @@ export async function fillReviewedApplicationAnswersForSession(
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The saved response does not uniquely match an available employer option.' });
             continue;
           }
-          const validity = await waitForBrowserControlValidity(locators[0]!);
+          const validity = await waitForBrowserControlValidity(primaryLocator);
           if (!validity.valid) {
             recordBrowserDebug(debugEnabled, 'browser', 'saved answer combobox validation remained invalid', {
               nativeValueMissing: validity.nativeFlags.valueMissing,
@@ -606,26 +612,27 @@ export async function fillReviewedApplicationAnswersForSession(
           filledQuestions.push(question.prompt);
           continue;
         }
-        if (locators.length === 1 && meta[0]!.tagName === 'select') {
-          if (meta[0]!.value && !repairInvalid) {
+        if (locators.length === 1 && primaryMeta.tagName === 'select') {
+          if (primaryMeta.value && !repairInvalid) {
             skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
             continue;
           }
-          const matches = meta[0]!.options.filter((option) =>
+          const matches = primaryMeta.options.filter((option) =>
             applicationAnswerMatchesOption(question.prompt, saved.answer, option.label, option.value)
           );
-          if (matches.length !== 1) {
+          const selectedOption = matches[0];
+          if (matches.length !== 1 || !selectedOption) {
             skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
             continue;
           }
-          await locators[0]!.selectOption(matches[0]!.value, { timeout: 2500 });
-          await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
-          const validity = await waitForBrowserControlValidity(locators[0]!);
+          await primaryLocator.selectOption(selectedOption.value, { timeout: 2500 });
+          await primaryLocator.evaluate((element) => (element as HTMLElement).blur());
+          const validity = await waitForBrowserControlValidity(primaryLocator);
           const [retainedValue, selectedLabel] = await Promise.all([
-            locators[0]!.inputValue({ timeout: 1500 }),
-            locators[0]!.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.label ?? '')
+            primaryLocator.inputValue({ timeout: 1500 }),
+            primaryLocator.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.label ?? '')
           ]);
-          if (retainedValue !== matches[0]!.value ||
+          if (retainedValue !== selectedOption.value ||
               !applicationAnswerMatchesOption(question.prompt, saved.answer, selectedLabel, retainedValue) ||
               !validity.valid) {
             skipped.push({ prompt: question.prompt, reason: 'The selected employer option did not retain the reviewed answer or failed validation.' });
@@ -640,12 +647,18 @@ export async function fillReviewedApplicationAnswersForSession(
         }
         const matches = question.controlOptionLabels.map((label, index) => ({ label, index }))
           .filter((item) => normalizeApplicationAnswerOption(item.label) === target);
-        if (matches.length !== 1) {
+        const selectedOption = matches[0];
+        if (matches.length !== 1 || !selectedOption) {
           skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
           continue;
         }
-        const optionIndex = matches[0]!.index;
-        const option = await locators[optionIndex]!.evaluate((element) => ({
+        const optionIndex = selectedOption.index;
+        const optionLocator = locators[optionIndex];
+        if (!optionLocator) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer option changed before it could be safely selected.' });
+          continue;
+        }
+        const option = await optionLocator.evaluate((element) => ({
           type: element instanceof HTMLInputElement ? element.type.toLowerCase() : '',
           tagName: element.tagName.toLowerCase(),
           role: element.getAttribute('role') ?? ''
@@ -655,10 +668,10 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported radio option.' });
           continue;
         }
-        await locators[optionIndex]!.click({ timeout: 1500 });
-        await locators[optionIndex]!.evaluate((element) => (element as HTMLElement).blur());
-        const validity = await waitForBrowserControlValidity(locators[optionIndex]!);
-        const checked = await locators[optionIndex]!.evaluate((element) =>
+        await optionLocator.click({ timeout: 1500 });
+        await optionLocator.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await waitForBrowserControlValidity(optionLocator);
+        const checked = await optionLocator.evaluate((element) =>
           element instanceof HTMLInputElement ? element.checked :
             element.getAttribute('aria-checked') === 'true' || element.getAttribute('aria-pressed') === 'true'
         );
@@ -671,11 +684,11 @@ export async function fillReviewedApplicationAnswersForSession(
       }
       if (question.kind === 'multi-select') {
         if (locators.length === 1 &&
-            (meta[0]!.role === 'listbox' || meta[0]!.role === 'combobox' && meta[0]!.multiple)) {
+            (primaryMeta.role === 'listbox' || primaryMeta.role === 'combobox' && primaryMeta.multiple)) {
           const requested = splitApplicationMultiSelectAnswer(saved.answer);
           const selected = await selectJunkieAriaOptions(
             session.page,
-            locators[0]!,
+            primaryLocator,
             requested,
             true,
             repairInvalid,
@@ -691,7 +704,7 @@ export async function fillReviewedApplicationAnswersForSession(
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The custom employer multi-select could not be verified.' });
             continue;
           }
-          const validity = await waitForBrowserControlValidity(locators[0]!);
+          const validity = await waitForBrowserControlValidity(primaryLocator);
           if (!validity.valid) {
             skipped.push({ prompt: question.prompt, reason: validity.message || 'The custom employer multi-select failed validation after selection.' });
             continue;
@@ -699,13 +712,13 @@ export async function fillReviewedApplicationAnswersForSession(
           filledQuestions.push(question.prompt);
           continue;
         }
-        if (locators.length !== 1 || meta[0]!.tagName !== 'select') {
+        if (locators.length !== 1 || primaryMeta.tagName !== 'select') {
           skipped.push({ prompt: question.prompt, reason: 'The employer field is not a supported multi-select control.' });
           continue;
         }
         const requested = splitApplicationMultiSelectAnswer(saved.answer);
         const matches = requested.map((answer) => {
-          return meta[0]!.options.filter((option) =>
+          return primaryMeta.options.filter((option) =>
             applicationAnswerMatchesOption(question.prompt, answer, option.label, option.value)
           );
         });
@@ -713,14 +726,18 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'Every saved response must exactly match one available employer option. Separate choices with new lines or semicolons.' });
           continue;
         }
-        const requestedValues = matches.map((options) => options[0]!.value);
-        const existingValues = meta[0]!.options.filter((option) => option.selected).map((option) => option.value);
+        const requestedValues = matches.flatMap((options) => options[0] ? [options[0].value] : []);
+        if (requestedValues.length !== requested.length) {
+          skipped.push({ prompt: question.prompt, reason: 'Every saved response must exactly match one available employer option.' });
+          continue;
+        }
+        const existingValues = primaryMeta.options.filter((option) => option.selected).map((option) => option.value);
         const expectedValues = mergeReviewedApplicationOptionValues(existingValues, requestedValues, repairInvalid);
-        await locators[0]!.selectOption(expectedValues, { timeout: 2500 });
-        await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
-        const validity = await waitForBrowserControlValidity(locators[0]!);
-        const selectedValues = await locators[0]!.evaluate((element) =>
-          Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).sort()
+        await primaryLocator.selectOption(expectedValues, { timeout: 2500 });
+        await primaryLocator.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await waitForBrowserControlValidity(primaryLocator);
+        const selectedValues = await primaryLocator.evaluate((element) =>
+          Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).toSorted()
         );
         if (!reviewedApplicationValueReadbackMatches(expectedValues.join('|'), selectedValues.join('|')) ||
             !requestedValues.every((value) => selectedValues.includes(value)) || !validity.valid) {
@@ -744,8 +761,14 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'The saved answer does not exactly identify a checkbox choice.' });
           continue;
         }
-        const targetControls = await Promise.all(targets.map((item) =>
-          locators[item.index]!.evaluate((element) => ({
+        const targetLocators = targets.map((item) => locators[item.index]);
+        if (targetLocators.some((locator) => !locator)) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer checkbox controls changed before selection.' });
+          continue;
+        }
+        const availableTargetLocators = targetLocators.filter((locator): locator is NonNullable<typeof locator> => Boolean(locator));
+        const targetControls = await Promise.all(availableTargetLocators.map((locator) =>
+          locator.evaluate((element) => ({
             tagName: element.tagName.toLowerCase(),
             type: element instanceof HTMLInputElement ? element.type.toLowerCase() : '',
             role: element.getAttribute('role') ?? ''
@@ -759,23 +782,38 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         const targetIndexes = new Set(targets.map((item) => item.index));
-        for (let index = 0; index < locators.length; index += 1) {
-          const shouldBeChecked = shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid);
-          if (meta[index]!.checked !== shouldBeChecked) {
-            await locators[index]!.click({ timeout: 1500 });
+        const controls = locators.flatMap((locator, index) => {
+          const controlMeta = meta[index];
+          return locator && controlMeta ? [{ index, locator, meta: controlMeta }] : [];
+        });
+        if (controls.length !== locators.length) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer checkbox group changed before selection.' });
+          continue;
+        }
+        for (const control of controls) {
+          const shouldBeChecked = shouldRetainReviewedApplicationCheckbox(control.meta.checked, targetIndexes.has(control.index), repairInvalid);
+          if (control.meta.checked !== shouldBeChecked) {
+            await control.locator.click({ timeout: 1500 });
           }
         }
-        await locators[targets[0]!.index]!.evaluate((element) => (element as HTMLElement).blur());
-        const validity = await waitForBrowserControlValidity(locators[targets[0]!.index]!);
-        const checked = await Promise.all(locators.map((locator) =>
+        const firstTarget = targets[0];
+        const firstTargetLocator = firstTarget ? locators[firstTarget.index] : undefined;
+        if (!firstTarget || !firstTargetLocator) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer checkbox target could not be identified.' });
+          continue;
+        }
+        await firstTargetLocator.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await waitForBrowserControlValidity(firstTargetLocator);
+        const checked = await Promise.all(controls.map(({ locator }) =>
           locator.evaluate((element) => element instanceof HTMLInputElement
             ? element.checked
             : element.getAttribute('aria-checked') === 'true' || element.getAttribute('aria-selected') === 'true' ||
               element.getAttribute('aria-pressed') === 'true')
         ));
-        if (checked.some((value, index) =>
-          value !== shouldRetainReviewedApplicationCheckbox(meta[index]!.checked, targetIndexes.has(index), repairInvalid)
-        ) || !validity.valid) {
+        if (checked.some((value, index) => {
+          const control = controls[index];
+          return !control || value !== shouldRetainReviewedApplicationCheckbox(control.meta.checked, targetIndexes.has(control.index), repairInvalid);
+        }) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain every reviewed checkbox selection or the group failed validation.' });
           continue;
         }
@@ -854,7 +892,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
 
   const fieldSelector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
   const questionSelectorSignature = fieldSelector + '|' + JUNKIE_CUSTOM_CONTROL_SELECTOR;
-  const pageUrl = (await session.page.url()).split('#', 1)[0]!;
+  const pageUrl = (await session.page.url()).split('#', 1)[0] ?? '';
   const mutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
   const cachedQuestions = session.questionCache;
   if (mutationVersion && cachedQuestions?.pageUrl === pageUrl &&
@@ -923,7 +961,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             ...repeaterItemAttributes.map((attribute) => repeaterItem.getAttribute(attribute)),
             repeaterItem.id
           ].find((value) => Boolean(value?.trim()) &&
-            !['true', 'false'].includes(value!.trim().toLowerCase()) &&
+            !['true', 'false'].includes(value?.trim().toLowerCase() ?? '') &&
             repeaterSiblings.filter((sibling) => [
               ...repeaterItemAttributes.map((attribute) => sibling.getAttribute(attribute)),
               sibling.id
@@ -1228,7 +1266,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             ...repeaterItemAttributes.map((attribute) => repeaterItem.getAttribute(attribute)),
             repeaterItem.id
           ].find((value) => Boolean(value?.trim()) &&
-            !['true', 'false'].includes(value!.trim().toLowerCase()) &&
+            !['true', 'false'].includes(value?.trim().toLowerCase() ?? '') &&
             repeaterSiblings.filter((sibling) => [
               ...repeaterItemAttributes.map((attribute) => sibling.getAttribute(attribute)),
               sibling.id
@@ -1394,7 +1432,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const names = [control.name, control.id].filter(Boolean);
       const matches = schema.fields.filter((field) => names.includes(field.name));
       if (matches.length !== 1) continue;
-      const schemaField = matches[0]!;
+      const schemaField = matches[0];
+      if (!schemaField) continue;
       control.required ||= schemaField.required;
       if (!control.choices?.length && schemaField.options.length) control.choices = schemaField.options;
       if (schemaField.options.length && control.tagName === 'input' && control.type === 'text') {
@@ -1602,7 +1641,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
             ...repeaterItemAttributes.map((attribute) => repeaterItem.getAttribute(attribute)),
             repeaterItem.id
           ].find((value) => Boolean(value?.trim()) &&
-            !['true', 'false'].includes(value!.trim().toLowerCase()) &&
+            !['true', 'false'].includes(value?.trim().toLowerCase() ?? '') &&
             repeaterSiblings.filter((sibling) => [
               ...repeaterItemAttributes.map((attribute) => sibling.getAttribute(attribute)),
               sibling.id

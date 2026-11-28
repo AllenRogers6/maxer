@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { isAllowedExternalUrl } from './url-policy.mjs';
 import { getQueueAttentionChanges } from './queue-status.mjs';
 import { getLinuxKeyringBackend } from './linux-keyring.mjs';
+import { stopChildProcesses, waitForHttpServer } from './child-process-lifecycle.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
 const linuxKeyringBackend = getLinuxKeyringBackend();
@@ -186,21 +187,6 @@ function reservePort(preferred = 4173) {
   });
 }
 
-async function waitForServer(url, child) {
-  const deadline = Date.now() + 30000;
-  while (Date.now() < deadline) {
-    if (child?.exitCode !== null && child?.exitCode !== undefined) {
-      throw new Error(`Maxer server exited with code ${child.exitCode}.`);
-    }
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(1200) });
-      if (response.status < 500) return;
-    } catch {}
-    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
-  }
-  throw new Error('Maxer server did not become ready within 30 seconds.');
-}
-
 async function startServer() {
   if (appOrigin) return appOrigin;
   if (DEV_URL) {
@@ -209,7 +195,7 @@ async function startServer() {
     if (!process.env.MAXER_DATABASE_KEY?.trim() && !encryptionDisabled) {
       throw new Error('An external encrypted development server must use the matching MAXER_DATABASE_KEY. Run npm run desktop:dev to load the key from the OS keychain.');
     }
-    await waitForServer(DEV_URL);
+    await waitForHttpServer(DEV_URL, undefined, { shouldStop: () => quitting });
     appOrigin = DEV_URL;
     return appOrigin;
   }
@@ -228,6 +214,7 @@ async function startServer() {
     throw new Error('The Maxer database encryption key must be exactly 64 hexadecimal characters.');
   }
   delete process.env.MAXER_DATABASE_KEY;
+  if (quitting) throw new Error('Maxer is shutting down.');
   const env = {
     ...process.env,
     HOST: '127.0.0.1',
@@ -263,8 +250,9 @@ async function startServer() {
   serverProcess.stderr.on('data', (chunk) => process.stderr.write(chunk));
   serverProcess.once('error', (error) => console.error('Maxer server failed to start:', error));
 
-  await waitForServer(origin, serverProcess);
+  await waitForHttpServer(origin, serverProcess, { shouldStop: () => quitting });
 
+  if (quitting) throw new Error('Maxer is shutting down.');
   if (!app.isPackaged) {
     workerProcess = spawn(nodePath, [
       '--env-file-if-exists=.env',
@@ -459,29 +447,14 @@ ipcMain.handle('maxer:configure-database-encryption', async (event, enabled) => 
   return { restartScheduled: true };
 });
 
-async function stopServerAndWorker() {
-  const children = [serverProcess, workerProcess].filter((child) => child && child.exitCode === null);
-  for (const child of children) child.kill('SIGTERM');
-  await Promise.all(children.map((child) => new Promise((resolvePromise) => {
-    if (child.exitCode !== null) return resolvePromise();
-    const forceStop = setTimeout(() => {
-      if (child.exitCode === null) child.kill('SIGKILL');
-      resolvePromise();
-    }, 12000);
-    forceStop.unref();
-    child.once('exit', () => { clearTimeout(forceStop); resolvePromise(); });
-  })));
-}
-
-function stopServer() {
-  for (const child of [serverProcess, workerProcess]) {
-    if (!child || child.exitCode !== null) continue;
-    child.kill('SIGTERM');
-    const forceStop = setTimeout(() => {
-      if (child.exitCode === null) child.kill('SIGKILL');
-    }, 10000);
-    forceStop.unref();
-  }
+let shutdownPromise;
+function stopServerAndWorker() {
+  if (shutdownPromise) return shutdownPromise;
+  shutdownPromise = stopChildProcesses([serverProcess, workerProcess]).finally(() => {
+    serverProcess = undefined;
+    workerProcess = undefined;
+  });
+  return shutdownPromise;
 }
 
 const maintenanceRequest = databaseMaintenanceRequest();
@@ -507,19 +480,26 @@ if (!gotLock) {
       }
       configureAutomaticUpdates();
       const origin = await startServer();
+      if (quitting) return;
       createTray();
       createWindow(origin);
     } catch (error) {
-      console.error(error);
-      stopServer();
-      app.exit(1);
+      if (!quitting) console.error(error);
+      await stopServerAndWorker();
+      if (!quitting) app.exit(1);
     }
   });
 }
 
-app.on('before-quit', () => {
+let quitAfterShutdown = false;
+app.on('before-quit', (event) => {
+  if (quitAfterShutdown) return;
+  event.preventDefault();
   quitting = true;
-  stopServer();
+  void stopServerAndWorker().finally(() => {
+    quitAfterShutdown = true;
+    app.quit();
+  });
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

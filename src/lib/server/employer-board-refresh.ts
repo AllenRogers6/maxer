@@ -130,7 +130,7 @@ export async function refreshEmployerBoardDirectory(
     }
   }
   const candidates = [...deduplicatedCandidates.values()]
-    .sort((left, right) => Number(Boolean(right.sourceId)) - Number(Boolean(left.sourceId))
+    .toSorted((left, right) => Number(Boolean(right.sourceId)) - Number(Boolean(left.sourceId))
       || Number(Boolean(right.discoveryDomain)) - Number(Boolean(left.discoveryDomain))
       || left.name.localeCompare(right.name) || left.directoryId.localeCompare(right.directoryId))
     .slice(0, Math.max(1, Math.min(20, Math.floor(limit))));

@@ -142,7 +142,7 @@ describe('saved resume document API and preview', () => {
       title: 'Jordan Taylor - Revised Resume',
       content: { ...content, summary: 'Updated, evidence-backed customer support summary.' },
       sections: sections.map((section) => section.id === 'custom-highlights'
-        ? { ...section, content: 'Documented customer issues and verified resolutions.' }
+        ? Object.assign({}, section, { content: 'Documented customer issues and verified resolutions.' })
         : section)
     })));
     expect(updated.status).toBe(200);

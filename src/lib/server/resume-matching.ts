@@ -103,8 +103,9 @@ export function scoreRequirementEvidence(value: string, signals: RequirementSign
     for (const term of terms) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
   }
   for (let index = 0; index < signals.length; index += 1) {
-    const signal = signals[index]!;
-    const terms = signalTerms[index]!;
+    const signal = signals[index];
+    const terms = signalTerms[index];
+    if (!signal || !terms) continue;
     if (!terms.length || (terms.length === 1 && !matchesRequirementPhrase(value, signal.text))) continue;
     const termWeight = (term: string) => 1 + Math.log(1 + signals.length / (frequencies.get(term) ?? 1));
     const totalWeight = terms.reduce((sum, term) => sum + termWeight(term), 0);
@@ -137,7 +138,7 @@ export function rankRequirementEvidence(
       item,
       score: scoreRequirementEvidence(item.text, [requirement]).score
     })).filter((candidate) => candidate.score > 0)
-      .sort((left, right) => right.score - left.score);
+      .toSorted((left, right) => right.score - left.score);
     const best = rankedEvidence[0];
     return best ? [{
       ...best.item,
@@ -145,5 +146,5 @@ export function rankRequirementEvidence(
       weight: requirement.weight,
       matchScore: Math.round(best.score * 100) / 100
     }] : [];
-  }).sort((left, right) => right.weight - left.weight || right.matchScore - left.matchScore);
+  }).toSorted((left, right) => right.weight - left.weight || right.matchScore - left.matchScore);
 }
