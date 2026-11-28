@@ -990,7 +990,7 @@
 </Dialog>
 
 {#if !data.authenticated}
-  <main class="auth-shell">
+  <main class="auth-shell" class:guest-mode={data.guest}>
     <section class="auth-card">
       {#if data.guest}
         <div class="guest-intro">
