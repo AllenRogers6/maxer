@@ -202,6 +202,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--shadow-card': dark ? '0 8px 28px rgb(0 0 0 / 20%)' : '0 8px 28px rgb(21 55 51 / 5%)',
     '--background': selected.background,
     '--surface': selected.surface,
+    '--panel': selected.surface,
     '--surface-raised': selected.surface,
     '--surface-muted': selected.surfaceMuted,
     '--text': text,

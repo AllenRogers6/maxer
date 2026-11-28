@@ -15,7 +15,8 @@ describe('first-paint theme bootstrap', () => {
     expect(script).toBeGreaterThan(head);
     expect(body).toBeGreaterThan(script);
     expect(bootstrap).toContain("localStorage.getItem('maxer-theme-v1')");
-    expect(bootstrap).toContain("root.style.setProperty(name, value)");
+    expect(bootstrap).toContain("root.style.setProperty(name, token)");
+    expect(bootstrap).toContain("'--panel': selected.surface");
     expect(bootstrap).toContain("root.dataset.theme = dark ? 'dark' : 'light'");
   });
 

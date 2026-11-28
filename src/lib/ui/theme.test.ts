@@ -59,6 +59,7 @@ describe('theme contrast safeguards', () => {
     ]));
     const variables = buildThemeVariables(defaultThemePreferences(), false);
     expect(variables['--surface']).toBe(variables['--mx-surface']);
+    expect(variables['--panel']).toBe(variables['--mx-surface']);
     expect(variables['--surface-muted']).toBe(variables['--mx-surface-muted']);
     expect(variables['--text']).toBe(variables['--mx-text']);
     expect(variables['--muted']).toBe(variables['--mx-muted']);

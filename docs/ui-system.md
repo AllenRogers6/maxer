@@ -8,22 +8,22 @@ The content shell owns the page width, spacing, typography, and responsive behav
 
 ## Theme and first paint
 
-\`src/app.html\` contains a synchronous bootstrap after the generated head and before the body. It reads \`maxer-theme-v1\`, resolves system color preference, computes the initial color tokens, and updates the browser theme-color metadata before the first page paint. If storage is blocked or its value is malformed, it falls back to the system appearance instead of briefly forcing light mode. \`+layout.svelte\` reapplies the same preferences after hydration and listens for local preference changes and cross-tab storage updates.
+`src/app.html` contains a synchronous bootstrap after the generated head and before the body. It reads `maxer-theme-v1`, resolves system color preference, computes the initial color tokens, and updates the browser theme-color metadata before the first page paint. If storage is blocked or its value is malformed, it falls back to the system appearance instead of briefly forcing light mode. `+layout.svelte` reapplies the same preferences after hydration and listens for local preference changes and cross-tab storage updates.
 
-\`src/lib/ui/theme.ts\` is the source of truth for runtime theme tokens and available accent palettes. The app-template bootstrap mirrors the small set of theme calculations needed before hydration; keep the preset keys and values synchronized. The \`theme-bootstrap.test.ts\` test protects script order and preset coverage.
+`src/lib/ui/theme.ts` is the source of truth for runtime theme tokens and available accent palettes. The app-template bootstrap mirrors the small set of theme calculations needed before hydration; keep the preset keys and values synchronized. The `theme-bootstrap.test.ts` test protects script order and preset coverage.
 
 ## Tokens
 
-New UI should consume \`--mx-*\` tokens:
+New UI should consume `--mx-*` tokens:
 
-- Surfaces: \`--mx-background\`, \`--mx-surface\`, \`--mx-surface-muted\`, \`--mx-surface-elevated\`
-- Text: \`--mx-text\`, \`--mx-muted\`
-- Accent: \`--mx-accent\`, \`--mx-accent-strong\`, \`--mx-accent-soft\`, \`--mx-accent-foreground\`
-- Borders and focus: \`--mx-border\`, \`--mx-border-strong\`, \`--mx-focus\`
-- Status: \`--mx-success\`, \`--mx-warning\`, \`--mx-danger\`, \`--mx-info\` and their soft backgrounds
-- Elevation: \`--mx-shadow\`, \`--mx-shadow-soft\`, \`--mx-shadow-popover\`
+- Surfaces: `--mx-background`, `--mx-surface`, `--mx-surface-muted`, `--mx-surface-elevated`
+- Text: `--mx-text`, `--mx-muted`
+- Accent: `--mx-accent`, `--mx-accent-strong`, `--mx-accent-soft`, `--mx-accent-foreground`
+- Borders and focus: `--mx-border`, `--mx-border-strong`, `--mx-focus`
+- Status: `--mx-success`, `--mx-warning`, `--mx-danger`, `--mx-info` and their soft backgrounds
+- Elevation: `--mx-shadow`, `--mx-shadow-soft`, `--mx-shadow-popover`
 
-Compatibility aliases (\`--surface\`, \`--surface-muted\`, \`--background\`, \`--text\`, \`--muted\`, \`--border\`, \`--accent\`, and semantic status aliases) are emitted by \`theme.ts\` for older page styles. Prefer the \`--mx-*\` names in new or edited components. Avoid hard-coded foreground/background colors except for user-authored document output, data visualization, and explicitly meaningful status/risk palettes.
+Compatibility aliases (`--surface`, `--panel`, `--surface-muted`, `--background`, `--text`, `--muted`, `--border`, `--accent`, and semantic status aliases) are emitted by `theme.ts` for older page styles. Prefer the `--mx-*` names in new or edited components. Avoid hard-coded foreground/background colors except for user-authored document output, data visualization, and explicitly meaningful status/risk palettes.
 
 ## Page workflow guidelines
 
