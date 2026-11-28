@@ -1803,7 +1803,7 @@
   .workspace-shortcuts{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:-8px 0 15px;padding:8px;border:1px solid var(--mx-border);border-radius:13px;background:var(--mx-surface-muted)}
   .workspace-shortcuts a{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:6px 9px;border-radius:8px;color:var(--mx-muted);font-size:10px;font-weight:750;text-decoration:none;transition:background var(--mx-motion-fast),color var(--mx-motion-fast)}
   .workspace-shortcuts a:hover{background:var(--mx-accent-soft);color:var(--mx-accent-strong)}
-  .workspace-shortcuts a :global(.material-symbols-outlined){color:var(--mx-accent);font-size:17px}
+  .workspace-shortcuts a :global(.material-symbols-outlined){color:var(--mx-accent-strong);font-size:17px}
   .workspace-shortcuts :global(.ui-badge){margin-left:auto;font-variant-numeric:tabular-nums}
   .content > :global(.ui-page-header){margin-bottom:17px}
   .content > :global(.ui-page-header .ui-page-description){max-width:760px}
