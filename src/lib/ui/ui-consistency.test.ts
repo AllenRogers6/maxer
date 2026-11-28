@@ -241,6 +241,7 @@ describe('application UI consistency', () => {
     expect(select).toContain('aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined}');
     expect(select).toContain('aria-label={label?undefined:placeholder}');
     expect(select).toContain('document.addEventListener(\'pointerdown\',closeWhenOutside)');
+    expect(select).toContain('onfocusout={closeWhenFocusLeaves}');
     expect(select).toContain('if(event.key===\'Escape\'&&open)');
     expect(skeleton).toContain('@media(prefers-reduced-motion:reduce)');
     expect(disclosure).toContain('<Icon name="expand_more" size={20} />');
