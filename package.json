@@ -67,7 +67,7 @@
     "pretest:feature-journeys": "npm run build",
     "pretest:api": "npm run prepare:pdf-fonts",
     "test:coverage": "svelte-kit sync && vitest run --coverage",
-    "test:component-dom": "svelte-kit sync && VITEST_DOM=1 vitest run src/lib/components/ui/DisclosureSection.dom.test.ts src/lib/components/ui/ToastHost.dom.test.ts"
+    "test:component-dom": "svelte-kit sync && vitest run src/lib/components/ui/DisclosureSection.dom.test.ts src/lib/components/ui/ToastHost.dom.test.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
