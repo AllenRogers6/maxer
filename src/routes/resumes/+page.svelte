@@ -320,8 +320,11 @@
     title="Resumes & profile"
     description="Keep your career details accurate, maintain reusable resume versions, and tailor a copy for each application."
   >
-    <a slot="actions" class="secondary" href="/resume-builder">Open Resume Studio</a>
-    <a slot="actions" class="quiet-button" href="/">Find jobs to tailor for</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/resume-builder">Open Resume Studio</a>
+    <a  class="quiet-button" href="/">Find jobs to tailor for</a>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="resume-workflow" aria-label="Resume workflow">
