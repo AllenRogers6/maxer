@@ -379,12 +379,12 @@ function openVersion(letter:Letter) {
   .cover-letter-page :global(.ui-page-description) { max-width: 760px; }
   .cover-letter-integrity-note { display: grid; grid-template-columns: 28px minmax(0,1fr); align-items: center; gap: 9px; padding: 12px 14px; border: 1px solid color-mix(in srgb,var(--mx-success) 28%,var(--mx-border)); border-radius: 12px; background: var(--mx-success-soft); }
   .cover-letter-integrity-note > :global(.material-symbols-outlined) { color: var(--mx-success); }
-  .cover-letter-integrity-note p { margin: 0; color: var(--mx-text); font-size: 11px; line-height: 1.5; }
+  .cover-letter-integrity-note p { margin: 0; color: var(--mx-text); font-size: 12px; line-height: 1.5; }
   .cover-letter-integrity-note strong { color: var(--mx-success); }
   .document-workflow-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); }
-  .document-workflow-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
+  .document-workflow-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; }
   .document-workflow-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
-  .document-workflow-nav a span { color: var(--mx-accent); font-size: 9px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .document-workflow-nav a span { color: var(--mx-accent); font-size: 10px; font-weight: 900; font-variant-numeric: tabular-nums; }
   .cover-letter-page #cover-letter-preferences,.cover-letter-page #cover-letter-evidence,.cover-letter-page #cover-letter-editor,.cover-letter-page #cover-letter-review,.cover-letter-page #cover-letter-history { scroll-margin-top: 24px; }
   .cover-letter-page .cover-letter-preview { padding: clamp(18px,3vw,30px); border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); color: var(--mx-text); }
   .cover-letter-page .cover-letter-preview p { color: var(--mx-text); line-height: 1.65; }
