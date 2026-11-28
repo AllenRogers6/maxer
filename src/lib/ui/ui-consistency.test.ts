@@ -173,9 +173,12 @@ describe('application UI consistency', () => {
     expect(layout).toContain('class="sidebar-collapse-toggle"');
     expect(layout).toContain('aria-controls="primary-navigation"');
     expect(layout).toContain('class="nav-label"');
+    expect(layout).toContain('title="Jobs"');
+    expect(layout).toContain('title="Find My Career"');
     expect(themeOverrides).toContain('.global-nav.sidebar-collapsed {');
     expect(themeOverrides).toContain('width:84px;');
     expect(themeOverrides).toContain('.global-nav.sidebar-collapsed nav > a,');
+    expect(themeOverrides).toContain('body:has(.global-nav.sidebar-collapsed) .onboarding-panel');
     expect(shellLayoutStyles).toContain('body:has(.global-nav.sidebar-collapsed) #main-content.route-transition');
     expect(themeOverrides).toContain('@media (max-width: 1100px) {\n  .global-nav .sidebar-collapse-toggle { display:none; }');
   });
