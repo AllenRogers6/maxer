@@ -2280,7 +2280,7 @@
   .settings-profile-summary strong { color: var(--mx-text); font-size: 13px; }
   .settings-profile-summary span { color: var(--mx-muted); font-size: 12px; overflow-wrap: anywhere; }
   .settings-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .settings-overview a { display: flex; min-width: 0; min-height: 42px; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-muted); text-decoration: none; transition: border-color var(--mx-motion-fast), background var(--mx-motion-fast), color var(--mx-motion-fast); }
+  .settings-overview a { display: flex; min-width: 0; min-height: 44px; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-muted); text-decoration: none; transition: border-color var(--mx-motion-fast), background var(--mx-motion-fast), color var(--mx-motion-fast); }
   .settings-overview a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .settings-overview a :global(.material-symbols-outlined) { flex: 0 0 auto; color: var(--mx-accent); font-size: 17px; }
   .settings-overview strong { overflow: hidden; color: inherit; font-size: 10px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
