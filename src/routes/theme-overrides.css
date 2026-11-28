@@ -94,22 +94,6 @@ body {
   color: var(--mx-text);
 }
 
-.panel,
-.metrics article,
-.job-card,
-.account-card,
-.ui-card,
-.empty-state,
-.resume-card,
-.insight-card,
-.career-card,
-.plugin-card,
-.extension-card,
-.vault-credential,
-.credential-card {
-  box-shadow: var(--mx-shadow-soft);
-}
-
 .panel { padding: clamp(16px,2vw,24px); }
 .metrics { gap: 12px; }
 .metrics article { border-radius: var(--mx-radius-card); }
@@ -127,7 +111,7 @@ body {
 .job-meta span,.tag,.chip,.pill { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-muted); }
 .settings-overview a { border-radius: 14px; text-decoration: none; transition: border-color var(--mx-motion-fast),background var(--mx-motion-fast),transform var(--mx-motion-fast); }
 .settings-overview a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); transform: translateY(-1px); }
-.settings-anchor-nav { position: sticky; top: 14px; z-index: 10; display: flex; flex-wrap: wrap; gap: 5px; border-radius: 14px; box-shadow: var(--mx-shadow-soft); }
+.settings-anchor-nav { position: sticky; top: 14px; z-index: 10; display: flex; flex-wrap: wrap; gap: 5px; border-radius: 14px; box-shadow: none; }
 .settings-anchor-nav a { color: var(--mx-muted); }
 .settings-anchor-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
 
@@ -333,7 +317,7 @@ html[data-motion="off"] *::after {
 }
 
 @media (min-width: 1101px) {
-  .global-nav { transition:width var(--mx-motion-standard) var(--mx-ease-standard); }
+  .global-nav { transition:none; }
   .global-nav.sidebar-collapsed {
     width:84px;
     overflow:visible;
