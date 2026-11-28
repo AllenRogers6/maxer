@@ -197,7 +197,7 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('.source-card-actions button { width:100%; min-width:0;');
     expect(sourcesPage).toContain('.source-results-column { position:static; top:auto; display:grid;');
     expect(sourcesPage).toContain('max-width:none; max-height:none; height:auto; min-width:0; overflow:visible;');
-    expect(sourcesPage).toContain('.source-card-grid { display:grid; grid-template-columns:repeat(3,max-content); justify-content:space-between; align-items:stretch;');
+    expect(sourcesPage).toContain('.source-card-grid { display:grid; grid-template-columns:repeat(4,max-content); justify-content:space-between; align-items:stretch;');
     expect(sourcesPage).toContain('.source-card { display:grid; align-content:start; justify-self:start; gap:12px; min-width:0; width:fit-content; max-width:100%;');
     expect(sourcesPage).toContain('.source-card-actions { display:grid; grid-template-columns:repeat(2,minmax(0,148px)); align-items:center; gap:7px; width:fit-content; max-width:100%;');
     expect(sourcesPage).toContain('.source-card-grid { grid-template-columns:repeat(2,max-content); justify-content:space-between; }');
