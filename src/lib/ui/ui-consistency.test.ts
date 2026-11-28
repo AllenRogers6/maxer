@@ -181,7 +181,7 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('href="#source-setup"');
     expect(sourcesPage.indexOf('id="directory"')).toBeLessThan(sourcesPage.indexOf('id="your-sources"'));
     expect(sourcesPage.indexOf('id="your-sources"')).toBeLessThan(sourcesPage.indexOf('id="source-setup"'));
-    expect(sourcesPage).toContain('class="source-directory-filters"');
+    expect(sourcesPage).toContain('class="compact-form source-directory-filters"');
     expect(sourcesPage).toContain('class="source-directory-import"');
     expect(sourcesPage).toContain('class="source-directory-notes"');
     expect(sourcesPage).toContain('class="source-bulk-controls"');
