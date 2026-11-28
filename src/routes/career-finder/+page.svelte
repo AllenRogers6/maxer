@@ -758,7 +758,7 @@
   .career-catalog-card-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
   .career-soc { color: var(--mx-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
   .career-catalog-title { color: var(--mx-text); font-weight: 750; text-decoration: none; }
-  .career-catalog-title:hover, .career-description-title a:hover { color: var(--mx-accent); }
+  .career-catalog-title:hover, .career-description-title a:hover { color: var(--mx-accent-strong); }
   .career-catalog-card > p, .career-description-card > p { margin: 0; color: var(--mx-muted); font-size: .86rem; line-height: 1.5; }
   .career-catalog-card .career-sample-task { color: var(--mx-text); }
   .career-catalog-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; margin-top: .35rem; }
@@ -782,7 +782,7 @@
   .career-history-list { display: grid; gap: .55rem; }
   .career-history-heading-actions { display: flex; align-items: center; gap: .6rem; }
   .career-history-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .75rem; }
-  .career-history-item.active { border-color: var(--mx-accent); }
+  .career-history-item.active { border-color: var(--mx-accent-strong); }
   .career-history-item > div:first-child { display: grid; gap: .2rem; min-width: 0; }
   .career-history-item small { color: var(--mx-muted); }
   .career-history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
@@ -812,7 +812,7 @@
   .career-question legend { font-weight: 650; margin-bottom: .65rem; }
   .career-rating-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; }
   .career-rating-options button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; min-height: 4rem; border: 1px solid var(--mx-border); border-radius: .7rem; background: var(--mx-surface); color: var(--mx-text); padding: .45rem .25rem; font-size: 12px; cursor: pointer; }
-  .career-rating-options button.chosen { border-color: var(--mx-accent); background: color-mix(in srgb, var(--mx-accent) 11%, var(--mx-surface)); }
+  .career-rating-options button.chosen { border-color: var(--mx-accent-strong); background: color-mix(in srgb, var(--mx-accent) 11%, var(--mx-surface)); }
   .rating-value { display: grid; place-items: center; width: 1.55rem; height: 1.55rem; border-radius: 50%; background: var(--mx-surface-muted); font-weight: 750; font-size: .8rem; }
   .career-context-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.5rem; }
   .career-context-grid label { display: grid; gap: .5rem; font-weight: 600; }
@@ -826,7 +826,7 @@
   .career-ranking-row > span:first-child { display: grid; gap: .2rem; }
   .career-ranking-row small { color: var(--mx-muted); font-weight: 400; line-height: 1.4; }
   .career-ranking-control { display: grid; grid-template-columns: minmax(4rem,1fr) minmax(6.5rem,auto); align-items: center; gap: .65rem; }
-  .career-ranking-control input { width: 100%; accent-color: var(--mx-accent); }
+  .career-ranking-control input { width: 100%; accent-color: var(--mx-accent-strong); }
   .career-ranking-control strong { font-size: .78rem; text-align: right; }
   .career-ranking-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: var(--mx-muted); font-size: .8rem; }
   .career-match-factor-list { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
@@ -845,7 +845,7 @@
   .career-interest-row small { font-size: .8rem; margin-top: .35rem; }
   .career-match-list { display: grid; gap: .65rem; }
   .career-match-card { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 1.25rem; align-items: start; gap: .85rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .85rem; background: var(--mx-surface); color: inherit; text-decoration: none; transition: border-color .15s ease, transform .15s ease; }
-  .career-match-card:hover { border-color: var(--mx-accent); transform: translateY(-1px); }
+  .career-match-card:hover { border-color: var(--mx-accent-strong); transform: translateY(-1px); }
   .career-match-rank { display: grid; place-items: center; height: 2.5rem; border-radius: .65rem; background: var(--mx-surface-muted); font-weight: 750; font-variant-numeric: tabular-nums; }
   .career-match-title-row { display: flex; justify-content: space-between; gap: .8rem; align-items: start; }
   .career-match-title-row h4 { margin: .15rem 0 .5rem; }
