@@ -1707,7 +1707,7 @@
     .source-directory-results>.employer-board-directory-entry { grid-template-columns:minmax(0,1fr); }
     .employer-board-review-action { width:176px; max-width:100%; min-width:0; justify-self:start; }
     .source-card { padding:13px; }
-    .source-card-grid { grid-template-columns:minmax(0,1fr); }
+    .source-directory-results,.source-card-grid { grid-template-columns:minmax(0,1fr); }
     .source-card-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .source-setup-grid { grid-template-columns:minmax(0,1fr); }
     .source-workspace .source-pagination { align-items:flex-start; flex-direction:column; }
