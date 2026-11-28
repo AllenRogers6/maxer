@@ -13,6 +13,69 @@
   import { applyMotionPreference, applyMotionStyle, defaultInterfacePreferences, loadInterfacePreferences, MOTION_STYLES, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   export let data: PageData;
 
+  function animateMotionPreview(node: HTMLElement) {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let observer: IntersectionObserver | undefined;
+    let replayTimer: number | null = null;
+    let isVisible = false;
+
+    const canAnimate = () => (
+      !reducedMotion.matches &&
+      !document.hidden &&
+      document.documentElement.dataset.motion !== 'off'
+    );
+
+    const replay = () => {
+      if (!isVisible || !canAnimate()) return;
+      node.classList.remove('is-playing');
+      void node.offsetWidth;
+      node.classList.add('is-playing');
+    };
+
+    const stop = () => {
+      if (replayTimer !== null) {
+        window.clearInterval(replayTimer);
+        replayTimer = null;
+      }
+      node.classList.remove('is-playing');
+    };
+
+    const sync = () => {
+      if (!isVisible || !canAnimate()) {
+        stop();
+        return;
+      }
+      if (replayTimer !== null) return;
+      replay();
+      replayTimer = window.setInterval(replay, 2800);
+    };
+
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(([entry]) => {
+        isVisible = Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.2);
+        sync();
+      }, { threshold: 0.2 });
+      observer.observe(node);
+    } else {
+      isVisible = true;
+      sync();
+    }
+
+    reducedMotion.addEventListener('change', sync);
+    window.addEventListener('maxer-ui-preferences-change', sync);
+    document.addEventListener('visibilitychange', sync);
+
+    return {
+      destroy() {
+        observer?.disconnect();
+        reducedMotion.removeEventListener('change', sync);
+        window.removeEventListener('maxer-ui-preferences-change', sync);
+        document.removeEventListener('visibilitychange', sync);
+        stop();
+      }
+    };
+  }
+
   type PendingPreferenceConfirmation =
     | { kind: 'reset-signals'; scope: 'behavior' | 'feedback' | 'all'; title: string; description: string; buttonLabel: string; variant: 'danger' }
     | { kind: 'purge-snapshots'; retentionDays: 30 | 90 | 365; title: string; description: string; buttonLabel: string; variant: 'danger' }
@@ -1310,7 +1373,7 @@
           {#each MOTION_STYLES as style (style.value)}
             <label class="motion-style-option" class:chosen={interfacePreferences.motionStyle === style.value} data-motion-style={style.value}>
               <input type="radio" name="motion-style" value={style.value} bind:group={interfacePreferences.motionStyle} onchange={persistInterfacePreferences} />
-              <span class="motion-style-preview" aria-hidden="true">
+              <span class="motion-style-preview" use:animateMotionPreview aria-hidden="true">
                 <span class="motion-preview-heading">
                   <span class="motion-preview-brand"></span>
                   <span class="motion-preview-heading-line"></span>
