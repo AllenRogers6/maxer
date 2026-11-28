@@ -117,6 +117,7 @@ The expanded branch includes focused regression suites for these stateful bounda
 | --- | --- |
 | Source access policies | Default-deny initialization, authentication, policy persistence, approved/restricted/revoked states, HTTPS evidence, permission-basis requirements, capability allowlists, malformed policy input, and rate-limit bounds |
 | Saved resume documents | Strict section validation, custom-section persistence, optimistic revision conflicts, PDF preview headers/content, and safe handling of corrupted stored JSON |
+| Resume Studio saved designs | Authenticated create/list/update/delete lifecycle, schema validation, optimistic version conflicts, stale-write rejection, and missing-design behavior |
 | Local AI settings | Authentication, strict input validation, numeric/path/hash bounds, partial-update behavior, and preservation of settings omitted from a patch |
 | Plugin packages | ZIP corruption, traversal and size limits, malformed archives, inspection-token owner/digest binding, one-time token use, over-grant prevention, and inspection without installation side effects |
 | Browser assistance | Authentication, malformed startup and pause/resume requests, typed manual-handoff errors, absent-session inspection, and idempotent stop behavior |

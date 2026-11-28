@@ -22,7 +22,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   try {
     const value = parsed.data;
     const design = saveResumeBuilderDesign({
-      ...(value.id ? { id: value.id, expectedVersion: value.expectedVersion! } : {}),
+      ...(value.id && value.expectedVersion !== undefined
+        ? { id: value.id, expectedVersion: value.expectedVersion }
+        : {}),
       name: value.name,
       description: value.description,
       template: value.template,
