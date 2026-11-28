@@ -29,7 +29,7 @@
   };
 
   function formatStatus(status: string): string {
-    return statusLabels[status] ?? status.replace(/_/g, ' ').replace(/\\b\\w/g, (character) => character.toUpperCase());
+    return statusLabels[status] ?? status.replace(/_/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
   }
 
   const stageGroups = [
