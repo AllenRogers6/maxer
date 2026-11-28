@@ -5,6 +5,8 @@
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
   import { showToast } from '#lib/ui/toasts.js';
   import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
   export let data: PageData;
@@ -81,6 +83,17 @@
     if (applicationSort === 'applied_newest') return Date.parse(right.appliedAt ?? '') - Date.parse(left.appliedAt ?? '');
     return Date.parse(latestActivityAt(right)) - Date.parse(latestActivityAt(left));
   });
+  $: applicationSummary = [
+    { label: 'Total tracked', count: data.applications.length, detail: 'All application stages' },
+    { label: 'Active pipeline', count: data.applications.filter((application) => !['rejected', 'withdrawn', 'closed'].includes(application.status)).length, detail: 'Still in progress' },
+    { label: 'Scheduled follow-ups', count: data.applications.filter((application) => Boolean(application.followUpAt)).length, detail: 'Have a follow-up date' },
+    { label: 'Positive progress', count: data.applications.filter((application) => ['assessment', 'interview_requested', 'interview_scheduled', 'offer'].includes(application.status)).length, detail: 'Assessment, interview, or offer' }
+  ];
+  function clearApplicationFilters(): void {
+    applicationSearch = '';
+    applicationStatusFilter = 'all';
+    applicationSort = 'recent_activity';
+  }
   let savingId = '';
   let savingPreparationId = '';
   let browserAssistanceNotice = '';
@@ -1070,20 +1083,51 @@
   }
 </script>
 
-<svelte:head><title>Applications · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">APPLICATION TRACKER</p>
-  <h1>Applications</h1>
-  <p class="muted">Track applications, prepare documents, and review answers. Maxer may submit only when the exact employer host has documented submit permission and you separately approve that specific application; all other destinations stay manual.</p>
+<svelte:head>
+  <title>Applications · Maxer</title>
+  <meta name="description" content="Track application stages, review follow-ups, and manage approved application preparation in Maxer." />
+</svelte:head>
+<main class="content standalone application-page">
+  <PageHeader
+    eyebrow="APPLICATION TRACKER"
+    title="Applications"
+    description="Track every application, see what needs attention, and keep the next step clear."
+  >
+    <a slot="actions" class="secondary" href="/">Find jobs</a>
+    <a slot="actions" class="quiet-button" href="/needs-you">Needs you</a>
+    <a slot="actions" class="quiet-button" href="/application-sessions">Queue & permissions</a>
+  </PageHeader>
+
+  <section class="application-summary" aria-label="Application overview">
+    {#each applicationSummary as metric}
+      <article class="application-metric">
+        <span>{metric.label}</span>
+        <strong>{metric.count}</strong>
+        <small>{metric.detail}</small>
+      </article>
+    {/each}
+  </section>
+
+  <aside class="automation-policy-note" aria-label="Application submission safeguards">
+    <span><Icon name="verified_user" size={19} /></span>
+    <p><strong>Submission remains permission-gated.</strong> Maxer may submit only when the exact employer host has documented submit permission and you separately approve that specific application. Unsupported or unapproved destinations remain manual.</p>
+    <a href="/preferences#application-permissions">Review controls</a>
+  </aside>
+
   <section class="panel application-filters" aria-label="Filter applications">
-    <label for="application-search">Find an application<input id="application-search" bind:value={applicationSearch} placeholder="Search job title, employer, or location…" /></label>
-    <label for="application-status-filter">Filter by stage
+    <div class="application-filter-heading">
+      <div><p class="eyebrow">FIND A RECORD</p><h2>Filter applications</h2></div>
+      {#if applicationSearch || applicationStatusFilter !== 'all' || applicationSort !== 'recent_activity'}
+        <button class="quiet-button" type="button" onclick={clearApplicationFilters}>Clear filters</button>
+      {/if}
+    </div>
+    <label for="application-search">Search<input id="application-search" type="search" bind:value={applicationSearch} placeholder="Job title, employer, or location…" /></label>
+    <label for="application-status-filter">Application stage
       <select id="application-status-filter" bind:value={applicationStatusFilter}>
         <option value="all">Any stage</option><option value="active">Active</option><option value="saved">Saved</option><option value="preparing">Preparing</option><option value="ready">Ready to apply</option><option value="applied">Applied</option><option value="assessment">Assessment</option><option value="interview_requested">Interview requested</option><option value="interview_scheduled">Interview scheduled</option><option value="offer">Offer</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option><option value="closed">Closed</option>
       </select>
     </label>
-    <label for="application-sort">Sort applications
+    <label for="application-sort">Sort by
       <select id="application-sort" bind:value={applicationSort}>
         <option value="recent_activity">Most recent activity</option>
         <option value="oldest_activity">Oldest activity</option>
@@ -1092,9 +1136,11 @@
         <option value="company_az">Employer A–Z</option>
       </select>
     </label>
-    <span class="fine-print">{filteredApplications.length} of {data.applications.length} applications</span>
+    <div class="application-result-count" aria-live="polite">
+      <Badge>{filteredApplications.length} of {data.applications.length}</Badge>
+      <span>applications shown</span>
+    </div>
   </section>
-  <p><a class="secondary" href="/application-sessions">Manage application sessions and employer permissions →</a></p>
   <DisclosureSection id="applications-auto-apply-guide" title="More options" summary="Understand preparation, review, and approval" tier="more">
 <section class="panel application-preparation" aria-label="How to use Auto Apply">
     <h2>How Auto Apply works</h2>
@@ -1734,6 +1780,22 @@
 </main>
 
 <style>
+  .application-page :global(.ui-page-header) { margin-bottom: 20px; }
+  .application-page :global(.ui-page-description) { max-width: 680px; }
+  .application-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin-bottom: 17px; }
+  .application-metric { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
+  .application-metric span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
+  .application-metric strong { color: var(--mx-text); font-size: 26px; font-weight: 820; letter-spacing: -.05em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .application-metric small { color: var(--mx-muted); font-size: 10px; }
+  .automation-policy-note { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: center; gap: 11px; margin-bottom: 20px; padding: 12px 14px; border: 1px solid color-mix(in srgb,var(--mx-info) 25%,var(--mx-border)); border-radius: 13px; background: var(--mx-info-soft); }
+  .automation-policy-note > span { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 9px; background: color-mix(in srgb,var(--mx-info) 12%,var(--mx-surface)); color: var(--mx-info); }
+  .automation-policy-note p { margin: 0; color: var(--mx-text); font-size: 11px; line-height: 1.5; }
+  .automation-policy-note p strong { color: var(--mx-info); }
+  .automation-policy-note a { color: var(--mx-info); font-size: 10px; font-weight: 800; white-space: nowrap; }
+  .application-filter-heading { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 12px; }
+  .application-filter-heading .eyebrow { margin: 0 0 4px; }
+  .application-filter-heading h2 { margin: 0; font-size: 16px; }
+  .application-result-count { display: flex; align-items: center; gap: 7px; color: var(--mx-muted); font-size: 10px; white-space: nowrap; }
   .application-filters {
     display: grid;
     grid-template-columns: minmax(220px, 1.5fr) repeat(2, minmax(170px, 1fr)) auto;
@@ -1786,10 +1848,17 @@
     overflow-wrap: anywhere;
   }
 
+  @media (max-width: 900px) {
+    .application-summary { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  }
+
   @media (max-width: 760px) {
     .application-filters {
       grid-template-columns: 1fr;
     }
+
+    .application-filter-heading { grid-column: 1; }
+    .application-result-count { justify-content: flex-start; }
 
     .application-card-heading {
       flex-direction: column;
@@ -1967,6 +2036,16 @@
 
   .application-question-empty {
     text-align: center;
+  }
+
+  @media (max-width: 560px) {
+    .application-page :global(.ui-page-actions) { width: 100%; }
+    .application-page :global(.ui-page-actions a) { flex: 1 1 auto; }
+    .application-summary { gap: 8px; }
+    .application-metric { padding: 12px; }
+    .application-metric strong { font-size: 23px; }
+    .automation-policy-note { grid-template-columns: 28px minmax(0,1fr); align-items: start; }
+    .automation-policy-note a { grid-column: 2; justify-self: start; }
   }
 
   @media (max-width: 600px) {
