@@ -81,15 +81,6 @@ export interface CoverLetterRevision {
   createdAt: string;
 }
 
-interface CoverLetterRevisionRow {
-  id: string;
-  documentId: string;
-  version: number;
-  status: 'draft' | 'confirmed';
-  content_json: string;
-  change_note: string | null;
-  created_at: string;
-}
 
 const COVER_LETTER_SELECT = `SELECT c.*, COALESCE((SELECT MAX(version) FROM cover_letter_revisions v WHERE v.cover_letter_id = c.id), 1) AS version FROM cover_letters c`;
 

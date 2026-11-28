@@ -4,7 +4,7 @@ import { getVersionedDocumentRevision, listVersionedDocumentRevisions, persistVe
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobContent, parseJobRequirements, type ParsedJobContent, type ParsedJobRequirements } from '#lib/job-content.js';
-import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills, meaningfulMatchingTokens, matchesRequirementPhrase, scoreRequirementEvidence, type RequirementSignal } from './resume-matching.js';
+import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills, matchesRequirementPhrase, scoreRequirementEvidence, type RequirementSignal } from './resume-matching.js';
 import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
 import { recordProgressEvent } from './gamification.js';
 
@@ -102,15 +102,6 @@ export interface ResumeTailoringRevision {
   createdAt: string;
 }
 
-interface ResumeTailoringRevisionRow {
-  id: string;
-  documentId: string;
-  version: number;
-  status: 'draft' | 'confirmed';
-  content_json: string;
-  change_note: string | null;
-  created_at: string;
-}
 
 const TAILORING_SELECT = `SELECT r.*, COALESCE((SELECT MAX(version) FROM resume_tailoring_revisions v WHERE v.resume_tailoring_id = r.id), 1) AS version FROM resume_tailorings r`;
 
@@ -127,10 +118,6 @@ function getJob(id: string): TailoringJob {
   ).get(id) as TailoringJob | undefined;
   if (!row) throw new ResumeTailoringError('Job not found.', 404);
   return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
-}
-
-function meaningfulTokens(value: string): string[] {
-  return meaningfulMatchingTokens(value);
 }
 
 function matchesSkillPhrase(text: string, phrase: string): boolean {
@@ -166,26 +153,33 @@ function tailorExperienceOrder(
   let bulletRun: Array<{ originalIndex: number; prefix: string; text: string; score: number; matched: string[] }> = [];
   const flush = () => {
     if (!bulletRun.length) return;
-    const ranked = [...bulletRun].sort((left, right) =>
+    const ranked = bulletRun.toSorted((left, right) =>
       right.score - left.score || left.originalIndex - right.originalIndex
     );
     const arranged = [...bulletRun];
     for (let targetIndex = 0; targetIndex < ranked.length && changedUnits < maxChangedUnits; targetIndex += 1) {
-      const desired = ranked[targetIndex]!;
+      const desired = ranked[targetIndex];
+      if (!desired) continue;
       const currentIndex = arranged.findIndex((item) => item.originalIndex === desired.originalIndex);
       if (currentIndex > targetIndex) {
-        arranged.splice(targetIndex, 0, arranged.splice(currentIndex, 1)[0]!);
-        changedUnits += 1;
+        const [moved] = arranged.splice(currentIndex, 1);
+        if (moved) {
+          arranged.splice(targetIndex, 0, moved);
+          changedUnits += 1;
+        }
       }
     }
     for (const item of arranged) output.push(item.prefix + item.text);
-    for (const item of arranged) evidence.push({
-      text: item.text,
-      relevanceScore: Math.round(item.score * 100) / 100,
-      matchedRequirements: item.matched,
-      ...(sourceIds.has(normalizeSearchText(item.text)) ? { sourceEntryId: sourceIds.get(normalizeSearchText(item.text))! } : {}),
-      priority: evidence.length + 1
-    });
+    for (const item of arranged) {
+      const sourceEntryId = sourceIds.get(normalizeSearchText(item.text));
+      evidence.push({
+        text: item.text,
+        relevanceScore: Math.round(item.score * 100) / 100,
+        matchedRequirements: item.matched,
+        ...(sourceEntryId ? { sourceEntryId } : {}),
+        priority: evidence.length + 1
+      });
+    }
     bulletRun = [];
   };
   experience.split(/\r?\n/).forEach((line, originalIndex) => {

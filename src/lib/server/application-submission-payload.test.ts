@@ -14,7 +14,7 @@ const secretHex = secret.toString('hex');
 const fingerprint = (value: string | Buffer) => createHmac('sha256', secret).update(value).digest('hex');
 const fingerprintFile = (value: Buffer) => fingerprint(createHash('sha256').update(value).digest('hex'));
 
-function snapshot(
+function createFixtureSnapshot(
   enctype: SubmissionPayloadSnapshot['enctype'],
   entries: SubmissionPayloadSnapshot['entries']
 ): SubmissionPayloadSnapshot {
@@ -45,7 +45,7 @@ describe('adapter-scoped API endpoint checks during payload capture and approval
 });
 
 describe('React/API JSON payload comparison', () => {
-  const secretHex = Buffer.alloc(32, 31).toString('hex');
+  const jsonSecretHex = Buffer.alloc(32, 31).toString('hex');
   const body = Buffer.from(JSON.stringify({
     candidate: { email: 'candidate@example.test', firstName: 'Example' },
     answers: [{ questionId: 'q1', response: 'Yes' }, { questionId: 'q2', response: false }]
@@ -68,7 +68,7 @@ describe('React/API JSON payload comparison', () => {
   });
 
   it('captures bounded JSON fields as HMAC-only fingerprints', () => {
-    const snapshot = createSubmissionPayloadSnapshotFromRequest(request, secretHex);
+    const snapshot = createSubmissionPayloadSnapshotFromRequest(request, jsonSecretHex);
     expect(snapshot).toMatchObject({ action: request.url, method: 'POST', enctype: 'application/json' });
     expect(snapshot?.entries.map((entry) => entry.name)).toEqual([
       'payload.answers[0].questionId',
@@ -83,30 +83,30 @@ describe('React/API JSON payload comparison', () => {
   });
 
   it('rejects byte changes even when parsed JSON values are equivalent', () => {
-    const snapshot = createSubmissionPayloadSnapshotFromRequest(request, secretHex);
+    const snapshot = createSubmissionPayloadSnapshotFromRequest(request, jsonSecretHex);
     expect(snapshot).not.toBeNull();
     const changedBytes = Buffer.from(JSON.stringify({
       answers: [{ questionId: 'q1', response: 'Yes' }, { questionId: 'q2', response: false }],
       candidate: { email: 'candidate@example.test', firstName: 'Example' }
     }, null, 2));
-    expect(compareSubmissionPayloadRequest({ ...request, body: changedBytes }, snapshot!, secretHex).matched).toBe(false);
+    expect(compareSubmissionPayloadRequest({ ...request, body: changedBytes }, snapshot!, jsonSecretHex).matched).toBe(false);
   });
 
   it('accepts only the exact JSON endpoint and body after review', () => {
-    const snapshot = createSubmissionPayloadSnapshotFromRequest(request, secretHex);
+    const snapshot = createSubmissionPayloadSnapshotFromRequest(request, jsonSecretHex);
     expect(snapshot).not.toBeNull();
-    expect(compareSubmissionPayloadRequest(request, snapshot!, secretHex).matched).toBe(true);
+    expect(compareSubmissionPayloadRequest(request, snapshot!, jsonSecretHex).matched).toBe(true);
     const changedBody = Buffer.from(JSON.stringify({
       candidate: { email: 'candidate@example.test', firstName: 'Changed' },
       answers: [{ questionId: 'q1', response: 'Yes' }, { questionId: 'q2', response: false }]
     }));
-    expect(compareSubmissionPayloadRequest({ ...request, body: changedBody }, snapshot!, secretHex).matched).toBe(false);
-    expect(compareSubmissionPayloadRequest({ ...request, url: 'https://jobs.example.test/api/application/different' }, snapshot!, secretHex).matched).toBe(false);
+    expect(compareSubmissionPayloadRequest({ ...request, body: changedBody }, snapshot!, jsonSecretHex).matched).toBe(false);
+    expect(compareSubmissionPayloadRequest({ ...request, url: 'https://jobs.example.test/api/application/different' }, snapshot!, jsonSecretHex).matched).toBe(false);
   });
 
   it('rejects malformed, deeply nested, empty, and unsupported JSON payloads', () => {
-    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from('{') }, secretHex)).toBeNull();
-    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from('{}') }, secretHex)).toBeNull();
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from('{') }, jsonSecretHex)).toBeNull();
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from('{}') }, jsonSecretHex)).toBeNull();
     const deep: Record<string, unknown> = {};
     let cursor = deep;
     for (let depth = 0; depth < 12; depth += 1) {
@@ -115,9 +115,9 @@ describe('React/API JSON payload comparison', () => {
       cursor = nested;
     }
     cursor.value = 'too deep';
-    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from(JSON.stringify(deep)) }, secretHex)).toBeNull();
-    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, contentType: 'application/cbor' }, secretHex)).toBeNull();
-    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, url: 'http://jobs.example.test/api/submit' }, secretHex)).toBeNull();
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from(JSON.stringify(deep)) }, jsonSecretHex)).toBeNull();
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, contentType: 'application/cbor' }, jsonSecretHex)).toBeNull();
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, url: 'http://jobs.example.test/api/submit' }, jsonSecretHex)).toBeNull();
   });
 });
 
@@ -157,7 +157,7 @@ describe('application submission payload gate', () => {
   });
 
   it('matches the exact url-encoded form payload, including repeated fields', () => {
-    const expected = snapshot('application/x-www-form-urlencoded', [
+    const expected = createFixtureSnapshot('application/x-www-form-urlencoded', [
       { name: 'first_name', kind: 'text', fingerprint: fingerprint('Ada') },
       { name: 'skills[]', kind: 'text', fingerprint: fingerprint('TypeScript') },
       { name: 'skills[]', kind: 'text', fingerprint: fingerprint('Security') },
@@ -232,7 +232,7 @@ describe('application submission payload gate', () => {
   });
 
   it('rejects changed, missing, and unexpected fields', () => {
-    const expected = snapshot('application/x-www-form-urlencoded', [
+    const expected = createFixtureSnapshot('application/x-www-form-urlencoded', [
       { name: 'country', kind: 'text', fingerprint: fingerprint('United States') },
       { name: 'work_authorized', kind: 'text', fingerprint: fingerprint('Yes') }
     ]);
@@ -257,7 +257,7 @@ describe('application submission payload gate', () => {
   });
 
   it('rejects a changed destination, method, encoding, and malformed bodies', () => {
-    const expected = snapshot('application/x-www-form-urlencoded', [
+    const expected = createFixtureSnapshot('application/x-www-form-urlencoded', [
       { name: 'candidate', kind: 'text', fingerprint: fingerprint('Ada') }
     ]);
     const request = {
@@ -273,7 +273,7 @@ describe('application submission payload gate', () => {
   });
 
   it('rejects a modified or unkeyed review snapshot', () => {
-    const expected = snapshot('application/x-www-form-urlencoded', [
+    const expected = createFixtureSnapshot('application/x-www-form-urlencoded', [
       { name: 'candidate', kind: 'text', fingerprint: fingerprint('Ada') }
     ]);
     const tampered = { ...expected, entries: [{ ...expected.entries[0]!, fingerprint: fingerprint('Grace') }] };

@@ -215,11 +215,15 @@ export function parseSecretToolResults(output: string): ProviderItem[] {
     for (const line of block.split('\n')) {
       const attribute = /^\s*attribute\s*=\s*([^=]+?)\s*=\s*(.*)\s*$/i.exec(line);
       if (attribute) {
-        values[attribute[1]!.trim().toLowerCase()] = attribute[2]!.trim();
+        const [, name, value] = attribute;
+        if (name !== undefined && value !== undefined) values[name.trim().toLowerCase()] = value.trim();
         continue;
       }
       const match = /^\s*(?:attribute\.)?([^=]+?)\s*=\s*(.*)\s*$/.exec(line);
-      if (match) values[match[1]!.trim().toLowerCase()] = match[2]!.trim();
+      if (match) {
+        const [, name, value] = match;
+        if (name !== undefined && value !== undefined) values[name.trim().toLowerCase()] = value.trim();
+      }
     }
     const title = values.title || values.label || '';
     if (!title) continue;
@@ -340,8 +344,9 @@ export async function getExternalCredential(
   const item = itemFromUnknown(provider, value);
   if (item) url = item.url;
   if (!url) {
-    const urls = jsonRows(value).map((row) => asObject(row).uri).filter((entry): entry is string => typeof entry === 'string');
-    url = normalizeUrl(urls[0]);
+    const firstUrl = jsonRows(value).map((row) => asObject(row).uri)
+      .find((entry): entry is string => typeof entry === 'string');
+    url = normalizeUrl(firstUrl);
   }
   return { username, password, url };
 }
