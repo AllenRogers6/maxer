@@ -23,7 +23,7 @@ input, select, textarea { width: 100%; min-height: 44px; padding: 10px 12px; bor
 input:focus, select:focus, textarea:focus { border-color: var(--mx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mx-accent) 16%, transparent); }
 small, .fine-print { color: var(--mx-muted); font-size: 11px; }
 .auth-card form { display: grid; gap: 11px; }
-.primary, .secondary, .quiet-button { min-height: 38px; padding: 9px 14px; border: 1px solid transparent; border-radius: 9px; font-size: 13px; font-weight: 700; }
+.primary, .secondary, .quiet-button { min-height: 44px; padding: 9px 14px; border: 1px solid transparent; border-radius: var(--mx-radius-control); font-size: 13px; font-weight: 700; }
 .primary { background: var(--mx-accent); color: var(--mx-accent-foreground); }
 .primary:hover { background: var(--mx-accent-hover); }
 .primary:disabled, .secondary:disabled { cursor: wait; opacity: .6; }
