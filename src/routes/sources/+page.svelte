@@ -212,7 +212,7 @@
       bulkPolicyNotice = (result.approved ?? 0) + ' source policies approved. ' +
         (failures.length ? failures.length + ' require attention: ' + failures.map((item) => item.error).join('; ') : 'All selected sources were approved.');
       selectedBulkPolicySourceIds = failures.map((item) => item.sourceId);
-      if (!failures.length) location.reload();
+      if (!failures.length) await refreshSourceData();
     } catch (error) {
       bulkPolicyNotice = error instanceof Error ? error.message : 'Batch source review failed.';
     } finally {
@@ -251,6 +251,20 @@
     }
   }
 
+  async function refreshSourceData() {
+    await invalidateAll();
+    await loadEmployerBoards(employerBoardPage);
+    const currentFeeds = new Set(data.customFeeds.map((feed) => feed.id));
+    const nextDrafts = { ...feedPermissionDrafts };
+    for (const feed of data.customFeeds) {
+      if (!(feed.id in nextDrafts)) nextDrafts[feed.id] = feed.permissions.map((item) => ({ ...item }));
+    }
+    for (const id of Object.keys(nextDrafts)) {
+      if (!currentFeeds.has(id)) delete nextDrafts[id];
+    }
+    feedPermissionDrafts = nextDrafts;
+  }
+
   async function searchEmployerBoards(event: SubmitEvent) {
     event.preventDefault();
     await loadEmployerBoards(1);
@@ -275,7 +289,7 @@
       if (!response.ok) throw new Error(result.error ?? 'Employer board could not be updated.');
       if (enabled && selectedBoard?.kind === 'career_page') {
         if (result.board?.sourceId) location.hash = 'source-' + result.board.sourceId;
-        location.reload();
+        await refreshSourceData();
         return;
       }
       await loadEmployerBoards(employerBoardPage);
@@ -336,18 +350,26 @@
       const response = await fetch('/api/sources/' + id, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Source update failed.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Source update failed.';
     } finally { savingId = ''; }
   }
 
-  async function setAllSourcesEnabled(enabled: boolean) {
+  let pendingBulkEnabled: boolean | null = null;
+  let bulkConfirmationOpen = false;
+
+  function setAllSourcesEnabled(enabled: boolean) {
     if (bulkSaving) return;
-    const confirmation = enabled
-      ? 'Enable all sources and feeds already added to your workspace? Directory entries must be added first. Sources requiring permission review, capability approval, or a successful test will remain disabled.'
-      : 'Disable all sources and feeds already added to your workspace? No new listings will be collected until they are enabled again.';
-    if (!confirm(confirmation)) return;
+    pendingBulkEnabled = enabled;
+    bulkConfirmationOpen = true;
+  }
+
+  async function confirmSetAllSourcesEnabled() {
+    const enabled = pendingBulkEnabled;
+    if (enabled === null || bulkSaving) return;
+    bulkConfirmationOpen = false;
+    pendingBulkEnabled = null;
     bulkSaving = true;
     bulkNotice = '';
     errorMessage = '';
@@ -363,7 +385,7 @@
         (result.unchanged ? '; ' + result.unchanged.toLocaleString() + ' already in that state' : '') +
         (result.skippedCount ? '; ' + result.skippedCount.toLocaleString() + ' could not be changed because permissions, approvals, or source tests are required' : '') + '.';
 
-      await invalidateAll();
+      await refreshSourceData();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Bulk source update failed.';
     } finally { bulkSaving = false; }
@@ -405,7 +427,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Source policy could not be saved.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       policyNotice = error instanceof Error ? error.message : 'Source policy could not be saved.';
     } finally {
@@ -434,7 +456,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Source permissions could not be saved.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       policyNotice = error instanceof Error ? error.message : 'Source permissions could not be saved.';
     } finally {
@@ -454,7 +476,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Public ATS source could not be added.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       atsNotice = error instanceof Error ? error.message : 'Public ATS source could not be added.';
     } finally {
@@ -496,7 +518,7 @@
       const result = await response.json() as { error?: string; kind?: string; identifier?: string };
       if (!response.ok) throw new Error(result.error ?? 'Employer board could not be detected.');
       atsUrlNotice = 'Detected ' + result.kind + ' board ' + result.identifier + '. Added disabled for review.';
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       atsUrlNotice = error instanceof Error ? error.message : 'Employer board could not be detected.';
     } finally {
@@ -516,7 +538,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save this board.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       boardNotice = error instanceof Error ? error.message : 'Unable to save this board.';
     } finally {
@@ -534,7 +556,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to update this board.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       boardNotice = error instanceof Error ? error.message : 'Unable to update this board.';
     } finally {
@@ -591,7 +613,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save this feed.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       feedNotice = error instanceof Error ? error.message : 'Unable to save this feed.';
     } finally {
@@ -654,7 +676,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to update this feed.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       feedNotice = error instanceof Error ? error.message : 'Unable to update this feed.';
     } finally {
@@ -674,7 +696,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save this career page.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       publicPageNotice = error instanceof Error ? error.message : 'Unable to save this career page.';
     } finally {
@@ -803,7 +825,7 @@
       const response = await fetch('/api/custom-feeds/' + id, { method: 'DELETE' });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to remove this feed.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       feedNotice = error instanceof Error ? error.message : 'Unable to remove this feed.';
     } finally {
@@ -817,7 +839,7 @@
       const response = await fetch('/api/custom-boards/' + id, { method: 'DELETE' });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to remove this board.');
-      location.reload();
+      await refreshSourceData();
     } catch (error) {
       boardNotice = error instanceof Error ? error.message : 'Unable to remove this board.';
     } finally {
@@ -1449,6 +1471,15 @@
   {/if}
   </div>
   </div>
+  <Dialog bind:open={bulkConfirmationOpen} title={pendingBulkEnabled ? 'Enable all eligible sources?' : 'Disable all configured sources?'} description={pendingBulkEnabled ? 'This enables sources and feeds already added to your workspace. Sources requiring permission review, capability approval, or a successful test remain disabled.' : 'This stops new listings from all configured sources and feeds until you enable them again.'}>
+    <p>{pendingBulkEnabled ? 'Only sources that already meet their permission and test requirements can be enabled. Directory entries are not automatically added.' : 'Existing jobs and applications are not removed. You can enable individual sources again later.'}</p>
+    <div class="job-actions">
+      <button class={pendingBulkEnabled ? 'primary' : 'danger-button'} type="button" onclick={confirmSetAllSourcesEnabled} disabled={bulkSaving}>
+        {bulkSaving ? 'Applying…' : pendingBulkEnabled ? 'Enable eligible sources' : 'Disable all sources'}
+      </button>
+      <button class="secondary" type="button" onclick={() => { bulkConfirmationOpen = false; pendingBulkEnabled = null; }} disabled={bulkSaving}>Cancel</button>
+    </div>
+  </Dialog>
   <Dialog bind:open={deleteDialogOpen} title={'Remove ' + (pendingDelete?.kind === 'feed' ? 'job feed' : 'custom board') + '?'} description="This removes the source configuration from Maxer. Already collected job records will remain in your workspace.">
     {#if pendingDelete}
       <p>Remove <strong>{pendingDelete.name}</strong>?</p>
