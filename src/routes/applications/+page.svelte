@@ -1114,7 +1114,7 @@
   </section>
 
   {#if data.applications.length}
-    <ApplicationPipeline applications={data.applications} showStats={false} />
+    <ApplicationPipeline applications={data.applications} showStats={false} showQuickActions={false} showViewAllLink={false} />
   {/if}
 
   <aside class="automation-policy-note" aria-label="Application submission safeguards">
