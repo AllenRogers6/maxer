@@ -706,7 +706,7 @@
   .sessions-page :global(.ui-page-header) { margin-bottom: 19px; }
   .sessions-page :global(.ui-page-description) { max-width: 780px; }
   .session-overview { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 11px; margin-bottom: 15px; }
-  .session-overview article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
+  .session-overview article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); }
   .session-overview span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
   .session-overview strong { color: var(--mx-text); font-size: 25px; font-weight: 820; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
   .session-overview small { color: var(--mx-muted); font-size: 10px; }
