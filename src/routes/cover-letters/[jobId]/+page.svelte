@@ -154,9 +154,12 @@ function openVersion(letter:Letter) {
     title="Cover letter"
     description={data.job.title + ' · ' + data.job.employerName + ' · ' + (data.job.locationText ?? 'Location not disclosed')}
   >
-    <a slot="actions" class="secondary" href="/applications">Applications</a>
-    <a slot="actions" class="quiet-button" href={'/tailor/' + data.job.id}>Tailor resume</a>
-    {#if current}<Badge slot="actions" tone={current.status === 'confirmed' ? 'success' : 'warning'}>{current.status === 'confirmed' ? 'Confirmed version' : 'Draft saved'}</Badge>{/if}
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/applications">Applications</a>
+    <a  class="quiet-button" href={'/tailor/' + data.job.id}>Tailor resume</a>
+    {#if current}<Badge  tone={current.status === 'confirmed' ? 'success' : 'warning'}>{current.status === 'confirmed' ? 'Confirmed version' : 'Draft saved'}</Badge>{/if}
+    </svelte:fragment>
   </PageHeader>
 
   <div class="cover-letter-integrity-note"><Icon name="verified_user" size={18} /><p><strong>Evidence-based content only.</strong> Your letter uses your confirmed profile and this saved posting. It does not invent work history, achievements, qualifications, or employer-specific details.</p></div>
