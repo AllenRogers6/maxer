@@ -549,54 +549,54 @@
   .insights-section { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 132px; }
   .insights-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; min-width: 0; padding: 0 2px 12px; border-bottom: 1px solid var(--mx-border); }
   .insights-section-heading > div { display: grid; gap: 5px; min-width: 0; }
-  .insights-section-heading .eyebrow { margin: 0; font-size: 9px; }
+  .insights-section-heading .eyebrow { margin: 0; font-size: 10px; }
   .insights-section-heading h2 { margin: 0; color: var(--mx-text); font-size: clamp(18px, 2vw, 22px); font-weight: 820; letter-spacing: -.035em; }
-  .insights-section-heading p:not(.eyebrow) { max-width: 780px; margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.55; }
+  .insights-section-heading p:not(.eyebrow) { max-width: 780px; margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.55; }
   .insights-section-heading > :global(.badge), .insights-section-heading > a { flex: 0 0 auto; }
   .insights-overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
   .insights-overview-metrics :global(.ui-card) { position: relative; display: grid; align-content: space-between; gap: 9px; min-height: 132px; overflow: hidden; padding: 17px 18px; border-radius: 15px; background: var(--mx-surface); box-shadow: none; }
   .insights-overview-metrics :global(.ui-card)::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--mx-accent); content: ""; opacity: .65; }
-  .insights-overview-metrics :global(.metric-label) { font-size: 10px; letter-spacing: .01em; }
+  .insights-overview-metrics :global(.metric-label) { font-size: 11px; letter-spacing: .01em; }
   .insights-overview-metrics :global(.metric-number) { font-size: clamp(25px, 2.7vw, 34px); }
-  .insights-overview-metrics :global(.fine-print) { margin: 0; font-size: 10px; }
+  .insights-overview-metrics :global(.fine-print) { margin: 0; font-size: 12px; }
   .insights-card-grid { display: grid; gap: 14px; min-width: 0; }
   .insights-card-grid--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .insights-card-grid > :global(.ui-card) { display: grid; align-content: start; min-width: 0; padding: clamp(16px, 2vw, 23px); border-radius: 16px; box-shadow: none; }
   .insights-redesign :global(.ui-card h2) { color: var(--mx-text); font-size: 15px; font-weight: 800; letter-spacing: -.025em; line-height: 1.35; }
-  .insights-redesign :global(.ui-card .fine-print) { font-size: 10px; line-height: 1.55; }
+  .insights-redesign :global(.ui-card .fine-print) { font-size: 12px; line-height: 1.55; }
   .insights-redesign :global(.insight-card-heading) { align-items: flex-start; gap: 12px; margin-bottom: 7px; }
   .insights-redesign :global(.insight-card-heading > div) { display: grid; gap: 5px; min-width: 0; }
   .insights-redesign :global(.insight-card-heading .fine-print) { margin: 0; }
   .insights-redesign :global(.insight-metric-grid) { gap: 9px; margin-top: 12px; }
   .insights-redesign :global(.insight-metric) { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 12px; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); }
   .insights-redesign :global(.insight-metric .metric-number) { font-size: clamp(20px, 2vw, 28px); }
-  .insights-redesign :global(.insight-metric .fine-print) { margin: 0; font-size: 9px; }
+  .insights-redesign :global(.insight-metric .fine-print) { margin: 0; font-size: 11px; }
   .insights-redesign :global(.insight-chart-grid) { gap: 14px; }
   .insights-redesign :global(.trend-chart) { position: relative; height: 154px; margin-top: 17px; padding-top: 18px; background: repeating-linear-gradient(to bottom, transparent 0, transparent 37px, var(--mx-border) 38px, transparent 39px); }
   .insights-redesign :global(.trend-column) { gap: 5px; }
   .insights-redesign :global(.trend-bar) { min-height: 3px; border-radius: 5px 5px 2px 2px; }
-  .insights-redesign :global(.trend-value) { font-size: 8px; font-weight: 750; }
-  .insights-redesign :global(.trend-date) { font-size: 8px; }
-  .insights-redesign :global(.chart-axis) { margin-top: 9px; font-size: 9px; }
+  .insights-redesign :global(.trend-value) { font-size: 10px; font-weight: 750; }
+  .insights-redesign :global(.trend-date) { font-size: 10px; }
+  .insights-redesign :global(.chart-axis) { margin-top: 9px; font-size: 10px; }
   .insights-redesign :global(.trend-role-list), .insights-redesign :global(.ranked-list), .insights-redesign :global(.compact-job-list) { gap: 0; }
   .insights-redesign :global(.trend-role-row), .insights-redesign :global(.compact-job-row) { align-items: center; gap: 12px; min-width: 0; padding: 12px 0; border-bottom-color: color-mix(in srgb, var(--mx-border) 80%, transparent); }
   .insights-redesign :global(.trend-role-row > div:first-child) { min-width: 0; }
   .insights-redesign :global(.trend-role-row strong), .insights-redesign :global(.compact-job-row strong) { font-size: 11px; line-height: 1.4; }
-  .insights-redesign :global(.trend-role-row p), .insights-redesign :global(.compact-job-row small) { font-size: 9px; line-height: 1.5; }
+  .insights-redesign :global(.trend-role-row p), .insights-redesign :global(.compact-job-row small) { font-size: 11px; line-height: 1.5; }
   .insights-redesign :global(.trend-row-metrics) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
-  .insights-redesign :global(.trend-row-metrics .secondary) { min-height: 44px; padding: 6px 9px; font-size: 10px; }
-  .insights-redesign :global(.subsection-title) { margin: 15px 0 10px; font-size: 11px; }
-  .insights-redesign :global(.empty-hint) { margin: 10px 0 0; padding: 15px; border: 1px dashed var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); font-size: 11px; }
+  .insights-redesign :global(.trend-row-metrics .secondary) { min-height: 44px; padding: 6px 9px; font-size: 11px; }
+  .insights-redesign :global(.subsection-title) { margin: 15px 0 10px; font-size: 12px; }
+  .insights-redesign :global(.empty-hint) { margin: 10px 0 0; padding: 15px; border: 1px dashed var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); font-size: 12px; }
   .insights-redesign :global(.niche-job-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
   .insights-redesign :global(.niche-job-card) { gap: 8px; padding: 12px; border-radius: 11px; }
-  .insights-redesign :global(.niche-job-card strong) { font-size: 11px; }
-  .insights-redesign :global(.niche-job-card small) { font-size: 9px; line-height: 1.5; }
-  .insights-redesign :global(.niche-job-card a) { font-size: 10px; }
+  .insights-redesign :global(.niche-job-card strong) { font-size: 12px; }
+  .insights-redesign :global(.niche-job-card small) { font-size: 11px; line-height: 1.5; }
+  .insights-redesign :global(.niche-job-card a) { font-size: 11px; }
   .insights-redesign :global(.ranked-row) { grid-template-columns: 24px minmax(0, 1fr) 38px; gap: 8px; }
   .insights-redesign :global(.rank-track) { height: 5px; }
   .insights-redesign :global(.market-pagination) { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .insights-redesign :global(.market-dialog-list) { max-height: min(60vh, 620px); overflow: auto; }
-  .insights-redesign .insights-updated { margin: 0; padding: 3px 2px 0; color: var(--mx-muted); font-size: 9px; text-align: right; }
+  .insights-redesign .insights-updated { margin: 0; padding: 3px 2px 0; color: var(--mx-muted); font-size: 10px; text-align: right; }
   @media (max-width: 1050px) { .insights-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 820px) {
     .insights-card-grid--two { grid-template-columns: minmax(0, 1fr); }
@@ -616,7 +616,7 @@
     .insights-redesign :global(.insight-metric) { padding: 10px; }
     .insights-redesign :global(.insight-metric .metric-number) { font-size: 20px; }
     .insights-section-nav { top: 64px; gap: 2px; }
-    .insights-section-nav a { min-height: 44px; padding-inline: 9px; font-size: 10px; }
+    .insights-section-nav a { min-height: 44px; padding-inline: 9px; font-size: 11px; }
     .insights-section { scroll-margin-top: 116px; }
     .insights-redesign :global(.trend-row-metrics) { justify-content: flex-start; }
     .insights-redesign :global(.trend-role-row) { align-items: flex-start; flex-direction: column; }
