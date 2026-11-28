@@ -547,7 +547,7 @@
   .progress-section-nav { position: sticky; top: 12px; z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 9px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); backdrop-filter: none; box-shadow: none; }
   .progress-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; transition: color var(--mx-motion-fast),background var(--mx-motion-fast); }
   .progress-section-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
-  .progress-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 11px; }
+  .progress-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent-strong); font-size: 11px; }
   .progress-page #quests,.progress-page #career-campaign,.progress-page #journey,.progress-page #profile-customization,.progress-page #goals,.progress-page #achievements,.progress-page #activity-calendar,.progress-page #reminders,.progress-page #xp-history { scroll-margin-top: 88px; }
   .progress-page { display: grid; gap: 30px; }
   .rank-equipped-title { margin: -5px 0 8px; color: var(--mx-accent-foreground); font-size: 12px; font-weight: 800; letter-spacing: .08em; }
