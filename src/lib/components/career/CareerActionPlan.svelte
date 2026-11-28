@@ -348,7 +348,7 @@
   .career-task-reaction-copy > span { color: var(--mx-muted); font-size: .72rem; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
   .career-task-reaction-copy p { margin: .25rem 0 0; font-size: .88rem; line-height: 1.5; }
   .career-task-reaction-options { display: flex; flex-wrap: wrap; gap: .45rem; }
-  .career-task-reaction-options button { border: 1px solid var(--mx-border); border-radius: 999px; background: var(--mx-surface); color: var(--mx-text); padding: .45rem .7rem; font-size: .78rem; cursor: pointer; }
+  .career-task-reaction-options button { display:inline-flex; min-height:44px; align-items:center; justify-content:center; border: 1px solid var(--mx-border); border-radius: 999px; background: var(--mx-surface); color: var(--mx-text); padding: .45rem .85rem; font-size: .78rem; cursor: pointer; }
   .career-task-reaction-options button.chosen { border-color: var(--mx-accent); background: color-mix(in srgb, var(--mx-accent) 12%, var(--mx-surface)); font-weight: 700; }
   .career-task-reaction-options button:disabled { cursor: wait; opacity: .65; }
   .career-similar-search { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; }
@@ -369,7 +369,7 @@
   .career-plan-notes textarea { width: 100%; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .75rem; color: var(--mx-text); background: var(--mx-surface); resize: vertical; }
   .career-plan-notes small { color: var(--mx-muted); font-size: .78rem; }
   .career-interview-guide { padding: .9rem 1rem; border: 1px solid var(--mx-border); border-radius: .75rem; }
-  .career-interview-guide summary { cursor: pointer; font-weight: 650; }
+  .career-interview-guide summary { display:flex; min-height:44px; align-items:center; cursor: pointer; font-weight: 650; }
   .career-interview-guide ol { display: grid; gap: .5rem; padding-left: 1.25rem; margin: .8rem 0 0; color: var(--mx-muted); }
   .career-plan-notice { margin: 0; color: var(--mx-success, var(--mx-text)); font-size: .85rem; }
   @media (max-width: 600px) { .career-action-plan-heading, .career-plan-progress > div:first-child { flex-direction: column; } }
