@@ -8,6 +8,7 @@ const componentRoot = fileURLToPath(new URL('../components/', import.meta.url));
 const appTemplate = readFileSync(new URL('../../app.html', import.meta.url), 'utf8');
 const runtimeTheme = readFileSync(new URL('./theme.ts', import.meta.url), 'utf8');
 const appStyles = readFileSync(new URL('../../routes/app.css', import.meta.url), 'utf8');
+const shellLayoutStyles = readFileSync(new URL('../../routes/shell-layout.css', import.meta.url), 'utf8');
 const designStyles = readFileSync(new URL('../../routes/design-system.css', import.meta.url), 'utf8');
 const themeOverrides = readFileSync(new URL('../../routes/theme-overrides.css', import.meta.url), 'utf8');
 const homePage = readFileSync(new URL('../../routes/+page.svelte', import.meta.url), 'utf8');
@@ -162,6 +163,21 @@ describe('application UI consistency', () => {
     expect(resumesPage).toContain('grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px))');
     expect(resumesPage).toContain('max-width: 212px; height: 278px');
     expect(resumeThumbnail).toContain('Math.min(212 / base.width, 278 / base.height)');
+  });
+
+  it('supports a persisted, accessible collapsible desktop navigation rail', () => {
+    expect(layout).toContain('let sidebarCollapsed = false;');
+    expect(layout).toContain("window.localStorage.getItem('maxer-sidebar-collapsed-v1') === 'true'");
+    expect(layout).toContain("window.localStorage.setItem('maxer-sidebar-collapsed-v1', String(sidebarCollapsed))");
+    expect(layout).toContain('class:sidebar-collapsed={sidebarCollapsed}');
+    expect(layout).toContain('class="sidebar-collapse-toggle"');
+    expect(layout).toContain('aria-controls="primary-navigation"');
+    expect(layout).toContain('class="nav-label"');
+    expect(themeOverrides).toContain('.global-nav.sidebar-collapsed {');
+    expect(themeOverrides).toContain('width:84px;');
+    expect(themeOverrides).toContain('.global-nav.sidebar-collapsed nav > a,');
+    expect(shellLayoutStyles).toContain('body:has(.global-nav.sidebar-collapsed) #main-content.route-transition');
+    expect(themeOverrides).toContain('@media (max-width: 1100px) {\n  .global-nav .sidebar-collapse-toggle { display:none; }');
   });
 
   it('uses the sidebar settings workspace and responsive grouped navigation', () => {
