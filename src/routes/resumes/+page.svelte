@@ -317,7 +317,6 @@
 </svelte:head>
 <main class="content standalone resume-library-page">
   <PageHeader
-    eyebrow="PRIVATE DOCUMENTS"
     title="Resumes & profile"
     description="Keep your career details accurate, maintain reusable resume versions, and tailor a copy for each application."
   >
