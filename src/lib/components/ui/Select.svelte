@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   interface SelectOption{value:string;label:string;disabled?:boolean}
   export let id='ui-select';
   export let label='';
@@ -8,8 +9,12 @@
   export let disabled=false;
   export let onchange:((value:string)=>void)|undefined=undefined;
   let open=false,activeIndex=-1;
+  let root:HTMLDivElement;
   $: selected=options.find(option=>option.value===value);
   function optionId(index:number){return id+'-option-'+index}
+  function closeWhenOutside(event:PointerEvent){
+    if(open&&root&&event.target instanceof Node&&!root.contains(event.target))open=false;
+  }
   function openMenu(){
     open=true;
     activeIndex=options.findIndex(option=>option.value===value&&!option.disabled);
@@ -34,8 +39,12 @@
     else if(event.key==='Home'&&open){event.preventDefault();activeIndex=options.findIndex(option=>!option.disabled)}
     else if(event.key==='End'&&open){event.preventDefault();const enabled=options.map((option,index)=>option.disabled?-1:index).filter(index=>index>=0);activeIndex=enabled.at(-1)??-1}
   }
+  onMount(()=>{
+    document.addEventListener('pointerdown',closeWhenOutside);
+    return ()=>document.removeEventListener('pointerdown',closeWhenOutside);
+  });
 </script>
-<div class="ui-select">
+<div class="ui-select" bind:this={root}>
   {#if label}<span class="ui-select-label" id={id+'-label'}>{label}</span>{/if}
   <button type="button" class="ui-select-trigger" {disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={id+'-listbox'} aria-labelledby={label?id+'-label':undefined} aria-label={label?undefined:placeholder} aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined} onclick={()=>open?open=false:openMenu()} onkeydown={handleKeydown}>
     <span>{selected?.label??placeholder}</span><span class:rotated={open} class="ui-select-chevron" aria-hidden="true"></span>
