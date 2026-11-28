@@ -55,7 +55,7 @@ describe('DisclosureSection isolated DOM behavior', () => {
     expect(document.querySelector('summary')?.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('persists keyboard-accessible summary toggles and honors interface preference changes', async () => {
+  it('persists summary toggles and honors interface preference changes', async () => {
     renderDisclosure({
       id: 'keyboard-settings',
       title: 'Keyboard settings',
@@ -81,8 +81,9 @@ describe('DisclosureSection isolated DOM behavior', () => {
     await tick();
     expect(details?.open).toBe(true);
 
-    details!.open = false;
-    details!.dispatchEvent(new Event('toggle'));
+    if (!details) throw new Error('Expected the disclosure element to remain mounted.');
+    details.open = false;
+    details.dispatchEvent(new Event('toggle'));
     await tick();
     expect(window.localStorage.getItem('maxer-disclosure-v1:keyboard-settings')).toBe('closed');
   });

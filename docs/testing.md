@@ -67,7 +67,9 @@ npm run test:employer-refresh-workers
 npm run test:document-exports
 ```
 
-Run broad verification (including the full Playwright E2E suite):
+The normal `verify` and `check:all` commands also run the isolated DOM component suite.
+
+Run broad verification (including the isolated DOM suite and full Playwright E2E suite):
 
 ```bash
 npm run verify

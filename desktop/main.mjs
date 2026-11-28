@@ -472,17 +472,6 @@ function stopServerAndWorker() {
   return shutdownPromise;
 }
 
-function stopServer() {
-  for (const child of [serverProcess, workerProcess]) {
-    if (!child || child.exitCode !== null) continue;
-    child.kill('SIGTERM');
-    const forceStop = setTimeout(() => {
-      if (child.exitCode === null) child.kill('SIGKILL');
-    }, 10000);
-    forceStop.unref();
-  }
-}
-
 const maintenanceRequest = databaseMaintenanceRequest();
 const gotLock = maintenanceRequest ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -506,12 +495,13 @@ if (!gotLock) {
       }
       configureAutomaticUpdates();
       const origin = await startServer();
+      if (quitting) return;
       createTray();
       createWindow(origin);
     } catch (error) {
-      console.error(error);
+      if (!quitting) console.error(error);
       await stopServerAndWorker();
-      app.exit(1);
+      if (!quitting) app.exit(1);
     }
   });
 }

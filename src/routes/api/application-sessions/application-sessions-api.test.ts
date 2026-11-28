@@ -81,7 +81,11 @@ describe('application session API state transitions', () => {
     const itemId = createdBody.session.items[0]?.id;
     expect(createdBody.session.status).toBe('queued');
     expect(createdBody.session.items).toMatchObject([{ status: 'queued', attempts: 0 }]);
-    expect(itemId).toBeTruthy();
+    if (!itemId) throw new Error('Expected a queued application item to be created.');
+
+    const detail = await getSession(event('GET', '/api/application-sessions/' + sessionId, { id: sessionId }));
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toMatchObject({ session: { id: sessionId, items: [{ id: itemId }] } });
 
     const listed = await listSessions(event('GET', '/api/application-sessions'));
     expect(listed.status).toBe(200);
@@ -204,8 +208,9 @@ describe('application session API state transitions', () => {
     }));
     const body = await created.json() as { session: { id: string; items: Array<{ id: string }> } };
     const itemId = body.session.items[0]?.id ?? '';
-    expect((await updateItem(event('PATCH', '/api/application-sessions/' + randomUUID() + '/items/' + itemId, {
-      id: randomUUID(),
+    const wrongSessionId = randomUUID();
+    expect((await updateItem(event('PATCH', '/api/application-sessions/' + wrongSessionId + '/items/' + itemId, {
+      id: wrongSessionId,
       itemId
     }, { action: 'mark_ready' }))).status).toBe(404);
   });
