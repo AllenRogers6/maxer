@@ -13,6 +13,36 @@
   import { applyMotionPreference, defaultInterfacePreferences, loadInterfacePreferences, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   export let data: PageData;
 
+  type PendingPreferenceConfirmation =
+    | { kind: 'reset-signals'; scope: 'behavior' | 'feedback' | 'all'; title: string; description: string; buttonLabel: string; variant: 'danger' }
+    | { kind: 'purge-snapshots'; retentionDays: 30 | 90 | 365; title: string; description: string; buttonLabel: string; variant: 'danger' }
+    | { kind: 'remove-managed-ai'; title: string; description: string; buttonLabel: string; variant: 'danger' }
+    | { kind: 'database-encryption'; enabled: boolean; title: string; description: string; buttonLabel: string; variant: 'primary' };
+  let pendingPreferenceConfirmation: PendingPreferenceConfirmation | null = null;
+  let preferenceConfirmationOpen = false;
+  let preferenceConfirmationBusy = false;
+
+  function requestPreferenceConfirmation(action: PendingPreferenceConfirmation) {
+    pendingPreferenceConfirmation = action;
+    preferenceConfirmationOpen = true;
+  }
+
+  async function confirmPreferenceAction() {
+    const action = pendingPreferenceConfirmation;
+    if (!action || preferenceConfirmationBusy) return;
+    preferenceConfirmationBusy = true;
+    preferenceConfirmationOpen = false;
+    try {
+      if (action.kind === 'reset-signals') await performResetRecommendationSignals(action.scope);
+      else if (action.kind === 'purge-snapshots') await performPurgeOldProfileSnapshots(action.retentionDays);
+      else if (action.kind === 'remove-managed-ai') await performRemoveManagedLocalAi();
+      else await performDatabaseEncryption(action.enabled);
+    } finally {
+      preferenceConfirmationBusy = false;
+      pendingPreferenceConfirmation = null;
+    }
+  }
+
   let themePreferences: ThemePreferences = defaultThemePreferences();
   let interfacePreferences: InterfacePreferences = defaultInterfacePreferences();
   let visualPreferencesReady = false;
@@ -634,9 +664,16 @@
     }
   }
 
-  async function resetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all') {
+  function resetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all') {
     const label = scope === 'all' ? 'all learned behavior and feedback signals' : scope === 'behavior' ? 'saved-job and application behavior history' : 'recommendation feedback history';
-    if (!window.confirm('Reset ' + label + '? Existing jobs and applications will remain unchanged.')) return;
+    requestPreferenceConfirmation({
+      kind: 'reset-signals', scope, title: 'Reset recommendation signals?',
+      description: 'This removes ' + label + '. Existing jobs and applications will remain unchanged. New behavior will be learned from this point forward.',
+      buttonLabel: 'Reset signals', variant: 'danger'
+    });
+  }
+
+  async function performResetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all') {
     recommendationSignalResetBusy = true;
     recommendationSignalResetNotice = '';
     recommendationSignalResetError = '';
@@ -789,8 +826,16 @@
   let snapshotRetentionNotice = '';
   let snapshotRetentionError = '';
 
-  async function purgeOldProfileSnapshots() {
-    if (!window.confirm('Purge duplicated source-profile snapshots older than ' + snapshotRetentionDays + ' days? This cannot be undone. Saved document text and revisions will remain, but AI assistance will be disabled for documents whose snapshots are purged.')) return;
+  function purgeOldProfileSnapshots() {
+    requestPreferenceConfirmation({
+      kind: 'purge-snapshots', retentionDays: snapshotRetentionDays,
+      title: 'Purge old source-profile snapshots?',
+      description: 'This permanently removes duplicated profile snapshots older than ' + snapshotRetentionDays + ' days. Saved document text and revisions remain, but AI assistance will be disabled for documents whose snapshots are purged.',
+      buttonLabel: 'Purge snapshots', variant: 'danger'
+    });
+  }
+
+  async function performPurgeOldProfileSnapshots(retentionDays: 30 | 90 | 365) {
     snapshotRetentionBusy = true;
     snapshotRetentionNotice = '';
     snapshotRetentionError = '';
@@ -940,8 +985,15 @@
     }
   }
 
-  async function removeManagedLocalAi() {
-    if (!window.confirm('Remove legacy Maxer-managed local AI files from earlier versions? Custom model files are not deleted.')) return;
+  function removeManagedLocalAi() {
+    requestPreferenceConfirmation({
+      kind: 'remove-managed-ai', title: 'Remove legacy managed AI files?',
+      description: 'This removes only legacy Maxer-managed local AI files from earlier versions. Custom model files are not deleted.',
+      buttonLabel: 'Remove managed files', variant: 'danger'
+    });
+  }
+
+  async function performRemoveManagedLocalAi() {
     localAiError = '';
     localAiNotice = '';
     try {
@@ -1067,13 +1119,20 @@
     finally { desktopSettingsBusy = false; }
   }
 
-  async function setDatabaseEncryption(enabled: boolean) {
+  function setDatabaseEncryption(enabled: boolean) {
+    requestPreferenceConfirmation({
+      kind: 'database-encryption', enabled, title: enabled ? 'Enable database encryption?' : 'Disable database encryption?',
+      description: enabled
+        ? 'Maxer will use the operating-system key store, encrypt the SQLite database, and restart. Keep your recovery information available.'
+        : 'Maxer will retain a verified encrypted recovery copy, decrypt the SQLite database, and restart. Other files are not encrypted by this setting.',
+      buttonLabel: enabled ? 'Enable encryption and restart' : 'Disable encryption and restart', variant: 'primary'
+    });
+  }
+
+  async function performDatabaseEncryption(enabled: boolean) {
     databaseEncryptionError = ''; databaseEncryptionNotice = '';
     const bridge = (window as Window & { maxerDesktop?: { configureDatabaseEncryption?: (next: boolean) => Promise<{ restartScheduled: boolean }> } }).maxerDesktop;
     if (!bridge?.configureDatabaseEncryption) { databaseEncryptionError = 'Use the packaged Maxer desktop app to change database encryption. Browser mode cannot access the OS key store or safely re-key the live database.'; return; }
-    if (!confirm(enabled
-      ? 'Enable database encryption? Maxer will use the OS key store, encrypt the SQLite database, and restart.'
-      : 'Disable database encryption? Maxer will retain a verified encrypted recovery copy, decrypt the SQLite database, and restart. Other files are not encrypted by this setting.')) return;
     databaseEncryptionBusy = true;
     try {
       await bridge.configureDatabaseEncryption(enabled);
@@ -2169,4 +2228,14 @@
   }
 </style>
 
+  <Dialog bind:open={preferenceConfirmationOpen} title={pendingPreferenceConfirmation?.title ?? 'Confirm change'} description={pendingPreferenceConfirmation?.description ?? 'Review this change before continuing.'}>
+    {#if pendingPreferenceConfirmation}
+      <div class="job-actions">
+        <button class={pendingPreferenceConfirmation.variant === 'danger' ? 'danger-button' : 'primary'} type="button" onclick={confirmPreferenceAction} disabled={preferenceConfirmationBusy}>
+          {preferenceConfirmationBusy ? 'Applying…' : pendingPreferenceConfirmation.buttonLabel}
+        </button>
+        <button class="secondary" type="button" onclick={() => { preferenceConfirmationOpen = false; pendingPreferenceConfirmation = null; }} disabled={preferenceConfirmationBusy}>Cancel</button>
+      </div>
+    {/if}
+  </Dialog>
 </main>
