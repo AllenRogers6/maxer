@@ -146,8 +146,9 @@ test('stops polling immediately when application shutdown begins', async () => {
 
 
 test('settles shutdown when a spawned child emits an error without an exit event', async () => {
-  const child = fakeChild(() => undefined);
-  child.emit('error', new Error('spawn failed'));
-  await stopChildProcesses([child], { gracePeriodMs: 5 });
+  const child = fakeChild();
+  const shutdown = stopChildProcesses([child], { gracePeriodMs: 50 });
+  queueMicrotask(() => child.emit('error', new Error('spawn failed')));
+  await shutdown;
   assert.deepEqual(child.signals, ['SIGTERM']);
 });

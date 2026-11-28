@@ -156,7 +156,7 @@ describe('application workflow HTTP APIs', () => {
     expect((await listReplyProposals(event(null, 'GET', '/api/application-replies'))).status).toBe(401);
     const listed = await listReplyProposals(event(1, 'GET', '/api/application-replies'));
     expect(listed.status).toBe(200);
-    const proposals = (await listed.json()).proposals as Array<{ id: string; status: string }>;
+    const proposals = (await listed.json()).proposals as Array<{ id: string; applicationId: string; status: string }>;
     const acceptedProposal = proposals.find((proposal) =>
       proposal.applicationId === acceptedApplication.applicationId && proposal.status === 'pending'
     );
@@ -171,8 +171,8 @@ describe('application workflow HTTP APIs', () => {
     expect((getDatabase().sqlite.prepare('SELECT status FROM applications WHERE id = ?').get(acceptedApplication.applicationId) as { status: string }).status)
       .toBe('interview_requested');
 
-    const remaining = (await listReplyProposals(event(1, 'GET', '/api/application-replies'))).json();
-    const pending = (await remaining).proposals as Array<{ id: string; status: string }>;
+    const remaining = await listReplyProposals(event(1, 'GET', '/api/application-replies'));
+    const pending = (await remaining.json()).proposals as Array<{ id: string; applicationId: string; status: string }>;
     const dismissedProposal = pending.find((proposal) =>
       proposal.applicationId === dismissedApplication.applicationId && proposal.status === 'pending'
     );
