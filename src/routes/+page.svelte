@@ -1088,10 +1088,12 @@
         title="Find your next job."
         description="Relevant openings, ranked transparently. Review matches, compare details, and prepare applications without losing control of submission."
       >
-        <button slot="actions" class="primary" type="button" onclick={runSearch} disabled={working}>
-          <Icon name="search" size={17} />{working ? 'Searching…' : 'Run search'}
-        </button>
-        <a slot="actions" class="quiet-button" href="/needs-you">Needs you</a>
+        <svelte:fragment slot="actions">
+          <button class="primary" type="button" onclick={runSearch} disabled={working}>
+            <Icon name="search" size={17} />{working ? 'Searching…' : 'Run search'}
+          </button>
+          <a class="quiet-button" href="/needs-you">Needs you</a>
+        </svelte:fragment>
       </PageHeader>
       <nav class="workspace-shortcuts" aria-label="Job search workspace shortcuts">
         <a href="#search-filters"><Icon name="tune" size={16} />Search filters</a>
