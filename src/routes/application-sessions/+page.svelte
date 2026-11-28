@@ -707,18 +707,18 @@
   .sessions-page :global(.ui-page-description) { max-width: 780px; }
   .session-overview { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 11px; margin-bottom: 15px; }
   .session-overview article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); }
-  .session-overview span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
+  .session-overview span { color: var(--mx-muted); font-size: 11px; font-weight: 750; }
   .session-overview strong { color: var(--mx-text); font-size: 25px; font-weight: 820; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
-  .session-overview small { color: var(--mx-muted); font-size: 10px; }
+  .session-overview small { color: var(--mx-muted); font-size: 11px; }
   .session-safety-note { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; align-items: center; gap: 10px; margin-bottom: 17px; padding: 13px 15px; border: 1px solid color-mix(in srgb,var(--mx-info) 25%,var(--mx-border)); border-radius: 14px; background: var(--mx-info-soft); }
   .session-safety-note > span { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 9px; background: color-mix(in srgb,var(--mx-info) 12%,var(--mx-surface)); color: var(--mx-info); }
-  .session-safety-note p { margin: 0; color: var(--mx-text); font-size: 11px; line-height: 1.55; }
+  .session-safety-note p { margin: 0; color: var(--mx-text); font-size: 12px; line-height: 1.55; }
   .session-safety-note p strong { color: var(--mx-info); }
-  .session-safety-note a { color: var(--mx-info); font-size: 10px; font-weight: 800; white-space: nowrap; }
+  .session-safety-note a { color: var(--mx-info); font-size: 12px; font-weight: 800; white-space: nowrap; }
   .session-jump-links { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 20px; }
-  .session-jump-links > a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-text); font-size: 10px; font-weight: 750; text-decoration: none; }
+  .session-jump-links > a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-text); font-size: 11px; font-weight: 750; text-decoration: none; }
   .session-jump-links > a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
-  .session-jump-links > a > :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 17px; }
+  .session-jump-links > a > :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 11px; }
   .session-jump-links :global(.ui-badge) { margin-left: 2px; }
   .session-overview,.session-safety-note,.session-jump-links,.sessions-page #session-outcomes,.sessions-page #employer-adapter-permissions,.sessions-page #queue,.sessions-page #saved-sessions { scroll-margin-top: 24px; }
   .sessions-page .session-outcomes .form-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
