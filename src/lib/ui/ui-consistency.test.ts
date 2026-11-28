@@ -191,7 +191,7 @@ describe('application UI consistency', () => {
   it('keeps page titles direct and consistent without decorative kickers', () => {
     const pageHeaderKickers = routePages.filter((path) => {
       const source = readFileSync(path, 'utf8');
-      return /<PageHeader\\b[^>]*\\s+eyebrow=/.test(source);
+      return /<PageHeader\b[^>]*\s+eyebrow=/.test(source);
     });
     expect(pageHeaderKickers).toEqual([]);
     expect(pageHeader).not.toContain('ui-page-eyebrow');
@@ -214,8 +214,9 @@ describe('application UI consistency', () => {
     expect(designStyles).toContain('::selection { background: var(--mx-accent-soft)');
     expect(designStyles).toContain('input, textarea { caret-color: var(--mx-accent); }');
     expect(designStyles).toContain('input[aria-invalid="true"]');
-    expect(designStyles).not.toContain('box-shadow: var(--mx-shadow-soft);');
-    expect(themeOverrides).not.toContain('box-shadow: var(--mx-shadow-soft);');
+    expect(designStyles).toContain('.panel, .metrics article, .job-card, .account-card, .application-preparation, .ui-card {');
+    expect(designStyles).toContain('box-shadow: none;');
+    expect(themeOverrides).toContain('box-shadow: none;');
   });
 
   it('uses the sidebar settings workspace and responsive grouped navigation', () => {
