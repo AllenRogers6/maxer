@@ -1959,7 +1959,7 @@
   }
 
   .application-question-saved {
-    color: var(--mx-accent);
+    color: var(--mx-accent-strong);
   }
 
   .application-question-field {
