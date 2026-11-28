@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { PageData } from './$types.js';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
 
   export let data: PageData;
   let progress = data.progress;
@@ -186,16 +188,26 @@
 </svelte:head>
 
 <main class="content standalone progress-page">
-  <header class="page-heading">
-    <div>
-      <p class="eyebrow">YOUR JOB-SEARCH JOURNEY</p>
-      <h1>Progress & achievements</h1>
-      <p class="muted">Turn steady progress into momentum. XP is earned from recorded job-search actions, not time spent in the app.</p>
-    </div>
-    <button class="secondary" type="button" onclick={shareRankCard} disabled={sharing}>
-      {sharing ? 'Preparing card…' : 'Share my rank'}
+  <PageHeader
+    eyebrow="YOUR JOB-SEARCH JOURNEY"
+    title="Progress & achievements"
+    description="Track meaningful progress across discovery, preparation, applications, and career planning. XP is earned from recorded actions, not time spent in the app."
+  >
+    <button slot="actions" class="secondary" type="button" onclick={shareRankCard} disabled={sharing}>
+      <Icon name="share" size={16} />{sharing ? 'Preparing card…' : 'Share my rank'}
     </button>
-  </header>
+  </PageHeader>
+
+  <nav class="progress-section-nav" aria-label="Progress page sections">
+    <a href="#quests"><Icon name="flag" size={15} />Quests</a>
+    <a href="#career-campaign"><Icon name="route" size={15} />Career campaign</a>
+    <a href="#journey"><Icon name="trending_up" size={15} />Journey</a>
+    <a href="#achievements"><Icon name="workspace_premium" size={15} />Achievements</a>
+    <a href="#goals"><Icon name="target" size={15} />Goals</a>
+    <a href="#activity-calendar"><Icon name="calendar_month" size={15} />Activity</a>
+    <a href="#reminders"><Icon name="notifications" size={15} />Reminders</a>
+    <a href="#xp-history"><Icon name="history" size={15} />XP history</a>
+  </nav>
 
   {#if shareNotice}<p class="notice" role="status">{shareNotice}</p>{/if}
 
@@ -222,7 +234,7 @@
     </div>
   </section>
 
-  <section class="progress-section quest-board-section">
+  <section class="progress-section quest-board-section" id="quests">
     <div class="progress-section-heading">
       <div><p class="eyebrow">CHALLENGE BOARD</p><h2>Daily & weekly quests</h2></div>
       <p class="muted">Complete real job-search actions to earn bonus XP. Each quest can be rewarded once during its active period.</p>
@@ -269,7 +281,7 @@
     </div>
   </section>
 
-  <section class="progress-section campaign-section">
+  <section class="progress-section campaign-section" id="career-campaign">
     <div class="progress-section-heading">
       <div><p class="eyebrow">LONG-TERM CAMPAIGN</p><h2>{progress.careerCampaign.title}</h2></div>
       <p class="muted">{progress.careerCampaign.completedChapters} / {progress.careerCampaign.chapters.length} chapters complete. {progress.careerCampaign.description}</p>
@@ -314,7 +326,7 @@
     </div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="journey">
     <div class="progress-section-heading">
       <div><p class="eyebrow">CAREER JOURNEY</p><h2>How you are progressing</h2></div>
       <p class="muted">Your activity across the full job-search journey, not just application volume.</p>
@@ -338,7 +350,7 @@
     </div>
   </section>
 
-  <section class="progress-section cosmetics-section">
+  <section class="progress-section cosmetics-section" id="profile-customization">
     <div class="progress-section-heading">
       <div><p class="eyebrow">COLLECTION & LOADOUT</p><h2>Customize your profile</h2></div>
       <p class="muted">Earn profile titles from achievements and unlock frames through XP. Locked items remain visible as future milestones.</p>
@@ -389,7 +401,7 @@
     </div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="goals">
     <div class="progress-section-heading">
       <div><p class="eyebrow">MILESTONES</p><h2>Your goals</h2></div>
       <p class="muted">Change targets at any time. Progress resets at the start of each period.</p>
@@ -412,7 +424,7 @@
     </div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="achievements">
     <div class="progress-section-heading">
       <div><p class="eyebrow">COLLECTION</p><h2>Achievements</h2></div>
       <p class="muted">Unlock milestones by saving jobs, submitting applications, reaching interviews, and creating tailored documents.</p>
@@ -444,7 +456,7 @@
     </div>
   </section>
 
-  <section class="progress-section activity-section">
+  <section class="progress-section activity-section" id="activity-calendar">
     <div class="progress-section-heading">
       <div><p class="eyebrow">CONSISTENCY</p><h2>Activity calendar</h2></div>
       <p class="muted">One or more meaningful job-search actions count as an active day.</p>
@@ -464,7 +476,7 @@
     <div class="activity-legend"><span>Less activity</span><i></i><i></i><i></i><span>More activity</span></div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="reminders">
     <div class="progress-section-heading">
       <div><p class="eyebrow">YOUR ROUTINE</p><h2>Goals & reminders</h2></div>
       <p class="muted">Set realistic targets and choose whether Maxer should check in with you.</p>
@@ -509,7 +521,7 @@
     </div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="xp-history">
     <div class="progress-section-heading">
       <div><p class="eyebrow">RECENT ACTIVITY</p><h2>XP history</h2></div>
       <p class="muted">Rewards are issued once per recorded action.</p>
@@ -531,8 +543,15 @@
 </main>
 
 <style>
+  .progress-page :global(.ui-page-header) { align-items: center; }
+  .progress-page :global(.ui-page-description) { max-width: 760px; }
+  .progress-section-nav { position: sticky; top: 12px; z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 9px; border: 1px solid var(--mx-border); border-radius: 14px; background: color-mix(in srgb,var(--mx-surface) 90%,transparent); backdrop-filter: blur(14px); box-shadow: var(--mx-shadow-soft); }
+  .progress-section-nav a { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; transition: color var(--mx-motion-fast),background var(--mx-motion-fast); }
+  .progress-section-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .progress-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 16px; }
+  .progress-page #quests,.progress-page #career-campaign,.progress-page #journey,.progress-page #profile-customization,.progress-page #goals,.progress-page #achievements,.progress-page #activity-calendar,.progress-page #reminders,.progress-page #xp-history { scroll-margin-top: 88px; }
   .progress-page { display: grid; gap: 30px; }
-  .rank-equipped-title { margin: -5px 0 8px; color: #9de6d3; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+  .rank-equipped-title { margin: -5px 0 8px; color: var(--mx-accent-foreground); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
   .campaign-overview { display: flex; align-items: center; gap: 22px; padding: 16px 19px; }
   .campaign-overview > div:first-child { display: grid; gap: 2px; min-width: 140px; }
   .campaign-overview strong { font-size: 21px; }
@@ -652,10 +671,10 @@
   .achievement-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; }
   .achievement-card strong { font-size: 13px; }
   .achievement-rarity { padding: 2px 6px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
-  .rarity-uncommon .achievement-rarity { color: #347b64; }
-  .rarity-rare .achievement-rarity { color: #3174a5; }
-  .rarity-epic .achievement-rarity { color: #8551a8; }
-  .rarity-legendary .achievement-rarity { color: #a56e25; }
+  .rarity-uncommon .achievement-rarity { color: var(--mx-success); }
+  .rarity-rare .achievement-rarity { color: var(--mx-info); }
+  .rarity-epic .achievement-rarity { color: var(--mx-accent-strong); }
+  .rarity-legendary .achievement-rarity { color: var(--mx-warning); }
   .achievement-card div > small { display: block; margin-top: 5px; color: var(--mx-muted); font-size: 10px; }
   .achievement-card p { margin: 3px 0 0; color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
   .achievement-card > small { grid-column: 2; color: var(--mx-muted); }
@@ -699,6 +718,10 @@
   }
   @media (max-width: 650px) {
     .progress-page .page-heading, .progress-section-heading { align-items: start; flex-direction: column; }
+    .progress-section-nav { position: static; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .progress-section-nav a { flex: 0 0 auto; }
+    .progress-page :global(.ui-page-actions) { width: 100%; }
+    .progress-page :global(.ui-page-actions button) { flex: 1; }
     .progress-section-heading .muted { text-align: left; }
     .goal-period-grid, .goal-editor-grid, .reminder-fields, .achievement-grid, .quest-grid, .journey-stat-grid, .campaign-chapter-grid, .cosmetic-title-grid { grid-template-columns: minmax(0, 1fr); }
     .campaign-overview { align-items: flex-start; flex-direction: column; gap: 10px; }
