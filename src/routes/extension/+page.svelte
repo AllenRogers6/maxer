@@ -105,7 +105,6 @@
 
 <main class="content standalone extension-connections">
   <PageHeader
-    eyebrow="INTEGRATIONS"
     title="Browser extension"
     description="Connect the Maxer extension to your local workspace with individually scoped and revocable access."
   >
