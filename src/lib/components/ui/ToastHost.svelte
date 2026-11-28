@@ -61,7 +61,7 @@
   });
 </script>
 
-<div class="toast-viewport" aria-label="Notifications" data-ready={ready}>
+<div class="toast-viewport" role="region" aria-label="Notifications" data-ready={ready}>
   {#each toasts as toast (toast.id)}
     <div class={'toast toast--' + (toast.tone ?? 'neutral')} role={toast.tone === 'error' ? 'alert' : 'status'} aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}>
       <span class="toast-message">{toast.message}</span>
