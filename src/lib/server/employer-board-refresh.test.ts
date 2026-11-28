@@ -123,7 +123,7 @@ describe('employer board freshness refresh', () => {
 
     const recovered = await refreshEmployerBoardDirectory(20, async () => [], async (url, verifiedDomain) => ({
       companyName: 'Recovered Test Employer',
-      nameSource: 'title',
+      nameSource: 'page_title',
       canonicalCareersUrl: 'https://' + verifiedDomain + '/careers',
       detectedBoard: null,
       openJobs: 0
