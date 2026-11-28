@@ -460,13 +460,12 @@ function activeQuestDefinitions(period: ProgressQuestPeriod, nowMs: number, time
   const periodKey = localDate(Date.parse(bounds.start), timezone);
   const dayNumber = Math.floor(Date.parse(periodKey + 'T00:00:00.000Z') / DAY_MS);
   const pool = QUEST_POOLS[period];
+  if (!pool.length) throw new Error('The configured progress quest pool is empty.');
   const rotation = period === 'daily' ? dayNumber : Math.floor(dayNumber / 7);
   const start = ((rotation % pool.length) + pool.length) % pool.length;
-  return {
-    bounds,
-    periodKey,
-    quests: Array.from({ length: 3 }, (_, index) => pool[(start + index) % pool.length]!)
-  };
+  const quests = Array.from({ length: 3 }, (_, index) => pool[(start + index) % pool.length]);
+  if (quests.some((quest) => !quest)) throw new Error('The configured progress quest rotation is incomplete.');
+  return { bounds, periodKey, quests };
 }
 
 function questProgress(metric: ProgressQuestMetric, bounds: { start: string; end: string }): number {
@@ -613,7 +612,7 @@ function getActivityRows(start: string): Array<{ createdAt: string; eventType: s
 
 function bestStreakFromActivity(nowMs: number, timezone: string): number {
   const days = [...new Set(getActivityRows(new Date(0).toISOString())
-    .map(row => localDate(Date.parse(row.createdAt), timezone)))].sort();
+    .map(row => localDate(Date.parse(row.createdAt), timezone)))].toSorted();
   let best = 0;
   let current = 0;
   let previous = '';
@@ -642,7 +641,7 @@ function streakFromActivityDays(days: string[], today: string): number {
 
 function activityDays(nowMs: number, timezone: string): string[] {
   const rows = getActivityRows(new Date(nowMs - 370 * DAY_MS).toISOString());
-  return [...new Set(rows.map(row => localDate(Date.parse(row.createdAt), timezone)))].sort().reverse();
+  return [...new Set(rows.map(row => localDate(Date.parse(row.createdAt), timezone)))].toSorted().toReversed();
 }
 
 function insertBonus(
@@ -756,7 +755,8 @@ function progressCosmetics(totalXp: number): ProgressCosmetics {
     unlocked: totalXp >= frame.unlockXp
   }));
   const equippedTitle = titles.find(title => title.id === row?.titleId && title.unlocked);
-  const equippedFrame = frames.find(frame => frame.id === row?.frameId && frame.unlocked) ?? frames[0]!;
+  const equippedFrame = frames.find(frame => frame.id === row?.frameId && frame.unlocked) ?? frames[0];
+  if (!equippedFrame) throw new Error('No profile frames are configured.');
   return {
     equippedTitleId: equippedTitle?.id ?? null,
     equippedTitle: equippedTitle?.label ?? null,
@@ -815,7 +815,7 @@ function syncCompletedGoals(notify: boolean, nowMs: number, timezone: string): v
     if (notify) {
       createUserNotification({
         kind: 'system',
-        title: goal.period[0]!.toUpperCase() + goal.period.slice(1) + ' goal completed',
+        title: goal.period.charAt(0).toUpperCase() + goal.period.slice(1) + ' goal completed',
         body: GOAL_LABELS[goal.metric] + ': ' + goal.target + ' · +' + EVENT_POINTS.goal_bonus + ' XP',
         href: '/progress',
         dedupeKey: 'goal-completed:' + completionKey
@@ -856,7 +856,8 @@ export function updateProgressCosmetics(input: ProgressCosmeticInput): ProgressS
   if (input.titleId && !client.prepare('SELECT 1 FROM progress_achievements WHERE achievement_id=?').get(input.titleId)) {
     throw new Error('That title has not been unlocked yet.');
   }
-  const frame = COSMETIC_FRAMES.find(item => item.id === input.frameId)!;
+  const frame = COSMETIC_FRAMES.find(item => item.id === input.frameId);
+  if (!frame) throw new Error('Choose a valid profile frame.');
   if (totalXp < frame.unlockXp) throw new Error('Earn ' + frame.unlockXp.toLocaleString() + ' XP to unlock that frame.');
   client.prepare(
     'UPDATE preferences SET progress_equipped_title=?,progress_equipped_frame=?,updated_at=? WHERE id=1'
@@ -896,7 +897,8 @@ function journeyMastery(stats: ProgressJourneyStats): ProgressJourneyMastery[] {
     { threshold: 60, title: 'Expert' }
   ];
   return (Object.entries(stats) as Array<[keyof ProgressJourneyStats, number]>).map(([domain, actions]) => {
-    const current = [...tiers].reverse().find(tier => actions >= tier.threshold) ?? tiers[0]!;
+    const current = tiers.toReversed().find(tier => actions >= tier.threshold) ?? tiers[0];
+    if (!current) throw new Error('No career mastery tiers are configured.');
     const next = tiers.find(tier => tier.threshold > actions) ?? null;
     const previousThreshold = current.threshold;
     return {
@@ -974,7 +976,8 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
     points: Number(row.points),
     createdAt: row.createdAt
   }));
-  const rank = [...RANK_TIERS].reverse().find(item => totalXp >= item.xp) ?? RANK_TIERS[0]!;
+  const rank = RANK_TIERS.toReversed().find(item => totalXp >= item.xp) ?? RANK_TIERS[0];
+  if (!rank) throw new Error('No progress ranks are configured.');
   const nextRank = RANK_TIERS.find(item => item.xp > totalXp) ?? null;
   const lifetimeEventRows = client.prepare(
     "SELECT event_type AS eventType, COUNT(*) AS count FROM progress_events WHERE event_type NOT IN ('achievement_bonus','goal_bonus') GROUP BY event_type"

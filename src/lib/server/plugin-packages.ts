@@ -90,7 +90,11 @@ for (let n = 0; n < 256; n += 1) {
 
 function crc32(data: Buffer): number {
   let crc = 0xffffffff;
-  for (const byte of data) crc = crcTable[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  for (const byte of data) {
+    const tableValue = crcTable[(crc ^ byte) & 0xff];
+    if (tableValue === undefined) throw new Error('The ZIP checksum table is incomplete.');
+    crc = tableValue ^ (crc >>> 8);
+  }
   return (crc ^ 0xffffffff) >>> 0;
 }
 
@@ -98,7 +102,9 @@ function compareVersions(left: string, right: string): number {
   const a = left.split('.').map(Number);
   const b = right.split('.').map(Number);
   for (let index = 0; index < 3; index += 1) {
-    if (a[index] !== b[index]) return a[index]! < b[index]! ? -1 : 1;
+    const leftPart = a[index] ?? 0;
+    const rightPart = b[index] ?? 0;
+    if (leftPart !== rightPart) return leftPart < rightPart ? -1 : 1;
   }
   return 0;
 }
@@ -288,16 +294,19 @@ function normalizeManifest(value: unknown): PluginPackageManifest {
 
 export function inspectPluginPackage(archive: Buffer): InspectedPluginPackage {
   const files = readZipEntries(archive);
+  const manifestBytes = files.get('manifest.json');
+  if (!manifestBytes) throw new Error('The plugin package is missing its manifest.');
   let manifestValue: unknown;
   try {
-    const manifestText = new TextDecoder('utf-8', { fatal: true }).decode(files.get('manifest.json')!);
+    const manifestText = new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes);
     manifestValue = JSON.parse(manifestText);
   } catch {
     throw new Error('The plugin manifest must contain valid UTF-8 JSON.');
   }
   const manifest = normalizeManifest(manifestValue);
   if (manifest.entryPoint !== 'plugin.js') throw new Error('The plugin entry point must be plugin.js at the package root.');
-  const sourceBytes = files.get(manifest.entryPoint)!;
+  const sourceBytes = files.get(manifest.entryPoint);
+  if (!sourceBytes) throw new Error('The plugin package is missing its JavaScript entry point.');
   if (sourceBytes.length > MAX_SOURCE_BYTES) throw new Error('Plugin JavaScript must be 32 KB or smaller.');
   let sourceCode: string;
   try {
@@ -310,7 +319,7 @@ export function inspectPluginPackage(archive: Buffer): InspectedPluginPackage {
     manifest,
     sourceCode,
     assets,
-    assetNames: [...assets.keys()].sort(),
+    assetNames: [...assets.keys()].toSorted(),
     sha256: createHash('sha256').update(archive).digest('hex'),
     compatibility: checkCompatibility(manifest)
   };
