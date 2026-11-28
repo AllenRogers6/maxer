@@ -601,12 +601,12 @@
   .resume-library-page :global(.ui-page-description) { max-width: 760px; }
   .resume-workflow { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 19px; }
   .resume-workflow-step { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 13px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); color: var(--mx-text); text-decoration: none; box-shadow: none; transition: border-color var(--mx-motion-fast),background var(--mx-motion-fast),transform var(--mx-motion-fast); }
-  .resume-workflow-step:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-text); transform: translateY(-1px); }
-  .resume-workflow-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 10px; background: var(--mx-accent-soft); color: var(--mx-accent); font-size: 11px; font-weight: 850; font-variant-numeric: tabular-nums; }
+  .resume-workflow-step:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-text); transform: translateY(-1px); }
+  .resume-workflow-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 10px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 11px; font-weight: 850; font-variant-numeric: tabular-nums; }
   .resume-workflow-step > span:nth-child(2) { display: grid; gap: 3px; min-width: 0; }
   .resume-workflow-step strong { color: var(--mx-text); font-size: 12px; }
   .resume-workflow-step small { color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
-  .resume-workflow-step > :global(.material-symbols-outlined) { color: var(--mx-accent); }
+  .resume-workflow-step > :global(.material-symbols-outlined) { color: var(--mx-accent-strong); }
   .resume-feedback { margin-bottom: 16px; }
   .resume-upload-panel { scroll-margin-top: 22px; }
   .resume-upload-panel .section-heading { align-items: flex-start; }
@@ -651,7 +651,7 @@
   .library-resume-copy { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; align-content: stretch; gap: 10px; width: 100%; min-width: 0; height: 100%; }
   .library-preview-topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
   .library-preview-kind { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: rgb(255 255 255 / 76%); font-size: 11px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
-  .library-preview-kind :global(.mx-icon) { color: var(--mx-accent); font-size: 11px; }
+  .library-preview-kind :global(.mx-icon) { color: var(--mx-accent-strong); font-size: 11px; }
   .library-preview-format { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 7px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 6px; background: rgb(255 255 255 / 8%); color: rgb(255 255 255 / 76%); font-size: 11px; font-weight: 800; letter-spacing: .04em; }
   .library-preview-name { display: -webkit-box; overflow: hidden; margin: 1px 0 0; color: #fff; font-size: 1.02rem; font-weight: 820; letter-spacing: -.025em; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
   .library-preview-details { display: -webkit-box; overflow: hidden; align-self: start; margin: 0; color: rgb(255 255 255 / 77%); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
@@ -681,7 +681,7 @@
     transition: background var(--mx-motion-fast), border-color var(--mx-motion-fast), transform var(--mx-motion-fast);
   }
   .library-preview-overlay .library-preview-actions :global(.mx-icon) { flex: 0 0 auto; }
-  .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent); background: var(--mx-accent); color: var(--mx-accent-foreground); box-shadow: 0 3px 10px color-mix(in srgb, var(--mx-accent) 24%, transparent); }
+  .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent-strong); background: var(--mx-accent); color: var(--mx-accent-foreground); box-shadow: 0 3px 10px color-mix(in srgb, var(--mx-accent) 24%, transparent); }
   .library-preview-overlay .library-preview-actions a:hover,
   .library-preview-overlay .library-preview-actions button:hover { border-color: rgb(255 255 255 / 42%); background: rgb(255 255 255 / 16%); color: #fff; transform: translateY(-1px); }
   .library-preview-overlay .library-preview-primary:hover { border-color: var(--mx-accent-hover); background: var(--mx-accent-hover); color: var(--mx-accent-foreground); }
@@ -740,11 +740,11 @@
     .library-resume-copy { height: auto; grid-template-rows: auto; }
     .library-preview-overlay { background: var(--mx-surface); color: var(--mx-text); }
     .library-preview-kind, .library-preview-details, .library-preview-updated { color: var(--mx-muted); }
-    .library-preview-kind :global(.mx-icon), .library-preview-updated :global(.mx-icon) { color: var(--mx-accent); }
+    .library-preview-kind :global(.mx-icon), .library-preview-updated :global(.mx-icon) { color: var(--mx-accent-strong); }
     .library-preview-format { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-muted); }
     .library-preview-name { color: var(--mx-text); }
     .library-preview-overlay .library-preview-actions a, .library-preview-overlay .library-preview-actions button { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
-    .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent); background: var(--mx-accent); color: var(--mx-accent-foreground); }
+    .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent-strong); background: var(--mx-accent); color: var(--mx-accent-foreground); }
     .library-preview-more { border-color: var(--mx-border); }
     .library-preview-more > summary { color: var(--mx-muted); }
     .library-preview-secondary-actions a, .library-preview-secondary-actions button { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
