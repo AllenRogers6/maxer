@@ -60,8 +60,11 @@
     title="Needs you"
     description="A focused queue for decisions, application preparation, submission verification, and employer replies."
   >
-    <a slot="actions" class="quiet-button" href="/applications">View applications</a>
-    <a slot="actions" class="secondary" href="/application-sessions">Open queue</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="quiet-button" href="/applications">View applications</a>
+    <a  class="secondary" href="/application-sessions">Open queue</a>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="inbox-overview" aria-label="Workflow inbox summary">
