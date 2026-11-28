@@ -105,7 +105,7 @@
 </div>
 
 <style>
-  .resume-thumbnail { position: relative; display: grid; place-items: center; width: 100%; min-height: 150px; aspect-ratio: .76; overflow: hidden; background: #f8fafc; }
-  canvas { display: block; max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; box-shadow: 0 2px 8px rgba(15,23,42,.12); }
-  span { position: absolute; inset: auto 4px 7px; color: #667085; font-size: .68rem; text-align: center; }
+  .resume-thumbnail { position: relative; display: grid; place-items: center; width: 100%; min-height: 150px; aspect-ratio: .76; overflow: hidden; background: var(--mx-surface-muted); }
+  canvas { display: block; max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; box-shadow: var(--mx-shadow-soft); }
+  span { position: absolute; inset: auto 4px 7px; color: var(--mx-muted); font-size: .68rem; text-align: center; }
 </style>
