@@ -503,7 +503,7 @@
       const result = await response.json() as { error?: string; url?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save the application page URL.');
       browserApplicationUrlInputs = { ...browserApplicationUrlInputs, [id]: result.url ?? browserApplicationUrlInputs[id] ?? '' };
-      location.reload();
+      await invalidateAll();
     } catch (error) {
       browserUrlNotice = error instanceof Error ? error.message : 'Unable to save the application page URL.';
     } finally {
@@ -1074,7 +1074,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save application details.');
-      location.reload();
+      await invalidateAll();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Unable to save application details.';
     } finally {
