@@ -3,12 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { THEME_PRESETS } from './theme.js';
 
 const appTemplate = readFileSync(new URL('../../app.html', import.meta.url), 'utf8');
-const bootstrap = appTemplate.match(/<script id="maxer-theme-bootstrap">([\s\S]*?)<\/script>/)?.[1] ?? '';
+const bootstrap = appTemplate.match(/<script\\b(?=[^>]*\\bid="maxer-theme-bootstrap")[^>]*>([\\s\\S]*?)<\\/script>/)?.[1] ?? '';
 
 describe('first-paint theme bootstrap', () => {
+  it('provides the request nonce required by the application CSP', () => {
+    const scriptTag = appTemplate.match(/<script\\b(?=[^>]*\\bid="maxer-theme-bootstrap")[^>]*>/)?.[0] ?? '';
+
+    expect(scriptTag).toContain('nonce="%sveltekit.nonce%"');
+  });
+
   it('runs synchronously after generated styles and before the body', () => {
     const head = appTemplate.indexOf('%sveltekit.head%');
-    const script = appTemplate.indexOf('<script id="maxer-theme-bootstrap">');
+    const script = appTemplate.indexOf('<script id="maxer-theme-bootstrap"');
     const body = appTemplate.indexOf('<body');
 
     expect(head).toBeGreaterThanOrEqual(0);
