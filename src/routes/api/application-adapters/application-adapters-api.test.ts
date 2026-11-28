@@ -82,11 +82,23 @@ describe('application adapter API state transitions', () => {
       allowedCapabilities: ['open']
     });
 
+    const renamed = await updateAdapter(event('PATCH', '/api/application-adapters/' + createdBody.adapter.id, {
+      id: createdBody.adapter.id
+    }, {
+      platformId: 'greenhouse',
+      employerName: 'Northstar Support',
+      host: 'boards.greenhouse.io',
+      capabilities: ['open', 'autofill'],
+      inheritPermissionDefaults: false,
+      permissionConfirmed: false
+    }));
+    expect(renamed.status).toBe(409);
+
     const updated = await updateAdapter(event('PATCH', '/api/application-adapters/' + createdBody.adapter.id, {
       id: createdBody.adapter.id
     }, {
       platformId: 'greenhouse',
-      employerName: 'Northstar Support Updated',
+      employerName: 'Northstar Support',
       host: 'boards.greenhouse.io',
       capabilities: ['open', 'autofill'],
       inheritPermissionDefaults: false,
@@ -97,7 +109,7 @@ describe('application adapter API state transitions', () => {
       ok: true,
       adapter: {
         id: createdBody.adapter.id,
-        employerName: 'Northstar Support Updated',
+        employerName: 'Northstar Support',
         allowedCapabilities: ['open', 'autofill']
       }
     });
