@@ -54,10 +54,11 @@ describe('application browser URL API', () => {
   });
 
   it('rejects local, private, and non-HTTPS destinations', async () => {
-    for (const url of ['http://example.com/apply', 'https://localhost/apply', 'https://127.0.0.1/apply', 'https://internal.example.local/apply']) {
-      const response = await POST(request(1, { url }));
-      expect(response.status).toBe(400);
-    }
+    const responses = await Promise.all(
+      ['http://example.com/apply', 'https://localhost/apply', 'https://127.0.0.1/apply', 'https://internal.example.local/apply']
+        .map((url) => POST(request(1, { url })))
+    );
+    for (const response of responses) expect(response.status).toBe(400);
   });
 
   it('stores a validated provider URL and enables the assisted browser for the application', async () => {

@@ -506,8 +506,12 @@ export class PlaywrightSubmissionPayloadGate {
     if (this.active && !(this.active.captureOnly && this.active.status === 'captured' && this.active.capturedSnapshot)) {
       throw new Error('The submission payload gate is already locked for this employer page.');
     }
-    let resolve!: (result: BrowserSubmissionPayloadGateResult) => void;
-    const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { resolve = finish; });
+    let settle: ((result: BrowserSubmissionPayloadGateResult) => void) | undefined;
+    const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { settle = finish; });
+    const resolve = (result: BrowserSubmissionPayloadGateResult) => {
+      if (!settle) throw new Error('The browser submission gate could not be resolved.');
+      settle(result);
+    };
     const normalizedResetUrl = new URL(resetUrl);
     normalizedResetUrl.hash = '';
     this.active = {
@@ -522,8 +526,12 @@ export class PlaywrightSubmissionPayloadGate {
   armCapture(secretHex: string, resetUrl: string, provider: BrowserProvider = 'custom'): void {
     if (this.active) throw new Error('The submission payload gate is already locked for this employer page.');
     if (!/^[a-f0-9]{64}$/i.test(secretHex)) throw new Error('The submission payload verification key is invalid.');
-    let resolve!: (result: BrowserSubmissionPayloadGateResult) => void;
-    const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { resolve = finish; });
+    let settle: ((result: BrowserSubmissionPayloadGateResult) => void) | undefined;
+    const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { settle = finish; });
+    const resolve = (result: BrowserSubmissionPayloadGateResult) => {
+      if (!settle) throw new Error('The browser submission gate could not be resolved.');
+      settle(result);
+    };
     const normalizedResetUrl = new URL(resetUrl);
     normalizedResetUrl.hash = '';
     this.active = {
@@ -834,7 +842,7 @@ export class PlaywrightSubmissionPayloadGate {
 }
 
 function normalizedNetworkMime(value: string | undefined): string {
-  const mime = (value ?? '').split(';', 1)[0]!.trim().toLowerCase();
+  const mime = (value ?? '').split(';', 1)[0]?.trim() ?? ''.toLowerCase();
   return /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mime) ? mime : '';
 }
 
@@ -1105,7 +1113,7 @@ class PlaywrightPage implements BrowserPage {
       const action = new URL(submitter.getAttribute('formaction') ? submitter.formAction : form.action);
       action.hash = '';
       const method = (submitter.getAttribute('formmethod') || form.method).toUpperCase();
-      const enctypeValue = (submitter.getAttribute('formenctype') || form.enctype).split(';', 1)[0]!.trim().toLowerCase();
+      const enctypeValue = (submitter.getAttribute('formenctype') || form.enctype).split(';', 1)[0]?.trim() ?? ''.toLowerCase();
       if (method !== 'POST' || (enctypeValue !== 'multipart/form-data' && enctypeValue !== 'application/x-www-form-urlencoded')) return null;
       const enctype: CapturedSubmissionPayload['enctype'] = enctypeValue;
       const entries = Array.from(new FormData(form, submitter).entries());
@@ -1578,7 +1586,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
               ? request.method().toUpperCase()
               : 'OTHER';
             const headers = response.headers();
-            const rawContentType = (headers['content-type'] ?? '').split(';', 1)[0]!.trim().toLowerCase();
+            const rawContentType = (headers['content-type'] ?? '').split(';', 1)[0]?.trim() ?? ''.toLowerCase();
             const [mediaType, mediaSubtype] = rawContentType.split('/');
             const contentType = mediaType && mediaSubtype &&
               /^[a-z0-9.+-]+$/.test(mediaType) && /^[a-z0-9.+-]+$/.test(mediaSubtype)

@@ -4,7 +4,7 @@ import { getVersionedDocumentRevision, listVersionedDocumentRevisions, persistVe
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobContent, parseJobRequirements, type ParsedJobContent, type ParsedJobRequirements } from '#lib/job-content.js';
-import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills, meaningfulMatchingTokens, matchesRequirementPhrase, scoreRequirementEvidence, type RequirementSignal } from './resume-matching.js';
+import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills, matchesRequirementPhrase, scoreRequirementEvidence, type RequirementSignal } from './resume-matching.js';
 import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
 import { recordProgressEvent } from './gamification.js';
 
@@ -102,15 +102,6 @@ export interface ResumeTailoringRevision {
   createdAt: string;
 }
 
-interface ResumeTailoringRevisionRow {
-  id: string;
-  documentId: string;
-  version: number;
-  status: 'draft' | 'confirmed';
-  content_json: string;
-  change_note: string | null;
-  created_at: string;
-}
 
 const TAILORING_SELECT = `SELECT r.*, COALESCE((SELECT MAX(version) FROM resume_tailoring_revisions v WHERE v.resume_tailoring_id = r.id), 1) AS version FROM resume_tailorings r`;
 
@@ -127,10 +118,6 @@ function getJob(id: string): TailoringJob {
   ).get(id) as TailoringJob | undefined;
   if (!row) throw new ResumeTailoringError('Job not found.', 404);
   return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
-}
-
-function meaningfulTokens(value: string): string[] {
-  return meaningfulMatchingTokens(value);
 }
 
 function matchesSkillPhrase(text: string, phrase: string): boolean {
@@ -166,26 +153,33 @@ function tailorExperienceOrder(
   let bulletRun: Array<{ originalIndex: number; prefix: string; text: string; score: number; matched: string[] }> = [];
   const flush = () => {
     if (!bulletRun.length) return;
-    const ranked = [...bulletRun].sort((left, right) =>
+    const ranked = bulletRun.toSorted((left, right) =>
       right.score - left.score || left.originalIndex - right.originalIndex
     );
     const arranged = [...bulletRun];
     for (let targetIndex = 0; targetIndex < ranked.length && changedUnits < maxChangedUnits; targetIndex += 1) {
-      const desired = ranked[targetIndex]!;
+      const desired = ranked[targetIndex];
+      if (!desired) continue;
       const currentIndex = arranged.findIndex((item) => item.originalIndex === desired.originalIndex);
       if (currentIndex > targetIndex) {
-        arranged.splice(targetIndex, 0, arranged.splice(currentIndex, 1)[0]!);
-        changedUnits += 1;
+        const [moved] = arranged.splice(currentIndex, 1);
+        if (moved) {
+          arranged.splice(targetIndex, 0, moved);
+          changedUnits += 1;
+        }
       }
     }
     for (const item of arranged) output.push(item.prefix + item.text);
-    for (const item of arranged) evidence.push({
-      text: item.text,
-      relevanceScore: Math.round(item.score * 100) / 100,
-      matchedRequirements: item.matched,
-      ...(sourceIds.has(normalizeSearchText(item.text)) ? { sourceEntryId: sourceIds.get(normalizeSearchText(item.text))! } : {}),
-      priority: evidence.length + 1
-    });
+    for (const item of arranged) {
+      const sourceEntryId = sourceIds.get(normalizeSearchText(item.text));
+      evidence.push({
+        text: item.text,
+        relevanceScore: Math.round(item.score * 100) / 100,
+        matchedRequirements: item.matched,
+        ...(sourceEntryId ? { sourceEntryId } : {}),
+        priority: evidence.length + 1
+      });
+    }
     bulletRun = [];
   };
   experience.split(/\r?\n/).forEach((line, originalIndex) => {
@@ -195,9 +189,15 @@ function tailorExperienceOrder(
       output.push(line);
       return;
     }
-    const text = bullet[2]!.trim();
+    const prefix = bullet[1];
+    const text = bullet[2]?.trim();
+    if (!prefix || !text) {
+      flush();
+      output.push(line);
+      return;
+    }
     const scored = scoreExperienceLine(text, signals);
-    bulletRun.push({ originalIndex, prefix: bullet[1]!, text, score: scored.score, matched: scored.matched });
+    bulletRun.push({ originalIndex, prefix, text, score: scored.score, matched: scored.matched });
   });
   flush();
   return { text: output.join('\n'), evidence: evidence.slice(0, 80), changedUnits };
@@ -228,7 +228,10 @@ function parseDatePoint(value: string, isEnd: boolean): number | null {
     dec: 11, december: 11
   };
   const monthYear = normalized.match(/^([a-z]+)\s+(\d{4})$/);
-  if (monthYear && monthNames[monthYear[1]!] !== undefined) return Number(monthYear[2]) * 12 + monthNames[monthYear[1]!]!;
+  const monthName = monthYear?.[1];
+  const monthYearValue = monthYear?.[2];
+  const monthIndex = monthName === undefined ? undefined : monthNames[monthName];
+  if (monthIndex !== undefined && monthYearValue !== undefined) return Number(monthYearValue) * 12 + monthIndex;
   const numericMonthYear = normalized.match(/^(\d{1,2})[/-](\d{4})$/);
   if (numericMonthYear) {
     const month = Number(numericMonthYear[1]);
@@ -243,13 +246,14 @@ function extractEmploymentIntervals(experience: string): EmploymentInterval[] {
   const lines = experience.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const datePoint = '(?:[A-Za-z]{3,9}\\s+\\d{4}|\\d{1,2}[/-]\\d{4}|(?:19|20)\\d{2}|present|current|now)';
   const dateRange = new RegExp('^(' + datePoint + ')\\s*(?:-|–|—|to)\\s*(' + datePoint + ')$', 'i');
-  const matches = lines.map((line, index) => ({ line, index, match: dateRange.exec(line) })).filter((item) => item.match);
+  const matches = lines.map((line, index) => ({ line, index, match: dateRange.exec(line) }))
+    .filter((item): item is { line: string; index: number; match: RegExpExecArray } => item.match !== null);
   return matches.map((item, index) => {
     const previous = lines[item.index - 1] ?? '';
     const nextStart = matches[index + 1]?.index ?? lines.length;
     const details = lines.slice(item.index + 1, nextStart).join(' ');
-    const start = parseDatePoint(item.match![1]!, false);
-    const end = parseDatePoint(item.match![2]!, true);
+    const start = parseDatePoint(item.match[1] ?? '', false);
+    const end = parseDatePoint(item.match[2] ?? '', true);
     return start !== null && end !== null && end >= start
       ? { start, end, evidence: [previous, details].filter(Boolean).join(' ') }
       : null;
@@ -257,7 +261,7 @@ function extractEmploymentIntervals(experience: string): EmploymentInterval[] {
 }
 
 function totalEmploymentMonths(intervals: EmploymentInterval[]): number {
-  const ordered = [...intervals].sort((a, b) => a.start - b.start || a.end - b.end);
+  const ordered = intervals.toSorted((a, b) => a.start - b.start || a.end - b.end);
   let total = 0;
   let start: number | null = null;
   let end: number | null = null;
@@ -407,7 +411,7 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
   const requiredMatch = (skill: string) => phraseMatchesAny(requiredText, skillPhrases(skill));
   const preferredMatch = (skill: string) => phraseMatchesAny(preferredText, skillPhrases(skill));
   const matchedSkills = skills.filter((skill) => skillScore(skill) > 0)
-    .sort((left, right) =>
+    .toSorted((left, right) =>
       Number(requiredMatch(right)) - Number(requiredMatch(left)) ||
       Number(preferredMatch(right)) - Number(preferredMatch(left)) ||
       skillScore(right) - skillScore(left)
@@ -421,11 +425,15 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
   const tailoredSkills = [...skills];
   let changedSkillUnits = 0;
   for (let targetIndex = 0; targetIndex < desiredSkills.length && changedSkillUnits < maximumChangedUnits; targetIndex += 1) {
-    const desired = desiredSkills[targetIndex]!;
+    const desired = desiredSkills[targetIndex];
+    if (!desired) continue;
     const currentIndex = tailoredSkills.indexOf(desired);
     if (currentIndex > targetIndex) {
-      tailoredSkills.splice(targetIndex, 0, tailoredSkills.splice(currentIndex, 1)[0]!);
-      changedSkillUnits += 1;
+      const [moved] = tailoredSkills.splice(currentIndex, 1);
+      if (moved) {
+        tailoredSkills.splice(targetIndex, 0, moved);
+        changedSkillUnits += 1;
+      }
     }
   }
   const tailoredExperience = tailorExperienceOrder(profile.experience, requirements, sourceIds, maximumChangedUnits - changedSkillUnits);

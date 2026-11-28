@@ -147,7 +147,7 @@ export function saveResumeBuilderDesign(input: SaveResumeBuilderDesignInput): Re
   }
 
   if (input.id) {
-    if (!Number.isInteger(input.expectedVersion) || input.expectedVersion! < 1) {
+    if (input.expectedVersion === undefined || !Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
       throw new ResumeBuilderDesignError('Reload this design before saving changes.', 409);
     }
     const updated = sqlite.prepare(

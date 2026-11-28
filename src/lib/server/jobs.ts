@@ -394,7 +394,7 @@ const DEDUP_DESCRIPTION_STOP_WORDS = new Set([
 function identityTokens(value: string | null | undefined, stopWords = DEDUP_TITLE_STOP_WORDS): string[] {
   const tokens = (value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/&/g, ' and ').match(/[a-z0-9]+/g) ?? [];
-  return [...new Set(tokens.filter((token) => token.length >= 2 && !stopWords.has(token)))].sort();
+  return [...new Set(tokens.filter((token) => token.length >= 2 && !stopWords.has(token)))].toSorted();
 }
 
 function employerDedupKey(value: string): string {
@@ -409,7 +409,7 @@ function locationDedupKey(value: string | null): string {
 }
 
 function titleDedupTokens(value: string): string[] {
-  return identityTokens(value).map((token) => JOB_TITLE_TOKEN_ALIASES.get(token) ?? token).sort();
+  return identityTokens(value).map((token) => JOB_TITLE_TOKEN_ALIASES.get(token) ?? token).toSorted();
 }
 
 function descriptionDedupTokens(value: string | null): string[] {
@@ -745,6 +745,15 @@ export function getSearchPreferences(): StoredPreferences {
     const parsed: unknown = JSON.parse(row?.employment_types_json ?? '["fulltime","parttime"]');
     if (Array.isArray(parsed) && parsed.every((value) => typeof value === 'string')) employmentTypes = parsed;
   } catch { /* Keep safe defaults when stored preference data is invalid. */ }
+  const preferredWorkArrangement = (['remote', 'hybrid', 'onsite'] as const)
+    .find((value) => value === row?.preferred_work_arrangement) ?? 'any';
+  const recommendationFocus = (['pay', 'commute', 'relevance'] as const)
+    .find((value) => value === row?.recommendation_focus) ?? 'balanced';
+  const recommendationExplorationStrategy = (['adjacent-careers', 'new-employers', 'skill-expansion'] as const)
+    .find((value) => value === row?.recommendation_exploration_strategy) ?? 'balanced';
+  const recommendationQualityTolerance = (['strict', 'inclusive'] as const)
+    .find((value) => value === row?.recommendation_quality_tolerance) ?? 'balanced';
+  const browserTorPort = row?.browser_tor_port;
   return {
     locationLabel: row?.location_label ?? 'Minneapolis–Saint Paul, MN',
     postalCode: row?.postal_code ?? null,
@@ -752,7 +761,7 @@ export function getSearchPreferences(): StoredPreferences {
     employmentTypes,
     includeRemote: Boolean(row?.include_remote),
     remoteRegionPreference: row?.remote_region_preference === 'us-only' ? 'us-only' : 'any',
-    preferredWorkArrangement: ['remote', 'hybrid', 'onsite'].includes(row?.preferred_work_arrangement ?? '') ? row!.preferred_work_arrangement as 'remote' | 'hybrid' | 'onsite' : 'any',
+    preferredWorkArrangement,
     includeContract: Boolean(row?.include_contract),
     includeGovernmentJobs: Number(row?.include_government_jobs ?? 1) !== 0,
     minimumPayCents: row?.minimum_pay_cents ?? null,
@@ -777,8 +786,7 @@ export function getSearchPreferences(): StoredPreferences {
     workArrangementHard: Boolean(row?.work_arrangement_hard),
     preferredIndustriesHard: Boolean(row?.preferred_industries_hard),
     preferredShiftsHard: Boolean(row?.preferred_shifts_hard),
-    recommendationFocus: ['pay', 'commute', 'relevance'].includes(row?.recommendation_focus ?? '')
-      ? row!.recommendation_focus as RecommendationFocus : 'balanced',
+    recommendationFocus,
     includeStretchRoles: row?.include_stretch_roles !== 0,
     recommendationExplorationPercent: Math.max(0, Math.min(30, row?.recommendation_exploration_percent ?? 10)),
     recommendationRelevanceWeight: Math.max(0, Math.min(100, row?.recommendation_relevance_weight ?? 34)),
@@ -792,14 +800,14 @@ export function getSearchPreferences(): StoredPreferences {
     recommendationFeedbackDecayDays: Math.max(7, Math.min(730, row?.recommendation_feedback_decay_days ?? 120)),
     recommendationMaxPerCompany: Math.max(1, Math.min(5, row?.recommendation_max_per_company ?? 2)),
     recommendationMaxPerSource: Math.max(1, Math.min(10, row?.recommendation_max_per_source ?? 3)),
-    recommendationExplorationStrategy: ['adjacent-careers','new-employers','skill-expansion'].includes(row?.recommendation_exploration_strategy ?? '') ? row!.recommendation_exploration_strategy as 'adjacent-careers' | 'new-employers' | 'skill-expansion' : 'balanced',
+    recommendationExplorationStrategy,
     recommendationSemanticEnabled: row?.recommendation_semantic_enabled !== 0,
-    recommendationQualityTolerance: ['strict','inclusive'].includes(row?.recommendation_quality_tolerance ?? '') ? row!.recommendation_quality_tolerance as 'strict' | 'inclusive' : 'balanced',
+    recommendationQualityTolerance,
     autoTailorApplications: Boolean(row?.auto_tailor_applications),
     browserHeadless: Boolean(row?.browser_headless),
     browserChannel: isBrowserChannel(row?.browser_channel) ? row.browser_channel : 'chromium',
     browserTorEnabled: Boolean(row?.browser_tor_enabled),
-    browserTorPort: Number.isSafeInteger(row?.browser_tor_port) && row!.browser_tor_port >= 1 && row!.browser_tor_port <= 65535 ? row!.browser_tor_port : 9050,
+    browserTorPort: Number.isSafeInteger(browserTorPort) && browserTorPort !== undefined && browserTorPort >= 1 && browserTorPort <= 65535 ? browserTorPort : 9050,
     browserDebugEnabled: Boolean(row?.browser_debug_enabled),
     autoUseReviewedApplicationAnswers: Boolean(row?.auto_use_reviewed_application_answers),
     marketDataRefreshHours: [6,12,24,168,720].includes(row?.market_data_refresh_hours ?? 24) ? (row?.market_data_refresh_hours ?? 24) : 24,
@@ -958,21 +966,31 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const autoTailorApplications = input.autoTailorApplications === undefined
     ? Number(storedPreferences?.auto_tailor_applications ?? 0)
     : input.autoTailorApplications ? 1 : 0;
-  const marketDataRefreshHours = [6,12,24,168,720].includes(input.marketDataRefreshHours ?? -1)
-    ? input.marketDataRefreshHours!
+  const requestedMarketDataRefreshHours = input.marketDataRefreshHours;
+  const marketDataRefreshHours = [6,12,24,168,720].includes(requestedMarketDataRefreshHours ?? -1)
+    ? requestedMarketDataRefreshHours ?? 24
     : Number(storedPreferences?.market_data_refresh_hours ?? 24);
   const marketDataProvider = input.marketDataProvider === 'world-bank' ? 'world-bank' : input.marketDataProvider === 'bls' ? 'bls' : storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
   const marketDataScope = input.marketDataScope === 'country' ? 'country' : input.marketDataScope === 'world' ? 'world' : storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
-  const marketDataCountryCode = /^[A-Z]{3}$/.test(input.marketDataCountryCode ?? '') ? input.marketDataCountryCode! : /^[A-Z]{3}$/.test(storedPreferences?.market_data_country_code ?? '') ? storedPreferences!.market_data_country_code : 'USA';
-  const sessionIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(input.sessionIdleTimeoutMinutes ?? -1) ? input.sessionIdleTimeoutMinutes! : Number(storedPreferences?.session_idle_timeout_minutes ?? 30);
-  const vaultIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(input.vaultIdleTimeoutMinutes ?? -1) ? input.vaultIdleTimeoutMinutes! : Number(storedPreferences?.vault_idle_timeout_minutes ?? 5);
+  const storedMarketDataCountryCode = storedPreferences?.market_data_country_code;
+  const marketDataCountryCode = /^[A-Z]{3}$/.test(input.marketDataCountryCode ?? '')
+    ? input.marketDataCountryCode ?? 'USA'
+    : /^[A-Z]{3}$/.test(storedMarketDataCountryCode ?? '') ? storedMarketDataCountryCode ?? 'USA' : 'USA';
+  const requestedSessionIdleTimeoutMinutes = input.sessionIdleTimeoutMinutes;
+  const sessionIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedSessionIdleTimeoutMinutes ?? -1)
+    ? requestedSessionIdleTimeoutMinutes ?? 30 : Number(storedPreferences?.session_idle_timeout_minutes ?? 30);
+  const requestedVaultIdleTimeoutMinutes = input.vaultIdleTimeoutMinutes;
+  const vaultIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedVaultIdleTimeoutMinutes ?? -1)
+    ? requestedVaultIdleTimeoutMinutes ?? 5 : Number(storedPreferences?.vault_idle_timeout_minutes ?? 5);
   const browserHeadless = input.browserHeadless === undefined ? Number(storedPreferences?.browser_headless ?? 0) : input.browserHeadless ? 1 : 0;
-  const browserChannel = isBrowserChannel(storedPreferences?.browser_channel) ? storedPreferences!.browser_channel : 'chromium';
+  const storedBrowserChannel = storedPreferences?.browser_channel;
+  const browserChannel = isBrowserChannel(storedBrowserChannel) ? storedBrowserChannel : 'chromium';
   const autoUseReviewedApplicationAnswers = input.autoUseReviewedApplicationAnswers === undefined ? Number(storedPreferences?.auto_use_reviewed_application_answers ?? 0) : input.autoUseReviewedApplicationAnswers ? 1 : 0;
   const browserDebugEnabled = input.browserDebugEnabled === undefined ? Number(storedPreferences?.browser_debug_enabled ?? 0) : input.browserDebugEnabled ? 1 : 0;
   const previousMarketDataProvider = storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
   const previousMarketDataScope = storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
-  const previousMarketDataCountryCode = /^[A-Z]{3}$/.test(storedPreferences?.market_data_country_code ?? '') ? storedPreferences!.market_data_country_code : 'USA';
+  const previousStoredCountryCode = storedPreferences?.market_data_country_code;
+  const previousMarketDataCountryCode = /^[A-Z]{3}$/.test(previousStoredCountryCode ?? '') ? previousStoredCountryCode ?? 'USA' : 'USA';
   const marketDataSelectionChanged = previousMarketDataProvider !== marketDataProvider ||
     (marketDataProvider === 'world-bank' &&
       (previousMarketDataScope !== marketDataScope || previousMarketDataCountryCode !== marketDataCountryCode));
@@ -1308,7 +1326,7 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
           exclusionReasons = Object.entries(parsed as Record<string, unknown>)
             .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isSafeInteger(entry[1]) && entry[1] > 0)
             .map(([reason, count]) => ({ reason, count }))
-            .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+            .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
         }
       } catch { /* Older or malformed event data has no exclusion breakdown. */ }
       return { ...event, exclusionReasons };
@@ -1415,7 +1433,7 @@ export function getSourceIngestionStats(sourceId: string, periodDays = 30): Sour
     rejectedJobs: aggregate.rejectedJobs ?? 0,
     jobsShown,
     exclusionReasons: [...reasonCounts].map(([reason, count]) => ({ reason, count }))
-      .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)).slice(0, 10),
+      .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)).slice(0, 10),
     lastFetchedAt: aggregate.lastFetchedAt
   };
 }
@@ -1642,7 +1660,7 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     : getSemanticRecommendationCandidates(800);
   const fused = reciprocalRankFusion([ftsIds, semanticCandidates.map((item) => item.id)]);
   const searchRankRows = [...fused.entries()]
-    .sort((left, right) => right[1] - left[1])
+    .toSorted((left, right) => right[1] - left[1])
     .slice(0, 1200);
   const searchRankCte = searchRankRows.length
     ? 'search_rank(id, score) AS (VALUES ' + searchRankRows.map(() => '(?, ?)').join(',') + ')'
@@ -2015,12 +2033,12 @@ export function listLocalJobsForFederation(
   const client = getDatabase().sqlite;
   const query = typeof filters.query === 'string' ? filters.query.trim().slice(0, 120) : '';
   const location = typeof filters.location === 'string' ? filters.location.trim().slice(0, 100) : '';
-  const employmentType = ['fulltime', 'parttime', 'internship', 'contract', 'temporary'].includes(filters.employmentType ?? '')
-    ? filters.employmentType! : '';
-  const workArrangement = ['remote', 'hybrid', 'onsite'].includes(filters.workArrangement ?? '')
-    ? filters.workArrangement! : '';
-  const postedWithinDays = [7, 14, 30, 90].includes(filters.postedWithinDays ?? 0)
-    ? filters.postedWithinDays! : null;
+  const employmentType = (['fulltime', 'parttime', 'internship', 'contract', 'temporary'] as const)
+    .find((value) => value === filters.employmentType) ?? '';
+  const workArrangement = (['remote', 'hybrid', 'onsite'] as const)
+    .find((value) => value === filters.workArrangement) ?? '';
+  const postedWithinDays = ([7, 14, 30, 90] as const)
+    .find((value) => value === filters.postedWithinDays) ?? null;
   const searchTerms = [...new Set(query.normalize('NFKC').toLocaleLowerCase('en-US')
     .match(/[\p{L}\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 8);
   const ftsQuery = searchTerms.map((term) => '"' + term.replaceAll('"', '""') + '"*').join(' AND ');
@@ -2522,7 +2540,7 @@ export async function runSearch(input: {
       resultStats.jobsExcluded = funnel.jobsExcluded;
       resultStats.rejectedJobs = funnel.rejectedJobs;
       resultStats.exclusionReasons = [...exclusionReasons].map(([reason, count]) => ({ reason, count }))
-        .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+        .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
     }
     if (!result.customFeed) {
       client.prepare(`
@@ -2838,7 +2856,7 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
       AND j.currency = 'USD' AND j.pay_period = 'hour' AND j.pay_min_cents > 0
     ORDER BY payMinCents
   `).all(behaviorResetAt, behaviorResetAt) as Array<{ payMinCents: number }>;
-  const sortedSavedPay = savedPaySamples.map((item) => item.payMinCents).sort((a, b) => a - b);
+  const sortedSavedPay = savedPaySamples.map((item) => item.payMinCents).toSorted((a, b) => a - b);
   const savedPayBaselineCents = sortedSavedPay.length
     ? sortedSavedPay[Math.floor(sortedSavedPay.length / 2)] ?? null
     : null;
@@ -3138,7 +3156,8 @@ export function updateApplication(id: string, input: {
       client.prepare('INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, ?, ?, ?)')
         .run(randomUUID(), id, current.status, status, time);
       const outcomeWeights: Record<string, number> = { applied: 2.2, assessment: 2.6, interview_requested: 3, interview_scheduled: 3.2, offer: 4 };
-      if (status in outcomeWeights) recordRecommendationOutcome(current.job_posting_id, status, 1, outcomeWeights[status]!, id);
+      const outcomeWeight = outcomeWeights[status];
+      if (outcomeWeight !== undefined) recordRecommendationOutcome(current.job_posting_id, status, 1, outcomeWeight, id);
       else if (status === 'rejected' || status === 'withdrawn' || status === 'closed') recordRecommendationOutcome(current.job_posting_id, status, 0, 0.5, id);
       if (status === 'applied') recordProgressEvent('application_applied', 'application-applied:' + id);
       else if (status === 'interview_requested' || status === 'interview_scheduled') recordProgressEvent('interview', 'application-interview:' + id);
