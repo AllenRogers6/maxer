@@ -33,6 +33,7 @@
   let applySessionIdleTimeout: ((authenticated: boolean, minutes: number) => void) | null = null;
 
   $: applySessionIdleTimeout?.(data.authenticated, data.sessionIdleTimeoutMinutes ?? 30);
+  $: moreDestinationActive = ['/progress', '/insights', '/application-sessions', '/accounts', '/browser-profiles', '/diagnostics', '/categories', '/plugins', '/extension', '/vault'].some((path) => page.url.pathname.startsWith(path));
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
 
@@ -287,7 +288,7 @@
       <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences" title="Preferences"><Icon iconKey="settings" name="settings" /><span class="nav-label">Preferences</span></a>
       <span class="nav-section-label">MANAGE</span>
       <details class="nav-more" bind:open={navMoreOpen}>
-        <summary bind:this={navMoreSummary} aria-label="More destinations" title="More destinations"><Icon name="more_horiz" /><span class="nav-label">More</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
+        <summary bind:this={navMoreSummary} class:active={moreDestinationActive} aria-label="More destinations" title="More destinations"><Icon name="more_horiz" /><span class="nav-label">More</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
         <div class="nav-more-menu">
           <a class:active={page.url.pathname.startsWith('/progress')} aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress">Progress</a>
           <a class:active={page.url.pathname.startsWith('/insights') } aria-current={page.url.pathname.startsWith('/insights') ? 'page' : undefined} href="/insights">Insights</a>
@@ -299,7 +300,7 @@
           <a class:active={page.url.pathname.startsWith('/plugins') } aria-current={page.url.pathname.startsWith('/plugins') ? 'page' : undefined} href="/plugins">Plugins</a>
           <a class:active={page.url.pathname.startsWith('/extension') } aria-current={page.url.pathname.startsWith('/extension') ? 'page' : undefined} href="/extension">Browser extension</a>
           {#each $pluginPages.filter((item) => data.plugins.some((plugin) => plugin.id === item.pluginId && plugin.permissions.includes('ui.navigation'))) as pluginPage (pluginPage.pluginId + ':' + pluginPage.id)}
-            <a class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id} href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)} title={pluginPage.title}><Icon name="extension" /><span class="nav-label">{pluginPage.title}</span></a>
+            <a class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id} aria-current={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id ? 'page' : undefined} href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)} title={pluginPage.title}><Icon name="extension" /><span class="nav-label">{pluginPage.title}</span></a>
           {/each}
           <a class:active={page.url.pathname.startsWith('/vault') } aria-current={page.url.pathname.startsWith('/vault') ? 'page' : undefined} href="/vault">Credential vault</a>
 
