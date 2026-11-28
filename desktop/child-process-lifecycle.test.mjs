@@ -117,7 +117,11 @@ test('treats a reachable client error response as a ready server', async () => {
 test('fails immediately when the server child exits before becoming ready', async () => {
   const child = fakeChild();
   child.exitCode = 1;
-  const request = async () => new Response('not found', { status: 404 });
+  let requestCount = 0;
+  const request = async () => {
+    requestCount += 1;
+    return new Response('not found', { status: 404 });
+  };
 
   await assert.rejects(
     waitForHttpServer('http://127.0.0.1:4173', child, { fetchImpl: request }),
@@ -145,7 +149,11 @@ test('reports a bounded readiness timeout after repeated server errors', async (
 });
 
 test('stops polling immediately when application shutdown begins', async () => {
-  const request = async () => new Response('ready', { status: 200 });
+  let requestCount = 0;
+  const request = async () => {
+    requestCount += 1;
+    return new Response('ready', { status: 200 });
+  };
   await assert.rejects(
     waitForHttpServer('http://127.0.0.1:4173', undefined, {
       fetchImpl: request,
