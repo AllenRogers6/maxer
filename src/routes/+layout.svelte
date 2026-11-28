@@ -61,6 +61,7 @@
 
   function toggleSidebar(): void {
     sidebarCollapsed = !sidebarCollapsed;
+    document.documentElement.dataset.sidebarCollapsed = sidebarCollapsed ? 'true' : 'false';
     try {
       window.localStorage.setItem('maxer-sidebar-collapsed-v1', String(sidebarCollapsed));
     } catch { /* The sidebar remains usable when storage is unavailable. */ }
@@ -81,6 +82,7 @@
     try {
       sidebarCollapsed = window.localStorage.getItem('maxer-sidebar-collapsed-v1') === 'true';
     } catch { sidebarCollapsed = false; }
+    document.documentElement.dataset.sidebarCollapsed = sidebarCollapsed ? 'true' : 'false';
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const darkMode = window.matchMedia('(prefers-color-scheme: dark)');
     interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion.matches);
