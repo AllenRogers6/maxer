@@ -881,9 +881,12 @@
     title="Job sources"
     description="Manage where Maxer searches for jobs. Directory discovery, source permissions, and enabled imports remain separate steps."
   >
-    <a slot="actions" class="secondary" href="#directory">Browse directory</a>
-    <a slot="actions" class="quiet-button" href="#sources-add-ats">Add a source</a>
-    <a slot="actions" class="quiet-button" href="#your-sources">Your sources</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="#directory">Browse directory</a>
+    <a  class="quiet-button" href="#sources-add-ats">Add a source</a>
+    <a  class="quiet-button" href="#your-sources">Your sources</a>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="source-summary" aria-label="Source overview">
