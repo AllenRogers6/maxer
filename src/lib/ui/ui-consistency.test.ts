@@ -192,6 +192,10 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('.source-directory-results>.employer-board-directory-entry { grid-column:1/-1; grid-template-columns:minmax(0,1fr) 176px');
     expect(sourcesPage).toContain('.source-card-heading { display:grid; grid-template-columns:minmax(0,1fr)');
     expect(sourcesPage).toContain('.source-card-actions { display:grid; grid-template-columns:repeat(auto-fit');
+    expect(sourcesPage).toContain('.source-results-column { position:static; top:auto; display:grid;');
+    expect(sourcesPage).toContain('max-width:1120px; max-height:none; height:auto; min-width:0; overflow:visible;');
+    expect(sourcesPage).toContain('grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),520px)); justify-content:start;');
+    expect(sourcesPage).toContain('.source-setup-section { display:grid; gap:14px; width:100%; max-width:1120px;');
     expect(sourcesPage).toContain('Application-form permissions are separate from job-feed permissions.');
     expect(sourcesPage).toContain('function approveSelectedSourcePolicies()');
     expect(sourcesPage).toContain('async function saveAccessPolicy(id: string');
