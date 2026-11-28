@@ -521,8 +521,8 @@
     </form>
   </section>
 
-  <section class="panel account-panel">
-    <div class="section-heading"><div><h2>Saved sessions</h2><p class="fine-print">{filteredSessions.length} of {data.sessions.length} sessions</p></div></div>
+  <section class="panel account-panel" id="saved-sessions">
+    <div class="section-heading"><div><p class="eyebrow">RESUMABLE WORK</p><h2>Saved sessions</h2><p class="fine-print">{filteredSessions.length} of {data.sessions.length} sessions</p></div></div>
     <div class="collection-filter-grid">
       <label for="session-search">Find a session<input id="session-search" bind:value={sessionSearch} placeholder="Search role, employer, or status…" /></label>
       <label for="session-status-filter">Session status
