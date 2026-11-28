@@ -4,6 +4,8 @@
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import ResumePdfViewer from '#lib/components/ResumePdfViewer.svelte';
   import ResumePdfThumbnail from '#lib/components/ResumePdfThumbnail.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
   export let data: PageData;
   let resumeSearch = '';
   let resumes = [...data.resumes];
@@ -305,18 +307,46 @@
 
 </script>
 
-<svelte:head><title>Resumes · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">PRIVATE DOCUMENTS</p>
-  <h1>Resumes</h1>
-  <p class="muted">PDF and DOCX files are parsed locally on this device. Extracted fields are suggestions only; nothing becomes your confirmed profile until you review and confirm it.</p>
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+<svelte:head>
+  <title>Resumes · Maxer</title>
+  <meta name="description" content="Manage your confirmed career profile, imported originals, generated resumes, and job-tailored versions." />
+</svelte:head>
+<main class="content standalone resume-library-page">
+  <PageHeader
+    eyebrow="PRIVATE DOCUMENTS"
+    title="Resumes & profile"
+    description="Keep your career details accurate, maintain reusable resume versions, and tailor a copy for each application."
+  >
+    <a slot="actions" class="secondary" href="/resume-builder">Open Resume Studio</a>
+    <a slot="actions" class="quiet-button" href="/">Find jobs to tailor for</a>
+  </PageHeader>
 
-  <section class="panel">
-    <div class="section-heading"><div><h2>Resume tools</h2><p class="fine-print">Generate a general resume or tailor it to one saved job.</p></div><a class="secondary" href="/resume-builder">Generate resume</a></div>
-    <h2>Upload a resume</h2>
+  <section class="resume-workflow" aria-label="Resume workflow">
+    <a class="resume-workflow-step" href="#profile">
+      <span class="resume-workflow-number">01</span>
+      <span><strong>Confirm your profile</strong><small>{confirmedProfile ? 'Your details are confirmed and ready to reuse.' : 'Review and confirm details before autofill.'}</small></span>
+      <Badge tone={confirmedProfile ? 'success' : 'warning'}>{confirmedProfile ? 'Ready' : 'Review'}</Badge>
+    </a>
+    <a class="resume-workflow-step" href="#import-resume">
+      <span class="resume-workflow-number">02</span>
+      <span><strong>Import or create a resume</strong><small>{libraryItems.length} saved {libraryItems.length === 1 ? 'version' : 'versions'} in your library.</small></span>
+      <Icon name="arrow_forward" size={17} />
+    </a>
+    <a class="resume-workflow-step" href="/resume-builder">
+      <span class="resume-workflow-number">03</span>
+      <span><strong>Tailor for a job</strong><small>Start from a saved job and adapt a separate copy.</small></span>
+      <Icon name="arrow_forward" size={17} />
+    </a>
+  </section>
+
+  {#if notice}<p class="notice resume-feedback" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error resume-feedback" role="alert">{errorMessage}</p>{/if}
+
+  <section class="panel resume-upload-panel" id="import-resume">
+    <div class="section-heading">
+      <div><p class="eyebrow">ADD A SOURCE DOCUMENT</p><h2>Import an existing resume</h2><p class="fine-print">PDF and DOCX files are parsed locally. Extracted fields are suggestions only; nothing becomes your confirmed profile until you review and confirm it.</p></div>
+      <Badge>Private · local</Badge>
+    </div>
     <p class="fine-print">PDF and DOCX only · 10 MiB maximum per file · 50 MiB total storage · up to 20 files. Files are stored unchanged.</p>
     <form class="compact-form" onsubmit={upload}>
       <label for="resume-file">Resume file</label>
@@ -327,7 +357,7 @@
   </section>
 
   {#if !confirmedProfile && !profileDraft}
-    <section class="panel section"><h2>Create your local profile without uploading a resume</h2><p class="muted">Enter your own details and confirm them. Maxer will use only the information you provide for matching and application autofill.</p><button class="secondary" type="button" onclick={editConfirmedProfile}>Create profile manually</button></section>
+    <section class="panel section" id="profile"><h2>Create your local profile without uploading a resume</h2><p class="muted">Enter your own details and confirm them. Maxer will use only the information you provide for matching and application autofill.</p><button class="secondary" type="button" onclick={editConfirmedProfile}>Create profile manually</button></section>
   {/if}
 
   {#if confirmedProfile}
@@ -364,7 +394,7 @@
   {/if}
 
   {#if profileDraft && reviewStage === 'edit'}
-    <section class="panel section">
+    <section class="panel section" id="profile">
       <p class="eyebrow">STEP 1 OF 2 · EDIT EXTRACTED DETAILS</p>
       <h2>Review your profile details</h2>
       <p class="muted">{extractionLabel}. Check the candidate details and each section. Correct errors, remove irrelevant information, and add anything the parser missed. Empty sections are allowed.</p>
@@ -466,7 +496,7 @@
     </section>
   {/if}
 
-  <section class="section stored-resume-library">
+  <section class="section stored-resume-library" id="library">
     <div class="section-heading">
       <div><p class="eyebrow">RESUME LIBRARY</p><h2>Stored resumes</h2><p class="fine-print">Imported originals, saved Resume Studio versions, and job-tailored resumes.</p></div>
       <div class="library-counts"><strong>{libraryItems.length}</strong><span>saved</span><small>{resumes.length} / 20 imported files</small></div>
@@ -554,6 +584,22 @@
 </main>
 
 <style>
+  .resume-library-page :global(.ui-page-header) { margin-bottom: 19px; }
+  .resume-library-page :global(.ui-page-description) { max-width: 760px; }
+  .resume-workflow { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 19px; }
+  .resume-workflow-step { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 13px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); color: var(--mx-text); text-decoration: none; box-shadow: var(--mx-shadow-soft); transition: border-color var(--mx-motion-fast),background var(--mx-motion-fast),transform var(--mx-motion-fast); }
+  .resume-workflow-step:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-text); transform: translateY(-1px); }
+  .resume-workflow-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 10px; background: var(--mx-accent-soft); color: var(--mx-accent); font-size: 10px; font-weight: 850; font-variant-numeric: tabular-nums; }
+  .resume-workflow-step > span:nth-child(2) { display: grid; gap: 3px; min-width: 0; }
+  .resume-workflow-step strong { color: var(--mx-text); font-size: 11px; }
+  .resume-workflow-step small { color: var(--mx-muted); font-size: 9px; line-height: 1.4; }
+  .resume-workflow-step > :global(.material-symbols-outlined) { color: var(--mx-accent); }
+  .resume-feedback { margin-bottom: 16px; }
+  .resume-upload-panel { scroll-margin-top: 22px; }
+  .resume-upload-panel .section-heading { align-items: flex-start; }
+  .resume-upload-panel .section-heading h2 { margin: 0; font-size: 19px; }
+  .resume-upload-panel .section-heading p { max-width: 710px; margin: 5px 0 0; line-height: 1.5; }
+  .resume-library-page #profile,.resume-library-page #library { scroll-margin-top: 22px; }
   .stored-resume-library { display: grid; gap: 1rem; }
   .stored-resume-library > .section-heading { align-items: flex-start; }
   .library-counts { display: grid; justify-items: end; gap: .1rem; color: var(--mx-muted); font-size: .75rem; }
@@ -576,6 +622,12 @@
   .library-pagination span { min-width: 150px; text-align: center; }
   .library-pagination small { display: block; font-size: .7rem; }
   .library-preview-actions { margin-top: .7rem; }
+  @media (max-width: 900px) { .resume-workflow { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) {
+    .resume-library-page :global(.ui-page-actions) { width: 100%; }
+    .resume-library-page :global(.ui-page-actions a) { flex: 1 1 auto; }
+    .resume-workflow-step { padding: 11px; }
+  }
   @media (max-width: 620px) {
     .library-resume-card { grid-template-columns: 92px minmax(0, 1fr); gap: .65rem; padding: .7rem; }
     .library-preview-sheet { padding: .35rem; }
