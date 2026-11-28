@@ -126,7 +126,7 @@
 <style>
   .receipt-page :global(.ui-page-header) { margin-bottom: 20px; }
   .receipt-page .back-link { display: inline-flex; align-items: center; gap: 6px; }
-  .receipt-summary { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-bottom: 30px; padding: 20px; border: 1px solid var(--mx-border); border-radius: 18px; background: var(--mx-gradient-surface); box-shadow: var(--mx-shadow-soft); }
+  .receipt-summary { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-bottom: 30px; padding: 20px; border: 1px solid var(--mx-border); border-radius: 18px; background: var(--mx-gradient-surface); box-shadow: none; }
   .receipt-summary-icon,.receipt-email-icon { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 13px; background: var(--mx-success-soft); color: var(--mx-success); }
   .receipt-summary .eyebrow { margin-bottom: 4px; }
   .receipt-summary h2 { margin: 0; font-size: 18px; }
@@ -141,7 +141,7 @@
   .receipt-event { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: stretch; gap: 11px; }
   .receipt-event-marker { position: relative; display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); color: var(--mx-accent); }
   .receipt-event:not(:last-child) .receipt-event-marker::after { position: absolute; top: 36px; bottom: -15px; left: 16px; width: 1px; background: var(--mx-border); content: ""; }
-  .receipt-event-card { min-width: 0; padding: 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .receipt-event-card { min-width: 0; padding: 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .receipt-event-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .receipt-event-header h3 { margin: 0; font-size: 13px; text-transform: capitalize; }
   .receipt-event-header p { margin: 4px 0 0; color: var(--mx-muted); font-size: 10px; }
