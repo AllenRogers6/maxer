@@ -84,7 +84,6 @@
 
 <main class="content standalone browser-profiles-page">
   <PageHeader
-    eyebrow="LOCAL BROWSER DATA"
     title="Browser profiles"
     description="Each destination account uses an isolated browser profile. Saved browser state is encrypted with your local vault key."
   >
