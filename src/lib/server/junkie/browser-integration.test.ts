@@ -108,7 +108,7 @@ describe('Junkie live browser integration contracts', () => {
     expect(profileAutofillSource).toContain('resolveJunkieAnswer(');
     expect(questionWorkflowSource).toContain('selectJunkieAriaOptions(');
     expect(questionWorkflowSource).toContain('waitForBrowserControlValidity(');
-    expect(questionWorkflowSource).toContain('meta[0]!.contentEditable');
+    expect(questionWorkflowSource).toContain('primaryMeta.contentEditable');
     expect(questionWorkflowSource).toContain("option.role === 'radio'");
     expect(questionWorkflowSource).toContain("control.role === 'switch'");
   });
@@ -151,8 +151,8 @@ describe('Junkie live browser integration contracts', () => {
   });
 
   it('allows question and profile workflows to use accessible textbox and spinbutton widgets', () => {
-    expect(questionWorkflowSource).toContain("!['input', 'textarea'].includes(meta[0]!.tagName)");
-    expect(questionWorkflowSource).toContain("!['textbox', 'searchbox', 'spinbutton'].includes(meta[0]!.role)");
+    expect(questionWorkflowSource).toContain("!['input', 'textarea'].includes(primaryMeta.tagName)");
+    expect(questionWorkflowSource).toContain("!['textbox', 'searchbox', 'spinbutton'].includes(primaryMeta.role)");
     expect(questionWorkflowSource).toContain("['textbox', 'searchbox', 'spinbutton'].includes(target.getAttribute('role') ?? '')");
     expect(profileAutofillSource).toContain("control.contentEditable || ['textbox', 'searchbox'].includes(control.role)");
   });
