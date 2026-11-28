@@ -507,8 +507,11 @@
     title="Credential vault"
     description="Manage passwords encrypted on this device. Credentials are excluded from ordinary workspace exports and are never exposed to browser extensions."
   >
-    <a slot="actions" class="secondary" href="/accounts">Destination accounts</a>
-    <a slot="actions" class="quiet-button" href="/browser-profiles">Browser profiles</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/accounts">Destination accounts</a>
+    <a  class="quiet-button" href="/browser-profiles">Browser profiles</a>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="vault-overview" aria-label="Credential vault status">
