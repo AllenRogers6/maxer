@@ -6,11 +6,15 @@ Authenticated pages use one desktop navigation rail and a compact mobile navigat
 
 The content shell owns the page width, spacing, typography, and responsive behavior. Individual pages should provide page-specific structure, not re-create the global shell.
 
+Keep route-specific workflow panels inside their page content after the shared `PageHeader`. The global layout should own navigation, global announcements, and truly global overlays—not inject a page's metrics, bulk actions, or queue controls ahead of that page's heading. Use shared components where the workflow belongs, and avoid rendering a second summary row when the page already has overview metrics.
+
 ## Theme and first paint
 
 `src/app.html` contains a synchronous bootstrap after the generated head and before the body. It reads `maxer-theme-v1`, resolves system color preference, computes the initial color tokens, and updates the browser theme-color metadata before the first page paint. If storage is blocked or its value is malformed, it falls back to the system appearance instead of briefly forcing light mode. `+layout.svelte` reapplies the same preferences after hydration and listens for local preference changes and cross-tab storage updates.
 
 `src/lib/ui/theme.ts` is the source of truth for runtime theme tokens and available accent palettes. The app-template bootstrap mirrors the small set of theme calculations needed before hydration; keep the preset keys and values synchronized. The `theme-bootstrap.test.ts` test protects script order and preset coverage.
+
+Static fallback values for `--mx-*` tokens are owned by `src/routes/design-system.css`. Runtime values come from `theme.ts`; `app.html` mirrors the runtime theme token names for the pre-hydration paint and must stay in parity. `theme-overrides.css` owns shell layout, responsive behavior, and compatibility styling only; do not redefine the token palette there or in `app.css`. The UI consistency tests compare runtime/bootstrap token names and guard this ownership boundary.
 
 ## Tokens
 
@@ -24,6 +28,8 @@ New UI should consume `--mx-*` tokens:
 - Elevation: `--mx-shadow`, `--mx-shadow-soft`, `--mx-shadow-popover`
 
 Compatibility aliases (`--surface`, `--panel`, `--surface-muted`, `--background`, `--text`, `--muted`, `--border`, `--accent`, and semantic status aliases) are emitted by `theme.ts` for older page styles. Prefer the `--mx-*` names in new or edited components. Avoid hard-coded foreground/background colors except for user-authored document output, data visualization, and explicitly meaningful status/risk palettes.
+
+Use semantic state tokens for ordinary application status chips and callouts, including their surface and border treatments. Hard-coded colors should not remain as light-theme defaults for success, warning, danger, or informational states. Preserve intentional user-selectable resume designs, category swatches, and progress cosmetics.
 
 ## Page workflow guidelines
 
