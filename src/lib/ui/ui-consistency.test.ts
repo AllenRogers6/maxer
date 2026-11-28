@@ -116,4 +116,12 @@ describe('application UI consistency', () => {
     expect(resumeViewer).toContain('background: #fff');
     expect(resumeViewer).not.toMatch(/var\(--(?:border|panel|muted|text|accent)\b/);
   });
+
+  it('uses semantic theme colors for safety and risk indicators', () => {
+    expect(appStyles).toContain('.job-risk-chip--critical,.job-risk-chip--high{border-color:color-mix(in srgb,var(--mx-danger)');
+    expect(appStyles).toContain('background:var(--mx-danger-soft);color:var(--mx-danger)');
+    expect(appStyles).toContain('background:var(--mx-warning-soft);color:var(--mx-warning)');
+    expect(appStyles).toContain('.job-safety-severity--critical,.job-safety-severity--high{color:var(--mx-danger)}');
+    expect(appStyles).not.toMatch(/job-risk-chip--critical[^}]*#[0-9a-f]{3,8}/i);
+  });
 });
