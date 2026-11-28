@@ -15,7 +15,6 @@ const layout = readFileSync(new URL('../../routes/+layout.svelte', import.meta.u
 const careerActionPlan = readFileSync(new URL('../components/career/CareerActionPlan.svelte', import.meta.url), 'utf8');
 const applicationsPage = readFileSync(new URL('../../routes/applications/+page.svelte', import.meta.url), 'utf8');
 const sessionsPage = readFileSync(new URL('../../routes/application-sessions/+page.svelte', import.meta.url), 'utf8');
-const pipelineComponent = readFileSync(new URL('../components/ui/ApplicationPipeline.svelte', import.meta.url), 'utf8');
 const pluginRuntime = readFileSync(new URL('../components/PluginRuntime.svelte', import.meta.url), 'utf8');
 const resumeThumbnail = readFileSync(new URL('../components/ResumePdfThumbnail.svelte', import.meta.url), 'utf8');
 const resumeViewer = readFileSync(new URL('../components/ResumePdfViewer.svelte', import.meta.url), 'utf8');
@@ -114,11 +113,12 @@ describe('application UI consistency', () => {
     expect(layout).not.toContain('ApplicationPipeline');
     expect(layout).not.toContain('BulkApplicationActions');
     expect(layout).not.toContain('GlobalQueueControl');
-    expect(applicationsPage).toContain('<ApplicationPipeline applications={data.applications} showStats={false} showQuickActions={false} showViewAllLink={false} />');
+    expect(applicationsPage).not.toContain('<ApplicationPipeline');
+    expect(applicationsPage).toContain('<section class="application-summary"');
+    expect(applicationsPage).toContain('Filter applications');
     expect(applicationsPage).toContain('{#if data.applications.length}');
     expect(applicationsPage).toContain('<BulkApplicationActions applications={data.applications} />');
     expect(sessionsPage).toContain('<GlobalQueueControl sessions={data.sessions} />');
-    expect(pipelineComponent).toContain('export let showStats = true');
   });
 
   it('themes application controls while preserving the printable resume page', () => {
