@@ -738,6 +738,7 @@
     .library-preview-open { min-height: 250px; }
     .library-preview-open :global(.resume-thumbnail) { height: 230px; min-height: 230px; max-height: 230px; }
     .library-preview-overlay { position: relative; inset: auto; opacity: 1; visibility: visible; padding: 14px; border-top: 1px solid var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
+    .library-resume-copy { height: auto; grid-template-rows: auto; }
     .library-preview-overlay { background: var(--mx-surface); color: var(--mx-text); }
     .library-preview-kind, .library-preview-details, .library-preview-updated { color: var(--mx-muted); }
     .library-preview-kind :global(.mx-icon), .library-preview-updated :global(.mx-icon) { color: var(--mx-accent); }
