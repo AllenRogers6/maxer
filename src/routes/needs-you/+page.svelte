@@ -293,7 +293,7 @@
   .inbox-page { --inbox-gap: clamp(14px, 1.8vw, 22px); }
   .inbox-page :global(.ui-page-header) { align-items: center; margin-bottom: 22px; }
   .inbox-page :global(.ui-page-description) { max-width: 740px; }
-  .inbox-overview { margin-bottom: 22px; padding: clamp(18px, 2.2vw, 26px); border: 1px solid var(--mx-border); border-radius: 20px; background: var(--mx-gradient-surface); box-shadow: var(--mx-shadow-soft); }
+  .inbox-overview { margin-bottom: 22px; padding: clamp(18px, 2.2vw, 26px); border: 1px solid var(--mx-border); border-radius: 20px; background: var(--mx-gradient-surface); box-shadow: none; }
   .inbox-overview-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
   .inbox-overview-heading .eyebrow { margin-bottom: 6px; }
   .inbox-overview-heading h2 { margin: 0; font-size: clamp(17px, 2vw, 22px); letter-spacing: -.035em; }
@@ -318,7 +318,7 @@
   .inbox-section-heading p:not(.eyebrow) { max-width: 720px; margin: 5px 0 0; color: var(--mx-muted); font-size: 12px; line-height: 1.55; }
   .inbox-section-heading :global(.ui-badge) { flex: 0 0 auto; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .inbox-item-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--inbox-gap); }
-  .inbox-item { display: flex; min-width: 0; flex-direction: column; align-items: stretch; gap: 9px; padding: 17px; border: 1px solid var(--mx-border); border-radius: 16px; background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .inbox-item { display: flex; min-width: 0; flex-direction: column; align-items: stretch; gap: 9px; padding: 17px; border: 1px solid var(--mx-border); border-radius: 16px; background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .inbox-item-topline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-height: 24px; }
   .inbox-item-topline > span { color: var(--mx-muted); font-size: 10px; font-weight: 650; }
   .inbox-item h3 { margin: 2px 0 0; color: var(--mx-text); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
