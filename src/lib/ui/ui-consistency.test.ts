@@ -219,6 +219,12 @@ describe('application UI consistency', () => {
   it('keeps shared controls accessible and gives surfaces one elevation treatment', () => {
     expect(sharedButton).toContain('min-height:44px');
     expect(legacyAppStyles).toContain('.primary, .secondary, .quiet-button { min-height: 44px;');
+    expect(legacyAppStyles).toContain('.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;');
+    expect(legacyAppStyles).toContain('.job-detail-actions>a.quiet-button{height:auto;min-height:44px;');
+    expect(legacyAppStyles).not.toMatch(/\\.primary[^}]*min-height:\\s*38px/);
+    expect(legacyAppStyles).toContain('.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;');
+    expect(legacyAppStyles).toContain('.job-detail-actions>a.quiet-button{height:auto;min-height:44px;');
+    expect(legacyAppStyles).not.toMatch(/\.primary[^}]*min-height:\s*38px/);
     expect(themeOverrides).toContain('background: var(--mx-background);');
     expect(themeOverrides).not.toContain('radial-gradient(ellipse at 70% -18%');
     expect(themeOverrides).toContain('min-height: 44px;\n  align-items: center;\n  padding: 8px 10px;');
