@@ -20,6 +20,9 @@
   export let data: LayoutData;
 
   let menuOpen = false;
+  let navMoreOpen = false;
+  let mobileMenuToggle: HTMLButtonElement;
+  let navMoreSummary: HTMLElement;
   let sidebarCollapsed = false;
   let showTop = false;
   let animationsEnabled = true;
@@ -32,6 +35,17 @@
   $: applySessionIdleTimeout?.(data.authenticated, data.sessionIdleTimeoutMinutes ?? 30);
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
+
+  function handleNavigationKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || (!menuOpen && !navMoreOpen)) return;
+    const closeMobileMenu = menuOpen;
+    const closeMoreMenu = navMoreOpen;
+    menuOpen = false;
+    navMoreOpen = false;
+    event.preventDefault();
+    if (closeMobileMenu) mobileMenuToggle?.focus();
+    else if (closeMoreMenu) navMoreSummary?.focus();
+  }
 
   function toggleSidebar(): void {
     sidebarCollapsed = !sidebarCollapsed;
@@ -48,6 +62,7 @@
     if (main instanceof HTMLElement) main.focus({ preventScroll: true });
     if (heading?.textContent) announcement = heading.textContent.trim();
     menuOpen = false;
+    navMoreOpen = false;
   });
 
   onMount(() => {
@@ -245,6 +260,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1&display=block" />
 </svelte:head>
 
+<svelte:window onkeydown={handleNavigationKeydown} />
 <a class="skip-link" href="#main-content">Skip to content</a>
 <ToastHost />
 {#if data.authenticated && data.onboardingComplete}
@@ -257,7 +273,7 @@
         <Icon name={sidebarCollapsed ? 'chevron_right' : 'chevron_left'} size={18} />
       </button>
     </div>
-    <button class="mobile-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="primary-navigation" onclick={() => menuOpen = !menuOpen}>
+    <button bind:this={mobileMenuToggle} class="mobile-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="primary-navigation" onclick={() => menuOpen = !menuOpen}>
       <Icon name={menuOpen ? 'close' : 'menu'} size={19} />
     </button>
     <nav id="primary-navigation" class:open={menuOpen} aria-label="Main navigation">
@@ -270,22 +286,22 @@
       <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources" title="Sources"><Icon iconKey="sources" name="travel_explore" /><span class="nav-label">Sources</span></a>
       <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences" title="Preferences"><Icon iconKey="settings" name="settings" /><span class="nav-label">Preferences</span></a>
       <span class="nav-section-label">MANAGE</span>
-      <details class="nav-more">
-        <summary aria-label="More destinations" title="More destinations"><Icon name="more_horiz" /><span class="nav-label">More</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
+      <details class="nav-more" bind:open={navMoreOpen}>
+        <summary bind:this={navMoreSummary} aria-label="More destinations" title="More destinations"><Icon name="more_horiz" /><span class="nav-label">More</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
         <div class="nav-more-menu">
-          <a class:active={page.url.pathname.startsWith('/progress')} href="/progress">Progress</a>
-          <a class:active={page.url.pathname.startsWith('/insights')} href="/insights">Insights</a>
-          <a class:active={page.url.pathname.startsWith('/application-sessions')} href="/application-sessions">Queue</a>
-          <a class:active={page.url.pathname.startsWith('/accounts')} href="/accounts">Accounts</a>
-          <a class:active={page.url.pathname.startsWith('/browser-profiles')} href="/browser-profiles">Browser profiles</a>
-          <a class:active={page.url.pathname.startsWith('/diagnostics')} href="/diagnostics">System diagnostics</a>
-          <a class:active={page.url.pathname.startsWith('/categories')} href="/categories">Categories</a>
-          <a class:active={page.url.pathname.startsWith('/plugins')} href="/plugins">Plugins</a>
-          <a class:active={page.url.pathname.startsWith('/extension')} href="/extension">Browser extension</a>
+          <a class:active={page.url.pathname.startsWith('/progress') } aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress">Progress</a>
+          <a class:active={page.url.pathname.startsWith('/insights') } aria-current={page.url.pathname.startsWith('/insights') ? 'page' : undefined} href="/insights">Insights</a>
+          <a class:active={page.url.pathname.startsWith('/application-sessions') } aria-current={page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/application-sessions">Queue</a>
+          <a class:active={page.url.pathname.startsWith('/accounts') } aria-current={page.url.pathname.startsWith('/accounts') ? 'page' : undefined} href="/accounts">Accounts</a>
+          <a class:active={page.url.pathname.startsWith('/browser-profiles') } aria-current={page.url.pathname.startsWith('/browser-profiles') ? 'page' : undefined} href="/browser-profiles">Browser profiles</a>
+          <a class:active={page.url.pathname.startsWith('/diagnostics') } aria-current={page.url.pathname.startsWith('/diagnostics') ? 'page' : undefined} href="/diagnostics">System diagnostics</a>
+          <a class:active={page.url.pathname.startsWith('/categories') } aria-current={page.url.pathname.startsWith('/categories') ? 'page' : undefined} href="/categories">Categories</a>
+          <a class:active={page.url.pathname.startsWith('/plugins') } aria-current={page.url.pathname.startsWith('/plugins') ? 'page' : undefined} href="/plugins">Plugins</a>
+          <a class:active={page.url.pathname.startsWith('/extension') } aria-current={page.url.pathname.startsWith('/extension') ? 'page' : undefined} href="/extension">Browser extension</a>
           {#each $pluginPages.filter((item) => data.plugins.some((plugin) => plugin.id === item.pluginId && plugin.permissions.includes('ui.navigation'))) as pluginPage (pluginPage.pluginId + ':' + pluginPage.id)}
             <a class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id} href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)} title={pluginPage.title}><Icon name="extension" /><span class="nav-label">{pluginPage.title}</span></a>
           {/each}
-          <a class:active={page.url.pathname.startsWith('/vault')} href="/vault">Credential vault</a>
+          <a class:active={page.url.pathname.startsWith('/vault') } aria-current={page.url.pathname.startsWith('/vault') ? 'page' : undefined} href="/vault">Credential vault</a>
 
         </div>
       </details>
