@@ -212,7 +212,7 @@
       bulkPolicyNotice = (result.approved ?? 0) + ' source policies approved. ' +
         (failures.length ? failures.length + ' require attention: ' + failures.map((item) => item.error).join('; ') : 'All selected sources were approved.');
       selectedBulkPolicySourceIds = failures.map((item) => item.sourceId);
-      if (!failures.length) await refreshSourceData();
+      if ((result.approved ?? 0) > 0) await refreshSourceData();
     } catch (error) {
       bulkPolicyNotice = error instanceof Error ? error.message : 'Batch source review failed.';
     } finally {
@@ -427,6 +427,8 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Source policy could not be saved.');
+      policyNotice = 'Access policy saved. Reopen the source to verify its current approval state.';
+      confirmedPolicySourceIds = confirmedPolicySourceIds.filter((sourceId) => sourceId !== id);
       await refreshSourceData();
     } catch (error) {
       policyNotice = error instanceof Error ? error.message : 'Source policy could not be saved.';
@@ -456,6 +458,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Source permissions could not be saved.');
+      policyNotice = 'Source permissions saved.';
       await refreshSourceData();
     } catch (error) {
       policyNotice = error instanceof Error ? error.message : 'Source permissions could not be saved.';
@@ -476,6 +479,9 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Public ATS source could not be added.');
+      atsName = '';
+      atsIdentifier = '';
+      atsNotice = 'Public ATS source added disabled for review.';
       await refreshSourceData();
     } catch (error) {
       atsNotice = error instanceof Error ? error.message : 'Public ATS source could not be added.';
@@ -518,6 +524,8 @@
       const result = await response.json() as { error?: string; kind?: string; identifier?: string };
       if (!response.ok) throw new Error(result.error ?? 'Employer board could not be detected.');
       atsUrlNotice = 'Detected ' + result.kind + ' board ' + result.identifier + '. Added disabled for review.';
+      atsUrlName = '';
+      atsUrl = '';
       await refreshSourceData();
     } catch (error) {
       atsUrlNotice = error instanceof Error ? error.message : 'Employer board could not be detected.';
@@ -538,6 +546,9 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save this board.');
+      boardName = '';
+      boardUrl = '';
+      boardNotice = 'Board added disabled. Review its details before enabling it.';
       await refreshSourceData();
     } catch (error) {
       boardNotice = error instanceof Error ? error.message : 'Unable to save this board.';
@@ -556,6 +567,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to update this board.');
+      boardNotice = enabled ? 'Board enabled.' : 'Board disabled.';
       await refreshSourceData();
     } catch (error) {
       boardNotice = error instanceof Error ? error.message : 'Unable to update this board.';
@@ -613,6 +625,11 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save this feed.');
+      feedName = '';
+      feedUrl = '';
+      feedTested = null;
+      feedAccessConfirmed = false;
+      feedNotice = 'Feed saved. Review its permissions before enabling it.';
       await refreshSourceData();
     } catch (error) {
       feedNotice = error instanceof Error ? error.message : 'Unable to save this feed.';
@@ -676,6 +693,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to update this feed.');
+      feedNotice = enabled ? 'Feed enabled.' : 'Feed disabled.';
       await refreshSourceData();
     } catch (error) {
       feedNotice = error instanceof Error ? error.message : 'Unable to update this feed.';
@@ -696,6 +714,9 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save this career page.');
+      publicPageName = '';
+      publicPageUrl = '';
+      publicPageNotice = 'Career page added disabled. Review permission evidence and capabilities before enabling it.';
       await refreshSourceData();
     } catch (error) {
       publicPageNotice = error instanceof Error ? error.message : 'Unable to save this career page.';
@@ -825,6 +846,7 @@
       const response = await fetch('/api/custom-feeds/' + id, { method: 'DELETE' });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to remove this feed.');
+      feedNotice = 'Feed removed.';
       await refreshSourceData();
     } catch (error) {
       feedNotice = error instanceof Error ? error.message : 'Unable to remove this feed.';
@@ -839,6 +861,7 @@
       const response = await fetch('/api/custom-boards/' + id, { method: 'DELETE' });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to remove this board.');
+      boardNotice = 'Board removed.';
       await refreshSourceData();
     } catch (error) {
       boardNotice = error instanceof Error ? error.message : 'Unable to remove this board.';
