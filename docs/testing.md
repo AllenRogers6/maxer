@@ -120,7 +120,7 @@ The expanded branch includes focused regression suites for these stateful bounda
 | Local AI settings | Authentication, strict input validation, numeric/path/hash bounds, partial-update behavior, and preservation of settings omitted from a patch |
 | Plugin packages | ZIP corruption, traversal and size limits, malformed archives, inspection-token owner/digest binding, one-time token use, over-grant prevention, and inspection without installation side effects |
 | Browser assistance | Authentication, malformed startup and pause/resume requests, typed manual-handoff errors, absent-session inspection, and idempotent stop behavior |
-| Application sessions | API-level queue creation, duplicate-application rejection, pause/resume, concurrency enforcement, preparation failure/retry, and stopped-session behavior |
+| Application sessions | API-level queue creation, duplicate-application rejection, pause/resume, concurrency enforcement, preparation failure/retry, stopped-session behavior, and submission review/approval gates |
 | Employer application adapters | Exact-host creation/update, capability defaults, persistence, invalid platforms/hosts, and owner authentication |
 | Toast UI | Duplicate suppression, four-message queue bound, dismissal, assertive error announcements, and action success/failure handling; isolated DOM tests cover queue overflow and rejected actions |
 | Disclosure UI | Keyboard operation, ARIA state, persisted expansion state, advanced-mode defaults, and explicit user-choice precedence in a guarded component-only Playwright harness |

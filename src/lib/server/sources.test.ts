@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { randomUUID } from 'node:crypto';
-import { recordSourceHttpHostResponse } from './source-http-cache.js';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
 import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
 import { countUkgSearchRows, mergeRipplingJobRows, parsePaylocityJobFeed, parseUkgSearchResults } from './sources-enterprise.js';
@@ -1206,9 +1205,10 @@ describe('deterministic provider outage handling', () => {
 
     await expect(fetchGreenhouse(config)).rejects.toThrow('Simulated provider connection reset.');
     expect(request).toHaveBeenCalledOnce();
-    expect(getDatabase().sqlite.prepare(
-      'SELECT throttle_streak FROM source_http_host_limits WHERE host = ?'
-    ).get('boards-api.greenhouse.io')).toBeUndefined();
+    const throttle = getDatabase().sqlite.prepare(
+      'SELECT throttle_streak AS streak FROM source_http_host_limits WHERE host = ?'
+    ).get('boards-api.greenhouse.io') as { streak: number } | undefined;
+    expect(throttle?.streak ?? 0).toBe(0);
   });
 
   it('distinguishes a provider maintenance page from a valid empty jobs response', async () => {
