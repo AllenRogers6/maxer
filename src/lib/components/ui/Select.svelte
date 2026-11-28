@@ -8,7 +8,6 @@
   export let disabled=false;
   export let onchange:((value:string)=>void)|undefined=undefined;
   let open=false,activeIndex=-1;
-  let trigger:HTMLButtonElement;
   $: selected=options.find(option=>option.value===value);
   function optionId(index:number){return id+'-option-'+index}
   function openMenu(){
@@ -38,7 +37,7 @@
 </script>
 <div class="ui-select">
   {#if label}<span class="ui-select-label" id={id+'-label'}>{label}</span>{/if}
-  <button type="button" class="ui-select-trigger" bind:this={trigger} {disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={id+'-listbox'} aria-labelledby={label?id+'-label':undefined} aria-label={label?undefined:placeholder} aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined} onclick={()=>open?open=false:openMenu()} onkeydown={handleKeydown}>
+  <button type="button" class="ui-select-trigger" {disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={id+'-listbox'} aria-labelledby={label?id+'-label':undefined} aria-label={label?undefined:placeholder} aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined} onclick={()=>open?open=false:openMenu()} onkeydown={handleKeydown}>
     <span>{selected?.label??placeholder}</span><span class:rotated={open} class="ui-select-chevron" aria-hidden="true"></span>
   </button>
   {#if open}
