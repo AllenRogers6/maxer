@@ -48,7 +48,7 @@ async function requestMaxer(path, options = {}) {
       headers: {
         authorization: 'Bearer ' + token,
         ...(options.body ? { 'content-type': 'application/json' } : {}),
-        ...(options.headers || {})
+        ...options.headers
       }
     });
   } catch {
