@@ -87,7 +87,7 @@ describe('application UI consistency', () => {
     expect(layout).not.toContain('ApplicationPipeline');
     expect(layout).not.toContain('BulkApplicationActions');
     expect(layout).not.toContain('GlobalQueueControl');
-    expect(applicationsPage).toContain('<ApplicationPipeline applications={data.applications} showStats={false} />');
+    expect(applicationsPage).toContain('<ApplicationPipeline applications={data.applications} showStats={false} showQuickActions={false} showViewAllLink={false} />');
     expect(applicationsPage).toContain('{#if data.applications.length}');
     expect(applicationsPage).toContain('<BulkApplicationActions applications={data.applications} />');
     expect(sessionsPage).toContain('<GlobalQueueControl sessions={data.sessions} />');
