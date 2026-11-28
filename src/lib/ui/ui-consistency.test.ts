@@ -185,7 +185,7 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('class="source-directory-import"');
     expect(sourcesPage).toContain('class="source-directory-notes"');
     expect(sourcesPage).toContain('class="source-bulk-controls"');
-    expect(sourcesPage).toContain('class="source-review-queue"');
+    expect(sourcesPage).toContain('class="panel source-review-queue"');
     expect(sourcesPage).toContain('class="source-ingestion-details"');
     expect(sourcesPage).toContain('class="source-setup-grid"');
     expect(sourcesPage).toContain('.source-directory-results>.employer-board-directory-entry { grid-column:1/-1; grid-template-columns:minmax(0,1fr) 176px');
