@@ -24,9 +24,7 @@ let tray;
 let queueStatus = { pausedCount: 0, uncertainCount: 0, preparedCount: 0, submittedCount: 0 };
 let queueStatusInitialized = false;
 let databaseKey = null;
-let desktopTheme = normalizeDesktopTheme({
-  background: nativeTheme.shouldUseDarkColors ? '#10191D' : '#F4F7F8'
-});
+let desktopTheme = normalizeDesktopTheme();
 
 function getDataDirectory() {
   if (process.env.MAXER_DATA_DIR?.trim()) return resolve(process.env.MAXER_DATA_DIR);
@@ -503,6 +501,9 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.maxer.desktop');
+    desktopTheme = normalizeDesktopTheme({
+      background: nativeTheme.shouldUseDarkColors ? '#10191D' : '#F4F7F8'
+    }, desktopTheme);
     try {
       if (maintenanceRequest) {
         await runDatabaseMaintenance(maintenanceRequest);
