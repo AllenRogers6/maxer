@@ -7,6 +7,7 @@
   import ResumePdfThumbnail from '#lib/components/ResumePdfThumbnail.svelte';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   export let data: PageData;
   let resumeSearch = '';
   let resumes = [...data.resumes];
