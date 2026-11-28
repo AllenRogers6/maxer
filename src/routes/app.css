@@ -1205,3 +1205,75 @@ input[type=color]{min-height:36px}
     height: 46px;
   }
 }
+
+/* Intrinsic text must not size a job card or its action row. */
+.job-cards-list {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+}
+.job-cards-list > .job-select-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.job-cards-list > .job-select-card > .job-select-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.job-cards-list > .job-select-card > .job-select-actions {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: stretch;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  gap: 8px;
+  padding-inline: 12px;
+}
+.job-cards-list > .job-select-card > .job-select-actions > button {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.job-cards-list > .job-select-card > .job-select-actions > .icon-only-action {
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  justify-self: start;
+}
+.job-cards-list > .job-select-card > .job-select-actions > .auto-apply-button {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  justify-self: stretch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-cards-list > .job-select-card .job-select-heading,
+.job-cards-list > .job-select-card .job-select-copy {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.job-cards-list > .job-select-card .job-select-heading h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 100%;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

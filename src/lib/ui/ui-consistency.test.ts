@@ -148,7 +148,9 @@ describe('application UI consistency', () => {
     expect(resumesPage).toContain('class="library-preview-overlay"');
     expect(resumesPage).toContain('class="library-resume-copy"');
     expect(resumesPage).toContain('class="library-preview-details">{item.details}</p>');
-    expect(resumesPage).toContain('title="Delete original"');
+    expect(resumesPage).toContain('<details class="library-preview-more">');
+    expect(resumesPage).toContain('Removes only this imported original. Saved and tailored copies remain.');
+    expect(resumesPage).toContain('>Delete original</button>');
     expect(resumesPage).toContain('{#if libraryPageCount > 1}');
     expect(resumesPage).not.toContain('class="library-copy-actions"');
     expect(resumesPage).toContain('grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px))');
@@ -186,6 +188,10 @@ describe('application UI consistency', () => {
     expect(appStyles).toContain('min-width: 52px');
     expect(appStyles).toContain('max-width: 52px');
     expect(appStyles).toContain('grid-template-columns: minmax(0, 1fr) 46px');
+    expect(appStyles).toContain('.job-cards-list > .job-select-card > .job-select-button');
+    expect(appStyles).toContain('.job-cards-list > .job-select-card > .job-select-actions');
+    expect(appStyles).toContain('grid-template-columns: 44px minmax(0, 1fr)');
+    expect(appStyles).toContain('text-overflow: ellipsis');
   });
   it('uses semantic theme colors for safety and risk indicators', () => {
     expect(appStyles).toContain('.job-risk-chip--critical,.job-risk-chip--high{border-color:color-mix(in srgb,var(--mx-danger)');

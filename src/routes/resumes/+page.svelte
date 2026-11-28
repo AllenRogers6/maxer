@@ -530,25 +530,31 @@
               </button>
               <div class="library-preview-overlay">
                 <div class="library-resume-copy">
-                  <strong class="library-preview-name">{item.name}</strong>
+                  <strong class="library-preview-name" title={item.name}>{item.name}</strong>
                   <div class="library-item-meta">
                     <span class={'library-kind library-kind-' + item.kind}>{item.kind === 'uploaded' ? 'Imported' : item.kind === 'builder' ? 'Resume Studio' : 'Job tailored'}</span>
                     <span>{item.format}</span>
                   </div>
                   <p class="library-preview-details">{item.details}</p>
-                  <p class="library-preview-updated">Updated {new Date(item.updatedAt).toLocaleString()}</p>
+                  <p class="library-preview-updated">Updated {new Date(item.updatedAt).toLocaleDateString()}</p>
                   <div class="library-preview-actions">
-                    <button class="secondary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}>Preview</button>
-                    <a class="secondary" href={item.editUrl}>{item.kind === 'builder' ? 'Edit resume' : 'Edit a copy'}</a>
-                    {#if item.kind === 'uploaded'}
-                      <a href={'/api/resumes/' + item.id}>Download original</a>
-                      <button class="quiet-button" type="button" onclick={() => extractResume(item.id, item.name)} disabled={busy}>Extract details</button>
-                    {/if}
+                    <button class="library-preview-primary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}>Preview</button>
+                    <a class="library-preview-edit" href={item.editUrl}>{item.kind === 'builder' ? 'Edit resume' : 'Edit a copy'}</a>
                   </div>
                   {#if item.kind === 'uploaded'}
-                    <DisclosureSection id={'resume-delete-' + item.id} title="Delete original" summary="Permanently remove the imported file" tier="advanced" description="This permanently removes the original uploaded file from local storage. Saved and tailored resume copies are managed separately.">
-                      <button class="danger-button" type="button" onclick={() => requestRemoveResume(item.id)} disabled={busy}>Delete file</button>
-                    </DisclosureSection>
+                    <details class="library-preview-more">
+                      <summary>More actions</summary>
+                      <div class="library-preview-more-content">
+                        <div class="library-preview-secondary-actions">
+                          <a href={'/api/resumes/' + item.id}>Download original</a>
+                          <button type="button" onclick={() => extractResume(item.id, item.name)} disabled={busy}>Extract details</button>
+                        </div>
+                        <div class="library-preview-delete">
+                          <p>Removes only this imported original. Saved and tailored copies remain.</p>
+                          <button class="danger-button" type="button" onclick={() => requestRemoveResume(item.id)} disabled={busy}>Delete original</button>
+                        </div>
+                      </div>
+                    </details>
                   {/if}
                 </div>
               </div>
@@ -613,29 +619,39 @@
   .library-counts { display: grid; justify-items: end; gap: .1rem; color: var(--mx-muted); font-size: .75rem; }
   .library-counts strong { color: var(--mx-text); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
   .library-counts small { margin-top: .25rem; }
-  .library-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px)); justify-content: center; align-items: stretch; }
+  .stored-resume-library > .resume-search { width: min(100%, 400px); justify-self: start; margin-inline: 0; }
+  .library-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px)); justify-content: start; align-items: stretch; }
   .library-resume-card { display: block; width: 100%; max-width: 240px; min-width: 0; padding: 0; overflow: hidden; }
   .library-preview-sheet { position: relative; display: grid; align-content: start; width: 100%; max-width: 240px; min-width: 0; min-height: 320px; margin-inline: auto; overflow: hidden; border: 0; border-radius: inherit; background: var(--mx-surface-muted); }
   .library-preview-open { display: grid; place-items: center; width: 100%; min-width: 0; min-height: 320px; padding: 12px; overflow: hidden; border: 0; border-radius: inherit; background: var(--mx-surface-muted); cursor: zoom-in; }
   .library-preview-open :global(.resume-thumbnail) { width: 100%; max-width: 212px; height: 278px; min-height: 278px; aspect-ratio: .76; }
   .library-preview-open :global(canvas) { width: 100%; height: auto; max-width: 100%; max-height: 100%; }
-  .library-preview-overlay { position: absolute; inset: 0; z-index: 2; display: grid; align-content: center; padding: 1rem; overflow-y: auto; background: rgb(12 27 30 / 94%); color: #fff; opacity: 0; visibility: hidden; transition: opacity var(--mx-motion-fast), visibility var(--mx-motion-fast); }
+  .library-preview-overlay { position: absolute; inset: 0; z-index: 2; display: grid; align-content: start; padding: 14px; overflow-y: auto; background: linear-gradient(150deg, rgb(9 24 28 / 97%), rgb(20 42 45 / 95%)); color: #fff; opacity: 0; visibility: hidden; transition: opacity var(--mx-motion-fast), visibility var(--mx-motion-fast); }
   .library-preview-sheet:hover .library-preview-overlay, .library-preview-sheet:focus-within .library-preview-overlay { opacity: 1; visibility: visible; }
-  .library-resume-copy { display: grid; align-content: center; gap: .65rem; width: 100%; min-width: 0; }
-  .library-preview-name { color: #fff; font-size: 1rem; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
-  .library-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; color: rgb(255 255 255 / 78%); font-size: .72rem; }
+  .library-resume-copy { display: grid; align-content: start; gap: 9px; width: 100%; min-width: 0; }
+  .library-preview-name { display: -webkit-box; overflow: hidden; color: #fff; font-size: .92rem; font-weight: 800; line-height: 1.28; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .library-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: rgb(255 255 255 / 78%); font-size: .68rem; }
   .library-item-meta .library-kind { background: rgb(255 255 255 / 13%); color: #fff; }
-  .library-preview-details, .library-preview-updated { margin: 0; color: rgb(255 255 255 / 82%); font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; }
-  .library-preview-updated { font-size: .7rem; color: rgb(255 255 255 / 68%); }
-  .library-preview-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
-  .library-preview-actions a, .library-preview-actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: .45rem .65rem; border: 1px solid rgb(255 255 255 / 30%); border-radius: 8px; background: rgb(255 255 255 / 10%); color: #fff; font-size: .73rem; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none; }
-  .library-preview-actions a:hover, .library-preview-actions button:hover { background: rgb(255 255 255 / 20%); color: #fff; }
-  .library-preview-actions button:disabled { opacity: .55; cursor: wait; }
-  .library-preview-overlay :global(.mx-disclosure) { width: 100%; border-color: rgb(255 255 255 / 28%); background: transparent; }
-  .library-preview-overlay :global(.mx-disclosure summary) { min-height: 38px; padding: 8px 10px; color: #fff; }
-  .library-preview-overlay :global(.mx-disclosure-title), .library-preview-overlay :global(.mx-disclosure-summary), .library-preview-overlay :global(.mx-disclosure-description) { color: #fff; }
-  .library-preview-overlay :global(.mx-disclosure-content) { padding: 8px 10px; }
-  .library-preview-overlay :global(.danger-button) { min-height: 34px; padding: .4rem .6rem; font-size: .72rem; }
+  .library-preview-details { display: -webkit-box; overflow: hidden; margin: 0; color: rgb(255 255 255 / 82%); font-size: .72rem; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .library-preview-updated { overflow: hidden; margin: -3px 0 0; color: rgb(255 255 255 / 62%); font-size: .65rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+  .library-preview-overlay .library-preview-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 0; }
+  .library-preview-overlay .library-preview-actions a, .library-preview-overlay .library-preview-actions button { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: 36px; padding: 7px 8px; border: 1px solid rgb(255 255 255 / 28%); border-radius: 8px; background: rgb(255 255 255 / 9%); color: #fff; font-size: .7rem; font-weight: 750; line-height: 1.2; text-align: center; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent); background: var(--mx-accent); color: var(--mx-accent-foreground); }
+  .library-preview-overlay .library-preview-actions a:hover, .library-preview-overlay .library-preview-actions button:hover { background: rgb(255 255 255 / 18%); color: #fff; }
+  .library-preview-overlay .library-preview-primary:hover { background: var(--mx-accent-hover); color: var(--mx-accent-foreground); }
+  .library-preview-overlay .library-preview-actions button:disabled { opacity: .55; cursor: wait; }
+  .library-preview-more { min-width: 0; border-top: 1px solid rgb(255 255 255 / 18%); padding-top: 7px; }
+  .library-preview-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 27px; color: rgb(255 255 255 / 84%); cursor: pointer; font-size: .69rem; font-weight: 750; list-style: none; }
+  .library-preview-more > summary::-webkit-details-marker { display: none; }
+  .library-preview-more > summary::after { content: "+"; color: rgb(255 255 255 / 70%); font-size: 1rem; }
+  .library-preview-more[open] > summary::after { content: "−"; }
+  .library-preview-more-content { display: grid; gap: 8px; padding-top: 7px; }
+  .library-preview-secondary-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .library-preview-secondary-actions a, .library-preview-secondary-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 0; min-height: 31px; padding: 5px 6px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 7px; background: rgb(255 255 255 / 8%); color: #fff; font-size: .64rem; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none; }
+  .library-preview-secondary-actions button:disabled { opacity: .55; cursor: wait; }
+  .library-preview-delete { display: grid; gap: 6px; padding-top: 7px; border-top: 1px solid rgb(255 255 255 / 16%); }
+  .library-preview-delete p { margin: 0; color: rgb(255 255 255 / 72%); font-size: .64rem; line-height: 1.35; }
+  .library-preview-overlay .library-preview-delete .danger-button { justify-self: start; min-height: 30px; padding: 5px 9px; border: 1px solid color-mix(in srgb, var(--mx-danger) 70%, white); border-radius: 7px; background: color-mix(in srgb, var(--mx-danger) 88%, transparent); color: white; font-size: .66rem; font-weight: 750; }
   .library-kind { display: inline-flex; padding: .2rem .45rem; border-radius: 5px; background: var(--mx-surface-muted); color: var(--mx-text); font-weight: 700; }
   .library-kind-builder { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .library-kind-tailored { background: var(--mx-info-soft); color: var(--mx-info); }
@@ -654,15 +670,20 @@
   }
   @media (hover: none) {
     .library-preview-open { min-height: 250px; }
-    .library-preview-open :global(.resume-thumbnail) { min-height: 230px; }
-    .library-preview-overlay { position: relative; inset: auto; opacity: 1; visibility: visible; padding: 1rem; border-top: 1px solid var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
+    .library-preview-open :global(.resume-thumbnail) { height: 230px; min-height: 230px; max-height: 230px; }
+    .library-preview-overlay { position: relative; inset: auto; opacity: 1; visibility: visible; padding: 14px; border-top: 1px solid var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
     .library-preview-name { color: var(--mx-text); }
     .library-item-meta { color: var(--mx-muted); }
     .library-item-meta .library-kind { background: var(--mx-surface-muted); color: var(--mx-text); }
     .library-preview-details, .library-preview-updated { color: var(--mx-muted); }
-    .library-preview-actions a, .library-preview-actions button { border-color: var(--mx-border); background: var(--mx-accent-soft); color: var(--mx-text); }
-    .library-preview-overlay :global(.mx-disclosure) { border-color: var(--mx-border); background: var(--mx-surface); }
-    .library-preview-overlay :global(.mx-disclosure summary), .library-preview-overlay :global(.mx-disclosure-title), .library-preview-overlay :global(.mx-disclosure-summary), .library-preview-overlay :global(.mx-disclosure-description) { color: var(--mx-text); }
+    .library-preview-overlay .library-preview-actions a, .library-preview-overlay .library-preview-actions button { border-color: var(--mx-border); background: var(--mx-accent-soft); color: var(--mx-text); }
+    .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent); background: var(--mx-accent); color: var(--mx-accent-foreground); }
+    .library-preview-more { border-color: var(--mx-border); }
+    .library-preview-more > summary, .library-preview-more > summary::after { color: var(--mx-muted); }
+    .library-preview-secondary-actions a, .library-preview-secondary-actions button { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
+    .library-preview-delete { border-color: var(--mx-border); }
+    .library-preview-delete p { color: var(--mx-muted); }
+    .library-preview-overlay .library-preview-delete .danger-button { border-color: var(--mx-danger); background: var(--mx-danger); color: var(--mx-danger-foreground); }
   }
   @media (max-width: 620px) {
     .library-resume-card { grid-template-columns: minmax(0, 1fr); gap: .65rem; padding: .7rem; }
