@@ -463,8 +463,9 @@ function activeQuestDefinitions(period: ProgressQuestPeriod, nowMs: number, time
   if (!pool.length) throw new Error('The configured progress quest pool is empty.');
   const rotation = period === 'daily' ? dayNumber : Math.floor(dayNumber / 7);
   const start = ((rotation % pool.length) + pool.length) % pool.length;
-  const quests = Array.from({ length: 3 }, (_, index) => pool[(start + index) % pool.length]);
-  if (quests.some((quest) => !quest)) throw new Error('The configured progress quest rotation is incomplete.');
+  const quests = Array.from({ length: 3 }, (_, index) => pool[(start + index) % pool.length])
+    .filter((quest): quest is ProgressQuestDefinition => quest !== undefined);
+  if (quests.length !== 3) throw new Error('The configured progress quest rotation is incomplete.');
   return { bounds, periodKey, quests };
 }
 

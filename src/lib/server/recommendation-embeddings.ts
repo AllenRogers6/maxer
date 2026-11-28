@@ -157,7 +157,7 @@ async function embedTexts(texts: string[], task: 'search_document' | 'search_que
     if (!response.ok) throw new Error('Local semantic model returned HTTP ' + response.status + '.');
     const payload = await response.json() as { data?: Array<{ index?: number; embedding?: unknown }> };
     if (!Array.isArray(payload.data) || payload.data.length !== texts.length) throw new Error('Local semantic model returned an incomplete embedding batch.');
-    const ordered = [...payload.data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    const ordered = payload.data.toSorted((a, b) => (a.index ?? 0) - (b.index ?? 0));
     return ordered.map((item) => {
       if (!Array.isArray(item.embedding) || item.embedding.length !== DIMENSIONS) throw new Error('The local embedding model returned an unexpected vector size.');
       const vector = Float32Array.from(item.embedding.map((value) => Number(value)));
@@ -319,7 +319,7 @@ export function getSemanticRecommendationCandidates(limit = 160): Array<{ id: st
     .all(INDEX_MODEL_ID,selectedDimensions()) as Array<{ id: string; dimensions: number; embedding: Buffer }>;
   return rows.map((row) => ({ id: row.id, similarity: cosine(queryVector, fromBuffer(row.embedding, row.dimensions)) }))
     .filter((row) => row.similarity >= 0.35)
-    .sort((a,b) => b.similarity-a.similarity)
+    .toSorted((a,b) => b.similarity-a.similarity)
     .slice(0, Math.max(1, Math.min(400, Math.floor(limit))));
 }
 
