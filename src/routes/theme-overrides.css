@@ -195,7 +195,8 @@ body {
 .global-nav nav > a:hover,
 .global-nav nav > a.active,
 .global-nav nav .nav-more > summary:hover,
-.global-nav nav .nav-more[open] > summary {
+.global-nav nav .nav-more[open] > summary,
+.global-nav nav .nav-more > summary.active {
   border-color: color-mix(in srgb,var(--mx-accent) 16%,transparent);
   background: var(--mx-accent-soft);
   color: var(--mx-accent-strong);
