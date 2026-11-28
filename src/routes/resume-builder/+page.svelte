@@ -1687,7 +1687,7 @@
   .builder-heading-actions, .export-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
   .resume-builder-grid { display: grid; grid-template-columns: minmax(360px, 0.9fr) minmax(460px, 1.1fr); align-items: start; gap: 1.25rem; }
   .resume-editor { display: grid; gap: 1rem; min-width: 0; }
-  .editor-navigation { position: sticky; top: 0.4rem; z-index: 8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; padding: 0.35rem; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); box-shadow: 0 4px 14px rgba(15,23,42,.07); }
+  .editor-navigation { position: sticky; top: 0.4rem; z-index: 8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; padding: 0.35rem; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); box-shadow: none; }
   .editor-navigation button { min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--mx-muted); cursor: pointer; font-size: 0.84rem; font-weight: 650; }
   .editor-navigation button.active { background: var(--mx-surface-muted); color: var(--mx-text); box-shadow: inset 0 0 0 1px var(--mx-border); }
   .editor-navigation button:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
@@ -1809,7 +1809,7 @@
   .design-range input { width: 100%; }
   .design-toggle { margin-top: 0.25rem; }
   .export-actions { padding-bottom: 1rem; }
-  .resume-preview-panel { position: sticky; top: 1rem; min-width: 0; border: 1px solid var(--mx-border); border-radius: 14px; overflow: hidden; background: var(--mx-surface); box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08); }
+  .resume-preview-panel { position: sticky; top: 1rem; min-width: 0; border: 1px solid var(--mx-border); border-radius: 14px; overflow: hidden; background: var(--mx-surface); box-shadow: none; }
   .preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--mx-border); }
   .preview-status { display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--mx-muted); white-space: nowrap; }
   .preview-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mx-muted); }
