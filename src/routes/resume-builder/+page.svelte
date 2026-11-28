@@ -1688,7 +1688,7 @@
   .resume-builder-grid { display: grid; grid-template-columns: minmax(360px, 0.9fr) minmax(460px, 1.1fr); align-items: start; gap: 1.25rem; }
   .resume-editor { display: grid; gap: 1rem; min-width: 0; }
   .editor-navigation { position: sticky; top: 0.4rem; z-index: 8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; padding: 0.35rem; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); box-shadow: 0 4px 14px rgba(15,23,42,.07); }
-  .editor-navigation button { min-height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--mx-muted); cursor: pointer; font-size: 0.84rem; font-weight: 650; }
+  .editor-navigation button { min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--mx-muted); cursor: pointer; font-size: 0.84rem; font-weight: 650; }
   .editor-navigation button.active { background: var(--mx-surface-muted); color: var(--mx-text); box-shadow: inset 0 0 0 1px var(--mx-border); }
   .editor-navigation button:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
   .tab-hidden { display: none !important; }
@@ -1702,7 +1702,7 @@
   .editor-details summary { cursor: pointer; font-weight: 600; }
   .editor-details > :not(summary) { margin-top: 0.8rem; }
   .section-jump-nav { position: sticky; top: 3.5rem; z-index: 5; display: flex; flex-wrap: nowrap; gap: 0.35rem; overflow-x: auto; padding: 0.45rem; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); scrollbar-width: thin; }
-  .section-jump-nav button { flex: 0 0 auto; min-height: 32px; padding: 0.35rem 0.6rem; border: 1px solid var(--mx-border); border-radius: 7px; background: var(--mx-surface-muted); color: var(--mx-text); cursor: pointer; font-size: 0.76rem; white-space: nowrap; }
+  .section-jump-nav button { flex: 0 0 auto; min-height: 44px; padding: 0.35rem 0.6rem; border: 1px solid var(--mx-border); border-radius: 7px; background: var(--mx-surface-muted); color: var(--mx-text); cursor: pointer; font-size: 0.76rem; white-space: nowrap; }
   .section-jump-nav button.excluded { opacity: 0.55; text-decoration: line-through; }
   .section-jump-nav button:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
   .resume-section-list { display: grid; gap: 0.7rem; }
@@ -1718,7 +1718,7 @@
   .remove-section { color: var(--mx-danger); }
   .resume-section-editor textarea { min-height: 82px; resize: vertical; }
   .section-help { margin: 0; }
-  .ai-inline-button { justify-self: start; min-height: 32px; padding: 0.35rem 0.65rem; font-size: 0.78rem; }
+  .ai-inline-button { justify-self: start; min-height: 44px; padding: 0.35rem 0.65rem; font-size: 0.78rem; }
   .ai-editor-panel .ai-consent { align-items: flex-start; white-space: normal; }
   .ai-editor-panel .ai-consent input { margin-top: 0.2rem; }
   .ai-suggestion { display: grid; gap: 0.7rem; padding: 0.85rem; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); }
@@ -1855,7 +1855,7 @@
   .saved-design-card small { color: var(--mx-muted); font-size: 0.72rem; }
   .saved-design-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
   .saved-design-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .saved-design-actions button { min-height: 34px; padding: 0.35rem 0.55rem; font-size: 0.78rem; }
+  .saved-design-actions button { min-height: 44px; padding: 0.35rem 0.55rem; font-size: 0.78rem; }
   .design-save-form { display: grid; gap: 0.65rem; border-top: 1px solid var(--mx-border); padding-top: 0.8rem; }
   .empty-designs { margin: 0; color: var(--mx-muted); font-size: 0.86rem; }
   .design-icon-details { display: grid; gap: 0.8rem; }
@@ -1863,6 +1863,6 @@
   .design-icon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.55rem; }
   .design-icon-row { display: grid !important; grid-template-columns: minmax(70px, 1fr) 26px minmax(110px, 1.1fr); align-items: center; gap: 0.5rem !important; padding: 0.55rem; border: 1px solid var(--mx-border); border-radius: 9px; }
   .design-icon-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
-  .design-icon-row select { min-height: 34px; font-size: 0.76rem; }
+  .design-icon-row select { min-height: 44px; font-size: 0.76rem; }
 
 </style>
