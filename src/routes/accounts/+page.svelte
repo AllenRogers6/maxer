@@ -276,14 +276,14 @@
   .accounts-page :global(.ui-page-description) { max-width: 740px; }
   .account-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 11px; margin-bottom: 16px; }
   .account-summary article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); }
-  .account-summary span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
+  .account-summary span { color: var(--mx-muted); font-size: 11px; font-weight: 750; }
   .account-summary strong { color: var(--mx-text); font-size: 25px; font-weight: 820; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
-  .account-summary small { color: var(--mx-muted); font-size: 10px; }
+  .account-summary small { color: var(--mx-muted); font-size: 11px; }
   .account-explainer { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; align-items: center; gap: 10px; margin: 0 0 21px; padding: 13px 15px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface-muted); color: var(--mx-text); }
   .account-explainer > span { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 9px; background: var(--mx-accent-soft); color: var(--mx-accent); }
-  .account-explainer p { margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.55; }
+  .account-explainer p { margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.55; }
   .account-explainer p strong { color: var(--mx-text); }
-  .account-explainer a { display: inline-flex; align-items: center; gap: 4px; color: var(--mx-accent-strong); font-size: 10px; font-weight: 800; white-space: nowrap; }
+  .account-explainer a { display: inline-flex; align-items: center; gap: 4px; color: var(--mx-accent-strong); font-size: 11px; font-weight: 800; white-space: nowrap; }
   .accounts-page .account-layout { align-items: start; }
   .accounts-page .account-panel { min-width: 0; }
   .account-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
