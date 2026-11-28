@@ -41,7 +41,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
-  getDatabase().sqlite.exec('DELETE FROM job_dispositions; DELETE FROM recommendation_feedback; DELETE FROM recommendation_outcomes; DELETE FROM analytics_events; DELETE FROM audit_events; DELETE FROM job_postings;');
+  getDatabase().sqlite.exec('DELETE FROM job_dispositions; DELETE FROM recommendation_outcomes; DELETE FROM analytics_events; DELETE FROM audit_events; DELETE FROM job_postings;');
 });
 
 afterAll(() => {
