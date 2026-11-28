@@ -322,7 +322,7 @@
   </PageHeader>
 
   <section class="resume-workflow" aria-label="Resume workflow">
-    <a class="resume-workflow-step" href="#profile">
+    <a class="resume-workflow-step" href={confirmedProfile || !profileDraft ? "#profile" : "#profile-draft"}>
       <span class="resume-workflow-number">01</span>
       <span><strong>Confirm your profile</strong><small>{confirmedProfile ? 'Your details are confirmed and ready to reuse.' : 'Review and confirm details before autofill.'}</small></span>
       <Badge tone={confirmedProfile ? 'success' : 'warning'}>{confirmedProfile ? 'Ready' : 'Review'}</Badge>
@@ -394,7 +394,7 @@
   {/if}
 
   {#if profileDraft && reviewStage === 'edit'}
-    <section class="panel section" id="profile">
+    <section class="panel section" id="profile-draft">
       <p class="eyebrow">STEP 1 OF 2 · EDIT EXTRACTED DETAILS</p>
       <h2>Review your profile details</h2>
       <p class="muted">{extractionLabel}. Check the candidate details and each section. Correct errors, remove irrelevant information, and add anything the parser missed. Empty sections are allowed.</p>
