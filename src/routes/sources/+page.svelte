@@ -1573,7 +1573,7 @@
   .source-workspace #directory .section-heading h2 { margin:0; color:var(--mx-text); font-size:16px; font-weight:820; letter-spacing:-.025em; }
   .source-workspace #directory .section-heading p { max-width:800px; margin:5px 0 0; font-size:10px; line-height:1.55; }
   .source-directory-callout { display:flex; align-items:center; gap:13px; padding:13px 14px; border:1px solid color-mix(in srgb,var(--mx-accent) 24%,var(--mx-border)); border-radius:12px; background:var(--mx-accent-soft); }
-  .source-directory-callout button { flex:0 0 auto; min-height:38px; }
+  .source-directory-callout button { flex:0 0 auto; min-height:44px; }
   .source-directory-callout .fine-print { margin:0; color:var(--mx-muted); font-size:10px; line-height:1.5; }
   .source-directory-import,.source-directory-notes,.source-bulk-controls,.source-ingestion-details { min-width:0; border:1px solid var(--mx-border); border-radius:11px; background:var(--mx-surface-muted); }
   .source-directory-import>summary,.source-directory-notes>summary,.source-bulk-controls>summary,.source-ingestion-details>summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; padding:10px 13px; color:var(--mx-text); cursor:pointer; font-size:10px; font-weight:780; list-style:none; }
@@ -1612,8 +1612,8 @@
   .source-results-heading .fine-print { margin:0; font-size:10px; }
   .source-connected-filters { display:grid; grid-template-columns:minmax(150px,1.4fr) minmax(110px,.8fr) minmax(84px,.55fr) auto; align-items:end; gap:8px; min-width:0; padding:11px; border:1px solid var(--mx-border); border-radius:12px; background:var(--mx-surface); }
   .source-connected-filters label { min-width:0; margin:0; color:var(--mx-muted); font-size:9px; font-weight:720; }
-  .source-connected-filters input,.source-connected-filters select { min-width:0; min-height:37px; margin-top:5px; padding-inline:9px; font-size:10px; }
-  .source-connected-filters button { align-self:end; min-width:62px; min-height:37px; height:37px; margin:0; padding:7px 10px; font-size:10px; }
+  .source-connected-filters input,.source-connected-filters select { min-width:0; min-height:44px; margin-top:5px; padding-inline:9px; font-size:10px; }
+  .source-connected-filters button { align-self:end; min-width:62px; min-height:44px; height:44px; margin:0; padding:7px 10px; font-size:10px; }
   .source-bulk-controls { background:var(--mx-surface); }
   .source-bulk-controls>div { padding:0 12px 10px; }
   .source-bulk-controls>p { margin:0; padding:0 12px 12px; color:var(--mx-muted); font-size:9px; line-height:1.5; }
