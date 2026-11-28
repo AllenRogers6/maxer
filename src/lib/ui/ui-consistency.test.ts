@@ -174,13 +174,31 @@ describe('application UI consistency', () => {
     expect(preferencesPage.indexOf('</div>\n  </div>\n<style>')).toBeGreaterThan(0);
   });
 
-  it('keeps employer directory and saved source descriptions readable above their actions', () => {
-    expect(sourcesPage).toContain('class="check-option employer-board-directory-entry"');
-    expect(sourcesPage).toContain('grid-column: 1 / -1');
-    expect(sourcesPage).toContain('grid-template-columns: minmax(0, 1fr);');
-    expect(sourcesPage).toContain('.source-card-heading > .job-actions');
-    expect(sourcesPage).toContain('overflow-wrap: normal');
-    expect(sourcesPage).toContain('word-break: normal');
+  it('organizes Sources into discovery, connected-source management, and additional setup', () => {
+    expect(sourcesPage).toContain('class="source-section-nav"');
+    expect(sourcesPage).toContain('href="#directory"');
+    expect(sourcesPage).toContain('href="#your-sources"');
+    expect(sourcesPage).toContain('href="#source-setup"');
+    expect(sourcesPage.indexOf('id="directory"')).toBeLessThan(sourcesPage.indexOf('id="your-sources"'));
+    expect(sourcesPage.indexOf('id="your-sources"')).toBeLessThan(sourcesPage.indexOf('id="source-setup"'));
+    expect(sourcesPage).toContain('class="source-directory-filters"');
+    expect(sourcesPage).toContain('class="source-directory-import"');
+    expect(sourcesPage).toContain('class="source-directory-notes"');
+    expect(sourcesPage).toContain('class="source-bulk-controls"');
+    expect(sourcesPage).toContain('class="source-review-queue"');
+    expect(sourcesPage).toContain('class="source-ingestion-details"');
+    expect(sourcesPage).toContain('class="source-setup-grid"');
+    expect(sourcesPage).toContain('.source-directory-results>.employer-board-directory-entry { grid-column:1/-1; grid-template-columns:minmax(0,1fr) 176px');
+    expect(sourcesPage).toContain('.source-card-heading { display:grid; grid-template-columns:minmax(0,1fr)');
+    expect(sourcesPage).toContain('.source-card-actions { display:grid; grid-template-columns:repeat(auto-fit');
+    expect(sourcesPage).toContain('Application-form permissions are separate from job-feed permissions.');
+    expect(sourcesPage).toContain('function approveSelectedSourcePolicies()');
+    expect(sourcesPage).toContain('async function saveAccessPolicy(id: string');
+    expect(sourcesPage).toContain('async function testPublicPage(id: string)');
+    expect(sourcesPage).toContain('async function searchAllPublicPages()');
+    expect(sourcesPage).toContain('async function loadMoreHistory(id: string)');
+    expect(sourcesPage).toContain('@media (max-width:820px)');
+    expect(sourcesPage).toContain('@media (max-width:620px)');
   });
 
   it('selects the job from empty card surfaces and keeps the detail pane a stable size', () => {
