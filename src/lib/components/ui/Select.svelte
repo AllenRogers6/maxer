@@ -68,7 +68,7 @@
   }
   function handleKeydown(event:KeyboardEvent){
     if(disabled)return;
-    if(!event.altKey&&!event.ctrlKey&&!event.metaKey&&Array.from(event.key).length===1&&event.key!==' '.trim()){
+    if(!event.altKey&&!event.ctrlKey&&!event.metaKey&&Array.from(event.key).length===1&&event.key!==' '){
       event.preventDefault();
       searchByTyping(event.key);
       return;
