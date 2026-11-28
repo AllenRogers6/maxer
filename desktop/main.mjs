@@ -9,7 +9,7 @@ import { isAllowedExternalUrl } from './url-policy.mjs';
 import { getQueueAttentionChanges } from './queue-status.mjs';
 import { getLinuxKeyringBackend } from './linux-keyring.mjs';
 import { stopChildProcesses, waitForHttpServer } from './child-process-lifecycle.mjs';
-import { createTrayIconDataUrl, normalizeDesktopTheme } from './theme.mjs';
+import { normalizeDesktopTheme, recolorTrayPng } from './theme.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
 const linuxKeyringBackend = getLinuxKeyringBackend();
@@ -382,10 +382,14 @@ function refreshTray() {
 }
 
 function createTrayImage() {
-  const themed = nativeImage.createFromDataURL(createTrayIconDataUrl(desktopTheme.accent));
-  return themed.isEmpty()
-    ? nativeImage.createFromPath(join(APP_ROOT, 'desktop', 'maxer-tray.png'))
-    : themed;
+  const fallback = () => nativeImage.createFromPath(join(APP_ROOT, 'desktop', 'maxer-tray.png'));
+  try {
+    const template = readFileSync(join(APP_ROOT, 'desktop', 'maxer-tray.png'));
+    const themed = nativeImage.createFromBuffer(recolorTrayPng(template, desktopTheme.accent));
+    return themed.isEmpty() ? fallback() : themed;
+  } catch {
+    return fallback();
+  }
 }
 
 function applyDesktopTheme(theme) {

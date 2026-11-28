@@ -1,6 +1,33 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import test from 'node:test';
-import { createTrayIconDataUrl, normalizeDesktopTheme } from './theme.mjs';
+import { normalizeDesktopTheme, recolorTrayPng } from './theme.mjs';
+
+const template = readFileSync(new URL('./maxer-tray.png', import.meta.url));
+
+function readPixels(png) {
+  let width = 0;
+  let height = 0;
+  const compressed = [];
+  for (let offset = 8; offset + 12 <= png.length;) {
+    const length = png.readUInt32BE(offset);
+    const type = png.toString('ascii', offset + 4, offset + 8);
+    const data = png.subarray(offset + 8, offset + 8 + length);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+    }
+    if (type === 'IDAT') compressed.push(data);
+    offset += length + 12;
+    if (type === 'IEND') break;
+  }
+  const raw = inflateSync(Buffer.concat(compressed));
+  const stride = width * 4;
+  const pixels = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) raw.copy(pixels, y * stride, y * (stride + 1) + 1, (y + 1) * (stride + 1));
+  return { width, height, pixels };
+}
 
 test('normalizes accent and window colors from valid theme values', () => {
   assert.deepEqual(normalizeDesktopTheme({ accent: '#2563eb', background: '#10191d' }), {
@@ -19,17 +46,21 @@ test('rejects malformed colors and retains the current desktop theme', () => {
   );
 });
 
-test('builds a tray image with the selected theme accent and existing Maxer mark', () => {
-  const dataUrl = createTrayIconDataUrl('#C34F74');
-  const svg = decodeURIComponent(dataUrl.slice(dataUrl.indexOf(',') + 1));
-  assert.match(dataUrl, /^data:image\/svg\+xml;charset=utf-8,/);
-  assert.match(svg, /fill="#C34F74"/);
-  assert.match(svg, /fill="#FFFFFF"/);
-  assert.match(svg, /<path d="M5 23/);
+test('recolors only the original icon background while preserving the white Maxer mark', () => {
+  const { width, height, pixels } = readPixels(recolorTrayPng(template, '#C34F74'));
+  assert.equal(width, 32);
+  assert.equal(height, 32);
+  let accentPixels = 0;
+  let whitePixels = 0;
+  for (let index = 0; index < pixels.length; index += 4) {
+    if (pixels[index] === 0xc3 && pixels[index + 1] === 0x4f && pixels[index + 2] === 0x74 && pixels[index + 3] > 0) accentPixels += 1;
+    if (pixels[index] >= 245 && pixels[index + 1] >= 245 && pixels[index + 2] >= 245 && pixels[index + 3] > 0) whitePixels += 1;
+  }
+  assert.ok(accentPixels > 250);
+  assert.ok(whitePixels > 20);
 });
 
-test('uses a safe default when the tray accent is invalid', () => {
-  const svg = decodeURIComponent(createTrayIconDataUrl('url(javascript:alert(1))').split(',')[1]);
-  assert.match(svg, /fill="#0D9488"/);
-  assert.doesNotMatch(svg, /javascript:/);
+test('uses the safe default accent when the requested tray color is invalid', () => {
+  const { pixels } = readPixels(recolorTrayPng(template, 'url(javascript:alert(1))'));
+  assert.ok(pixels.some((_, index) => index % 4 === 0 && pixels[index] === 0x0d));
 });
