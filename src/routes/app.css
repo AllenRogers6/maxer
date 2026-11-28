@@ -432,7 +432,7 @@ html[data-motion="on"] .job-list > .job-card { animation: card-in .22s ease both
 .suggestions-content{display:grid;gap:10px;padding:0 12px 12px;animation:mx-section-in .16s ease-out}.suggestions-content h3{margin:4px 0 0;font-size:11px}.suggestion-links{display:grid;gap:6px}
 .suggestion-links a,.suggested-job{display:grid;gap:4px;padding:9px 10px;border:1px solid var(--mx-border);border-radius:9px;background:var(--mx-surface-muted);font-size:11px;font-weight:700}.suggestion-links a small,.suggested-job span,.suggested-job small{color:var(--mx-muted);font-size:10px;font-weight:400}.suggested-job .quiet-button{justify-self:end;min-height:44px;font-size:10px}
 .job-list-pagination{position:sticky;bottom:0;z-index:2;display:grid;gap:8px;margin-top:8px;padding:10px;border:1px solid var(--mx-border);border-radius:12px;background:color-mix(in srgb,var(--mx-surface) 94%,transparent);backdrop-filter:blur(10px)}
-.job-list-pagination .fine-print{margin:0;font-size:10px}
+.job-list-pagination .fine-print{margin:0;font-size:11px}
 .job-list-pagination .pagination-controls{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px;min-width:0}
 .job-list-pagination .pagination-controls a{min-width:44px;padding:6px 8px;font-size:10px}
 .job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:6px;text-align:center}
