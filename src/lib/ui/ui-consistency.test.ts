@@ -24,6 +24,11 @@ const pluginRuntime = readFileSync(new URL('../components/PluginRuntime.svelte',
 const resumeThumbnail = readFileSync(new URL('../components/ResumePdfThumbnail.svelte', import.meta.url), 'utf8');
 const resumeViewer = readFileSync(new URL('../components/ResumePdfViewer.svelte', import.meta.url), 'utf8');
 const checkbox = readFileSync(new URL('../components/ui/Checkbox.svelte', import.meta.url), 'utf8');
+const pageHeader = readFileSync(new URL('../components/ui/PageHeader.svelte', import.meta.url), 'utf8');
+const sharedButton = readFileSync(new URL('../components/ui/Button.svelte', import.meta.url), 'utf8');
+const sharedCard = readFileSync(new URL('../components/ui/Card.svelte', import.meta.url), 'utf8');
+const dialog = readFileSync(new URL('../components/ui/Dialog.svelte', import.meta.url), 'utf8');
+const toastHost = readFileSync(new URL('../components/ui/ToastHost.svelte', import.meta.url), 'utf8');
 const documentDiff = readFileSync(new URL('../components/ui/DocumentDiff.svelte', import.meta.url), 'utf8');
 
 function luminance(hex: string): number {
@@ -181,6 +186,36 @@ describe('application UI consistency', () => {
     expect(themeOverrides).toContain('body:has(.global-nav.sidebar-collapsed) .onboarding-panel');
     expect(shellLayoutStyles).toContain('body:has(.global-nav.sidebar-collapsed) #main-content.route-transition');
     expect(themeOverrides).toContain('@media (max-width: 1100px) {\n  .global-nav .sidebar-collapse-toggle { display:none; }');
+  });
+
+  it('keeps page titles direct and consistent without decorative kickers', () => {
+    const pageHeaderKickers = routePages.filter((path) => {
+      const source = readFileSync(path, 'utf8');
+      return /<PageHeader\\b[^>]*\\s+eyebrow=/.test(source);
+    });
+    expect(pageHeaderKickers).toEqual([]);
+    expect(pageHeader).not.toContain('ui-page-eyebrow');
+    expect(pageHeader).toContain('font-size:2rem');
+    expect(pageHeader).toContain('max-width:72ch');
+  });
+
+  it('keeps shared controls accessible and gives surfaces one elevation treatment', () => {
+    expect(sharedButton).toContain('min-height:44px');
+    expect(sharedButton).toContain('disabled={disabled || loading}');
+    expect(sharedButton).toContain('aria-busy={loading}');
+    expect(sharedButton).toContain(':active:not(:disabled)');
+    expect(sharedCard).toContain('box-shadow:none');
+    expect(sharedCard).not.toContain('--mx-shadow');
+    expect(dialog).toContain('<Icon name="close" size={19} />');
+    expect(toastHost).toContain('<Icon name="close" size={16} />');
+    expect(designStyles).toContain('--mx-radius-card: 16px;');
+    expect(designStyles).toContain('--mx-gradient-surface: var(--mx-surface-muted);');
+    expect(designStyles).toContain('scrollbar-color: var(--mx-border-strong) var(--mx-surface-muted)');
+    expect(designStyles).toContain('::selection { background: var(--mx-accent-soft)');
+    expect(designStyles).toContain('input, textarea { caret-color: var(--mx-accent); }');
+    expect(designStyles).toContain('input[aria-invalid="true"]');
+    expect(designStyles).not.toContain('box-shadow: var(--mx-shadow-soft);');
+    expect(themeOverrides).not.toContain('box-shadow: var(--mx-shadow-soft);');
   });
 
   it('uses the sidebar settings workspace and responsive grouped navigation', () => {
