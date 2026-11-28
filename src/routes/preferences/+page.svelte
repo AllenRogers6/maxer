@@ -1177,8 +1177,11 @@
     title="Settings"
     description="Configure how Maxer looks and works, what it searches, and how your local workspace is protected."
   >
-    <a slot="actions" class="secondary" href="/">Back to jobs</a>
-    <a slot="actions" class="quiet-button" href="/onboarding?edit=1">Setup wizard</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/">Back to jobs</a>
+    <a  class="quiet-button" href="/onboarding?edit=1">Setup wizard</a>
+    </svelte:fragment>
   </PageHeader>
   {#if notice}<p class="notice settings-feedback" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error settings-feedback" role="alert">{errorMessage}</p>{/if}
