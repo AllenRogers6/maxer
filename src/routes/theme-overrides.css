@@ -133,7 +133,7 @@ body {
   border-right: 1px solid var(--mx-border);
   border-radius: 0;
   background: var(--mx-surface);
-  box-shadow: 8px 0 34px color-mix(in srgb,var(--mx-text) 4%,transparent);
+  box-shadow: none;
   backdrop-filter: none;
 }
 .global-nav .brand { min-height: 48px; gap: 11px; padding-inline: 9px; color: var(--mx-text); font-size: 19px; }
@@ -141,9 +141,9 @@ body {
 .global-nav .sidebar-brand-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .global-nav .sidebar-collapse-toggle {
   display:inline-flex;
-  width:36px;
-  min-width:36px;
-  min-height:36px;
+  width:44px;
+  min-width:44px;
+  min-height:44px;
   align-items:center;
   justify-content:center;
   padding:0;
@@ -323,7 +323,7 @@ html[data-motion="off"] *::after {
     overflow:visible;
     padding:18px 9px;
   }
-  .global-nav.sidebar-collapsed .sidebar-brand-row { justify-content:center; gap:2px; }
+  .global-nav.sidebar-collapsed .sidebar-brand-row { flex-direction:column; justify-content:center; gap:8px; }
   .global-nav.sidebar-collapsed .brand { min-width:34px; justify-content:center; gap:0; padding:0; }
   .global-nav.sidebar-collapsed .brand-mark { width:34px; height:34px; }
   .global-nav.sidebar-collapsed .brand-name,
@@ -339,7 +339,7 @@ html[data-motion="off"] *::after {
     clip:rect(0,0,0,0);
     white-space:nowrap;
   }
-  .global-nav.sidebar-collapsed .sidebar-collapse-toggle { width:28px; min-width:28px; min-height:34px; }
+  .global-nav.sidebar-collapsed .sidebar-collapse-toggle { width:44px; min-width:44px; min-height:44px; }
   .global-nav.sidebar-collapsed nav { align-items:center; gap:7px; overflow:visible; padding-inline:0; }
   .global-nav.sidebar-collapsed nav > a,
   .global-nav.sidebar-collapsed nav .nav-more > summary {
@@ -386,8 +386,8 @@ html[data-motion="off"] *::after {
     border-right: 0;
     border-bottom: 1px solid var(--mx-border);
     background: color-mix(in srgb,var(--mx-surface) 94%,transparent);
-    box-shadow: 0 5px 22px color-mix(in srgb,var(--mx-text) 5%,transparent);
-    backdrop-filter: blur(18px) saturate(145%);
+    box-shadow: none;
+    backdrop-filter: none;
   }
   .global-nav .brand { min-height: 46px; padding: 0; font-size: 18px; }
   .global-nav .brand-mark { width: 34px; height: 34px; }
@@ -441,8 +441,8 @@ html[data-motion="off"] *::after {
     padding: 7px max(7px,env(safe-area-inset-left)) calc(7px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--mx-border);
     background: color-mix(in srgb,var(--mx-surface) 94%,transparent);
-    box-shadow: 0 -8px 28px color-mix(in srgb,var(--mx-text) 5%,transparent);
-    backdrop-filter: blur(18px) saturate(145%);
+    box-shadow: none;
+    backdrop-filter: none;
   }
   .mobile-bottom-nav a {
     display: flex;
