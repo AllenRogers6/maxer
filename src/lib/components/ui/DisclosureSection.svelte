@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
 
   export let id: string;
   export let title: string;
@@ -66,7 +67,7 @@
         <span class="mx-disclosure-description">{description}</span>
       {/if}
     </span>
-    <span class="mx-disclosure-chevron" aria-hidden="true">⌄</span>
+    <span class="mx-disclosure-chevron" aria-hidden="true"><Icon name="expand_more" size={20} /></span>
   </summary>
   <div class="mx-disclosure-content" id={contentId}><slot /></div>
 </details>
