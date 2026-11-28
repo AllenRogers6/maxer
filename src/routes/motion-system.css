@@ -305,9 +305,8 @@ html[data-motion="on"] .ui-button:active:not(:disabled) {
 .motion-style-copy strong { color: var(--mx-text); font-size: 12px; }
 .motion-style-copy small { color: var(--mx-muted); font-size: 11px; line-height: 1.45; }
 
-/* Keep preview timing and trajectories identical to the selected production profile. */
-html[data-motion-style="subtle"],
-.motion-style-option[data-motion-style="subtle"] .motion-style-preview {
+/* Keep app motion at production speed; previews use a slower demo pace to make differences visible. */
+html[data-motion-style="subtle"] {
   --mx-motion-standard: 170ms;
   --mx-motion-distance: 3px;
   --mx-motion-stagger: 10ms;
@@ -315,8 +314,15 @@ html[data-motion-style="subtle"],
   --mx-ease-standard: cubic-bezier(.2, .65, .3, 1);
 }
 
-html[data-motion-style="fluid"],
-.motion-style-option[data-motion-style="fluid"] .motion-style-preview {
+.motion-style-option[data-motion-style="subtle"] .motion-style-preview {
+  --mx-motion-standard: 900ms;
+  --mx-motion-distance: 3px;
+  --mx-motion-stagger: 180ms;
+  --mx-motion-entry-scale: .999;
+  --mx-ease-standard: cubic-bezier(.2, .65, .3, 1);
+}
+
+html[data-motion-style="fluid"] {
   --mx-motion-standard: 240ms;
   --mx-motion-distance: 8px;
   --mx-motion-stagger: 18ms;
@@ -324,11 +330,26 @@ html[data-motion-style="fluid"],
   --mx-ease-standard: cubic-bezier(.22, 1, .36, 1);
 }
 
-html[data-motion-style="expressive"],
-.motion-style-option[data-motion-style="expressive"] .motion-style-preview {
+.motion-style-option[data-motion-style="fluid"] .motion-style-preview {
+  --mx-motion-standard: 1.2s;
+  --mx-motion-distance: 8px;
+  --mx-motion-stagger: 260ms;
+  --mx-motion-entry-scale: .992;
+  --mx-ease-standard: cubic-bezier(.22, 1, .36, 1);
+}
+
+html[data-motion-style="expressive"] {
   --mx-motion-standard: 320ms;
   --mx-motion-distance: 14px;
   --mx-motion-stagger: 32ms;
+  --mx-motion-entry-scale: .975;
+  --mx-ease-standard: cubic-bezier(.18, .9, .25, 1.12);
+}
+
+.motion-style-option[data-motion-style="expressive"] .motion-style-preview {
+  --mx-motion-standard: 1.6s;
+  --mx-motion-distance: 14px;
+  --mx-motion-stagger: 360ms;
   --mx-motion-entry-scale: .975;
   --mx-ease-standard: cubic-bezier(.18, .9, .25, 1.12);
 }
