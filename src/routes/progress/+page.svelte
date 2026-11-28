@@ -189,7 +189,6 @@
 
 <main class="content standalone progress-page">
   <PageHeader
-    eyebrow="YOUR JOB-SEARCH JOURNEY"
     title="Progress & achievements"
     description="Track meaningful progress across discovery, preparation, applications, and career planning. XP is earned from recorded actions, not time spent in the app."
   >
