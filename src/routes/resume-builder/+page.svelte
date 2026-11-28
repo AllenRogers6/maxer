@@ -1021,7 +1021,6 @@
 
 <main class="content resume-builder-page">
   <PageHeader
-    eyebrow="RESUME STUDIO"
     title="Build your resume"
     description="Edit every section, rearrange the layout, customize the design, and see the PDF update as you work. Saved versions remain separate from your confirmed profile."
   >
