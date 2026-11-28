@@ -139,7 +139,7 @@
   .receipt-section-heading p:not(.eyebrow) { max-width: 700px; margin: 5px 0 0; color: var(--mx-muted); font-size: 12px; line-height: 1.55; }
   .receipt-timeline { display: grid; gap: 13px; margin: 0; padding: 0; list-style: none; }
   .receipt-event { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: stretch; gap: 11px; }
-  .receipt-event-marker { position: relative; display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); color: var(--mx-accent); }
+  .receipt-event-marker { position: relative; display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); color: var(--mx-accent-strong); }
   .receipt-event:not(:last-child) .receipt-event-marker::after { position: absolute; top: 36px; bottom: -15px; left: 16px; width: 1px; background: var(--mx-border); content: ""; }
   .receipt-event-card { min-width: 0; padding: 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .receipt-event-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -156,13 +156,13 @@
   .receipt-evidence-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 11px; font-size: 11px; }
   .receipt-email-list { display: grid; gap: 10px; }
   .receipt-email-card { display: grid; grid-template-columns: 40px minmax(0,1fr); align-items: start; gap: 12px; padding: 15px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); }
-  .receipt-email-icon { width: 38px; height: 38px; background: var(--mx-accent-soft); color: var(--mx-accent); }
+  .receipt-email-icon { width: 38px; height: 38px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .receipt-email-card h3 { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
   .receipt-email-card p { margin: 4px 0; color: var(--mx-muted); font-size: 10px; }
   .receipt-email-card small { display: block; color: var(--mx-muted); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
   .receipt-email-card .receipt-evidence-link { margin-top: 8px; }
   .receipt-empty { display: flex; min-height: 64px; align-items: center; gap: 10px; padding: 15px; border: 1px dashed var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 12px; }
-  .receipt-empty :global(.material-symbols-outlined) { color: var(--mx-accent); }
+  .receipt-empty :global(.material-symbols-outlined) { color: var(--mx-accent-strong); }
   .receipt-privacy-note { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 10px; line-height: 1.5; }
   .receipt-privacy-note :global(.material-symbols-outlined) { flex: 0 0 auto; color: var(--mx-success); }
   @media (max-width: 600px) {
