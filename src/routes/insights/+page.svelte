@@ -537,12 +537,12 @@
 </main><style>
   .metric-number--compact { font-size: 1rem; line-height: 1.25; font-weight: 700; letter-spacing: 0; }
   .insights-redesign { width: min(1460px, calc(100% - 48px)); max-width: none; padding-top: clamp(22px, 3vw, 38px); gap: 25px; }
-  .insights-redesign :global(.ui-page-header) { align-items: center; margin: 0; padding: clamp(20px, 3vw, 30px); border: 1px solid var(--mx-border); border-radius: 20px; background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--mx-accent) 13%, transparent), transparent 48%), linear-gradient(135deg, var(--mx-surface), var(--mx-surface-muted)); box-shadow: var(--mx-shadow-soft); }
+  .insights-redesign :global(.ui-page-header) { align-items: center; margin: 0; padding: clamp(20px, 3vw, 30px); border: 1px solid var(--mx-border); border-radius: 20px; background: var(--mx-surface-muted); box-shadow: none; }
   .insights-redesign :global(.ui-page-header h1) { font-size: clamp(30px, 4vw, 42px); letter-spacing: -.055em; }
   .insights-redesign :global(.ui-page-description) { max-width: 680px; font-size: 13px; }
   .insights-redesign :global(.ui-page-eyebrow) { margin-bottom: 10px; }
   .insights-redesign :global(.ui-page-actions) { flex: 0 0 auto; }
-  .insights-section-nav { position: sticky; top: 76px; z-index: 12; display: flex; align-items: center; gap: 5px; min-width: 0; padding: 6px; overflow-x: auto; border: 1px solid var(--mx-border); border-radius: 13px; background: color-mix(in srgb, var(--mx-surface) 92%, transparent); box-shadow: var(--mx-shadow-soft); backdrop-filter: blur(16px); scrollbar-width: none; }
+  .insights-section-nav { position: sticky; top: 76px; z-index: 12; display: flex; align-items: center; gap: 5px; min-width: 0; padding: 6px; overflow-x: auto; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface); box-shadow: none; backdrop-filter: none; scrollbar-width: none; }
   .insights-section-nav::-webkit-scrollbar { display: none; }
   .insights-section-nav a { display: inline-flex; flex: 0 0 auto; align-items: center; min-height: 44px; padding: 7px 12px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast); }
   .insights-section-nav a:hover, .insights-section-nav a:focus-visible { background: var(--mx-accent-soft); color: var(--mx-accent); outline: none; }
@@ -554,14 +554,14 @@
   .insights-section-heading p:not(.eyebrow) { max-width: 780px; margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.55; }
   .insights-section-heading > :global(.badge), .insights-section-heading > a { flex: 0 0 auto; }
   .insights-overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
-  .insights-overview-metrics :global(.ui-card) { position: relative; display: grid; align-content: space-between; gap: 9px; min-height: 132px; overflow: hidden; padding: 17px 18px; border-radius: 15px; background: linear-gradient(145deg, var(--mx-surface), color-mix(in srgb, var(--mx-surface-muted) 68%, var(--mx-surface))); box-shadow: var(--mx-shadow-soft); }
+  .insights-overview-metrics :global(.ui-card) { position: relative; display: grid; align-content: space-between; gap: 9px; min-height: 132px; overflow: hidden; padding: 17px 18px; border-radius: 15px; background: var(--mx-surface); box-shadow: none; }
   .insights-overview-metrics :global(.ui-card)::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--mx-accent); content: ""; opacity: .65; }
   .insights-overview-metrics :global(.metric-label) { font-size: 10px; letter-spacing: .01em; }
   .insights-overview-metrics :global(.metric-number) { font-size: clamp(25px, 2.7vw, 34px); }
   .insights-overview-metrics :global(.fine-print) { margin: 0; font-size: 10px; }
   .insights-card-grid { display: grid; gap: 14px; min-width: 0; }
   .insights-card-grid--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .insights-card-grid > :global(.ui-card) { display: grid; align-content: start; min-width: 0; padding: clamp(16px, 2vw, 23px); border-radius: 16px; box-shadow: var(--mx-shadow-soft); }
+  .insights-card-grid > :global(.ui-card) { display: grid; align-content: start; min-width: 0; padding: clamp(16px, 2vw, 23px); border-radius: 16px; box-shadow: none; }
   .insights-redesign :global(.ui-card h2) { color: var(--mx-text); font-size: 15px; font-weight: 800; letter-spacing: -.025em; line-height: 1.35; }
   .insights-redesign :global(.ui-card .fine-print) { font-size: 10px; line-height: 1.55; }
   .insights-redesign :global(.insight-card-heading) { align-items: flex-start; gap: 12px; margin-bottom: 7px; }
