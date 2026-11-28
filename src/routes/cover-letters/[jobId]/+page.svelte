@@ -179,7 +179,7 @@ function openVersion(letter:Letter) {
       {#if data.job.descriptionText}<p class="muted">A saved job description is available for skill matching.</p>{:else}<p class="muted">No description is saved. The letter will use the job title and employer only.</p>{/if}
     </section>
 </DisclosureSection>
-    <section class="panel section">
+    <section class="panel section" id="cover-letter-preferences">
       <h2>Writing preferences</h2>
       <div class="compact-form">
         <label for="cover-letter-tone">Tone</label>
@@ -204,7 +204,7 @@ function openVersion(letter:Letter) {
         <option value="ko">Korean</option>
       </select>
       <p class="fine-print">Choose a region when a name or Han-only text is ambiguous. This changes PDF glyph forms only.</p>
-      <h3>Choose evidence cards</h3>
+      <h3 id="cover-letter-evidence">Choose evidence cards</h3>
       <p class="fine-print">Select two or three supported facts from your confirmed resume. The letter is composed deterministically from these exact source entries; unselected evidence is not added.</p>
       {#if data.evidenceCards.length >= 2}
         {#each data.evidenceCards as card (card.id)}
@@ -223,7 +223,7 @@ function openVersion(letter:Letter) {
       <button class="primary" type="button" onclick={generate} disabled={busy || data.evidenceCards.length < 2 || selectedEvidenceIds.length < 2 || selectedEvidenceIds.length > 3}>{busy ? 'Generating…' : 'Generate evidence-card cover letter'}</button>
     </div>
     {#if analysis}
-      <DisclosureSection id="cover-letter-evidence" title="More options" summary="See which profile facts support this letter" tier="more">
+      <DisclosureSection id="cover-letter-evidence-analysis" title="More options" summary="See which profile facts support this letter" tier="more">
 
 <section class="panel section">
         <p class="eyebrow">PROFILE MATCH</p><h2>Relevant confirmed details</h2>
@@ -262,7 +262,7 @@ function openVersion(letter:Letter) {
       </section>
     {/if}
     {#if draft && current && stage === 'edit'}
-      <section class="panel section">
+      <section class="panel section" id="cover-letter-editor">
         <p class="eyebrow">STEP 1 OF 2 · EDIT DRAFT</p><h2>Customize your letter</h2>
         <p class="muted">The opening names the role and employer. The body prioritizes the highest-weight posting requirements that have direct evidence in your confirmed profile. Review every example before using the letter.</p>
         <form class="compact-form" onsubmit={preview}>
@@ -311,7 +311,7 @@ function openVersion(letter:Letter) {
         {/if}
       </section>
     {:else if draft && current && stage === 'review'}
-      <section class="panel section">
+      <section class="panel section" id="cover-letter-review">
         <p class="eyebrow">STEP 2 OF 2 · FINAL REVIEW</p><h2>Review the complete letter</h2>
         <div class="cover-letter-preview">
           <p><strong>{draft.fullName}</strong></p><p>{[draft.email,draft.phone,draft.location].filter(Boolean).join(' · ')}</p>
