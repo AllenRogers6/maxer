@@ -44,17 +44,18 @@
     clearDialogOpen = false;
     busy = true;
     errorMessage = '';
+    let refreshAfterClear = false;
     try {
       const query = scope === 'all' ? '' : '?scope=' + encodeURIComponent(scope);
       const response = await fetch('/api/debug/events' + query, { method: 'DELETE' });
       if (!response.ok) throw new Error('Could not clear diagnostics (' + response.status + ').');
       notice = scope === 'all' ? 'All diagnostic events cleared.' : 'Events cleared for ' + scope + '.';
-      events = [];
-      summary = { total: 0, byLevel: { debug: 0, info: 0, warn: 0, error: 0, fatal: 0 }, byScope: {}, latestAt: null };
+      refreshAfterClear = true;
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Could not clear diagnostic events.';
     } finally {
       busy = false;
+      if (refreshAfterClear) await refresh();
     }
   }
 
