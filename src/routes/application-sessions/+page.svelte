@@ -376,7 +376,6 @@
 </svelte:head>
 <main class="content standalone sessions-page">
   <PageHeader
-    eyebrow="APPLICATION AUTOMATION"
     title="Application sessions"
     description="Prepare applications in a resumable queue, inspect the live employer form, and review each permitted submission individually."
   >
