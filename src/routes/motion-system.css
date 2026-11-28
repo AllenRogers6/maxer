@@ -241,11 +241,15 @@ html[data-motion="on"] .ui-button:active:not(:disabled) {
   border: 1px solid var(--mx-border);
   border-radius: 6px;
   background: var(--mx-surface);
-  animation: mx-motion-card-enter var(--mx-motion-standard) var(--mx-ease-standard) backwards;
+}
+
+/* Previews replay only while visible, so users can compare the motion at their own pace. */
+.motion-style-preview.is-playing .motion-preview-card {
+  animation: mx-motion-card-enter var(--mx-motion-standard) var(--mx-ease-standard) both;
   animation-delay: calc(var(--preview-index, 0) * var(--mx-motion-stagger));
 }
 
-.motion-style-option[data-motion-style="expressive"] .motion-preview-card {
+.motion-style-option[data-motion-style="expressive"] .motion-style-preview.is-playing .motion-preview-card {
   animation-name: mx-motion-card-enter-expressive;
 }
 
