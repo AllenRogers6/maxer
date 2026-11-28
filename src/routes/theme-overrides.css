@@ -273,7 +273,7 @@ body {
   margin: 22px 24px 0 276px;
 }
 @media (min-width: 1101px) {
-  .global-nav.sidebar-collapsed ~ .onboarding-panel {
+  body:has(.global-nav.sidebar-collapsed) .onboarding-panel {
     width: calc(100% - 124px);
     margin-left: 100px;
   }
