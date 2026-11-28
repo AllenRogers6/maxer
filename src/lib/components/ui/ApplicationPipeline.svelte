@@ -21,6 +21,17 @@
   export let showQuickActions = true;
   export let showViewAllLink = true;
 
+  const statusLabels: Record<string, string> = {
+    saved: 'Saved', preparing: 'Preparing', ready: 'Ready', applied: 'Applied',
+    assessment: 'Assessment', interview_requested: 'Interview requested',
+    interview_scheduled: 'Interview scheduled', offer: 'Offer', rejected: 'Rejected',
+    withdrawn: 'Withdrawn', closed: 'Closed'
+  };
+
+  function formatStatus(status: string): string {
+    return statusLabels[status] ?? status.replace(/_/g, ' ').replace(/\\b\\w/g, (character) => character.toUpperCase());
+  }
+
   const stageGroups = [
     { id: 'queued', label: 'Queued', statuses: ['saved', 'preparing', 'ready'] },
     { id: 'applied', label: 'Applied', statuses: ['applied'] },
@@ -47,7 +58,7 @@
       .sort((first, second) => Date.parse(second.occurredAt) - Date.parse(first.occurredAt))[0];
     if (!latestEvent) return 'Added to tracker';
     return Date.parse(latestEvent.occurredAt) >= Date.parse(application.updatedAt ?? '')
-      ? (latestEvent.fromStatus ? latestEvent.fromStatus.replace(/_/g, ' ') : 'Created') + ' → ' + latestEvent.toStatus.replace(/_/g, ' ')
+      ? (latestEvent.fromStatus ? formatStatus(latestEvent.fromStatus) : 'Created') + ' → ' + formatStatus(latestEvent.toStatus)
       : 'Application details updated';
   }
 
