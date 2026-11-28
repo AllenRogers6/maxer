@@ -40,12 +40,12 @@
   let searchInput: HTMLInputElement;
 
   function normalizeSearchText(value: string): string {
-    return value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   }
 
   $: filteredCommands = commands.filter((command) => {
     const haystack = normalizeSearchText(command.label + ' ' + command.description + ' ' + command.keywords);
-    const terms = normalizeSearchText(query).trim().split(/\\s+/).filter(Boolean);
+    const terms = normalizeSearchText(query).trim().split(/\s+/).filter(Boolean);
     return terms.every((term) => haystack.includes(term));
   });
   $: if (activeIndex >= filteredCommands.length) activeIndex = 0;
