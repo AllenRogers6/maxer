@@ -544,7 +544,7 @@
   .insights-redesign :global(.ui-page-actions) { flex: 0 0 auto; }
   .insights-section-nav { position: sticky; top: 76px; z-index: 12; display: flex; align-items: center; gap: 5px; min-width: 0; padding: 6px; overflow-x: auto; border: 1px solid var(--mx-border); border-radius: 13px; background: color-mix(in srgb, var(--mx-surface) 92%, transparent); box-shadow: var(--mx-shadow-soft); backdrop-filter: blur(16px); scrollbar-width: none; }
   .insights-section-nav::-webkit-scrollbar { display: none; }
-  .insights-section-nav a { display: inline-flex; flex: 0 0 auto; align-items: center; min-height: 34px; padding: 7px 12px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast); }
+  .insights-section-nav a { display: inline-flex; flex: 0 0 auto; align-items: center; min-height: 44px; padding: 7px 12px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast); }
   .insights-section-nav a:hover, .insights-section-nav a:focus-visible { background: var(--mx-accent-soft); color: var(--mx-accent); outline: none; }
   .insights-section { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 132px; }
   .insights-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; min-width: 0; padding: 0 2px 12px; border-bottom: 1px solid var(--mx-border); }
@@ -584,7 +584,7 @@
   .insights-redesign :global(.trend-role-row strong), .insights-redesign :global(.compact-job-row strong) { font-size: 11px; line-height: 1.4; }
   .insights-redesign :global(.trend-role-row p), .insights-redesign :global(.compact-job-row small) { font-size: 9px; line-height: 1.5; }
   .insights-redesign :global(.trend-row-metrics) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
-  .insights-redesign :global(.trend-row-metrics .secondary) { min-height: 30px; padding: 6px 9px; font-size: 10px; }
+  .insights-redesign :global(.trend-row-metrics .secondary) { min-height: 44px; padding: 6px 9px; font-size: 10px; }
   .insights-redesign :global(.subsection-title) { margin: 15px 0 10px; font-size: 11px; }
   .insights-redesign :global(.empty-hint) { margin: 10px 0 0; padding: 15px; border: 1px dashed var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); font-size: 11px; }
   .insights-redesign :global(.niche-job-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
@@ -616,7 +616,7 @@
     .insights-redesign :global(.insight-metric) { padding: 10px; }
     .insights-redesign :global(.insight-metric .metric-number) { font-size: 20px; }
     .insights-section-nav { top: 64px; gap: 2px; }
-    .insights-section-nav a { min-height: 32px; padding-inline: 9px; font-size: 10px; }
+    .insights-section-nav a { min-height: 44px; padding-inline: 9px; font-size: 10px; }
     .insights-section { scroll-margin-top: 116px; }
     .insights-redesign :global(.trend-row-metrics) { justify-content: flex-start; }
     .insights-redesign :global(.trend-role-row) { align-items: flex-start; flex-direction: column; }
