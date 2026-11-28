@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { PageData } from './$types.js';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
   export let data: PageData;
 
   type ProfileDraft = {
@@ -303,12 +305,18 @@
 </svelte:head>
 
 <main class="content standalone onboarding-page">
-  <div class="onboarding-intro">
-    <p class="eyebrow">WELCOME TO MAXER</p>
-    <h1>Let’s set up your job search.</h1>
-    <p class="muted">A few details help Maxer find relevant roles, understand your experience, and prepare more accurate job applications. You can change everything later.</p>
-  </div>
+  <PageHeader
+    eyebrow="WELCOME TO MAXER"
+    title="Set up your job search"
+    description="A few details help Maxer find relevant roles, understand your experience, and prepare more accurate job applications. You can change everything later."
+  >
+    <Badge slot="actions" tone="info">Step {step} of {steps.length}</Badge>
+    <a slot="actions" class="quiet-button" href="/">Return to jobs</a>
+  </PageHeader>
 
+  <div class="onboarding-progress" role="progressbar" aria-label="Setup progress" aria-valuemin="1" aria-valuemax={steps.length} aria-valuenow={step}>
+    <span style={'width:' + (step / steps.length * 100) + '%'}></span>
+  </div>
   <nav class="onboarding-steps" aria-label="Setup progress">
     {#each steps as item, index}
       <button type="button" class:active={step === index + 1} class:complete={step > index + 1} aria-current={step === index + 1 ? 'step' : undefined} onclick={() => goToStep(index + 1)}>
@@ -486,48 +494,67 @@
 </main>
 
 <style>
+  .onboarding-page { display: grid; gap: 15px; max-width: 960px; margin-inline: auto; padding-bottom: 4rem; }
+  .onboarding-page :global(.ui-page-header) { margin: 0; }
+  .onboarding-page :global(.ui-page-description) { max-width: 720px; }
+  .onboarding-progress { height: 7px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
+  .onboarding-progress span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent); transition: width var(--mx-motion-normal); }
+  .onboarding-steps button { min-height: 78px; transition: border-color var(--mx-motion-fast),background var(--mx-motion-fast); }
+  .onboarding-steps button:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
+  .onboarding-steps button.active { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
+  .onboarding-steps button.active .step-number { background: var(--mx-accent); color: var(--mx-accent-foreground); }
+  .onboarding-page .wizard-panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .onboarding-page .wizard-panel .muted,.onboarding-page .wizard-panel .fine-print { color: var(--mx-muted); }
+  .onboarding-page .wizard-panel input:not([type=checkbox]),.onboarding-page .wizard-panel textarea,.onboarding-page .wizard-panel select { border-color: var(--mx-border); border-radius: var(--mx-radius-control); background: var(--mx-surface-muted); color: var(--mx-text); }
+  .onboarding-page input[type=checkbox],.onboarding-page input[type=radio] { accent-color: var(--mx-accent); }
+  .onboarding-page #resume-import,.onboarding-page .resume-import,.onboarding-page .review-block,.onboarding-page .optional-details { scroll-margin-top: 24px; }
+  @media (max-width: 700px) {
+    .onboarding-page :global(.ui-page-actions) { width: 100%; }
+    .onboarding-page :global(.ui-page-actions a) { flex: 1; }
+  }
+
   .onboarding-page { max-width: 960px; margin-inline: auto; padding-bottom: 4rem; }
   .onboarding-intro { max-width: 720px; margin: 1.5rem auto 2rem; text-align: center; }
   .onboarding-intro h1 { margin: .35rem 0 .7rem; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.08; }
   .onboarding-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin: 0 0 1.25rem; }
-  .onboarding-steps button { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: .8rem; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); }
+  .onboarding-steps button { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: .8rem; text-align: left; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); color: var(--mx-text); }
   .onboarding-steps button:disabled { opacity: 1; }
-  .onboarding-steps button.active { border-color: var(--accent); background: var(--surface-raised, var(--surface)); }
+  .onboarding-steps button.active { border-color: var(--mx-accent); background: var(--mx-surface); }
   .onboarding-steps button.complete .step-number { background: var(--mx-accent); color: var(--mx-accent-foreground); }
   .step-number { display: grid; place-items: center; flex: 0 0 2rem; width: 2rem; height: 2rem; border-radius: 50%; background: var(--mx-surface-muted); font-weight: 700; }
   .onboarding-steps strong, .onboarding-steps small { display: block; }
   .onboarding-steps strong { font-size: .9rem; }
-  .onboarding-steps small { margin-top: .15rem; color: var(--muted); font-size: .72rem; }
+  .onboarding-steps small { margin-top: .15rem; color: var(--mx-muted); font-size: .72rem; }
   .wizard-panel { display: grid; gap: 1rem; }
   .wizard-panel > h2 { margin: -.65rem 0 0; }
   .wizard-panel h3 { margin: 0; }
   .wizard-panel label:not(.choice):not(.review-confirm) { display: grid; gap: .4rem; font-weight: 600; }
-  .wizard-panel label small { color: var(--muted); font-size: .78rem; font-weight: 400; }
-  .wizard-panel input:not([type=checkbox]), .wizard-panel textarea, .wizard-panel select { width: 100%; min-width: 0; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; }
+  .wizard-panel label small { color: var(--mx-muted); font-size: .78rem; font-weight: 400; }
+  .wizard-panel input:not([type=checkbox]), .wizard-panel textarea, .wizard-panel select { width: 100%; min-width: 0; padding: .7rem .8rem; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); color: var(--mx-text); font: inherit; font-weight: 400; }
   .wizard-panel textarea { resize: vertical; }
-  .resume-import { padding: 1rem; border: 1px dashed var(--border-strong, var(--border)); border-radius: 12px; background: var(--surface-muted, var(--surface)); }
+  .resume-import { padding: 1rem; border: 1px dashed var(--mx-border-strong, var(--mx-border)); border-radius: 12px; background: var(--mx-surface-muted); }
   .resume-import h3 { margin-bottom: .25rem; }
   .resume-upload-row { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin-top: .8rem; }
-  .file-picker { display: inline-flex !important; align-items: center; padding: .65rem .85rem; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); cursor: pointer; }
+  .file-picker { display: inline-flex !important; align-items: center; padding: .65rem .85rem; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); cursor: pointer; }
   .file-picker input { position: absolute; width: 1px !important; height: 1px; opacity: 0; }
   .existing-resumes { display: grid; gap: .35rem; margin-top: .8rem; }
-  .resume-choice { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); text-align: left; }
-  .resume-choice span:last-child, .text-button { color: var(--accent); font-weight: 600; }
+  .resume-choice { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem .7rem; border: 1px solid var(--mx-border); border-radius: 8px; background: var(--mx-surface); color: var(--mx-text); text-align: left; }
+  .resume-choice span:last-child, .text-button { color: var(--mx-accent); font-weight: 600; }
   .import-success { margin: .6rem 0 0; color: var(--mx-success); font-size: .85rem; }
   .section-heading { margin-top: .6rem; }
   .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
   .preference-group { display: grid; gap: .6rem; }
   .choice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
-  .choice { display: flex; align-items: flex-start; gap: .55rem; padding: .65rem .75rem; border: 1px solid var(--border); border-radius: 9px; font-weight: 400; }
-  .choice input, .review-confirm input { margin-top: .15rem; accent-color: var(--accent); }
-  .optional-details { padding-top: .6rem; border-top: 1px solid var(--border); }
+  .choice { display: flex; align-items: flex-start; gap: .55rem; padding: .65rem .75rem; border: 1px solid var(--mx-border); border-radius: 9px; font-weight: 400; }
+  .choice input, .review-confirm input { margin-top: .15rem; accent-color: var(--mx-accent); }
+  .optional-details { padding-top: .6rem; border-top: 1px solid var(--mx-border); }
   .optional-details summary { cursor: pointer; font-weight: 600; }
   .optional-details > label { margin-top: .85rem; }
-  .review-block { padding: .9rem 0; border-bottom: 1px solid var(--border); }
+  .review-block { padding: .9rem 0; border-bottom: 1px solid var(--mx-border); }
   .review-block > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .45rem; }
   .review-block p { margin: .3rem 0; }
   .text-button { border: 0; background: transparent; cursor: pointer; }
-  .review-confirm { display: flex; align-items: flex-start; gap: .7rem; padding: .9rem; border: 1px solid var(--border); border-radius: 10px; }
+  .review-confirm { display: flex; align-items: flex-start; gap: .7rem; padding: .9rem; border: 1px solid var(--mx-border); border-radius: 10px; }
   .wizard-actions { display: flex; justify-content: space-between; gap: .75rem; margin: 1rem 0 2rem; }
   @media (max-width: 700px) {
     .onboarding-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
