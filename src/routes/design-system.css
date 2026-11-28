@@ -225,7 +225,7 @@ label { color: var(--mx-text); line-height: 1.4; }
   border: 1px solid var(--mx-border);
   border-radius: 20px;
   background: var(--mx-gradient-surface);
-  box-shadow: var(--mx-shadow-soft);
+  box-shadow: none;
 }
 .onboarding-panel { width: min(1360px, calc(100% - 56px)); margin: 24px auto 0; }
 .application-pipeline, .global-queue-panel { width: 100%; margin: 18px 0 0; }
@@ -545,7 +545,7 @@ html[data-motion="on"] *, html[data-motion="on"] *::before, html[data-motion="on
 .mx-disclosure {
   min-width: 0; margin-block: var(--mx-disclosure-gap); overflow: clip;
   border: var(--mx-border-width) solid var(--mx-disclosure-line); border-radius: var(--mx-radius-card);
-  background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft);
+  background: var(--mx-surface); color: var(--mx-text); box-shadow: none;
 }
 .mx-disclosure > summary {
   display: grid; min-height: var(--mx-disclosure-summary-height);
