@@ -25,7 +25,7 @@ function listSvelteFiles(directory: string): string[] {
   });
 }
 
-const routePages = listSvelteFiles(routeRoot).filter((path) => path.endsWith('/+page.svelte') || path.endsWith('/+page.svelte'));
+const routePages = listSvelteFiles(routeRoot).filter((path) => path.endsWith('/+page.svelte'));
 const applicationComponents = listSvelteFiles(componentRoot);
 const applicationSources = [...routePages, ...applicationComponents]
   .filter((path) => !path.includes('/test-harness/'))
@@ -37,16 +37,16 @@ describe('application UI consistency', () => {
       .filter((path) => !path.includes('/test-harness/'))
       .filter((path) => {
         const source = readFileSync(path, 'utf8');
-        return !/<PageHeader\\b/.test(source);
+        return !/<PageHeader\b/.test(source);
       });
 
     expect(missingHeaders).toEqual([]);
   });
 
   it('does not use browser-native confirmation, prompt, or alert dialogs', () => {
-    const nativeDialogCall = /\\b(?:window\\.)?(?:confirm|prompt|alert)\\s*\\(/;
+    const nativeDialogCall = /\b(?:window\.)?(?:confirm|prompt|alert)\s*\(/;
     const violations = applicationSources.flatMap(({ path, content }) =>
-      content.split('\\n')
+      content.split('\n')
         .map((line, index) => nativeDialogCall.test(line) ? path + ':' + (index + 1) : null)
         .filter((entry): entry is string => entry !== null)
     );
@@ -56,14 +56,14 @@ describe('application UI consistency', () => {
   });
 
   it('keeps the old topbar and page-heading visual systems out of active stylesheets', () => {
-    expect(appStyles).not.toMatch(/\\.topbar\\b|\\.page-heading\\b/);
-    expect(designStyles).not.toMatch(/\\.topbar\\b|\\.page-heading\\b/);
-    expect(themeOverrides).not.toMatch(/\\.topbar\\b|\\.page-heading\\b/);
+    expect(appStyles).not.toMatch(/\.topbar\b|\.page-heading\b/);
+    expect(designStyles).not.toMatch(/\.topbar\b|\.page-heading\b/);
+    expect(themeOverrides).not.toMatch(/\.topbar\b|\.page-heading\b/);
   });
 
   it('keeps runtime and pre-hydration theme token names synchronized', () => {
-    const bootstrap = appTemplate.match(/<script\\b(?=[^>]*\\bid="maxer-theme-bootstrap")[^>]*>([\\s\\S]*?)<\\/script>/)?.[1] ?? '';
-    const bootstrapTokens = [...bootstrap.matchAll(/['"](--mx-[\\w-]+)['"]\\s*:/g)]
+    const bootstrap = appTemplate.match(/<script\b(?=[^>]*\bid="maxer-theme-bootstrap")[^>]*>([\s\S]*?)<\/script>/)?.[1] ?? '';
+    const bootstrapTokens = [...bootstrap.matchAll(/['"](--mx-[\w-]+)['"]\s*:/g)]
       .map((match) => match[1])
       .sort();
     const runtimeTokens = Object.keys(buildThemeVariables(defaultThemePreferences(), false))
@@ -76,8 +76,8 @@ describe('application UI consistency', () => {
 
   it('uses one token owner for static fallbacks and keeps guest preview theme-aware', () => {
     expect(designStyles).toContain('--mx-background: #F4F7F8');
-    expect(appStyles).not.toMatch(/--mx-[\\w-]+\\s*:/);
-    expect(themeOverrides).not.toMatch(/--mx-[\\w-]+\\s*:/);
+    expect(appStyles).not.toMatch(/--mx-[\w-]+\s*:/);
+    expect(themeOverrides).not.toMatch(/--mx-[\w-]+\s*:/);
     expect(homePage).toContain('class:guest-mode={data.guest}');
     expect(themeOverrides).toContain('.auth-shell.guest-mode .auth-card');
     expect(themeOverrides).toContain('.guest-demo-list article');
