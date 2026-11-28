@@ -48,11 +48,15 @@
           Math.min(...backgrounds.map(background => contrast(a, background)))
         )[0];
       };
+      let saved = {};
       try {
         const raw = window.localStorage.getItem('maxer-theme-v1');
         const value = raw ? JSON.parse(raw) : {};
-        const saved = value && typeof value === 'object' ? value : {};
-        const mode = saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'system';
+        if (value && typeof value === 'object') saved = value;
+      } catch {
+        // Storage may be disabled or contain stale data; system appearance remains available.
+      }
+      const mode = saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'system';
         const preset = Object.prototype.hasOwnProperty.call(presets, saved.preset) || saved.preset === 'custom' ? saved.preset : 'teal';
         const custom = saved.custom && typeof saved.custom === 'object' ? saved.custom : {};
         const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;

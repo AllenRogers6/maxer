@@ -8,7 +8,7 @@ The content shell owns the page width, spacing, typography, and responsive behav
 
 ## Theme and first paint
 
-\`src/app.html\` contains a synchronous bootstrap after the generated head and before the body. It reads \`maxer-theme-v1\`, resolves system color preference, computes the initial color tokens, and updates the browser theme-color metadata before the first page paint. \`+layout.svelte\` reapplies the same preferences after hydration and listens for local preference changes and cross-tab storage updates.
+\`src/app.html\` contains a synchronous bootstrap after the generated head and before the body. It reads \`maxer-theme-v1\`, resolves system color preference, computes the initial color tokens, and updates the browser theme-color metadata before the first page paint. If storage is blocked or its value is malformed, it falls back to the system appearance instead of briefly forcing light mode. \`+layout.svelte\` reapplies the same preferences after hydration and listens for local preference changes and cross-tab storage updates.
 
 \`src/lib/ui/theme.ts\` is the source of truth for runtime theme tokens and available accent palettes. The app-template bootstrap mirrors the small set of theme calculations needed before hydration; keep the preset keys and values synchronized. The \`theme-bootstrap.test.ts\` test protects script order and preset coverage.
 

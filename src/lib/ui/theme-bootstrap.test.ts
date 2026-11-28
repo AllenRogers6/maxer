@@ -19,9 +19,18 @@ describe('first-paint theme bootstrap', () => {
     expect(bootstrap).toContain("root.dataset.theme = dark ? 'dark' : 'light'");
   });
 
-  it('keeps every selectable theme preset available before hydration', () => {
-    for (const preset of Object.keys(THEME_PRESETS)) {
-      expect(bootstrap).toContain(preset + ':');
+  it('keeps every selectable palette and accent synchronized before hydration', () => {
+    for (const [preset, theme] of Object.entries(THEME_PRESETS)) {
+      expect(bootstrap).toContain(preset + ": '" + theme.accent + "'");
     }
+  });
+
+  it('falls back to the system appearance when local storage is unavailable or invalid', () => {
+    expect(bootstrap).toContain('Storage may be disabled');
+    expect(bootstrap).toContain("window.matchMedia('(prefers-color-scheme: dark)').matches");
+    expect(bootstrap.indexOf('Storage may be disabled')).toBeLessThan(
+      bootstrap.indexOf("window.matchMedia('(prefers-color-scheme: dark)').matches")
+    );
+    expect(bootstrap).toContain("saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'system'");
   });
 });
