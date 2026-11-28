@@ -693,3 +693,26 @@ html[data-theme="dark"] .qualification-chips span,
 html[data-theme="dark"] .applied-bar {
   filter: none;
 }
+
+
+html[data-theme] .status-dot,
+html[data-theme] .description-missing,
+html[data-theme] .job-freshness,
+html[data-theme] .health-event-heading time,
+html[data-theme] .health-events li p,
+html[data-theme] .health-events li small,
+html[data-theme] .footer { color: var(--mx-muted); }
+html[data-theme] .footer { border-color: var(--mx-border); }
+html[data-theme] .job-details summary,
+html[data-theme] .match-details summary { color: var(--mx-accent-strong); }
+html[data-theme] .job-card:hover { border-color: var(--mx-border-strong); }
+html[data-theme] .custom-swatch {
+  background: conic-gradient(
+    var(--mx-accent) 0 25%,
+    var(--mx-info) 0 50%,
+    var(--mx-success) 0 75%,
+    var(--mx-warning) 0
+  );
+}
+html[data-theme] .job-safety-check--elevated .job-safety-heading > strong,
+html[data-theme] .job-safety-severity--warning { color: var(--mx-warning); }
