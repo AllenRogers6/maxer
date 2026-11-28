@@ -819,7 +819,7 @@
   .vault-page :global(.ui-page-header) { margin-bottom: 0; }
   .vault-page :global(.ui-page-description) { max-width: 760px; }
   .vault-overview { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
-  .vault-overview article { display: grid; gap: 5px; min-width: 0; padding: 14px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .vault-overview article { display: grid; gap: 5px; min-width: 0; padding: 14px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .vault-overview span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
   .vault-overview strong { color: var(--mx-text); font-size: 18px; font-weight: 820; overflow-wrap: anywhere; }
   .vault-overview small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
