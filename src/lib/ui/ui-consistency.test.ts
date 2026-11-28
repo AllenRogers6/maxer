@@ -84,8 +84,10 @@ describe('application UI consistency', () => {
     expect(appStyles).not.toMatch(/--mx-[\w-]+\s*:/);
     expect(themeOverrides).not.toMatch(/--mx-[\w-]+\s*:/);
     expect(homePage).toContain('class:guest-mode={data.guest}');
+    expect(homePage).not.toMatch(/\\.guest-demo\\s*\\{/);
     expect(themeOverrides).toContain('.auth-shell.guest-mode .auth-card');
     expect(themeOverrides).toContain('.guest-demo-list article');
+    expect(themeOverrides.match(/\\.guest-demo\\s*\\{/g)).toHaveLength(1);
   });
 
   it('places application controls inside their destination pages instead of the global shell', () => {
