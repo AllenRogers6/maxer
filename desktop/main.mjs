@@ -399,7 +399,7 @@ function applyDesktopTheme(theme) {
 function createTray() {
   if (tray) return;
   const icon = createTrayImage();
-  icon.setTemplateImage(false);
+  if (process.platform === 'darwin') icon.setTemplateImage(false);
   tray = new Tray(icon);
   tray.on('click', openNeedsYou);
   refreshTray();
