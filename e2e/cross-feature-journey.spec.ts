@@ -228,8 +228,26 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
     }
   });
   expect(revoked.status()).toBe(200);
+  const disabledStorage = await page.request.get('/api/plugins/' + plugin.id + '/storage?key=journey.state');
+  expect(disabledStorage.status()).toBe(409);
+  expect((await disabledStorage.json()).error).toMatch(/enable the plugin/i);
+
+  const reenabledWithoutStorage = await page.request.patch('/api/plugins/' + plugin.id, {
+    headers: sameOriginHeaders,
+    data: {
+      name: 'Cross Feature Plugin',
+      version: '1.0.0',
+      description: 'Tests capability installation and revocation.',
+      rules: { matchTerms: ['support'], excludeTerms: [], scoreAdjustment: 1, badge: 'Support', categorySlugs: [] },
+      sourceCode: "Maxer.registerPage({ id: 'cross-feature', title: 'Cross Feature', render() {} });",
+      permissions: ['jobs.read'],
+      enabled: true
+    }
+  });
+  expect(reenabledWithoutStorage.status()).toBe(200);
   const deniedStorage = await page.request.get('/api/plugins/' + plugin.id + '/storage?key=journey.state');
   expect(deniedStorage.status()).toBe(403);
+  expect((await deniedStorage.json()).error).toMatch(/storage permission/i);
   expect((await page.request.delete('/api/plugins/' + plugin.id, { headers: sameOriginHeaders })).status()).toBe(200);
 
   const finalProgress = await page.request.get('/api/progress');
