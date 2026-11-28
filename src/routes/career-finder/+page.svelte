@@ -2,6 +2,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import {
     CAREER_EDUCATION_OPTIONS,
     CAREER_INTERESTS,
@@ -33,6 +34,12 @@
   let savedCareers = data.savedCareers;
   let careerWorkspaceSavingCodes: string[] = [];
   let careerWorkspaceNotice = '';
+  type PendingCareerDelete =
+    | { kind: 'assessment'; id: string; label: string }
+    | { kind: 'comparison'; occupationCode: string; label: string };
+  let pendingCareerDelete: PendingCareerDelete | null = null;
+  let careerDeleteDialogOpen = false;
+  let careerDeleteBusy = false;
 
   let assessments = data.assessments;
   let started = false;
@@ -155,9 +162,14 @@
     historyNotice = 'Viewing assessment from ' + new Date(item.createdAt).toLocaleString() + '.';
   }
 
-  async function deleteAssessment(id: string) {
-    if (!window.confirm('Delete this career assessment and its saved results? This cannot be undone.')) return;
+  function deleteAssessment(id: string) {
+    pendingCareerDelete = { kind: 'assessment', id, label: 'this career assessment and its saved results' };
+    careerDeleteDialogOpen = true;
+  }
+
+  async function removeAssessment(id: string) {
     historyNotice = '';
+    careerDeleteBusy = true;
     try {
       const response = await fetch('/api/career-assessments/' + encodeURIComponent(id), { method: 'DELETE' });
       const payload = await response.json() as { error?: string };
@@ -169,8 +181,12 @@
         started = false;
       }
       historyNotice = 'Assessment deleted.';
+      careerDeleteDialogOpen = false;
+      pendingCareerDelete = null;
     } catch (error) {
       historyNotice = error instanceof Error ? error.message : 'Assessment could not be deleted.';
+    } finally {
+      careerDeleteBusy = false;
     }
   }
 
@@ -295,21 +311,36 @@
     }
   }
 
-  async function removeCareerFromCompare(occupationCode: string) {
+  function removeCareerFromCompare(occupationCode: string) {
     const saved = savedCareers.find((item) => item.occupationCode === occupationCode);
     if (!saved || careerWorkspaceSavingCodes.includes(occupationCode)) return;
-    if (!window.confirm('Remove ' + saved.career.title + ' from comparison? Its saved action-plan progress and notes will also be deleted.')) return;
+    pendingCareerDelete = { kind: 'comparison', occupationCode, label: saved.career.title };
+    careerDeleteDialogOpen = true;
+  }
+
+  async function confirmCareerDelete() {
+    const pending = pendingCareerDelete;
+    if (!pending || careerDeleteBusy) return;
+    if (pending.kind === 'assessment') {
+      await removeAssessment(pending.id);
+      return;
+    }
+    const occupationCode = pending.occupationCode;
     careerWorkspaceSavingCodes = [...careerWorkspaceSavingCodes, occupationCode];
     careerWorkspaceNotice = '';
+    careerDeleteBusy = true;
     try {
       const response = await fetch('/api/career-workspace/' + encodeURIComponent(occupationCode), { method: 'DELETE' });
       const payload = await response.json() as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? 'Career could not be removed.');
       savedCareers = savedCareers.filter((item) => item.occupationCode !== occupationCode);
       careerWorkspaceNotice = 'Career and its saved plan were removed.';
+      careerDeleteDialogOpen = false;
+      pendingCareerDelete = null;
     } catch (error) {
       careerWorkspaceNotice = error instanceof Error ? error.message : 'Career could not be removed.';
     } finally {
+      careerDeleteBusy = false;
       careerWorkspaceSavingCodes = careerWorkspaceSavingCodes.filter((code) => code !== occupationCode);
     }
   }
@@ -697,6 +728,15 @@
       <p class="fine-print">The O*NET Interest Profiler Short Form is a published vocational-interest instrument. Maxer’s surrounding planning questions and career-planning experience have not been independently psychometrically validated or endorsed by USDOL/ETA. Results are for exploration, not an aptitude test, clinical assessment, or prediction of hiring or job satisfaction.</p>
     </Card>
   {/if}
+  <Dialog bind:open={careerDeleteDialogOpen} title={pendingCareerDelete?.kind === 'assessment' ? 'Delete career assessment?' : 'Remove career from comparison?'} description={pendingCareerDelete?.kind === 'assessment' ? 'This permanently deletes the assessment and its saved results.' : 'This also deletes the saved action-plan progress and notes for this career.'}>
+    {#if pendingCareerDelete}
+      <p>{pendingCareerDelete.kind === 'assessment' ? 'Delete ' : 'Remove '}<strong>{pendingCareerDelete.label}</strong>?</p>
+      <div class="job-actions">
+        <button class="danger-button" type="button" onclick={confirmCareerDelete} disabled={careerDeleteBusy}>{careerDeleteBusy ? 'Deleting…' : pendingCareerDelete.kind === 'assessment' ? 'Delete assessment' : 'Remove career'}</button>
+        <button class="secondary" type="button" onclick={() => { careerDeleteDialogOpen = false; pendingCareerDelete = null; }} disabled={careerDeleteBusy}>Cancel</button>
+      </div>
+    {/if}
+  </Dialog>
 </main>
 
 <style>
