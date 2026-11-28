@@ -92,12 +92,15 @@
     title="Diagnostics"
     description="Review server, browser, background worker, and client-side events. Sensitive values are redacted before they are stored."
   >
-    <button slot="actions" class="secondary" type="button" onclick={refresh} disabled={busy}>
+    <svelte:fragment slot="actions">
+
+    <button  class="secondary" type="button" onclick={refresh} disabled={busy}>
       <Icon name="refresh" size={16} />{busy ? 'Refreshing…' : 'Refresh'}
     </button>
-    <button slot="actions" class="quiet-button diagnostics-clear" type="button" onclick={() => clearDialogOpen = true} disabled={busy || events.length === 0}>
+    <button  class="quiet-button diagnostics-clear" type="button" onclick={() => clearDialogOpen = true} disabled={busy || events.length === 0}>
       <Icon name="delete_sweep" size={17} />Clear logs
     </button>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="diagnostic-summary" aria-label="Diagnostic summary">
