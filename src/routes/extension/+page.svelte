@@ -206,7 +206,7 @@
   .extension-connections :global(.ui-page-header) { margin-bottom: 0; }
   .extension-connections :global(.ui-page-description) { max-width: 740px; }
   .extension-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .75rem; }
-  .extension-summary article { display: grid; gap: .3rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .extension-summary article { display: grid; gap: .3rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .extension-summary span { color: var(--mx-muted); font-size: .78rem; font-weight: 700; }
   .extension-summary strong { color: var(--mx-text); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
   .extension-summary small { color: var(--mx-muted); font-size: .72rem; }
@@ -215,7 +215,7 @@
   .extension-section-nav a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .extension-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 17px; }
   .extension-connections #connection-create,.extension-connections #connection-list,.extension-connections #extension-safety { scroll-margin-top: 24px; }
-  .extension-connections .panel { min-width: 0; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: var(--mx-shadow-soft); }
+  .extension-connections .panel { min-width: 0; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .section-heading { margin-bottom: 1rem; }
   .section-heading h2,.safety-panel h2 { margin: 0 0 .3rem; }
   .section-heading p,.safety-panel p { color: var(--mx-muted); margin: .2rem 0; font-size: .84rem; line-height: 1.5; }
