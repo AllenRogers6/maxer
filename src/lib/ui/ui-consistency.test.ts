@@ -37,6 +37,8 @@ const select = readFileSync(new URL('../components/ui/Select.svelte', import.met
 const commandPalette = readFileSync(new URL('../components/ui/CommandPalette.svelte', import.meta.url), 'utf8');
 const badge = readFileSync(new URL('../components/ui/Badge.svelte', import.meta.url), 'utf8');
 const jobPagination = readFileSync(new URL('../components/ui/JobPagination.svelte', import.meta.url), 'utf8');
+const applicationPipeline = readFileSync(new URL('../components/ui/ApplicationPipeline.svelte', import.meta.url), 'utf8');
+const globalQueueControl = readFileSync(new URL('../components/ui/GlobalQueueControl.svelte', import.meta.url), 'utf8');
 const onboardingPage = readFileSync(new URL('../../routes/onboarding/+page.svelte', import.meta.url), 'utf8');
 const careerFinderPage = readFileSync(new URL('../../routes/career-finder/+page.svelte', import.meta.url), 'utf8');
 const pluginsPage = readFileSync(new URL('../../routes/plugins/+page.svelte', import.meta.url), 'utf8');
@@ -521,6 +523,19 @@ describe('application UI consistency', () => {
     expect(jobPagination).toContain('tabindex={currentPage >= pageCount ? -1 : undefined}');
     expect(jobPagination).toContain('if (currentPage >= pageCount) event.preventDefault();');
     expect(appStyles).toContain('.job-list-pagination .fine-print{margin:0;font-size:11px}');
+  });
+
+
+  it('humanizes recent application transitions and recovers from queue refresh failures', () => {
+    expect(applicationPipeline).toContain("interview_requested: 'Interview requested'");
+    expect(applicationPipeline).toContain("interview_scheduled: 'Interview scheduled'");
+    expect(applicationPipeline).toContain('formatStatus(latestEvent.toStatus)');
+    expect(applicationPipeline).toContain("replace(/\\b\\w/g, (character) => character.toUpperCase())");
+    expect(globalQueueControl).toContain('let refreshFailed = false;');
+    expect(globalQueueControl).toContain('await invalidateAll();');
+    expect(globalQueueControl).toContain('refreshFailed = true;');
+    expect(globalQueueControl).toContain('Reload to confirm the queue state.');
+    expect(globalQueueControl).toContain('busy = false;');
   });
 
 });
