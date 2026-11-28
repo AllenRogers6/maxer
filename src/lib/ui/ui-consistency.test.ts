@@ -193,9 +193,9 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('.source-directory-results>.employer-board-directory-entry { grid-column:auto; grid-template-columns:minmax(0,1fr); align-content:space-between;');
     expect(sourcesPage).toContain('.employer-board-review-action { display:inline-flex; align-items:center; justify-content:center; justify-self:start; width:176px;');
     expect(sourcesPage).toContain('.source-card-heading { display:grid; grid-template-columns:minmax(0,1fr)');
-    expect(sourcesPage).toContain('.source-card { display:grid; align-content:start; justify-self:start; gap:12px; min-width:0; width:fit-content; max-width:100%;');
-    expect(sourcesPage).toContain('.source-card-heading { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:12px; width:100%; max-width:303px;');
-    expect(sourcesPage).toContain('.source-card-actions { display:grid; grid-template-columns:repeat(2,minmax(0,148px)); align-items:center; gap:7px; width:fit-content; max-width:100%;');
+    expect(sourcesPage).toContain('.source-card-grid > .source-card { justify-self:stretch; width:100%; max-width:100%;');
+    expect(sourcesPage).toContain('.source-card-grid .source-card-heading { max-width:none;');
+    expect(sourcesPage).toContain('.source-card-grid .source-card-actions { grid-template-columns:repeat(2,minmax(0,1fr)); width:100%;');
     expect(sourcesPage).toContain('.source-card-actions .status-dot { grid-column:1/-1;');
     expect(sourcesPage).toContain('.source-card-actions button { width:100%; min-width:0;');
     expect(sourcesPage).toContain('.source-results-column { position:static; top:auto; display:grid;');
