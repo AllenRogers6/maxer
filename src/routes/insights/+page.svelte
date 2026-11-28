@@ -69,7 +69,6 @@
 </svelte:head>
 <main class="content standalone insights-page insights-redesign">
   <PageHeader
-    eyebrow="WORKSPACE INTELLIGENCE"
     title="Insights"
     description="A clear view of your search momentum, job fit, recommendations, and the wider labor market."
   >
