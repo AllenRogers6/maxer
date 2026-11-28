@@ -597,9 +597,9 @@
   .quest-progress-heading strong { color: var(--mx-text); font-variant-numeric: tabular-nums; }
   .quest-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
   .quest-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
-  .quest-card.completed .quest-track span { background: #14966e; }
+  .quest-card.completed .quest-track span { background: var(--mx-success); }
   .quest-card > small { color: var(--mx-muted); font-size: 10px; }
-  .rank-next { margin: 0 0 10px; color: #a9ead8; font-size: 12px; font-weight: 700; }
+  .rank-next { margin: 0 0 10px; color: var(--mx-accent-foreground); font-size: 12px; font-weight: 700; }
   .journey-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .journey-stat { display: grid; gap: 5px; padding: 17px; }
   .journey-stat span { color: var(--mx-muted); font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
@@ -614,18 +614,18 @@
   .progress-page .page-heading { align-items: center; }
   .progress-page .page-heading .muted { max-width: 680px; margin-bottom: 0; }
   .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
-  .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; background: linear-gradient(118deg, #102e32, #145f59); color: white; }
-  .progress-rank-mark { display: grid; width: 88px; height: 88px; place-items: center; border: 1px solid #ffffff55; border-radius: 25px; background: #ffffff17; color: #d9fff3; font-size: 48px; font-weight: 850; }
-  .progress-rank-copy .eyebrow { color: #9de6d3; }
-  .progress-rank-copy h2 { color: white; font-size: clamp(25px, 3vw, 38px); }
-  .progress-rank-copy .muted { color: #d1e8e2; margin: 7px 0 14px; }
-  .progress-rank-copy small { color: #d1e8e2; }
-  .progress-track, .goal-track { overflow: hidden; height: 10px; border-radius: 99px; background: #ffffff2b; }
-  .progress-track span, .goal-track span { display: block; height: 100%; border-radius: inherit; background: #79dec3; transition: width 180ms ease; }
+  .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; background: var(--mx-accent); color: var(--mx-accent-foreground); }
+  .progress-rank-mark { display: grid; width: 88px; height: 88px; place-items: center; border: 1px solid color-mix(in srgb, var(--mx-accent-foreground) 32%, transparent); border-radius: 25px; background: color-mix(in srgb, var(--mx-accent-foreground) 10%, transparent); color: var(--mx-accent-foreground); font-size: 48px; font-weight: 850; }
+  .progress-rank-copy .eyebrow { color: var(--mx-accent-foreground); }
+  .progress-rank-copy h2 { color: var(--mx-accent-foreground); font-size: clamp(25px, 3vw, 38px); }
+  .progress-rank-copy .muted { color: var(--mx-accent-foreground); margin: 7px 0 14px; }
+  .progress-rank-copy small { color: var(--mx-accent-foreground); }
+  .progress-track, .goal-track { overflow: hidden; height: 10px; border-radius: 99px; background: color-mix(in srgb, var(--mx-accent-foreground) 22%, transparent); }
+  .progress-track span, .goal-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-foreground); transition: width 180ms ease; }
   .progress-stats { display: flex; gap: 24px; }
   .progress-stats div { display: grid; gap: 2px; min-width: 76px; }
-  .progress-stats strong { color: white; font-size: 27px; line-height: 1.1; }
-  .progress-stats span { color: #d1e8e2; font-size: 11px; }
+  .progress-stats strong { color: var(--mx-accent-foreground); font-size: 27px; line-height: 1.1; }
+  .progress-stats span { color: var(--mx-accent-foreground); font-size: 11px; }
   .progress-section { display: grid; gap: 15px; }
   .progress-section-heading { display: flex; justify-content: space-between; align-items: end; gap: 18px; }
   .progress-section-heading .eyebrow { margin-bottom: 5px; }

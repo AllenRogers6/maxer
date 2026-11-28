@@ -1678,7 +1678,7 @@
   .section-order-actions { display: flex; gap: 0.2rem; }
   .icon-button { border: 1px solid var(--border, #d8dee5); background: transparent; color: inherit; width: 30px; height: 30px; border-radius: 7px; cursor: pointer; font-size: 1rem; }
   .icon-button:disabled { opacity: 0.32; cursor: not-allowed; }
-  .remove-section { color: #b42318; }
+  .remove-section { color: var(--mx-danger); }
   .resume-section-editor textarea { min-height: 82px; resize: vertical; }
   .section-help { margin: 0; }
   .ai-inline-button { justify-self: start; min-height: 32px; padding: 0.35rem 0.65rem; font-size: 0.78rem; }
@@ -1775,9 +1775,9 @@
   .resume-preview-panel { position: sticky; top: 1rem; min-width: 0; border: 1px solid var(--border, #d8dee5); border-radius: 14px; overflow: hidden; background: var(--panel, #fff); box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08); }
   .preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--border, #d8dee5); }
   .preview-status { display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--muted, #667085); white-space: nowrap; }
-  .preview-dot { width: 8px; height: 8px; border-radius: 50%; background: #98a2b3; }
-  .preview-dot.ready { background: #12b76a; }
-  .preview-dot.updating { background: #f79009; }
+  .preview-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mx-muted); }
+  .preview-dot.ready { background: var(--mx-success); }
+  .preview-dot.updating { background: var(--mx-warning); }
 
   .pdf-edit-panel { display: grid; gap: 0.65rem; padding: 0.9rem; border-top: 1px solid var(--border, #d8dee5); background: var(--panel, #fff); }
   .pdf-edit-panel h3 { margin: 0; font-size: 1rem; }
