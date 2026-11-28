@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import { onMount } from 'svelte';
   import { applyThemePreferences, defaultThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemeMode, type ThemePreset } from '#lib/ui/theme.js';
   import { applyInterfaceMode, applyMotionPreference, defaultInterfacePreferences, saveInterfacePreferences, type InterfaceMode } from '#lib/ui/preferences.js';
@@ -192,7 +193,7 @@
   <nav class="steps" aria-label="Setup steps">
     {#each ['Appearance', 'Local AI', 'Job sources'] as label, index}
       <button type="button" class:active={step === index + 1} class:done={step > index + 1} onclick={() => step = index + 1}>
-        <span>{step > index + 1 ? '✓' : index + 1}</span>{label}
+        <span>{#if step > index + 1}<Icon name="check" size={15} />{:else}{index + 1}{/if}</span>{label}
       </button>
     {/each}
   </nav>
