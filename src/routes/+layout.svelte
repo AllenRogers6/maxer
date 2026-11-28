@@ -289,7 +289,7 @@
       <details class="nav-more" bind:open={navMoreOpen}>
         <summary bind:this={navMoreSummary} aria-label="More destinations" title="More destinations"><Icon name="more_horiz" /><span class="nav-label">More</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
         <div class="nav-more-menu">
-          <a class:active={page.url.pathname.startsWith('/progress') } aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress">Progress</a>
+          <a class:active={page.url.pathname.startsWith('/progress')} aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress">Progress</a>
           <a class:active={page.url.pathname.startsWith('/insights') } aria-current={page.url.pathname.startsWith('/insights') ? 'page' : undefined} href="/insights">Insights</a>
           <a class:active={page.url.pathname.startsWith('/application-sessions') } aria-current={page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/application-sessions">Queue</a>
           <a class:active={page.url.pathname.startsWith('/accounts') } aria-current={page.url.pathname.startsWith('/accounts') ? 'page' : undefined} href="/accounts">Accounts</a>
@@ -328,5 +328,5 @@
 </div>
 
 {#if data.authenticated && data.onboardingComplete && showTop}
-  <button class="back-to-top" type="button" aria-label="Back to top" onclick={() => window.scrollTo({ top: 0, behavior: animationsEnabled ? 'smooth' : 'auto' })}>↑</button>
+  <button class="back-to-top" type="button" aria-label="Back to top" onclick={() => window.scrollTo({ top: 0, behavior: animationsEnabled ? 'smooth' : 'auto' })}><Icon name="arrow_upward" size={18} /></button>
 {/if}
