@@ -134,7 +134,6 @@
 </svelte:head>
 <main class="content standalone accounts-page">
   <PageHeader
-    eyebrow="DESTINATION ACCOUNTS"
     title="Account manager"
     description="Keep the job boards and hiring platforms you use organized. Account records identify a destination; they do not sign in or prove that a session is active."
   >
