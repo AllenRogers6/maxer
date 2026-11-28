@@ -218,6 +218,9 @@ describe('application UI consistency', () => {
 
   it('keeps shared controls accessible and gives surfaces one elevation treatment', () => {
     expect(sharedButton).toContain('min-height:44px');
+    expect(resumeViewer).toContain('min-width: 44px;\n    min-height: 44px;');
+    expect(careerActionPlan).toContain('.career-task-reaction-options button { display:inline-flex; min-height:44px;');
+    expect(careerActionPlan).toContain('.career-interview-guide summary { display:flex; min-height:44px;');
     expect(legacyAppStyles).toContain('.primary, .secondary, .quiet-button { min-height: 44px;');
     expect(legacyAppStyles).toContain('.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;');
     expect(legacyAppStyles).toContain('.job-detail-actions>a.quiet-button{height:auto;min-height:44px;');
