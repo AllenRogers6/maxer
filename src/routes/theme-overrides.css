@@ -253,12 +253,17 @@ body {
 .global-nav .command-trigger { width: 100%; justify-content: space-between; }
 .mobile-bottom-nav { display: none; }
 
-.onboarding-panel,
-.application-pipeline,
-.global-queue-panel {
+.onboarding-panel {
   width: calc(100% - 300px);
   max-width: 1440px;
   margin: 22px 24px 0 276px;
+}
+.application-pipeline, .global-queue-panel {
+  width: 100%;
+  max-width: none;
+  margin: 18px 0 0;
+}
+.application-pipeline, .global-queue-panel, .onboarding-panel {
   border-color: var(--mx-border);
   border-radius: var(--mx-radius-card);
   background: var(--mx-gradient-surface);
@@ -396,7 +401,7 @@ html[data-motion="off"] *::after {
   .mobile-bottom-nav a span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
   #main-content.route-transition { width: 100%; margin: 0; padding: 22px 16px calc(112px + env(safe-area-inset-bottom)); }
   .content,.content.standalone { width: 100%; padding-top: 18px; }
-  .onboarding-panel,.application-pipeline,.global-queue-panel {
+  .onboarding-panel {
     width: calc(100% - 32px);
     margin: 16px 16px 0;
   }
