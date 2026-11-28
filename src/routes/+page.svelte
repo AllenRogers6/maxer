@@ -786,7 +786,9 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Could not add source.');
-      location.reload();
+      sourceName = '';
+      sourceIdentifier = '';
+      await invalidateAll();
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Could not add source.';
     } finally { working = false; }
@@ -802,7 +804,11 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Could not save job.');
-      location.reload();
+      manualTitle = '';
+      manualEmployer = '';
+      manualLocation = '';
+      manualUrl = '';
+      await invalidateAll();
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Could not save job.';
     } finally { working = false; }
@@ -833,7 +839,8 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Could not import these jobs.');
       bulkImportNotice = result.imported + ' jobs imported; ' + result.rejected + ' rows skipped.';
-      if (result.imported > 0) location.reload();
+      if (input) input.value = '';
+      if (result.imported > 0) await invalidateAll();
     } catch (error) {
       bulkImportError = error instanceof Error ? error.message : 'Could not import these jobs.';
     } finally {
@@ -863,7 +870,7 @@
     const response = await fetch('/api/jobs/' + id + '/disposition', {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state })
     });
-    if (response.ok) location.reload();
+    if (response.ok) await invalidateAll();
     else notice = 'Could not update this job.';
   }
 
