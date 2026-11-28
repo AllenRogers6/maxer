@@ -36,6 +36,9 @@ const legacyAppStyles = readFileSync(new URL('../../routes/app.css', import.meta
 const select = readFileSync(new URL('../components/ui/Select.svelte', import.meta.url), 'utf8');
 const commandPalette = readFileSync(new URL('../components/ui/CommandPalette.svelte', import.meta.url), 'utf8');
 const badge = readFileSync(new URL('../components/ui/Badge.svelte', import.meta.url), 'utf8');
+const onboardingPage = readFileSync(new URL('../../routes/onboarding/+page.svelte', import.meta.url), 'utf8');
+const careerFinderPage = readFileSync(new URL('../../routes/career-finder/+page.svelte', import.meta.url), 'utf8');
+const pluginsPage = readFileSync(new URL('../../routes/plugins/+page.svelte', import.meta.url), 'utf8');
 const skeleton = readFileSync(new URL('../components/ui/Skeleton.svelte', import.meta.url), 'utf8');
 const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svelte', import.meta.url), 'utf8');
 const onboardingChecklist = readFileSync(new URL('../components/ui/OnboardingChecklist.svelte', import.meta.url), 'utf8');
@@ -310,7 +313,7 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('class="source-disclosure-chevron"');
     expect(sourcesPage).toContain('<Icon name="expand_more" size={18} />');
     expect(sourcesPage).toContain('min-height:44px; padding:10px 13px;');
-    expect(sourcesPage).toContain('min-height:44px; font-size:10px;');
+    expect(sourcesPage).toContain('.source-ingestion-details>summary { justify-content:flex-start; min-height:44px; padding:8px 10px; font-size: 11px;');
     expect(preferencesPage).toContain('min-height: 44px; align-items: center; gap: 8px;');
     expect(progressPage).toContain('<Icon name="check_circle" size={17} />');
     expect(progressPage).toContain('<Icon name="radio_button_unchecked" size={17} />');
@@ -370,7 +373,7 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('.source-card-status.status-on { border-color:color-mix(in srgb,var(--mx-success) 36%,var(--mx-border));');
     expect(sourcesPage).not.toContain('<span class="status-dot" class:status-on={source.enabled}>{source.enabled ? \'Enabled\' : \'Disabled\'}</span>');
     expect(sourcesPage).not.toContain('.source-card-actions .status-dot');
-    expect(sourcesPage).toContain('.source-card-heading p,.source-card-heading small,.source-card-heading a { max-width:100%; min-width:0; margin:0; color:var(--mx-muted); font-size:11px;');
+    expect(sourcesPage).toContain('.source-card-heading p,.source-card-heading small,.source-card-heading a { max-width:100%; min-width:0; margin:0; color:var(--mx-muted); font-size: 12px;');
     expect(sourcesPage).toContain('.source-card-actions button { width:100%; min-width:0; min-height:44px; height:auto; padding:8px 9px; white-space:normal; line-height:1.3; font-size:11px;');
     expect(sourcesPage).toContain('.source-card-actions button { width:100%; min-width:0;');
     expect(sourcesPage).toContain('.source-results-column { position:static; top:auto; display:grid;');
@@ -476,6 +479,18 @@ describe('application UI consistency', () => {
     expect(badge).toContain('.ui-badge--sm{padding:4px 8px;font-size:11px}');
     expect(textInput).toContain('.ui-field-hint{color:var(--mx-muted);font-size:12px;');
     expect(textInput).toContain('.ui-field-error{color:var(--mx-danger);font-size:12px}');
+  });
+
+
+  it('uses accessible iconography and readable content in onboarding, career, and plugin review', () => {
+    expect(onboardingPage).toContain('<Icon name="check" size={16} />');
+    expect(onboardingPage).not.toContain('✓');
+    expect(onboardingPage).toContain('.onboarding-steps small { margin-top: .15rem; color: var(--mx-muted); font-size: 12px; }');
+    expect(careerFinderPage).toContain('<Icon name="arrow_forward" size={17} />');
+    expect(careerFinderPage).not.toContain('aria-hidden="true">→');
+    expect(pluginsPage).toContain('.plugin-capability-diff li small{color:var(--mx-muted);font-size:12px}');
+    expect(pluginsPage).toContain('.plugin-source-review>summary{display:flex;min-height:44px;');
+    expect(pluginsPage).toContain('font:12px/1.55 ui-monospace,monospace;');
   });
 
 });
