@@ -2,6 +2,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import {
     CAREER_EDUCATION_OPTIONS,
@@ -687,7 +688,7 @@
             </div>
             <p>{match.highlights[0] ?? 'Explore this occupation profile to learn what the work involves and how to enter the field.'}</p>
           </div>
-          <span class="career-match-arrow" aria-hidden="true">→</span>
+          <span class="career-match-arrow" aria-hidden="true"><Icon name="arrow_forward" size={17} /></span>
         </a>
       {/each}
     </div>
