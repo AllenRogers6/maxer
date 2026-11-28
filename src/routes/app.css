@@ -434,7 +434,7 @@ html[data-motion="on"] .job-list > .job-card { animation: card-in .22s ease both
 .job-list-pagination{position:sticky;bottom:0;z-index:2;display:grid;gap:8px;margin-top:8px;padding:10px;border:1px solid var(--mx-border);border-radius:12px;background:color-mix(in srgb,var(--mx-surface) 94%,transparent);backdrop-filter:blur(10px)}
 .job-list-pagination .fine-print{margin:0;font-size:10px}
 .job-list-pagination .pagination-controls{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px;min-width:0}
-.job-list-pagination .pagination-controls a{min-width:30px;padding:6px 8px;font-size:10px}
+.job-list-pagination .pagination-controls a{min-width:44px;padding:6px 8px;font-size:10px}
 .job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:6px;text-align:center}
 .job-list-pagination .pagination-controls a.secondary{flex:0 0 auto;min-width:48px;min-height:44px;white-space:nowrap}
 .pagination-gap-input{box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;max-width:44px;min-height:44px;padding:6px 2px;border:1px solid var(--mx-border);border-radius:8px;background:var(--mx-surface);color:var(--mx-text);font:inherit;font-size:11px;text-align:center}
