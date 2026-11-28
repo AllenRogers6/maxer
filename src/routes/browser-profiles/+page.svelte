@@ -191,40 +191,40 @@
   .browser-profiles-page :global(.ui-page-description) { max-width: 730px; }
   .profile-overview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 11px; margin-bottom: 18px; }
   .profile-overview article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); box-shadow: none; }
-  .profile-overview span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
+  .profile-overview span { color: var(--mx-muted); font-size: 11px; font-weight: 750; }
   .profile-overview strong { color: var(--mx-text); font-size: 23px; font-weight: 820; letter-spacing: -.05em; }
-  .profile-overview small { color: var(--mx-muted); font-size: 10px; }
+  .profile-overview small { color: var(--mx-muted); font-size: 11px; }
   .profile-vault-notice { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: center; gap: 11px; margin-bottom: 22px; padding: 13px 15px; border: 1px solid color-mix(in srgb,var(--mx-warning) 34%,var(--mx-border)); border-radius: 14px; background: var(--mx-warning-soft); }
   .profile-vault-notice > svg,.profile-vault-notice :global(.material-symbols-outlined) { color: var(--mx-warning); }
   .profile-vault-notice strong { color: var(--mx-text); font-size: 12px; }
-  .profile-vault-notice p { margin: 3px 0 0; color: var(--mx-muted); font-size: 11px; }
+  .profile-vault-notice p { margin: 3px 0 0; color: var(--mx-muted); font-size: 12px; }
   .profile-vault-notice a { padding: 8px 12px; text-align: center; text-decoration: none; }
   .profile-feedback { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
   .profile-library { margin-top: 24px; }
   .profile-library-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 15px; }
   .profile-library-heading .eyebrow { margin-bottom: 4px; }
   .profile-library-heading h2 { margin: 0; font-size: 21px; }
-  .profile-library-heading p:not(.eyebrow) { margin: 5px 0 0; color: var(--mx-muted); font-size: 11px; line-height: 1.5; }
+  .profile-library-heading p:not(.eyebrow) { margin: 5px 0 0; color: var(--mx-muted); font-size: 12px; line-height: 1.5; }
   .profile-library-heading :global(.ui-badge) { margin-top: 3px; }
   .profile-filters { display: grid; grid-template-columns: minmax(220px,1.5fr) minmax(180px,1fr) auto; align-items: end; gap: 12px; padding: 15px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface-muted); }
-  .profile-filters label { margin: 0; font-size: 11px; }
+  .profile-filters label { margin: 0; font-size: 12px; }
   .profile-card-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 13px; margin-top: 13px; }
   .profile-card { display: grid; align-content: start; gap: 13px; min-width: 0; padding: 17px; border: 1px solid var(--mx-border); border-radius: 16px; background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .profile-card-heading { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; align-items: center; gap: 10px; }
   .profile-platform-icon { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 11px; background: var(--mx-accent-soft); color: var(--mx-accent); }
   .profile-card-heading h3 { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
-  .profile-card-heading p { margin: 3px 0 0; color: var(--mx-muted); font-size: 10px; }
+  .profile-card-heading p { margin: 3px 0 0; color: var(--mx-muted); font-size: 11px; }
   .profile-metadata { display: flex; flex-wrap: wrap; gap: 8px 15px; padding: 11px 0; border-block: 1px solid var(--mx-border); }
-  .profile-metadata span { display: inline-flex; align-items: center; gap: 5px; color: var(--mx-muted); font-size: 10px; }
+  .profile-metadata span { display: inline-flex; align-items: center; gap: 5px; color: var(--mx-muted); font-size: 11px; }
   .profile-metadata :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 16px; }
   .profile-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .profile-card-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .profile-delete-action { color: var(--mx-danger); }
-  .profile-delete-locked { display: inline-flex; align-items: center; gap: 5px; color: var(--mx-muted); font-size: 10px; }
+  .profile-delete-locked { display: inline-flex; align-items: center; gap: 5px; color: var(--mx-muted); font-size: 11px; }
   .profile-empty { display: grid; justify-items: center; gap: 8px; margin-top: 13px; padding: 34px 20px; border: 1px dashed var(--mx-border); border-radius: 16px; background: var(--mx-surface-muted); text-align: center; }
   .profile-empty > span { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 14px; background: var(--mx-accent-soft); color: var(--mx-accent); }
   .profile-empty h3 { margin: 4px 0 0; font-size: 15px; }
-  .profile-empty p { max-width: 510px; margin: 0 0 5px; color: var(--mx-muted); font-size: 11px; line-height: 1.55; }
+  .profile-empty p { max-width: 510px; margin: 0 0 5px; color: var(--mx-muted); font-size: 12px; line-height: 1.55; }
   .profile-empty a { padding: 8px 12px; text-decoration: none; }
   .profile-delete-confirm { display: flex; flex-wrap: wrap; gap: 8px; }
   @media (max-width: 700px) {
