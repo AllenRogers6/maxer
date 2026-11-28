@@ -4,6 +4,7 @@
   import Icon from '#lib/components/ui/Icon.svelte';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import { ICON_OPTIONS } from '#lib/ui/icons.js';
   import type { PageData } from './$types.js';
 
@@ -215,6 +216,9 @@
   let savedDocumentId = data.savedDocumentId ?? '';
   let savedDocumentVersion = data.savedDocumentVersion ?? 0;
   let savedDesigns: SavedResumeDesign[] = data.savedDesigns ?? [];
+  let pendingDeleteDesign: SavedResumeDesign | null = null;
+  let deleteSavedDesignDialogOpen = false;
+  let deleteSavedDesignBusy = false;
   let designName = '';
   let designDescription = '';
   let activeDesignId = '';
@@ -924,8 +928,15 @@
     }
   }
 
-  async function deleteSavedDesign(saved: SavedResumeDesign) {
-    if (!window.confirm('Delete “' + saved.name + '”? This only removes the saved design preset, not resumes that use it.')) return;
+  function deleteSavedDesign(saved: SavedResumeDesign) {
+    pendingDeleteDesign = saved;
+    deleteSavedDesignDialogOpen = true;
+  }
+
+  async function confirmDeleteSavedDesign() {
+    const saved = pendingDeleteDesign;
+    if (!saved || deleteSavedDesignBusy) return;
+    deleteSavedDesignBusy = true;
     designError = '';
     designFeedback = '';
     try {
@@ -938,8 +949,12 @@
         activeDesignVersion = 0;
       }
       designFeedback = 'Deleted “' + saved.name + '”. Existing resumes are unchanged.';
+      deleteSavedDesignDialogOpen = false;
+      pendingDeleteDesign = null;
     } catch (cause) {
       designError = cause instanceof Error ? cause.message : 'The design could not be deleted.';
+    } finally {
+      deleteSavedDesignBusy = false;
     }
   }
 
@@ -1646,6 +1661,15 @@
       <p class="fine-print preview-footnote">Select Edit PDF, then click text to edit or delete it. Changes also update DOCX and TXT exports.</p>
     </aside>
   </div>
+  <Dialog bind:open={deleteSavedDesignDialogOpen} title="Delete saved design preset?" description="This removes the preset from your design library. It does not change any existing resume or saved document that already uses it.">
+    {#if pendingDeleteDesign}
+      <p>Delete <strong>{pendingDeleteDesign.name}</strong> from your saved designs?</p>
+    {/if}
+    <div class="job-actions">
+      <button class="danger-button" type="button" onclick={confirmDeleteSavedDesign} disabled={deleteSavedDesignBusy}>{deleteSavedDesignBusy ? 'Deleting…' : 'Delete preset'}</button>
+      <button class="secondary" type="button" onclick={() => { deleteSavedDesignDialogOpen = false; pendingDeleteDesign = null; }} disabled={deleteSavedDesignBusy}>Cancel</button>
+    </div>
+  </Dialog>
 </main>
 
 <style>
