@@ -1557,7 +1557,7 @@
   .source-metric small { color:var(--mx-muted); font-size: 11px; line-height:1.45; }
   .source-section-nav { position:sticky; top:76px; z-index:12; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; min-width:0; padding:7px; border:1px solid var(--mx-border); border-radius:15px; background:var(--mx-surface); box-shadow:none; backdrop-filter:none; }
   .source-section-nav a { display:grid; grid-template-columns:26px minmax(0,1fr); align-items:center; gap:2px 9px; min-width:0; padding:9px 11px; border:1px solid transparent; border-radius:10px; color:var(--mx-text); text-decoration:none; transition:background var(--mx-motion-fast),border-color var(--mx-motion-fast),color var(--mx-motion-fast); }
-  .source-section-nav a>span { grid-row:span 2; display:grid; place-items:center; width:26px; height:26px; border-radius:8px; background:var(--mx-accent-soft); color:var(--mx-accent); font-size:9px; font-weight:850; }
+  .source-section-nav a>span { grid-row:span 2; display:grid; place-items:center; width:26px; height:26px; border-radius:8px; background:var(--mx-accent-soft); color:var(--mx-accent); font-size:10px; font-weight:850; }
   .source-section-nav a strong { min-width:0; font-size: 12px; font-weight:790; }
   .source-section-nav a small { min-width:0; overflow:hidden; color:var(--mx-muted); font-size: 11px; text-overflow:ellipsis; white-space:nowrap; }
   .source-section-nav a:hover,.source-section-nav a:focus-visible { border-color:color-mix(in srgb,var(--mx-accent) 28%,var(--mx-border)); background:var(--mx-accent-soft); outline:none; }
