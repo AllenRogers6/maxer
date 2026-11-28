@@ -3,6 +3,7 @@
   import type { ToastMessage } from '#lib/ui/toasts.js';
 
   let toasts: ToastMessage[] = [];
+  let ready = false;
   let actionBusyId = '';
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -46,7 +47,11 @@
 
   onMount(() => {
     window.addEventListener('maxer-toast', receiveToast);
-    return () => window.removeEventListener('maxer-toast', receiveToast);
+    ready = true;
+    return () => {
+      ready = false;
+      window.removeEventListener('maxer-toast', receiveToast);
+    };
   });
 
   onDestroy(() => {
@@ -55,7 +60,7 @@
   });
 </script>
 
-<div class="toast-viewport" aria-label="Notifications">
+<div class="toast-viewport" aria-label="Notifications" data-ready={ready}>
   {#each toasts as toast (toast.id)}
     <div class={'toast toast--' + (toast.tone ?? 'neutral')} role={toast.tone === 'error' ? 'alert' : 'status'} aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}>
       <span class="toast-message">{toast.message}</span>

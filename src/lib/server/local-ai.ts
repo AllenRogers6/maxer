@@ -1257,7 +1257,7 @@ export async function searchLocalSearxng(query: string): Promise<Array<{ title: 
     return [{
       title: item.title.slice(0, 240),
       url: target.toString().slice(0, 2048),
-      content: (typeof item.content === 'string' ? item.content : '').replace(/\s+/g, ' ').slice(0, 1200)
+      content: (typeof item.content === 'string' ? item.content : '').replace(/\s+/g, ' ').trim().slice(0, 1200)
     }];
   });
 }

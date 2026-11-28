@@ -45,6 +45,7 @@ Start at the [documentation index](docs/README.md).
 | Need | Guide |
 | --- | --- |
 | Set up a development environment | [Development](docs/development.md) |
+| Run and extend the automated test suite | [Testing and verification](docs/testing.md) |
 | Configure environment variables and integrations | [Configuration reference](docs/configuration.md) |
 | Use or build the Electron application | [Desktop guide](docs/desktop.md) |
 | Understand modules and runtime boundaries | [Architecture](docs/architecture.md) |

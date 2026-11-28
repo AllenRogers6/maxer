@@ -34,7 +34,7 @@ describe('employer board directory', () => {
   it('uses provider-specific valid board identifiers', () => {
     expect(EMPLOYER_BOARD_DIRECTORY.every((entry) => {
       if (entry.kind === 'workday') return /^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\/[a-z0-9_-]+$/i.test(entry.identifier);
-      if (entry.kind === 'career_page') return /^https:\/\//.test(entry.careersUrl);
+      if (entry.kind === 'career_page') return entry.careersUrl.startsWith('https://');
       const pattern = entry.kind === 'lever' || entry.kind === 'ashby'
         ? /^[a-z0-9][a-z0-9._-]{0,79}$/i
         : /^[a-z0-9][a-z0-9_-]{0,79}$/i;

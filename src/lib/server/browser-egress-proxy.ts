@@ -390,7 +390,8 @@ export async function createBrowserEgressProxy(options: BrowserEgressProxyOption
       const header = buffer.subarray(0, boundary);
       const remainder = buffer.subarray(boundary + 4);
       const rawHeader = header.toString('latin1');
-      if (!/^CONNECT /.test(rawHeader.split('\r\n', 1)[0] ?? '')) {
+      const requestLine = rawHeader.split('\r\n', 1)[0] ?? '';
+      if (!requestLine.startsWith('CONNECT ')) {
         respond(client, 405, 'Method Not Allowed');
         return;
       }

@@ -61,6 +61,16 @@ describe('source configuration API', () => {
     expect(source.enabled).toBe(0);
   });
 
+  it('applies configured capability defaults to directly added trusted ATS boards', async () => {
+    const response = await POST(request('POST', 1, {
+      kind: 'greenhouse',
+      displayName: 'Configured Retailer',
+      identifier: 'configured-retailer'
+    }));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ ok: true, enabled: true });
+  });
+
   it('rejects unsupported and non-HTTPS careers URLs', async () => {
     const unsupported = await POST(request('POST', 1, {
       kind: 'detect_url',

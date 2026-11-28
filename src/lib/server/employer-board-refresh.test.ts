@@ -6,8 +6,7 @@ import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { refreshEmployerBoardDirectory } from './employer-board-refresh.js';
 import { addSource } from './jobs.js';
-import type { RemoteJob, SourceConfig } from './sources.js';
-import type { SourceSearchOptions } from './sources.js';
+import type { RemoteJob, SourceConfig, SourceSearchOptions } from './sources.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let directory: string | undefined;

@@ -21,7 +21,7 @@ function safeIdentifier(value: string): string {
     const url = new URL(value);
     url.username = '';
     url.password = '';
-    for (const key of [...url.searchParams.keys()]) {
+    for (const key of url.searchParams.keys()) {
       if (/token|key|secret|password|auth|credential/i.test(key)) url.searchParams.set(key, '[redacted]');
     }
     return url.toString().slice(0, 180);

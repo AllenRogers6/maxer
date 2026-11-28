@@ -9,6 +9,8 @@ const ignoredDirectories = new Set([
   'build',
   'dist',
   'coverage',
+  '.stryker-tmp',
+  'stryker-tmp',
   'release-desktop'
 ]);
 const markdownExtensions = new Set(['.md', '.mdx']);

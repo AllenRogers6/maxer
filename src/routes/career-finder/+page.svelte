@@ -110,7 +110,7 @@
       return;
     }
     ratings = { ...source.answers.ratings };
-    workValueRatings = { ...(source.answers.workValues ?? {}) };
+    workValueRatings = { ...source.answers.workValues };
     educationLevel = source.answers.educationLevel;
     trainingCommitment = source.answers.trainingCommitment;
     minimumAnnualPay = source.answers.minimumAnnualPay;

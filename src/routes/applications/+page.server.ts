@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { listApplications } from '#lib/server/jobs.js';
+import { listApplications, getSearchPreferences } from '#lib/server/jobs.js';
 import { getApplicationBrowserAssistanceState } from '#lib/server/browser-assistance.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { detectApplicationPlatform } from '#lib/application-platforms.js';
@@ -7,7 +7,6 @@ import { listConnectedAccounts } from '#lib/server/connected-accounts.js';
 import { getApplicationCapabilityStatus } from '#lib/server/application-automation.js';
 import { isVaultUnlocked } from '#lib/server/vault.js';
 import { getApplicationAutoApplyState } from '#lib/server/application-auto-apply.js';
-import { getSearchPreferences } from '#lib/server/jobs.js';
 import { getApplicationPreparationReview } from '#lib/server/application-preparation.js';
 import { getApplicationWorkflowPreferences } from '#lib/server/application-workflow-preferences.js';
 import type { PageServerLoad } from './$types.js';

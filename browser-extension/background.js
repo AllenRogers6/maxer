@@ -388,7 +388,7 @@ async function extensionApi(path, options = {}) {
       headers: {
         authorization: 'Bearer ' + settings.maxerConnectionToken,
         ...(options.body ? { 'content-type': 'application/json' } : {}),
-        ...(options.headers || {})
+        ...options.headers
       }
     });
   } catch {

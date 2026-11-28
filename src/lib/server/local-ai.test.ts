@@ -124,6 +124,48 @@ describe('local SearXNG endpoint containment', () => {
   });
 });
 
+
+describe('local SearXNG provider failure handling', () => {
+  it('fails closed on local search provider outages and filters unsafe result URLs', async () => {
+    const previous = getLocalAiSettings();
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    try {
+      await updateLocalAiSettings({
+        searchEnabled: true,
+        searchEndpoint: 'http://127.0.0.1:8080'
+      });
+
+      fetchMock.mockRejectedValueOnce(new Error('simulated local provider timeout'));
+      await expect(searchLocalSearxng('customer support jobs'))
+        .rejects.toThrow('The local SearXNG service could not be reached.');
+
+      fetchMock.mockResolvedValueOnce(new Response('provider unavailable', { status: 503 }));
+      await expect(searchLocalSearxng('customer support jobs'))
+        .rejects.toThrow('The local search service returned HTTP 503.');
+
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+        results: [
+          { title: 'Valid result', url: 'https://jobs.example.test/support', content: '  Helpful\n support resource  ' },
+          { title: 'Script URL', url: 'javascript:alert(1)', content: 'Must be dropped.' },
+          { title: 'Credential URL', url: 'https://user:password@jobs.example.test/private', content: 'Must be dropped.' },
+          { url: 'https://jobs.example.test/missing-title', content: 'Must be dropped.' }
+        ]
+      }), { status: 200, headers: { 'content-type': 'application/json' } }));
+
+      await expect(searchLocalSearxng('customer support jobs')).resolves.toEqual([
+        {
+          title: 'Valid result',
+          url: 'https://jobs.example.test/support',
+          content: 'Helpful support resource'
+        }
+      ]);
+    } finally {
+      fetchMock.mockRestore();
+      await updateLocalAiSettings(previous);
+    }
+  });
+});
+
 describe('local inference operating-system isolation', () => {
   it('launches Linux inference in a transient systemd service with network and filesystem isolation', () => {
     const launch = createLocalAiLaunchSpec('/opt/maxer/llama-server', ['--host', '127.0.0.1'], {

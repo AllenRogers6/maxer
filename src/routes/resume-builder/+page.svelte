@@ -824,8 +824,8 @@
       ...defaultDesign,
       ...presets[value],
       sectionStyle: presets[value].sectionStyle ?? (value === 'bold' ? 'filled' : value === 'timeline' ? 'left-accent' : 'plain'),
-      sectionIcons: { ...(design.sectionIcons ?? {}) },
-      contactIcons: { ...(design.contactIcons ?? {}) }
+      sectionIcons: { ...design.sectionIcons },
+      contactIcons: { ...design.contactIcons }
     };
   }
 
@@ -839,8 +839,8 @@
     design = {
       ...defaultDesign,
       ...saved.design,
-      sectionIcons: { ...(saved.design.sectionIcons ?? {}) },
-      contactIcons: { ...(saved.design.contactIcons ?? {}) }
+      sectionIcons: { ...saved.design.sectionIcons },
+      contactIcons: { ...saved.design.contactIcons }
     };
     designName = saved.name;
     designDescription = saved.description;
@@ -942,11 +942,11 @@
   }
 
   function updateDesignSectionIcon(sectionId: string, icon: string) {
-    design = { ...design, sectionIcons: { ...(design.sectionIcons ?? {}), [sectionId]: icon } };
+    design = { ...design, sectionIcons: { ...design.sectionIcons, [sectionId]: icon } };
   }
 
   function updateDesignContactIcon(field: 'location' | 'email' | 'phone', icon: string) {
-    design = { ...design, contactIcons: { ...(design.contactIcons ?? {}), [field]: icon } };
+    design = { ...design, contactIcons: { ...design.contactIcons, [field]: icon } };
   }
 
   function moveSection(index: number, direction: -1 | 1) {
@@ -1740,7 +1740,6 @@
   .template-bold .template-mock-banner { background: #59299c; margin-top: -2px; padding: 8px 5px; }
   .template-bold .template-mock-section { padding: 3px 4px; color: #fff; background: #59299c; border: 0; letter-spacing: .08em; }
   .template-timeline { padding-left: 17px; }
-  .template-timeline .template-mock-timeline { position: absolute; top: 12px; bottom: 12px; left: 9px; width: 2px; background: #17644a; }
   .template-timeline .template-mock-section { position: relative; color: #17644a; border: 0; }
   .template-timeline .template-mock-section::before { content: ''; position: absolute; left: -10px; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: #17644a; }
   .template-sidebar-preview { display: grid; align-content: start; gap: 5px; position: absolute; inset: 10px auto 10px 22px; width: 27%; padding-right: 4px; border-right: 1px solid #d8dee5; }

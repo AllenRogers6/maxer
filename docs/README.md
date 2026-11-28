@@ -6,7 +6,8 @@ This index is the maintained entry point for project documentation. Prefer impro
 
 - [Project overview and quick start](../README.md)
 - [Contributing](../CONTRIBUTING.md)
-- [Development environment and tests](development.md)
+- [Development environment and test commands](development.md)
+- [Testing strategy, suites, and coverage gaps](testing.md)
 - [Environment and runtime configuration](configuration.md)
 - [Architecture and runtime boundaries](architecture.md)
 - [Security policy and vulnerability reporting](../SECURITY.md)

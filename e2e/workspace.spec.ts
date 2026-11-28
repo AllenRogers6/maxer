@@ -46,12 +46,19 @@ function makeResumePdf(): Buffer {
 
 
 test('owner setup, job capture, application tracking, export, and permanent deletion', async ({ page }) => {
+  test.setTimeout(240_000);
   const password = 'maxer-browser-e2e-password';
   const note = 'E2E private note: follow up with the hiring manager.';
 
-  await page.goto('/');
+  await page.context().clearCookies();
+  const authStateResponse = await page.request.get('/api/auth/status');
+  expect(authStateResponse.status()).toBe(200);
+  expect(await authStateResponse.json()).toEqual({ initialized: false, authenticated: false });
+
+  await page.goto('/?setup=account');
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
   await page.getByLabel('Create a password').fill(password);
+  await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create local account' }).click();
   await page.waitForURL('**/onboarding');
   await page.getByLabel('Full name').fill('Morgan Lee');
@@ -66,6 +73,151 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(localAiSetup).toBeVisible();
   await localAiSetup.getByRole('button', { name: 'Not now' }).click();
   await expect(localAiSetup).not.toBeVisible();
+
+  const routePageErrors: string[] = [];
+  const onRoutePageError = (error: Error) => routePageErrors.push(error.message);
+  page.on('pageerror', onRoutePageError);
+
+  for (const route of [
+    '/',
+    '/accounts',
+    '/applications',
+    '/application-sessions',
+    '/browser-profiles',
+    '/career-finder',
+    '/career-finder/15-1252',
+    '/categories',
+    '/cover-letters/00000000-0000-4000-8000-000000000001',
+    '/diagnostics',
+    '/extension',
+    '/insights',
+    '/needs-you',
+    '/needs-you/receipt/00000000-0000-4000-8000-000000000001',
+    '/onboarding',
+    '/plugins',
+    '/plugins/00000000-0000-4000-8000-000000000001',
+    '/preferences',
+    '/progress',
+    '/resume-builder',
+    '/resumes',
+    '/sources',
+    '/tailor/00000000-0000-4000-8000-000000000001',
+    '/vault',
+    '/welcome'
+  ]) {
+    const response = await page.goto(route);
+    expect([200, 404], 'authenticated page ' + route).toContain(response?.status());
+    await expect(page.locator('body')).toBeVisible();
+  }
+
+  expect(routePageErrors, 'page loads must not produce uncaught JavaScript errors').toEqual([]);
+  page.off('pageerror', onRoutePageError);
+  await page.goto('/accounts');
+  await page.locator('#account-platform').selectOption('indeed');
+  await page.getByLabel('Account name').fill('E2E Indeed Account');
+  await page.getByRole('button', { name: 'Add account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'E2E Indeed Account' })).toBeVisible();
+
+  await page.goto('/vault');
+  const vaultMasterPassword = 'maxer-e2e-vault-master-password';
+  await page.locator('#vault-master').fill(vaultMasterPassword);
+  await page.locator('#vault-master-confirm').fill(vaultMasterPassword);
+  await page.getByRole('button', { name: 'Create encrypted vault' }).click();
+  const recoveryKeyValue = await page.locator('.vault-recovery-key code').textContent();
+  expect(recoveryKeyValue).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+  const savedAccountId = await page.locator('#vault-account option')
+    .filter({ hasText: 'E2E Indeed Account' }).getAttribute('value');
+  expect(savedAccountId).toBeTruthy();
+  await page.locator('#vault-account').selectOption(savedAccountId!);
+  await page.locator('#vault-username').fill('e2e-vault-user@example.test');
+  const vaultSecret = 'E2E-vault-secret-must-remain-encrypted-123';
+  await page.locator('#vault-password').fill(vaultSecret);
+  await page.getByRole('button', { name: 'Save encrypted password' }).click();
+
+  const vaultCredential = page.locator('.vault-credential').filter({ hasText: 'E2E Indeed Account' });
+  await expect(vaultCredential).toBeVisible();
+  await page.locator('#vault-reauth').fill(vaultMasterPassword);
+  await page.getByRole('button', { name: 'Confirm for 60 seconds' }).click();
+  await expect(page.getByText('Recently authenticated')).toBeVisible();
+  await vaultCredential.locator('summary').click();
+  await vaultCredential.getByRole('button', { name: 'Reveal', exact: true }).click();
+  await expect(vaultCredential.locator('code')).toHaveText(vaultSecret);
+  await expect(vaultCredential.getByText('Username: e2e-vault-user@example.test')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Lock vault' }).click();
+  await expect(page.getByText('Locked · credentials remain encrypted')).toBeVisible();
+  await page.locator('#vault-unlock-password').fill(vaultMasterPassword);
+  await page.getByRole('button', { name: 'Unlock vault' }).click();
+  await expect(page.getByText('Unlocked · auto-locks after 5 minutes of inactivity')).toBeVisible();
+
+  await page.locator('#vault-reauth').fill(vaultMasterPassword);
+  await page.getByRole('button', { name: 'Confirm for 60 seconds' }).click();
+  await page.locator('#vault-recovery-backup > summary').click();
+  await page.locator('#vault-backup-recovery').fill(recoveryKeyValue!);
+  const vaultBackupDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download encrypted backup' }).click();
+  const vaultBackupDownload = await vaultBackupDownloadPromise;
+  const vaultBackupPath = await vaultBackupDownload.path();
+  expect(vaultBackupPath).not.toBeNull();
+  const vaultBackup = JSON.parse(await readFile(vaultBackupPath!, 'utf8')) as {
+    format: string;
+    encrypted?: string;
+  };
+  expect(vaultBackup.format).toBe('maxer-encrypted-vault-backup');
+  expect(JSON.stringify(vaultBackup)).not.toContain(vaultSecret);
+  expect(JSON.stringify(vaultBackup)).not.toContain('e2e-vault-user@example.test');
+
+  await page.goto('/resume-builder');
+  await expect(page.getByRole('heading', { name: 'Build your resume' })).toBeVisible();
+  await expect(page.getByLabel('Full name')).toHaveValue('Morgan Lee');
+  const resumePreviewStatus = page.locator('.preview-status');
+  await expect(resumePreviewStatus).toContainText('Up to date', { timeout: 20000 });
+
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await page.locator('#resume-section-summary textarea').fill(
+    'Customer support candidate with retail experience, clear communication, and a focus on resolving customer questions accurately.'
+  );
+  await page.getByRole('button', { name: /Add custom section/ }).click();
+  const customResumeSection = page.locator('.resume-section-editor').last();
+  await customResumeSection.locator('input.section-title-input').fill('Community Projects');
+  await customResumeSection.locator('textarea').fill(
+    'Created a local project portfolio and documented setup steps, troubleshooting, and user-facing improvements.'
+  );
+
+  await page.getByRole('button', { name: 'Design', exact: true }).click();
+  await page.getByRole('button', { name: /Custom canvas/ }).click();
+  await page.getByRole('button', { name: 'Start from scratch' }).click();
+  await page.getByLabel('Page structure').selectOption('top-band');
+  await page.getByLabel('Section treatment').selectOption('outlined');
+  await page.getByLabel('Page pattern').selectOption('waves');
+  await page.getByLabel('Page frame').selectOption('double');
+  await page.getByLabel('Design name').fill('E2E Independent Canvas');
+  await page.getByLabel('Description').fill('Custom page structure, pattern, frame, and section styling.');
+  await page.getByRole('button', { name: 'Save as new' }).click();
+  await expect(page.getByText('New design saved to your design library.')).toBeVisible();
+
+  await expect(resumePreviewStatus).toContainText('Up to date', { timeout: 20000 });
+  await page.getByRole('button', { name: 'Save to resumes' }).click();
+  await expect(page.getByText('Resume saved to Stored resumes.')).toBeVisible();
+
+  const builderPdfDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download PDF' }).first().click();
+  const builderPdfDownload = await builderPdfDownloadPromise;
+  expect(builderPdfDownload.suggestedFilename()).toMatch(/Morgan-Lee-resume\.pdf$/);
+  const builderPdfPath = await builderPdfDownload.path();
+  expect(builderPdfPath).not.toBeNull();
+  expect((await readFile(builderPdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
+
+  const builderDocxDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download DOCX' }).click();
+  const builderDocxDownload = await builderDocxDownloadPromise;
+  expect(builderDocxDownload.suggestedFilename()).toMatch(/Morgan-Lee-resume\.docx$/);
+  const builderDocxPath = await builderDocxDownload.path();
+  expect(builderDocxPath).not.toBeNull();
+  expect((await readFile(builderDocxPath!)).readUInt32LE(0)).toBe(0x04034b50);
+
+  await page.goto('/?setup=account');
   await page.goto('/__maxer-missing-route__');
   await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();
   await page.getByRole('link', { name: 'Go to Jobs' }).click();
@@ -146,7 +298,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
-  await page.goto('/');
+  await page.goto('/?setup=account');
   const tailoringJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
   await tailoringJob.locator('.job-select-button').click();
   const tailorLink = page.getByRole('link', { name: 'Tailor resume' });
@@ -184,7 +336,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await firstResumeRevision.getByRole('button', { name: 'View', exact: true }).click();
   await expect(page.getByText(/READ-ONLY SNAPSHOT · VERSION 1/)).toBeVisible();
   await page.getByRole('button', { name: 'Close snapshot' }).click();
-  await page.goto('/');
+  await page.goto('/?setup=account');
   const coverLetterJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
   await coverLetterJob.locator('.job-select-button').click();
   const createCoverLetterLink = page.getByRole('link', { name: 'Create cover letter' });
@@ -288,9 +440,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(deletionResult.status, 'permanent deletion API status').toBe(200);
   const setupHeading = page.getByRole('heading', { name: 'Set up Maxer' });
   const compactionNotice = page.getByText(/Workspace records and sessions were deleted, but SQLite could not compact the database file/);
-  if (deletionResult.storageCompacted) {
-    await expect(setupHeading).toBeVisible();
-  } else {
+  if (!deletionResult.storageCompacted) {
     const disclosureOpen = await workspaceSecuritySummary.evaluate((element) =>
       element.parentElement?.hasAttribute('open') ?? false
     );
@@ -298,6 +448,12 @@ test('owner setup, job capture, application tracking, export, and permanent dele
     await expect(compactionNotice).toBeVisible();
     await page.getByRole('link', { name: 'Return to setup' }).click();
   }
+  await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page.getByRole('heading', {
+    name: 'Set up your workspace before creating an account.'
+  })).toBeVisible();
+  await page.getByRole('button', { name: 'Skip setup and create an account' }).click();
+  await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('setup') === 'account');
   await expect(setupHeading).toBeVisible();
   await expect(page.getByLabel('Create a password')).toBeVisible();
 });

@@ -8,8 +8,7 @@ import { POST as extractResume, PUT as confirmProfile } from '../../routes/api/r
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { PUT as updateManualProfile } from '../../routes/api/profile/+server.js';
-import { getConfirmedResumeProfile } from './resumes.js';
-import { MAX_RESUME_BYTES } from './resumes.js';
+import { getConfirmedResumeProfile, MAX_RESUME_BYTES } from './resumes.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;

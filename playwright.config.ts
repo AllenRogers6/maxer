@@ -21,14 +21,15 @@ export default defineConfig({
   webServer: {
     command: 'node scripts/start-playwright.mjs',
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 30000,
     env: {
       HOST: '127.0.0.1',
       PORT: '4173',
       ORIGIN: baseURL,
       COOKIE_SECURE: 'false',
-      MAXER_DATA_DIR: process.env.PLAYWRIGHT_DATA_DIR ?? resolve('.playwright-data')
+      MAXER_DATA_DIR: process.env.PLAYWRIGHT_DATA_DIR ?? resolve('.playwright-data'),
+      MAXER_TEST_COMPONENT_HARNESS: '1'
     }
   }
 });
