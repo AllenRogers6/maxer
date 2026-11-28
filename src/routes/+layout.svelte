@@ -6,6 +6,7 @@
   import './design-system.css';
   import './theme-overrides.css';
   import './shell-layout.css';
+  import './motion-system.css';
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
   import ToastHost from '#lib/components/ui/ToastHost.svelte';
   import LocalAiSetupPrompt from '#lib/components/LocalAiSetupPrompt.svelte';
@@ -14,7 +15,7 @@
   import { pluginPages } from '#lib/ui/plugin-runtime.js';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
-  import { applyInterfaceMode, applyMotionPreference, loadInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
+  import { applyInterfaceMode, applyMotionPreference, applyMotionStyle, loadInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   import type { LayoutData } from './$types.js';
 
   export let data: LayoutData;
@@ -27,7 +28,7 @@
   let showTop = false;
   let animationsEnabled = true;
   let announcement = '';
-  let interfacePreferences: InterfacePreferences = { animations: true, suggestedSearches: true, mode: 'simple' };
+  let interfacePreferences: InterfacePreferences = { animations: true, motionStyle: 'fluid', suggestedSearches: true, mode: 'simple' };
   let activePluginId = '';
   let activePluginPageId = '';
   let applySessionIdleTimeout: ((authenticated: boolean, minutes: number) => void) | null = null;
@@ -59,6 +60,11 @@
     if (typeof document === 'undefined') return;
     await tick();
     const main = document.getElementById('main-content');
+    if (main instanceof HTMLElement && document.documentElement.dataset.motion === 'on') {
+      main.classList.remove('route-motion-enter');
+      void main.offsetWidth;
+      main.classList.add('route-motion-enter');
+    }
     const heading = main?.querySelector('h1');
     if (main instanceof HTMLElement) main.focus({ preventScroll: true });
     if (heading?.textContent) announcement = heading.textContent.trim();
@@ -73,18 +79,28 @@
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const darkMode = window.matchMedia('(prefers-color-scheme: dark)');
     interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion.matches);
-    animationsEnabled = interfacePreferences.animations;
+    animationsEnabled = interfacePreferences.animations && !reducedMotion.matches;
     applyMotionPreference(animationsEnabled);
+    applyMotionStyle(interfacePreferences.motionStyle);
     applyInterfaceMode(interfacePreferences.mode);
     let themePreferences = loadThemePreferences(window.localStorage);
     applyThemePreferences(themePreferences, darkMode.matches);
     const syncVisualPreferences = () => {
       themePreferences = loadThemePreferences(window.localStorage);
       interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion.matches);
-      animationsEnabled = interfacePreferences.animations;
+      animationsEnabled = interfacePreferences.animations && !reducedMotion.matches;
       applyThemePreferences(themePreferences, darkMode.matches);
       applyMotionPreference(animationsEnabled);
+      applyMotionStyle(interfacePreferences.motionStyle);
       applyInterfaceMode(interfacePreferences.mode);
+    };
+    const updateReducedMotion = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        animationsEnabled = false;
+        applyMotionPreference(false);
+      } else {
+        syncVisualPreferences();
+      }
     };
     const updateTheme = (event: MediaQueryListEvent) => {
       if (themePreferences.mode === 'system') applyThemePreferences(themePreferences, event.matches);
@@ -233,6 +249,7 @@
     };
     window.addEventListener('storage', syncStoredVisualPreferences);
     darkMode.addEventListener('change', updateTheme);
+    reducedMotion.addEventListener('change', updateReducedMotion);
     window.addEventListener('scroll', updateScroll, { passive: true });
     updateScroll();
     return () => {
@@ -245,6 +262,7 @@
       window.removeEventListener('storage', syncActivity);
       document.removeEventListener('visibilitychange', checkOnReturn);
       darkMode.removeEventListener('change', updateTheme);
+      reducedMotion.removeEventListener('change', updateReducedMotion);
       window.removeEventListener('maxer-ui-preferences-change', syncVisualPreferences);
       window.removeEventListener('storage', syncStoredVisualPreferences);
       window.removeEventListener('scroll', updateScroll);

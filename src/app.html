@@ -132,6 +132,24 @@
         root.dataset.themePreset = 'teal';
       }
     })();
+    (() => {
+      const root = document.documentElement;
+      let saved = {};
+      let legacyAnimation = null;
+      try {
+        const raw = window.localStorage.getItem('maxer-interface-preferences-v1');
+        const parsed = raw ? JSON.parse(raw) : {};
+        if (parsed && typeof parsed === 'object') saved = parsed;
+        legacyAnimation = window.localStorage.getItem('maxer-animations');
+      } catch {
+        // Reduced-motion system settings remain available when storage cannot be read.
+      }
+      const systemReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const enabled = typeof saved.animations === 'boolean' ? saved.animations : legacyAnimation !== 'off';
+      const styles = ['subtle', 'fluid', 'expressive'];
+      root.dataset.motion = enabled && !systemReducedMotion ? 'on' : 'off';
+      root.dataset.motionStyle = styles.includes(saved.motionStyle) ? saved.motionStyle : 'fluid';
+    })();
     </script>
     %sveltekit.head%
   </head>

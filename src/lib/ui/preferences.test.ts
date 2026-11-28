@@ -9,6 +9,7 @@ import {
 import {
   applyInterfaceMode,
   applyMotionPreference,
+  applyMotionStyle,
   defaultInterfacePreferences,
   loadInterfacePreferences,
   saveInterfacePreferences,
@@ -75,18 +76,53 @@ describe('local appearance preferences', () => {
     expect(styles.get('--mx-background')).toBe('#10191D');
   });
 
-  it('migrates the previous motion flag and persists search visibility', () => {
-    expect(defaultInterfacePreferences(true)).toEqual({ animations: false, suggestedSearches: true, mode: 'simple' });
-    const legacy = memoryStorage({ 'maxer-animations': 'off' });
-    expect(loadInterfacePreferences(legacy)).toEqual({ animations: false, suggestedSearches: true, mode: 'simple' });
+  it('defaults to the fluid motion profile and migrates the previous motion flag', () => {
+    expect(defaultInterfacePreferences()).toEqual({
+      animations: true,
+      motionStyle: 'fluid',
+      suggestedSearches: true,
+      mode: 'simple'
+    });
+    expect(defaultInterfacePreferences(true)).toEqual({
+      animations: false,
+      motionStyle: 'fluid',
+      suggestedSearches: true,
+      mode: 'simple'
+    });
 
+    const legacy = memoryStorage({ 'maxer-animations': 'off' });
+    expect(loadInterfacePreferences(legacy)).toEqual({
+      animations: false,
+      motionStyle: 'fluid',
+      suggestedSearches: true,
+      mode: 'simple'
+    });
+  });
+
+  it('round-trips a motion style without overwriting the saved choice for reduced-motion devices', () => {
     const storage = memoryStorage();
-    const preferences = { animations: true, suggestedSearches: false, mode: 'advanced' as const };
+    const preferences = {
+      animations: true,
+      motionStyle: 'expressive' as const,
+      suggestedSearches: false,
+      mode: 'advanced' as const
+    };
     saveInterfacePreferences(preferences, storage);
     expect(loadInterfacePreferences(storage)).toEqual(preferences);
-    expect(loadInterfacePreferences(storage, true).animations).toBe(false);
+    expect(loadInterfacePreferences(storage, true)).toEqual(preferences);
     expect(storage.getItem('maxer-animations')).toBe('on');
     expect(storage.getItem(INTERFACE_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('falls back to fluid for missing or invalid motion styles in older settings', () => {
+    const older = memoryStorage({
+      [INTERFACE_STORAGE_KEY]: JSON.stringify({ animations: true, mode: 'advanced' })
+    });
+    const invalid = memoryStorage({
+      [INTERFACE_STORAGE_KEY]: JSON.stringify({ animations: true, motionStyle: 'teleport' })
+    });
+    expect(loadInterfacePreferences(older).motionStyle).toBe('fluid');
+    expect(loadInterfacePreferences(invalid).motionStyle).toBe('fluid');
   });
 
   it('applies the global interface detail mode', () => {
@@ -95,9 +131,11 @@ describe('local appearance preferences', () => {
     expect(root.dataset.uiMode).toBe('advanced');
   });
 
-  it('sets the document motion data attribute', () => {
+  it('sets the document motion preferences', () => {
     const root = { dataset: {} as Record<string, string> } as unknown as HTMLElement;
     applyMotionPreference(false, root);
+    applyMotionStyle('expressive', root);
     expect(root.dataset.motion).toBe('off');
+    expect(root.dataset.motionStyle).toBe('expressive');
   });
 });
