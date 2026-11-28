@@ -2264,10 +2264,10 @@
   .settings-anchor-nav { position: static; display: grid; gap: 13px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
   .settings-nav-group { display: grid; gap: 3px; }
   .settings-nav-label { padding: 0 9px 4px; color: var(--mx-muted); font-size: 9px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
-  .settings-anchor-nav a { display: flex; width: 100%; min-height: 38px; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; color: var(--mx-muted); font-size: 11px; font-weight: 650; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast), border-color var(--mx-motion-fast); }
+  .settings-anchor-nav a { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; color: var(--mx-muted); font-size: 11px; font-weight: 650; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast), border-color var(--mx-motion-fast); }
   .settings-anchor-nav a:hover, .settings-anchor-nav a:focus-visible { border-color: color-mix(in srgb, var(--mx-accent) 22%, var(--mx-border)); background: var(--mx-accent-soft); color: var(--mx-accent-strong); outline: none; }
   .settings-anchor-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 17px; }
-  .settings-sidebar-footer { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 10px; border-top: 1px solid var(--mx-border); color: var(--mx-accent-strong); font-size: 11px; font-weight: 750; text-decoration: none; }
+  .settings-sidebar-footer { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px; border-top: 1px solid var(--mx-border); color: var(--mx-accent-strong); font-size: 11px; font-weight: 750; text-decoration: none; }
   .settings-content { display: grid; align-content: start; gap: 16px; min-width: 0; }
   .settings-content > .panel, .settings-content > .settings-utility-grid > .panel, .settings-content > .preferences-form > .panel { min-width: 0; padding: clamp(17px, 2vw, 24px); border-radius: 16px; }
   .settings-content .section-heading { align-items: center; gap: 16px; }
