@@ -1268,8 +1268,8 @@
     <p class="fine-print">{automaticUpdatesAvailability.reason}</p>
     {#if desktopSettingsNotice}<p class="notice" role="status">{desktopSettingsNotice}</p>{/if}
     {#if desktopSettingsError}<p class="error" role="alert">{desktopSettingsError}</p>{/if}
-  </sectio
-  </div>n>
+  </section>
+  </div>
   <section class="panel visual-settings" id="appearance">
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
     <p class="muted">Changes apply immediately in this browser. Visual preferences are stored locally and do not change your job or application data.</p>
