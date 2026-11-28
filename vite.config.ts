@@ -22,6 +22,7 @@ export default defineConfig({
       }
     }
   })],
+  resolve: process.env.VITEST_DOM ? { conditions: ['browser'] } : {},
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
