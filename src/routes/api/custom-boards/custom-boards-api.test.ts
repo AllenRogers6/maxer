@@ -50,9 +50,11 @@ describe('custom job board API', () => {
   });
 
   it('rejects unsafe and duplicate board destinations', async () => {
-    for (const url of ['http://careers.example.com', 'https://localhost', 'https://10.0.0.1/jobs']) {
-      expect((await POST(request('POST', 1, { displayName: 'Unsafe', url }))).status).toBe(400);
-    }
+    const rejected = await Promise.all(
+      ['http://careers.example.com', 'https://localhost', 'https://10.0.0.1/jobs']
+        .map((url) => POST(request('POST', 1, { displayName: 'Unsafe', url })))
+    );
+    for (const response of rejected) expect(response.status).toBe(400);
     expect((await POST(request('POST', 1, { displayName: 'Duplicate', url: 'https://careers.acme.com/jobs' }))).status).toBe(400);
   });
 

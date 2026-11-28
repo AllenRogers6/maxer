@@ -19,7 +19,7 @@ export function getApplicationWorkflowPreferences(): ApplicationWorkflowPreferen
   } | undefined;
   return {
     lastResumeChoice: row?.lastResumeChoice ?? null,
-    lastTemplate: TEMPLATES.includes(row?.lastTemplate as (typeof TEMPLATES)[number]) ? row!.lastTemplate as ApplicationWorkflowPreferences['lastTemplate'] : 'ats',
+    lastTemplate: TEMPLATES.find((template) => template === row?.lastTemplate) ?? 'ats',
     queueMaxConcurrency: Math.max(1, Math.min(2, Number(row?.queueMaxConcurrency ?? 1))),
     queueDailyQuota: Math.max(1, Math.min(25, Number(row?.queueDailyQuota ?? 3))),
     followUpDays: Math.max(1, Math.min(30, Number(row?.followUpDays ?? 7)))

@@ -13,11 +13,11 @@ import { isPdfCjkLocale, type ResumeTemplate } from '#lib/server/document-render
 export const GET: RequestHandler = async ({ locals, params, url }) => {
   if (!locals.ownerId) return new Response('Authentication required.', { status: 401 });
   const cjkLocaleValues = url.searchParams.getAll('cjkLocale');
+  const cjkLocaleValue = cjkLocaleValues[0];
   if (cjkLocaleValues.length > 1 ||
-      (cjkLocaleValues.length === 1 && cjkLocaleValues[0] !== 'auto' && !isPdfCjkLocale(cjkLocaleValues[0]!))) {
+      (cjkLocaleValue !== undefined && cjkLocaleValue !== 'auto' && !isPdfCjkLocale(cjkLocaleValue))) {
     return new Response('Choose a supported CJK regional glyph style.', { status: 400 });
   }
-  const cjkLocaleValue = cjkLocaleValues[0];
   const cjkLocale = cjkLocaleValue && isPdfCjkLocale(cjkLocaleValue) ? cjkLocaleValue : undefined;
   try {
     const versionValue = url.searchParams.get('version');

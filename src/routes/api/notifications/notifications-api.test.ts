@@ -54,8 +54,7 @@ describe('notification API lifecycle', () => {
       kind: 'system', title: 'E2E reminder', body: 'Review your weekly goals.',
       href: '/progress', dedupeKey: 'notification-api:reminder'
     });
-    expect(first).toBeTruthy();
-    expect(second).toBeTruthy();
+    if (!first || !second) throw new Error('Expected notification fixtures to be created.');
 
     const unread = await listNotifications(event('GET', '/api/notifications?unread=1&kind=system', 1));
     expect((await unread.json()).notifications).toEqual(expect.arrayContaining([
@@ -63,10 +62,10 @@ describe('notification API lifecycle', () => {
       expect.objectContaining({ id: second, title: 'E2E reminder', readAt: null })
     ]));
 
-    const marked = await updateNotification(event('PATCH', '/api/notifications/' + first, 1, { read: true }, first!));
+    const marked = await updateNotification(event('PATCH', '/api/notifications/' + first, 1, { read: true }, first));
     expect(marked.status).toBe(200);
     expect(await marked.json()).toEqual({ ok: true });
-    expect((await updateNotification(event('PATCH', '/api/notifications/' + first, 1, { read: true }, first!))).status).toBe(200);
+    expect((await updateNotification(event('PATCH', '/api/notifications/' + first, 1, { read: true }, first))).status).toBe(200);
 
     const remaining = await listNotifications(event('GET', '/api/notifications?unread=1', 1));
     const remainingItems = (await remaining.json()).notifications as Array<{ id: string }>;
