@@ -2,7 +2,9 @@
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
+  let skipDialogOpen = false;
 
   type ProfileDraft = {
     fullName: string; email: string; phone: string; location: string; summary: string;
@@ -238,7 +240,8 @@
   }
 
   async function skipOnboarding() {
-    if (!confirm('Skip profile and job-preference onboarding? You can finish it later from Preferences.')) return;
+    if (busy) return;
+    skipDialogOpen = false;
     busy = true;
     errorMessage = '';
     try {
@@ -483,7 +486,7 @@
   {/if}
 
   <div class="wizard-actions">
-    <button class="text-button" type="button" onclick={skipOnboarding} disabled={busy}>Skip for now</button>
+    <button class="text-button" type="button" onclick={() => skipDialogOpen = true} disabled={busy}>Skip for now</button>
     {#if step > 1}<button class="secondary" type="button" onclick={previousStep} disabled={busy}>Back</button>{:else}<span></span>{/if}
     {#if step < 4}
       <button class="primary" type="button" onclick={nextStep} disabled={busy}>Continue</button>
@@ -491,6 +494,13 @@
       <button class="primary" type="button" onclick={finishOnboarding} disabled={busy || !reviewed}>{busy ? 'Saving setup…' : 'Finish setup and open Maxer'}</button>
     {/if}
   </div>
+  <Dialog bind:open={skipDialogOpen} title="Skip profile and job-preference setup?" description="You can finish this setup later from Preferences. No profile or job preference values will be saved from the incomplete wizard.">
+    <p>Maxer will open your workspace without the details that improve job matching and application preparation.</p>
+    <div class="job-actions">
+      <button class="primary" type="button" onclick={skipOnboarding} disabled={busy}>Skip setup</button>
+      <button class="secondary" type="button" onclick={() => skipDialogOpen = false} disabled={busy}>Continue setup</button>
+    </div>
+  </Dialog>
 </main>
 
 <style>
