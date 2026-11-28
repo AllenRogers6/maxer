@@ -175,6 +175,7 @@ describe('application UI consistency', () => {
   });
 
   it('organizes Sources into discovery, connected-source management, and additional setup', () => {
+    expect(sourcesPage).toContain('<main class="content standalone source-page source-workspace">');
     expect(sourcesPage).toContain('class="source-section-nav"');
     expect(sourcesPage).toContain('href="#directory"');
     expect(sourcesPage).toContain('href="#your-sources"');
