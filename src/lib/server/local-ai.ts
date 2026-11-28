@@ -602,7 +602,11 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     .filter((gpu) => gpu.vendor === 'apple' && gpu.memoryKind === 'unified')
     .map((gpu) => gpu.memoryBytes ?? gpu.memoryFreeBytes ?? 0));
   const storageAvailable = hardware.storage?.availableBytes ?? null;
-  const model = (id: string) => MODELS.find((item) => item.id === id)!;
+  const model = (id: string) => {
+    const candidate = MODELS.find((item) => item.id === id);
+    if (!candidate) throw new Error('The configured local AI model is not available.');
+    return candidate;
+  };
   const canRun = (candidate: LocalAiModel, minimumThreads = candidate.minimumCpuThreads ?? 2): boolean => {
     const memoryFits = totalRam >= candidate.minimumMemoryBytes &&
       availableRam >= candidate.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024;
@@ -731,7 +735,7 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         const memoryText = String(item.spdisplays_vram ?? '');
         const memoryMatch = /(\d+)\s*(GB|MB)/i.exec(memoryText);
         const memoryBytes = memoryMatch
-          ? Number(memoryMatch[1]) * (memoryMatch[2]!.toUpperCase() === 'GB' ? GIB : 1024 * 1024)
+          ? Number(memoryMatch[1]) * ((memoryMatch[2] ?? '').toUpperCase() === 'GB' ? GIB : 1024 * 1024)
           : null;
         const vendor = parseGpuVendor(name) === 'unknown' ? 'apple' : parseGpuVendor(name);
         const unified = vendor === 'apple' || /dynamic|shared|unified/i.test(memoryText);
@@ -791,7 +795,7 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
       const parseMemory = (label: string) => {
         const match = new RegExp('(?:' + label + ')(?:\\s*\\(B\\))?\\s*[:=]\\s*([\\d,.]+)\\s*(B|KB|MB|GB)?', 'i').exec(rocm);
         if (!match) return null;
-        const amount = Number(match[1]!.replace(/,/g, ''));
+        const amount = Number((match[1] ?? '').replace(/,/g, ''));
         const unit = (match[2] ?? 'B').toUpperCase();
         const multiplier = unit === 'GB' ? GIB : unit === 'MB' ? 1024 * 1024 : unit === 'KB' ? 1024 : 1;
         return Number.isFinite(amount) && amount > 0 ? amount * multiplier : null;
@@ -913,8 +917,8 @@ export function discoverLocalAiFiles(): DiscoveredLocalAiFiles {
     }
   }
   return {
-    models: models.sort((left, right) => left.filename.localeCompare(right.filename)).slice(0, 50),
-    runtimes: runtimes.sort((left, right) => left.path.localeCompare(right.path)).slice(0, 20)
+    models: models.toSorted((left, right) => left.filename.localeCompare(right.filename)).slice(0, 50),
+    runtimes: runtimes.toSorted((left, right) => left.path.localeCompare(right.path)).slice(0, 20)
   };
 }
 
@@ -1372,7 +1376,8 @@ function findRuntimeExecutable(directory: string): string | null {
   const stack = [directory];
   let visited = 0;
   while (stack.length && visited < 4000) {
-    const current = stack.pop()!;
+    const current = stack.pop();
+    if (!current) break;
     let entries;
     try { entries = readdirSync(current, { withFileTypes: true }); } catch { continue; }
     for (const entry of entries) {
@@ -1476,6 +1481,8 @@ async function installRuntime(): Promise<void> {
   const pattern = getLocalAiRuntimeAssetPattern(hardware);
   const asset = release.assets.find((item) => pattern.test(item.name) && item.digest?.startsWith('sha256:'));
   if (!asset) throw new Error('A verified llama.cpp runtime is not published for the detected hardware. Choose a custom llama-server executable in Settings.');
+  const assetDigest = asset.digest;
+  if (!assetDigest?.startsWith('sha256:')) throw new Error('The selected runtime archive does not have a verified SHA-256 digest.');
   if (asset.size > MAX_RUNTIME_BYTES) throw new Error('The selected runtime archive is larger than Maxer allows.');
   assertDiskSpace(asset.size * 2 + 256 * 1024 * 1024, 'the llama.cpp runtime');
   const tempRoot = privateDirectory('tmp');
@@ -1484,7 +1491,7 @@ async function installRuntime(): Promise<void> {
   mkdirSync(extraction, { recursive: true, mode: 0o700 });
   try {
     setInstallState({ message: 'Downloading the official runtime (' + release.tag_name + ')…', totalBytes: asset.size });
-    await downloadVerified(asset.browser_download_url, archive, asset.digest!.slice('sha256:'.length), MAX_RUNTIME_BYTES,
+    await downloadVerified(asset.browser_download_url, archive, assetDigest.slice('sha256:'.length), MAX_RUNTIME_BYTES,
       (downloadedBytes, totalBytes) => setInstallState({ downloadedBytes, totalBytes }));
     setInstallState({ message: 'Checking archive contents and extracting the runtime…', downloadedBytes: asset.size, totalBytes: asset.size });
     const listing = (await runTar(['-tf'], archive)).split(/\r?\n/).filter(Boolean);
@@ -1598,9 +1605,11 @@ async function installModel(modelId: string, preResolved?: Array<{ revision: str
   assertDiskSpace(getModelDiskRequirement(totalBytes), model.name);
   let completedBytes = 0;
 
+  if (resolvedFiles.length !== artifacts.length) throw new Error('The resolved model artifacts do not match the selected model files.');
   for (let index = 0; index < resolvedFiles.length; index += 1) {
-    const resolved = resolvedFiles[index]!;
-    const artifact = artifacts[index]!;
+    const resolved = resolvedFiles[index];
+    const artifact = artifacts[index];
+    if (!resolved || !artifact) throw new Error('A resolved model artifact was missing before download.');
     const destination = join(directory, resolved.filename);
     const temporary = join(directory, randomUUID() + '.download');
     setInstallState({
@@ -1632,6 +1641,10 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
   if (installState?.status === 'running') throw new Error('A local AI installation is already running.');
   const firstRun = getLocalAiSettings().setupCompletedAt === null;
   const recommendedHardware = kind === 'recommended' ? await detectLocalAiHardware(true) : null;
+  const requireRecommendedHardware = () => {
+    if (!recommendedHardware) throw new Error('Hardware information is unavailable for the recommended setup.');
+    return recommendedHardware;
+  };
   const chosen = modelId ?? (recommendedHardware ? recommendLocalAiModel(recommendedHardware).id : (await recommendLocalAiModelForCurrentHardware()).id);
   const selectedGenerationModel = MODELS.find((item) => item.id === chosen);
   const generationModelFits = kind === 'recommended' && recommendedHardware && selectedGenerationModel
@@ -1652,7 +1665,8 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
     try {
       let resolvedModelFiles: Awaited<ReturnType<typeof resolveModelArtifacts>> | undefined;
       if ((kind === 'recommended' && !embeddingsOnly && !deterministicOnly) || kind === 'model') {
-        const model = MODELS.find((item) => item.id === chosen)!;
+        const model = MODELS.find((item) => item.id === chosen);
+        if (!model) throw new Error('Choose a supported recommended model.');
         resolvedModelFiles = await resolveModelArtifacts(model);
         const totalBytes = resolvedModelFiles.reduce((total, item) => total + item.size, 0);
         assertDiskSpace(getModelDiskRequirement(totalBytes) + (kind === 'recommended' ? 1024 * 1024 * 1024 : 0), model.name);
@@ -1661,7 +1675,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
       if (deterministicOnly) {
         const timestamp = new Date().toISOString();
         await saveSettings({
-          ...recommendLocalAiSettings(recommendedHardware!),
+          ...recommendLocalAiSettings(requireRecommendedHardware()),
           provider:'local',
           enabled:false,
           modelId:chosen,
@@ -1690,7 +1704,7 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
         await installRecommendationEmbeddingModel();
         const timestamp = new Date().toISOString();
         await saveSettings({
-          ...recommendLocalAiSettings(recommendedHardware!),
+          ...recommendLocalAiSettings(requireRecommendedHardware()),
           provider: 'local',
           enabled: false,
           modelId: chosen,

@@ -166,7 +166,10 @@ async function embedTexts(texts: string[], task: 'search_document' | 'search_que
       for (const value of vector) norm += value * value;
       norm = Math.sqrt(norm);
       if (!norm) throw new Error('The local embedding model returned an empty vector.');
-      for (let index = 0; index < vector.length; index += 1) vector[index] = vector[index]! / norm;
+      for (let index = 0; index < vector.length; index += 1) {
+        const value = vector[index];
+        if (value !== undefined) vector[index] = value / norm;
+      }
       return vector;
     });
   } finally {
@@ -189,7 +192,14 @@ function fromBuffer(buffer: Buffer, dimensions: number): Float32Array {
 function cosine(left: Float32Array, right: Float32Array): number {
   if (left.length !== right.length || !left.length) return 0;
   let dot = 0, a = 0, b = 0;
-  for (let index = 0; index < left.length; index += 1) { dot += left[index]! * right[index]!; a += left[index]! ** 2; b += right[index]! ** 2; }
+  for (let index = 0; index < left.length; index += 1) {
+    const leftValue = left[index];
+    const rightValue = right[index];
+    if (leftValue === undefined || rightValue === undefined) return 0;
+    dot += leftValue * rightValue;
+    a += leftValue ** 2;
+    b += rightValue ** 2;
+  }
   return a && b ? dot / Math.sqrt(a * b) : 0;
 }
 
@@ -232,9 +242,18 @@ export async function embedRecommendationJobsBatch(limit = 12): Promise<{ embedd
   client.transaction(() => unchanged.forEach((job) => touch.run(timestamp,job.id,INDEX_MODEL_ID)))();
   const selected = changed.slice(0,Math.max(1,Math.min(24,Math.floor(limit))));
   if (selected.length) {
-    const vectors = (await embedTexts(selected.map((job)=>job.text),'search_document')).map((vector) => truncateMatryoshkaEmbedding(vector, dimensions));
+    const embeddedVectors = await embedTexts(selected.map((job)=>job.text),'search_document');
+    const vectors = selected.map((job, index) => {
+      const vector = embeddedVectors[index];
+      if (!vector) throw new Error('The local embedding model returned an incomplete job batch.');
+      return truncateMatryoshkaEmbedding(vector, dimensions);
+    });
     const save = client.prepare('INSERT INTO recommendation_job_embeddings(job_posting_id,model_id,dimensions,embedding,content_hash,embedded_at) VALUES(?,?,?,?,?,?) ON CONFLICT(job_posting_id) DO UPDATE SET model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,content_hash=excluded.content_hash,embedded_at=excluded.embedded_at');
-    client.transaction(() => selected.forEach((job,index) => save.run(job.id,INDEX_MODEL_ID,dimensions,vectorBuffer(vectors[index]!),hash(EMBEDDING_PIPELINE_VERSION + '\n' + job.text),timestamp)))();
+    client.transaction(() => selected.forEach((job,index) => {
+      const vector = vectors[index];
+      if (!vector) throw new Error('A job embedding was missing before persistence.');
+      save.run(job.id,INDEX_MODEL_ID,dimensions,vectorBuffer(vector),hash(EMBEDDING_PIPELINE_VERSION + '\n' + job.text),timestamp);
+    }))();
   }
   const remainingInBatch = changed.length - selected.length;
   const remaining = remainingInBatch + (candidates.length === 1200 ? 1 : 0);
@@ -280,7 +299,8 @@ export async function embedRecommendationProfile(): Promise<{ embedded: boolean;
   const current = client.prepare('SELECT profile_hash,dimensions FROM recommendation_profile_embeddings WHERE id=1 AND model_id=?').get(INDEX_MODEL_ID) as { profile_hash: string; dimensions: number } | undefined;
   if (current?.profile_hash === profileHash && current.dimensions === dimensions) return { embedded: false, profileHash };
   const [fullVector] = await embedTexts([text], 'search_query');
-  const vector = truncateMatryoshkaEmbedding(fullVector!, dimensions);
+  if (!fullVector) throw new Error('The local embedding model returned no profile vector.');
+  const vector = truncateMatryoshkaEmbedding(fullVector, dimensions);
   client.prepare('INSERT INTO recommendation_profile_embeddings(id,model_id,dimensions,embedding,profile_hash,embedded_at) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET model_id=excluded.model_id,dimensions=excluded.dimensions,embedding=excluded.embedding,profile_hash=excluded.profile_hash,embedded_at=excluded.embedded_at')
     .run(INDEX_MODEL_ID, dimensions, vectorBuffer(vector), profileHash, new Date().toISOString());
   client.prepare('DELETE FROM recommendation_cache').run();
@@ -339,12 +359,12 @@ export async function benchmarkRecommendationVectorStrategies(sampleLimit = 1200
     const result = work();
     return { result, elapsedMs: Math.max(0,performance.now()-started) };
   };
-  const float = elapsed(() => indexed.map((row) => ({ id: row.id, score: cosine(query,row.vector) })).sort((a,b)=>b.score-a.score).slice(0,50));
+  const float = elapsed(() => indexed.map((row) => ({ id: row.id, score: cosine(query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
   const quantizedRows = indexed.map((row) => ({ id: row.id, vector: quantizeEmbeddingInt8(row.vector) }));
-  const quantized = elapsed(() => quantizedRows.map((row) => ({ id: row.id, score: cosineSimilarityInt8(int8Query,row.vector) })).sort((a,b)=>b.score-a.score).slice(0,50));
+  const quantized = elapsed(() => quantizedRows.map((row) => ({ id: row.id, score: cosineSimilarityInt8(int8Query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
   const truncatedQuery = truncateMatryoshkaEmbedding(query,256);
   const truncatedRows = indexed.map((row) => ({ id: row.id, vector: truncateMatryoshkaEmbedding(row.vector,256) }));
-  const truncated = elapsed(() => truncatedRows.map((row) => ({ id: row.id, score: cosine(truncatedQuery,row.vector) })).sort((a,b)=>b.score-a.score).slice(0,50));
+  const truncated = elapsed(() => truncatedRows.map((row) => ({ id: row.id, score: cosine(truncatedQuery,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
   const overlap = (left: readonly { id: string }[],right: readonly { id: string }[]) => {
     const ids = new Set(right.map((item)=>item.id));
     return left.length ? left.filter((item)=>ids.has(item.id)).length/left.length : 0;
@@ -420,7 +440,9 @@ export async function getPossibleRequirementEvidence(jobId: string, unknownRequi
     const batch=changedRequirements.slice(offset,offset+32);
     const vectors=await embedTexts(batch.map((item)=>item.sourceText),'search_query');
     client.transaction(()=>batch.forEach((item,index)=>{
-      const vector=truncateMatryoshkaEmbedding(vectors[index]!,dimensions);
+      const embeddedVector = vectors[index];
+      if (!embeddedVector) throw new Error('The local embedding model returned an incomplete requirement batch.');
+      const vector=truncateMatryoshkaEmbedding(embeddedVector,dimensions);
       saveRequirement.run(item.key,jobId,JOB_CONTENT_PARSER_VERSION,item.canonicalKey,item.category,item.requirement,item.sourceText,item.startOffset,item.endOffset,INDEX_MODEL_ID,dimensions,vectorBuffer(vector),hash(EMBEDDING_PIPELINE_VERSION + '\n' + item.sourceText),timestamp);
     }))();
   }
@@ -437,11 +459,20 @@ export async function getPossibleRequirementEvidence(jobId: string, unknownRequi
   const entryIndexes=new Map(entries.map((entry,index)=>[entry.id,index]));
   for(let offset=0;offset<changedEntries.length;offset+=32){
     const batch=changedEntries.slice(offset,offset+32);
-    const selectedTexts=batch.map((entry)=>entryTexts[entryIndexes.get(entry.id)!]!);
+    const selectedTexts=batch.map((entry)=>{
+      const entryIndex=entryIndexes.get(entry.id);
+      const entryText=entryIndex === undefined ? undefined : entryTexts[entryIndex];
+      if (entryText === undefined) throw new Error('A confirmed resume entry was missing from its embedding batch.');
+      return entryText;
+    });
     const vectors=await embedTexts(selectedTexts,'search_document');
     client.transaction(()=>batch.forEach((entry,index)=>{
-      const contentHash=hash(EMBEDDING_PIPELINE_VERSION+'\n'+entry.evidenceHash+'\n'+entryTexts[entryIndexes.get(entry.id)!]);
-      const vector=truncateMatryoshkaEmbedding(vectors[index]!,dimensions);
+      const entryIndex=entryIndexes.get(entry.id);
+      const entryText=entryIndex === undefined ? undefined : entryTexts[entryIndex];
+      const embeddedVector=vectors[index];
+      if (entryText === undefined || !embeddedVector) throw new Error('A resume entry embedding was incomplete before persistence.');
+      const contentHash=hash(EMBEDDING_PIPELINE_VERSION+'\n'+entry.evidenceHash+'\n'+entryText);
+      const vector=truncateMatryoshkaEmbedding(embeddedVector,dimensions);
       saveEntry.run(entry.id,INDEX_MODEL_ID,dimensions,vectorBuffer(vector),contentHash,timestamp);
     }))();
   }
