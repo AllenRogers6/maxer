@@ -5,6 +5,8 @@
   import { onDestroy, onMount } from 'svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import { applyMatchScoringPreset, MATCH_SCORING_PRESETS, type MatchPresetId } from '#lib/match-scoring-presets.js';
   import { ICON_KEYS, ICON_LABELS, ICON_OPTIONS, ICON_STYLES, loadIconPreferences, saveIconPreferences, type IconPreferences } from '#lib/ui/icons.js';
   import { applyThemePreferences, defaultThemePreferences, loadThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemePreset, type ThemePreferences } from '#lib/ui/theme.js';
@@ -1106,14 +1108,41 @@
   }
 </script>
 
-<svelte:head><title>Settings · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">WORKSPACE CONFIGURATION</p>
-  <h1>Settings</h1>
-  <p class="muted">Manage how Maxer finds jobs, organizes results, displays information, and protects your local workspace.</p>
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+<svelte:head>
+  <title>Settings · Maxer</title>
+  <meta name="description" content="Configure Maxer's appearance, job search, automation safeguards, local AI, notifications, and data protection." />
+</svelte:head>
+<main class="content standalone settings-page">
+  <PageHeader
+    eyebrow="WORKSPACE CONFIGURATION"
+    title="Settings"
+    description="Configure how Maxer looks and works, what it searches, and how your local workspace is protected."
+  >
+    <a slot="actions" class="secondary" href="/">Back to jobs</a>
+    <a slot="actions" class="quiet-button" href="/onboarding?edit=1">Setup wizard</a>
+  </PageHeader>
+  {#if notice}<p class="notice settings-feedback" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error settings-feedback" role="alert">{errorMessage}</p>{/if}
+
+  <nav class="settings-anchor-nav" aria-label="Settings sections">
+    <a href="#appearance"><Icon name="palette" size={15} />Appearance</a>
+    <a href="#security-lock-settings"><Icon name="lock_clock" size={15} />Locking</a>
+    <a href="#settings-local-ai"><Icon name="memory" size={15} />Local AI</a>
+    <a href="#search-settings"><Icon name="search" size={15} />Search</a>
+    <a href="#settings-scheduled-search"><Icon name="schedule" size={15} />Schedules</a>
+    <a href="#market-data-refresh-setting"><Icon name="query_stats" size={15} />Market data</a>
+    <a href="#settings-notifications"><Icon name="notifications" size={15} />Notifications</a>
+    <a href="#settings-workspace-security"><Icon name="shield_lock" size={15} />Privacy</a>
+  </nav>
+
+  <section class="settings-overview" aria-label="Related workspace tools">
+    <a href="/extension"><strong>Browser extension</strong><span>Create and revoke scoped extension connections.</span><Icon name="arrow_forward" size={15} /></a>
+    <a href="/resumes#profile"><strong>Local profile</strong><span>Edit confirmed candidate details and resume facts.</span><Icon name="arrow_forward" size={15} /></a>
+    <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access, and collection.</span><Icon name="arrow_forward" size={15} /></a>
+    <a href="/categories"><strong>Job categories</strong><span>Manage your custom labels and job groups.</span><Icon name="arrow_forward" size={15} /></a>
+    <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring, and job labels.</span><Icon name="arrow_forward" size={15} /></a>
+    <a href="/insights"><strong>Career insights</strong><span>Review search activity and occupation trends.</span><Icon name="arrow_forward" size={15} /></a>
+  </section>
   <section class="panel security-settings-panel" id="database-encryption">
     <div class="section-heading"><div><p class="eyebrow">LOCAL DATA SECURITY</p><h2>Database encryption at rest</h2><p class="muted">Current database: <strong>{databaseEncrypted ? "Encrypted" : "Not encrypted"}</strong></p></div></div>
     <p class="fine-print">This setting encrypts Maxer’s SQLite database using SQLCipher and an OS-protected key. It does not encrypt uploaded resumes, downloads, exports, or every browser-profile file; use full-disk encryption for those files. Disabling database encryption retains an encrypted recovery copy before decrypting the active database.</p>
@@ -1133,16 +1162,6 @@
     <p class="fine-print">{automaticUpdatesAvailability.reason}</p>
     {#if desktopSettingsNotice}<p class="notice" role="status">{desktopSettingsNotice}</p>{/if}
     {#if desktopSettingsError}<p class="error" role="alert">{desktopSettingsError}</p>{/if}
-  </section>
-  <section class="settings-overview" aria-label="Settings shortcuts">
-    <a href="/onboarding?edit=1"><strong>Setup wizard</strong><span>Review your profile and job preferences, or complete onboarding later.</span></a>
-    <a href="/extension"><strong>Browser extension</strong><span>Create and revoke extension connections with scoped permissions.</span></a>
-    <a href="/resumes#profile"><strong>Local profile</strong><span>Edit your confirmed candidate details and resume facts.</span></a>
-    <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access and collection.</span></a>
-    <a href="/categories"><strong>Job categories</strong><span>Browse the expanded taxonomy and manage custom labels.</span></a>
-    <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring and job labels.</span></a>
-    <a href="#security-lock-settings"><strong>Automatic locking</strong><span>Set workspace and vault inactivity timers, including Never.</span></a>
-    <a href="/insights"><strong>Career insights</strong><span>Review search activity and occupation trends.</span></a>
   </section>
   <DisclosureSection id="settings-icons" title="More options" summary="Customize navigation and action symbols" tier="more">
 <section class="panel icon-settings" id="icons">
@@ -1164,9 +1183,6 @@
     <div class="job-actions"><button class="secondary" type="button" onclick={resetIcons}>Restore default icons</button></div>
   </section>
 </DisclosureSection>
-  <nav class="settings-anchor-nav" aria-label="Settings sections">
-    <a href="#appearance">Appearance</a><a href="#security-lock-settings">Automatic locking</a><a href="#settings-local-ai">Local AI</a><a href="#search-settings">Search</a><a href="#settings-search-presets">Presets</a><a href="#settings-notifications">Notifications</a><a href="#settings-workspace-security">Data and privacy</a>
-  </nav>
   <section class="panel visual-settings" id="appearance">
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
     <p class="muted">Changes apply immediately in this browser. Visual preferences are stored locally and do not change your job or application data.</p>
@@ -2127,4 +2143,30 @@
       <div class="job-actions"><button class="danger-button" type="button" onclick={confirmDeletePreset}>Delete preset</button><button class="secondary" type="button" onclick={() => { presetDeleteDialogOpen=false; pendingPreset=null; }}>Cancel</button></div>
     {/if}
   </Dialog>
+<style>
+  .settings-page { display: grid; gap: 16px; }
+  .settings-page :global(.ui-page-header) { margin-bottom: 0; }
+  .settings-page :global(.ui-page-description) { max-width: 760px; }
+  .settings-feedback { margin: 0; }
+  .settings-anchor-nav { position: sticky; top: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 5px; padding: 8px; border: 1px solid var(--mx-border); border-radius: 13px; background: color-mix(in srgb,var(--mx-surface) 92%,transparent); backdrop-filter: blur(14px); box-shadow: var(--mx-shadow-soft); }
+  .settings-anchor-nav a { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
+  .settings-anchor-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .settings-anchor-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 16px; }
+  .settings-overview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+  .settings-overview a { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 4px 9px; padding: 12px 13px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); color: var(--mx-text); text-decoration: none; transition: border-color var(--mx-motion-fast),background var(--mx-motion-fast); }
+  .settings-overview a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
+  .settings-overview strong { font-size: 11px; }
+  .settings-overview span { grid-column: 1; color: var(--mx-muted); font-size: 9px; line-height: 1.45; }
+  .settings-overview a :global(.material-symbols-outlined) { grid-column: 2; grid-row: 1 / 3; color: var(--mx-accent); }
+  .settings-page #appearance,.settings-page #security-lock-settings,.settings-page #settings-local-ai,.settings-page #search-settings,.settings-page #settings-scheduled-search,.settings-page #market-data-refresh-setting,.settings-page #settings-notifications,.settings-page #settings-workspace-security { scroll-margin-top: 78px; }
+  @media (max-width: 900px) { .settings-overview { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+  @media (max-width: 640px) {
+    .settings-page :global(.ui-page-actions) { width: 100%; }
+    .settings-page :global(.ui-page-actions a) { flex: 1; }
+    .settings-anchor-nav { position: static; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .settings-anchor-nav a { flex: 0 0 auto; }
+    .settings-overview { grid-template-columns: 1fr; }
+  }
+</style>
+
 </main>
