@@ -9,4 +9,5 @@
 <style>
 .ui-skeleton-group{display:grid;gap:10px}.ui-skeleton{display:block;max-width:100%;border-radius:7px;background:linear-gradient(90deg,var(--mx-surface-muted),color-mix(in srgb,var(--mx-surface-muted) 55%,var(--mx-surface)),var(--mx-surface-muted));background-size:200% 100%;animation:ui-shimmer 1.25s ease-in-out infinite}
 @keyframes ui-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+@media(prefers-reduced-motion:reduce){.ui-skeleton{animation:none;background:var(--mx-surface-muted)}}
 </style>
