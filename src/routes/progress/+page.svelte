@@ -631,7 +631,7 @@
   .momentum-stats span { color: var(--mx-muted); font-size: 11px; }
   .progress-page .page-heading { align-items: center; }
   .progress-page .page-heading .muted { max-width: 680px; margin-bottom: 0; }
-  .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
+  .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: none; }
   .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; background: linear-gradient(120deg, color-mix(in srgb, var(--mx-accent) 45%, #102326), #102326); color: #fff; }
   .progress-hero h2, .progress-hero p, .progress-hero small, .progress-hero strong, .progress-hero span { color: #fff; }
   .progress-rank-mark { display: grid; width: 88px; height: 88px; place-items: center; border: 1px solid rgb(255 255 255 / 32%); border-radius: 25px; background: rgb(255 255 255 / 10%); color: #fff; font-size: 48px; font-weight: 850; }
