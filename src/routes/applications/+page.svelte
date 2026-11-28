@@ -1090,7 +1090,6 @@
 </svelte:head>
 <main class="content standalone application-page">
   <PageHeader
-    eyebrow="APPLICATION TRACKER"
     title="Applications"
     description="Track every application, see what needs attention, and keep the next step clear."
   >
