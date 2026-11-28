@@ -271,7 +271,7 @@
       <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences" title="Preferences"><Icon iconKey="settings" name="settings" /><span class="nav-label">Preferences</span></a>
       <span class="nav-section-label">MANAGE</span>
       <details class="nav-more">
-        <summary aria-label="More destinations" title="More destinations"><Icon name="more_horiz" /><span class="nav-label">More</span></summary>
+        <summary aria-label="More destinations" title="More destinations"><Icon name="more_horiz" /><span class="nav-label">More</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
         <div class="nav-more-menu">
           <a class:active={page.url.pathname.startsWith('/progress')} href="/progress">Progress</a>
           <a class:active={page.url.pathname.startsWith('/insights')} href="/insights">Insights</a>
