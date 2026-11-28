@@ -275,7 +275,7 @@
   .accounts-page :global(.ui-page-header) { margin-bottom: 19px; }
   .accounts-page :global(.ui-page-description) { max-width: 740px; }
   .account-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 11px; margin-bottom: 16px; }
-  .account-summary article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
+  .account-summary article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); }
   .account-summary span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
   .account-summary strong { color: var(--mx-text); font-size: 25px; font-weight: 820; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
   .account-summary small { color: var(--mx-muted); font-size: 10px; }
