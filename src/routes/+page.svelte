@@ -1094,7 +1094,6 @@
   <div class="app-shell">
       <main class="content">
       <PageHeader
-        eyebrow="YOUR SEARCH WORKSPACE"
         title="Find your next job."
         description="Relevant openings, ranked transparently. Review matches, compare details, and prepare applications without losing control of submission."
       >
