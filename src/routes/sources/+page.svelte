@@ -1123,7 +1123,7 @@
                 {/if}
               {/if}
               <button class="secondary" type="button" onclick={() => policyDialogSourceId = source.id}>Edit source permissions</button>
-              <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
+              <button type="button" class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
             </div>
           </div>
           {#if source.kind === 'public_page'}
@@ -1248,7 +1248,7 @@
             {/if}
             {#if getHistory(source.id).error}<p class="error" role="alert">{getHistory(source.id).error}</p>{/if}
             {#if getHistory(source.id).hasMore}
-              <button class="secondary history-more" disabled={getHistory(source.id).loading} onclick={() => loadMoreHistory(source.id)}>{getHistory(source.id).loading ? 'Loading…' : 'Load older attempts'}</button>
+              <button type="button" class="secondary history-more" disabled={getHistory(source.id).loading} onclick={() => loadMoreHistory(source.id)}>{getHistory(source.id).loading ? 'Loading…' : 'Load older attempts'}</button>
             {/if}
               </section>
           </Dialog>
