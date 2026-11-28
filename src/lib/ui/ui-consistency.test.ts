@@ -276,6 +276,9 @@ describe('application UI consistency', () => {
     expect(select).toContain('min-height:44px');
     expect(select).toContain('aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined}');
     expect(select).toContain('aria-label={label?undefined:placeholder}');
+    expect(select).toContain('role="combobox"');
+    expect(select).toContain('<Icon name="expand_more" size={19} />');
+    expect(select).not.toContain('border-right:2px solid currentColor');
     expect(select).toContain('document.addEventListener(\'pointerdown\',closeWhenOutside)');
     expect(select).toContain('onfocusout={closeWhenFocusLeaves}');
     expect(select).toContain('if(event.key===\'Escape\'&&open)');
