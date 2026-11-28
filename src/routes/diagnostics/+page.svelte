@@ -88,7 +88,6 @@
 
 <main class="content diagnostics-page">
   <PageHeader
-    eyebrow="SYSTEM HEALTH"
     title="Diagnostics"
     description="Review server, browser, background worker, and client-side events. Sensitive values are redacted before they are stored."
   >
