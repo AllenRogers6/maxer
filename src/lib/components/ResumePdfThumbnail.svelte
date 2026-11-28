@@ -77,7 +77,7 @@
       const page = await document.getPage(1);
       if (current !== generation || disposed || !canvas) return;
       const base = page.getViewport({ scale: 1 });
-      const scale = Math.min(180 / base.width, 228 / base.height);
+      const scale = Math.min(212 / base.width, 278 / base.height);
       const viewport = page.getViewport({ scale }) as Viewport;
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
@@ -106,6 +106,6 @@
 
 <style>
   .resume-thumbnail { position: relative; display: grid; place-items: center; width: 100%; min-height: 150px; aspect-ratio: .76; overflow: hidden; background: var(--mx-surface-muted); }
-  canvas { display: block; max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; box-shadow: var(--mx-shadow-soft); }
+  canvas { display: block; width: 100%; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; box-shadow: var(--mx-shadow-soft); }
   span { position: absolute; inset: auto 4px 7px; color: var(--mx-muted); font-size: .68rem; text-align: center; }
 </style>

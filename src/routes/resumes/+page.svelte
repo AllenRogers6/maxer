@@ -613,12 +613,12 @@
   .library-counts { display: grid; justify-items: end; gap: .1rem; color: var(--mx-muted); font-size: .75rem; }
   .library-counts strong { color: var(--mx-text); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
   .library-counts small { margin-top: .25rem; }
-  .library-card-grid { align-items: stretch; }
-  .library-resume-card { display: block; min-width: 0; padding: 0; overflow: hidden; }
-  .library-preview-sheet { position: relative; display: grid; align-content: start; width: 100%; min-width: 0; min-height: 320px; overflow: hidden; border: 0; border-radius: inherit; background: var(--mx-surface-muted); }
+  .library-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px)); justify-content: center; align-items: stretch; }
+  .library-resume-card { display: block; width: 100%; max-width: 240px; min-width: 0; padding: 0; overflow: hidden; }
+  .library-preview-sheet { position: relative; display: grid; align-content: start; width: 100%; max-width: 240px; min-width: 0; min-height: 320px; margin-inline: auto; overflow: hidden; border: 0; border-radius: inherit; background: var(--mx-surface-muted); }
   .library-preview-open { display: grid; place-items: center; width: 100%; min-width: 0; min-height: 320px; padding: 12px; overflow: hidden; border: 0; border-radius: inherit; background: var(--mx-surface-muted); cursor: zoom-in; }
-  .library-preview-open :global(.resume-thumbnail) { width: min(100%, 220px); min-height: 290px; aspect-ratio: .76; }
-  .library-preview-open :global(canvas) { max-width: 100%; max-height: 300px; }
+  .library-preview-open :global(.resume-thumbnail) { width: 100%; max-width: 212px; height: 278px; min-height: 278px; aspect-ratio: .76; }
+  .library-preview-open :global(canvas) { width: 100%; height: auto; max-width: 100%; max-height: 100%; }
   .library-preview-overlay { position: absolute; inset: 0; z-index: 2; display: grid; align-content: center; padding: 1rem; overflow-y: auto; background: rgb(12 27 30 / 94%); color: #fff; opacity: 0; visibility: hidden; transition: opacity var(--mx-motion-fast), visibility var(--mx-motion-fast); }
   .library-preview-sheet:hover .library-preview-overlay, .library-preview-sheet:focus-within .library-preview-overlay { opacity: 1; visibility: visible; }
   .library-resume-copy { display: grid; align-content: center; gap: .65rem; width: 100%; min-width: 0; }

@@ -151,6 +151,9 @@ describe('application UI consistency', () => {
     expect(resumesPage).toContain('title="Delete original"');
     expect(resumesPage).toContain('{#if libraryPageCount > 1}');
     expect(resumesPage).not.toContain('class="library-copy-actions"');
+    expect(resumesPage).toContain('grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px))');
+    expect(resumesPage).toContain('max-width: 212px; height: 278px');
+    expect(resumeThumbnail).toContain('Math.min(212 / base.width, 278 / base.height)');
   });
 
   it('uses the sidebar settings workspace and responsive grouped navigation', () => {
@@ -163,10 +166,12 @@ describe('application UI consistency', () => {
     expect(preferencesPage.indexOf('</div>\n  </div>\n<style>')).toBeGreaterThan(0);
   });
 
-  it('keeps employer directory descriptions readable beside a constrained action button', () => {
+  it('keeps employer directory and saved source descriptions readable above their actions', () => {
     expect(sourcesPage).toContain('class="check-option employer-board-directory-entry"');
     expect(sourcesPage).toContain('grid-column: 1 / -1');
-    expect(sourcesPage).toContain('grid-template-columns: minmax(0, 1fr) minmax(132px, 160px)');
+    expect(sourcesPage).toContain('grid-template-columns: minmax(0, 1fr);');
+    expect(sourcesPage).toContain('.source-card-heading > .job-actions');
+    expect(sourcesPage).toContain('overflow-wrap: normal');
     expect(sourcesPage).toContain('word-break: normal');
   });
 
@@ -177,6 +182,10 @@ describe('application UI consistency', () => {
     expect(homePage).toContain('class="job-category-chip"');
     expect(appStyles).toContain('.job-detail-panel { width: 100%; min-width: 0; height: clamp(480px, calc(100dvh - 150px), 820px)');
     expect(appStyles).toContain('.job-detail-title-row h2 { max-width: 100%');
+    expect(appStyles).toContain('grid-template-columns: minmax(0, 1fr) 52px');
+    expect(appStyles).toContain('min-width: 52px');
+    expect(appStyles).toContain('max-width: 52px');
+    expect(appStyles).toContain('grid-template-columns: minmax(0, 1fr) 46px');
   });
   it('uses semantic theme colors for safety and risk indicators', () => {
     expect(appStyles).toContain('.job-risk-chip--critical,.job-risk-chip--high{border-color:color-mix(in srgb,var(--mx-danger)');

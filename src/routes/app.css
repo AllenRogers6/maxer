@@ -1170,3 +1170,38 @@ input[type=color]{min-height:36px}
   .job-browser-list { height: auto; max-height: none; }
   .job-detail-panel.mobile-open { width: 100%; height: 100dvh; max-height: 100dvh; min-height: 100dvh; }
 }
+
+/* Keep job-card titles flexible and the match score in a fixed column. */
+.job-select-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px;
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.job-select-copy {
+  width: 100%;
+  min-width: 0;
+}
+.job-select-heading > .job-match-score {
+  box-sizing: border-box;
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+  height: 52px;
+  flex: none;
+  justify-self: end;
+  align-self: start;
+}
+@media (max-width: 520px) {
+  .job-select-heading {
+    grid-template-columns: minmax(0, 1fr) 46px;
+    gap: 10px;
+  }
+  .job-select-heading > .job-match-score {
+    width: 46px;
+    min-width: 46px;
+    max-width: 46px;
+    height: 46px;
+  }
+}

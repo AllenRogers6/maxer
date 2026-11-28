@@ -1540,7 +1540,7 @@
   .source-list-filters button { align-self: end; justify-self: start; min-width: 0; min-height: 40px; height: 40px; margin: 0; padding: 8px 12px; white-space: nowrap; font-size: 12px; }
   .source-card-grid { display: grid; gap: 12px; min-width: 0; }
   .source-card { display: grid; gap: 14px; min-width: 0; width: 100%; }
-  .source-card-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 310px); align-items: center; gap: 14px; width: 100%; min-width: 0; }
+  .source-card-heading { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; width: 100%; min-width: 0; }
   .source-card-actions { display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: flex-end; gap: 8px; min-width: 0; margin: 0; }
   .source-card-actions .status-dot { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 10px; border: 1px solid var(--mx-border); border-radius: 999px; white-space: nowrap; }
   .source-card-actions button { flex: 0 1 auto; min-width: 0; min-height: 36px; height: auto; padding: 8px 10px; white-space: normal; line-height: 1.25; font-size: 11px; }
@@ -1555,6 +1555,15 @@
   .employer-board-directory-entry > span > small, .employer-board-directory-entry > span > a { display: block; min-width: 0; white-space: normal; word-break: normal; overflow-wrap: anywhere; line-height: 1.45; }
   .employer-board-review-action { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; max-width: none; min-height: 42px; height: auto; padding: 9px 12px; white-space: normal; line-height: 1.25; text-align: center; }
   @media (max-width: 760px) { .employer-board-directory-entry { grid-template-columns: minmax(0, 1fr); justify-items: stretch; } .employer-board-review-action { width: auto; max-width: 190px; justify-self: start; } }
+  .employer-board-directory-entry { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 10px; }
+  .employer-board-directory-entry > span { width: 100%; max-width: 100%; overflow-wrap: normal; }
+  .employer-board-directory-entry > span > strong { overflow-wrap: anywhere; }
+  .employer-board-directory-entry > span > small, .employer-board-directory-entry > span > a { overflow-wrap: break-word; word-break: normal; }
+  .employer-board-review-action { width: auto; min-width: 0; max-width: 190px; justify-self: start; }
+  .source-card-heading > :first-child { width: 100%; min-width: 0; overflow-wrap: anywhere; }
+  .source-card-heading > :first-child :is(h3, p, small, a) { max-width: 100%; overflow-wrap: anywhere; word-break: normal; }
+  .source-card-heading > .job-actions { width: 100%; min-width: 0; justify-content: flex-start; margin: 0; }
+  .source-card-heading > .job-actions button { max-width: 100%; white-space: normal; }
 </style>
 
 </main>
