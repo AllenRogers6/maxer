@@ -87,7 +87,7 @@ describe('application UI consistency', () => {
     expect(appStyles).not.toMatch(/\.global-nav\s*\{|\.topbar\s*\{|\.page-heading\s*\{/);
     expect(designStyles).toContain('.back-to-top {');
     expect(themeOverrides).not.toMatch(/--mx-[\w-]+\s*:/);
-    expect(themeOverrides.match(/:root\s*\{/g)).toHaveLength(0);
+    expect((themeOverrides.match(/:root\s*\{/g) ?? [])).toHaveLength(0);
     expect(homePage).toContain('class:guest-mode={data.guest}');
     expect(homePage).not.toMatch(/\.guest-demo\s*\{/);
     expect(themeOverrides).toContain('.auth-shell.guest-mode .auth-card');
