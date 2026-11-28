@@ -545,16 +545,16 @@
   .progress-page :global(.ui-page-header) { align-items: center; }
   .progress-page :global(.ui-page-description) { max-width: 760px; }
   .progress-section-nav { position: sticky; top: 12px; z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 9px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); backdrop-filter: none; box-shadow: none; }
-  .progress-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; transition: color var(--mx-motion-fast),background var(--mx-motion-fast); }
+  .progress-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; transition: color var(--mx-motion-fast),background var(--mx-motion-fast); }
   .progress-section-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
-  .progress-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 16px; }
+  .progress-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 11px; }
   .progress-page #quests,.progress-page #career-campaign,.progress-page #journey,.progress-page #profile-customization,.progress-page #goals,.progress-page #achievements,.progress-page #activity-calendar,.progress-page #reminders,.progress-page #xp-history { scroll-margin-top: 88px; }
   .progress-page { display: grid; gap: 30px; }
-  .rank-equipped-title { margin: -5px 0 8px; color: var(--mx-accent-foreground); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+  .rank-equipped-title { margin: -5px 0 8px; color: var(--mx-accent-foreground); font-size: 12px; font-weight: 800; letter-spacing: .08em; }
   .campaign-overview { display: flex; align-items: center; gap: 22px; padding: 16px 19px; }
   .campaign-overview > div:first-child { display: grid; gap: 2px; min-width: 140px; }
   .campaign-overview strong { font-size: 21px; }
-  .campaign-overview span { color: var(--mx-muted); font-size: 11px; }
+  .campaign-overview span { color: var(--mx-muted); font-size: 12px; }
   .campaign-overview-track { flex: 1; height: 9px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
   .campaign-overview-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
   .campaign-chapter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -564,34 +564,34 @@
   .campaign-chapter.locked { opacity: .66; }
   .campaign-chapter-top { display: flex; justify-content: space-between; align-items: center; }
   .campaign-step-number { color: var(--mx-accent-strong); font-size: 12px; font-weight: 900; letter-spacing: .08em; }
-  .campaign-status { padding: 3px 8px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; }
+  .campaign-status { padding: 3px 8px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 10px; font-weight: 800; text-transform: uppercase; }
   .campaign-chapter h3 { margin: 0; font-size: 15px; }
-  .campaign-chapter > p { min-height: 35px; margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.45; }
+  .campaign-chapter > p { min-height: 35px; margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.45; }
   .campaign-step-list { display: grid; gap: 9px; padding: 11px; border-radius: 10px; background: var(--mx-surface-muted); }
-  .campaign-step { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: center; gap: 7px; font-size: 11px; }
-  .campaign-step strong { color: var(--mx-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-  .campaign-step-check { color: var(--mx-muted); font-size: 13px; }
+  .campaign-step { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: center; gap: 7px; font-size: 12px; }
+  .campaign-step strong { color: var(--mx-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .campaign-step-check { color: var(--mx-muted); font-size: 12px; }
   .campaign-step.step-complete .campaign-step-check { color: var(--mx-accent-strong); font-weight: 900; }
-  .campaign-chapter-footer { display: flex; justify-content: space-between; gap: 8px; color: var(--mx-muted); font-size: 10px; }
+  .campaign-chapter-footer { display: flex; justify-content: space-between; gap: 8px; color: var(--mx-muted); font-size: 11px; }
   .campaign-chapter-footer strong { color: var(--mx-accent-strong); }
-  .campaign-chapter > small { color: var(--mx-muted); font-size: 10px; }
+  .campaign-chapter > small { color: var(--mx-muted); font-size: 11px; }
   .cosmetics-panel { display: grid; gap: 18px; padding: 20px; }
   .cosmetic-preview { display: flex; align-items: center; gap: 14px; padding: 15px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); }
   .cosmetic-preview > div:last-child { display: grid; gap: 3px; }
   .cosmetic-preview strong { font-size: 16px; }
-  .cosmetic-preview span, .cosmetic-preview small { color: var(--mx-muted); font-size: 11px; }
+  .cosmetic-preview span, .cosmetic-preview small { color: var(--mx-muted); font-size: 12px; }
   .cosmetic-preview-mark { display: grid; flex: 0 0 54px; width: 54px; height: 54px; place-items: center; border: 2px solid var(--mx-accent-strong); border-radius: 16px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 25px; font-weight: 900; }
   .cosmetic-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; }
-  .cosmetic-controls label { font-size: 11px; }
+  .cosmetic-controls label { font-size: 12px; }
   .cosmetic-controls button { white-space: nowrap; }
   .cosmetic-collection { display: grid; gap: 10px; padding-top: 17px; border-top: 1px solid var(--mx-border); }
   .cosmetic-collection h3 { margin: 0; font-size: 13px; }
   .cosmetic-title-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
   .cosmetic-title-item { display: grid; align-content: start; gap: 4px; padding: 11px; border: 1px solid var(--mx-border); border-radius: 10px; opacity: .62; }
   .cosmetic-title-item.unlocked { opacity: 1; border-color: color-mix(in srgb, var(--mx-accent-strong) 35%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 94%, var(--mx-accent-soft)); }
-  .cosmetic-title-item strong { font-size: 11px; }
-  .cosmetic-title-item span { color: var(--mx-accent-strong); font-size: 9px; font-weight: 800; text-transform: uppercase; }
-  .cosmetic-title-item small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .cosmetic-title-item strong { font-size: 12px; }
+  .cosmetic-title-item span { color: var(--mx-accent-strong); font-size: 10px; font-weight: 800; text-transform: uppercase; }
+  .cosmetic-title-item small { color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
   .frame-standard { border-color: #9ccfc4; }
   .frame-bronze { border-color: #b87949; box-shadow: 0 0 0 3px #b879492b; }
   .frame-silver { border-color: #9aa8b8; box-shadow: 0 0 0 3px #9aa8b82b; }
@@ -607,28 +607,28 @@
   .quest-card { display: grid; align-content: start; gap: 9px; padding: 17px; }
   .quest-card.completed { border-color: color-mix(in srgb, var(--mx-accent-strong) 50%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 92%, var(--mx-accent-soft)); }
   .quest-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .quest-category { color: var(--mx-muted); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-  .quest-reward { color: var(--mx-accent-strong); font-size: 11px; font-weight: 800; white-space: nowrap; }
+  .quest-category { color: var(--mx-muted); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .quest-reward { color: var(--mx-accent-strong); font-size: 12px; font-weight: 800; white-space: nowrap; }
   .quest-card h4 { margin: 0; font-size: 15px; }
   .quest-card p { min-height: 38px; margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.5; }
-  .quest-progress-heading { display: flex; justify-content: space-between; color: var(--mx-muted); font-size: 11px; }
+  .quest-progress-heading { display: flex; justify-content: space-between; color: var(--mx-muted); font-size: 12px; }
   .quest-progress-heading strong { color: var(--mx-text); font-variant-numeric: tabular-nums; }
   .quest-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
   .quest-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
   .quest-card.completed .quest-track span { background: var(--mx-success); }
-  .quest-card > small { color: var(--mx-muted); font-size: 10px; }
+  .quest-card > small { color: var(--mx-muted); font-size: 11px; }
   .rank-next { margin: 0 0 10px; color: var(--mx-accent-foreground); font-size: 12px; font-weight: 700; }
   .journey-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .journey-stat { display: grid; gap: 5px; padding: 17px; }
-  .journey-stat span { color: var(--mx-muted); font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
+  .journey-stat span { color: var(--mx-muted); font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
   .journey-stat strong { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .journey-stat small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .journey-stat small { color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
   .mastery-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
   .mastery-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
   .momentum-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px; }
   .momentum-stats div { display: grid; gap: 3px; text-align: center; }
   .momentum-stats strong { font-size: 22px; font-variant-numeric: tabular-nums; }
-  .momentum-stats span { color: var(--mx-muted); font-size: 11px; }
+  .momentum-stats span { color: var(--mx-muted); font-size: 12px; }
   .progress-page .page-heading { align-items: center; }
   .progress-page .page-heading .muted { max-width: 680px; margin-bottom: 0; }
   .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: none; }
@@ -646,7 +646,7 @@
   .progress-stats { display: flex; gap: 24px; }
   .progress-stats div { display: grid; gap: 2px; min-width: 76px; }
   .progress-stats strong { color: #fff; font-size: 27px; line-height: 1.1; }
-  .progress-stats span { color: rgb(255 255 255 / 86%); font-size: 11px; }
+  .progress-stats span { color: rgb(255 255 255 / 86%); font-size: 12px; }
   .progress-section { display: grid; gap: 15px; }
   .progress-section-heading { display: flex; justify-content: space-between; align-items: end; gap: 18px; }
   .progress-section-heading .eyebrow { margin-bottom: 5px; }
@@ -662,7 +662,7 @@
   .goal-track span { background: var(--mx-accent-strong); }
   .goal-row small { color: var(--mx-muted); }
   .achievement-filters { display: flex; flex-wrap: wrap; gap: 7px; }
-  .achievement-filters button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 99px; background: var(--mx-surface); color: var(--mx-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
+  .achievement-filters button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 99px; background: var(--mx-surface); color: var(--mx-muted); font-size: 12px; font-weight: 700; cursor: pointer; }
   .achievement-filters button.active { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-text); }
   .achievement-filters button span { font-variant-numeric: tabular-nums; opacity: .75; }
   .achievement-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -672,20 +672,20 @@
   .achievement-card.unlocked .achievement-icon { background: var(--mx-accent-soft); }
   .achievement-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; }
   .achievement-card strong { font-size: 13px; }
-  .achievement-rarity { padding: 2px 6px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+  .achievement-rarity { padding: 2px 6px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
   .rarity-uncommon .achievement-rarity { color: var(--mx-success); }
   .rarity-rare .achievement-rarity { color: var(--mx-info); }
   .rarity-epic .achievement-rarity { color: var(--mx-accent-strong); }
   .rarity-legendary .achievement-rarity { color: var(--mx-warning); }
-  .achievement-card div > small { display: block; margin-top: 5px; color: var(--mx-muted); font-size: 10px; }
-  .achievement-card p { margin: 3px 0 0; color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
+  .achievement-card div > small { display: block; margin-top: 5px; color: var(--mx-muted); font-size: 11px; }
+  .achievement-card p { margin: 3px 0 0; color: var(--mx-muted); font-size: 12px; line-height: 1.4; }
   .achievement-card > small { grid-column: 2; color: var(--mx-muted); }
   .activity-calendar { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px; padding: 17px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); }
   .activity-calendar span { aspect-ratio: 1; border-radius: 5px; background: var(--mx-surface-muted); }
   .activity-calendar span.active { background: color-mix(in srgb, var(--mx-accent-strong) 35%, var(--mx-surface-muted)); }
   .activity-calendar span.activity-2 { background: color-mix(in srgb, var(--mx-accent-strong) 65%, var(--mx-surface-muted)); }
   .activity-calendar span.activity-3 { background: var(--mx-accent-strong); }
-  .activity-legend { display: flex; align-items: center; justify-content: flex-end; gap: 5px; color: var(--mx-muted); font-size: 10px; }
+  .activity-legend { display: flex; align-items: center; justify-content: flex-end; gap: 5px; color: var(--mx-muted); font-size: 11px; }
   .activity-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--mx-surface-muted); }
   .activity-legend i:nth-of-type(2) { background: color-mix(in srgb, var(--mx-accent-strong) 65%, var(--mx-surface-muted)); }
   .activity-legend i:nth-of-type(3) { background: var(--mx-accent-strong); }
@@ -694,14 +694,14 @@
   .goal-editor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .goal-editor-grid fieldset { min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--mx-border); border-radius: 12px; }
   .goal-editor-grid legend { padding: 0 5px; font-size: 13px; font-weight: 750; }
-  .goal-editor-grid label { margin-bottom: 12px; font-size: 11px; }
+  .goal-editor-grid label { margin-bottom: 12px; font-size: 12px; }
   .goal-editor-grid label:last-child { margin-bottom: 0; }
   .goal-editor-grid input { min-height: 44px; }
   .progress-reminder-settings { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--mx-border); }
   .check-option { display: flex; grid-template-columns: auto 1fr; align-items: center; gap: 9px; width: fit-content; }
   .check-option input { width: 17px; min-height: 17px; margin: 0; }
   .reminder-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
-  .reminder-fields label { font-size: 11px; }
+  .reminder-fields label { font-size: 12px; }
   .recent-progress { padding: 4px 18px; }
   .recent-progress-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--mx-border); }
   .recent-progress-row:last-child { border-bottom: 0; }
