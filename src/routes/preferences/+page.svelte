@@ -14,66 +14,32 @@
   export let data: PageData;
 
   function animateMotionPreview(node: HTMLElement) {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let observer: IntersectionObserver | undefined;
-    let replayTimer: number | null = null;
-    let isVisible = false;
-
-    const canAnimate = () => (
-      !reducedMotion.matches &&
-      !document.hidden &&
-      document.documentElement.dataset.motion !== 'off'
-    );
-
-    const replay = () => {
-      if (!isVisible || !canAnimate()) return;
+    const onPreview = (event: Event) => {
       node.classList.remove('is-playing');
+      if (
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        document.documentElement.dataset.motion === 'off'
+      ) return;
+
+      const selectedStyle = (event as CustomEvent<string>).detail;
+      const option = node.closest<HTMLElement>('.motion-style-option');
+      if (option?.dataset.motionStyle !== selectedStyle) return;
+
       void node.offsetWidth;
       node.classList.add('is-playing');
     };
 
-    const stop = () => {
-      if (replayTimer !== null) {
-        window.clearInterval(replayTimer);
-        replayTimer = null;
-      }
-      node.classList.remove('is-playing');
-    };
-
-    const sync = () => {
-      if (!isVisible || !canAnimate()) {
-        stop();
-        return;
-      }
-      if (replayTimer !== null) return;
-      replay();
-      replayTimer = window.setInterval(replay, 2800);
-    };
-
-    if ('IntersectionObserver' in window) {
-      observer = new IntersectionObserver(([entry]) => {
-        isVisible = Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.2);
-        sync();
-      }, { threshold: 0.2 });
-      observer.observe(node);
-    } else {
-      isVisible = true;
-      sync();
-    }
-
-    reducedMotion.addEventListener('change', sync);
-    window.addEventListener('maxer-ui-preferences-change', sync);
-    document.addEventListener('visibilitychange', sync);
-
+    window.addEventListener('maxer-motion-preview', onPreview);
     return {
       destroy() {
-        observer?.disconnect();
-        reducedMotion.removeEventListener('change', sync);
-        window.removeEventListener('maxer-ui-preferences-change', sync);
-        document.removeEventListener('visibilitychange', sync);
-        stop();
+        window.removeEventListener('maxer-motion-preview', onPreview);
+        node.classList.remove('is-playing');
       }
     };
+  }
+
+  function playMotionStylePreview(style: string) {
+    window.dispatchEvent(new CustomEvent<string>('maxer-motion-preview', { detail: style }));
   }
 
   type PendingPreferenceConfirmation =
@@ -1372,7 +1338,7 @@
         <div class="motion-style-grid">
           {#each MOTION_STYLES as style (style.value)}
             <label class="motion-style-option" class:chosen={interfacePreferences.motionStyle === style.value} data-motion-style={style.value}>
-              <input type="radio" name="motion-style" value={style.value} bind:group={interfacePreferences.motionStyle} onchange={persistInterfacePreferences} />
+              <input type="radio" name="motion-style" value={style.value} bind:group={interfacePreferences.motionStyle} onchange={() => { persistInterfacePreferences(); playMotionStylePreview(style.value); }} />
               <span class="motion-style-preview" use:animateMotionPreview aria-hidden="true">
                 <span class="motion-preview-heading">
                   <span class="motion-preview-brand"></span>
