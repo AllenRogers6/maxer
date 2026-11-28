@@ -71,7 +71,7 @@
   }
 </script>
 
-<section class="global-queue-panel content standalone" aria-labelledby="global-queue-title">
+<section class="global-queue-panel" aria-labelledby="global-queue-title">
   <div class="global-queue-copy">
     <p class="eyebrow">AUTOMATION CONTROL</p>
     <h2 id="global-queue-title">Application queue control</h2>
