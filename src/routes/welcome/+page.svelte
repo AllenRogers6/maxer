@@ -179,8 +179,11 @@
     title="Set up your workspace"
     description="Choose your appearance, connect files you already have, and add job sources. This setup is optional; every choice can be changed later."
   >
-    <Badge slot="actions" tone="info">Step {step} of 3</Badge>
-    <button slot="actions" class="quiet-button" type="button" onclick={() => finish(true)} disabled={busy}>Skip setup</button>
+    <svelte:fragment slot="actions">
+
+    <Badge  tone="info">Step {step} of 3</Badge>
+    <button  class="quiet-button" type="button" onclick={() => finish(true)} disabled={busy}>Skip setup</button>
+    </svelte:fragment>
   </PageHeader>
 
   <div class="welcome-progress" role="progressbar" aria-label="First-run setup progress" aria-valuemin="1" aria-valuemax="3" aria-valuenow={step}>
