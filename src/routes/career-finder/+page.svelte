@@ -353,7 +353,7 @@
 </svelte:head>
 
 <main class="content standalone career-finder-page">
-  <PageHeader eyebrow="CAREER DISCOVERY" title="Find My Career" description="Explore occupations, compare real job requirements and market data, and find paths that fit your interests and work values." />
+  <PageHeader title="Find My Career" description="Explore occupations, compare real job requirements and market data, and find paths that fit your interests and work values." />
   <section class="career-hub-panel career-shortlist-panel">
     <div class="career-hub-heading">
       <div><Badge tone="info">Your career workspace</Badge><h2>Saved careers and comparison</h2><p>Keep up to 12 options in one private shortlist. Compare pay, outlook, entry education, and your assessment match before choosing a path.</p></div>
