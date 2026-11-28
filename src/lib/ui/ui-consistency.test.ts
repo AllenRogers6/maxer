@@ -36,6 +36,7 @@ const legacyAppStyles = readFileSync(new URL('../../routes/app.css', import.meta
 const select = readFileSync(new URL('../components/ui/Select.svelte', import.meta.url), 'utf8');
 const commandPalette = readFileSync(new URL('../components/ui/CommandPalette.svelte', import.meta.url), 'utf8');
 const badge = readFileSync(new URL('../components/ui/Badge.svelte', import.meta.url), 'utf8');
+const jobPagination = readFileSync(new URL('../components/ui/JobPagination.svelte', import.meta.url), 'utf8');
 const onboardingPage = readFileSync(new URL('../../routes/onboarding/+page.svelte', import.meta.url), 'utf8');
 const careerFinderPage = readFileSync(new URL('../../routes/career-finder/+page.svelte', import.meta.url), 'utf8');
 const pluginsPage = readFileSync(new URL('../../routes/plugins/+page.svelte', import.meta.url), 'utf8');
@@ -509,6 +510,17 @@ describe('application UI consistency', () => {
     expect(pluginsPage).toContain('.plugin-capability-diff li small{color:var(--mx-muted);font-size:12px}');
     expect(pluginsPage).toContain('.plugin-source-review>summary{display:flex;min-height:44px;');
     expect(pluginsPage).toContain('font:12px/1.55 ui-monospace,monospace;');
+  });
+
+
+  it('makes pagination boundaries genuinely disabled and keeps page jumps client-side', () => {
+    expect(jobPagination).toContain("import { goto } from '$app/navigation';");
+    expect(jobPagination).toContain("void goto(hrefForPage(requestedPage));");
+    expect(jobPagination).toContain('tabindex={currentPage <= 1 ? -1 : undefined}');
+    expect(jobPagination).toContain('if (currentPage <= 1) event.preventDefault();');
+    expect(jobPagination).toContain('tabindex={currentPage >= pageCount ? -1 : undefined}');
+    expect(jobPagination).toContain('if (currentPage >= pageCount) event.preventDefault();');
+    expect(appStyles).toContain('.job-list-pagination .fine-print{margin:0;font-size:11px}');
   });
 
 });
