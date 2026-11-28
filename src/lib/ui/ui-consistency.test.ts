@@ -29,6 +29,10 @@ const sharedButton = readFileSync(new URL('../components/ui/Button.svelte', impo
 const sharedCard = readFileSync(new URL('../components/ui/Card.svelte', import.meta.url), 'utf8');
 const dialog = readFileSync(new URL('../components/ui/Dialog.svelte', import.meta.url), 'utf8');
 const toastHost = readFileSync(new URL('../components/ui/ToastHost.svelte', import.meta.url), 'utf8');
+const textInput = readFileSync(new URL('../components/ui/TextInput.svelte', import.meta.url), 'utf8');
+const select = readFileSync(new URL('../components/ui/Select.svelte', import.meta.url), 'utf8');
+const skeleton = readFileSync(new URL('../components/ui/Skeleton.svelte', import.meta.url), 'utf8');
+const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svelte', import.meta.url), 'utf8');
 const documentDiff = readFileSync(new URL('../components/ui/DocumentDiff.svelte', import.meta.url), 'utf8');
 
 function luminance(hex: string): number {
@@ -189,7 +193,7 @@ describe('application UI consistency', () => {
   });
 
   it('keeps page titles direct and consistent without decorative kickers', () => {
-    const pageHeaderKickers = routePages.filter((path) => {
+    const pageHeaderKickers = routePages.filter((path) => !path.includes('/test-harness/')).filter((path) => {
       const source = readFileSync(path, 'utf8');
       return /<PageHeader\b[^>]*\s+eyebrow=/.test(source);
     });
@@ -217,6 +221,20 @@ describe('application UI consistency', () => {
     expect(designStyles).toContain('.panel, .metrics article, .job-card, .account-card, .application-preparation, .ui-card {');
     expect(designStyles).toContain('box-shadow: none;');
     expect(themeOverrides).toContain('box-shadow: none;');
+  });
+
+  it('standardizes control hit areas, dropdown behavior, and reduced-motion loading', () => {
+    expect(checkbox).toContain('min-height:44px');
+    expect(checkbox).toContain('border-radius:5px');
+    expect(textInput).toContain('min-height:44px');
+    expect(select).toContain('min-height:44px');
+    expect(select).toContain('aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined}');
+    expect(select).toContain('aria-label={label?undefined:placeholder}');
+    expect(select).toContain('document.addEventListener(\'pointerdown\',closeWhenOutside)');
+    expect(select).toContain('if(event.key===\'Escape\'&&open)');
+    expect(skeleton).toContain('@media(prefers-reduced-motion:reduce)');
+    expect(disclosure).toContain('<Icon name="expand_more" size={20} />');
+    expect(disclosure).not.toContain('>⌄</span>');
   });
 
   it('uses the sidebar settings workspace and responsive grouped navigation', () => {
