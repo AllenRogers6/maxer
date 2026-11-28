@@ -82,9 +82,13 @@ test('deduplicates repeated child references during shutdown', async () => {
 
 test('retries transient provider responses before resolving server readiness', async () => {
   const child = fakeChild();
-  const request = vi.fn()
-    .mockResolvedValueOnce(new Response('temporarily unavailable', { status: 503 }))
-    .mockResolvedValueOnce(new Response('ready', { status: 200 }));
+  let requestCount = 0;
+  const request = async () => {
+    requestCount += 1;
+    return requestCount === 1
+      ? new Response('temporarily unavailable', { status: 503 })
+      : new Response('ready', { status: 200 });
+  };
 
   await waitForHttpServer('http://127.0.0.1:4173', child, {
     fetchImpl: request,
@@ -93,33 +97,41 @@ test('retries transient provider responses before resolving server readiness', a
     pollIntervalMs: 1
   });
 
-  assert.equal(request.mock.calls.length, 2);
+  assert.equal(requestCount, 2);
 });
 
 test('treats a reachable client error response as a ready server', async () => {
-  const request = vi.fn().mockResolvedValue(new Response('not found', { status: 404 }));
+  let requestCount = 0;
+  const request = async () => {
+    requestCount += 1;
+    return new Response('not found', { status: 404 });
+  };
   await waitForHttpServer('http://127.0.0.1:4173', undefined, {
     fetchImpl: request,
     timeoutMs: 100,
     pollIntervalMs: 1
   });
-  assert.equal(request.mock.calls.length, 1);
+  assert.equal(requestCount, 1);
 });
 
 test('fails immediately when the server child exits before becoming ready', async () => {
   const child = fakeChild();
   child.exitCode = 1;
-  const request = vi.fn();
+  const request = async () => new Response('not found', { status: 404 });
 
   await assert.rejects(
     waitForHttpServer('http://127.0.0.1:4173', child, { fetchImpl: request }),
     /server exited with code 1/
   );
-  assert.equal(request.mock.calls.length, 0);
+  assert.equal(requestCount, 0);
 });
 
 test('reports a bounded readiness timeout after repeated server errors', async () => {
-  const request = vi.fn().mockResolvedValue(new Response('starting', { status: 503 }));
+  let requestCount = 0;
+  const request = async () => {
+    requestCount += 1;
+    return new Response('starting', { status: 503 });
+  };
   await assert.rejects(
     waitForHttpServer('http://127.0.0.1:4173', undefined, {
       fetchImpl: request,
@@ -129,11 +141,11 @@ test('reports a bounded readiness timeout after repeated server errors', async (
     }),
     /did not become ready within 12 milliseconds.*HTTP 503/
   );
-  assert.ok(request.mock.calls.length > 0);
+  assert.ok(requestCount > 0);
 });
 
 test('stops polling immediately when application shutdown begins', async () => {
-  const request = vi.fn();
+  const request = async () => new Response('ready', { status: 200 });
   await assert.rejects(
     waitForHttpServer('http://127.0.0.1:4173', undefined, {
       fetchImpl: request,
@@ -141,7 +153,7 @@ test('stops polling immediately when application shutdown begins', async () => {
     }),
     /Maxer is shutting down/
   );
-  assert.equal(request.mock.calls.length, 0);
+  assert.equal(requestCount, 0);
 });
 
 
