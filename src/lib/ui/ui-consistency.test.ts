@@ -82,12 +82,17 @@ describe('application UI consistency', () => {
   it('uses one token owner for static fallbacks and keeps guest preview theme-aware', () => {
     expect(designStyles).toContain('--mx-background: #F4F7F8');
     expect(appStyles).not.toMatch(/--mx-[\w-]+\s*:/);
+    expect(appStyles).not.toMatch(/color-scheme:\s*light/);
+    expect(appStyles.match(/:root\s*\{/g)).toHaveLength(1);
+    expect(appStyles).not.toMatch(/\.global-nav\s*\{|\.topbar\s*\{|\.page-heading\s*\{/);
+    expect(designStyles).toContain('.back-to-top {');
     expect(themeOverrides).not.toMatch(/--mx-[\w-]+\s*:/);
+    expect(themeOverrides.match(/:root\s*\{/g)).toHaveLength(0);
     expect(homePage).toContain('class:guest-mode={data.guest}');
     expect(homePage).not.toMatch(/\.guest-demo\s*\{/);
     expect(themeOverrides).toContain('.auth-shell.guest-mode .auth-card');
     expect(themeOverrides).toContain('.guest-demo-list article');
-    expect(themeOverrides.match(/\.guest-demo\s*\{/g)).toHaveLength(1);
+    expect(themeOverrides.match(/\.guest-demo\s*\{\s*display:\s*grid/g)).toHaveLength(1);
   });
 
   it('places application controls inside their destination pages instead of the global shell', () => {
