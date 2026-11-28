@@ -212,8 +212,8 @@
   .extension-summary small { color: var(--mx-muted); font-size: 12px; }
   .extension-section-nav { display: flex; flex-wrap: wrap; gap: .45rem; }
   .extension-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); color: var(--mx-muted); font-size: 12px; font-weight: 700; text-decoration: none; }
-  .extension-section-nav a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
-  .extension-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 12px; }
+  .extension-section-nav a:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .extension-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent-strong); font-size: 12px; }
   .extension-connections #connection-create,.extension-connections #connection-list,.extension-connections #extension-safety { scroll-margin-top: 24px; }
   .extension-connections .panel { min-width: 0; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .section-heading { margin-bottom: 1rem; }
@@ -224,7 +224,7 @@
   .extension-connections fieldset { border: 1px solid var(--mx-border); border-radius: 10px; padding: .8rem; }
   .extension-connections legend { color: var(--mx-text); font-weight: 650; padding: 0 .3rem; }
   .permission-option { display: flex; align-items: flex-start; gap: .65rem; padding: .55rem 0; color: var(--mx-text); font-weight: 400; }
-  .permission-option input { margin-top: .25rem; accent-color: var(--mx-accent); }
+  .permission-option input { margin-top: .25rem; accent-color: var(--mx-accent-strong); }
   .permission-option span { display: grid; gap: .15rem; }
   .permission-option small,.connection-row small { color: var(--mx-muted); line-height: 1.45; }
   .extension-connections button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; border: 1px solid transparent; border-radius: 9px; padding: .6rem .85rem; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
