@@ -213,7 +213,7 @@
   .diagnostic-event summary { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--mx-accent-strong); font-size: .78rem; font-weight: 650; }
   .diagnostic-event pre { overflow: auto; max-height: 22rem; margin-top: .55rem; padding: .8rem; border: 1px solid var(--mx-border); border-radius: .6rem; background: var(--mx-surface-muted); color: var(--mx-text); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .76rem; }
   .diagnostic-empty { display: grid; justify-items: center; gap: .55rem; padding: 2.2rem 1rem; border: 1px dashed var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface-muted); text-align: center; }
-  .diagnostic-empty > span { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 14px; background: var(--mx-accent-soft); color: var(--mx-accent); }
+  .diagnostic-empty > span { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 14px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .diagnostic-empty h2 { margin: 0; font-size: 1.1rem; }
   .diagnostic-empty p { max-width: 480px; margin: 0 0 .3rem; color: var(--mx-muted); font-size: .82rem; line-height: 1.5; }
   .diagnostic-confirm-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
