@@ -328,9 +328,12 @@ async function confirmVersion() {
     title="Job-specific resume"
     description={data.job.title + ' · ' + data.job.employerName + ' · ' + (data.job.locationText ?? 'Location not disclosed')}
   >
-    <a slot="actions" class="secondary" href="/applications">Applications</a>
-    <a slot="actions" class="quiet-button" href={'/cover-letters/' + data.job.id}>Cover letter</a>
-    {#if current}<Badge slot="actions" tone={current.status === 'confirmed' ? 'success' : 'warning'}>{current.status === 'confirmed' ? 'Confirmed version' : 'Draft saved'}</Badge>{/if}
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/applications">Applications</a>
+    <a  class="quiet-button" href={'/cover-letters/' + data.job.id}>Cover letter</a>
+    {#if current}<Badge  tone={current.status === 'confirmed' ? 'success' : 'warning'}>{current.status === 'confirmed' ? 'Confirmed version' : 'Draft saved'}</Badge>{/if}
+    </svelte:fragment>
   </PageHeader>
 
   <div class="tailor-integrity-note">
