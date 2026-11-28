@@ -290,7 +290,7 @@ export function profileLocationParts(profile: ExtractedResumeProfile): { city: s
   const postalMatch = /\b(\d{5}(?:-\d{4})?)\s*$/.exec(location);
   const withoutPostal = postalMatch ? location.slice(0, postalMatch.index).trim() : location;
   const segments = withoutPostal.split(',').map((part) => part.trim()).filter(Boolean);
-  const stateFromSegments = segments.length > 1 ? segments[1]!.replace(/\s+United States$/i, '').trim() : '';
+  const stateFromSegments = segments[1]?.replace(/\s+United States$/i, '').trim() ?? '';
   return {
     city: profile.city?.trim() || segments[0] || '',
     state: profile.state?.trim() || stateFromSegments,
@@ -320,8 +320,9 @@ export function parseConfirmedProfileName(fullName: string): {
   const multiWordParticles = ['de la', 'de las', 'de los', 'van der', 'van den', 'von der', 'von den'];
   const preceding = tokens.slice(0, -1).join(' ').toLowerCase();
   const matchedParticle = multiWordParticles.find((particle) => preceding.endsWith(particle));
-  const hasSingleWordSurnameParticle = tokens.length > 2 &&
-    /^(?:de|del|da|das|dos|do|di|du|van|von|la|le|bin|al|st|ter)$/i.test(tokens.at(-2)!);
+  const previousToken = tokens.at(-2);
+  const hasSingleWordSurnameParticle = tokens.length > 2 && previousToken !== undefined &&
+    /^(?:de|del|da|das|dos|do|di|du|van|von|la|le|bin|al|st|ter)$/i.test(previousToken);
   if (tokens.length > 3 && !matchedParticle && !hasSingleWordSurnameParticle) {
     return { firstName: '', middleName: '', middleInitial: '', lastName: '', suffix };
   }
@@ -413,15 +414,18 @@ function parseEducationProfileRecords(profile: ExtractedResumeProfile): Educatio
       if (gpa?.[1]) current.gpa ||= gpa[1];
       const range = /((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?\s+)?(?:19|20)\d{2})\s*(?:-|–|—|to)\s*((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?\s+)?(?:19|20)\d{2})/i.exec(segment);
       if (range) {
-        current.startDate ||= range[1]!.trim();
-        current.endDate ||= range[2]!.trim();
+        const [, startDate, endDate] = range;
+        if (startDate) current.startDate ||= startDate.trim();
+        if (endDate) current.endDate ||= endDate.trim();
       } else {
         const years = [...segment.matchAll(datePattern)].map((match) => match[0]);
-        if (years.length && !current.graduationDate) current.graduationDate = years.at(-1)!;
+        const lastYear = years.at(-1);
+        if (lastYear && !current.graduationDate) current.graduationDate = lastYear;
       }
       if (!current.graduationDate) {
         const graduation = /\b(?:graduated|graduation|completed)\b[^,;|]*(?:(?:19|20)\d{2})/i.exec(segment);
-        if (graduation) current.graduationDate = (graduation[0].match(/(?:19|20)\d{2}/) ?? [''])[0]!;
+        const graduationYear = graduation?.[0].match(/(?:19|20)\d{2}/)?.[0];
+        if (graduationYear) current.graduationDate = graduationYear;
       }
     }
   }
@@ -432,7 +436,7 @@ function parseEducationProfileRecords(profile: ExtractedResumeProfile): Educatio
 function profileExperienceEntries(profile: ExtractedResumeProfile) {
   return buildStructuredResumeEntries(profile)
     .filter((entry) => entry.section === 'experience' && entry.entryType === 'experience')
-    .sort((left, right) => left.sortOrder - right.sortOrder);
+    .toSorted((left, right) => left.sortOrder - right.sortOrder);
 }
 
 export function parseProfileMonthYear(value: string): string | null {
@@ -442,14 +446,17 @@ export function parseProfileMonthYear(value: string): string | null {
   let month = '';
   let match = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(source);
   if (match) {
-    year = match[1]!;
-    month = match[2]!;
+    const [, parsedYear, parsedMonth] = match;
+    year = parsedYear ?? '';
+    month = parsedMonth ?? '';
   } else if ((match = /^(\d{1,2})[/-](\d{4})$/.exec(source))) {
-    month = match[1]!.padStart(2, '0');
-    year = match[2]!;
+    const [, parsedMonth, parsedYear] = match;
+    month = parsedMonth?.padStart(2, '0') ?? '';
+    year = parsedYear ?? '';
   } else if ((match = /^(\d{4})[/-](\d{1,2})$/.exec(source))) {
-    year = match[1]!;
-    month = match[2]!.padStart(2, '0');
+    const [, parsedYear, parsedMonth] = match;
+    year = parsedYear ?? '';
+    month = parsedMonth?.padStart(2, '0') ?? '';
   } else if ((match = /^([a-z]{3,9})[,\s]+(\d{4})$/i.exec(source))) {
     const months: Record<string, string> = {
       jan: '01', january: '01', feb: '02', february: '02',
@@ -458,8 +465,9 @@ export function parseProfileMonthYear(value: string): string | null {
       aug: '08', august: '08', sep: '09', sept: '09', september: '09',
       oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12'
     };
-    month = months[match[1]!.toLowerCase()] ?? '';
-    year = match[2]!;
+    const [, monthName, parsedYear] = match;
+    month = months[monthName?.toLowerCase() ?? ''] ?? '';
+    year = parsedYear ?? '';
   }
   const monthNumber = Number(month);
   if (!/^\d{4}$/.test(year) || monthNumber < 1 || monthNumber > 12) return null;
@@ -519,8 +527,10 @@ function highestEducationRecordIndex(records: EducationProfileRecord[]): number 
     if (/\b(?:ged|high school|secondary|diploma)\b/i.test(degree)) return 1;
     return 0;
   };
-  return records.reduce((bestIndex, record, index) =>
-    rank(record.degree) > rank(records[bestIndex]!.degree) ? index : bestIndex, 0);
+  return records.reduce((bestIndex, record, index) => {
+    const bestRecord = records[bestIndex];
+    return bestRecord && rank(record.degree) > rank(bestRecord.degree) ? index : bestIndex;
+  }, 0);
 }
 
 function profileRecordIndex(
@@ -772,7 +782,10 @@ export function resolveConfirmedProfileControlIndex(
     .filter(({ candidate }) => candidate.visible !== false &&
       candidate.tagName === expected.tagName && candidate.type === expected.type &&
       (!expected.role || candidate.role === expected.role));
-  const uniqueMatch = (matches: typeof compatible): number | null => matches.length === 1 ? matches[0]!.index : null;
+  const uniqueMatch = (matches: typeof compatible): number | null => {
+    const match = matches[0];
+    return matches.length === 1 && match ? match.index : null;
+  };
   const identifiers: Array<((candidate: ConfirmedProfileControlIdentity) => boolean) | null> = [
     expected.id ? (candidate) => candidate.id === expected.id : null,
     expected.name ? (candidate) => candidate.name === expected.name &&

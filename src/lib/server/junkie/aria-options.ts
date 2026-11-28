@@ -61,7 +61,7 @@ function canonicalOptionPairs(options: readonly JunkieExpectedOption[]): string[
   return [...new Set(options.filter((option) => !isPlaceholderOption(option)).map((option) => JSON.stringify([
     option.label.replace(/\s+/g, ' ').trim(),
     option.value.replace(/\s+/g, ' ').trim()
-  ])))].sort();
+  ])))].toSorted();
 }
 
 export function junkieExpectedOptionsMatch(
@@ -156,14 +156,15 @@ export async function selectJunkieAriaOptionById(
     };
   }
   const matches = snapshot.options.filter((option) => option.optionId === optionId);
-  if (matches.length !== 1 || matches[0]!.disabled) {
+  const matchedOption = matches[0];
+  if (matches.length !== 1 || !matchedOption || matchedOption.disabled) {
     return {
       stage: matches.length > 1 ? 'ambiguous' : 'no_match',
       selected: snapshot.selected, optionCount: snapshot.optionCount, matchCount: matches.length,
       reason: 'The option ID does not identify exactly one enabled employer option.'
     };
   }
-  const target = matches[0]!;
+  const target = matchedOption;
   const exactValue = JSON.stringify([target.label, target.value]);
   return selectJunkieAriaOptions(
     page, control, [exactValue], false, repairExisting,
@@ -279,10 +280,24 @@ export async function selectJunkieAriaOptions(
       ...(resolution.reason ? { reason: resolution.reason } : {})
     };
   }
-  const targets = resolution.matches.map((options) => options[0]!);
+  const targets = resolution.matches.flatMap((options) => options[0] ? [options[0]] : []);
+  if (targets.length !== resolution.matches.length) {
+    await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
+    return {
+      stage: 'not_retained', selected: state.selected, optionCount: state.options.length, matchCount: targets.length,
+      reason: 'Every reviewed employer choice must identify exactly one available option.'
+    };
+  }
   const token = 'junkie-' + questionId.replace(/[^a-z0-9-]/gi, '').slice(0, 72);
   for (let index = 0; index < targets.length; index += 1) {
-    const target = targets[index]!;
+    const target = targets[index];
+    if (!target) {
+      await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
+      return {
+        stage: 'not_retained', selected: state.selected, optionCount: state.options.length, matchCount: targets.length,
+        reason: 'The employer option changed before selection.'
+      };
+    }
     state = await readState(control);
     if (!state.options.length && multiple && state.role !== 'listbox') {
       await control.click({ timeout: 1500 }).catch(() => undefined);
@@ -302,7 +317,8 @@ export async function selectJunkieAriaOptions(
     const currentOption = state.options.filter((option) =>
       option.label === target.label && option.value === target.value
     );
-    if (currentOption.length !== 1 || currentOption[0]!.disabled) {
+    const currentTarget = currentOption[0];
+    if (currentOption.length !== 1 || !currentTarget || currentTarget.disabled) {
       await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
       return {
         stage: 'not_retained',
@@ -312,7 +328,7 @@ export async function selectJunkieAriaOptions(
           : 'The employer option list changed before Maxer could safely select the reviewed value.'
       };
     }
-    if (currentOption[0]!.selected) continue;
+    if (currentTarget.selected) continue;
     const stamped = await control.evaluateAll((elements, argument) => {
       const trigger = elements[0] as HTMLElement | undefined;
       if (!trigger || !argument) return 0;
@@ -344,7 +360,9 @@ export async function selectJunkieAriaOptions(
             option.getAttribute('value') || (option.textContent || '').replace(/\\s+/g, ' ').trim()) === argument.value;
       });
       if (exact.length !== 1) return exact.length;
-      exact[0]!.setAttribute('data-maxer-junkie-option-uid', argument.token);
+      const exactOption = exact[0];
+      if (!exactOption) return exact.length;
+      exactOption.setAttribute('data-maxer-junkie-option-uid', argument.token);
       return 1;
     }, { label: target.label, value: target.value, token: token + '-' + index });
     if (stamped !== 1) {
@@ -369,13 +387,14 @@ export async function selectJunkieAriaOptions(
   }
   await control.press('Escape', { timeout: 1000 }).catch(() => undefined);
   state = await readState(control);
+  const requestedAnswer = requested[0];
   const verified = multiple
     ? targets.every((target) => state.options.some((option) =>
         option.selected && option.label === target.label && option.value === target.value
       ) || state.selected.some((value) => matcher(target.label, value, value)))
-    : targets.length === 1 && (
-        state.options.some((option) => option.selected && matcher(requested[0]!, option.label, option.value)) ||
-        state.selected.some((value) => matcher(requested[0]!, value, value))
+    : targets.length === 1 && requestedAnswer !== undefined && (
+        state.options.some((option) => option.selected && matcher(requestedAnswer, option.label, option.value)) ||
+        state.selected.some((value) => matcher(requestedAnswer, value, value))
       );
   return verified
     ? {
