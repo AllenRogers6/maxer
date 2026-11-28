@@ -1,5 +1,6 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+  import { invalidateAll } from '$app/navigation';
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
@@ -107,7 +108,8 @@ Maxer.on('jobs.decorate', (job) => ({
       const response=await fetch(selected?'/api/plugins/'+selected.id:'/api/plugins',{method:selected?'PATCH':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
       const result=await response.json() as {error?:string};
       if(!response.ok)throw new Error(result.error??'Plugin could not be saved.');
-      location.reload();
+      await invalidateAll();
+      plugins = [...data.plugins];
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin could not be saved.'}
     finally{busy=false}
   }
@@ -124,7 +126,8 @@ Maxer.on('jobs.decorate', (job) => ({
   async function toggle(plugin:Plugin){
     const payload={name:plugin.name,version:plugin.version,description:plugin.description,rules:plugin.rules,sourceCode:plugin.sourceCode,permissions:plugin.permissions,enabled:!plugin.enabled};
     const response=await fetch('/api/plugins/'+plugin.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
-    if(response.ok)location.reload();
+    if(response.ok)await invalidateAll();
+      plugins = [...data.plugins];
     else error='Plugin state could not be updated.';
   }
   function remove(plugin:Plugin){
@@ -136,7 +139,8 @@ Maxer.on('jobs.decorate', (job) => ({
     const plugin = pendingPlugin;
     deleteDialogOpen = false;
     const response=await fetch('/api/plugins/'+plugin.id,{method:'DELETE'});
-    if(response.ok)location.reload();else error='Plugin could not be deleted.';
+    if(response.ok)await invalidateAll();
+      plugins = [...data.plugins];else error='Plugin could not be deleted.';
     pendingPlugin = null;
   }
   async function inspectPluginFile(event:Event){
@@ -167,7 +171,8 @@ Maxer.on('jobs.decorate', (job) => ({
       const response=await fetch('/api/plugins/install',{method:'POST',body:form});
       const result=await response.json() as {error?:string};
       if(!response.ok)throw new Error(result.error??'Plugin package could not be installed.');
-      packageDialogOpen=false;location.reload();
+      packageDialogOpen=false;await invalidateAll();
+      plugins = [...data.plugins];
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin package could not be installed.'}
     finally{packageImporting=false}
   }
@@ -183,7 +188,8 @@ Maxer.on('jobs.decorate', (job) => ({
       const response=await fetch('/api/plugins',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(manifest)});
       const result=await response.json() as {error?:string};
       if(!response.ok)throw new Error(result.error??'Plugin import was rejected.');
-      location.reload();
+      await invalidateAll();
+      plugins = [...data.plugins];
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin file is invalid.'}
     finally{importing=false}
   }
