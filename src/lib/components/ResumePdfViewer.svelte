@@ -316,8 +316,8 @@
   .pdf-page-controls button, .pdf-zoom-controls button {
     display: grid;
     place-items: center;
-    min-width: 30px;
-    min-height: 30px;
+    min-width: 44px;
+    min-height: 44px;
     border: 1px solid var(--mx-border);
     border-radius: 7px;
     background: var(--mx-surface);
