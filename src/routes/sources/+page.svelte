@@ -875,7 +875,7 @@
   <title>Sources · Maxer</title>
   <meta name="description" content="Manage connected job boards, employer ATS integrations, and permission-reviewed career-page sources." />
 </svelte:head>
-<main class="content standalone source-page">
+<main class="content standalone source-page source-workspace">
   <PageHeader
     eyebrow="SOURCE COVERAGE"
     title="Job sources"
