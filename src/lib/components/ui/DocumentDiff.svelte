@@ -45,13 +45,13 @@
 
   del {
     color: var(--mx-danger);
-    background: color-mix(in srgb, var(--danger, #a12b2b) 12%, transparent);
+    background: var(--mx-danger-soft);
     text-decoration-thickness: 2px;
   }
 
   ins {
     color: var(--mx-success);
-    background: color-mix(in srgb, var(--success, #167044) 12%, transparent);
+    background: var(--mx-success-soft);
     text-decoration: underline;
     text-decoration-thickness: 2px;
   }
