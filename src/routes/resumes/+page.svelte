@@ -523,36 +523,37 @@
       <div class="resume-card-grid library-card-grid">
         {#each pagedLibraryItems as item (item.kind + ':' + item.id)}
           <article class="job-card library-resume-card">
-            <div class="library-preview-sheet" role="button" tabindex="0" aria-label={'Preview ' + item.name}
-              onclick={() => previewResume(item)}
-              onkeydown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  void previewResume(item);
-                }
-              }}>
-              <ResumePdfThumbnail src={item.previewUrl} />
-              <span class="library-preview-label">First page · click to preview full document</span>
+            <div class="library-preview-sheet">
+              <button class="library-preview-open" type="button" aria-label={'Preview ' + item.name} onclick={() => previewResume(item)}>
+                <ResumePdfThumbnail src={item.previewUrl} />
+                <span class="sr-only">Preview {item.name}</span>
+              </button>
+              <div class="library-preview-overlay">
+                <strong class="library-preview-name">{item.name}</strong>
+                <div class="library-preview-actions">
+                  <button class="secondary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}>Preview</button>
+                  <a class="secondary" href={item.editUrl}>{item.kind === 'builder' ? 'Edit resume' : 'Edit a copy'}</a>
+                  {#if item.kind === 'uploaded'}
+                    <a href={'/api/resumes/' + item.id}>Download original</a>
+                    <button class="quiet-button" type="button" onclick={() => extractResume(item.id, item.name)} disabled={busy}>Extract details</button>
+                  {/if}
+                </div>
+              </div>
             </div>
             <div class="library-resume-copy">
               <div class="library-item-meta">
                 <span class={'library-kind library-kind-' + item.kind}>{item.kind === 'uploaded' ? 'Imported' : item.kind === 'builder' ? 'Resume Studio' : 'Job tailored'}</span>
                 <span>{item.format}</span>
               </div>
-              <h3>{item.name}</h3>
               <p class="fine-print">{item.details}</p>
               <p class="fine-print">Updated {new Date(item.updatedAt).toLocaleString()}</p>
-              <div class="job-actions library-actions">
-                <button class="secondary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}>Preview</button>
-                <a class="secondary" href={item.editUrl}>{item.kind === 'builder' ? 'Edit resume' : 'Edit a copy'}</a>
-                {#if item.kind === 'uploaded'}
-                  <a href={'/api/resumes/' + item.id}>Download original</a>
-                  <button class="quiet-button" type="button" onclick={() => extractResume(item.id, item.name)} disabled={busy}>Extract details</button>
-                  <DisclosureSection id={'resume-delete-' + item.id} title="Advanced" summary="Delete original file" tier="advanced" description="This permanently removes the original uploaded file from local storage. Saved and tailored resume copies are managed separately.">
+              {#if item.kind === 'uploaded'}
+                <div class="library-copy-actions">
+                  <DisclosureSection id={'resume-delete-' + item.id} title="Delete original" summary="Permanently remove the imported file" tier="advanced" description="This permanently removes the original uploaded file from local storage. Saved and tailored resume copies are managed separately.">
                     <button class="danger-button" type="button" onclick={() => requestRemoveResume(item.id)} disabled={busy}>Delete file</button>
                   </DisclosureSection>
-                {/if}
-              </div>
+                </div>
+              {/if}
             </div>
           </article>
         {/each}
@@ -613,9 +614,19 @@
   .library-counts strong { color: var(--mx-text); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
   .library-counts small { margin-top: .25rem; }
   .library-card-grid { align-items: stretch; }
-  .library-resume-card { display: grid; grid-template-columns: minmax(105px, .34fr) minmax(0, 1fr); gap: .9rem; min-width: 0; }
-  .library-preview-sheet { display: grid; justify-items: center; align-content: start; gap: .4rem; min-width: 0; padding: .55rem; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface-muted); color: inherit; cursor: pointer; text-align: center; }
-  .library-preview-label { color: var(--mx-muted); font-size: .68rem; }
+  .library-resume-card { display: grid; grid-template-columns: minmax(130px, .38fr) minmax(0, 1fr); gap: .9rem; min-width: 0; }
+  .library-preview-sheet { position: relative; display: grid; align-content: start; min-width: 0; min-height: 220px; overflow: hidden; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface-muted); }
+  .library-preview-open { display: block; width: 100%; min-width: 0; min-height: 220px; padding: 0; overflow: hidden; border: 0; border-radius: inherit; background: transparent; cursor: zoom-in; }
+  .library-preview-open :global(.resume-thumbnail) { min-height: 220px; aspect-ratio: auto; }
+  .library-preview-open :global(canvas) { max-width: 100%; }
+  .library-preview-overlay { position: absolute; inset: 0; z-index: 2; display: grid; align-content: center; gap: .9rem; padding: .85rem; overflow-y: auto; background: rgb(12 27 30 / 91%); color: #fff; opacity: 0; visibility: hidden; transition: opacity var(--mx-motion-fast), visibility var(--mx-motion-fast); }
+  .library-preview-sheet:hover .library-preview-overlay, .library-preview-sheet:focus-within .library-preview-overlay { opacity: 1; visibility: visible; }
+  .library-preview-name { color: #fff; font-size: .82rem; line-height: 1.3; overflow-wrap: anywhere; }
+  .library-preview-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .library-preview-actions a, .library-preview-actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: .35rem .5rem; border: 1px solid rgb(255 255 255 / 28%); border-radius: 8px; background: rgb(255 255 255 / 10%); color: #fff; font-size: .7rem; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none; }
+  .library-preview-actions a:hover, .library-preview-actions button:hover { background: rgb(255 255 255 / 20%); color: #fff; }
+  .library-preview-actions button:disabled { opacity: .55; cursor: wait; }
+  .library-copy-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .25rem; }
   .library-resume-copy { display: grid; align-content: start; gap: .35rem; min-width: 0; }
   .library-resume-copy h3 { margin: 0; overflow-wrap: anywhere; font-size: 1rem; }
   .library-resume-copy p { margin: 0; overflow-wrap: anywhere; }
@@ -623,8 +634,6 @@
   .library-kind { display: inline-flex; padding: .2rem .45rem; border-radius: 5px; background: var(--mx-surface-muted); color: var(--mx-text); font-weight: 700; }
   .library-kind-builder { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .library-kind-tailored { background: var(--mx-info-soft); color: var(--mx-info); }
-  .library-actions { align-items: center; margin-top: .35rem; gap: .45rem; }
-  .library-actions button, .library-actions a { min-height: 32px; padding: .35rem .6rem; font-size: .76rem; }
   .library-pagination { display: flex; justify-content: center; align-items: center; gap: .8rem; padding: .75rem 0; color: var(--mx-muted); font-size: .82rem; }
   .library-pagination span { min-width: 150px; text-align: center; }
   .library-pagination small { display: block; font-size: .7rem; }
@@ -635,10 +644,14 @@
     .resume-library-page :global(.ui-page-actions a) { flex: 1 1 auto; }
     .resume-workflow-step { padding: 11px; }
   }
+  @media (hover: none) {
+    .library-preview-overlay { position: relative; inset: auto; opacity: 1; visibility: visible; padding: .75rem; border-top: 1px solid var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
+    .library-preview-name { color: var(--mx-text); }
+    .library-preview-actions a, .library-preview-actions button { border-color: var(--mx-border); background: var(--mx-accent-soft); color: var(--mx-text); }
+  }
   @media (max-width: 620px) {
-    .library-resume-card { grid-template-columns: 92px minmax(0, 1fr); gap: .65rem; padding: .7rem; }
-    .library-preview-sheet { padding: .35rem; }
-    .resume-thumbnail { min-height: 135px; }
+    .library-resume-card { grid-template-columns: minmax(0, 1fr); gap: .65rem; padding: .7rem; }
+    .library-preview-sheet { width: min(100%, 220px); justify-self: center; }
     .library-pagination { gap: .45rem; }
   }
 </style>

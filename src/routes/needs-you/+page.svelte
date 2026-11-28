@@ -129,7 +129,7 @@
         {/each}
       </div>
     {:else}
-      <div class="inbox-empty"><Icon name="verified" size={20} /><span>No uncertain submission outcomes.</span></div>
+      <div class="inbox-empty"><Icon name="assignment_turned_in" size={20} /><span>No uncertain submission outcomes.</span></div>
     {/if}
   </section>
 
@@ -162,7 +162,7 @@
         {/each}
       </div>
     {:else}
-      <div class="inbox-empty"><Icon name="task_alt" size={20} /><span>No prepared applications are waiting.</span></div>
+      <div class="inbox-empty"><Icon name="assignment_turned_in" size={20} /><span>No prepared applications are waiting.</span></div>
     {/if}
   </section>
 
@@ -191,7 +191,7 @@
         {/each}
       </div>
     {:else}
-      <div class="inbox-empty"><Icon name="pause_circle" size={20} /><span>No application sessions are paused.</span></div>
+      <div class="inbox-empty"><Icon name="pause_circle_outline" size={20} /><span>No application sessions are paused.</span></div>
     {/if}
   </section>
 
@@ -227,7 +227,7 @@
         {/each}
       </div>
     {:else}
-      <div class="inbox-empty"><Icon name="mail_check" size={20} /><span>No employer replies need review.</span></div>
+      <div class="inbox-empty"><Icon name="mail" size={20} /><span>No employer replies need review.</span></div>
     {/if}
   </section>
 
@@ -254,7 +254,7 @@
         {/each}
       </div>
     {:else}
-      <div class="inbox-empty"><Icon name="receipt_long" size={20} /><span>No confirmed submission receipts yet.</span></div>
+      <div class="inbox-empty"><Icon name="receipt" size={20} /><span>No confirmed submission receipts yet.</span></div>
     {/if}
   </section>
 
@@ -285,7 +285,7 @@
         </table>
       </div>
     {:else}
-      <div class="inbox-empty"><Icon name="query_stats" size={20} /><span>Outcome analytics will appear after applications have a recorded applied date.</span></div>
+      <div class="inbox-empty"><Icon name="bar_chart" size={20} /><span>Outcome analytics will appear after applications have a recorded applied date.</span></div>
     {/if}
   </section>
 </main>

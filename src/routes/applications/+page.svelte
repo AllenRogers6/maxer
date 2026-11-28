@@ -6,7 +6,6 @@
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
-  import ApplicationPipeline from '#lib/components/ui/ApplicationPipeline.svelte';
   import BulkApplicationActions from '#lib/components/ui/BulkApplicationActions.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
   import { showToast } from '#lib/ui/toasts.js';
@@ -1113,15 +1112,6 @@
     {/each}
   </section>
 
-  {#if data.applications.length}
-    <ApplicationPipeline applications={data.applications} showStats={false} showQuickActions={false} showViewAllLink={false} />
-  {/if}
-
-  <aside class="automation-policy-note" aria-label="Application submission safeguards">
-    <span><Icon name="verified_user" size={19} /></span>
-    <p><strong>Submission remains permission-gated.</strong> Maxer may submit only when the exact employer host has documented submit permission and you separately approve that specific application. Unsupported or unapproved destinations remain manual.</p>
-    <a href="/application-sessions#employer-adapter-permissions">Review controls</a>
-  </aside>
 
   <section class="panel application-filters" aria-label="Filter applications">
     <div class="application-filter-heading">
@@ -1153,24 +1143,29 @@
   {#if data.applications.length}
     <BulkApplicationActions applications={data.applications} />
   {/if}
-  <DisclosureSection id="applications-auto-apply-guide" title="More options" summary="Understand preparation, review, and approval" tier="more">
+  <DisclosureSection id="applications-auto-apply-guide" title="Auto Apply guide" summary="Permission safeguards, preparation, and submission behavior" tier="more">
 <section class="panel application-preparation" aria-label="How to use Auto Apply">
+    <aside class="automation-policy-note" aria-label="Application submission safeguards">
+      <span><Icon name="verified_user" size={19} /></span>
+      <p><strong>Submission remains permission-gated.</strong> Maxer may submit only when the exact employer host has documented submit permission and you separately approve that specific application. Unsupported or unapproved destinations remain manual.</p>
+      <a href="/application-sessions#employer-adapter-permissions">Review controls</a>
+    </aside>
     <h2>How Auto Apply works</h2>
     <ol class="preparation-list">
-      <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/resumes#profile">Resumes → Local profile</a>, check your name, email, phone, and location.</li>
+      <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/preferences#local-profile">Preferences → Local profile</a>, check your name, email, phone, and location.</li>
       <li><strong>Use your defaults.</strong> Auto Apply selects the confirmed profile's source resume, or automatically tailors and selects a job-specific version when enabled in Preferences. Saved selected cover letters and attachments are retained.</li>
       <li><strong>Checklist is optional.</strong> It is a reminder only and never blocks Auto Apply. You do not need to check items before starting.</li>
       <li><strong>Open the employer page.</strong> Auto Apply opens a restricted browser for supported ATS pages and public employer career pages. A saved login profile is optional; a fresh browser works without unlocking the vault.</li>
       <li><strong>Use your saved information.</strong> Maxer selects your saved/default resume, generates a job-tailored resume when enabled, fills permitted confirmed profile fields, and attaches selected documents when the employer allows it.</li>
       <li><strong>Submit in the same run.</strong> When workspace and employer permissions enable Submit and all form checks pass, Maxer submits automatically. Otherwise it pauses only for missing required information, sensitive answers, verification, or a manual-only destination.</li>
     </ol>
+    <p class="fine-print application-guide-note">Auto Apply recognizes 37 ATS adapter providers and public employer-hosted application pages using an exact-host browser. Six major ATSs have provider-specific form selectors; other registered providers use conservative generic form detection. Native forms and single-request API forms can submit automatically only when the exact payload is captured and approved. Unknown, multi-request, upload, background, and unsupported transports remain manual-only. Saved login profiles and the preparation checklist are optional. Known job-board pages remain manual-only; use an employer Apply link when the saved job URL belongs to a job board.</p>
   </section>
 </DisclosureSection>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
-  <p class="fine-print">Auto Apply recognizes 37 ATS adapter providers and public employer-hosted application pages using an exact-host browser. Six major ATSs have provider-specific form selectors; other registered providers use conservative generic form detection. Native forms and single-request API forms can submit automatically only when the exact payload is captured and approved. Unknown, multi-request, upload, background, and unsupported transports remain manual-only. Saved login profiles and the preparation checklist are optional. Known job-board pages remain manual-only; use an employer Apply link when the saved job URL belongs to a job board.</p>
   {#if filteredApplications.length}
     <div class="job-list application-list">
       {#each filteredApplications as application (application.id)}
@@ -1625,7 +1620,7 @@
         <p class="application-question-employer">Questions for <strong>{data.applications.find((application) => application.id === questionDialogApplicationId)?.employerName ?? 'this employer'}</strong></p>
         <div class="application-question-profile-note">
           <strong>Maxer tries confirmed-profile autofill first.</strong>
-          Required contact or location fields that Maxer could not verify are shown here. Saving one adds the reviewed value to <a href="/resumes#profile">Resumes → Local profile</a> and immediately retries employer autofill. Screening and voluntary self-identification answers stay under your direct control. Voluntary responses are saved only for this application and are never reused by unattended Auto Apply.
+          Required contact or location fields that Maxer could not verify are shown here. Saving one adds the reviewed value to <a href="/preferences#local-profile">Preferences → Local profile</a> and immediately retries employer autofill. Screening and voluntary self-identification answers stay under your direct control. Voluntary responses are saved only for this application and are never reused by unattended Auto Apply.
         </div>
         {#if !data.vaultUnlocked && (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField)}
           <p class="application-question-vault-note" role="status">
@@ -2074,4 +2069,16 @@
     }
   }
 
+  .application-page { display: grid; gap: 15px; }
+  .application-page :global(.ui-page-header) { margin-bottom: 2px; }
+  .application-summary { margin-bottom: 0; }
+  .application-filters { gap: 12px; padding: clamp(14px, 2vw, 20px); }
+  .application-page .application-list { gap: 12px; }
+  .application-page .application-card { border-radius: 16px; padding: clamp(14px, 1.8vw, 20px); box-shadow: var(--mx-shadow-soft); }
+  .application-page .application-card-heading h3 { font-size: 1rem; line-height: 1.35; }
+  .application-page .application-card-heading p { margin: 4px 0 0; font-size: .82rem; }
+  .application-page .application-activity { gap: 6px 14px; font-size: .75rem; }
+  .application-page .application-preparation { display: grid; gap: 12px; }
+  .application-page .automation-policy-note { margin: 0 0 2px; }
+  .application-guide-note { margin: 0; padding-top: 12px; border-top: 1px solid var(--mx-border); }
 </style>

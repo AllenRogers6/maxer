@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { getSearchPreferences } from '#lib/server/jobs.js';
+import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { getSearchSchedule } from '#lib/server/scheduler.js';
 import { getNotificationSettings, isEmailDeliveryConfigured } from '#lib/server/notifications.js';
 import { listSearchPresets } from '#lib/server/search-presets.js';
@@ -17,6 +18,7 @@ export const load: PageServerLoad = async ({ locals }) => {
   if (!locals.ownerId) throw redirect(303, '/');
   return {
     preferences: getSearchPreferences(),
+    confirmedProfile: getConfirmedResumeProfile(),
     sourceAccessDefaults: getSourceAccessDefaults(),
     applicationPermissionDefaults: getApplicationPermissionDefaults(),
     workflowPreferences: getApplicationWorkflowPreferences(),

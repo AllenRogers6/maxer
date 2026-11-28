@@ -10,7 +10,6 @@
   import ToastHost from '#lib/components/ui/ToastHost.svelte';
   import LocalAiSetupPrompt from '#lib/components/LocalAiSetupPrompt.svelte';
   import CommandPalette from '#lib/components/ui/CommandPalette.svelte';
-  import OnboardingChecklist from '#lib/components/ui/OnboardingChecklist.svelte';
   import PluginRuntime from '#lib/components/PluginRuntime.svelte';
   import { pluginPages } from '#lib/ui/plugin-runtime.js';
   import Icon from '#lib/components/ui/Icon.svelte';
@@ -25,8 +24,6 @@
   let animationsEnabled = true;
   let announcement = '';
   let interfacePreferences: InterfacePreferences = { animations: true, suggestedSearches: true, mode: 'simple' };
-  let pageData: Record<string, unknown> = {};
-  let firstSearchComplete = false;
   let activePluginId = '';
   let activePluginPageId = '';
   let applySessionIdleTimeout: ((authenticated: boolean, minutes: number) => void) | null = null;
@@ -34,13 +31,6 @@
   $: applySessionIdleTimeout?.(data.authenticated, data.sessionIdleTimeoutMinutes ?? 30);
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
-  $: pageData = page.data as unknown as Record<string, unknown>;
-  $: firstSearchComplete = Boolean(
-    pageData.suggestions &&
-    typeof pageData.suggestions === 'object' &&
-    Array.isArray((pageData.suggestions as { searches?: Array<{ searches?: number }> }).searches) &&
-    (pageData.suggestions as { searches: Array<{ searches?: number }> }).searches.some((item) => (item.searches ?? 0) > 0)
-  );
 
   afterNavigate(async () => {
     if (typeof document === 'undefined') return;
@@ -297,9 +287,6 @@
   </nav>
 {/if}
 
-{#if data.authenticated && data.onboardingComplete && page.url.pathname === '/' && data.onboarding}
-  <OnboardingChecklist progress={data.onboarding} hasSearched={firstSearchComplete} />
-{/if}
 <p class="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
 <div id="main-content" class="route-transition" tabindex="-1">
   <slot />

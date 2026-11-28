@@ -968,7 +968,7 @@
       <div class="check-grid">
         {#each employerBoardResults as board (board.id)}
           {#if board.kind === 'career_page'}
-            <div class="check-option">
+            <div class="check-option employer-board-directory-entry">
               <span>
                 <strong>{board.name}</strong>
                 <small>Official career page · structured job-posting import where permitted</small>
@@ -981,7 +981,7 @@
                 <a href={board.careersUrl} target="_blank" rel="noopener noreferrer">Open {board.name} careers</a>
               </span>
               {#if !board.configured}
-                <button class="secondary" type="button" disabled={employerBoardBusy === board.id || employerBoardSearchBusy} onclick={() => setEmployerBoardEnabled(board.id, true)}>{employerBoardBusy === board.id ? 'Adding…' : 'Add for import review'}</button>
+                <button class="secondary employer-board-review-action" type="button" disabled={employerBoardBusy === board.id || employerBoardSearchBusy} onclick={() => setEmployerBoardEnabled(board.id, true)}>{employerBoardBusy === board.id ? 'Adding…' : 'Add for import review'}</button>
               {/if}
             </div>
           {:else}
@@ -1048,7 +1048,7 @@
     {#if bulkPolicyNotice}<p class="fine-print" role="status" aria-live="polite">{bulkPolicyNotice}</p>{/if}
   </section>
 
-  <DisclosureSection id="sources-add-ats" title="More options" summary="Connect another supported public job board" tier="more">
+  <DisclosureSection id="sources-add-ats" title="Add a supported ATS" summary="Connect another supported public job board" tier="more">
 <section class="panel">
     <div class="section-heading">
       <div>
@@ -1105,7 +1105,7 @@
     {#if atsNotice}<p class="error" role="alert">{atsNotice}</p>{/if}
   </section>
 </DisclosureSection>
-  <DisclosureSection id="sources-custom-boards" title="More options" summary="Manage employer boards you added manually" tier="more">
+  <DisclosureSection id="sources-custom-boards" title="Custom employer boards" summary="Manage employer boards you added manually" tier="more">
 <section class="panel">
     <div class="section-heading"><div><h2>Your custom boards</h2><p class="fine-print">Add company career pages, recruiting portals, niche boards, or any other public HTTPS destination.</p></div></div>
     <form class="compact-form" onsubmit={addBoard}>
@@ -1265,8 +1265,7 @@
     {#if publicPageNotice}<p class="error" role="alert">{publicPageNotice}</p>{/if}
   </section>
 </DisclosureSection>
-  <details class="panel">
-    <summary><strong>Supported platform directory</strong></summary>
+  <DisclosureSection id="supported-platform-directory" title="Supported platform directory" summary="Browse common and specialist ATS connectors" tier="more">
     <p class="fine-print">Detection is informational. It does not imply an API integration or permission to automate that site. Manual access is available for all public HTTPS destinations.</p>
     <h3>Common platforms</h3>
     <div class="source-platform-grid">
@@ -1280,8 +1279,8 @@
         <div><strong>{platform.label}</strong><small>{platform.category}</small></div>
       {/each}
     </div>
-  </details>
-  <DisclosureSection id="sources-board-identifier-guide" title="More options" summary="Find identifiers for supported public ATS boards" tier="more">
+  </DisclosureSection>
+  <DisclosureSection id="sources-board-identifier-guide" title="ATS identifier guide" summary="Find identifiers for supported public ATS boards" tier="more">
 <section class="panel">
     <h2>Find an employer board identifier</h2>
     <p>Use the employer's public career page and enter its board or site identifier on the dashboard. For every other provider, add the complete public URL under Your custom boards.</p>
@@ -1343,7 +1342,7 @@
                 {/if}
               </div>
             </div>
-            <div class="job-actions">
+            <div class="job-actions source-card-actions">
               <span class="status-dot" class:status-on={source.enabled}>{source.enabled ? 'Enabled' : 'Disabled'}</span>
               {#if source.kind === 'public_page'}
                 <button class="secondary" type="button" disabled={testingPublicPageId === source.id} onclick={() => testPublicPage(source.id)}>{testingPublicPageId === source.id ? 'Testing…' : 'Test & preview'}</button>
@@ -1533,6 +1532,23 @@
     .source-metric { padding: 12px; }
     .source-metric strong { font-size: 22px; }
   }
+  .source-manager-layout { display: grid; grid-template-columns: minmax(310px, .82fr) minmax(0, 1.18fr); align-items: start; gap: 18px; }
+  .source-tools-column, .source-results-column { display: grid; align-content: start; gap: 14px; min-width: 0; }
+  .source-results-heading { display: grid; gap: 12px; min-width: 0; }
+  .source-list-filters { display: grid; grid-template-columns: minmax(150px, 1.2fr) minmax(110px, .7fr) minmax(92px, .55fr) auto; align-items: end; gap: 8px; min-width: 0; }
+  .source-list-filters label { min-width: 0; margin: 0; }
+  .source-list-filters button { align-self: end; justify-self: start; min-width: 0; min-height: 40px; height: 40px; margin: 0; padding: 8px 12px; white-space: nowrap; font-size: 12px; }
+  .source-card-grid { display: grid; gap: 12px; min-width: 0; }
+  .source-card { display: grid; gap: 14px; min-width: 0; width: 100%; }
+  .source-card-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 310px); align-items: center; gap: 14px; width: 100%; min-width: 0; }
+  .source-card-actions { display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: flex-end; gap: 8px; min-width: 0; margin: 0; }
+  .source-card-actions .status-dot { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 10px; border: 1px solid var(--mx-border); border-radius: 999px; white-space: nowrap; }
+  .source-card-actions button { flex: 0 1 auto; min-width: 0; min-height: 36px; height: auto; padding: 8px 10px; white-space: normal; line-height: 1.25; font-size: 11px; }
+  .employer-board-directory-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+  .employer-board-review-action { width: auto; max-width: 160px; min-width: 116px; min-height: 42px; height: auto; padding: 9px 12px; white-space: normal; line-height: 1.25; }
+  .source-page :global(.mx-disclosure) { width: 100%; }
+  @media (max-width: 1100px) { .source-manager-layout { grid-template-columns: minmax(0, 1fr); } .source-card-heading { grid-template-columns: minmax(0, 1fr); } .source-card-actions { justify-content: flex-start; } }
+  @media (max-width: 760px) { .source-list-filters { grid-template-columns: minmax(0, 1fr); } .source-list-filters button { justify-self: start; } .employer-board-directory-entry { grid-template-columns: minmax(0, 1fr); justify-items: start; } }
 </style>
 
 </main>

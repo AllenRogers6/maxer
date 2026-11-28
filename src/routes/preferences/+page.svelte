@@ -1188,6 +1188,7 @@
 
   <nav class="settings-anchor-nav" aria-label="Settings sections">
     <a href="#appearance"><Icon name="palette" size={15} />Appearance</a>
+    <a href="#local-profile"><Icon name="badge" size={15} />Local profile</a>
     <a href="#security-lock-settings"><Icon name="lock_clock" size={15} />Locking</a>
     <a href="#settings-local-ai"><Icon name="memory" size={15} />Local AI</a>
     <a href="#search-settings"><Icon name="search" size={15} />Search</a>
@@ -1197,9 +1198,24 @@
     <a href="#settings-workspace-security"><Icon name="shield_lock" size={15} />Privacy</a>
   </nav>
 
+  <section class="panel settings-profile-panel" id="local-profile">
+    <div class="section-heading">
+      <div><p class="eyebrow">CANDIDATE DETAILS</p><h2>Local profile</h2><p class="muted">Confirmed details used for job matching and permitted application autofill.</p></div>
+      <a class="secondary" href="/resumes#profile">{data.confirmedProfile ? 'Edit local profile' : 'Create local profile'}</a>
+    </div>
+    {#if data.confirmedProfile}
+      <div class="settings-profile-summary">
+        <strong>{data.confirmedProfile.fullName || 'Confirmed candidate'}</strong>
+        <span>{[data.confirmedProfile.email, data.confirmedProfile.phone, data.confirmedProfile.location].filter(Boolean).join(' · ') || 'No contact details confirmed'}</span>
+      </div>
+    {:else}
+      <p class="fine-print">No local profile has been confirmed yet. Add your own details or review an imported resume before Maxer uses them for matching or autofill.</p>
+    {/if}
+  </section>
+
   <section class="settings-overview" aria-label="Related workspace tools">
     <a href="/extension"><strong>Browser extension</strong><span>Create and revoke scoped extension connections.</span><Icon name="arrow_forward" size={15} /></a>
-    <a href="/resumes#profile"><strong>Local profile</strong><span>Edit confirmed candidate details and resume facts.</span><Icon name="arrow_forward" size={15} /></a>
+    <a href="/resumes#library"><strong>Resume library</strong><span>Import, preview, and manage saved resume versions.</span><Icon name="arrow_forward" size={15} /></a>
     <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access, and collection.</span><Icon name="arrow_forward" size={15} /></a>
     <a href="/categories"><strong>Job categories</strong><span>Manage your custom labels and job groups.</span><Icon name="arrow_forward" size={15} /></a>
     <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring, and job labels.</span><Icon name="arrow_forward" size={15} /></a>
@@ -1225,7 +1241,7 @@
     {#if desktopSettingsNotice}<p class="notice" role="status">{desktopSettingsNotice}</p>{/if}
     {#if desktopSettingsError}<p class="error" role="alert">{desktopSettingsError}</p>{/if}
   </section>
-  <DisclosureSection id="settings-icons" title="More options" summary="Customize navigation and action symbols" tier="more">
+  <DisclosureSection id="settings-icons" title="Icon preferences" summary="Customize navigation and action symbols" tier="more">
 <section class="panel icon-settings" id="icons">
     <div class="section-heading"><div><p class="eyebrow">MATERIAL DESIGN 3</p><h2>Icons</h2><p class="muted">Use Material Symbols throughout Maxer and choose the symbol for each navigation item or common action. Changes apply immediately on this device.</p></div></div>
     <label class="icon-style-setting">Material Symbols style
@@ -1606,7 +1622,7 @@
     <p class="fine-print">The sampling and reasoning controls are applied to local inference. OpenAI API output limits are applied separately; the external provider may not support every local sampling option. Full power mode can use more CPU, GPU memory, and battery. The context and memory settings are targets rather than hard operating-system memory limits. Custom GGUF models and executable paths run with the same access rights as Maxer.</p>
   </section>
 </DisclosureSection>
-  <DisclosureSection id="settings-scheduled-search" title="More options" summary={scheduleEnabled ? 'On · tiered background crawl' : 'Off · enable for automatic source updates'} tier="more">
+  <DisclosureSection id="settings-scheduled-search" title="Automatic source crawling" summary={scheduleEnabled ? 'On · tiered background crawl' : 'Off · enable for automatic source updates'} tier="more">
 <section class="panel" id="scheduled-search">
     <h2>Automatic source crawling</h2>
       <p class="muted">The separate worker crawls enabled boards one at a time, prioritizing active employers. Hot boards refresh at the selected interval, active boards daily, and quiet boards weekly. Newly enabled boards are queued automatically; repeated failures back off instead of being retried continuously.</p>
@@ -1720,7 +1736,7 @@
       {#if applicationPreparationSaving}<p class="fine-print" role="status">Saving application preparation settings…</p>{:else if applicationPreparationNotice}<p class="fine-print" role="status">{applicationPreparationNotice}</p>{/if}
       {#if applicationPreparationError}<p class="error" role="alert">{applicationPreparationError}</p>{/if}
     </section>
-    <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
+    <DisclosureSection id="settings-search-intent" title="Role and keyword preferences" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
 <section class="panel">
       <h2>Search intent and relevance</h2>
       <p class="muted">Use these to discover roles and rank them against your confirmed resume. Target titles improve relevance; required and excluded terms are hard filters. No screening or eligibility answers are generated from these settings.</p>
@@ -2060,7 +2076,7 @@
 
     </section>
 </DisclosureSection>
-    <DisclosureSection id="settings-location" title="More options" summary={(locationLabel || 'No search area') + ' · ' + radiusMiles + ' mile radius'} tier="more">
+    <DisclosureSection id="settings-location" title="Location filters" summary={(locationLabel || 'No search area') + ' · ' + radiusMiles + ' mile radius'} tier="more">
 <section class="panel">
       <h2>Location</h2>
       <p class="muted">Enter a 5-digit ZIP to set the center for a metro-wide search. Supported Minnesota city names also resolve. Distances use offline Census area points and are approximate straight-line miles, not driving routes or street-level distances. Unknown locations remain eligible.</p>
@@ -2077,7 +2093,7 @@
       </div>
     </section>
 </DisclosureSection>
-    <DisclosureSection id="settings-employment" title="More options" summary={employmentTypes.length + ' employment types · ' + (includeRemote ? 'remote included' : 'remote excluded')} tier="more">
+    <DisclosureSection id="settings-employment" title="Employment preferences" summary={employmentTypes.length + ' employment types · ' + (includeRemote ? 'remote included' : 'remote excluded')} tier="more">
 <section class="panel">
       <h2>Employment type</h2>
       <p class="muted">At least one type must be selected. Listings with unknown employment type remain eligible.</p>
@@ -2108,7 +2124,7 @@
       </label>
     </section>
 </DisclosureSection>
-    <DisclosureSection id="settings-compensation" title="More options" summary={minimumPay ? '$' + minimumPay + ' / hour minimum' : 'No minimum pay filter'} tier="more">
+    <DisclosureSection id="settings-compensation" title="Compensation and commute" summary={minimumPay ? '$' + minimumPay + ' / hour minimum' : 'No minimum pay filter'} tier="more">
 <section class="panel">
       <h2>Compensation</h2>
       <p class="muted">The minimum is compared with confirmed USD hourly ranges when a provider supplies them. Jobs with unknown or overlapping pay remain eligible.</p>
@@ -2132,7 +2148,7 @@
 </DisclosureSection>
     <button class="primary" type="submit" disabled={saving || employmentTypes.length === 0}>{saving ? 'Saving…' : 'Save preferences'}</button>
   </form>
-  <DisclosureSection id="settings-search-presets" title="More options" summary={presets.length ? presets.length + ' saved presets' : 'No saved presets'} tier="more">
+  <DisclosureSection id="settings-search-presets" title="Saved search presets" summary={presets.length ? presets.length + ' saved presets' : 'No saved presets'} tier="more">
 <section class="panel" id="saved-searches">
     <h2>Saved search presets</h2>
     <p class="muted">Presets capture your saved job wants and can also include the current dashboard filters. Use the dashboard's Save preset control to capture both together.</p>
@@ -2155,7 +2171,7 @@
     </div>
   </section>
 </DisclosureSection>
-  <DisclosureSection id="settings-notifications" title="More options" summary={(notificationSettings.notifyNewJobs ? 'New job alerts on' : 'New job alerts off') + ' · ' + (notificationSettings.notifyActionRequired ? 'Review alerts on' : 'Review alerts off')} tier="more">
+  <DisclosureSection id="settings-notifications" title="Notifications" summary={(notificationSettings.notifyNewJobs ? 'New job alerts on' : 'New job alerts off') + ' · ' + (notificationSettings.notifyActionRequired ? 'Review alerts on' : 'Review alerts off')} tier="more">
 <section class="panel" id="notifications">
     <h2>Notifications</h2>
     <p class="muted">Maxer can alert you about new matching jobs and applications waiting for your review. Browser notifications appear in your computer's notification center while Maxer is open in this browser.</p>
@@ -2229,6 +2245,23 @@
     .settings-anchor-nav a { flex: 0 0 auto; }
     .settings-overview { grid-template-columns: 1fr; }
   }
+  .settings-page { display: grid; gap: clamp(14px, 1.8vw, 22px); max-width: 1240px; }
+  .settings-page > .panel { min-width: 0; padding: clamp(16px, 2vw, 24px); }
+  .settings-page .section-heading { align-items: center; }
+  .settings-profile-panel { display: grid; gap: 12px; scroll-margin-top: 78px; }
+  .settings-profile-panel .section-heading { margin: 0; }
+  .settings-profile-panel .section-heading p { margin-bottom: 0; }
+  .settings-profile-summary { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface-muted); }
+  .settings-profile-summary strong { color: var(--mx-text); font-size: 13px; }
+  .settings-profile-summary span { color: var(--mx-muted); font-size: 12px; overflow-wrap: anywhere; }
+  .settings-overview a { min-height: 76px; padding: 14px 15px; }
+  .settings-overview strong { font-size: 12px; }
+  .settings-overview span { font-size: 10px; }
+  .settings-page :global(.mx-disclosure) { width: 100%; }
+  .settings-page :global(.mx-disclosure summary) { min-height: 58px; }
+  .settings-page :global(.mx-disclosure-title) { font-size: 13px; }
+  .settings-page :global(.mx-disclosure-summary) { font-size: 11px; }
+  .settings-page #local-profile { scroll-margin-top: 78px; }
 </style>
 
   <Dialog bind:open={preferenceConfirmationOpen} title={pendingPreferenceConfirmation?.title ?? 'Confirm change'} description={pendingPreferenceConfirmation?.description ?? 'Review this change before continuing.'}>

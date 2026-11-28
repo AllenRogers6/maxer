@@ -12,14 +12,14 @@ describe('first-paint theme bootstrap', () => {
     expect(scriptTag).toContain('nonce="%sveltekit.nonce%"');
   });
 
-  it('runs synchronously after generated styles and before the body', () => {
+  it('runs synchronously before generated styles and before the body', () => {
     const head = appTemplate.indexOf('%sveltekit.head%');
     const script = appTemplate.indexOf('<script id="maxer-theme-bootstrap"');
     const body = appTemplate.indexOf('<body');
 
     expect(head).toBeGreaterThanOrEqual(0);
-    expect(script).toBeGreaterThan(head);
-    expect(body).toBeGreaterThan(script);
+    expect(head).toBeGreaterThan(script);
+    expect(body).toBeGreaterThan(head);
     expect(bootstrap).toContain("localStorage.getItem('maxer-theme-v1')");
     expect(bootstrap).toContain("root.style.setProperty(name, token)");
     expect(bootstrap).toContain("'--panel': selected.surface");
