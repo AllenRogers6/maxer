@@ -6,7 +6,7 @@ import { buildThemeVariables, defaultThemePreferences } from './theme.js';
 const routeRoot = fileURLToPath(new URL('../../routes/', import.meta.url));
 const componentRoot = fileURLToPath(new URL('../components/', import.meta.url));
 const appTemplate = readFileSync(new URL('../../app.html', import.meta.url), 'utf8');
-const runtimeTheme = readFileSync(new URL('./theme.js', import.meta.url), 'utf8');
+const runtimeTheme = readFileSync(new URL('./theme.ts', import.meta.url), 'utf8');
 const appStyles = readFileSync(new URL('../../routes/app.css', import.meta.url), 'utf8');
 const designStyles = readFileSync(new URL('../../routes/design-system.css', import.meta.url), 'utf8');
 const themeOverrides = readFileSync(new URL('../../routes/theme-overrides.css', import.meta.url), 'utf8');
