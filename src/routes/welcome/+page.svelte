@@ -175,7 +175,6 @@
 
 <main class="welcome content standalone">
   <PageHeader
-    eyebrow="MAXER FIRST-RUN SETUP"
     title="Set up your workspace"
     description="Choose your appearance, connect files you already have, and add job sources. This setup is optional; every choice can be changed later."
   >
