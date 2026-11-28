@@ -21,7 +21,6 @@
   <a class="back-link" href="/needs-you"><Icon name="arrow_back" size={16} /> Back to Needs you</a>
 
   <PageHeader
-    eyebrow="LOCAL SUBMISSION RECORD"
     title="Submission receipt"
     description="A record of the employer confirmation result, sanitized page metadata, and matching email evidence saved in this workspace."
   >
