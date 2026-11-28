@@ -545,7 +545,7 @@
   .insights-section-nav { position: sticky; top: 76px; z-index: 12; display: flex; align-items: center; gap: 5px; min-width: 0; padding: 6px; overflow-x: auto; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface); box-shadow: none; backdrop-filter: none; scrollbar-width: none; }
   .insights-section-nav::-webkit-scrollbar { display: none; }
   .insights-section-nav a { display: inline-flex; flex: 0 0 auto; align-items: center; min-height: 44px; padding: 7px 12px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast); }
-  .insights-section-nav a:hover, .insights-section-nav a:focus-visible { background: var(--mx-accent-soft); color: var(--mx-accent); outline: none; }
+  .insights-section-nav a:hover, .insights-section-nav a:focus-visible { background: var(--mx-accent-soft); color: var(--mx-accent-strong); outline: none; }
   .insights-section { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 132px; }
   .insights-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; min-width: 0; padding: 0 2px 12px; border-bottom: 1px solid var(--mx-border); }
   .insights-section-heading > div { display: grid; gap: 5px; min-width: 0; }
