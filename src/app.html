@@ -7,6 +7,19 @@
     <script id="maxer-theme-bootstrap" nonce="%sveltekit.nonce%">
     (() => {
       const root = document.documentElement;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      try {
+        const interfacePreferences = JSON.parse(window.localStorage.getItem('maxer-interface-preferences-v1') || 'null');
+        const legacyAnimations = window.localStorage.getItem('maxer-animations');
+        const animationsEnabled = (typeof interfacePreferences?.animations === 'boolean'
+          ? interfacePreferences.animations
+          : legacyAnimations == null ? true : legacyAnimations === 'on') && !reducedMotion;
+        root.dataset.motion = animationsEnabled ? 'on' : 'off';
+        root.dataset.uiMode = interfacePreferences?.mode === 'advanced' ? 'advanced' : 'simple';
+      } catch {
+        root.dataset.motion = reducedMotion ? 'off' : 'on';
+        root.dataset.uiMode = 'simple';
+      }
       try {
         const iconPreferences = JSON.parse(window.localStorage.getItem('maxer-material-icons-v1') || 'null');
         root.dataset.iconStyle = iconPreferences?.style === 'outlined' || iconPreferences?.style === 'sharp'

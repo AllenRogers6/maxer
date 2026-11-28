@@ -249,6 +249,7 @@
     };
     window.addEventListener('storage', syncStoredVisualPreferences);
     darkMode.addEventListener('change', updateTheme);
+    reducedMotion.addEventListener('change', syncVisualPreferences);
     window.addEventListener('scroll', updateScroll, { passive: true });
     updateScroll();
     return () => {
@@ -261,6 +262,7 @@
       window.removeEventListener('storage', syncActivity);
       document.removeEventListener('visibilitychange', checkOnReturn);
       darkMode.removeEventListener('change', updateTheme);
+      reducedMotion.removeEventListener('change', syncVisualPreferences);
       window.removeEventListener('maxer-ui-preferences-change', syncVisualPreferences);
       window.removeEventListener('storage', syncStoredVisualPreferences);
       window.removeEventListener('scroll', updateScroll);
