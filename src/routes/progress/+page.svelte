@@ -303,7 +303,7 @@
           <div class="campaign-step-list">
             {#each chapter.steps as step (step.id)}
               <div class:step-complete={step.completed} class="campaign-step">
-                <span class="campaign-step-check" aria-hidden="true">{step.completed ? '✓' : '○'}</span>
+                <span class="campaign-step-check" aria-hidden="true">{#if step.completed}<Icon name="check_circle" size={17} />{:else}<Icon name="radio_button_unchecked" size={17} />{/if}</span>
                 <span>{step.label}</span>
                 <strong>{step.progress}/{step.target}</strong>
               </div>
