@@ -1646,8 +1646,8 @@
   .source-feed-preview>div { display:grid; gap:4px; min-width:0; padding-top:8px; border-top:1px solid var(--mx-border); }
   .source-feed-preview strong { color:var(--mx-text); font-size:10px; line-height:1.4; overflow-wrap:anywhere; }
   .source-feed-preview small,.source-feed-preview a { color:var(--mx-muted); font-size:9px; line-height:1.5; overflow-wrap:anywhere; }
-  .source-setup-section { display:grid; gap:14px; width:100%; max-width:1120px; min-width:0; scroll-margin-top:136px; }
-  .source-setup-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:11px; min-width:0; }
+  .source-setup-section { display:grid; gap:14px; width:100%; max-width:none; min-width:0; scroll-margin-top:136px; }
+  .source-setup-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:18px; width:100%; min-width:0; }
   .source-setup-grid :global(.mx-disclosure) { min-width:0; width:100%; border:1px solid var(--mx-border); border-radius:13px; background:var(--mx-surface); box-shadow:var(--mx-shadow-soft); }
   .source-setup-grid :global(.mx-disclosure>summary) { min-width:0; padding:13px 14px; }
   .source-setup-grid :global(.mx-disclosure>:not(summary)) { min-width:0; }
