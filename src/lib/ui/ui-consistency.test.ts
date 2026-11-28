@@ -22,6 +22,21 @@ const resumeViewer = readFileSync(new URL('../components/ResumePdfViewer.svelte'
 const checkbox = readFileSync(new URL('../components/ui/Checkbox.svelte', import.meta.url), 'utf8');
 const documentDiff = readFileSync(new URL('../components/ui/DocumentDiff.svelte', import.meta.url), 'utf8');
 
+function luminance(hex: string): number {
+  const channels = hex.slice(1).match(/.{2}/g)?.map((value) => {
+    const channel = parseInt(value, 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  }) ?? [];
+
+  return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const first = luminance(foreground);
+  const second = luminance(background);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
 function listSvelteFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = directory + '/' + entry.name;
@@ -115,6 +130,15 @@ describe('application UI consistency', () => {
     expect(resumeViewer).toContain('background: var(--mx-surface-muted)');
     expect(resumeViewer).toContain('background: #fff');
     expect(resumeViewer).not.toMatch(/var\(--(?:border|panel|muted|text|accent)\b/);
+  });
+
+  it('keeps the static accent foreground readable against the default accent', () => {
+    const accent = designStyles.match(/--mx-accent:\s*(#[0-9a-f]{6})/i)?.[1];
+    const foreground = designStyles.match(/--mx-accent-foreground:\s*(#[0-9a-f]{6})/i)?.[1];
+
+    expect(accent).toBeTruthy();
+    expect(foreground).toBeTruthy();
+    expect(contrastRatio(foreground!, accent!)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('uses semantic theme colors for safety and risk indicators', () => {
