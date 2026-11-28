@@ -18,7 +18,7 @@
   let learningResourceSaving = false;
   let learningResourceError = '';
   let learningResourceNotice = '';
-  let pendingLearningResource: (typeof learningResources)[number] | null = null;
+  let pendingLearningResource: PageData['learningResources'][number] | null = null;
   let learningResourceDeleteDialogOpen = false;
   let learningResourceDeleteBusy = false;
   let learningResources = data.learningResources;
