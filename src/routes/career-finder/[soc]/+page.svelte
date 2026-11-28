@@ -2,6 +2,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import CareerActionPlan from '#lib/components/career/CareerActionPlan.svelte';
   import { calculateCareerRoi } from '#lib/career-assessment.js';
   import type { PageData } from './$types.js';
@@ -17,6 +18,9 @@
   let learningResourceSaving = false;
   let learningResourceError = '';
   let learningResourceNotice = '';
+  let pendingLearningResource: (typeof learningResources)[number] | null = null;
+  let learningResourceDeleteDialogOpen = false;
+  let learningResourceDeleteBusy = false;
   let learningResources = data.learningResources;
   let learningResourcesCareerCode = data.career.onetCode;
   let hiddenCareerRecommendationUrls = data.hiddenCareerRecommendationUrls;
@@ -190,18 +194,29 @@
     }
   }
 
-  async function deleteLearningResource(id: string) {
-    if (!window.confirm('Remove this saved learning resource?')) return;
+  function deleteLearningResource(id: string) {
+    pendingLearningResource = learningResources.find((item) => item.id === id) ?? null;
+    learningResourceDeleteDialogOpen = pendingLearningResource !== null;
+  }
+
+  async function confirmDeleteLearningResource() {
+    const resource = pendingLearningResource;
+    if (!resource || learningResourceDeleteBusy) return;
+    learningResourceDeleteBusy = true;
     learningResourceError = '';
     learningResourceNotice = '';
     try {
-      const response = await fetch('/api/career-learning-resources/' + encodeURIComponent(id), { method: 'DELETE' });
+      const response = await fetch('/api/career-learning-resources/' + encodeURIComponent(resource.id), { method: 'DELETE' });
       const payload = await response.json() as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? 'The resource could not be removed.');
-      learningResources = learningResources.filter((item) => item.id !== id);
+      learningResources = learningResources.filter((item) => item.id !== resource.id);
       learningResourceNotice = 'Resource removed.';
+      learningResourceDeleteDialogOpen = false;
+      pendingLearningResource = null;
     } catch (error) {
       learningResourceError = error instanceof Error ? error.message : 'The resource could not be removed.';
+    } finally {
+      learningResourceDeleteBusy = false;
     }
   }
   async function searchCareerResources() {
@@ -612,7 +627,7 @@
             <a href={resource.url} target="_blank" rel="noopener noreferrer"><strong>{resource.title}</strong><small>{resourceTypeLabel(resource.category)} · {resource.url}</small></a>
             <span class="career-resource-access cost-{resource.access}">{accessLabel(resource.access)}</span>
             {#if resource.notes}<p>{resource.notes}</p>{/if}
-            <button type="button" class="secondary" onclick={() => deleteLearningResource(resource.id)}>Remove</button>
+            <button type="button" class="secondary" onclick={() => deleteLearningResource(resource.id)} disabled={learningResourceDeleteBusy}>Remove</button>
           </div>
         {/each}
       </div>
@@ -693,6 +708,15 @@
     <p>Education, wages, annual openings, and 2025–2035 projections: U.S. Bureau of Labor Statistics Occupational Projections and Characteristics. Pay data uses the published reference period {data.career.marketReferencePeriod ?? 'shown in the BLS release'}; projections are national estimates.</p>
     <p class="fine-print">O*NET: <a href={data.career.onetSourceUrl} target="_blank" rel="noopener noreferrer">Occupation profile</a> · BLS: <a href={data.career.blsSourceUrl} target="_blank" rel="noopener noreferrer">Projection data and methodology</a> · Data last fetched {data.career.marketFetchedAt ? new Date(data.career.marketFetchedAt).toLocaleString() : 'not yet available'} · Projection table published {data.career.marketPublishedAt ?? 'date unavailable'}.</p>
   </Card>
+  <Dialog bind:open={learningResourceDeleteDialogOpen} title="Remove saved learning resource?" description="This removes the link and its notes from your personal career resources. It does not delete the external website or resource.">
+    {#if pendingLearningResource}
+      <p>Remove <strong>{pendingLearningResource.title}</strong> from this career guide?</p>
+    {/if}
+    <div class="job-actions">
+      <button class="danger-button" type="button" onclick={confirmDeleteLearningResource} disabled={learningResourceDeleteBusy}>{learningResourceDeleteBusy ? 'Removing…' : 'Remove resource'}</button>
+      <button class="secondary" type="button" onclick={() => { learningResourceDeleteDialogOpen = false; pendingLearningResource = null; }} disabled={learningResourceDeleteBusy}>Cancel</button>
+    </div>
+  </Dialog>
 </main>
 
 <style>
