@@ -312,11 +312,11 @@
   .welcome-progress span{display:block;height:100%;border-radius:inherit;background:var(--mx-accent);transition:width var(--mx-motion-standard)}
   .intro{text-align:center;max-width:680px;margin:1rem auto}
   .intro h1{font-size:clamp(2rem,5vw,3rem);line-height:1.1;margin:.4rem 0 .8rem}
-  .skip-link{display:inline-block;margin-top:.5rem;padding:0;border:0;background:transparent;color:var(--mx-accent);font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}
+  .skip-link{display:inline-block;margin-top:.5rem;padding:0;border:0;background:transparent;color:var(--mx-accent-strong);font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}
   .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
   .steps button{display:flex;align-items:center;gap:.6rem;padding:.8rem;border:1px solid var(--mx-border);border-radius:10px;background:var(--mx-surface);color:inherit}
   .steps button span{display:grid;place-items:center;width:1.8rem;height:1.8rem;border-radius:50%;background:var(--mx-surface-muted)}
-  .steps button.active{border-color:var(--mx-accent);background:var(--mx-accent-soft)}.steps button.done span{background:var(--mx-accent);color:var(--mx-accent-foreground)}
+  .steps button.active{border-color:var(--mx-accent-strong);background:var(--mx-accent-soft)}.steps button.done span{background:var(--mx-accent);color:var(--mx-accent-foreground)}
   .panel{padding:1.25rem;border:1px solid var(--mx-border);border-radius:14px;background:var(--mx-surface);display:grid;gap:1rem}
   .panel h2{margin:-.5rem 0 0}
   .field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
@@ -329,7 +329,7 @@
   .source-list{display:grid;gap:.5rem}
   .source-list>div{display:flex;justify-content:space-between;gap:1rem;border-top:1px solid var(--mx-border);padding:.7rem 0}
   .source-list small{display:block;color:var(--mx-muted)}
-  .text-button{background:transparent;border:0;color:var(--mx-accent);cursor:pointer}
+  .text-button{background:transparent;border:0;color:var(--mx-accent-strong);cursor:pointer}
   .actions{display:flex;align-items:center;gap:.7rem;justify-content:space-between;flex-wrap:wrap}
   @media(max-width:650px){.welcome :global(.ui-page-actions){width:100%}.welcome :global(.ui-page-actions button){flex:1}.steps{grid-template-columns:1fr}.field-grid{grid-template-columns:1fr}}
 </style>
