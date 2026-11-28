@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from '#lib/server/db/index.js';
 import { addManualJob, createApplication } from '#lib/server/jobs.js';
+import { updateApplicationReview } from '#lib/server/application-preparation.js';
 import { GET as listSessions, POST as createSession } from './+server.js';
 import { GET as getSession, PATCH as updateSession } from './[id]/+server.js';
 import { POST as claimNext } from './[id]/next/+server.js';
@@ -67,6 +68,7 @@ afterAll(() => {
 describe('application session API state transitions', () => {
   it('creates, pauses, resumes, claims, retries, and stops a prepared application queue', async () => {
     const applicationId = createApplicationFixture();
+    updateApplicationReview(applicationId, 'approve');
     const created = await createSession(event('POST', '/api/application-sessions', {}, {
       applicationIds: [applicationId],
       mode: 'prepare',
