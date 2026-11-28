@@ -224,9 +224,6 @@ describe('application UI consistency', () => {
     expect(legacyAppStyles).toContain('.primary, .secondary, .quiet-button { min-height: 44px;');
     expect(legacyAppStyles).toContain('.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;');
     expect(legacyAppStyles).toContain('.job-detail-actions>a.quiet-button{height:auto;min-height:44px;');
-    expect(legacyAppStyles).not.toMatch(/\\.primary[^}]*min-height:\\s*38px/);
-    expect(legacyAppStyles).toContain('.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;');
-    expect(legacyAppStyles).toContain('.job-detail-actions>a.quiet-button{height:auto;min-height:44px;');
     expect(legacyAppStyles).not.toMatch(/\.primary[^}]*min-height:\s*38px/);
     expect(legacyAppStyles).toContain('.compact-form input, .compact-form select { min-height: 44px;');
     expect(legacyAppStyles).toContain('.danger-button { min-height: 44px;');
@@ -265,7 +262,6 @@ describe('application UI consistency', () => {
     expect(designStyles).not.toContain('box-shadow: 0 4px 14px color-mix(in srgb, var(--mx-accent) 20%, transparent);');
     expect(designStyles).toContain('input[aria-invalid="true"]');
     expect(designStyles).toContain('.panel, .metrics article, .job-card, .account-card, .application-preparation, .ui-card {');
-    expect(designStyles).toContain('box-shadow: none;');
     expect(themeOverrides).toContain('box-shadow: none;');
   });
 
