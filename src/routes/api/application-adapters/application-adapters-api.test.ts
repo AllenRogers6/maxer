@@ -71,6 +71,7 @@ describe('application adapter API state transitions', () => {
       employerName: 'Northstar Support',
       host: 'boards.greenhouse.io',
       capabilities: ['open'],
+      inheritPermissionDefaults: false,
       permissionConfirmed: false
     }));
     expect(created.status).toBe(201);
@@ -88,6 +89,7 @@ describe('application adapter API state transitions', () => {
       employerName: 'Northstar Support Updated',
       host: 'boards.greenhouse.io',
       capabilities: ['open', 'autofill'],
+      inheritPermissionDefaults: false,
       permissionConfirmed: false
     }));
     expect(updated.status).toBe(200);
