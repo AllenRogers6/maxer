@@ -439,7 +439,7 @@ export async function autofillConfirmedProfileForSession(
     const schemaMatches = greenhouseSchema?.fields.filter((field) =>
       field.name === control.name || field.name === control.id
     ) ?? [];
-    const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]!.name : undefined;
+    const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]?.name : undefined;
     const evidence = buildBrowserFieldIdentitySignals(control, exactSchemaName);
     const configuredMapping = mappingConfig.fieldMappings.some((mapping) => {
       const value = (control as unknown as Record<string, unknown>)[mapping.attribute];

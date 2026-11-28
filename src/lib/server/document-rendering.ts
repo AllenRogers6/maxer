@@ -122,6 +122,12 @@ function colorStyle(value: string | undefined, fallbackHex: string, fallbackRgb:
   };
 }
 
+function clampDesignNumber(value: number | undefined, minimum: number, maximum: number, fallback: number): number {
+  return value !== undefined && Number.isFinite(value)
+    ? Math.max(minimum, Math.min(maximum, value))
+    : fallback;
+}
+
 function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDesignOptions): TemplateStyle {
   const base = TEMPLATE_STYLES[template] ?? TEMPLATE_STYLES.modern;
   const accent = colorStyle(design?.accentColor, base.accentHex, base.accentColor);
@@ -132,17 +138,15 @@ function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDe
   const pageSize = design?.pageSize ?? 'letter';
   return {
     ...base,
-    margin: Number.isFinite(design?.margin) ? Math.max(32, Math.min(72, design!.margin!)) : base.margin,
-    bodySize: Number.isFinite(design?.bodySize) ? Math.max(7.5, Math.min(12, design!.bodySize!)) : base.bodySize,
-    titleSize: Number.isFinite(design?.titleSize) ? Math.max(18, Math.min(34, design!.titleSize!)) : base.titleSize,
-    subtitleSize: Number.isFinite(design?.subtitleSize) ? Math.max(7, Math.min(13, design!.subtitleSize!)) : base.subtitleSize,
-    headingSize: Number.isFinite(design?.headingSize) ? Math.max(9, Math.min(15, design!.headingSize!)) : base.headingSize,
-    headingBefore: Number.isFinite(design?.sectionSpacing)
-      ? Math.max(3, Math.min(24, design!.sectionSpacing!))
-      : base.headingBefore * spacingFactor,
-    paragraphAfter: Number.isFinite(design?.paragraphSpacing) ? Math.max(0, Math.min(12, design!.paragraphSpacing!)) : base.paragraphAfter * spacingFactor,
+    margin: clampDesignNumber(design?.margin, 32, 72, base.margin),
+    bodySize: clampDesignNumber(design?.bodySize, 7.5, 12, base.bodySize),
+    titleSize: clampDesignNumber(design?.titleSize, 18, 34, base.titleSize),
+    subtitleSize: clampDesignNumber(design?.subtitleSize, 7, 13, base.subtitleSize),
+    headingSize: clampDesignNumber(design?.headingSize, 9, 15, base.headingSize),
+    headingBefore: clampDesignNumber(design?.sectionSpacing, 3, 24, base.headingBefore * spacingFactor),
+    paragraphAfter: clampDesignNumber(design?.paragraphSpacing, 0, 12, base.paragraphAfter * spacingFactor),
     bulletAfter: base.bulletAfter * spacingFactor,
-    lineSpacing: Number.isFinite(design?.lineSpacing) ? Math.max(1.1, Math.min(1.9, design!.lineSpacing!)) : spacing === 'compact' ? 1.28 : spacing === 'relaxed' ? 1.62 : base.lineSpacing,
+    lineSpacing: clampDesignNumber(design?.lineSpacing, 1.1, 1.9, spacing === 'compact' ? 1.28 : spacing === 'relaxed' ? 1.62 : base.lineSpacing),
     pageSize,
     pageWidth: pageSize === 'a4' ? 595.28 : LETTER_WIDTH,
     pageHeight: pageSize === 'a4' ? 841.89 : LETTER_HEIGHT,
@@ -153,7 +157,7 @@ function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDe
     headingAlignment: design?.headingAlignment ?? 'left',
     dateAlignment: design?.dateAlignment ?? 'right',
     bulletStyle: design?.bulletStyle ?? 'disc',
-    bulletIndent: Number.isFinite(design?.bulletIndent) ? Math.max(4, Math.min(32, design!.bulletIndent!)) : 9,
+    bulletIndent: clampDesignNumber(design?.bulletIndent, 4, 32, 9),
     headingRule: typeof design?.headingRule === 'boolean' ? design.headingRule : base.headingRule,
     accentHex: accent.hex,
     accentColor: accent.rgb,
@@ -166,7 +170,7 @@ function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDe
     patternHex: colorStyle(design?.patternColor, 'E7ECF2', '0.906 0.925 0.949').hex,
     frame: design?.pageFrame ?? 'none',
     frameHex: colorStyle(design?.frameColor, 'C8D1DC', '0.784 0.82 0.863').hex,
-    frameWidth: Number.isFinite(design?.frameWidth) ? Math.max(0.5, Math.min(4, design!.frameWidth!)) : 1,
+    frameWidth: clampDesignNumber(design?.frameWidth, 0.5, 4, 1),
     structure: design?.structure ?? 'single',
     sectionStyle: design?.sectionStyle ?? (base.layout === 'bold' ? 'filled' : base.layout === 'timeline' ? 'left-accent' : design?.headingRule ? 'underline' : 'plain'),
     sectionBackgroundHex: colorStyle(design?.sectionBackgroundColor, base.accentHex, base.accentColor).hex
@@ -494,7 +498,8 @@ function createPdfFontEncoder(
       }).join('');
     },
     measure: (value, size) => Array.from(value).reduce((sum, character) => {
-      const entry = entries[cids.get(requiredCodePoint(character) )! - 1];
+      const cid = cids.get(requiredCodePoint(character));
+      const entry = cid === undefined ? undefined : entries[cid - 1];
       return sum + (entry?.width ?? 0) * size / 1000;
     }, 0),
     has: (codePoint) => cids.has(codePoint),
@@ -838,17 +843,20 @@ export function buildResumeDocumentBlocks(
     const experience: DocumentBlock[] = [{ type: 'heading', text: 'Work Experience' }];
     const dateLine = /^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+)?(?:19|20)\d{2}\s*(?:-|–|—|to)\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+)?(?:(?:19|20)\d{2}|present|current|now)$|^(?:present|current|now)$/i;
     for (let index = 0; index < experienceLines.length; index += 1) {
-      const line = experienceLines[index]!;
+      const line = experienceLines[index];
+      if (line === undefined) continue;
       const bullet = /^[•●▪◦*-]\s+(.+)$/.exec(line);
       if (bullet) {
-        experience.push({ type: 'bullet', text: bullet[1]! });
+        const bulletText = bullet[1];
+        if (bulletText !== undefined) experience.push({ type: 'bullet', text: bulletText });
         continue;
       }
       if (dateLine.test(line)) {
         experience.push({ type: 'date', text: line });
         continue;
       }
-      const nextIsDate = Boolean(experienceLines[index + 1] && dateLine.test(experienceLines[index + 1]!));
+      const nextLine = experienceLines[index + 1];
+      const nextIsDate = nextLine !== undefined && dateLine.test(nextLine);
       const looksLikeRole = nextIsDate || /\s+(?:-|—|\|)\s+/.test(line);
       experience.push({ type: looksLikeRole ? 'role' : 'paragraph', text: line });
     }
@@ -871,7 +879,10 @@ export function buildResumeDocumentBlocks(
   ].filter((item): item is [string, string] => Boolean(item[1]));
   for (const line of splitLines(content.otherLinks ?? '')) {
     const match = /^(.*?)\s*[—|-]\s*((?:https?:\/\/|mailto:|tel:)\S+)$/i.exec(line);
-    if (match) links.push([match[1]!.trim() || 'Link', match[2]!]);
+    if (match) {
+      const [, label, url] = match;
+      if (label !== undefined && url !== undefined) links.push([label.trim() || 'Link', url]);
+    }
   }
   sections.links = links.length
     ? [
@@ -885,11 +896,14 @@ export function buildResumeDocumentBlocks(
     : [];
 
   const defaultOrder = ['summary', 'skills', 'experience', 'education', 'certifications', 'projects', 'volunteer', 'awards', 'languages', 'links'];
-  const configured: ResumeSectionConfig[] = sectionConfig ?? defaultOrder.map((id) => ({
-    id,
-    title: sections[id]?.[0]?.type === 'heading' ? sections[id]![0]!.text : id,
-    visible: true
-  }));
+  const configured: ResumeSectionConfig[] = sectionConfig ?? defaultOrder.map((id) => {
+    const firstBlock = sections[id]?.[0];
+    return {
+      id,
+      title: firstBlock?.type === 'heading' ? firstBlock.text : id,
+      visible: true
+    };
+  });
   const seen = new Set<string>();
   for (const section of configured) {
     if (!section.visible || seen.has(section.id)) continue;
@@ -936,8 +950,10 @@ function toWinAnsi(value: string): string {
     const code = character.codePointAt(0) ?? 0x3f;
     if (code >= 0x20 && code <= 0x7e) return String.fromCharCode(code);
     if (code >= 0xa0 && code <= 0xff) return String.fromCharCode(code);
-    if (CP1252[code] !== undefined) return String.fromCharCode(CP1252[code]!);
-    if (PDF_TRANSLITERATIONS[character]) return PDF_TRANSLITERATIONS[character]!;
+    const windows1252 = CP1252[code];
+    if (windows1252 !== undefined) return String.fromCharCode(windows1252);
+    const transliteration = PDF_TRANSLITERATIONS[character];
+    if (transliteration) return transliteration;
     const normalized = character.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
     return normalized.length === 1 && normalized.charCodeAt(0) <= 0x7e ? normalized : '?';
   }).join('');
@@ -1135,7 +1151,8 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     : style.bulletStyle === 'dash' ? '–'
     : style.bulletStyle === 'arrow' ? '›' : '•';
   for (let index = 0; index < blocks.length; index += 1) {
-    const block = blocks[index]!;
+    const block = blocks[index];
+    if (!block) continue;
     if (block.type === 'link' && !safeDocumentLink(block.url)) continue;
     const size = blockFontSize(block, style);
     const bold = block.type === 'title' || block.type === 'heading' || block.type === 'role';
@@ -1152,15 +1169,20 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
 
     if (commands.length && blockHeight <= pageCapacity && y - blockHeight < style.margin) finishPage();
 
-    if (block.type === 'heading' && blocks[index + 1]) {
-      const nextHeight = estimateHeight(blocks[index + 1]!);
-      if (commands.length && y - blockHeight - Math.min(nextHeight, lineHeight(blockFontSize(blocks[index + 1]!, style)) * 2) < style.margin) finishPage();
+    if (block.type === 'heading') {
+      const nextBlock = blocks[index + 1];
+      if (nextBlock) {
+        const nextHeight = estimateHeight(nextBlock);
+        if (commands.length && y - blockHeight - Math.min(nextHeight, lineHeight(blockFontSize(nextBlock, style)) * 2) < style.margin) finishPage();
+      }
     }
     if (block.type === 'role') {
       let keepHeight = blockHeight;
       let cursor = index + 1;
-      if (blocks[cursor]?.type === 'date') { keepHeight += estimateHeight(blocks[cursor]!); cursor += 1; }
-      if (blocks[cursor]?.type === 'bullet') keepHeight += Math.min(estimateHeight(blocks[cursor]!), lineHeight(blockFontSize(blocks[cursor]!, style)) * 2);
+      const dateBlock = blocks[cursor];
+      if (dateBlock?.type === 'date') { keepHeight += estimateHeight(dateBlock); cursor += 1; }
+      const bulletBlock = blocks[cursor];
+      if (bulletBlock?.type === 'bullet') keepHeight += Math.min(estimateHeight(bulletBlock), lineHeight(blockFontSize(bulletBlock, style)) * 2);
       if (commands.length && keepHeight <= pageCapacity && y - keepHeight < style.margin) finishPage();
     }
 
@@ -1188,7 +1210,8 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     }
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-      const line = lines[lineIndex]!;
+      const line = lines[lineIndex];
+      if (line === undefined) continue;
       if (block.type === 'bullet') {
         const first = lineIndex === 0;
         const marker = style.bulletStyle === 'numbered' ? String(++bulletNumber) + '.' : bulletGlyph;
@@ -1273,16 +1296,18 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   const addObject = (value: string | Buffer) => objects.push(Buffer.isBuffer(value) ? value : Buffer.from(value, 'latin1'));
   objects[1] = Buffer.from('<< /Type /Pages /Kids [' + pagePlans.map((plan) => plan.pageId + ' 0 R').join(' ') + '] /Count ' + pagePlans.length + ' >>', 'ascii');
   for (let index = 0; index < pageStreams.length; index += 1) {
-    const page = pageStreams[index]!;
-    const plan = pagePlans[index]!;
+    const page = pageStreams[index];
+    const plan = pagePlans[index];
+    if (!page || !plan) throw new Error('PDF page stream and layout plan are inconsistent.');
     const annots = plan.annotationIds.length ? ' /Annots [' + plan.annotationIds.map((id) => id + ' 0 R').join(' ') + ']' : '';
     addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + style.pageWidth + ' ' + style.pageHeight +
       '] /Resources << ' + embedded.resources + ' >> /Contents ' + plan.contentId + ' 0 R' + annots + ' >>');
     const stream = Buffer.from(page.stream, 'ascii');
     addObject(pdfStream('<< /Length ' + stream.length + ' >>', stream));
     for (let annotationIndex = 0; annotationIndex < page.annotations.length; annotationIndex += 1) {
-      const annotation = page.annotations[annotationIndex]!;
-      const id = plan.annotationIds[annotationIndex]!;
+      const annotation = page.annotations[annotationIndex];
+      const id = plan.annotationIds[annotationIndex];
+      if (!annotation || id === undefined) throw new Error('PDF annotation and object plan are inconsistent.');
       if (id !== objects.length + 1) throw new Error('PDF annotation object numbering is inconsistent.');
       const rect = annotation.rect.map((value) => value.toFixed(2)).join(' ');
       addObject('<< /Type /Annot /Subtype /Link /Rect [' + rect +
@@ -1299,7 +1324,7 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
     offsets.push(offset);
     const object = Buffer.concat([
       Buffer.from((index + 1) + ' 0 obj\n', 'ascii'),
-      objects[index]!,
+      objects[index] ?? (() => { throw new Error('PDF object table contains a missing entry.'); })(),
       Buffer.from('\nendobj\n', 'ascii')
     ]);
     chunks.push(object);
@@ -1307,7 +1332,11 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   }
   const xrefOffset = offset;
   let xref = 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
-  for (let index = 1; index < offsets.length; index += 1) xref += String(offsets[index]!).padStart(10, '0') + ' 00000 n \n';
+  for (let index = 1; index < offsets.length; index += 1) {
+    const objectOffset = offsets[index];
+    if (objectOffset === undefined) throw new Error('PDF cross-reference offset is missing.');
+    xref += String(objectOffset).padStart(10, '0') + ' 00000 n \n';
+  }
   const trailer = 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + infoId +
     ' 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
   chunks.push(Buffer.from(xref + trailer, 'ascii'));
