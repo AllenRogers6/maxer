@@ -1173,7 +1173,6 @@
 </svelte:head>
 <main class="content standalone settings-page">
   <PageHeader
-    eyebrow="WORKSPACE CONFIGURATION"
     title="Settings"
     description="Configure how Maxer looks and works, what it searches, and how your local workspace is protected."
   >
