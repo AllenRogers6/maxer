@@ -1638,6 +1638,9 @@
   .source-card-actions .status-dot { grid-column:1/-1; display:inline-flex; align-items:center; justify-content:center; justify-self:start; min-height:27px; padding:0 10px; border:1px solid var(--mx-border); border-radius:999px; color:var(--mx-muted); font-size:9px; font-weight:760; white-space:nowrap; }
   .source-card-actions .status-dot.status-on { border-color:color-mix(in srgb,var(--mx-success) 36%,var(--mx-border)); background:var(--mx-success-soft); color:var(--mx-success); }
   .source-card-actions button { width:100%; min-width:0; min-height:36px; height:auto; padding:8px 9px; white-space:normal; line-height:1.3; font-size:9px; }
+  .source-card-grid > .source-card { justify-self:stretch; width:100%; max-width:100%; }
+  .source-card-grid .source-card-heading { max-width:none; }
+  .source-card-grid .source-card-actions { grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
   .source-ingestion-details { padding:0; }
   .source-ingestion-details>summary { justify-content:flex-start; min-height:36px; padding:8px 10px; font-size:9px; }
   .source-ingestion-funnel { display:grid; gap:6px; padding:0 11px 11px; }
