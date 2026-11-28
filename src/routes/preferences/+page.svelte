@@ -1186,17 +1186,45 @@
   {#if notice}<p class="notice settings-feedback" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error settings-feedback" role="alert">{errorMessage}</p>{/if}
 
-  <nav class="settings-anchor-nav" aria-label="Settings sections">
-    <a href="#appearance"><Icon name="palette" size={15} />Appearance</a>
-    <a href="#local-profile"><Icon name="badge" size={15} />Local profile</a>
-    <a href="#security-lock-settings"><Icon name="lock_clock" size={15} />Locking</a>
-    <a href="#settings-local-ai"><Icon name="memory" size={15} />Local AI</a>
-    <a href="#search-settings"><Icon name="search" size={15} />Search</a>
-    <a href="#settings-scheduled-search"><Icon name="schedule" size={15} />Schedules</a>
-    <a href="#market-data-refresh-setting"><Icon name="query_stats" size={15} />Market data</a>
-    <a href="#settings-notifications"><Icon name="notifications" size={15} />Notifications</a>
-    <a href="#settings-workspace-security"><Icon name="shield_lock" size={15} />Privacy</a>
-  </nav>
+  <div class="settings-layout">
+    <aside class="settings-sidebar" aria-label="Settings navigation">
+      <div class="settings-sidebar-heading">
+        <span class="eyebrow">WORKSPACE SETTINGS</span>
+        <strong>Make Maxer yours</strong>
+        <p>Choose a section to configure your workspace.</p>
+      </div>
+      <nav class="settings-anchor-nav" aria-label="Settings sections">
+        <div class="settings-nav-group">
+          <span class="settings-nav-label">Personalize</span>
+          <a href="#appearance"><Icon name="palette" size={16} />Appearance</a>
+          <a href="#settings-icons"><Icon name="widgets" size={16} />Icons</a>
+          <a href="#local-profile"><Icon name="badge" size={16} />Local profile</a>
+        </div>
+        <div class="settings-nav-group">
+          <span class="settings-nav-label">Search and matching</span>
+          <a href="#settings-search-intent"><Icon name="search" size={16} />Search preferences</a>
+          <a href="#settings-location"><Icon name="location_on" size={16} />Location</a>
+          <a href="#settings-employment"><Icon name="work" size={16} />Employment</a>
+          <a href="#settings-compensation"><Icon name="payments" size={16} />Pay and commute</a>
+          <a href="#settings-match-signals"><Icon name="tune" size={16} />Match scoring</a>
+          <a href="#market-data-refresh-setting"><Icon name="query_stats" size={16} />Market data</a>
+        </div>
+        <div class="settings-nav-group">
+          <span class="settings-nav-label">Automation</span>
+          <a href="#auto-tailoring-setting"><Icon name="description" size={16} />Application documents</a>
+          <a href="#settings-scheduled-search"><Icon name="schedule" size={16} />Source schedules</a>
+          <a href="#settings-local-ai"><Icon name="memory" size={16} />Local AI</a>
+        </div>
+        <div class="settings-nav-group">
+          <span class="settings-nav-label">Workspace</span>
+          <a href="#security-lock-settings"><Icon name="lock_clock" size={16} />Security and locking</a>
+          <a href="#settings-notifications"><Icon name="notifications" size={16} />Notifications</a>
+          <a href="#settings-workspace-security"><Icon name="shield_lock" size={16} />Data controls</a>
+        </div>
+      </nav>
+      <a class="settings-sidebar-footer" href="/onboarding?edit=1"><Icon name="checklist" size={16} />Review setup wizard</a>
+    </aside>
+    <div class="settings-content">
 
   <section class="panel settings-profile-panel" id="local-profile">
     <div class="section-heading">
@@ -1214,13 +1242,14 @@
   </section>
 
   <section class="settings-overview" aria-label="Related workspace tools">
-    <a href="/extension"><strong>Browser extension</strong><span>Create and revoke scoped extension connections.</span><Icon name="arrow_forward" size={15} /></a>
-    <a href="/resumes#library"><strong>Resume library</strong><span>Import, preview, and manage saved resume versions.</span><Icon name="arrow_forward" size={15} /></a>
-    <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access, and collection.</span><Icon name="arrow_forward" size={15} /></a>
-    <a href="/categories"><strong>Job categories</strong><span>Manage your custom labels and job groups.</span><Icon name="arrow_forward" size={15} /></a>
-    <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring, and job labels.</span><Icon name="arrow_forward" size={15} /></a>
-    <a href="/insights"><strong>Career insights</strong><span>Review search activity and occupation trends.</span><Icon name="arrow_forward" size={15} /></a>
+    <a href="/sources"><Icon name="travel_explore" size={16} /><strong>Job sources</strong></a>
+    <a href="/resumes#library"><Icon name="description" size={16} /><strong>Resume library</strong></a>
+    <a href="/extension"><Icon name="extension" size={16} /><strong>Browser extension</strong></a>
+    <a href="/categories"><Icon name="category" size={16} /><strong>Categories</strong></a>
+    <a href="/plugins"><Icon name="extension" size={16} /><strong>Plugins</strong></a>
+    <a href="/insights"><Icon name="insights" size={16} /><strong>Insights</strong></a>
   </section>
+  <div class="settings-utility-grid">
   <section class="panel security-settings-panel" id="database-encryption">
     <div class="section-heading"><div><p class="eyebrow">LOCAL DATA SECURITY</p><h2>Database encryption at rest</h2><p class="muted">Current database: <strong>{databaseEncrypted ? "Encrypted" : "Not encrypted"}</strong></p></div></div>
     <p class="fine-print">This setting encrypts Maxer’s SQLite database using SQLCipher and an OS-protected key. It does not encrypt uploaded resumes, downloads, exports, or every browser-profile file; use full-disk encryption for those files. Disabling database encryption retains an encrypted recovery copy before decrypting the active database.</p>
@@ -1240,27 +1269,8 @@
     <p class="fine-print">{automaticUpdatesAvailability.reason}</p>
     {#if desktopSettingsNotice}<p class="notice" role="status">{desktopSettingsNotice}</p>{/if}
     {#if desktopSettingsError}<p class="error" role="alert">{desktopSettingsError}</p>{/if}
-  </section>
-  <DisclosureSection id="settings-icons" title="Icon preferences" summary="Customize navigation and action symbols" tier="more">
-<section class="panel icon-settings" id="icons">
-    <div class="section-heading"><div><p class="eyebrow">MATERIAL DESIGN 3</p><h2>Icons</h2><p class="muted">Use Material Symbols throughout Maxer and choose the symbol for each navigation item or common action. Changes apply immediately on this device.</p></div></div>
-    <label class="icon-style-setting">Material Symbols style
-      <select bind:value={iconPreferences.style} onchange={persistIcons}>
-        {#each ICON_STYLES as style}<option value={style.value}>{style.label}</option>{/each}
-      </select>
-    </label>
-    <div class="icon-settings-grid">
-      {#each ICON_KEYS as key}
-        <label>{ICON_LABELS[key]}
-          <select bind:value={iconPreferences[key]} onchange={persistIcons}>
-            {#each ICON_OPTIONS as option}<option value={option}>{option.replace(/_/g, ' ')}</option>{/each}
-          </select>
-        </label>
-      {/each}
-    </div>
-    <div class="job-actions"><button class="secondary" type="button" onclick={resetIcons}>Restore default icons</button></div>
-  </section>
-</DisclosureSection>
+  </sectio
+  </div>n>
   <section class="panel visual-settings" id="appearance">
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
     <p class="muted">Changes apply immediately in this browser. Visual preferences are stored locally and do not change your job or application data.</p>
@@ -1325,6 +1335,26 @@
       <p class="fine-print">Loading appearance preferences…</p>
     {/if}
   </section>
+  <DisclosureSection id="settings-icons" title="Icon preferences" summary="Customize navigation and action symbols" tier="more">
+<section class="panel icon-settings" id="icons">
+    <div class="section-heading"><div><p class="eyebrow">MATERIAL DESIGN 3</p><h2>Icons</h2><p class="muted">Use Material Symbols throughout Maxer and choose the symbol for each navigation item or common action. Changes apply immediately on this device.</p></div></div>
+    <label class="icon-style-setting">Material Symbols style
+      <select bind:value={iconPreferences.style} onchange={persistIcons}>
+        {#each ICON_STYLES as style}<option value={style.value}>{style.label}</option>{/each}
+      </select>
+    </label>
+    <div class="icon-settings-grid">
+      {#each ICON_KEYS as key}
+        <label>{ICON_LABELS[key]}
+          <select bind:value={iconPreferences[key]} onchange={persistIcons}>
+            {#each ICON_OPTIONS as option}<option value={option}>{option.replace(/_/g, ' ')}</option>{/each}
+          </select>
+        </label>
+      {/each}
+    </div>
+    <div class="job-actions"><button class="secondary" type="button" onclick={resetIcons}>Restore default icons</button></div>
+  </section>
+</DisclosureSection>
     <DisclosureSection id="settings-local-ai" title="Advanced AI settings" summary={localAiSettings.provider === 'local' ? 'Local model · ' + (localAiOverview.recommendation.name || localAiSettings.modelId) + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled') : 'External provider · ' + localAiSettings.provider + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled')} tier="advanced" description="Select existing model files, resource limits, or an external provider. Local inference uses RAM/CPU/GPU. External providers receive the text described in their data-handling terms.">
 <section class="panel" id="local-ai">
     <div class="section-heading">
@@ -2222,48 +2252,57 @@
     {/if}
   </Dialog>
 <style>
-  .settings-page { display: grid; gap: 16px; }
-  .settings-page :global(.ui-page-header) { margin-bottom: 0; }
+  .settings-page { width: min(1460px, calc(100% - 48px)); max-width: none; margin-inline: auto; padding-top: clamp(22px, 3vw, 38px); }
+  .settings-page :global(.ui-page-header) { margin-bottom: 2px; }
   .settings-page :global(.ui-page-description) { max-width: 760px; }
-  .settings-feedback { margin: 0; }
-  .settings-anchor-nav { position: sticky; top: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 5px; padding: 8px; border: 1px solid var(--mx-border); border-radius: 13px; background: color-mix(in srgb,var(--mx-surface) 92%,transparent); backdrop-filter: blur(14px); box-shadow: var(--mx-shadow-soft); }
-  .settings-anchor-nav a { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
-  .settings-anchor-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
-  .settings-anchor-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 16px; }
-  .settings-overview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
-  .settings-overview a { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 4px 9px; padding: 12px 13px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); color: var(--mx-text); text-decoration: none; transition: border-color var(--mx-motion-fast),background var(--mx-motion-fast); }
-  .settings-overview a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
-  .settings-overview strong { font-size: 11px; }
-  .settings-overview span { grid-column: 1; color: var(--mx-muted); font-size: 9px; line-height: 1.45; }
-  .settings-overview a :global(.material-symbols-outlined) { grid-column: 2; grid-row: 1 / 3; color: var(--mx-accent); }
-  .settings-page #appearance,.settings-page #security-lock-settings,.settings-page #settings-local-ai,.settings-page #search-settings,.settings-page #settings-scheduled-search,.settings-page #market-data-refresh-setting,.settings-page #settings-notifications,.settings-page #settings-workspace-security { scroll-margin-top: 78px; }
-  @media (max-width: 900px) { .settings-overview { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-  @media (max-width: 640px) {
-    .settings-page :global(.ui-page-actions) { width: 100%; }
-    .settings-page :global(.ui-page-actions a) { flex: 1; }
-    .settings-anchor-nav { position: static; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-    .settings-anchor-nav a { flex: 0 0 auto; }
-    .settings-overview { grid-template-columns: 1fr; }
-  }
-  .settings-page { display: grid; gap: clamp(14px, 1.8vw, 22px); max-width: 1240px; }
-  .settings-page > .panel { min-width: 0; padding: clamp(16px, 2vw, 24px); }
-  .settings-page .section-heading { align-items: center; }
-  .settings-profile-panel { display: grid; gap: 12px; scroll-margin-top: 78px; }
+  .settings-layout { display: grid; grid-template-columns: 238px minmax(0, 1fr); align-items: start; gap: clamp(18px, 2.2vw, 30px); }
+  .settings-sidebar { position: sticky; top: 14px; display: grid; gap: 14px; max-height: calc(100dvh - 28px); min-width: 0; overflow-y: auto; padding: 16px 12px 12px; border: 1px solid var(--mx-border); border-radius: 18px; background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); scrollbar-width: thin; }
+  .settings-sidebar-heading { display: grid; gap: 5px; padding: 2px 8px 12px; border-bottom: 1px solid var(--mx-border); }
+  .settings-sidebar-heading .eyebrow { margin: 0; font-size: 9px; }
+  .settings-sidebar-heading strong { color: var(--mx-text); font-size: 15px; letter-spacing: -.02em; }
+  .settings-sidebar-heading p { margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.45; }
+  .settings-anchor-nav { position: static; display: grid; gap: 13px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+  .settings-nav-group { display: grid; gap: 3px; }
+  .settings-nav-label { padding: 0 9px 4px; color: var(--mx-muted); font-size: 9px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+  .settings-anchor-nav a { display: flex; width: 100%; min-height: 38px; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; color: var(--mx-muted); font-size: 11px; font-weight: 650; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast), border-color var(--mx-motion-fast); }
+  .settings-anchor-nav a:hover, .settings-anchor-nav a:focus-visible { border-color: color-mix(in srgb, var(--mx-accent) 22%, var(--mx-border)); background: var(--mx-accent-soft); color: var(--mx-accent-strong); outline: none; }
+  .settings-anchor-nav a :global(.material-symbols-outlined) { color: var(--mx-accent); font-size: 17px; }
+  .settings-sidebar-footer { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 10px; border-top: 1px solid var(--mx-border); color: var(--mx-accent-strong); font-size: 11px; font-weight: 750; text-decoration: none; }
+  .settings-content { display: grid; align-content: start; gap: 16px; min-width: 0; }
+  .settings-content > .panel, .settings-content > .settings-utility-grid > .panel, .settings-content > .preferences-form > .panel { min-width: 0; padding: clamp(17px, 2vw, 24px); border-radius: 16px; }
+  .settings-content .section-heading { align-items: center; gap: 16px; }
+  .settings-utility-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 14px; min-width: 0; }
+  .settings-utility-grid > .panel { display: grid; align-content: start; gap: 10px; margin: 0; }
+  .settings-profile-panel { display: grid; gap: 12px; scroll-margin-top: 18px; }
   .settings-profile-panel .section-heading { margin: 0; }
-  .settings-profile-panel .section-heading p { margin-bottom: 0; }
-  .settings-profile-summary { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface-muted); }
+  .settings-profile-panel .section-heading p { margin: 4px 0 0; }
+  .settings-profile-summary { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); }
   .settings-profile-summary strong { color: var(--mx-text); font-size: 13px; }
   .settings-profile-summary span { color: var(--mx-muted); font-size: 12px; overflow-wrap: anywhere; }
-  .settings-overview a { min-height: 76px; padding: 14px 15px; }
-  .settings-overview strong { font-size: 12px; }
-  .settings-overview span { font-size: 10px; }
-  .settings-page :global(.mx-disclosure) { width: 100%; }
-  .settings-page :global(.mx-disclosure summary) { min-height: 58px; }
-  .settings-page :global(.mx-disclosure-title) { font-size: 13px; }
-  .settings-page :global(.mx-disclosure-summary) { font-size: 11px; }
-  .settings-page #local-profile { scroll-margin-top: 78px; }
+  .settings-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .settings-overview a { display: flex; min-width: 0; min-height: 42px; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-muted); text-decoration: none; transition: border-color var(--mx-motion-fast), background var(--mx-motion-fast), color var(--mx-motion-fast); }
+  .settings-overview a:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .settings-overview a :global(.material-symbols-outlined) { flex: 0 0 auto; color: var(--mx-accent); font-size: 17px; }
+  .settings-overview strong { overflow: hidden; color: inherit; font-size: 10px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+  .settings-content .preferences-form { display: grid; gap: 14px; max-width: none; margin: 0; }
+  .settings-content .preferences-form > .panel { margin: 0; }
+  .settings-content .preferences-form > .primary[type="submit"] { position: sticky; bottom: 12px; z-index: 3; justify-self: end; min-width: 180px; min-height: 44px; box-shadow: var(--mx-shadow-popover); }
+  .settings-content :global(.mx-disclosure) { width: 100%; border-radius: 14px; }
+  .settings-content :global(.mx-disclosure summary) { min-height: 58px; padding: 12px 16px; }
+  .settings-content :global(.mx-disclosure-title) { font-size: 13px; }
+  .settings-content :global(.mx-disclosure-summary) { font-size: 11px; }
+  .settings-content :global(.mx-disclosure-content) { padding: 0 14px 14px; }
+  .settings-content :global(.mx-disclosure-content > .panel) { margin: 0; border-radius: 12px; box-shadow: none; }
+  .settings-content #appearance, .settings-content #icons, .settings-content #settings-local-ai, .settings-content #settings-scheduled-search, .settings-content #market-data-refresh-setting, .settings-content #security-lock-settings, .settings-content #auto-tailoring-setting, .settings-content #settings-search-intent, .settings-content #settings-location, .settings-content #settings-employment, .settings-content #settings-compensation, .settings-content #settings-notifications, .settings-content #settings-workspace-security { scroll-margin-top: 18px; }
+  .settings-content .form-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .settings-content .settings-utility-grid .fine-print { margin-top: 0; }
+  @media (max-width: 1080px) { .settings-layout { grid-template-columns: 205px minmax(0, 1fr); gap: 16px; } .settings-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .settings-utility-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 820px) { .settings-layout { grid-template-columns: minmax(0, 1fr); } .settings-sidebar { position: static; max-height: none; overflow: visible; } .settings-anchor-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } .settings-sidebar-footer { display: none; } }
+  @media (max-width: 560px) { .settings-page { width: calc(100% - 32px); padding-top: 24px; } .settings-page :global(.ui-page-actions) { width: 100%; } .settings-page :global(.ui-page-actions a) { flex: 1; } .settings-anchor-nav { grid-template-columns: minmax(0, 1fr); } .settings-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .settings-content > .panel, .settings-content > .settings-utility-grid > .panel, .settings-content > .preferences-form > .panel { padding: 15px; } .settings-content .preferences-form > .primary[type="submit"] { width: 100%; justify-self: stretch; } }
 </style>
 
+    </div>
+  </div>
   <Dialog bind:open={preferenceConfirmationOpen} title={pendingPreferenceConfirmation?.title ?? 'Confirm change'} description={pendingPreferenceConfirmation?.description ?? 'Review this change before continuing.'}>
     {#if pendingPreferenceConfirmation}
       <div class="job-actions">
