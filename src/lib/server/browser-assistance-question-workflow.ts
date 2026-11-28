@@ -311,6 +311,12 @@ export async function fillReviewedApplicationAnswersForSession(
               })()
         };
       })));
+      const primaryMeta = meta[0];
+      const primaryLocator = locators[0];
+      if (!primaryMeta || !primaryLocator) {
+        skipped.push({ prompt: question.prompt, reason: 'The employer control could not be uniquely inspected. Rescan the current form before retrying this answer.' });
+        continue;
+      }
       const currentValidity = await Promise.all(locators.map((locator) =>
         locator.evaluate(readBrowserControlValidity)
       ));
@@ -451,13 +457,13 @@ export async function fillReviewedApplicationAnswersForSession(
         continue;
       }
       if (question.kind === 'short-text' || question.kind === 'long-text' || question.kind === 'date' || question.kind === 'number') {
-        if (locators.length !== 1 || meta[0]!.tagName === 'select' || meta[0]!.type === 'radio' ||
-            meta[0]!.type === 'checkbox' || (!['input', 'textarea'].includes(meta[0]!.tagName) &&
-              !meta[0]!.contentEditable && !['textbox', 'searchbox', 'spinbutton'].includes(meta[0]!.role))) {
+        if (locators.length !== 1 || primaryMeta.tagName === 'select' || primaryMeta.type === 'radio' ||
+            primaryMeta.type === 'checkbox' || (!['input', 'textarea'].includes(primaryMeta.tagName) &&
+              !primaryMeta.contentEditable && !['textbox', 'searchbox', 'spinbutton'].includes(primaryMeta.role))) {
           skipped.push({ prompt: question.prompt, reason: 'The employer form uses an unsupported control for this saved response.' });
           continue;
         }
-        if (meta[0]!.value.trim() && !repairInvalid) {
+        if (primaryMeta.value.trim() && !repairInvalid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer field already contains a value; it was not overwritten.' });
           continue;
         }
@@ -477,7 +483,7 @@ export async function fillReviewedApplicationAnswersForSession(
           'datetime-local': 'datetime-local'
         };
         if (question.kind === 'date' &&
-            actualTemporalFormat[meta[0]!.type] !== question.answerFormat) {
+            actualTemporalFormat[primaryMeta.type] !== question.answerFormat) {
           skipped.push({
             prompt: question.prompt,
             reason: 'The live employer date/time control no longer matches the scanned response format. Rescan the form before filling it.'
@@ -492,28 +498,28 @@ export async function fillReviewedApplicationAnswersForSession(
         const constraints = validateJunkieFieldConstraints({
           value: expectedValue,
           constraints: {
-            type: meta[0]!.type,
-            ...(meta[0]!.min !== undefined ? { min: meta[0]!.min } : {}),
-            ...(meta[0]!.max !== undefined ? { max: meta[0]!.max } : {}),
-            ...(meta[0]!.step !== undefined ? { step: meta[0]!.step } : {}),
-            ...(meta[0]!.stepBase !== undefined ? { stepBase: meta[0]!.stepBase } : {}),
-            ...(meta[0]!.minLength >= 0 ? { minLength: meta[0]!.minLength } : {}),
-            ...(meta[0]!.maxLength >= 0 ? { maxLength: meta[0]!.maxLength } : {})
+            type: primaryMeta.type,
+            ...(primaryMeta.min !== undefined ? { min: primaryMeta.min } : {}),
+            ...(primaryMeta.max !== undefined ? { max: primaryMeta.max } : {}),
+            ...(primaryMeta.step !== undefined ? { step: primaryMeta.step } : {}),
+            ...(primaryMeta.stepBase !== undefined ? { stepBase: primaryMeta.stepBase } : {}),
+            ...(primaryMeta.minLength >= 0 ? { minLength: primaryMeta.minLength } : {}),
+            ...(primaryMeta.maxLength >= 0 ? { maxLength: primaryMeta.maxLength } : {})
           }
         });
         if (!constraints.valid) {
           skipped.push({ prompt: question.prompt, reason: constraints.reason ?? 'The answer does not meet employer field constraints.' });
           continue;
         }
-        if (!browserTextValueFitsMaxLength(expectedValue, meta[0]!.maxLength)) {
+        if (!browserTextValueFitsMaxLength(expectedValue, primaryMeta.maxLength)) {
           skipped.push({ prompt: question.prompt, reason: 'The reviewed answer exceeds the employer field character limit. Maxer did not truncate it.' });
           continue;
         }
-        await locators[0]!.fill(expectedValue, { timeout: 2500 });
+        await primaryLocator.fill(expectedValue, { timeout: 2500 });
         await new Promise((resolve) => setTimeout(resolve, 300));
-        await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
+        await primaryLocator.evaluate((element) => (element as HTMLElement).blur());
         const [retainedValue, validity] = await Promise.all([
-          locators[0]!.evaluate((element) => {
+          primaryLocator.evaluate((element) => {
             if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
                 element instanceof HTMLSelectElement) return element.value;
             const target = element as HTMLElement;
@@ -522,7 +528,7 @@ export async function fillReviewedApplicationAnswersForSession(
                 (target.innerText || target.textContent || '')
               : '';
           }),
-          locators[0]!.evaluate(readBrowserControlValidity)
+          primaryLocator.evaluate(readBrowserControlValidity)
         ]);
         if (!reviewedApplicationValueReadbackMatches(expectedValue, retainedValue) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer field did not retain the reviewed answer or failed validation after blur.' });
@@ -537,10 +543,10 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'The saved answer is empty.' });
           continue;
         }
-        if (locators.length === 1 && meta[0]!.role === 'combobox' && meta[0]!.tagName !== 'input') {
+        if (locators.length === 1 && primaryMeta.role === 'combobox' && primaryMeta.tagName !== 'input') {
           const selected = await selectJunkieAriaOptions(
             session.page,
-            locators[0]!,
+            primaryLocator,
             [saved.answer],
             false,
             repairInvalid,
@@ -556,7 +562,7 @@ export async function fillReviewedApplicationAnswersForSession(
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The custom employer choice could not be verified.' });
             continue;
           }
-          const validity = await waitForBrowserControlValidity(locators[0]!);
+          const validity = await waitForBrowserControlValidity(primaryLocator);
           if (!validity.valid) {
             skipped.push({ prompt: question.prompt, reason: validity.message || 'The custom employer choice failed validation after selection.' });
             continue;
@@ -565,15 +571,15 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         if (locators.length === 1 && (
-          meta[0]!.role === 'combobox' ||
-          (meta[0]!.tagName === 'input' && meta[0]!.type === 'text' && question.options.length > 0)
+          primaryMeta.role === 'combobox' ||
+          (primaryMeta.tagName === 'input' && primaryMeta.type === 'text' && question.options.length > 0)
         )) {
-          if (meta[0]!.selectedValue && !repairInvalid) {
+          if (primaryMeta.selectedValue && !repairInvalid) {
             skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
             continue;
           }
           const selected = await selectBrowserComboboxOption(
-            session.page, locators[0]!, question.prompt, saved.answer,
+            session.page, primaryLocator, question.prompt, saved.answer,
             undefined, undefined, undefined, repairInvalid
           );
           if (selected.stage !== 'ok' || !selected.selected) {
@@ -586,7 +592,7 @@ export async function fillReviewedApplicationAnswersForSession(
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The saved response does not uniquely match an available employer option.' });
             continue;
           }
-          const validity = await waitForBrowserControlValidity(locators[0]!);
+          const validity = await waitForBrowserControlValidity(primaryLocator);
           if (!validity.valid) {
             recordBrowserDebug(debugEnabled, 'browser', 'saved answer combobox validation remained invalid', {
               nativeValueMissing: validity.nativeFlags.valueMissing,
@@ -606,24 +612,24 @@ export async function fillReviewedApplicationAnswersForSession(
           filledQuestions.push(question.prompt);
           continue;
         }
-        if (locators.length === 1 && meta[0]!.tagName === 'select') {
-          if (meta[0]!.value && !repairInvalid) {
+        if (locators.length === 1 && primaryMeta.tagName === 'select') {
+          if (primaryMeta.value && !repairInvalid) {
             skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
             continue;
           }
-          const matches = meta[0]!.options.filter((option) =>
+          const matches = primaryMeta.options.filter((option) =>
             applicationAnswerMatchesOption(question.prompt, saved.answer, option.label, option.value)
           );
           if (matches.length !== 1) {
             skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
             continue;
           }
-          await locators[0]!.selectOption(matches[0]!.value, { timeout: 2500 });
-          await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
-          const validity = await waitForBrowserControlValidity(locators[0]!);
+          await primaryLocator.selectOption(matches[0]!.value, { timeout: 2500 });
+          await primaryLocator.evaluate((element) => (element as HTMLElement).blur());
+          const validity = await waitForBrowserControlValidity(primaryLocator);
           const [retainedValue, selectedLabel] = await Promise.all([
-            locators[0]!.inputValue({ timeout: 1500 }),
-            locators[0]!.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.label ?? '')
+            primaryLocator.inputValue({ timeout: 1500 }),
+            primaryLocator.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.label ?? '')
           ]);
           if (retainedValue !== matches[0]!.value ||
               !applicationAnswerMatchesOption(question.prompt, saved.answer, selectedLabel, retainedValue) ||
@@ -671,11 +677,11 @@ export async function fillReviewedApplicationAnswersForSession(
       }
       if (question.kind === 'multi-select') {
         if (locators.length === 1 &&
-            (meta[0]!.role === 'listbox' || meta[0]!.role === 'combobox' && meta[0]!.multiple)) {
+            (primaryMeta.role === 'listbox' || primaryMeta.role === 'combobox' && primaryMeta.multiple)) {
           const requested = splitApplicationMultiSelectAnswer(saved.answer);
           const selected = await selectJunkieAriaOptions(
             session.page,
-            locators[0]!,
+            primaryLocator,
             requested,
             true,
             repairInvalid,
@@ -691,7 +697,7 @@ export async function fillReviewedApplicationAnswersForSession(
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The custom employer multi-select could not be verified.' });
             continue;
           }
-          const validity = await waitForBrowserControlValidity(locators[0]!);
+          const validity = await waitForBrowserControlValidity(primaryLocator);
           if (!validity.valid) {
             skipped.push({ prompt: question.prompt, reason: validity.message || 'The custom employer multi-select failed validation after selection.' });
             continue;
@@ -699,13 +705,13 @@ export async function fillReviewedApplicationAnswersForSession(
           filledQuestions.push(question.prompt);
           continue;
         }
-        if (locators.length !== 1 || meta[0]!.tagName !== 'select') {
+        if (locators.length !== 1 || primaryMeta.tagName !== 'select') {
           skipped.push({ prompt: question.prompt, reason: 'The employer field is not a supported multi-select control.' });
           continue;
         }
         const requested = splitApplicationMultiSelectAnswer(saved.answer);
         const matches = requested.map((answer) => {
-          return meta[0]!.options.filter((option) =>
+          return primaryMeta.options.filter((option) =>
             applicationAnswerMatchesOption(question.prompt, answer, option.label, option.value)
           );
         });
@@ -714,12 +720,12 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         const requestedValues = matches.map((options) => options[0]!.value);
-        const existingValues = meta[0]!.options.filter((option) => option.selected).map((option) => option.value);
+        const existingValues = primaryMeta.options.filter((option) => option.selected).map((option) => option.value);
         const expectedValues = mergeReviewedApplicationOptionValues(existingValues, requestedValues, repairInvalid);
-        await locators[0]!.selectOption(expectedValues, { timeout: 2500 });
-        await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
-        const validity = await waitForBrowserControlValidity(locators[0]!);
-        const selectedValues = await locators[0]!.evaluate((element) =>
+        await primaryLocator.selectOption(expectedValues, { timeout: 2500 });
+        await primaryLocator.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await waitForBrowserControlValidity(primaryLocator);
+        const selectedValues = await primaryLocator.evaluate((element) =>
           Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).sort()
         );
         if (!reviewedApplicationValueReadbackMatches(expectedValues.join('|'), selectedValues.join('|')) ||

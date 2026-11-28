@@ -110,7 +110,7 @@ async function readBrowserComboboxOptions(
       const placesContainers = Array.from(document.querySelectorAll('.pac-container')).filter(visible);
       const allGooglePlacesOptions = Array.from(document.querySelectorAll('.pac-container .pac-item'));
       const googlePlacesOptions = placesContainers.length === 1
-        ? Array.from(placesContainers[0]!.querySelectorAll('.pac-item')).filter(visible)
+        ? Array.from(placesContainers[0]?.querySelectorAll('.pac-item') ?? []).filter(visible)
         : [];
 
       if (controlledRoots.length) {
@@ -124,19 +124,19 @@ async function readBrowserComboboxOptions(
             root === listbox || root.contains(listbox) || listbox.contains(root)
           ));
           if (active && controlledListboxes.length === 1) {
-            fallbackRoot = controlledListboxes[0]!;
+            fallbackRoot = controlledListboxes[0] ?? null;
             scopeMode = 'controlled-listbox';
           } else if (active && listboxes.length === 1) {
-            fallbackRoot = listboxes[0]!;
+            fallbackRoot = listboxes[0] ?? null;
             scopeMode = 'single-listbox';
           } else if (active && controlledRoots.length === 1) {
-            fallbackRoot = controlledRoots[0]!;
+            fallbackRoot = controlledRoots[0] ?? null;
             scopeMode = 'controlled-listbox';
           }
         }
       } else if (listboxes.length === 1 && active) {
         scopedOptions = visibleRoleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
-        fallbackRoot = listboxes[0]!;
+        fallbackRoot = listboxes[0] ?? null;
         scopeMode = 'single-listbox';
       } else if (listboxes.length > 1) {
         const activeId = combobox.getAttribute('aria-activedescendant') ?? '';
@@ -545,7 +545,7 @@ export async function selectBrowserComboboxOption(
       .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
     const verifiedValue = element instanceof HTMLInputElement &&
       element.getAttribute('data-maxer-option-selection-verified') === 'true' ? element.value.trim() : '';
-    return visibleLabels.join(', ') || (hiddenValues.length === 1 ? hiddenValues[0]! : '') ||
+    return visibleLabels.join(', ') || (hiddenValues.length === 1 ? hiddenValues[0] ?? '' : '') ||
       element.getAttribute('aria-valuetext')?.trim() || verifiedValue;
   });
   const matchesLocation = (value: string) => Boolean(
@@ -593,8 +593,8 @@ export async function selectBrowserComboboxOption(
   const datalistOptions = await readBrowserDatalistOptions(locator);
   if (datalistOptions.length) {
     const datalistMatches = datalistOptions.filter((option) => matchesAnswer(option.label, option.value));
-    if (datalistMatches.length === 1) {
-      await locator.fill(datalistMatches[0]!.value, { timeout: 2500 });
+    if (datalistMatches.length === 1 && datalistMatches[0]) {
+      await locator.fill(datalistMatches[0].value, { timeout: 2500 });
       const selected = (await locator.inputValue()).trim();
       const retained = matchesAnswer(selected, selected);
       recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'combobox datalist selection completed', {
@@ -862,7 +862,14 @@ export async function selectBrowserComboboxOption(
   }
 
   const currentMenu = await readBrowserComboboxOptions(locator, 1000);
-  const expectedOption = matches[0]!;
+  const expectedOption = matches[0];
+  if (!expectedOption) {
+    await restoreSearchValue();
+    return {
+      stage: 'not_retained', selected: '', optionCount: menu.options.length, matchCount: 0,
+      reason: 'The employer option could not be safely identified. The field was left unchanged.'
+    };
+  }
   const currentTargets = currentMenu.options.filter((option) =>
     option.source === expectedOption.source && (expectedOption.id
       ? option.id === expectedOption.id && option.label === expectedOption.label
@@ -885,9 +892,18 @@ export async function selectBrowserComboboxOption(
       reason: 'The employer option list changed before Maxer could safely select the matching option. The field was left unchanged.'
     };
   }
-  const optionLocator = currentTargets[0]!.source === 'google-places'
-    ? page.locator('.pac-container .pac-item').nth(currentTargets[0]!.sourceIndex ?? currentTargets[0]!.index)
-    : page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a').nth(currentTargets[0]!.index);
+  const currentTarget = currentTargets[0];
+  if (!currentTarget) {
+    await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
+    await restoreSearchValue();
+    return {
+      stage: 'not_retained', selected: '', optionCount: currentMenu.options.length, matchCount: 0,
+      reason: 'The employer option changed before selection. The original field text was restored.'
+    };
+  }
+  const optionLocator = currentTarget.source === 'google-places'
+    ? page.locator('.pac-container .pac-item').nth(currentTarget.sourceIndex ?? currentTarget.index)
+    : page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a').nth(currentTarget.index);
   try {
     await optionLocator.click({ timeout: 2000 });
   } catch {
@@ -915,7 +931,7 @@ export async function selectBrowserComboboxOption(
       const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])
         .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
       return {
-        selectedValue: visibleLabels.join(', ') || (hiddenValues.length === 1 ? hiddenValues[0]! : '') ||
+        selectedValue: visibleLabels.join(', ') || (hiddenValues.length === 1 ? hiddenValues[0] ?? '' : '') ||
           element.getAttribute('aria-valuetext')?.trim() || '',
         inputValue: element instanceof HTMLInputElement ? element.value.trim() : '',
         expanded: element.getAttribute('aria-expanded') === 'true'
@@ -1064,7 +1080,11 @@ export async function ensureInternationalPhoneCountry(
       await countryButton.click({ timeout: 1500 }).catch(() => undefined);
       return null;
     }
-    const target = matches[0]!;
+    const target = matches[0];
+    if (!target) {
+      await countryButton.click({ timeout: 1500 }).catch(() => undefined);
+      return null;
+    }
     if (!shouldSelectConfirmedPhoneCountry(selected.code, target.code, allowReplaceExisting)) {
       await countryButton.click({ timeout: 1500 }).catch(() => undefined);
       const currentDialCode = countries.find((country) => country.code === selected.code)?.dialCode ??
