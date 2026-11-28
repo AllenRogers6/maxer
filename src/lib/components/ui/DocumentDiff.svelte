@@ -28,7 +28,7 @@
   section {
     min-width: 0;
     padding: 0.65rem 0.75rem;
-    border: 1px solid var(--border, currentColor);
+    border: 1px solid var(--mx-border);
     border-radius: 0.55rem;
   }
 
@@ -44,13 +44,13 @@
   }
 
   del {
-    color: var(--danger, #a12b2b);
+    color: var(--mx-danger);
     background: color-mix(in srgb, var(--danger, #a12b2b) 12%, transparent);
     text-decoration-thickness: 2px;
   }
 
   ins {
-    color: var(--success, #167044);
+    color: var(--mx-success);
     background: color-mix(in srgb, var(--success, #167044) 12%, transparent);
     text-decoration: underline;
     text-decoration-thickness: 2px;

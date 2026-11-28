@@ -24,6 +24,7 @@ describe('theme contrast safeguards', () => {
         const surface = dark ? '#182428' : '#FFFFFF';
         expect(contrastRatio(variables['--mx-accent-foreground']!, variables['--mx-accent']!)).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(variables['--mx-danger-foreground']!, variables['--mx-danger']!)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(variables['--mx-success-foreground']!, variables['--mx-success']!)).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(variables['--mx-accent-strong']!, variables['--mx-accent-soft']!)).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(variables['--mx-text']!, surface)).toBeGreaterThanOrEqual(4.5);
       }

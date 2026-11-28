@@ -87,6 +87,7 @@
         const accentStrong = ensureContrast(selected.accent, accentSoft);
         const accentForeground = ensureContrast('#FFFFFF', selected.accent);
         const success = dark ? '#B9E9C8' : '#17633F';
+    const successForeground = ensureContrast('#FFFFFF', success);
         const warning = dark ? '#F0D3A2' : '#81520B';
         const danger = dark ? '#F3C1C5' : '#A52A31';
         const info = dark ? '#C5D8FC' : '#244F9E';
@@ -99,7 +100,8 @@
           '--mx-text': text, '--mx-muted': muted, '--mx-border': selected.border,
           '--mx-border-strong': 'color-mix(in srgb, ' + selected.border + ' 68%, ' + selected.text + ')',
           '--mx-focus': ensureContrast(selected.accent, selected.surface, 3),
-          '--mx-success': success, '--mx-success-soft': dark ? '#193D2D' : '#E7F5EC',
+          '--mx-success': success, '--mx-success-foreground': successForeground,
+      '--mx-success-soft': dark ? '#193D2D' : '#E7F5EC',
           '--mx-warning': warning, '--mx-warning-soft': dark ? '#44331A' : '#FFF4E5',
           '--mx-danger': danger, '--mx-danger-foreground': ensureContrast('#FFFFFF', danger),
           '--mx-danger-soft': dark ? '#482326' : '#FCEBEC',
@@ -116,6 +118,7 @@
           '--surface-raised': selected.surface, '--surface-muted': selected.surfaceMuted,
           '--text': text, '--muted': muted, '--border': selected.border,
           '--border-color': selected.border, '--success': success,
+      '--success-foreground': successForeground,
           '--warning': warning, '--danger': danger, '--info': info
         };
         for (const [name, token] of Object.entries(tokens)) root.style.setProperty(name, token);

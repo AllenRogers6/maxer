@@ -159,6 +159,8 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
   const accentSoft = mixHex(selected.surface, selected.accent, 0.12);
   const accentStrong = ensureContrast(selected.accent, accentSoft);
   const accentForeground = ensureContrast('#FFFFFF', selected.accent);
+  const success = dark ? '#B9E9C8' : '#17633F';
+  const successForeground = ensureContrast('#FFFFFF', success);
 
   return {
     '--mx-accent': selected.accent,
@@ -175,7 +177,8 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-border': selected.border,
     '--mx-border-strong': 'color-mix(in srgb, ' + selected.border + ' 68%, ' + selected.text + ')',
     '--mx-focus': ensureContrast(selected.accent, selected.surface, 3),
-    '--mx-success': dark ? '#B9E9C8' : '#17633F',
+    '--mx-success': success,
+    '--mx-success-foreground': successForeground,
     '--mx-success-soft': dark ? '#193D2D' : '#E7F5EC',
     '--mx-warning': dark ? '#F0D3A2' : '#81520B',
     '--mx-warning-soft': dark ? '#44331A' : '#FFF4E5',
@@ -205,7 +208,8 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--muted': muted,
     '--border': selected.border,
     '--border-color': selected.border,
-    '--success': dark ? '#B9E9C8' : '#17633F',
+    '--success': success,
+    '--success-foreground': successForeground,
     '--warning': dark ? '#F0D3A2' : '#81520B',
     '--danger': dark ? '#F3C1C5' : '#A52A31',
     '--info': dark ? '#C5D8FC' : '#244F9E'

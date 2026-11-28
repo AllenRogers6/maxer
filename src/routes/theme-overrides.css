@@ -1,5 +1,7 @@
 /* Shared application refresh: token-first surfaces, navigation, and responsive layout. */
 :root {
+  background: var(--mx-background);
+  color: var(--mx-text);
   --mx-layout-max-width: 1440px;
   --mx-layout-reading-width: 860px;
   --mx-radius-xs: 7px;
@@ -433,4 +435,261 @@ html[data-motion="off"] *::after {
   .mobile-bottom-nav a { font-size: 8px; }
   .global-nav { padding-inline: 11px; }
   #main-content.route-transition { padding-inline: 12px; }
+}
+
+
+/* Legacy selector bridge: old page rules remain supported, but never own theme colors. */
+:root {
+  background: var(--mx-background);
+  color: var(--mx-text);
+}
+html, body { background-color: var(--mx-background); color: var(--mx-text); }
+html[data-theme] .auth-shell {
+  background: radial-gradient(circle at 15% 10%,var(--mx-accent-soft),transparent 36%),var(--mx-background);
+}
+html[data-theme] .auth-card {
+  border-color: var(--mx-border);
+  background: var(--mx-surface);
+  color: var(--mx-text);
+  box-shadow: var(--mx-shadow);
+}
+html[data-theme] .brand-mark { background: var(--mx-accent); color: var(--mx-accent-foreground); }
+html[data-theme] .eyebrow { color: var(--mx-accent-strong); }
+html[data-theme] .muted { color: var(--mx-muted); }
+html[data-theme] label { color: var(--mx-text); }
+html[data-theme] input,
+html[data-theme] select,
+html[data-theme] textarea {
+  border-color: var(--mx-border);
+  background: var(--mx-surface);
+  color: var(--mx-text);
+}
+html[data-theme] input:focus,
+html[data-theme] select:focus,
+html[data-theme] textarea:focus { border-color: var(--mx-focus); }
+html[data-theme] small,
+html[data-theme] .fine-print { color: var(--mx-muted); }
+html[data-theme] .primary { background: var(--mx-accent); color: var(--mx-accent-foreground); }
+html[data-theme] .primary:hover:not(:disabled) { background: var(--mx-accent-hover); }
+html[data-theme] .secondary {
+  border-color: var(--mx-border);
+  background: var(--mx-accent-soft);
+  color: var(--mx-text);
+}
+html[data-theme] .quiet-button {
+  border-color: var(--mx-border);
+  background: var(--mx-surface);
+  color: var(--mx-text);
+}
+html[data-theme] .error { color: var(--mx-danger); }
+html[data-theme] .topbar {
+  border-color: var(--mx-border);
+  background: var(--mx-surface);
+  color: var(--mx-text);
+}
+html[data-theme] .topbar nav a { color: var(--mx-muted); }
+html[data-theme] .topbar nav a:hover,
+html[data-theme] .topbar nav a.active { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+html[data-theme] .metrics article,
+html[data-theme] .panel,
+html[data-theme] .job-card,
+html[data-theme] .account-card {
+  border-color: var(--mx-border);
+  background: var(--mx-surface);
+  color: var(--mx-text);
+}
+html[data-theme] .metrics span,
+html[data-theme] .job-card-heading p,
+html[data-theme] .job-card > div > p,
+html[data-theme] .score small,
+html[data-theme] .empty-state p,
+html[data-theme] .application-history time,
+html[data-theme] .input-suffix > span,
+html[data-theme] .account-card p { color: var(--mx-muted); }
+html[data-theme] .section-heading a,
+html[data-theme] .text-link,
+html[data-theme] .score,
+html[data-theme] .job-actions a,
+html[data-theme] .back-link,
+html[data-theme] .application-details summary { color: var(--mx-accent-strong); }
+html[data-theme] .job-meta span,
+html[data-theme] .account-status {
+  border-color: var(--mx-border);
+  background: var(--mx-surface-muted);
+  color: var(--mx-muted);
+}
+html[data-theme] .description,
+html[data-theme] .application-history li,
+html[data-theme] .job-description-full,
+html[data-theme] .preparation-list .check-option,
+html[data-theme] .match-reasons { color: var(--mx-text); }
+html[data-theme] .empty-state {
+  border-color: var(--mx-border);
+  background: var(--mx-surface);
+  color: var(--mx-text);
+}
+html[data-theme] .source-row,
+html[data-theme] .application-details,
+html[data-theme] .application-history,
+html[data-theme] .source-history,
+html[data-theme] .source-feed-preview > div,
+html[data-theme] .health-events li,
+html[data-theme] .preparation-review,
+html[data-theme] .job-source-attribution,
+html[data-theme] .match-factors > div,
+html[data-theme] .vault-recovery,
+html[data-theme] .vault-restore,
+html[data-theme] .vault-change-password,
+html[data-theme] .vault-credential-form {
+  border-color: var(--mx-border);
+}
+html[data-theme] .notice {
+  border-color: color-mix(in srgb,var(--mx-success) 30%,var(--mx-border));
+  background: var(--mx-success-soft);
+  color: var(--mx-success);
+}
+html[data-theme] .deletion-warning {
+  border-color: color-mix(in srgb,var(--mx-danger) 36%,var(--mx-border));
+  background: var(--mx-danger-soft);
+  color: var(--mx-danger);
+}
+html[data-theme] .deletion-warning h3,
+html[data-theme] .deletion-warning p { color: var(--mx-danger); }
+html[data-theme] .danger-button {
+  border-color: var(--mx-danger);
+  background: var(--mx-danger);
+  color: var(--mx-danger-foreground);
+}
+html[data-theme] .source-feed-preview,
+html[data-theme] .job-details,
+html[data-theme] .match-details,
+html[data-theme] .account-card,
+html[data-theme] .application-preparation,
+html[data-theme] .vault-reauth,
+html[data-theme] .vault-credential,
+html[data-theme] .provider-status,
+html[data-theme] .provider-link-form,
+html[data-theme] .provider-linked-item {
+  border-color: var(--mx-border);
+  background: var(--mx-surface);
+  color: var(--mx-text);
+}
+html[data-theme] .source-feed-preview strong,
+html[data-theme] .provider-status strong,
+html[data-theme] .provider-linked-item strong,
+html[data-theme] .vault-recovery-key code,
+html[data-theme] .vault-credential code,
+html[data-theme] .job-result-card .job-card-heading h3,
+html[data-theme] .description-section h4 { color: var(--mx-text); }
+html[data-theme] .source-feed-preview small,
+html[data-theme] .vault-recovery-key p,
+html[data-theme] .vault-panel .muted,
+html[data-theme] .vault-credential p,
+html[data-theme] .provider-status p,
+html[data-theme] .provider-linked-item p,
+html[data-theme] .job-freshness,
+html[data-theme] .job-source-detail,
+html[data-theme] .job-source-detail small,
+html[data-theme] .job-meta .status-unknown,
+html[data-theme] .job-meta .status-stale { color: var(--mx-muted); }
+html[data-theme] .health-event-heading strong,
+html[data-theme] .status-on,
+html[data-theme] .preparation-heading span,
+html[data-theme] .match-factors strong,
+html[data-theme] .account-status-connected,
+html[data-theme] .provider-status span.provider-ready,
+html[data-theme] .vault-auth-state { color: var(--mx-success); }
+html[data-theme] .health-events .health-failure .health-event-heading strong,
+html[data-theme] .job-meta .status-closed { color: var(--mx-danger); }
+html[data-theme] .job-meta .status-active,
+html[data-theme] .account-status-connected {
+  border-color: color-mix(in srgb,var(--mx-success) 28%,var(--mx-border));
+  background: var(--mx-success-soft);
+  color: var(--mx-success);
+}
+html[data-theme] .job-meta .status-stale,
+html[data-theme] .job-meta .status-unknown,
+html[data-theme] .account-status-needs_attention {
+  border-color: color-mix(in srgb,var(--mx-warning) 28%,var(--mx-border));
+  background: var(--mx-warning-soft);
+  color: var(--mx-warning);
+}
+html[data-theme] .job-meta .status-closed,
+html[data-theme] .account-status-disabled {
+  border-color: color-mix(in srgb,var(--mx-danger) 28%,var(--mx-border));
+  background: var(--mx-danger-soft);
+  color: var(--mx-danger);
+}
+html[data-theme] .vault-recovery-key,
+html[data-theme] .vault-reauth,
+html[data-theme] .provider-link-form,
+html[data-theme] .provider-status {
+  background: var(--mx-surface-muted);
+  color: var(--mx-text);
+}
+html[data-theme] .vault-recovery-key code { background: var(--mx-surface); }
+html[data-theme] .provider-status span { color: var(--mx-warning); }
+html[data-theme] .job-source-attribution > strong,
+html[data-theme] .job-source-detail,
+html[data-theme] .match-factors > div { color: var(--mx-muted); }
+html[data-theme] .job-meta .status-active { color: var(--mx-success); }
+html[data-theme] .account-status { color: var(--mx-muted); }
+html[data-theme] .account-status-disabled { color: var(--mx-danger); }
+html[data-theme] .preparation-list .check-option { color: var(--mx-text); }
+html[data-theme] .advanced-search-options { border-color: var(--mx-border); }
+html[data-theme] .advanced-search-options summary { color: var(--mx-accent-strong); }
+html[data-theme] .page-heading {
+  border-color: var(--mx-border);
+  background: var(--mx-gradient-surface);
+}
+html[data-theme] .back-to-top {
+  border-color: var(--mx-accent);
+  background: var(--mx-accent);
+  color: var(--mx-accent-foreground);
+}
+html[data-theme] .back-to-top:hover { background: var(--mx-accent-hover); }
+html[data-theme] .mobile-menu-toggle { border-color: var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
+html[data-theme] .pagination-bar { background: var(--mx-surface); color: var(--mx-text); }
+html[data-theme] .pagination-controls a { border-color: var(--mx-border); color: var(--mx-text); }
+html[data-theme] .pagination-controls a.current { border-color: var(--mx-accent); background: var(--mx-accent); color: var(--mx-accent-foreground); }
+html[data-theme] .pagination-controls a.secondary { background: var(--mx-accent-soft); color: var(--mx-text); }
+html[data-theme] .pagination-gap { color: var(--mx-muted); }
+html[data-theme] .qualification-chips span {
+  border-color: color-mix(in srgb,var(--mx-success) 28%,var(--mx-border));
+  background: var(--mx-success-soft);
+  color: var(--mx-success);
+}
+html[data-theme] .applied-bar { background: var(--mx-success); color: var(--mx-success-foreground); }
+html[data-theme] .job-detail-secondary-actions .dismiss-job-button:hover,
+html[data-theme] .job-detail-secondary-actions .dismiss-job-button:focus-visible {
+  border-color: var(--mx-danger);
+  background: var(--mx-danger-soft);
+  color: var(--mx-danger);
+}
+html[data-theme] .job-risk-chip--critical,
+html[data-theme] .job-risk-chip--high,
+html[data-theme] .job-safety-check--critical,
+html[data-theme] .job-safety-check--high {
+  border-color: color-mix(in srgb,var(--mx-danger) 34%,var(--mx-border));
+  background: var(--mx-danger-soft);
+  color: var(--mx-danger);
+}
+html[data-theme] .job-risk-inline,
+html[data-theme] .job-safety-check--critical .job-safety-heading > strong,
+html[data-theme] .job-safety-check--high .job-safety-heading > strong,
+html[data-theme] .job-safety-severity--critical,
+html[data-theme] .job-safety-severity--high { color: var(--mx-danger) !important; }
+html[data-theme] .job-risk-chip--elevated,
+html[data-theme] .job-safety-check--elevated {
+  border-color: color-mix(in srgb,var(--mx-warning) 34%,var(--mx-border));
+  background: var(--mx-warning-soft);
+  color: var(--mx-warning);
+}
+html[data-theme] .job-safety-severity--warning { color: var(--mx-warning); }
+html[data-theme="dark"] .notice,
+html[data-theme="dark"] .error,
+html[data-theme="dark"] .danger-button,
+html[data-theme="dark"] .qualification-chips span,
+html[data-theme="dark"] .applied-bar {
+  filter: none;
 }
