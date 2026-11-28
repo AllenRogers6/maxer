@@ -1413,7 +1413,7 @@
                   {@const decoration = pluginDecorations[job.id]}
                   {@const displayScore = Math.max(0, Math.min(100, (job.score ?? 0) + (decoration?.scoreAdjustment ?? 0)))}
                   {@const displayBadges = [...new Set([...pluginBadges(reasons), ...(decoration?.badges ?? [])])].slice(0, 5)}
-                  <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)}>
+                  <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)} onclick={(event) => { const target = event.target; if (target instanceof Element && target.closest('button, a, input, select, textarea, label, summary, [role="button"]')) return; selectJob(job.id); }}>
                     {#if data.authenticated}
                       <label class="check-option bulk-job-select"><input type="checkbox" checked={selectedBulkJobIds.has(job.id)} disabled={alreadyTracked || bulkApplying || (!selectedBulkJobIds.has(job.id) && selectedBulkJobIds.size >= 25)} onchange={(event) => toggleBulkJob(job.id, event.currentTarget.checked)} /><span>{alreadyTracked ? 'Already tracked' : 'Add to batch'}</span></label>
                     {/if}
@@ -1435,7 +1435,7 @@
                         <div class="job-card-categories" aria-label="Job categories">
                           {#each job.categoryIds as categoryId}
                             {@const category = data.categories.find((item) => item.id === categoryId)}
-                            {#if category}<a href={'/?category=' + encodeURIComponent(category.id)}>{category.name}</a>{/if}
+                            {#if category}<span class="job-category-chip" title={category.name}>{category.name}</span>{/if}
                           {/each}
                         </div>
                       {/if}

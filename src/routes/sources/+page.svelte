@@ -1549,6 +1549,12 @@
   .source-page :global(.mx-disclosure) { width: 100%; }
   @media (max-width: 1100px) { .source-manager-layout { grid-template-columns: minmax(0, 1fr); } .source-card-heading { grid-template-columns: minmax(0, 1fr); } .source-card-actions { justify-content: flex-start; } }
   @media (max-width: 760px) { .source-list-filters { grid-template-columns: minmax(0, 1fr); } .source-list-filters button { justify-self: start; } .employer-board-directory-entry { grid-template-columns: minmax(0, 1fr); justify-items: start; } }
+  .employer-board-directory-entry { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(132px, 160px); align-items: center; gap: 16px; width: 100%; min-width: 0; }
+  .employer-board-directory-entry > span { display: grid; gap: 5px; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: normal; line-height: 1.4; }
+  .employer-board-directory-entry > span > strong { display: block; min-width: 0; color: var(--mx-text); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+  .employer-board-directory-entry > span > small, .employer-board-directory-entry > span > a { display: block; min-width: 0; white-space: normal; word-break: normal; overflow-wrap: anywhere; line-height: 1.45; }
+  .employer-board-review-action { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; max-width: none; min-height: 42px; height: auto; padding: 9px 12px; white-space: normal; line-height: 1.25; text-align: center; }
+  @media (max-width: 760px) { .employer-board-directory-entry { grid-template-columns: minmax(0, 1fr); justify-items: stretch; } .employer-board-review-action { width: auto; max-width: 190px; justify-self: start; } }
 </style>
 
 </main>

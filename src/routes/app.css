@@ -1153,3 +1153,20 @@ input[type=color]{min-height:36px}
 .job-safety-severity--info{color:var(--mx-muted)}
 
 .debug-log-viewer{max-height:28rem;overflow:auto;padding:1rem;border:1px solid var(--mx-border);border-radius:.65rem;background:var(--mx-surface-muted);color:var(--mx-text);font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;}
+/* Stable two-pane job browser and full-card selection surface. */
+@media (min-width: 761px) {
+  .job-browser { grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); align-items: start; gap: 16px; }
+  .job-browser-list { height: clamp(480px, calc(100dvh - 150px), 820px); min-height: 0; max-height: none; }
+  .job-detail-panel { width: 100%; min-width: 0; height: clamp(480px, calc(100dvh - 150px), 820px); min-height: 0; max-height: none; }
+  .job-detail-title-row, .job-detail-title-row > div { min-width: 0; }
+  .job-detail-title-row h2 { max-width: 100%; overflow: hidden; overflow-wrap: anywhere; word-break: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .job-detail-summary, .job-detail-body { min-width: 0; }
+}
+.job-select-card { cursor: pointer; }
+.job-select-button { min-width: 0; min-height: 100%; cursor: pointer; }
+.job-select-button > .job-card-categories span { display: inline-flex; align-items: center; min-height: 23px; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--mx-accent) 18%, var(--mx-border)); border-radius: 999px; background: color-mix(in srgb, var(--mx-accent-soft) 52%, var(--mx-surface)); color: var(--mx-accent); font-size: 9px; font-weight: 750; line-height: 1.2; }
+.job-select-button > .job-card-categories a { display: none; }
+@media (max-width: 760px) {
+  .job-browser-list { height: auto; max-height: none; }
+  .job-detail-panel.mobile-open { width: 100%; height: 100dvh; max-height: 100dvh; min-height: 100dvh; }
+}
