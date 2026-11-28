@@ -666,7 +666,7 @@
     gap: 6px;
     width: 100%;
     min-width: 0;
-    min-height: 39px;
+    min-height: 44px;
     padding: 7px 8px;
     border: 1px solid rgb(255 255 255 / 22%);
     border-radius: 9px;
@@ -687,7 +687,7 @@
   .library-preview-overlay .library-preview-primary:hover { border-color: var(--mx-accent-hover); background: var(--mx-accent-hover); color: var(--mx-accent-foreground); }
   .library-preview-overlay .library-preview-actions button:disabled { opacity: .55; cursor: wait; transform: none; }
   .library-preview-more { min-width: 0; border-top: 1px solid rgb(255 255 255 / 16%); padding-top: 5px; }
-  .library-preview-more > summary { display: flex; align-items: center; min-height: 28px; color: rgb(255 255 255 / 75%); cursor: pointer; font-size: .67rem; font-weight: 740; list-style: none; }
+  .library-preview-more > summary { display: flex; align-items: center; min-height: 44px; color: rgb(255 255 255 / 75%); cursor: pointer; font-size: .67rem; font-weight: 740; list-style: none; }
   .library-preview-more > summary::-webkit-details-marker { display: none; }
   .library-preview-more > summary span { display: inline-flex; align-items: center; gap: 5px; }
   .library-preview-more > summary:hover { color: #fff; }
@@ -700,7 +700,7 @@
     justify-content: center;
     gap: 5px;
     min-width: 0;
-    min-height: 31px;
+    min-height: 44px;
     padding: 5px 6px;
     border: 1px solid rgb(255 255 255 / 18%);
     border-radius: 7px;
@@ -716,7 +716,7 @@
   .library-preview-secondary-actions button:disabled { opacity: .55; cursor: wait; }
   .library-preview-delete { display: grid; gap: 6px; padding-top: 7px; border-top: 1px solid rgb(255 255 255 / 13%); }
   .library-preview-delete p { margin: 0; color: rgb(255 255 255 / 62%); font-size: .62rem; line-height: 1.35; }
-  .library-preview-overlay .library-preview-delete .danger-button { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-height: 29px; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--mx-danger) 68%, white); border-radius: 7px; background: color-mix(in srgb, var(--mx-danger) 84%, transparent); color: #fff; font-size: .63rem; font-weight: 750; }
+  .library-preview-overlay .library-preview-delete .danger-button { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-height: 44px; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--mx-danger) 68%, white); border-radius: 7px; background: color-mix(in srgb, var(--mx-danger) 84%, transparent); color: #fff; font-size: .63rem; font-weight: 750; }
   .library-kind { display: inline-flex; padding: .2rem .45rem; border-radius: 5px; background: var(--mx-surface-muted); color: var(--mx-text); font-weight: 700; }
   .library-kind-builder { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .library-kind-tailored { background: var(--mx-info-soft); color: var(--mx-info); }
