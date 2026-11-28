@@ -393,7 +393,6 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
   scroll-behavior: auto !important;
 }
 
-html[data-motion="on"] *, html[data-motion="on"] *::before, html[data-motion="on"] *::after { transition-property: transform, opacity !important; }
 
 .bulk-applications { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 14px; padding: 18px 22px; background: var(--mx-surface); }
 .bulk-applications-copy { display: grid; gap: 4px; min-width: 0; }
