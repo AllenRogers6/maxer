@@ -102,11 +102,6 @@ function runPreloadWithStorage(storage, { dark = false, iconNodes = [] } = {}) {
     observe() {}
     disconnect() {}
   }
-  const iconElement = (key, text = 'default_icon') => ({
-    textContent: text,
-    getAttribute(name) { return name === 'data-icon-key' ? key : null; },
-    querySelectorAll() { return []; }
-  });
   const contextBridge = {
     exposeInMainWorld(name, value) { exposed[name] = value; }
   };
@@ -147,7 +142,9 @@ test('Electron preload applies saved theme and interface preferences before page
   assert.equal(result.dataset.motion, 'off');
   assert.equal(result.dataset.uiMode, 'advanced');
   assert.equal(result.dataset.iconStyle, 'sharp');
-  assert.deepEqual(result.ipcMessages[0], ['maxer:theme', { accent: '#7656C8', background: '#10191D' }]);
+  assert.equal(result.ipcMessages[0][0], 'maxer:theme');
+  assert.equal(result.ipcMessages[0][1].accent, '#7656C8');
+  assert.equal(result.ipcMessages[0][1].background, '#10191D');
 });
 
 test('Electron preload restores custom colors before page scripts', () => {

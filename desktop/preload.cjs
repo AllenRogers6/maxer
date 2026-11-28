@@ -163,7 +163,7 @@ function resolveTheme() {
       '--success-foreground': successForeground,
       '--warning': dark ? '#F0D3A2' : '#81520B',
       '--danger': dark ? '#F3C1C5' : '#A52A31',
-      '--info': dark ? '#C5D8FC' : '#EAF2FF'
+      '--info': dark ? '#C5D8FC' : '#244F9E'
     }
   };
 }
@@ -171,13 +171,12 @@ function resolveTheme() {
 function resolveIconPreferences() {
   const value = readStoredJSON('maxer-material-icons-v1');
   const icons = {};
-  if (value && typeof value === 'object') {
-    for (const key of Object.keys(value)) {
-      if (/^[A-Za-z][A-Za-z0-9]{0,30}$/.test(key) &&
-        typeof value[key] === 'string' && /^[a-z0-9_]{2,48}$/.test(value[key])) {
-        icons[key] = value[key];
-      }
-    }
+  const iconKeys = [
+    'jobs', 'sources', 'insights', 'applications', 'accounts', 'profiles', 'resumes', 'vault',
+    'settings', 'progress', 'search', 'autoApply', 'save', 'edit', 'delete', 'upload', 'requirements'
+  ];
+  for (const key of iconKeys) {
+    if (typeof value[key] === 'string' && /^[a-z0-9_]{2,48}$/.test(value[key])) icons[key] = value[key];
   }
   return {
     style: value.style === 'outlined' || value.style === 'sharp' ? value.style : 'rounded',
@@ -187,7 +186,7 @@ function resolveIconPreferences() {
 
 function applyStoredIconNames(root, preferences) {
   const apply = (element) => {
-    if (!(element instanceof Element)) return;
+    if (!element || typeof element.getAttribute !== 'function') return;
     const key = element.getAttribute('data-icon-key');
     if (key && preferences.icons[key]) element.textContent = preferences.icons[key];
     for (const icon of element.querySelectorAll?.('.mx-icon[data-icon-key]') ?? []) {
@@ -211,7 +210,8 @@ function applyInitialAppearance(root) {
   const theme = resolveTheme();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const interfacePreferences = readStoredJSON('maxer-interface-preferences-v1');
-  const legacyAnimations = window.localStorage.getItem('maxer-animations');
+  let legacyAnimations = null;
+  try { legacyAnimations = window.localStorage.getItem('maxer-animations'); } catch {}
   const animationsEnabled = (typeof interfacePreferences.animations === 'boolean'
     ? interfacePreferences.animations
     : legacyAnimations == null ? true : legacyAnimations === 'on') && !reducedMotion;
