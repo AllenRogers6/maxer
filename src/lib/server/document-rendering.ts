@@ -1322,9 +1322,11 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   let offset = header.length;
   for (let index = 0; index < objects.length; index += 1) {
     offsets.push(offset);
+    const objectContent = objects[index];
+    if (!objectContent) throw new Error('PDF object table contains a missing entry.');
     const object = Buffer.concat([
       Buffer.from((index + 1) + ' 0 obj\n', 'ascii'),
-      objects[index] ?? (() => { throw new Error('PDF object table contains a missing entry.'); })(),
+      objectContent,
       Buffer.from('\nendobj\n', 'ascii')
     ]);
     chunks.push(object);

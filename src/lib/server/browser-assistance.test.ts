@@ -1,5 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+
+function requireTestValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error('Expected the test fixture value to exist.');
+  return value;
+}
 import { shouldPersistConfirmedCountryOptionValue, mergeReviewedApplicationOptionValues, shouldRetainReviewedApplicationCheckbox, resolveBrowserQuestionControlIndices } from './browser-assistance-questions.js';
 import { applicationComboboxSearchValue, resolveSelectedInternationalPhoneCountry } from './browser-assistance-widgets.js';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
@@ -955,7 +960,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(source).toContain('phone country combobox selection completed');
     expect(source).toContain('city free-text fallback completed');
     expect(source).toContain("control.role = 'combobox'");
-    expect(autofill).toContain('candidateSchema.length === 1 && candidateSchema[0]!.options.length');
+    expect(autofill).toContain('candidateSchema[0]?.options.length');
     expect(source).toContain('question.options.length > 0');
     expect(source).toContain('[aria-selected="true"]');
     expect(source).toContain(String.raw`button, li, div, span, p, a';`);
@@ -1433,9 +1438,9 @@ describe('confirmed-profile autofill field selection', () => {
       field({ name: 'skill_1', label: 'Skill' }),
       field({ name: 'skill_2', label: 'Skill' })
     ];
-    expect(confirmedProfileFieldValueForControl('skillsSummary', skillRows[0]!, profile, skillRows)).toBe('TypeScript');
-    expect(confirmedProfileFieldValueForControl('skillsSummary', skillRows[1]!, profile, skillRows)).toBe('Python');
-    expect(confirmedProfileFieldValueForControl('skillsSummary', skillRows[2]!, profile, skillRows)).toBe('Linux');
+    expect(confirmedProfileFieldValueForControl('skillsSummary', requireTestValue(skillRows[0]), profile, skillRows)).toBe('TypeScript');
+    expect(confirmedProfileFieldValueForControl('skillsSummary', requireTestValue(skillRows[1]), profile, skillRows)).toBe('Python');
+    expect(confirmedProfileFieldValueForControl('skillsSummary', requireTestValue(skillRows[2]), profile, skillRows)).toBe('Linux');
     expect(confirmedProfileFieldValueForControl('skillsSummary', field({ name: 'skill_1', label: 'Skills' }), profile)).toBe('Python');
     expect(confirmedProfileFieldValueForControl('certificationsSummary', field({ name: 'certification_1', label: 'Certifications' }), profile)).toBe('CompTIA Security+');
     expect(confirmedProfileFieldValueForControl('skillsSummary', field({ label: 'Skills' }), profile)).toBe('TypeScript, Python, Linux');
@@ -1443,8 +1448,8 @@ describe('confirmed-profile autofill field selection', () => {
       field({ name: 'certification_0', label: 'Certification' }),
       field({ name: 'certification_1', label: 'Certification' })
     ];
-    expect(confirmedProfileFieldValueForControl('certificationsSummary', certificationRows[0]!, profile, certificationRows)).toBe('AWS Certified Developer');
-    expect(confirmedProfileFieldValueForControl('certificationsSummary', certificationRows[1]!, profile, certificationRows)).toBe('CompTIA Security+');
+    expect(confirmedProfileFieldValueForControl('certificationsSummary', requireTestValue(certificationRows[0]), profile, certificationRows)).toBe('AWS Certified Developer');
+    expect(confirmedProfileFieldValueForControl('certificationsSummary', requireTestValue(certificationRows[1]), profile, certificationRows)).toBe('CompTIA Security+');
     expect(classifyConfirmedProfileField(field({ label: 'What is your highest education level?' }))).toBe('educationDegree');
     expect(classifyConfirmedProfileField(field({ label: 'What strengths do you bring?', tagName: 'textarea' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'What technical capabilities do you have?', tagName: 'textarea' }))).toBeNull();
@@ -1801,22 +1806,22 @@ describe('user-controlled application question review', () => {
         answered: false
       }
     ]);
-    expect(questions[0]!.controlIdentities).toMatchObject([
+    expect(requireTestValue(questions[0]).controlIdentities).toMatchObject([
       { id: 'auth-yes', name: 'work_authorization', tagName: 'input', type: 'radio', label: 'Yes' },
       { id: 'auth-no', name: 'work_authorization', tagName: 'input', type: 'radio', label: 'No' }
     ]);
-    expect(questions[1]!.controlIdentities).toMatchObject([
+    expect(requireTestValue(questions[1]).controlIdentities).toMatchObject([
       { id: 'additional-information', name: 'additional_information', tagName: 'textarea', type: 'textarea' }
     ]);
-    expect(questions[0]!.profileKey).toBe(getReusableApplicationQuestionKey('Are you legally authorized to work in the United States?')!);
+    expect(requireTestValue(questions[0]).profileKey).toBe(requireTestValue(getReusableApplicationQuestionKey('Are you legally authorized to work in the United States?')));
     expect(questions.every((question) =>
       question.structuralKey.length > 0 && question.semanticKey.length > 0 &&
       question.answerFormat.length > 0 && question.identityTrust === 'stable' &&
       question.structuralIdentityTrust === 'stable'
     )).toBe(true);
-    expect(questions[0]!.id).toMatch(/^question-[a-f0-9]{20}-1$/);
-    expect(questions[1]!.id).toMatch(/^question-[a-f0-9]{20}-2$/);
-    expect(questions[0]!.controlIndexes).toEqual([0, 1]);
+    expect(requireTestValue(questions[0]).id).toMatch(/^question-[a-f0-9]{20}-1$/);
+    expect(requireTestValue(questions[1]).id).toMatch(/^question-[a-f0-9]{20}-2$/);
+    expect(requireTestValue(questions[0]).controlIndexes).toEqual([0, 1]);
     expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
   });
 
@@ -1845,14 +1850,14 @@ describe('user-controlled application question review', () => {
       { id: 'auth-no', name: 'work_authorization', testId: '', automationId: '', tagName: 'input', type: 'radio', role: '', label: 'No', optionLabel: 'No', optionValue: 'no' }
     ];
     const live = [
-      { ...expected[1]!, index: 0 },
-      { ...expected[0]!, index: 1 }
+      { ...requireTestValue(expected[1]), index: 0 },
+      { ...requireTestValue(expected[0]), index: 1 }
     ];
     expect(resolveBrowserQuestionControlIndices(expected, live)).toEqual([1, 0]);
     expect(resolveBrowserQuestionControlIndices(expected, [
-      { ...expected[0]!, id: 'duplicate', index: 0 },
-      { ...expected[0]!, id: 'duplicate', index: 1 },
-      { ...expected[1]!, index: 2 }
+      { ...requireTestValue(expected[0]), id: 'duplicate', index: 0 },
+      { ...requireTestValue(expected[0]), id: 'duplicate', index: 1 },
+      { ...requireTestValue(expected[1]), index: 2 }
     ])).toBeNull();
   });
 
@@ -1870,7 +1875,7 @@ describe('user-controlled application question review', () => {
       optionValue: ''
     }];
     const live = [{
-      ...expected[0]!,
+      ...requireTestValue(expected[0]),
       label: 'Describe your relevant experience Include relevant examples and details',
       index: 7
     }];
@@ -1883,8 +1888,8 @@ describe('user-controlled application question review', () => {
       { id: 'remote-no', name: 'remote_work', testId: '', automationId: '', tagName: 'input', type: 'checkbox', role: '', label: 'Do you plan to work remotely? No', optionLabel: 'No', optionValue: 'no' }
     ];
     const live = [
-      { ...expected[1]!, label: 'If this role offers remote work, choose No', index: 4 },
-      { ...expected[0]!, label: 'If this role offers remote work, choose Yes', index: 9 }
+      { ...requireTestValue(expected[1]), label: 'If this role offers remote work, choose No', index: 4 },
+      { ...requireTestValue(expected[0]), label: 'If this role offers remote work, choose Yes', index: 9 }
     ];
     expect(resolveBrowserQuestionControlIndices(expected, live)).toEqual([9, 4]);
   });
@@ -1907,8 +1912,8 @@ describe('user-controlled application question review', () => {
       optionValue: ''
     }];
     const live = [
-      { ...expected[0]!, dataQa: 'candidate-name', index: 0 },
-      { ...expected[0]!, index: 1 }
+      { ...requireTestValue(expected[0]), dataQa: 'candidate-name', index: 0 },
+      { ...requireTestValue(expected[0]), index: 1 }
     ];
     expect(resolveBrowserQuestionControlIndices(expected, live)).toEqual([1]);
   });
@@ -1919,9 +1924,9 @@ describe('user-controlled application question review', () => {
       { tagName: 'input', type: 'text', name: 'additional_info_2', id: 'additional-info-2', label: 'Unlabeled required field', labels: ['Unlabeled required field'], required: true }
     ]);
     expect(questions).toHaveLength(2);
-    expect(questions[0]!.prompt).toBe('Unlabeled required field');
-    expect(questions[1]!.prompt).toBe('Unlabeled required field');
-    expect(questions[0]!.id.split('-').slice(0, 2).join('-')).not.toBe(questions[1]!.id.split('-').slice(0, 2).join('-'));
+    expect(requireTestValue(questions[0]).prompt).toBe('Unlabeled required field');
+    expect(requireTestValue(questions[1]).prompt).toBe('Unlabeled required field');
+    expect(requireTestValue(questions[0]).id.split('-').slice(0, 2).join('-')).not.toBe(requireTestValue(questions[1]).id.split('-').slice(0, 2).join('-'));
   });
 
   it('preserves the employer country option value in the required-question dialog', () => {
@@ -2431,7 +2436,7 @@ describe('DOM-first ATS control handling', () => {
     );
     const finalReviewSource = readFileSync(new URL('./browser-assistance-review-workflow.ts', import.meta.url), 'utf8');
     const finalReview = finalReviewSource.slice(finalReviewSource.indexOf('export async function getBrowserFinalApplicationReviewForSession'));
-    expect(answerFill).toContain("meta[0]!.role === 'combobox'");
+    expect(answerFill).toContain("primaryMeta.role === 'combobox'");
     expect(answerFill).toContain('selectBrowserComboboxOption');
     expect(finalReview).toContain("querySelectorAll('[class*=\"single-value\"], [class*=\"multi-value__label\"]')");
     expect(finalReview).not.toContain('selectedBrowserComboboxValue(control)');
@@ -2737,7 +2742,7 @@ describe('Auto Apply browser and form progression', () => {
     const permutations = [
       options,
       options.toReversed(),
-      [options[1]!, options[2]!, options[0]!]
+      [requireTestValue(options[1]), requireTestValue(options[2]), requireTestValue(options[0])]
     ];
 
     for (const ordered of permutations) {
@@ -3165,9 +3170,9 @@ describe('stable browser form checkpoint identity', () => {
     expect(createBrowserFormCheckpointHash('/apply', controls))
       .toBe(createBrowserFormCheckpointHash('/apply', controls));
     expect(createBrowserFormCheckpointHash('/apply', controls))
-      .not.toBe(createBrowserFormCheckpointHash('/apply', [{ ...controls[0]!, id: 'last-name' }]));
+      .not.toBe(createBrowserFormCheckpointHash('/apply', [{ ...requireTestValue(controls[0]), id: 'last-name' }]));
     expect(createBrowserFormCheckpointHash('/apply', controls))
-      .not.toBe(createBrowserFormCheckpointHash('/apply', [{ ...controls[0]!, answered: true }]));
+      .not.toBe(createBrowserFormCheckpointHash('/apply', [{ ...requireTestValue(controls[0]), answered: true }]));
     const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
     const checkpoint = source.slice(
       source.indexOf('export async function getApplicationFormCheckpointHashForSession'),
@@ -3544,7 +3549,7 @@ describe('confirmed profile control scan reuse', () => {
     expect(scan).toContain(`const stampedLocator = session.page.locator('[data-maxer-uid="' + control.uid + '"]')`);
     expect(scan).toContain('if (stampedCount === 1)');
     expect(scan).toContain('const currentControls = await session.page.locator(selector).evaluateAll');
-    expect(scan).toContain('currentMaxLength = currentControls[controlIndex]!.maxLength');
+    expect(scan).toContain('currentMaxLength = currentControls[controlIndex]?.maxLength ?? control.maxLength');
   });
 });
 
