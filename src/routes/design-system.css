@@ -13,7 +13,7 @@
   --mx-space-10: 40px;
   --mx-radius-xs: 7px;
   --mx-radius-control: 12px;
-  --mx-radius-card: 18px;
+  --mx-radius-card: 16px;
   --mx-radius-dialog: 24px;
   --mx-motion-fast: 140ms;
   --mx-motion-standard: 190ms;
@@ -55,7 +55,7 @@
   --mx-dialog-backdrop: var(--mx-overlay);
   --mx-dialog-shadow: var(--mx-shadow-popover);
   --mx-dialog-border-width: var(--mx-border-width);
-  --mx-dialog-heading-size: clamp(1.1rem, 2vw, 1.3rem);
+  --mx-dialog-heading-size: 1.25rem;
   --mx-dialog-description-size: var(--mx-font-size-sm);
   --mx-dialog-close-glyph-size: 1.4rem;
   --mx-dialog-entry-offset: 8px;
@@ -82,13 +82,16 @@
 * { box-sizing: border-box; }
 html { min-width: 320px; scroll-behavior: smooth; background: var(--mx-background); }
 body { min-width: 320px; overflow-x: hidden; background: var(--mx-background); color: var(--mx-text); font-family: var(--mx-font-body); font-size: 14px; line-height: 1.55; }
+:root { scrollbar-color: var(--mx-border-strong) var(--mx-surface-muted); scrollbar-width: thin; }
+::selection { background: var(--mx-accent-soft); color: var(--mx-text); }
+input, textarea { caret-color: var(--mx-accent); }
 button, input, select, textarea { font: inherit; }
 button, a, summary { -webkit-tap-highlight-color: transparent; }
 a { color: var(--mx-accent-strong); text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 2px; }
 h1, h2, h3, h4, h5, h6 { color: var(--mx-text); font-family: var(--mx-font-display); text-wrap: balance; }
-h1 { font-size: clamp(2rem, 3.5vw, 2.8rem); font-weight: 760; letter-spacing: -.055em; line-height: 1.05; }
-h2 { font-size: clamp(1.25rem, 2vw, 1.65rem); font-weight: 730; letter-spacing: -.035em; line-height: 1.2; }
+h1 { font-size: 2rem; font-weight: 740; letter-spacing: -.03em; line-height: 1.12; }
+h2 { font-size: 1.375rem; font-weight: 720; letter-spacing: -.025em; line-height: 1.25; }
 h3 { font-size: 1rem; font-weight: 700; letter-spacing: -.02em; }
 p { line-height: 1.6; }
 :focus-visible { outline: 3px solid var(--mx-focus); outline-offset: 3px; }
@@ -127,11 +130,11 @@ label { color: var(--mx-text); line-height: 1.4; }
   border-radius: var(--mx-radius-card);
   background: var(--mx-surface);
   color: var(--mx-text);
-  box-shadow: var(--mx-shadow-soft);
+  box-shadow: none;
 }
 .panel { padding: clamp(16px, 2vw, 24px); }
 .job-card { transition: transform var(--mx-motion-standard) var(--mx-ease-standard), opacity var(--mx-motion-standard) var(--mx-ease-standard); }
-.job-card:hover { border-color: var(--mx-border-strong); box-shadow: var(--mx-shadow); transform: translateY(-2px); }
+.job-card:hover { border-color: var(--mx-border-strong); background: var(--mx-surface-muted); transform: translateY(-1px); }
 .metrics article, .metrics .metric-card { min-width: 0; }
 .eyebrow { color: var(--mx-accent); font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .muted, .fine-print, small { color: var(--mx-muted); }
