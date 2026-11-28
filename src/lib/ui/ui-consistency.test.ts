@@ -193,6 +193,10 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('.source-directory-results>.employer-board-directory-entry { grid-column:auto; grid-template-columns:minmax(0,1fr); align-content:space-between;');
     expect(sourcesPage).toContain('.employer-board-review-action { display:inline-flex; align-items:center; justify-content:center; justify-self:start; width:176px;');
     expect(sourcesPage).toContain('.source-card-heading { display:grid; grid-template-columns:minmax(0,1fr)');
+    expect(sourcesPage).toContain('<span class="status-dot source-card-status" class:status-on={source.enabled}>{source.enabled ? \'Enabled\' : \'Disabled\'}</span>');
+    expect(sourcesPage).toContain('.source-card-status { display:inline-flex; align-items:center; justify-content:center; justify-self:start; width:max-content;');
+    expect(sourcesPage).toContain('.source-card-status.status-on { border-color:color-mix(in srgb,var(--mx-success) 36%,var(--mx-border));');
+    expect(sourcesPage).not.toContain('<span class="status-dot" class:status-on={source.enabled}>{source.enabled ? \'Enabled\' : \'Disabled\'}</span>');
     expect(sourcesPage).toContain('.source-card-actions .status-dot { grid-column:1/-1;');
     expect(sourcesPage).toContain('.source-card-actions button { width:100%; min-width:0;');
     expect(sourcesPage).toContain('.source-results-column { position:static; top:auto; display:grid;');
