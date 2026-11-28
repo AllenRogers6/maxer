@@ -1627,7 +1627,7 @@
   .source-review-queue fieldset { padding:12px; border:1px solid var(--mx-border); border-radius:10px; }
   .source-review-queue legend { padding-inline:5px; color:var(--mx-text); font-size:10px; font-weight:780; }
   .source-review-queue .fine-print { margin:0; font-size:9px; }
-  .source-card-grid { display:grid; grid-template-columns:repeat(3,max-content); justify-content:space-between; align-items:stretch; gap:12px; width:100%; max-width:100%; min-width:0; }
+  .source-card-grid { display:grid; grid-template-columns:repeat(4,max-content); justify-content:space-between; align-items:stretch; gap:12px; width:100%; max-width:100%; min-width:0; }
   .source-card { display:grid; align-content:start; justify-self:start; gap:12px; min-width:0; width:fit-content; max-width:100%; padding:16px; border:1px solid var(--mx-border); border-radius:15px; background:var(--mx-surface); box-shadow:var(--mx-shadow-soft); }
   .source-card-heading { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:12px; width:100%; max-width:303px; min-width:0; }
   .source-card-heading>:first-child { display:grid; gap:5px; width:100%; min-width:0; overflow-wrap:anywhere; }
