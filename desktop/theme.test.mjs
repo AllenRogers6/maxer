@@ -73,3 +73,115 @@ test('uses a dark mark when a custom accent is too light for a white mark', () =
   }
   assert.ok(darkMarkPixels > 20);
 });
+
+import { runInNewContext } from 'node:vm';
+import { readFileSync as readTextFile } from 'node:fs';
+
+const preloadSource = readTextFile(new URL('./preload.cjs', import.meta.url), 'utf8');
+
+function runPreloadWithStorage(storage, { dark = false, iconNodes = [] } = {}) {
+  const styles = new Map();
+  const dataset = {};
+  const ipcMessages = [];
+  const exposed = {};
+  const root = {
+    style: {
+      setProperty(name, value) { styles.set(name, value); },
+      set colorScheme(value) { this._colorScheme = value; },
+      get colorScheme() { return this._colorScheme; }
+    },
+    dataset,
+    querySelectorAll() { return iconNodes; }
+  };
+  const meta = { setAttribute() {} };
+  const document = {
+    documentElement: root,
+    querySelector() { return meta; }
+  };
+  class TestMutationObserver {
+    observe() {}
+    disconnect() {}
+  }
+  const iconElement = (key, text = 'default_icon') => ({
+    textContent: text,
+    getAttribute(name) { return name === 'data-icon-key' ? key : null; },
+    querySelectorAll() { return []; }
+  });
+  const contextBridge = {
+    exposeInMainWorld(name, value) { exposed[name] = value; }
+  };
+  const ipcRenderer = {
+    send(...args) { ipcMessages.push(args); },
+    invoke() { return Promise.resolve({ restartScheduled: true }); }
+  };
+  runInNewContext(preloadSource, {
+    require: () => ({ contextBridge, ipcRenderer }),
+    window: {
+      localStorage: { getItem(key) { return storage[key] ?? null; } },
+      matchMedia(query) { return { matches: query.includes('prefers-color-scheme') ? dark : false }; }
+    },
+    document,
+    Element: class Element {},
+    MutationObserver: TestMutationObserver,
+    Number,
+    Object,
+    Array,
+    JSON,
+    Promise,
+    RegExp,
+    Math
+  });
+  return { styles, dataset, ipcMessages, exposed, iconElement };
+}
+
+test('Electron preload applies saved theme and interface preferences before page scripts', () => {
+  const result = runPreloadWithStorage({
+    'maxer-theme-v1': JSON.stringify({ mode: 'dark', preset: 'violet' }),
+    'maxer-interface-preferences-v1': JSON.stringify({ animations: false, mode: 'advanced' }),
+    'maxer-material-icons-v1': JSON.stringify({ style: 'sharp', jobs: 'manage_search' })
+  }, { dark: false });
+
+  assert.equal(result.styles.get('--mx-accent'), '#7656C8');
+  assert.equal(result.styles.get('--mx-background'), '#10191D');
+  assert.equal(result.dataset.theme, 'dark');
+  assert.equal(result.dataset.motion, 'off');
+  assert.equal(result.dataset.uiMode, 'advanced');
+  assert.equal(result.dataset.iconStyle, 'sharp');
+  assert.deepEqual(result.ipcMessages[0], ['maxer:theme', { accent: '#7656C8', background: '#10191D' }]);
+});
+
+test('Electron preload restores custom colors before page scripts', () => {
+  const result = runPreloadWithStorage({
+    'maxer-theme-v1': JSON.stringify({
+      mode: 'light',
+      preset: 'custom',
+      custom: {
+        accent: '#C34F74',
+        background: '#F8E8ED',
+        surface: '#FFFFFF',
+        surfaceMuted: '#F3DDE5',
+        text: '#30131F',
+        muted: '#674654',
+        border: '#D8B8C5'
+      }
+    })
+  });
+
+  assert.equal(result.styles.get('--mx-accent'), '#C34F74');
+  assert.equal(result.styles.get('--mx-background'), '#F8E8ED');
+  assert.equal(result.dataset.theme, 'light');
+});
+
+test('Electron preload restores custom navigation symbols before hydration', () => {
+  const icon = {
+    textContent: 'work',
+    getAttribute(name) { return name === 'data-icon-key' ? 'jobs' : null; },
+    querySelectorAll() { return []; }
+  };
+  const result = runPreloadWithStorage({
+    'maxer-material-icons-v1': JSON.stringify({ style: 'outlined', jobs: 'manage_search' })
+  }, { iconNodes: [icon] });
+
+  assert.equal(result.dataset.iconStyle, 'outlined');
+  assert.equal(icon.textContent, 'manage_search');
+});

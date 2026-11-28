@@ -22,4 +22,4 @@
   });
 </script>
 
-<span class={'mx-icon material-symbols-' + currentStyle} style={'font-size:' + size + 'px'} aria-hidden="true">{currentName}</span>
+<span class={'mx-icon material-symbols-' + currentStyle} data-icon-key={iconKey} style={'font-size:' + size + 'px'} aria-hidden="true">{currentName}</span>
