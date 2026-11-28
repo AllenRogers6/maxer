@@ -2256,7 +2256,7 @@
   .settings-page :global(.ui-page-header) { margin-bottom: 2px; }
   .settings-page :global(.ui-page-description) { max-width: 760px; }
   .settings-layout { display: grid; grid-template-columns: 238px minmax(0, 1fr); align-items: start; gap: clamp(18px, 2.2vw, 30px); }
-  .settings-sidebar { position: sticky; top: 14px; display: grid; gap: 14px; max-height: calc(100dvh - 28px); min-width: 0; overflow-y: auto; padding: 16px 12px 12px; border: 1px solid var(--mx-border); border-radius: 18px; background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); scrollbar-width: thin; }
+  .settings-sidebar { position: sticky; top: 14px; display: grid; gap: 14px; max-height: calc(100dvh - 28px); min-width: 0; overflow-y: auto; padding: 16px 12px 12px; border: 1px solid var(--mx-border); border-radius: 18px; background: var(--mx-surface); box-shadow: none; scrollbar-width: thin; }
   .settings-sidebar-heading { display: grid; gap: 5px; padding: 2px 8px 12px; border-bottom: 1px solid var(--mx-border); }
   .settings-sidebar-heading .eyebrow { margin: 0; font-size: 9px; }
   .settings-sidebar-heading strong { color: var(--mx-text); font-size: 15px; letter-spacing: -.02em; }
