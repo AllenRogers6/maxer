@@ -30,6 +30,8 @@ npm run lint
 npm run docs:check
 ```
 
+The documentation-link checker ignores generated output, dependencies, build artifacts, and both `stryker-tmp/` and `.stryker-tmp/` mutation-test workspaces. Only maintained project documentation is included in link validation.
+
 Run the complete Vitest suite:
 
 ```bash
