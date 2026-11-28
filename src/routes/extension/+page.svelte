@@ -109,8 +109,11 @@
     title="Browser extension"
     description="Connect the Maxer extension to your local workspace with individually scoped and revocable access."
   >
-    <a slot="actions" class="secondary" href="/preferences">Settings</a>
-    <a slot="actions" class="quiet-button" href="/applications">Applications</a>
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/preferences">Settings</a>
+    <a  class="quiet-button" href="/applications">Applications</a>
+    </svelte:fragment>
   </PageHeader>
 
   <section class="extension-summary" aria-label="Extension connection overview">
