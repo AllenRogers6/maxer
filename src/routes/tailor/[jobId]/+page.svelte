@@ -1,5 +1,8 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import DocumentDiff from '#lib/components/ui/DocumentDiff.svelte';
 import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
@@ -315,13 +318,34 @@ async function confirmVersion() {
 }
 </script>
 
-<svelte:head><title>Tailor resume · {data.job.title} · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">JOB-SPECIFIC RESUME</p>
-  <h1>{data.job.title}</h1>
-  <p class="muted">{data.job.employerName} · {data.job.locationText ?? 'Location not disclosed'}</p>
-  <p class="fine-print">Uses your confirmed local profile. Existing experience bullets are prioritized by evidence against this posting. Optional AI editing may improve wording but cannot add qualifications, metrics, employers, or achievements.</p>
+<svelte:head>
+  <title>Tailor resume · {data.job.title} · Maxer</title>
+  <meta name="description" content="Create, review, and version a job-specific resume using supported facts from your confirmed profile." />
+</svelte:head>
+<main class="content standalone tailor-page">
+  <PageHeader
+    eyebrow="DOCUMENT STUDIO"
+    title="Job-specific resume"
+    description={data.job.title + ' · ' + data.job.employerName + ' · ' + (data.job.locationText ?? 'Location not disclosed')}
+  >
+    <a slot="actions" class="secondary" href="/applications">Applications</a>
+    <a slot="actions" class="quiet-button" href={'/cover-letters/' + data.job.id}>Cover letter</a>
+    {#if current}<Badge slot="actions" tone={current.status === 'confirmed' ? 'success' : 'warning'}>{current.status === 'confirmed' ? 'Confirmed version' : 'Draft saved'}</Badge>{/if}
+  </PageHeader>
+
+  <div class="tailor-integrity-note">
+    <Icon name="verified_user" size={18} />
+    <p><strong>Confirmed experience only.</strong> Maxer prioritizes existing facts against this posting. Optional AI editing cannot add qualifications, metrics, employers, dates, or achievements that are not supported by your confirmed profile.</p>
+  </div>
+
+  <nav class="document-workflow-nav" aria-label="Tailored resume workflow">
+    <a href="#tailor-resume-design"><span>01</span>Design</a>
+    <a href="#tailor-job-posting"><span>02</span>Job details</a>
+    <a href="#tailor-profile-match"><span>03</span>Evidence</a>
+    <a href="#tailor-resume-editor"><span>04</span>Edit draft</a>
+    <a href="#tailor-resume-review"><span>05</span>Final review</a>
+    <a href="#tailor-version-history"><span>06</span>Versions</a>
+  </nav>
   <DisclosureSection id="tailor-resume-design" title="More options" summary="Choose a template and tailoring intensity" tier="more">
 <section class="panel section">
     <h2>Resume design</h2>
@@ -549,7 +573,7 @@ async function confirmVersion() {
       </section>
     {/if}
     {#if draft && current && stage === 'edit'}
-      <section class="panel section">
+      <section class="panel section" id="tailor-resume-editor">
         <p class="eyebrow">STEP 1 OF 2 · EDIT DRAFT</p><h2>Review tailored content</h2>
         <p class="muted">Matched skills and experience bullets are prioritized within the displayed change budget. Work history, education, and certifications remain grounded in the confirmed profile. Edit only what is accurate.</p>
         <form class="compact-form" onsubmit={preview}>
@@ -654,7 +678,7 @@ async function confirmVersion() {
         {/if}
       </section>
     {:else if draft && current && stage === 'review'}
-      <section class="panel section">
+      <section class="panel section" id="tailor-resume-review">
         <p class="eyebrow">STEP 2 OF 2 · FINAL REVIEW</p><h2>Confirm this tailored resume</h2>
         <p><strong>{draft.fullName}</strong></p><p>{[draft.email,draft.phone,draft.location].filter(Boolean).join(' · ')}</p>
         <h3>{draft.targetTitle} · {draft.targetEmployer}</h3>
@@ -723,34 +747,25 @@ async function confirmVersion() {
 </main>
 
 <style>
-  .requirement-review {
-    margin-top: 1.2rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--border, currentColor);
+  .tailor-page { display: grid; gap: 15px; }
+  .tailor-page :global(.ui-page-header) { margin-bottom: 0; }
+  .tailor-page :global(.ui-page-description) { max-width: 760px; }
+  .tailor-integrity-note { display: grid; grid-template-columns: 28px minmax(0,1fr); align-items: center; gap: 9px; padding: 12px 14px; border: 1px solid color-mix(in srgb,var(--mx-success) 28%,var(--mx-border)); border-radius: 12px; background: var(--mx-success-soft); }
+  .tailor-integrity-note > :global(.material-symbols-outlined) { color: var(--mx-success); }
+  .tailor-integrity-note p { margin: 0; color: var(--mx-text); font-size: 11px; line-height: 1.5; }
+  .tailor-integrity-note strong { color: var(--mx-success); }
+  .document-workflow-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); }
+  .document-workflow-nav a { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
+  .document-workflow-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .document-workflow-nav a span { color: var(--mx-accent); font-size: 9px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .tailor-page #tailor-resume-design,.tailor-page #tailor-job-posting,.tailor-page #tailor-profile-match,.tailor-page #tailor-resume-editor,.tailor-page #tailor-resume-review,.tailor-page #tailor-version-history { scroll-margin-top: 24px; }
+  .tailor-page .panel { border-color: var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
+  .tailor-page .requirement-review { border-color: var(--mx-border); }
+  .tailor-page .requirement-grid section { min-width: 0; }
+  @media (max-width: 700px) {
+    .tailor-page :global(.ui-page-actions) { width: 100%; }
+    .tailor-page :global(.ui-page-actions a) { flex: 1; }
+    .document-workflow-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .document-workflow-nav a { flex: 0 0 auto; }
   }
-
-  .requirement-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
-    gap: 0.9rem;
-  }
-
-  .requirement-grid section {
-    min-width: 0;
-  }
-
-  .requirement-grid h4 {
-    margin: 0 0 0.35rem;
-  }
-
-  .requirement-grid ul {
-    margin: 0;
-    padding-left: 1.2rem;
-  }
-
-  .requirement-grid li {
-    margin: 0.2rem 0;
-    overflow-wrap: anywhere;
-  }
-
 </style>
