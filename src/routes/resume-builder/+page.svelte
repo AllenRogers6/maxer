@@ -1025,17 +1025,20 @@
     title="Build your resume"
     description="Edit every section, rearrange the layout, customize the design, and see the PDF update as you work. Saved versions remain separate from your confirmed profile."
   >
-    <a slot="actions" class="quiet-button" href="/resumes">Resume library</a>
-    <Badge slot="actions" tone={savedDocumentId ? 'success' : 'warning'}>{savedDocumentId ? 'Saved version' : 'New draft'}</Badge>
-    <button slot="actions" class="secondary" type="button" onclick={saveResume} disabled={busy}>
+    <svelte:fragment slot="actions">
+
+    <a  class="quiet-button" href="/resumes">Resume library</a>
+    <Badge  tone={savedDocumentId ? 'success' : 'warning'}>{savedDocumentId ? 'Saved version' : 'New draft'}</Badge>
+    <button  class="secondary" type="button" onclick={saveResume} disabled={busy}>
       <Icon name="save" size={16} />{savedDocumentId ? 'Save changes' : 'Save to resumes'}
     </button>
-    <button slot="actions" class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>
+    <button  class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>
       <Icon name="description" size={16} />Export DOCX
     </button>
-    <button slot="actions" class="primary" type="button" onclick={() => download('pdf')} disabled={busy}>
+    <button  class="primary" type="button" onclick={() => download('pdf')} disabled={busy}>
       <Icon name="picture_as_pdf" size={16} />{busy ? 'Preparing…' : 'Download PDF'}
     </button>
+    </svelte:fragment>
   </PageHeader>
 
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
