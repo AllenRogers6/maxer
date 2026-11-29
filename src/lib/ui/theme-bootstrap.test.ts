@@ -24,6 +24,9 @@ describe('first-paint theme bootstrap', () => {
     expect(bootstrap).toContain("root.style.setProperty(name, token)");
     expect(bootstrap).toContain("'--panel': selected.surface");
     expect(bootstrap).toContain("root.dataset.theme = dark ? 'dark' : 'light'");
+    expect(bootstrap).toContain("root.style.backgroundColor = selected.background");
+    expect(bootstrap).toContain("root.style.color = text");
+    expect(bootstrap).toContain("root.dataset.sidebarCollapsed = window.localStorage.getItem('maxer-sidebar-collapsed-v1') === 'true' ? 'true' : 'false'");
   });
 
   it('keeps every selectable palette and accent synchronized before hydration', () => {
