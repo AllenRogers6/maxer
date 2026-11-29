@@ -54,6 +54,7 @@ These variables configure optional provider integrations. A source is not automa
 | `MAXER_BLS_CONTACT_EMAIL` | Contact address for automated Bureau of Labor Statistics requests. |
 | `CAREERONESTOP_API_TOKEN`, `CAREERONESTOP_USER_ID` | CareerOneStop API credentials. |
 | `JOOBLE_API_KEY` | Jooble API credential. |
+| `HIMALAYAS_API_KEY` | Optional Himalayas API bearer key for the US-eligible remote-jobs feed; the feed is available without a key at a lower page limit. |
 
 Keep provider credentials in the server environment. Never place them in a job posting, application page, browser extension storage, or client-side configuration.
 
