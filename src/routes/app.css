@@ -8,15 +8,7 @@
 .brand-mark.small { width: 32px; height: 32px; border-radius: 10px; font-size: 16px; }
 .eyebrow { margin: 0 0 9px; color: var(--mx-accent-strong); font-size: 10px; font-weight: 800; letter-spacing: .13em; }
 .auth-card .eyebrow { margin-top: 26px; }
-h1, h2, h3, p { margin-top: 0; }
-h1 { margin-bottom: 9px; font-size: clamp(28px, 4vw, 38px); letter-spacing: -.045em; line-height: 1.1; }
-h2 { margin-bottom: 0; font-size: 20px; letter-spacing: -.025em; }
-h3 { margin-bottom: 6px; font-size: 16px; letter-spacing: -.015em; }
-.muted { color: var(--mx-muted); line-height: 1.55; }
 .auth-card .muted { margin-bottom: 28px; }
-label { display: grid; gap: 7px; margin-bottom: 8px; color: var(--mx-text); font-size: 13px; font-weight: 650; }
-input, select, textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-control); outline: none; background: var(--mx-surface); color: var(--mx-text); }
-input:focus, select:focus, textarea:focus { border-color: var(--mx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mx-accent) 16%, transparent); }
 small, .fine-print { color: var(--mx-muted); font-size: 11px; }
 .auth-card form { display: grid; gap: 11px; }
 .full { width: 100%; margin-top: 8px; }
