@@ -469,10 +469,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
     await page.getByRole('link', { name: 'Return to setup' }).click();
   }
   await expect(page).toHaveURL(/\/welcome$/);
-  await expect(page.getByRole('heading', {
-    name: 'Set up your workspace before creating an account.'
-  })).toBeVisible();
-  await page.getByRole('button', { name: 'Skip setup and create an account' }).click();
+  await expect(page.getByRole('heading', { name: 'Set up your workspace', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Skip setup', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('setup') === 'account');
   await expect(setupHeading).toBeVisible();
   await expect(page.getByLabel('Create a password')).toBeVisible();
