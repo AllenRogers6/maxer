@@ -304,6 +304,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(resumeUploadResponse.status(), resumeUploadBody).toBe(201);
   const importedResumeCard = page.locator('.library-resume-card').filter({ hasText: 'morgan-lee-resume.pdf' });
   await expect(importedResumeCard.locator('.library-preview-name')).toHaveText('morgan-lee-resume.pdf');
+  await importedResumeCard.locator('.library-preview-sheet').hover();
   await importedResumeCard.locator('.library-preview-more > summary').click();
   await importedResumeCard.getByRole('button', { name: 'Extract details' }).click();
   await expect(page.getByRole('heading', { name: 'Review your profile details' })).toBeVisible();
