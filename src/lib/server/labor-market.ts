@@ -196,18 +196,32 @@ async function fetchBlsHtml(url:string):Promise<string>{
 function readCache():CacheRow|null{
   return getDatabase().sqlite.prepare('SELECT snapshot_json, fetched_at, next_refresh_at, refresh_lease_expires_at, last_error FROM labor_market_cache WHERE id = 1').get() as CacheRow|null;
 }
+export function normalizeBlsLaborMarketSnapshot(snapshot:BlsLaborMarketSnapshot):BlsLaborMarketSnapshot{
+  const occupations=Array.isArray(snapshot.occupations)?snapshot.occupations:[];
+  const fastestGrowing=Array.isArray(snapshot.fastestGrowing)
+    ? snapshot.fastestGrowing
+    : occupations.filter(item=>item.growthPercent!==null).sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity));
+  const largestGains=Array.isArray(snapshot.largestGains)
+    ? snapshot.largestGains
+    : [...occupations].sort((a,b)=>b.employmentChange-a.employmentChange);
+  const mostEmployed=Array.isArray(snapshot.mostEmployed)
+    ? snapshot.mostEmployed
+    : occupations.filter(item=>item.currentEmployment!==null).sort((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
+  const mostOpenings=Array.isArray(snapshot.mostOpenings)
+    ? snapshot.mostOpenings
+    : [...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+  const underRadar=Array.isArray(snapshot.underRadar)
+    ? snapshot.underRadar
+    : selectUnderRadarOccupations(occupations,30);
+  return {...snapshot,occupations,fastestGrowing,largestGains,mostEmployed,mostOpenings,underRadar};
+}
 function snapshotFromCache(row:CacheRow|null):NationalLaborMarketSnapshot|null{
   if(!row?.snapshot_json||!row.fetched_at)return null;
   try{
     const stored=JSON.parse(row.snapshot_json) as Omit<BlsLaborMarketSnapshot,'stale'|'lastError'> | Omit<WorldBankLaborMarketSnapshot,'stale'|'lastError'>;
-    const normalized={...stored,kind:stored.kind??'bls'} as NationalLaborMarketSnapshot;
-    if(normalized.kind==='bls'&&!Array.isArray(normalized.mostOpenings)){
-      normalized.mostOpenings=[...normalized.occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
-    }
-    if(normalized.kind==='bls'&&!Array.isArray(normalized.underRadar)){
-      const threshold=[...normalized.occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings)[Math.floor(normalized.occupations.length*.25)]?.annualOpenings??0;
-      const fastestCodes=new Set(normalized.fastestGrowing.slice(0,30).map(item=>item.soc));
-      normalized.underRadar=normalized.occupations.filter(item=>item.growthPercent!==null&&item.growthPercent>=0&&item.annualOpenings>=threshold&&!fastestCodes.has(item.soc)).sort((a,b)=>b.annualOpenings-a.annualOpenings);
+    let normalized={...stored,kind:stored.kind??'bls'} as NationalLaborMarketSnapshot;
+    if(normalized.kind==='bls'){
+      normalized=normalizeBlsLaborMarketSnapshot(normalized);
     }
     return {...normalized,stale:Boolean(row.last_error)||Date.now()>Date.parse(row.next_refresh_at??normalized.nextRefreshAt),nextRefreshAt:row.next_refresh_at??normalized.nextRefreshAt,lastError:row.last_error} as NationalLaborMarketSnapshot;
   }catch{return null;}
