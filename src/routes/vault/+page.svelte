@@ -220,10 +220,15 @@
 
   onMount(() => {
     void refreshProviders();
-    void refresh();
-    const interval = window.setInterval(() => void refresh(), 15000);
+    const refreshVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    refreshVisible();
+    const interval = window.setInterval(refreshVisible, 30000);
+    document.addEventListener('visibilitychange', refreshVisible);
     return () => {
       window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshVisible);
       if (authTimer !== undefined) window.clearTimeout(authTimer);
       for (const timer of Object.values(revealTimers)) window.clearTimeout(timer);
     };
