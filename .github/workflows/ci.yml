@@ -47,12 +47,6 @@ jobs:
       - name: Install locked dependencies and generate SvelteKit config
         run: npm ci --no-audit --no-fund
 
-      - name: Validate local documentation links and anchors
-        run: npm run docs:check
-
-      - name: Lint JavaScript, TypeScript, and Svelte script blocks
-        run: npm run lint
-
       - name: Validate Electron desktop entry points and tests
         run: |
           node --check desktop/main.mjs
@@ -83,17 +77,11 @@ jobs:
       - name: Validate live source provider verification catalog
         run: npm run verify:live-sources -- --list
 
-      - name: Typecheck
-        run: npm run check
-
-      - name: Run full test suite twice
-        run: npm run test:twice
+      - name: Run full project validation
+        run: npm run check:all
 
       - name: Verify SQLite hot query plans with EXPLAIN QUERY PLAN
         run: npx vitest run src/lib/server/db-performance.test.ts
-
-      - name: Build production application
-        run: npm run build
 
       - name: Verify generated PDF fallback fonts are in client assets
         run: |
