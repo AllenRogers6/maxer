@@ -149,8 +149,17 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(welcomeDimensions.document, 'welcome must not overflow on mobile').toBeLessThanOrEqual(welcomeDimensions.viewport + 1);
   await captureVisual(page, testInfo, 'welcome-mobile.png');
   await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, '/welcome');
+  await applyAndCheckTheme(page, { mode: 'dark', preset: 'teal', custom: customTheme }, '/welcome');
+  await captureVisual(page, testInfo, 'welcome-desktop-dark.png');
+  await applyAndCheckTheme(page, { mode: 'light', preset: 'teal', custom: customTheme }, '/welcome');
+
   await page.goto('/?setup=account');
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
+  for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, '/?setup=account');
+  await applyAndCheckTheme(page, { mode: 'dark', preset: 'teal', custom: customTheme }, '/?setup=account');
+  await captureVisual(page, testInfo, 'account-setup-desktop-dark.png');
+  await applyAndCheckTheme(page, { mode: 'light', preset: 'teal', custom: customTheme }, '/?setup=account');
   await page.getByLabel('Create a password').fill(password);
   await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create local account' }).click();
@@ -170,6 +179,10 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(onboardingDimensions.document, 'onboarding must not overflow on mobile').toBeLessThanOrEqual(onboardingDimensions.viewport + 1);
   await captureVisual(page, testInfo, 'onboarding-review-mobile.png');
   await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, '/onboarding');
+  await applyAndCheckTheme(page, { mode: 'dark', preset: 'teal', custom: customTheme }, '/onboarding');
+  await captureVisual(page, testInfo, 'onboarding-review-desktop-dark.png');
+  await applyAndCheckTheme(page, { mode: 'light', preset: 'teal', custom: customTheme }, '/onboarding');
   await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
   await page.waitForURL((url) => url.pathname === '/');
   const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
