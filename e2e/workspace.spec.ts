@@ -284,7 +284,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByLabel('Private notes')).toHaveValue(note);
   await expect(page.getByLabel('Follow-up date and time')).toHaveValue('2026-11-20T10:30');
 
-  await page.getByRole('link', { name: '← Dashboard' }).click();
+  await page.getByRole('link', { name: 'Find jobs', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
   await page.getByRole('link', { name: 'Preferences', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
