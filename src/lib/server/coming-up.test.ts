@@ -100,6 +100,27 @@ describe('Coming Up planner', () => {
     }
   });
 
+  it('rejects invalid owners, dates, and end times before writing planner data', () => {
+    const startsAt = new Date(Date.now() + 3600000).toISOString();
+    expect(() => createComingUpItem(0, {
+      kind: 'personal_event',
+      title: 'Invalid owner',
+      scheduledAt: startsAt
+    })).toThrow(/Authentication required/);
+    expect(() => createComingUpItem(1, {
+      kind: 'personal_event',
+      title: 'Invalid date',
+      scheduledAt: 'not-a-date'
+    })).toThrow(/valid start date and time/);
+    expect(() => createComingUpItem(1, {
+      kind: 'personal_event',
+      title: 'End before start',
+      scheduledAt: startsAt,
+      endsAt: new Date(Date.now() + 1800000).toISOString()
+    })).toThrow(/end time cannot be before the start time/);
+    expect(getComingUpSnapshot(1).items.filter((item) => item.editable)).toHaveLength(0);
+  });
+
   it('creates workspace-owned events and exposes them in the planner snapshot', () => {
     const scheduledAt = new Date(Date.now() + 3600000).toISOString();
     const item = createComingUpItem(1, {
@@ -218,15 +239,23 @@ describe('Coming Up planner', () => {
   });
 
   it('exports active planner items as escaped iCalendar events', () => {
-    createComingUpItem(1, {
+    const active = createComingUpItem(1, {
       kind: 'personal_event',
       title: 'Review, benefits; and terms',
       description: 'Bring line one\nBring line two\u0000',
       scheduledAt: new Date(Date.now() + 3600000).toISOString()
     });
+    const completed = createComingUpItem(1, {
+      kind: 'personal_event',
+      title: 'Already completed event',
+      scheduledAt: new Date(Date.now() + 7200000).toISOString()
+    });
+    updateComingUpItem(1, completed.id, { completed: true });
     const calendar = buildComingUpCalendar(getComingUpSnapshot(1), new Date('2026-11-29T12:00:00.000Z'));
 
+    expect(active.id).toBeTruthy();
     expect(calendar).toContain('BEGIN:VCALENDAR');
+    expect(calendar).not.toContain('Already completed event');
     expect(calendar).toContain('SUMMARY:Review\\, benefits\\; and terms');
     expect(calendar).toContain('DESCRIPTION:Bring line one\\nBring line two');
     expect(calendar).toContain('END:VCALENDAR');
