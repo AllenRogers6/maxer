@@ -127,7 +127,8 @@ function normalizeOptionalEnd(value: unknown, start: string): string | null {
 
 function safeText(value: unknown, limit: number, label: string, required = false): string {
   if (typeof value !== 'string') throw new ComingUpError('Provide a valid ' + label + '.');
-  const normalized = value.trim();
+  const normalized = value.replace(/\\r\\n?/g, '\\n')
+    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, '').trim();
   if (required && !normalized) throw new ComingUpError('Provide a ' + label + '.');
   if (normalized.length > limit) throw new ComingUpError(label + ' cannot exceed ' + limit + ' characters.');
   return normalized;
@@ -191,9 +192,14 @@ export function createComingUpItem(ownerId: number, input: CreateComingUpItemInp
   const description = safeText(input.description ?? '', 1200, 'description');
   const scheduledAt = normalizeDateTime(input.scheduledAt, 'start');
   const endsAt = normalizeOptionalEnd(input.endsAt, scheduledAt);
+  const client = getDatabase().sqlite;
+  const count = (client.prepare(
+    "SELECT COUNT(*) AS count FROM coming_up_items WHERE owner_id = ? AND occupation_code IS NULL"
+  ).get(ownerId) as { count: number }).count;
+  if (count >= 500) throw new ComingUpError('You can keep up to 500 personal planner items. Remove an older item before adding another.', 409);
   const id = randomUUID();
   const now = new Date().toISOString();
-  getDatabase().sqlite.prepare(
+  client.prepare(
     'INSERT INTO coming_up_items (id, owner_id, kind, title, description, scheduled_at, ends_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(id, ownerId, input.kind, title, description, scheduledAt, endsAt, now, now);
   return {
@@ -378,7 +384,9 @@ export function getComingUpSnapshot(ownerId: number, nowMs = Date.now()): Coming
 
     if (application.status === 'offer') {
       const offer = parseOfferEvaluation(application.offerEvaluationJson);
-      if (offer.responseDeadline && Number.isFinite(Date.parse(offer.responseDeadline)) && Date.parse(offer.responseDeadline) >= Date.parse(cutoff)) {
+      if (offer.decision !== 'accepted' && offer.decision !== 'declined' &&
+        offer.responseDeadline && Number.isFinite(Date.parse(offer.responseDeadline)) &&
+        Date.parse(offer.responseDeadline) >= Date.parse(cutoff)) {
         items.push({
           id: 'offer-deadline-' + application.id,
           kind: 'offer_deadline',
@@ -448,10 +456,11 @@ export function getComingUpSnapshot(ownerId: number, nowMs = Date.now()): Coming
 
   items.sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt) || left.title.localeCompare(right.title));
   const incomplete = items.filter((item) => !item.completed);
-  const todayKey = dateKeyInTimeZone(nowMs, progress.reminders.timezone);
-  const startOfToday = zonedMidnightUtc(todayKey, progress.reminders.timezone);
-  const startOfTomorrow = zonedMidnightUtc(addCalendarDays(todayKey, 1), progress.reminders.timezone);
-  const nextSevenDays = zonedMidnightUtc(addCalendarDays(todayKey, 7), progress.reminders.timezone);
+  const plannerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const todayKey = dateKeyInTimeZone(nowMs, plannerTimezone);
+  const startOfToday = zonedMidnightUtc(todayKey, plannerTimezone);
+  const startOfTomorrow = zonedMidnightUtc(addCalendarDays(todayKey, 1), plannerTimezone);
+  const nextSevenDays = zonedMidnightUtc(addCalendarDays(todayKey, 8), plannerTimezone);
 
   return {
     items,
@@ -511,7 +520,8 @@ export function dispatchComingUpReminders(nowMs = Date.now()): number {
       if (application.status === 'offer') {
         const offer = parseOfferEvaluation(application.offerEvaluationJson);
         const deadline = offer.responseDeadline ? Date.parse(offer.responseDeadline) : Number.NaN;
-        if (Number.isFinite(deadline) && deadline > currentTime && deadline <= currentTime + 48 * 60 * 60 * 1000) {
+        if (offer.decision !== 'accepted' && offer.decision !== 'declined' &&
+          Number.isFinite(deadline) && deadline > currentTime && deadline <= currentTime + 48 * 60 * 60 * 1000) {
           const notificationId = createUserNotification({
             kind: 'action_required',
             title: 'Offer response deadline approaching',

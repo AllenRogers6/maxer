@@ -29,7 +29,7 @@
     const date = new Date(value);
     return Number.isNaN(date.getTime())
       ? 'Date unavailable'
-      : date.toLocaleString(undefined, { timeZone: data.snapshot.reminders.timezone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      : date.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
 
   function kindLabel(kind: string): string {
@@ -47,10 +47,14 @@
   function relativeLabel(value: string): string {
     const time = Date.parse(value);
     if (!Number.isFinite(time)) return 'Date unavailable';
-    const timezone = data.snapshot.reminders.timezone;
-    const dayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
-    const today = dayFormatter.format(new Date());
-    const target = dayFormatter.format(new Date(time));
+    const dayFormatter = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
+    const dateKey = (date: Date) => {
+      const parts = dayFormatter.formatToParts(date);
+      const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+      return values.year + '-' + values.month + '-' + values.day;
+    };
+    const today = dateKey(new Date());
+    const target = dateKey(new Date(time));
     const days = Math.round((Date.parse(target + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
     if (days < 0) return 'Overdue';
     if (days === 0) return 'Today';
@@ -258,7 +262,10 @@
                 {#if item.editable}
                   <div class="event-actions">
                     <details class="reschedule-control">
-                      <summary>Reschedule</summary>
+                      <summary onclick={() => {
+                        if (editDates[item.id] === undefined) editDates[item.id] = toDateTimeInput(item.startsAt);
+                        if (editEndDates[item.id] === undefined) editEndDates[item.id] = toDateTimeInput(item.endsAt);
+                      }}>Reschedule</summary>
                       <div class="reschedule-fields">
                         <label>Starts <input type="datetime-local" bind:value={editDates[item.id]} /></label>
                         <label>Ends <input type="datetime-local" bind:value={editEndDates[item.id]} /></label>

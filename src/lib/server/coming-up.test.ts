@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { createOwner } from './auth.js';
 import { getDatabase } from './db/index.js';
 import { addManualJob, createApplication } from './jobs.js';
@@ -38,7 +39,7 @@ afterAll(() => {
 });
 
 function createApplicationWithDates() {
-  const suffix = Math.random().toString(36).slice(2, 10);
+  const suffix = randomUUID().replaceAll('-', '').slice(0, 10);
   const job = addManualJob({
     title: 'IT Support Specialist',
     employerName: 'Northstar ' + suffix,
@@ -83,6 +84,18 @@ describe('Coming Up planner', () => {
         startsAt: seeded.responseDeadline
       })
     ]));
+  });
+
+  it('does not keep an offer deadline active after the user records an accepted or declined decision', () => {
+    const seeded = createApplicationWithDates();
+    getDatabase().sqlite.prepare('UPDATE applications SET offer_evaluation_json = ? WHERE id = ?')
+      .run(JSON.stringify({
+        responseDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        decision: 'declined'
+      }), seeded.application.id);
+
+    expect(getComingUpSnapshot(1).items.some((item) => item.kind === 'offer_deadline')).toBe(false);
+    expect(dispatchComingUpReminders()).toBe(0);
   });
 
   it('creates workspace-owned events and exposes them in the planner snapshot', () => {
