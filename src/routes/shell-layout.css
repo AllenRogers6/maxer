@@ -1,3 +1,4 @@
+/* Only offsets the main workspace for expanded/collapsed desktop navigation. */
 @media (min-width: 1101px) {
   body:has(.global-nav) #main-content.route-transition {
     width: calc(100% - 252px);
