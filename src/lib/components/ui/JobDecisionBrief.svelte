@@ -24,6 +24,7 @@
   };
 
   export let job: DecisionJob;
+  export let matchFactors: Array<{ label: string; score: number; max: number }> = [];
 
   $: parsed = parseJobContent(job.descriptionText, { title: job.title });
   $: brief = buildJobDecisionBrief({
@@ -32,6 +33,9 @@
     requirementMatchesJson: job.requirementMatchesJson,
     parsed
   });
+  $: strongestMatchFactors = matchFactors.filter((factor) => factor.label !== 'Match confidence')
+    .toSorted((left, right) => right.score / right.max - left.score / left.max)
+    .slice(0, 4);
   $: payLabel = storedPayLabel();
   $: workArrangement = job.workArrangement ||
     (parsed.logistics.workArrangement !== 'unspecified' ? parsed.logistics.workArrangement : null);
@@ -100,6 +104,14 @@
         </div>
       {:else}
         <p class="decision-brief-note">No saved qualification breakdown is available. Missing match data is not treated as a failed qualification.</p>
+      {/if}
+      {#if strongestMatchFactors.length}
+        <h5>Strongest existing match signals</h5>
+        <ul class="decision-brief-factor-list">
+          {#each strongestMatchFactors as factor}
+            <li><span>{factor.label}</span><strong>{Math.round(factor.score)}/{factor.max}</strong></li>
+          {/each}
+        </ul>
       {/if}
       {#if brief.strengths.length}
         <h5>Evidence located in your confirmed profile</h5>
@@ -250,6 +262,9 @@
   .decision-brief-list li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
   .decision-brief-list small { display: block; margin-top: 2px; color: var(--mx-muted); font-size: 9px; }
   .decision-brief-list--plain li { display: block; }
+  .decision-brief-factor-list { display: grid; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
+  .decision-brief-factor-list li { display: flex; justify-content: space-between; gap: 8px; color: var(--mx-muted); font-size: 10px; }
+  .decision-brief-factor-list strong { color: var(--mx-text); font-variant-numeric: tabular-nums; }
   .decision-brief-status { align-self: start; padding: 2px 5px; border-radius: 5px; background: var(--mx-surface); color: var(--mx-muted); font-size: 8px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
   .decision-brief-status--matched { color: var(--mx-success, var(--mx-text)); }
   .decision-brief-status--review { color: var(--mx-warning, var(--mx-text)); }

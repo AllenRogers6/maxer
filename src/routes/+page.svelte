@@ -1527,7 +1527,7 @@
                   {/if}
                   <small>{selectedJob.sourceAssurance === 'platform_host' ? 'The application or source link uses a recognized hiring platform; this does not verify the employer.' : selectedJob.sourceAssurance === 'domain_consistent' ? 'The posting and application links use a consistent domain; employer identity is not independently verified.' : selectedJob.sourceAssurance === 'domain_mismatch' ? 'The posting and application links use different domains. Verify that the destination is linked from the employer’s official careers site.' : 'The employer domain could not be independently confirmed from the supplied links.'}</small>
                 </section>
-                <JobDecisionBrief job={selectedJob} />
+                <JobDecisionBrief job={selectedJob} matchFactors={selectedFactors} />
                 <div class="job-detail-actions">
                   <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(selectedJob!.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
                   <a class="quiet-button" href={'/tailor/' + selectedJob.id}>Tailor resume</a>
