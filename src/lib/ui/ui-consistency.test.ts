@@ -401,6 +401,16 @@ describe('application UI consistency', () => {
     expect(sourcesPage).toContain('@media (max-width:620px)');
   });
 
+  it('does not retain superseded job-card states or legacy text chevrons', () => {
+    expect(appStyles).not.toContain(".job-select-card:hover{border-color:color-mix(in srgb,var(--mx-accent) 45%");
+    expect(appStyles).not.toContain(".job-select-card.selected{border-color:var(--mx-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--mx-accent) 13%");
+    expect(appStyles).not.toContain("content:'⌄'");
+    expect(appStyles).not.toContain("content:'⌃'");
+    expect(appStyles).toContain(".job-select-card:hover{");
+    expect(appStyles).toContain(".job-select-card.selected{");
+    expect(appStyles).toContain("content:'expand_more'");
+  });
+
   it('selects the job from empty card surfaces and keeps the detail pane a stable size', () => {
     expect(homePage).toContain('function selectJobFromCard(node: HTMLElement, jobId: string)');
     expect(homePage).toContain('use:selectJobFromCard={job.id}');
