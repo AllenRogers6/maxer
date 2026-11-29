@@ -43,6 +43,11 @@ test('shared controls remain accessible, keyboard-operable, and responsive', asy
   await expect(disclosure).toHaveAttribute('open', '');
   await expect(page.getByTestId('disclosure-content')).toBeVisible();
 
+  const displayName = page.locator('#component-test-name');
+  const notes = page.locator('#component-test-notes');
+  await expect(displayName).toHaveAccessibleName('Display name');
+  await expect(notes).toHaveAccessibleName('Notes');
+  await expect(page.getByRole('textbox', { name: 'Display name' })).toHaveCount(1);
   await page.getByRole('textbox', { name: 'Display name' }).fill('Accessibility test');
   await page.getByRole('textbox', { name: 'Notes' }).fill('Keyboard and screen-reader regression coverage.');
   await page.getByRole('button', { name: 'Save test settings' }).click();
