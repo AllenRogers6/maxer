@@ -148,6 +148,8 @@
           '--warning': warning, '--danger': danger, '--info': info
         };
         for (const [name, token] of Object.entries(tokens)) root.style.setProperty(name, token);
+        root.style.backgroundColor = selected.background;
+        root.style.color = text;
         root.dataset.theme = dark ? 'dark' : 'light';
         root.dataset.themePreset = preset;
         root.style.colorScheme = dark ? 'dark' : 'light';
