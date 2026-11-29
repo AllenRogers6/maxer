@@ -49,7 +49,15 @@ export interface ApplicationSessionItem {
   checkpointAnswerHash: string | null;
   submittedAt: string | null;
   lastError: string | null;
-  submissionHistory: Array<{ id: string; status: string; approvedAt: string; startedAt: string | null; completedAt: string | null; error: string | null }>;
+  submissionHistory: Array<{
+    id: string; status: string; approvedAt: string; startedAt: string | null; completedAt: string | null; error: string | null;
+    documents: Array<{
+      documentExportId: string | null; documentType: 'resume_tailoring' | 'cover_letter' | 'uploaded_resume' | null;
+      documentId: string | null; documentVersion: number | null; format: 'txt' | 'pdf' | 'docx' | null;
+      filename: string; fieldLabel: string; contentType: string; byteLength: number; fileSha256: string | null;
+      required: boolean; evidenceSource: 'maxer_upload_verified' | 'matched_export' | 'employer_file_input'; recordedAt: string;
+    }>;
+  }>
   emailEvidence: Array<{ senderDomain: string; subject: string; messageDate: string; matchedSignals: string[] }>;
 }
 
@@ -374,6 +382,7 @@ export function getApplicationSession(id: string): ApplicationSession | null {
     'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.checkpoint_step AS checkpointStep, i.checkpoint_answer_hash AS checkpointAnswerHash, i.submitted_at AS submittedAt, i.last_error AS lastError FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE i.session_id = ? ORDER BY i.created_at, i.id'
   ).all(id) as Array<Record<string, unknown>>;
   const readSubmissionHistory = client.prepare('SELECT id, status, approved_at AS approvedAt, started_at AS startedAt, completed_at AS completedAt, error FROM application_submission_runs WHERE session_item_id = ? ORDER BY created_at DESC LIMIT 10');
+  const readSubmissionDocuments = client.prepare('SELECT document_export_id AS documentExportId, document_type AS documentType, document_id AS documentId, document_version AS documentVersion, format, filename, field_label AS fieldLabel, content_type AS contentType, byte_length AS byteLength, file_sha256 AS fileSha256, required, evidence_source AS evidenceSource, recorded_at AS recordedAt FROM application_submission_documents WHERE submission_run_id = ? ORDER BY field_label, filename');
   const readEmailEvidence = client.prepare(
     "SELECT e.sender_domain AS senderDomain, e.subject, e.message_date AS messageDate, e.matched_signals_json AS matchedSignalsJson FROM application_submission_email_evidence e JOIN application_submission_runs r ON r.id = e.submission_run_id WHERE r.session_item_id = ? AND r.status = 'uncertain' ORDER BY e.message_date DESC LIMIT 3"
   );
@@ -394,7 +403,14 @@ export function getApplicationSession(id: string): ApplicationSession | null {
         checkpointAnswerHash: row.checkpointAnswerHash ? String(row.checkpointAnswerHash) : null,
         submittedAt: row.submittedAt ? String(row.submittedAt) : null,
         lastError: row.lastError ? String(row.lastError) : null,
-        submissionHistory: readSubmissionHistory.all(String(row.id)) as ApplicationSessionItem['submissionHistory'],
+        submissionHistory: (readSubmissionHistory.all(String(row.id)) as Array<{
+          id: string; status: string; approvedAt: string; startedAt: string | null; completedAt: string | null; error: string | null;
+        }>).map((entry) => ({
+          ...entry,
+          documents: (readSubmissionDocuments.all(entry.id) as ApplicationSessionItem['submissionHistory'][number]['documents']).map((document) => ({
+            ...document, required: Boolean(document.required)
+          }))
+        })),
         emailEvidence: (readEmailEvidence.all(String(row.id)) as Array<{
           senderDomain: string; subject: string; messageDate: string; matchedSignalsJson: string
         }>).map((evidence) => {

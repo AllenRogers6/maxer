@@ -8,6 +8,7 @@ import { createUserNotification } from './notifications.js';
 import type { ApplicationBlocker } from './application-fill-plan.js';
 import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
 import { captureAppliedResumeVariant } from './application-outcome-snapshot.js';
+import { recordApplicationSubmissionDocuments } from './application-submission-documents.js';
 
 function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -275,7 +276,8 @@ export async function getApplicationSubmissionPreview(
   sessionId: string,
   itemId: string,
   issueApprovalToken = true,
-  duplicateOverrideConfirmed = false
+  duplicateOverrideConfirmed = false,
+  includeDocumentEvidence = false
 ) {
   recoverInterruptedApplicationSubmissions();
   const item = getApplicationSessionItem(itemId);
@@ -399,6 +401,7 @@ export async function getApplicationSubmissionPreview(
     } : null,
     platformLimits: { maxDailySubmissions: MAX_PLATFORM_SUBMISSIONS_PER_DAY, maxConcurrency: MAX_PLATFORM_SUBMISSION_CONCURRENCY },
     reviewSnapshot,
+    ...(includeDocumentEvidence ? { submissionDocumentEvidence: review?.attachments ?? [] } : {}),
     requiresApiSubmissionConfirmation: review?.submissionPayloadGate.transport === 'api',
     confirmationEmailEvidence: client.prepare(
       'SELECT e.sender_domain AS senderDomain, e.subject, e.message_date AS messageDate, e.matched_signals_json AS matchedSignalsJson FROM application_submission_email_evidence e WHERE e.application_id = ? ORDER BY e.message_date DESC LIMIT 5'
@@ -412,7 +415,11 @@ export async function getApplicationSubmissionPreview(
       return { senderDomain: evidence.senderDomain, subject: evidence.subject, messageDate: evidence.messageDate, matchedSignals };
     }),
     review: review ? {
-      pageUrl: review.pageUrl, fields: review.fields, evidence: review.evidence, attachments: review.attachments,
+      pageUrl: review.pageUrl, fields: review.fields, evidence: review.evidence,
+      attachments: review.attachments.map((attachment) => ({
+        label: attachment.label, required: attachment.required,
+        files: attachment.files.map((file) => ({ name: file.name, sizeBytes: file.sizeBytes, contentType: file.contentType }))
+      })),
       formModel: review.formModel, fillPlan: review.fillPlan,
       additionalFieldCount: review.additionalFieldCount,
       submitControlCount: review.submitControlCount, submitControlIndex: review.submitControlIndex, submitControlLabel: review.submitControlLabel,
@@ -456,7 +463,8 @@ export async function approveAndSubmitApplication(input: {
     input.sessionId,
     input.itemId,
     false,
-    input.duplicateOverrideConfirmed === true
+    input.duplicateOverrideConfirmed === true,
+    true
   );
   if (preview.reviewHash !== input.reviewHash) throw new Error('The application changed after review. Refresh the review and approve the current version.');
   if (!mayApproveApplicationApiSubmission(
@@ -478,7 +486,10 @@ export async function approveAndSubmitApplication(input: {
   const approvedControlIndex = preview.review.submitControlIndex;
   if (approvedControlIndex === null) throw new Error('The employer submit control is no longer available. Refresh the review.');
   const permission = preview.permission;
-  const approvedReview = preview.review;
+  const approvedReview = {
+    ...preview.review,
+    attachments: preview.submissionDocumentEvidence ?? preview.review.attachments
+  };
   const item = getApplicationSessionItem(input.itemId);
   const approvedAdapter = item?.adapter;
   if (!item || item.sessionId !== input.sessionId || !approvedAdapter ||
@@ -527,6 +538,10 @@ export async function approveAndSubmitApplication(input: {
     client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, started_at, review_snapshot_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, preview.applicationId, input.sessionId, input.itemId, approvedAdapter.id, approvalHash, 'submitting', timestamp, timestamp, timestamp,
         JSON.stringify({ ...preview.reviewSnapshot, capturedAt: timestamp }), timestamp, timestamp);
+    recordApplicationSubmissionDocuments({
+      client, submissionRunId: id, applicationId: preview.applicationId,
+      attachments: preview.submissionDocumentEvidence ?? [], recordedAt: timestamp
+    });
     client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, pause_reason_code = NULL, updated_at = ? WHERE id = ?").run(timestamp, input.sessionId);
   }).immediate();
 

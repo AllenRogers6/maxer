@@ -988,6 +988,36 @@ export const applicationSubmissionRuns = sqliteTable('application_submission_run
   index('application_submission_history_idx').on(table.applicationId, table.createdAt)
 ]);
 
+export const applicationSubmissionDocuments = sqliteTable('application_submission_documents', {
+  id: text('id').primaryKey(),
+  submissionRunId: text('submission_run_id').notNull().references(() => applicationSubmissionRuns.id, { onDelete: 'cascade' }),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  documentExportId: text('document_export_id').references(() => applicationDocumentExports.id, { onDelete: 'set null' }),
+  documentType: text('document_type'),
+  documentId: text('document_id'),
+  documentVersion: integer('document_version'),
+  format: text('format'),
+  filename: text('filename').notNull(),
+  fieldLabel: text('field_label').notNull(),
+  contentType: text('content_type').notNull(),
+  byteLength: integer('byte_length').notNull(),
+  fileSha256: text('file_sha256'),
+  required: integer('required', { mode: 'boolean' }).notNull(),
+  evidenceSource: text('evidence_source').notNull(),
+  recordedAt: text('recorded_at').notNull()
+}, (table) => [
+  check('application_submission_document_type_check', sql.raw("document_type IS NULL OR document_type IN ('resume_tailoring','cover_letter','uploaded_resume')")),
+  check('application_submission_document_format_check', sql.raw("format IS NULL OR format IN ('txt','pdf','docx')")),
+  check('application_submission_document_version_check', sql.raw('document_version IS NULL OR document_version > 0')),
+  check('application_submission_document_size_check', sql.raw('byte_length >= 0')),
+  check('application_submission_document_hash_check', sql.raw('file_sha256 IS NULL OR length(file_sha256) = 64')),
+  check('application_submission_document_required_check', sql.raw('required IN (0,1)')),
+  check('application_submission_document_source_check', sql.raw("evidence_source IN ('maxer_upload_verified','matched_export','employer_file_input')")),
+  check('application_submission_document_source_identity_check', sql.raw('((document_type IS NULL AND document_id IS NULL AND document_version IS NULL) OR (document_type IS NOT NULL AND document_id IS NOT NULL AND document_version IS NOT NULL))')),
+  check('application_submission_document_export_hash_check', sql.raw('document_export_id IS NULL OR file_sha256 IS NOT NULL')),
+  index('application_submission_document_run_idx').on(table.submissionRunId),
+  index('application_submission_document_application_idx').on(table.applicationId, table.recordedAt)
+]);
 export const applicationSubmissionEmailEvidence = sqliteTable('application_submission_email_evidence', {
   id: text('id').primaryKey(),
   submissionRunId: text('submission_run_id').notNull().references(() => applicationSubmissionRuns.id, { onDelete: 'cascade' }),

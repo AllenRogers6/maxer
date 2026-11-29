@@ -21,7 +21,13 @@ export interface BrowserReviewField {
 export interface BrowserReviewAttachmentField {
   label: string;
   required: boolean;
-  files: Array<{ name: string; sizeBytes: number; contentType: string }>;
+  files: Array<{
+    name: string; sizeBytes: number; contentType: string; sha256?: string | null;
+    documentExportId?: string | null;
+    documentType?: 'resume_tailoring' | 'cover_letter' | 'uploaded_resume';
+    documentId?: string; documentVersion?: number; format?: 'txt' | 'pdf' | 'docx' | null;
+    evidenceSource?: 'maxer_upload_verified';
+  }>;
 }
 
 export interface BrowserFinalApplicationReview {

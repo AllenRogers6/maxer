@@ -5,7 +5,7 @@ import {
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import {
   resolveEmployerAttachmentReviewFiles,
-  inspectEmployerFileInputs,
+  inspectEmployerFileInputsForReview,
   employerFileInputIdentity,
   type VerifiedEmployerAttachment
 } from './browser-assistance-attachments.js';
@@ -157,7 +157,7 @@ export async function getBrowserFinalApplicationReviewForSession(applicationId: 
     }
   }
 
-  const attachmentInputs = (await inspectEmployerFileInputs(session.page)).slice(0, 20);
+  const attachmentInputs = (await inspectEmployerFileInputsForReview(session.page)).slice(0, 20);
   const attachments = attachmentInputs.map((input) => {
     const verified = session.verifiedAttachments.find((item) =>
       item.controlIdentity === employerFileInputIdentity(input)

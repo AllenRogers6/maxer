@@ -13,6 +13,7 @@ import { getResumeDocument } from './resumes.js';
 import { getResumeTailoring } from './resume-tailorings.js';
 import { getCoverLetter } from './cover-letters.js';
 import { getApplicationPreparationReview } from './application-preparation.js';
+import { recordApplicationDocumentExport, type ApplicationDocumentFormat, type ApplicationDocumentType } from './application-document-exports.js';
 import { buildCoverLetterDocumentBlocks, buildResumeDocumentBlocks, renderDocumentPdf } from './document-rendering.js';
 
 export function shouldClearUnconfirmedEmployerFileSelection(input: {
@@ -36,10 +37,22 @@ export interface PendingEmployerAttachment {
   files: Array<{ name: string; sizeBytes: number; contentType: string; sha256: string }>;
 }
 
+export interface VerifiedEmployerAttachmentFile {
+  name: string;
+  sizeBytes: number;
+  contentType: string;
+  sha256: string;
+  documentExportId: string | null;
+  documentType: ApplicationDocumentType;
+  documentId: string;
+  documentVersion: number;
+  format: ApplicationDocumentFormat | null;
+  evidenceSource: 'maxer_upload_verified';
+}
 export interface VerifiedEmployerAttachment {
   controlIdentity: string;
   label: string;
-  files: Array<{ name: string; sizeBytes: number; contentType: string }>;
+  files: VerifiedEmployerAttachmentFile[];
 }
 export interface BrowserAttachmentSession {
   details: { applicationId: string; provider: BrowserProvider; host: string };
@@ -59,6 +72,18 @@ interface ApplicationUploadDocument {
   filename: string;
   contentType: string;
   bytes: Buffer;
+  documentType: ApplicationDocumentType;
+  documentId: string;
+  documentVersion: number;
+  format: ApplicationDocumentFormat | null;
+}
+
+function applicationDocumentFormat(filename: string, contentType: string): ApplicationDocumentFormat | null {
+  const extension = filename.toLowerCase().split('.').at(-1);
+  if (extension === 'pdf' || contentType.toLowerCase() === 'application/pdf') return 'pdf';
+  if (extension === 'docx' || contentType.toLowerCase() === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
+  if (extension === 'txt' || contentType.toLowerCase() === 'text/plain') return 'txt';
+  return null;
 }
 
 interface EmployerFileInput {
@@ -78,7 +103,7 @@ interface EmployerFileInput {
   advertisedFormats: string[];
   multiple: boolean;
   hasFiles: boolean;
-  files: Array<{ name: string; size: number; contentType: string }>;
+  files: Array<{ name: string; size: number; contentType: string; sha256?: string | null }>;
   disabled: boolean;
   required: boolean;
   visible: boolean;
@@ -135,11 +160,19 @@ export function isEmployerFileInputAvailable(
 }
 
 export function resolveEmployerAttachmentReviewFiles(
-  inputFiles: readonly { name: string; size: number; contentType: string }[],
-  verifiedFiles: readonly { name: string; sizeBytes: number; contentType: string }[],
+  inputFiles: readonly { name: string; size: number; contentType: string; sha256?: string | null }[],
+  verifiedFiles: readonly VerifiedEmployerAttachmentFile[],
   verifiedAttachmentStillVisible: boolean
-): Array<{ name: string; sizeBytes: number; contentType: string }> {
-  if (inputFiles.length) return inputFiles.map((file) => ({ name: file.name, sizeBytes: file.size, contentType: file.contentType }));
+): Array<{ name: string; sizeBytes: number; contentType: string; sha256?: string | null; documentExportId?: string | null; documentType?: ApplicationDocumentType; documentId?: string; documentVersion?: number; format?: ApplicationDocumentFormat | null; evidenceSource?: 'maxer_upload_verified' }> {
+  if (inputFiles.length) return inputFiles.map((file) => {
+    const verified = verifiedFiles.find((candidate) =>
+      candidate.name === safeEmployerFilename(file.name) && candidate.sizeBytes === file.size &&
+      candidate.contentType.toLowerCase() === file.contentType.toLowerCase()
+    );
+    return verified ? { ...verified, name: file.name } : {
+      name: file.name, sizeBytes: file.size, contentType: file.contentType, sha256: file.sha256 ?? null
+    };
+  });
   return verifiedAttachmentStillVisible ? [...verifiedFiles] : [];
 }
 
@@ -397,6 +430,26 @@ async function resolveCurrentEmployerFileInput(
   return page.locator('input[type="file"]').nth(match.index);
 }
 
+export async function inspectEmployerFileInputsForReview(page: BrowserPage): Promise<EmployerFileInput[]> {
+  const inputs = await inspectEmployerFileInputs(page);
+  let digestBudget = 30 * 1000 * 1000;
+  const reviewed: EmployerFileInput[] = [];
+  for (const input of inputs) {
+    const totalBytes = input.files.reduce((sum, file) => sum + file.size, 0);
+    const digestAllowed = input.files.length <= 10 && input.files.every((file) => file.size <= 10 * 1024 * 1024) && totalBytes <= digestBudget;
+    const digests = digestAllowed ? await inspectEmployerFileInputSelection(page, input, true) : null;
+    if (digestAllowed) digestBudget -= totalBytes;
+    reviewed.push({
+      ...input,
+      files: input.files.map((file) => {
+        const match = digests?.find((candidate) => candidate.name === file.name && candidate.size === file.size && candidate.contentType.toLowerCase() === file.contentType.toLowerCase());
+        return { ...file, sha256: match?.sha256 ?? null };
+      })
+    });
+  }
+  return reviewed;
+}
+
 async function inspectEmployerFileInputSelection(
   page: BrowserPage,
   expected: EmployerFileInput,
@@ -511,12 +564,17 @@ function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadD
       role: 'resume',
       filename: (tailoring.content.targetTitle || tailoring.jobTitle) + '-resume.pdf',
       contentType: 'application/pdf',
-      bytes: renderDocumentPdf(buildResumeDocumentBlocks(tailoring.content), tailoring.content.targetTitle || tailoring.jobTitle)
+      bytes: renderDocumentPdf(buildResumeDocumentBlocks(tailoring.content), tailoring.content.targetTitle || tailoring.jobTitle),
+      documentType: 'resume_tailoring', documentId: tailoring.id, documentVersion: tailoring.version, format: 'pdf'
     });
   } else if (selection.resumeId) {
     const resume = getResumeDocument(selection.resumeId);
     if (!resume) throw new BrowserAssistanceError('The selected resume file is no longer available.', 404);
-    documents.push({ role: 'resume', filename: resume.document.filename, contentType: resume.document.contentType, bytes: resume.bytes });
+    documents.push({
+      role: 'resume', filename: resume.document.filename, contentType: resume.document.contentType, bytes: resume.bytes,
+      documentType: 'uploaded_resume', documentId: selection.resumeId, documentVersion: 1,
+      format: applicationDocumentFormat(resume.document.filename, resume.document.contentType)
+    });
   }
   if (selection.coverLetterId) {
     const letter = getCoverLetter(selection.coverLetterId);
@@ -525,13 +583,18 @@ function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadD
       role: 'coverLetter',
       filename: (preparation.jobTitle || 'application') + '-cover-letter.pdf',
       contentType: 'application/pdf',
-      bytes: renderDocumentPdf(buildCoverLetterDocumentBlocks(letter.content), preparation.jobTitle + ' cover letter')
+      bytes: renderDocumentPdf(buildCoverLetterDocumentBlocks(letter.content), preparation.jobTitle + ' cover letter'),
+      documentType: 'cover_letter', documentId: letter.id, documentVersion: letter.version, format: 'pdf'
     });
   }
   for (const id of selection.attachmentIds) {
     const attachment = getResumeDocument(id);
     if (!attachment) throw new BrowserAssistanceError('One of the selected supporting files is no longer available.', 404);
-    documents.push({ role: 'attachment', filename: attachment.document.filename, contentType: attachment.document.contentType, bytes: attachment.bytes });
+    documents.push({
+      role: 'attachment', filename: attachment.document.filename, contentType: attachment.document.contentType, bytes: attachment.bytes,
+      documentType: 'uploaded_resume', documentId: id, documentVersion: 1,
+      format: applicationDocumentFormat(attachment.document.filename, attachment.document.contentType)
+    });
   }
   if (documents.length > 10) {
     for (const document of documents) document.bytes.fill(0);
@@ -1083,17 +1146,28 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         }
         attachedFiles.push(...assignedDocuments.map((item) => item.filename));
         current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
+        const verifiedFiles: VerifiedEmployerAttachmentFile[] = assignedDocuments.map((item) => {
+          const sha256 = createHash('sha256').update(item.bytes).digest('hex');
+          const documentExportId = item.format ? recordApplicationDocumentExport({
+            applicationId,
+            documentType: item.documentType,
+            documentId: item.documentId,
+            documentVersion: item.documentVersion,
+            format: item.format,
+            fileSha256: sha256,
+            byteLength: item.bytes.length
+          }) : null;
+          return {
+            name: safeEmployerFilename(item.filename), sizeBytes: item.bytes.length,
+            contentType: item.contentType, sha256, documentExportId,
+            documentType: item.documentType, documentId: item.documentId,
+            documentVersion: item.documentVersion, format: item.format,
+            evidenceSource: 'maxer_upload_verified'
+          };
+        });
         current.verifiedAttachments = [
           ...current.verifiedAttachments.filter((item) => item.controlIdentity !== controlIdentity),
-          {
-            controlIdentity,
-            label: expectedInput.label || expectedInput.accessibleLabel || 'File attachment',
-            files: assignedDocuments.map((item) => ({
-              name: safeEmployerFilename(item.filename),
-              sizeBytes: item.bytes.length,
-              contentType: item.contentType
-            }))
-          }
+          { controlIdentity, label: expectedInput.label || expectedInput.accessibleLabel || 'File attachment', files: verifiedFiles }
         ];
       }
     } catch (error) {
