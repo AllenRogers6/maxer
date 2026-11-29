@@ -11,7 +11,7 @@ import { saveResumeDocument } from './resumes.js';
 import { addCustomBoard } from './custom-boards.js';
 import { addCustomFeed } from './custom-feeds.js';
 import { addConnectedAccount } from './connected-accounts.js';
-import { createVault, saveVaultCredential } from './vault.js';
+import { createVault, encryptVaultArtifact, saveVaultCredential } from './vault.js';
 import { saveCredentialProviderLink } from './credential-providers.js';
 import { createApplicationSession } from './application-automation.js';
 import { syncStructuredResumeProfile } from './structured-resume.js';
@@ -142,6 +142,17 @@ describe('workspace data management', () => {
     await createVault('data export test master password');
     const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
     saveVaultCredential(account.id, 'Do-not-export-this-password');
+    const reusableQuestionKey = 'question-' + 'd'.repeat(20);
+    const reusableAnswer = 'Do-not-export-this-reusable-answer-as-plaintext';
+    const reusableAnswerBytes = Buffer.from(reusableAnswer, 'utf8');
+    let reusableAnswerCiphertext: string;
+    try {
+      reusableAnswerCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + reusableQuestionKey, reusableAnswerBytes);
+    } finally { reusableAnswerBytes.fill(0); }
+    const timestamp = new Date().toISOString();
+    getDatabase().sqlite.prepare(
+      'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(reusableQuestionKey, reusableAnswerCiphertext, timestamp, timestamp, timestamp);
     const result = exportWorkspaceData();
 
     expect(result).toMatchObject({ format: 'maxer-data-export', version: 27 });
@@ -204,8 +215,12 @@ describe('workspace data management', () => {
     expect(result.resumeFiles).toHaveLength(1);
     expect(Buffer.from(result.resumeFiles[0]!.contentBase64, 'base64').toString()).toContain('%PDF-1.7');
     expect(JSON.stringify(result.data.resume_documents)).not.toContain('storage_key');
-    expect(result.excludedTables).toEqual(expect.arrayContaining(['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials']));
+    expect(result.excludedTables).toEqual(expect.arrayContaining([
+      'owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'application_answer_library'
+    ]));
     expect(result.data).not.toHaveProperty('vault_credentials');
+    expect(result.data).not.toHaveProperty('application_answer_library');
+    expect(JSON.stringify(result)).not.toContain(reusableAnswer);
     expect(JSON.stringify(result)).not.toContain('Do-not-export-this-password');
     expect(JSON.stringify(result)).not.toContain('not-exported');
     expect(JSON.stringify(result)).not.toContain('private-session-hash');
@@ -258,7 +273,17 @@ describe('workspace data management', () => {
     await createVault('data deletion test master password');
     const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
     saveVaultCredential(account.id, 'Delete-this-vault-password');
+    const reusableQuestionKey = 'question-' + 'f'.repeat(20);
+    const reusableAnswerBytes = Buffer.from('Delete-this-reusable-answer');
+    let reusableAnswerCiphertext: string;
+    try {
+      reusableAnswerCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + reusableQuestionKey, reusableAnswerBytes);
+    } finally { reusableAnswerBytes.fill(0); }
+    const now = new Date().toISOString();
     const client = getDatabase().sqlite;
+    client.prepare(
+      'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(reusableQuestionKey, reusableAnswerCiphertext, now, now, now);
     const expectedNotificationCount = (client.prepare('SELECT COUNT(*) AS count FROM notifications').get() as { count: number }).count;
     const expectedProgressEventCount = (client.prepare('SELECT COUNT(*) AS count FROM progress_events').get() as { count: number }).count;
     const migrationsBefore = client.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
@@ -271,6 +296,7 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.connected_accounts).toBe(1);
     expect(result.deletedCounts.credential_provider_links).toBe(1);
     expect(result.deletedCounts.vault_credentials).toBe(1);
+    expect(result.deletedCounts.application_answer_library).toBe(1);
     expect(result.deletedCounts.vault_config).toBe(1);
     expect(result.deletedCounts.custom_feeds).toBe(1);
     expect(result.deletedCounts.custom_feed_job_records).toBe(1);
@@ -301,7 +327,7 @@ describe('workspace data management', () => {
     expect(ownerExists()).toBe(false);
 
     for (const table of [
-      'owners', 'sessions', 'preferences', 'career_assessments', 'career_workspaces', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'career_assessments', 'career_workspaces', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_runs', 'application_submission_email_evidence', 'application_reply_proposals', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_builder_documents', 'resume_builder_designs', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'

@@ -73,14 +73,16 @@ The database backup does **not** include resume files stored under `$MAXER_DATA_
 
 ## Encrypted credential-vault backup
 
-The Credential Vault page supports a separate encrypted JSON backup. The export includes the vault configuration, encrypted credential records, related account metadata, and encrypted browser-profile snapshots. It does not export plaintext passwords, recovery keys, cookies, or unencrypted browser state.
+The Credential Vault page supports a separate encrypted JSON backup. The export includes the vault configuration, encrypted credential records, related account metadata, encrypted browser-profile snapshots, and the encrypted global reusable application-answer library. Reusable answers are copied only as ciphertext authenticated to the restored Vault data key; the archive never contains plaintext screening answers, passwords, recovery keys, cookies, or unencrypted browser state. New exports use payload version 2. Payload version 1 archives created before reusable answers were included remain supported and restore with an empty reusable-answer library.
 
 1. Unlock the vault and reauthenticate when prompted.
 2. Use the vault's backup/export workflow and supply the recovery key.
 3. Store the resulting `maxer-encrypted-vault-backup-*.json` file separately from the device and keep the recovery key separately.
 4. Protect the backup as sensitive ciphertext; anyone with the backup and its recovery key can restore the vault.
 
-To restore a vault backup, use a fresh workspace whose vault has not already been initialized, open the Credential Vault page, select the encrypted JSON file, and provide its recovery key. Restore requires an authenticated owner session and validates the encrypted payload and account/platform references before committing it. It will not overwrite an existing vault.
+To restore a vault backup, use a fresh workspace whose vault has not already been initialized, open the Credential Vault page, select the encrypted JSON file, and provide its recovery key. Restore requires an authenticated owner session and validates the encrypted payload, account/platform references, and authentication of every reusable-answer ciphertext before committing the vault and answer records in one transaction. It will not overwrite an existing vault.
+
+The ordinary JSON workspace export deliberately omits `application_answer_library`: detached ciphertext cannot be decrypted without the matching Vault data key, and screening answers must never be exported as plaintext. Use the encrypted Vault archive to transfer reusable answers to another empty workspace. The Vault-only archive does not include application-specific `application_answer_drafts`, which remain tied to their application IDs; preserve those with a full encrypted database backup and its database key.
 
 A database backup already contains the encrypted vault rows and can be restored as a whole. The separate encrypted vault export is useful when transferring the vault into a different, otherwise-empty workspace.
 

@@ -21,7 +21,7 @@ const WRAP_AAD = Buffer.from('maxer-vault-data-key-v1');
 const BACKUP_AAD = Buffer.from('maxer-vault-backup-v1');
 
 
-const backupPayloadSchema = z.object({
+const backupPayloadV1Schema = z.object({
   format: z.literal('maxer-vault-backup-payload'),
   version: z.literal(1),
   config: z.object({
@@ -68,6 +68,21 @@ const backupPayloadSchema = z.object({
   }).strict()).max(1000).optional()
 }).strict();
 
+const reusableApplicationAnswerSchema = z.object({
+  question_key: z.string().regex(/^question-[a-f0-9]{20}$/),
+  ciphertext: z.string().min(1).max(60_000),
+  reviewed_at: z.string().max(64),
+  created_at: z.string().max(64),
+  updated_at: z.string().max(64)
+}).strict();
+
+const backupPayloadSchema = z.discriminatedUnion('version', [
+  backupPayloadV1Schema,
+  backupPayloadV1Schema.extend({
+    version: z.literal(2),
+    reusableAnswers: z.array(reusableApplicationAnswerSchema).max(1000)
+  }).strict()
+]);
 type CipherEnvelope = { v: 1; n: string; t: string; c: string };
 type VaultConfig = {
   id: number;
@@ -552,7 +567,10 @@ export async function exportVaultBackup(recoveryKey: string): Promise<Record<str
   const browserProfiles = client.prepare(
     'SELECT account_id, driver, ciphertext, snapshot_bytes, last_used_at, created_at, updated_at FROM browser_profiles ORDER BY created_at'
   ).all();
-  const payload = { format: 'maxer-vault-backup-payload', version: 1, config, credentials, accounts, browserProfiles };
+  const reusableAnswers = client.prepare(
+    'SELECT question_key, ciphertext, reviewed_at, created_at, updated_at FROM application_answer_library ORDER BY question_key'
+  ).all();
+  const payload = { format: 'maxer-vault-backup-payload', version: 2, config, credentials, accounts, browserProfiles, reusableAnswers };
   const salt = randomBytes(16);
   const backupKey = deriveBackupKey(recoveryKey, salt);
   try {
@@ -600,6 +618,7 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
   const parsedPayload = backupPayloadSchema.safeParse(payloadValue);
   if (!parsedPayload.success) throw new Error('Invalid vault backup.');
   const payload = parsedPayload.data;
+  const reusableAnswers = 'reusableAnswers' in payload ? payload.reusableAnswers : [];
   const config = payload.config;
   const masterSalt = Buffer.from(config.master_salt, 'base64url');
   const recoverySalt = Buffer.from(config.recovery_salt, 'base64url');
@@ -663,6 +682,28 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
       secret?.fill(0);
     }
   }
+  const reusableQuestionKeys = new Set<string>();
+  for (const answer of reusableAnswers) {
+    if (reusableQuestionKeys.has(answer.question_key)) {
+      restoredDataKey.fill(0);
+      throw new Error('Duplicate reusable answer in backup.');
+    }
+    reusableQuestionKeys.add(answer.question_key);
+    let plaintext: Buffer | undefined;
+    try {
+      plaintext = unseal(
+        answer.ciphertext,
+        restoredDataKey,
+        Buffer.from('maxer-vault-artifact-v1:reusable-application-answer-v1:' + answer.question_key)
+      );
+      if (plaintext.length > 40 * 1024) throw new Error('Reusable answer exceeds its restore safety limit.');
+    } catch {
+      restoredDataKey.fill(0);
+      throw new Error('Backup contains invalid encrypted reusable answers.');
+    } finally {
+      plaintext?.fill(0);
+    }
+  }
   for (const account of payload.accounts) {
     if (!client.prepare('SELECT 1 FROM application_platforms WHERE id = ?').get(account.platform_id)) {
       restoredDataKey.fill(0);
@@ -690,6 +731,10 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
       for (const profile of payload.browserProfiles ?? []) {
         client.prepare('INSERT INTO browser_profiles (account_id, driver, ciphertext, snapshot_bytes, last_used_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET driver = excluded.driver, ciphertext = excluded.ciphertext, snapshot_bytes = excluded.snapshot_bytes, last_used_at = excluded.last_used_at, updated_at = excluded.updated_at')
           .run(profile.account_id, profile.driver, profile.ciphertext, profile.snapshot_bytes, profile.last_used_at, profile.created_at, profile.updated_at);
+      }
+      for (const answer of reusableAnswers) {
+        client.prepare('INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+          .run(answer.question_key, answer.ciphertext, answer.reviewed_at, answer.created_at, answer.updated_at);
       }
     })();
   } catch (error) {
