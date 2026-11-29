@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { useId } from 'svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   export let open = false;
   export let title = 'Dialog';
@@ -7,7 +6,7 @@
   export let wide = false;
   export let closeOnBackdrop = true;
   export let onclose: (() => void) | undefined = undefined;
-  const dialogId = useId();
+  const dialogId = $props.id();
   let dialog: HTMLDialogElement;
 
   $: if (dialog) {
