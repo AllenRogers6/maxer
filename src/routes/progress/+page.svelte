@@ -120,37 +120,44 @@
       canvas.height = 675;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('This browser could not create the rank card.');
+      const theme = getComputedStyle(document.documentElement);
+      const backgroundColor = theme.getPropertyValue('--mx-background').trim() || '#F4F7F8';
+      const surfaceColor = theme.getPropertyValue('--mx-surface').trim() || '#FFFFFF';
+      const textColor = theme.getPropertyValue('--mx-text').trim() || '#152428';
+      const mutedColor = theme.getPropertyValue('--mx-muted').trim() || '#52666A';
+      const accentColor = theme.getPropertyValue('--mx-accent-strong').trim() || '#006B62';
+      const borderColor = theme.getPropertyValue('--mx-border').trim() || '#D9E4E3';
       const background = context.createLinearGradient(0, 0, 1200, 675);
-      background.addColorStop(0, '#0e272b');
-      background.addColorStop(1, '#145e58');
+      background.addColorStop(0, backgroundColor);
+      background.addColorStop(1, surfaceColor);
       context.fillStyle = background;
       context.fillRect(0, 0, canvas.width, canvas.height);
-      context.fillStyle = '#ffffff';
+      context.fillStyle = mutedColor;
       context.font = '700 34px system-ui, sans-serif';
       context.fillText('MAXER PROGRESS', 76, 90);
-      context.fillStyle = '#bce9df';
+      context.fillStyle = accentColor;
       context.font = '600 22px system-ui, sans-serif';
       context.fillText('PERSONAL RANK', 80, 172);
-      context.fillStyle = '#ffffff';
+      context.fillStyle = textColor;
       context.font = '800 66px system-ui, sans-serif';
       context.fillText(progress.rankTitle, 76, 254);
       context.font = '600 20px system-ui, sans-serif';
-      context.fillStyle = '#bce9df';
+      context.fillStyle = mutedColor;
       context.fillText('PROFILE TITLE · ' + (progress.cosmetics.equippedTitle ?? progress.rankTitle), 80, 292);
       context.font = '700 32px system-ui, sans-serif';
-      context.fillStyle = '#d8f6ef';
+      context.fillStyle = accentColor;
       context.fillText('LEVEL ' + progress.level, 80, 346);
       context.font = '700 28px system-ui, sans-serif';
       context.fillText(progress.totalXp.toLocaleString() + ' XP earned', 80, 393);
-      context.fillStyle = '#bce9df';
+      context.fillStyle = mutedColor;
       context.font = '500 23px system-ui, sans-serif';
       context.fillText(progress.streakDays + ' day streak', 80, 468);
       context.fillText(progress.unlockedAchievements + ' achievements unlocked', 80, 514);
-      context.fillStyle = 'rgba(255,255,255,0.14)';
+      context.fillStyle = borderColor;
       context.fillRect(80, 554, 1040, 18);
-      context.fillStyle = '#8ce2ce';
+      context.fillStyle = accentColor;
       context.fillRect(80, 554, 1040 * Math.max(0, Math.min(1, progress.xpIntoLevel / 250)), 18);
-      context.fillStyle = '#d8f6ef';
+      context.fillStyle = mutedColor;
       context.font = '500 18px system-ui, sans-serif';
       context.fillText('Keep building momentum · maxer', 80, 626);
       const blob = await new Promise<Blob>((resolve, reject) => {
@@ -632,21 +639,21 @@
   .progress-page .page-heading { align-items: center; }
   .progress-page .page-heading .muted { max-width: 680px; margin-bottom: 0; }
   .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: none; }
-  .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; background: linear-gradient(120deg, color-mix(in srgb, var(--mx-accent) 45%, #102326), #102326); color: #fff; }
-  .progress-hero h2, .progress-hero p, .progress-hero small, .progress-hero strong, .progress-hero span { color: #fff; }
-  .progress-rank-mark { display: grid; width: 88px; height: 88px; place-items: center; border: 1px solid rgb(255 255 255 / 32%); border-radius: 25px; background: rgb(255 255 255 / 10%); color: #fff; font-size: 48px; font-weight: 850; }
-  .progress-rank-copy .eyebrow { color: #fff; }
-  .progress-rank-copy h2 { color: #fff; font-size: clamp(25px, 3vw, 38px); }
-  .progress-rank-copy .muted { color: rgb(255 255 255 / 86%); margin: 7px 0 14px; }
-  .progress-rank-copy small { color: rgb(255 255 255 / 82%); }
-  .progress-track, .goal-track { overflow: hidden; height: 10px; border-radius: 99px; background: color-mix(in srgb, var(--mx-accent-foreground) 22%, transparent); }
-  .progress-track span, .goal-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-foreground); transition: width 180ms ease; }
-  .progress-hero .progress-track { background: rgb(255 255 255 / 22%); }
-  .progress-hero .progress-track span { background: #fff; }
+  .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; border-color: color-mix(in srgb, var(--mx-accent) 25%, var(--mx-border)); background: linear-gradient(120deg, color-mix(in srgb, var(--mx-accent) 10%, var(--mx-surface)), var(--mx-surface)); color: var(--mx-text); }
+  .progress-hero h2, .progress-hero p, .progress-hero small, .progress-hero strong, .progress-hero span { color: inherit; }
+  .progress-rank-mark { display: grid; width: 88px; height: 88px; place-items: center; border: 1px solid color-mix(in srgb, var(--mx-accent) 34%, var(--mx-border)); border-radius: 25px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 48px; font-weight: 850; }
+  .progress-rank-copy .eyebrow { color: var(--mx-accent-strong); }
+  .progress-rank-copy h2 { color: var(--mx-text); font-size: clamp(25px, 3vw, 38px); }
+  .progress-rank-copy .muted { color: var(--mx-muted); margin: 7px 0 14px; }
+  .progress-rank-copy small { color: var(--mx-muted); }
+  .progress-track, .goal-track { overflow: hidden; height: 10px; border-radius: 99px; background: var(--mx-border); }
+  .progress-track span, .goal-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
+  .progress-hero .progress-track { background: var(--mx-border); }
+  .progress-hero .progress-track span { background: var(--mx-accent); }
   .progress-stats { display: flex; gap: 24px; }
   .progress-stats div { display: grid; gap: 2px; min-width: 76px; }
-  .progress-stats strong { color: #fff; font-size: 27px; line-height: 1.1; }
-  .progress-stats span { color: rgb(255 255 255 / 86%); font-size: 12px; }
+  .progress-stats strong { color: var(--mx-text); font-size: 27px; line-height: 1.1; }
+  .progress-stats span { color: var(--mx-muted); font-size: 12px; }
   .progress-section { display: grid; gap: 15px; }
   .progress-section-heading { display: flex; justify-content: space-between; align-items: end; gap: 18px; }
   .progress-section-heading .eyebrow { margin-bottom: 5px; }
