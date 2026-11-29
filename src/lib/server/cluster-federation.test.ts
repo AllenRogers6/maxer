@@ -91,6 +91,63 @@ describe('federated job mirrors', () => {
     ]);
   });
 
+  it('keeps Himalayas jobs local and excludes expired listings from search', () => {
+    const source = addSource({
+      kind: 'himalayas',
+      displayName: 'Himalayas US Remote Jobs',
+      identifier: 'US'
+    });
+    const activeJob = addManualJob({
+      title: 'Himalayas Remote Support Specialist',
+      employerName: 'Example Remote',
+      locationText: 'Remote · US eligible',
+      url: 'https://himalayas.app'
+    });
+    const now = new Date().toISOString();
+    const client = getDatabase().sqlite;
+    client.prepare('UPDATE job_postings SET manual_url = NULL, valid_through = ? WHERE id = ?')
+      .run(new Date(Date.now() + 86400000).toISOString(), activeJob.id);
+    client.prepare(
+      'INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('himalayas-active-source-record', activeJob.id, source.id, 'himalayas-active-1',
+      'https://himalayas.app', 'https://apply.example.com/active', now);
+
+    expect(listJobs(100).some((item) => item.id === activeJob.id)).toBe(true);
+    expect(listLocalJobsForFederation().some((item) => item.id === activeJob.id)).toBe(false);
+    const activeResults = searchJobs({
+      query: 'Himalayas Remote Support Specialist',
+      location: '',
+      employmentType: '',
+      workArrangement: '',
+      sourceId: '',
+      postedWithinDays: null,
+      sort: 'relevance',
+      page: 1,
+      pageSize: 10,
+      minScore: 0,
+      hasDescription: false
+    });
+    expect(activeResults.jobs.some((item) => item.id === activeJob.id)).toBe(true);
+
+    client.prepare('UPDATE job_postings SET valid_through = ? WHERE id = ?')
+      .run(new Date(Date.now() - 60000).toISOString(), activeJob.id);
+    expect(listJobs(100).some((item) => item.id === activeJob.id)).toBe(false);
+    const expiredResults = searchJobs({
+      query: 'Himalayas Remote Support Specialist',
+      location: '',
+      employmentType: '',
+      workArrangement: '',
+      sourceId: '',
+      postedWithinDays: null,
+      sort: 'relevance',
+      page: 1,
+      pageSize: 10,
+      minScore: 0,
+      hasDescription: false
+    });
+    expect(expiredResults.jobs.some((item) => item.id === activeJob.id)).toBe(false);
+  });
+
   it('deduplicates peer postings and exposes them to normal filtered search', () => {
     const now = new Date().toISOString();
     const posting = {

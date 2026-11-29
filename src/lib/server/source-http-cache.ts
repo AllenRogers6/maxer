@@ -7,6 +7,7 @@ interface CachedResponse {
   lastModified: string | null;
   body: string;
   contentType: string | null;
+  updatedAt: string;
 }
 
 interface CacheOptions {
@@ -15,6 +16,7 @@ interface CacheOptions {
   errorLabel?: 'source' | 'provider';
   headers?: Record<string, string>;
   maxResponseBytes?: number;
+  maxAgeMs?: number;
 }
 
 const MAX_CACHE_BODY_BYTES = 1024 * 1024;
@@ -28,12 +30,12 @@ function cacheKey(url: string, method: string, body: string | null, headers: Hea
 
 function readCachedResponse(key: string): CachedResponse | null {
   return getDatabase().sqlite.prepare(
-    'SELECT etag, last_modified AS lastModified, response_body AS body, content_type AS contentType FROM source_http_cache WHERE cache_key = ?'
+    'SELECT etag, last_modified AS lastModified, response_body AS body, content_type AS contentType, updated_at AS updatedAt FROM source_http_cache WHERE cache_key = ?'
   ).get(key) as CachedResponse | null;
 }
 
-function saveCachedResponse(key: string, body: string, etag: string | null, lastModified: string | null, contentType: string | null): void {
-  if (!etag && !lastModified || Buffer.byteLength(body, 'utf8') > MAX_CACHE_BODY_BYTES) return;
+function saveCachedResponse(key: string, body: string, etag: string | null, lastModified: string | null, contentType: string | null, cacheWithoutValidators = false): void {
+  if ((!etag && !lastModified && !cacheWithoutValidators) || Buffer.byteLength(body, 'utf8') > MAX_CACHE_BODY_BYTES) return;
   const now = new Date().toISOString();
   const client = getDatabase().sqlite;
   client.prepare(`
@@ -160,6 +162,16 @@ export async function fetchJsonWithCache(
   });
   const key = cacheKey(url, method, options.body ?? null, headers);
   const cached = useValidators ? readCachedResponse(key) : null;
+  const maxAgeMs = typeof options.maxAgeMs === 'number' && Number.isFinite(options.maxAgeMs)
+    ? Math.max(0, Math.min(86400000, Math.floor(options.maxAgeMs)))
+    : 0;
+  if (cached && maxAgeMs > 0) {
+    const cacheAge = Date.now() - Date.parse(cached.updatedAt);
+    if (Number.isFinite(cacheAge) && cacheAge >= 0 && cacheAge < maxAgeMs) {
+      try { return JSON.parse(cached.body) as unknown; }
+      catch { throw new Error('Cached provider response contained invalid JSON.'); }
+    }
+  }
   if (cached?.etag) headers.set('If-None-Match', cached.etag);
   if (cached?.lastModified) headers.set('If-Modified-Since', cached.lastModified);
 
@@ -208,7 +220,8 @@ export async function fetchJsonWithCache(
       body,
       response.headers.get('etag'),
       response.headers.get('last-modified'),
-      response.headers.get('content-type')
+      response.headers.get('content-type'),
+      maxAgeMs > 0
     );
   }
   return payload;
