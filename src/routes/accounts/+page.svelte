@@ -203,7 +203,7 @@
           </label>
         </DisclosureSection>
         <div class="account-form-actions">
-          <button class="primary" type="submit" disabled={saving || !platformId || !displayName.trim()}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add account'}</button>
+          <button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add account'}</button>
           {#if editingId}<button class="quiet-button" type="button" disabled={saving} onclick={resetForm}>Cancel</button>{/if}
         </div>
       </form>
