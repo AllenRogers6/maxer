@@ -90,9 +90,16 @@
   }
 
   onMount(() => {
-    void loadBrowserDebugLogs();
-    const interval = window.setInterval(() => { if (browserDebugEnabled) void loadBrowserDebugLogs(); }, 2000);
-    return () => window.clearInterval(interval);
+    const refreshVisibleLogs = () => {
+      if (browserDebugEnabled && document.visibilityState === 'visible') void loadBrowserDebugLogs();
+    };
+    refreshVisibleLogs();
+    const interval = window.setInterval(refreshVisibleLogs, 5000);
+    document.addEventListener('visibilitychange', refreshVisibleLogs);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshVisibleLogs);
+    };
   });
 
   function persistTheme() {
