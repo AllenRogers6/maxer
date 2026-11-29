@@ -469,6 +469,8 @@ html[data-ui-mode="simple"] .ui-advanced-only { display: none !important; }
   .metrics strong { font-size: clamp(18px,6vw,24px); }
   .panel { padding: 15px; }
   .two-column { grid-template-columns: minmax(0,1fr); }
+  .job-card { align-items: stretch; flex-direction: column; }
+  .job-card > .job-actions { justify-content: flex-start; }
   .form-grid,.check-grid { grid-template-columns: minmax(0,1fr); }
   .job-card { gap: 14px; }
   .section-heading { align-items: flex-start; }
