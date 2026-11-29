@@ -1191,6 +1191,9 @@
                 {#each applicationDecoration.badges as label}<span>{label}</span>{/each}
               </div>
             {/if}
+            {#if ['interview_requested', 'interview_scheduled'].includes(application.status)}
+              <a class="quiet-button interview-prep-link" href={'/interview-prep/' + encodeURIComponent(application.id)}><Icon name="forum" size={16} />Prepare for interview</a>
+            {/if}
             <div class="application-activity">
               <span><strong>Last activity</strong> <time datetime={latestActivityAt(application)}>{new Date(latestActivityAt(application)).toLocaleString()}</time></span>
               <span>{latestActivityLabel(application)}</span>
