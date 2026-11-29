@@ -38,6 +38,15 @@ describe('shared design-system contracts', () => {
     expect(designSystem).toContain('button:disabled');
   });
 
+  it('keeps global headings, labels, and control resets out of route CSS', () => {
+    expect(appStyles).not.toMatch(/^h1, h2, h3, p\\s*\\{/m);
+    expect(appStyles).not.toMatch(/^label\\s*\\{/m);
+    expect(appStyles).not.toMatch(/^input, select, textarea\\s*\\{/m);
+    expect(designSystem).toContain('label { display: grid;');
+    expect(designSystem).toContain('input:not([type=checkbox]):not([type=radio]), select, textarea');
+    expect(designSystem).toContain('h1, h2, h3, p { margin-top: 0; }');
+  });
+
   it('loads CSS in a documented page → foundation → compatibility → shell order', () => {
     const pageStyles = layout.indexOf("import './app.css'");
     const foundation = layout.indexOf("import './design-system.css'");
