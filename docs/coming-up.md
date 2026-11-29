@@ -12,7 +12,7 @@ Coming Up does not create parallel copies of those records. Changes to interview
 
 The planner can schedule an incomplete task from a saved career plan, or create a personal event or standalone learning task. Scheduled career tasks remain linked to the saved occupation and task ID. Completing or reopening one also updates the original career plan. Removing a scheduled task removes its calendar entry but does not erase the career plan or its completion history.
 
-Planner records are stored in the local encrypted database, scoped to the workspace owner, included in workspace JSON export, and removed by workspace deletion. They do not contain Vault credentials or reusable screening answers.
+Planner records are stored in the local workspace database, scoped to the workspace owner, included in workspace JSON export, and removed by workspace deletion. They are protected by Maxer's database-at-rest encryption when that setting is enabled. They do not contain Vault credentials or reusable screening answers.
 
 ## Notifications and calendar export
 

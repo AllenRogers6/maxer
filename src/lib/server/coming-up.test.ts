@@ -88,14 +88,16 @@ describe('Coming Up planner', () => {
 
   it('does not keep an offer deadline active after the user records an accepted or declined decision', () => {
     const seeded = createApplicationWithDates();
-    getDatabase().sqlite.prepare('UPDATE applications SET offer_evaluation_json = ? WHERE id = ?')
-      .run(JSON.stringify({
-        responseDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-        decision: 'declined'
-      }), seeded.application.id);
+    for (const decision of ['accepted', 'declined'] as const) {
+      getDatabase().sqlite.prepare('UPDATE applications SET offer_evaluation_json = ? WHERE id = ?')
+        .run(JSON.stringify({
+          responseDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          decision
+        }), seeded.application.id);
 
-    expect(getComingUpSnapshot(1).items.some((item) => item.kind === 'offer_deadline')).toBe(false);
-    expect(dispatchComingUpReminders()).toBe(0);
+      expect(getComingUpSnapshot(1).items.some((item) => item.kind === 'offer_deadline')).toBe(false);
+      expect(dispatchComingUpReminders()).toBe(0);
+    }
   });
 
   it('creates workspace-owned events and exposes them in the planner snapshot', () => {
@@ -203,7 +205,7 @@ describe('Coming Up planner', () => {
     createComingUpItem(1, {
       kind: 'personal_event',
       title: 'Review, benefits; and terms',
-      description: 'Bring line one\nBring line two',
+      description: 'Bring line one\nBring line two\u0000',
       scheduledAt: new Date(Date.now() + 3600000).toISOString()
     });
     const calendar = buildComingUpCalendar(getComingUpSnapshot(1), new Date('2026-11-29T12:00:00.000Z'));
@@ -212,6 +214,7 @@ describe('Coming Up planner', () => {
     expect(calendar).toContain('SUMMARY:Review\\, benefits\\; and terms');
     expect(calendar).toContain('DESCRIPTION:Bring line one\\nBring line two');
     expect(calendar).toContain('END:VCALENDAR');
+    expect(calendar).not.toContain('\u0000');
     expect(calendar.endsWith('\r\n')).toBe(true);
   });
 });

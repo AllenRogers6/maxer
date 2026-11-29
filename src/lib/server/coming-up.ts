@@ -127,8 +127,8 @@ function normalizeOptionalEnd(value: unknown, start: string): string | null {
 
 function safeText(value: unknown, limit: number, label: string, required = false): string {
   if (typeof value !== 'string') throw new ComingUpError('Provide a valid ' + label + '.');
-  const normalized = value.replace(/\\r\\n?/g, '\\n')
-    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, '').trim();
+  const normalized = value.replace(/\r\n?/g, '\n')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
   if (required && !normalized) throw new ComingUpError('Provide a ' + label + '.');
   if (normalized.length > limit) throw new ComingUpError(label + ' cannot exceed ' + limit + ' characters.');
   return normalized;
@@ -538,7 +538,11 @@ export function dispatchComingUpReminders(nowMs = Date.now()): number {
 }
 
 function escapeIcsText(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+  return value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
 }
 
 function icsDateTime(value: string): string {
