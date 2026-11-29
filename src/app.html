@@ -81,6 +81,7 @@
       } catch {
         // Storage may be disabled or contain stale data; system appearance remains available.
       }
+      try {
       const mode = saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'system';
         const preset = Object.prototype.hasOwnProperty.call(presets, saved.preset) || saved.preset === 'custom' ? saved.preset : 'teal';
         const custom = saved.custom && typeof saved.custom === 'object' ? saved.custom : {};
