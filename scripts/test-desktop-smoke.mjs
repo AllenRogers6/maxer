@@ -55,10 +55,13 @@ async function waitForDevTools(url, child, timeoutMs = 90_000) {
 
 async function waitForChildExit(child, timeoutMs) {
   if (child.exitCode !== null || child.signalCode !== null) return true;
-  return Promise.race([
-    new Promise((resolveExit) => child.once('exit', () => resolveExit(true))),
-    delay(timeoutMs).then(() => false)
-  ]);
+  return new Promise((resolveExit) => {
+    const timeout = setTimeout(() => resolveExit(false), timeoutMs);
+    child.once('exit', () => {
+      clearTimeout(timeout);
+      resolveExit(true);
+    });
+  });
 }
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), 'maxer-desktop-smoke-'));
