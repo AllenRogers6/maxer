@@ -126,7 +126,7 @@ function runPreloadWithStorage(storage, { dark = false, iconNodes = [] } = {}) {
     RegExp,
     Math
   });
-  return { styles, dataset, ipcMessages, exposed, iconElement };
+  return { styles, dataset, ipcMessages, exposed, root };
 }
 
 test('Electron preload applies saved theme and interface preferences before page scripts', () => {
@@ -138,6 +138,8 @@ test('Electron preload applies saved theme and interface preferences before page
 
   assert.equal(result.styles.get('--mx-accent'), '#7656C8');
   assert.equal(result.styles.get('--mx-background'), '#10191D');
+  assert.equal(result.root.style.backgroundColor, '#10191D');
+  assert.equal(result.root.style.color, '#EAF2F2');
   assert.equal(result.dataset.theme, 'dark');
   assert.equal(result.dataset.motion, 'off');
   assert.equal(result.dataset.uiMode, 'advanced');
@@ -166,6 +168,8 @@ test('Electron preload restores custom colors before page scripts', () => {
 
   assert.equal(result.styles.get('--mx-accent'), '#C34F74');
   assert.equal(result.styles.get('--mx-background'), '#F8E8ED');
+  assert.equal(result.root.style.backgroundColor, '#F8E8ED');
+  assert.equal(result.root.style.color, '#30131F');
   assert.equal(result.dataset.theme, 'light');
 });
 
