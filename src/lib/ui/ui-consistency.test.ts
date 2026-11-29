@@ -551,9 +551,9 @@ describe('application UI consistency', () => {
 
 
   it('removes deprecated theme variables from every route and shared component stylesheet', () => {
-    const deprecatedVariables = /\\bvar\\(\\s*--(?:background|surface|surface-muted|panel|text|muted|border|accent|success|danger|warning)\\b/;
+    const deprecatedVariables = /\bvar\(\s*--(?:background|surface|surface-muted|panel|text|muted|border|accent|success|danger|warning)\b/;
     const violations = applicationSources.flatMap(({ path, content }) =>
-      content.split(/\\r?\\n/).flatMap((line, index) =>
+      content.split(/\r?\n/).flatMap((line, index) =>
         deprecatedVariables.test(line) ? [path + ':' + (index + 1) + ' ' + line.trim()] : []
       )
     );
@@ -565,7 +565,7 @@ describe('application UI consistency', () => {
   });
 
   it('keeps retired shell selectors out of all active global stylesheets', () => {
-    const retiredSelectors = /\\.(?:topbar|app-header|legacy-[\\w-]+)\\b/;
+    const retiredSelectors = /\.(?:topbar|app-header|legacy-[\w-]+)\b/;
     for (const stylesheet of [appStyles, designStyles, themeOverrides, shellLayoutStyles]) {
       expect(stylesheet).not.toMatch(retiredSelectors);
     }
