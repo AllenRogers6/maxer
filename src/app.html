@@ -20,9 +20,12 @@
           ? interfacePreferences.animations
           : legacyAnimations == null ? true : legacyAnimations === 'on') && !reducedMotion;
         root.dataset.motion = animationsEnabled ? 'on' : 'off';
+        const motionStyles = ['subtle', 'fluid', 'expressive'];
+        root.dataset.motionStyle = motionStyles.includes(interfacePreferences?.motionStyle) ? interfacePreferences.motionStyle : 'fluid';
         root.dataset.uiMode = interfacePreferences?.mode === 'advanced' ? 'advanced' : 'simple';
       } catch {
         root.dataset.motion = reducedMotion ? 'off' : 'on';
+        root.dataset.motionStyle = 'fluid';
         root.dataset.uiMode = 'simple';
       }
       try {

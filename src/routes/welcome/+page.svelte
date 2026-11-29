@@ -5,7 +5,7 @@
   import Icon from '#lib/components/ui/Icon.svelte';
   import { onMount } from 'svelte';
   import { applyThemePreferences, defaultThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemeMode, type ThemePreset } from '#lib/ui/theme.js';
-  import { applyInterfaceMode, applyMotionPreference, defaultInterfacePreferences, saveInterfacePreferences, type InterfaceMode } from '#lib/ui/preferences.js';
+  import { applyInterfaceMode, applyMotionPreference, applyMotionStyle, defaultInterfacePreferences, MOTION_STYLES, saveInterfacePreferences, type InterfaceMode, type MotionStyle } from '#lib/ui/preferences.js';
   import type { PageData } from './$types.js';
 
   export let data: PageData;
@@ -16,6 +16,7 @@
     customAccent: string;
     interfaceMode: InterfaceMode;
     animationsEnabled: boolean;
+    motionStyle: MotionStyle;
     modelPath: string;
     runtimePath: string;
     enableLocalAi: boolean;
@@ -33,12 +34,14 @@
     customAccent: '#0D9488',
     interfaceMode: 'simple',
     animationsEnabled: true,
+    motionStyle: 'fluid',
     modelPath: '',
     runtimePath: '',
     enableLocalAi: false,
     autoUpdatesEnabled: false,
     sources: []
   };
+  let prefersReducedMotion = false;
   let sourceKind: SourceDraft['kind'] = 'greenhouse';
   let sourceName = '';
   let sourceIdentifier = '';
@@ -59,7 +62,9 @@
       }
     } catch { /* Invalid or unavailable local setup drafts are ignored. */ }
     if (!draft.customAccent || !/^#[0-9a-f]{6}$/i.test(draft.customAccent)) draft.customAccent = '#0D9488';
-    draft.animationsEnabled = draft.animationsEnabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!MOTION_STYLES.some((style) => style.value === draft.motionStyle)) draft.motionStyle = 'fluid';
+    draft.animationsEnabled = draft.animationsEnabled && !prefersReducedMotion;
     if (!data.automaticUpdatesAvailability.supported) draft.autoUpdatesEnabled = false;
     applyTheme();
     applyInterfaceSettings();
@@ -85,11 +90,13 @@
     const preferences = {
       ...defaultInterfacePreferences(window.matchMedia('(prefers-reduced-motion: reduce)').matches),
       mode: draft.interfaceMode,
-      animations: draft.animationsEnabled
+      animations: draft.animationsEnabled,
+      motionStyle: draft.motionStyle
     };
     saveInterfacePreferences(preferences, localStorage);
     applyInterfaceMode(draft.interfaceMode);
-    applyMotionPreference(draft.animationsEnabled);
+    applyMotionPreference(draft.animationsEnabled && !prefersReducedMotion);
+    applyMotionStyle(draft.motionStyle);
   }
 
   function addSource() {
@@ -143,7 +150,8 @@
         themePreset: 'teal',
         customAccent: '#0D9488',
         interfaceMode: 'simple',
-        animationsEnabled: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        animationsEnabled: !prefersReducedMotion,
+        motionStyle: 'fluid',
         sources: [],
         modelPath: '',
         runtimePath: '',
@@ -230,9 +238,17 @@
             <option value="advanced">Advanced · show advanced controls</option>
           </select>
         </label>
+        <label>Motion style
+          <select bind:value={draft.motionStyle} onchange={applyInterfaceSettings}>
+            <option value="subtle">Subtle · quiet feedback</option>
+            <option value="fluid">Fluid · connected transitions</option>
+            <option value="expressive">Expressive · lively progress cues</option>
+          </select>
+        </label>
       </div>
-      <label class="check"><input type="checkbox" bind:checked={draft.animationsEnabled} onchange={applyInterfaceSettings} /> Enable interface animations</label>
+      <label class="check"><input type="checkbox" bind:checked={draft.animationsEnabled} onchange={applyInterfaceSettings} disabled={prefersReducedMotion} /> Enable interface motion</label>
       <label class="check"><input type="checkbox" bind:checked={draft.autoUpdatesEnabled} disabled={!data.automaticUpdatesAvailability.supported} /> Enable automatic desktop updates</label>
+      {#if prefersReducedMotion}<p class="fine">Your device requests reduced motion, so nonessential animation remains disabled.</p>{/if}
       <p class="fine">{data.automaticUpdatesAvailability.reason} You can change this preference later in Settings.</p>
     </section>
   {:else if step === 2}
