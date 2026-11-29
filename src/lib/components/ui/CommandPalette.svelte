@@ -17,10 +17,10 @@
     { label: 'Find My Career', description: 'Explore careers, fit, and learning paths', href: '/career-finder', icon: 'explore', keywords: 'career assessment interests occupations training' },
     { label: 'Applications', description: 'Track stages, follow-ups, and documents', href: '/applications', icon: 'assignment', keywords: 'pipeline apply tracker' },
     { label: 'Needs you', description: 'Review paused work, uncertain submissions, and replies', href: '/needs-you', icon: 'inbox', keywords: 'paused prepared uncertain submitted inbox replies' },
-    { label: 'Application sessions', description: 'Review queues, progress, and permissions', href: '/application-sessions', icon: 'queue', keywords: 'automation queue pause submit' },
+    { label: 'Automation sessions', description: 'Review preparation queues, progress, and permissions', href: '/application-sessions', icon: 'queue', keywords: 'application sessions automation queue pause submit' },
     { label: 'Sources and access policies', description: 'Manage employer boards, feeds, and allowed access', href: '/sources', icon: 'travel_explore', keywords: 'sources feeds permissions policy' },
     { label: 'Connected accounts', description: 'Manage destination account metadata', href: '/accounts', icon: 'manage_accounts', keywords: 'accounts login employer' },
-    { label: 'Resumes and profile', description: 'Upload documents and confirm profile facts', href: '/resumes', icon: 'description', keywords: 'resume cv profile tailoring' },
+    { label: 'Documents and profile', description: 'Manage resumes, cover letters, and confirmed profile facts', href: '/resumes', icon: 'description', keywords: 'documents resume cv profile tailoring cover letter' },
     { label: 'Resume builder', description: 'Design and edit a live resume', href: '/resume-builder', icon: 'edit_document', keywords: 'resume editor studio template design' },
     { label: 'Browser extension', description: 'Connect Maxer with scoped browser actions', href: '/extension', icon: 'extension', keywords: 'browser extension chrome edge integration connection token' },
     { label: 'Browser profiles', description: 'Manage isolated browser sessions', href: '/browser-profiles', icon: 'folder_managed', keywords: 'browser chrome profile session' },
@@ -30,7 +30,7 @@
     { label: 'System diagnostics', description: 'Inspect local services and application health', href: '/diagnostics', icon: 'monitor_heart', keywords: 'system health troubleshooting logs advanced' },
     { label: 'Job categories', description: 'Organize opportunities with categories', href: '/categories', icon: 'category', keywords: 'categories labels' },
     { label: 'Plugins', description: 'Configure scoring and organization plugins', href: '/plugins', icon: 'extension', keywords: 'plugins scoring rules' },
-    { label: 'Settings', description: 'Preferences, local AI, themes, and privacy', href: '/preferences', icon: 'settings', keywords: 'settings preferences ai theme privacy' }
+    { label: 'Preferences', description: 'Configure appearance, local AI, and privacy', href: '/preferences', icon: 'settings', keywords: 'settings preferences ai theme privacy' }
   ];
 
   let paletteOpen = false;
