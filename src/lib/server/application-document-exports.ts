@@ -11,6 +11,7 @@ export function recordApplicationDocumentExport(input: {
   format: ApplicationDocumentFormat;
   fileSha256: string;
   byteLength: number;
+  applicationId?: string;
 }): string | null {
   if (!Number.isInteger(input.documentVersion) || input.documentVersion < 1) throw new Error('A confirmed document version is required.');
   if (!Number.isInteger(input.byteLength) || input.byteLength < 0) throw new Error('A valid export byte length is required.');
@@ -19,8 +20,31 @@ export function recordApplicationDocumentExport(input: {
   const selectedColumn = input.documentType === 'resume_tailoring'
     ? 'selected_tailoring_id'
     : input.documentType === 'cover_letter' ? 'selected_cover_letter_id' : 'selected_resume_id';
-  const application = client.prepare('SELECT id FROM applications WHERE ' + selectedColumn + ' = ? LIMIT 1')
-    .get(input.documentId) as { id: string } | undefined;
+  let application: { id: string } | undefined;
+  if (input.applicationId) {
+    const candidate = client.prepare(
+      'SELECT id, selected_resume_id AS resumeId, selected_tailoring_id AS tailoringId, selected_cover_letter_id AS coverLetterId, attachments_json AS attachmentsJson FROM applications WHERE id = ?'
+    ).get(input.applicationId) as {
+      id: string; resumeId: string | null; tailoringId: string | null;
+      coverLetterId: string | null; attachmentsJson: string | null;
+    } | undefined;
+    if (!candidate) return null;
+    let selected = input.documentType === 'resume_tailoring'
+      ? candidate.tailoringId === input.documentId
+      : input.documentType === 'cover_letter'
+        ? candidate.coverLetterId === input.documentId
+        : candidate.resumeId === input.documentId;
+    if (input.documentType === 'uploaded_resume' && !selected) {
+      try {
+        const attachmentIds: unknown = JSON.parse(candidate.attachmentsJson ?? '[]');
+        selected = Array.isArray(attachmentIds) && attachmentIds.includes(input.documentId);
+      } catch { selected = false; }
+    }
+    if (selected) application = { id: candidate.id };
+  } else {
+    application = client.prepare('SELECT id FROM applications WHERE ' + selectedColumn + ' = ? LIMIT 1')
+      .get(input.documentId) as { id: string } | undefined;
+  }
   if (!application) return null;
   const id = randomUUID();
   client.prepare(

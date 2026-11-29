@@ -551,7 +551,17 @@
                   {#if item.submissionHistory.length}
                     <ul class="preparation-list">
                       {#each item.submissionHistory as entry}
-                        <li>Submission history: {entry.status} · {new Date(entry.approvedAt).toLocaleString()}{#if entry.completedAt} · Completed {new Date(entry.completedAt).toLocaleString()}{/if}{#if entry.error} · {entry.error}{/if}</li>
+                        <li>
+                          Submission history: {entry.status} · {new Date(entry.approvedAt).toLocaleString()}{#if entry.completedAt} · Completed {new Date(entry.completedAt).toLocaleString()}{/if}{#if entry.error} · {entry.error}{/if}
+                          {#if entry.documents.length}
+                            <ul class="preparation-list" aria-label="Documents recorded for this submission">
+                              {#each entry.documents as document}
+                                <li>{document.filename} · {document.fieldLabel} · {document.byteLength.toLocaleString()} bytes · {document.format ?? document.contentType}{#if document.documentVersion} · v{document.documentVersion}{/if} · {document.evidenceSource.replaceAll('_', ' ')}{#if document.fileSha256} · SHA-256 <code>{document.fileSha256}</code>{:else} · hash unavailable{/if}</li>
+                              {/each}
+                            </ul>
+                            <p class="fine-print">These records show files present on the employer form or Maxer-verified uploads at review time. They do not prove the employer retained or received the attachments.</p>
+                          {/if}
+                        </li>
                       {/each}
                     </ul>
                   {/if}
