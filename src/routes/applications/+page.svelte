@@ -687,11 +687,18 @@
       if (application?.browserAssistanceSupported) void runAutoApply(autoApplyId, 'start');
       else browserAssistanceNotice = 'This job link is not a direct employer application page. Open the employer Apply link and save its public HTTPS destination to use assisted Auto Apply.';
     }
-    const timer = window.setInterval(() => {
-      if (activeBrowserAssistanceId) void refreshBrowserAssistance(activeBrowserAssistanceId);
-    }, 3000);
-    if (activeBrowserAssistanceId) void refreshBrowserAssistance(activeBrowserAssistanceId);
-    return () => window.clearInterval(timer);
+    const refreshVisibleSession = () => {
+      if (document.visibilityState === 'visible' && activeBrowserAssistanceId) {
+        void refreshBrowserAssistance(activeBrowserAssistanceId);
+      }
+    };
+    const timer = window.setInterval(refreshVisibleSession, 3000);
+    document.addEventListener('visibilitychange', refreshVisibleSession);
+    refreshVisibleSession();
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisibleSession);
+    };
   });
 
   interface BrowserQuestion {
