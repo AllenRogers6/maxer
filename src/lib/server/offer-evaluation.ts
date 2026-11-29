@@ -216,7 +216,10 @@ export function parseOfferEvaluation(value: string | null | undefined): OfferEva
   const periods: OfferPayPeriod[] = ['hour', 'day', 'week', 'month', 'year'];
   const arrangements: OfferWorkArrangement[] = ['unspecified', 'onsite', 'hybrid', 'remote'];
   const decisions: OfferDecision[] = ['undecided', 'negotiating', 'accepted', 'declined'];
-  const currency = boundedText(source.basePayCurrency, 3).toUpperCase();
+  const rawCurrency = source.basePayCurrency;
+  const currency = typeof rawCurrency === 'string' && rawCurrency.trim().length === 3
+    ? rawCurrency.trim().toUpperCase()
+    : '';
 
   return {
     writtenOfferReceived: source.writtenOfferReceived === true,
