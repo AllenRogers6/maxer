@@ -139,7 +139,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 29;
+  version: 31;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
