@@ -364,6 +364,7 @@
     {#if savedCareers.length}
       <div class="career-compare-scroll">
         <table class="career-compare-table">
+          <caption class="sr-only">Compare saved careers across assessment fit, earnings, job projections, and training.</caption>
           <thead>
             <tr>
               <th scope="col">Compare</th>
