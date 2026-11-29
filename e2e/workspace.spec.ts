@@ -295,9 +295,17 @@ test('owner setup, job capture, application tracking, export, and permanent dele
     mimeType: 'application/pdf',
     buffer: makeResumePdf()
   });
+  const resumeUploadPromise = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/resumes'
+  );
   await page.getByRole('button', { name: 'Upload resume' }).click();
-  await expect(page.getByRole('heading', { name: 'morgan-lee-resume.pdf' })).toBeVisible();
-  await page.getByRole('button', { name: 'Extract details' }).click();
+  const resumeUploadResponse = await resumeUploadPromise;
+  const resumeUploadBody = await resumeUploadResponse.text();
+  expect(resumeUploadResponse.status(), resumeUploadBody).toBe(201);
+  const importedResumeCard = page.locator('.library-resume-card').filter({ hasText: 'morgan-lee-resume.pdf' });
+  await expect(importedResumeCard.locator('.library-preview-name')).toHaveText('morgan-lee-resume.pdf');
+  await importedResumeCard.locator('.library-preview-more > summary').click();
+  await importedResumeCard.getByRole('button', { name: 'Extract details' }).click();
   await expect(page.getByRole('heading', { name: 'Review your profile details' })).toBeVisible();
   await expect(page.getByLabel('Full name')).toHaveValue('Morgan Lee');
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue('morgan.lee@example.com');
