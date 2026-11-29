@@ -116,6 +116,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.goto('/accounts');
   await page.locator('#account-platform').selectOption('indeed');
   await page.getByLabel('Account name').fill('E2E Indeed Account');
+  await expect(page.getByRole('button', { name: 'Add account', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Add account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'E2E Indeed Account' })).toBeVisible();
 
