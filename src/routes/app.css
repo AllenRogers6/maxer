@@ -166,7 +166,7 @@
 .account-status-needs_attention { background: var(--mx-warning-soft); color: var(--mx-warning); }
 .account-status-disabled { background: var(--mx-danger-soft); color: var(--mx-danger); }
 .account-card-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
-.account-card-actions button { min-height: 33px; padding: 7px 10px; font-size: 11px; }
+
 .account-form { display: grid; gap: 9px; margin-top: 16px; }
 .account-form label { margin: 0; }
 .account-form textarea { min-height: 78px; resize: vertical; }
