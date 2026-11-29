@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { mkdirSync, mkdtempSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -81,6 +81,16 @@ const environment = {
 };
 delete environment.MAXER_DATABASE_KEY;
 
+const seed = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/seed-playwright-data.ts'], {
+  cwd: process.cwd(),
+  env: environment,
+  stdio: 'inherit'
+});
+if (seed.error || seed.status !== 0) {
+  rmSync(temporaryDirectory, { recursive: true, force: true });
+  throw seed.error ?? new Error('Could not seed the isolated desktop smoke database.');
+}
+
 const appProcess = spawn(executable, [
   '--no-sandbox',
   '--disable-gpu',
@@ -152,18 +162,53 @@ try {
   const job = await jobResponse.json();
   expect(job.id).toMatch(/^[0-9a-f-]{36}$/i);
 
+  const applicationResponse = await page.request.post(new URL('/api/applications', origin).toString(), {
+    headers: { origin },
+    data: { jobId: job.id }
+  });
+  expect(applicationResponse.status()).toBe(201);
+  const application = await applicationResponse.json();
+  expect(application.id).toMatch(/^[0-9a-f-]{36}$/i);
+
+  const pluginResponse = await page.request.post(new URL('/api/plugins', origin).toString(), {
+    headers: { origin },
+    data: {
+      name: 'Desktop Smoke Plugin',
+      version: '1.0.0',
+      description: 'Exercises the authenticated plugin detail route.',
+      rules: { matchTerms: ['support'], excludeTerms: [], scoreAdjustment: 0, badge: 'Smoke', categorySlugs: [] },
+      sourceCode: "Maxer.registerPage({ id: 'desktop-smoke', title: 'Desktop Smoke', render() {} });",
+      permissions: ['ui.pages']
+    }
+  });
+  expect(pluginResponse.status()).toBe(201);
+  const plugin = await pluginResponse.json();
+  const enabledPlugin = await page.request.patch(new URL('/api/plugins/' + plugin.id, origin).toString(), {
+    headers: { origin },
+    data: {
+      name: 'Desktop Smoke Plugin',
+      version: '1.0.0',
+      description: 'Exercises the authenticated plugin detail route.',
+      rules: { matchTerms: ['support'], excludeTerms: [], scoreAdjustment: 0, badge: 'Smoke', categorySlugs: [] },
+      sourceCode: "Maxer.registerPage({ id: 'desktop-smoke', title: 'Desktop Smoke', render() {} });",
+      permissions: ['ui.pages'],
+      enabled: true
+    }
+  });
+  expect(enabledPlugin.status()).toBe(200);
+
   const routes = [
     '/',
     '/accounts',
     '/application-sessions',
     '/applications',
     '/browser-profiles',
-    '/career-finder',
+    '/career-finder',\n    '/career-finder/10-1000',
     '/categories',
     '/diagnostics',
     '/extension',
     '/insights',
-    '/needs-you',
+    '/needs-you',\n    '/needs-you/receipt/' + application.id,
     '/plugins',
     '/preferences',
     '/progress',
@@ -182,7 +227,7 @@ try {
     await expect(page.locator('body'), route + ' rendered content').not.toContainText('Internal Error');
   }
 
-  for (const route of ['/tailor/' + job.id, '/cover-letters/' + job.id]) {
+  for (const route of ['/plugins/' + plugin.id, '/tailor/' + job.id, '/cover-letters/' + job.id]) {
     const response = await page.goto(new URL(route, origin).toString());
     expect(response?.status() ?? 0, 'packaged dynamic route ' + route).toBe(200);
     await expect(page.getByRole('main'), route + ' main landmark').toHaveCount(1);
