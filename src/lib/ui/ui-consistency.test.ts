@@ -131,7 +131,7 @@ describe('application UI consistency', () => {
     expect(appStyles).not.toMatch(/--mx-[\w-]+\s*:/);
     expect(appStyles).not.toMatch(/color-scheme:\s*light/);
     expect((appStyles.match(/:root\s*\{/g) ?? [])).toHaveLength(0);
-    expect((designStyles.match(/:root\s*\{/g) ?? [])).toHaveLength(1);
+    expect(designStyles).toContain(':root {\n  --mx-font-body: Inter, ui-sans-serif');
     expect(appStyles).not.toMatch(/\.global-nav\s*\{|\.topbar\s*\{|\.page-heading\s*\{/);
     expect(designStyles).toContain('.back-to-top {');
     expect(themeOverrides).not.toMatch(/--mx-[\w-]+\s*:/);
@@ -285,9 +285,9 @@ describe('application UI consistency', () => {
     expect(select).toContain('role="combobox"');
     expect(select).toContain('<Icon name="expand_more" size={19} />');
     expect(select).not.toContain('border-right:2px solid currentColor');
-    expect(select).toMatch(/document\\.addEventListener\\('pointerdown',\\s*closeWhenOutside\\)/);
+    expect(select).toMatch(/document\.addEventListener\('pointerdown',\s*closeWhenOutside\)/);
     expect(select).toContain('onfocusout={closeWhenFocusLeaves}');
-    expect(select).toMatch(/event\\.key\\s*===\\s*'Escape'\\s*&&\\s*open/);
+    expect(select).toMatch(/event\.key\s*===\s*'Escape'\s*&&\s*open/);
     expect(skeleton).toContain('@media(prefers-reduced-motion:reduce)');
     expect(disclosure).toContain('<Icon name="expand_more" size={20} />');
     expect(disclosure).not.toContain('>⌄</span>');
@@ -473,13 +473,13 @@ describe('application UI consistency', () => {
     expect(select).toContain("describedBy = ''");
     expect(select).toContain("aria-required={required?'true':undefined}");
     expect(select).toContain("aria-invalid={invalid?'true':undefined}");
-    expect(select).toMatch(/function searchByTyping\\(key: string\\)/);
-    expect(select).toMatch(/Array\\.from\\(event\\.key\\)\\.length\\s*===\\s*1\\s*&&\\s*event\\.key\\s*!==\\s*' '/);
+    expect(select).toMatch(/function searchByTyping\(key: string\)/);
+    expect(select).toMatch(/Array\.from\(event\.key\)\.length\s*===\s*1\s*&&\s*event\.key\s*!==\s*' '/);
     expect(select).toContain("setActive(enabled[next]!);");
-    expect(select).toMatch(/scrollIntoView\\(\\{\\s*block:\\s*'nearest'\\s*\\}\\)/);
-    expect(select).toMatch(/onmouseenter=\\{\\(\\)\\s*=>\\s*\\{\\s*if\\s*\\(!option\\.disabled\\)\\s*activeIndex\\s*=\\s*index\\s*\\}\\}/);
+    expect(select).toMatch(/scrollIntoView\(\{\s*block:\s*'nearest'\s*\}\)/);
+    expect(select).toMatch(/onmouseenter=\{\(\)\s*=>\s*\{\s*if\s*\(!option\.disabled\)\s*activeIndex\s*=\s*index\s*\}\}/);
     expect(select).toContain('min-height:44px;padding:11px 12px;');
-    expect(select).toMatch(/onDestroy\\(\\(\\) => \\{\\s*if \\(typeaheadTimer\\) clearTimeout\\(typeaheadTimer\\);\\s*\\}\\);/);
+    expect(select).toMatch(/onDestroy\(\(\) => \{\s*if \(typeaheadTimer\) clearTimeout\(typeaheadTimer\);\s*\}\);/);
   });
 
   it('keeps navigation menus dismissible and announces secondary active routes', () => {
