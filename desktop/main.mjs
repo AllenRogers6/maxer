@@ -20,6 +20,12 @@ let workerProcess;
 let mainWindow;
 let appOrigin;
 let quitting = false;
+
+const desktopSmokeTest = process.env.MAXER_DESKTOP_SMOKE_TEST === '1';
+if (desktopSmokeTest) {
+  process.once('SIGINT', () => app.quit());
+  process.once('SIGTERM', () => app.quit());
+}
 let tray;
 let queueStatus = { pausedCount: 0, uncertainCount: 0, preparedCount: 0, submittedCount: 0 };
 let queueStatusInitialized = false;
@@ -338,7 +344,7 @@ function createWindow(origin, route = '/') {
   });
 
   mainWindow.once('ready-to-show', () => {
-    createTray();
+    if (!desktopSmokeTest) createTray();
     mainWindow?.show();
   });
   mainWindow.on('close', (event) => {

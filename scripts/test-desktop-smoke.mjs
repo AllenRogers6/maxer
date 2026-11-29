@@ -1,0 +1,203 @@
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { mkdirSync, mkdtempSync, existsSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+import { expect } from '@playwright/test';
+
+const unpackedDirectory = resolve('release-desktop', 'linux-unpacked');
+const executable = ['maxer', 'Maxer']
+  .map((name) => join(unpackedDirectory, name))
+  .find((path) => existsSync(path));
+
+if (process.platform !== 'linux') {
+  throw new Error('The packaged desktop smoke test currently targets Linux.');
+}
+if (!executable) {
+  throw new Error('The packaged Maxer executable was not found in release-desktop/linux-unpacked. Run npm run desktop:pack first.');
+}
+
+async function reservePort() {
+  const server = createServer();
+  await new Promise((resolveListen, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolveListen);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not reserve a local DevTools port.');
+  await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+  return address.port;
+}
+
+async function waitForDevTools(url, child, timeoutMs = 90_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = 'DevTools endpoint is not ready.';
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error('Packaged Maxer exited before its window became available (' + (child.signalCode ?? child.exitCode) + ').');
+    }
+    try {
+      const response = await fetch(url + '/json/list');
+      if (response.ok) {
+        const targets = await response.json();
+        if (targets.some((target) => target.type === 'page')) return;
+      }
+      lastError = 'DevTools returned HTTP ' + response.status + '.';
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+    await delay(250);
+  }
+  throw new Error('Packaged Maxer did not expose a renderer within ' + timeoutMs + 'ms: ' + lastError);
+}
+
+async function waitForChildExit(child, timeoutMs) {
+  if (child.exitCode !== null || child.signalCode !== null) return true;
+  return Promise.race([
+    new Promise((resolveExit) => child.once('exit', () => resolveExit(true))),
+    delay(timeoutMs).then(() => false)
+  ]);
+}
+
+const temporaryDirectory = mkdtempSync(join(tmpdir(), 'maxer-desktop-smoke-'));
+const dataDirectory = join(temporaryDirectory, 'data');
+const userDataDirectory = join(temporaryDirectory, 'electron-profile');
+const debugPort = await reservePort();
+const debugUrl = 'http://127.0.0.1:' + debugPort;
+mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
+writeFileSync(join(dataDirectory, 'database-encryption.json'), '{"enabled":false}\n', { mode: 0o600 });
+
+const environment = {
+  ...process.env,
+  MAXER_DATA_DIR: dataDirectory,
+  MAXER_DESKTOP_SMOKE_TEST: '1',
+  MAXER_TEST_COMPONENT_HARNESS: '1',
+  ELECTRON_DISABLE_SECURITY_WARNINGS: '1'
+};
+delete environment.MAXER_DATABASE_KEY;
+
+const appProcess = spawn(executable, [
+  '--no-sandbox',
+  '--disable-gpu',
+  '--disable-dev-shm-usage',
+  '--remote-debugging-address=127.0.0.1',
+  '--remote-debugging-port=' + debugPort,
+  '--remote-allow-origins=*',
+  '--user-data-dir=' + userDataDirectory
+], {
+  cwd: process.cwd(),
+  env: environment,
+  stdio: 'inherit',
+  windowsHide: true
+});
+
+let browser;
+let failed = false;
+
+try {
+  await waitForDevTools(debugUrl, appProcess);
+  browser = await chromium.connectOverCDP(debugUrl, { timeout: 15_000 });
+  const context = browser.contexts()[0];
+  if (!context) throw new Error('Packaged Maxer did not expose a browser context.');
+  const page = context.pages()[0] ?? await context.newPage();
+  page.setDefaultTimeout(20_000);
+  await page.waitForURL((url) => url.protocol === 'http:' && url.hostname === '127.0.0.1', { timeout: 90_000 });
+  const origin = new URL(page.url()).origin;
+
+  const authState = await page.evaluate(async () => {
+    const response = await fetch('/api/auth/status');
+    return { status: response.status, body: await response.json() };
+  });
+  expect(authState.status).toBe(200);
+  expect(authState.body).toEqual({ initialized: false, authenticated: false });
+
+  const password = 'maxer-packaged-desktop-smoke-password';
+  await page.goto(new URL('/?setup=account', origin).toString());
+  await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
+  await page.getByLabel('Create a password').fill(password);
+  await page.getByLabel('Confirm password').fill(password);
+  await page.getByRole('button', { name: 'Create local account' }).click();
+  await page.waitForURL((url) => url.pathname === '/onboarding');
+  await page.getByLabel('Full name').fill('Packaged Desktop Test');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('Search location').fill('Bloomington, MN');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('I reviewed these details and confirm they accurately represent my profile and job-search preferences.').check();
+  await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
+  await page.waitForURL((url) => url.pathname === '/');
+
+  const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
+  if (await localAiSetup.isVisible()) await localAiSetup.getByRole('button', { name: 'Not now' }).click();
+
+  const routes = [
+    '/',
+    '/accounts',
+    '/application-sessions',
+    '/applications',
+    '/browser-profiles',
+    '/career-finder',
+    '/categories',
+    '/diagnostics',
+    '/extension',
+    '/insights',
+    '/needs-you',
+    '/plugins',
+    '/preferences',
+    '/progress',
+    '/resume-builder',
+    '/resumes',
+    '/sources',
+    '/vault',
+    '/test-harness/components'
+  ];
+
+  for (const route of routes) {
+    const response = await page.goto(new URL(route, origin).toString());
+    expect(response?.status() ?? 0, 'packaged route ' + route).toBe(200);
+    await expect(page.getByRole('main'), route + ' main landmark').toHaveCount(1);
+    await expect(page.locator('h1').first(), route + ' page heading').toBeVisible();
+    await expect(page.locator('body'), route + ' rendered content').not.toContainText('Internal Error');
+  }
+
+  const responsiveRoutes = ['/', '/applications', '/insights', '/preferences', '/resume-builder', '/sources', '/vault'];
+  for (const viewport of [
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+    { width: 320, height: 720 }
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const route of responsiveRoutes) {
+      const response = await page.goto(new URL(route, origin).toString());
+      expect(response?.status() ?? 0, route + ' at ' + viewport.width + 'px').toBe(200);
+      const dimensions = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth
+      }));
+      expect(
+        dimensions.document,
+        route + ' horizontal overflow at ' + viewport.width + 'px'
+      ).toBeLessThanOrEqual(dimensions.viewport + 1);
+    }
+  }
+
+  process.stdout.write('Packaged Electron smoke test passed: account setup, 19 routes, and 21 responsive route/viewport combinations.\n');
+} catch (error) {
+  failed = true;
+  throw error;
+} finally {
+  try { await browser?.close(); } catch {}
+  if (appProcess.exitCode === null && appProcess.signalCode === null) {
+    appProcess.kill('SIGTERM');
+    if (!await waitForChildExit(appProcess, 12_000)) {
+      appProcess.kill('SIGKILL');
+      await waitForChildExit(appProcess, 3_000);
+    }
+  }
+  rmSync(temporaryDirectory, { recursive: true, force: true });
+  if (failed && appProcess.exitCode !== null && appProcess.exitCode !== 0) {
+    process.stderr.write('Electron smoke process exited with code ' + appProcess.exitCode + '.\n');
+  }
+}
