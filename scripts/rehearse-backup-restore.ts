@@ -81,8 +81,16 @@ try {
     'SELECT id, application_id, question_key, ciphertext, reviewed_at, created_at, updated_at FROM application_answer_drafts WHERE application_id = ? ORDER BY question_key'
   ).all(application.id) as ApplicationAnswerDraftRow[];
   assert.equal(expectedApplicationAnswerDrafts.length, applicationAnswerFixtures.length);
-  assert.equal(expectedApplicationAnswerDrafts[0].reviewed_at !== null, true);
-  assert.equal(expectedApplicationAnswerDrafts[1].reviewed_at, null);
+  const reviewedApplicationAnswerDraft = expectedApplicationAnswerDrafts.find(
+    (draft) => draft.question_key === applicationAnswerFixtures[0].questionKey
+  );
+  const unreviewedApplicationAnswerDraft = expectedApplicationAnswerDrafts.find(
+    (draft) => draft.question_key === applicationAnswerFixtures[1].questionKey
+  );
+  assert.ok(reviewedApplicationAnswerDraft, 'The reviewed application answer draft must exist before backup.');
+  assert.ok(unreviewedApplicationAnswerDraft, 'The unreviewed application answer draft must exist before backup.');
+  assert.ok(reviewedApplicationAnswerDraft.reviewed_at);
+  assert.equal(unreviewedApplicationAnswerDraft.reviewed_at, null);
   assert.equal((sourceDatabase.prepare('SELECT COUNT(*) AS count FROM application_answer_library').get() as { count: number }).count, 0,
     'Application-only drafts must not be copied into the global reusable-answer library.');
 
@@ -122,7 +130,7 @@ try {
   const changedSourceDraft = sourceDatabase.prepare(
     'SELECT ciphertext FROM application_answer_drafts WHERE application_id = ? AND question_key = ?'
   ).get(application.id, applicationAnswerFixtures[0].questionKey) as { ciphertext: string };
-  assert.notEqual(changedSourceDraft.ciphertext, expectedApplicationAnswerDrafts[0].ciphertext,
+  assert.notEqual(changedSourceDraft.ciphertext, reviewedApplicationAnswerDraft.ciphertext,
     'The source answer draft must change after the backup snapshot.');
 
   assert.equal(updateApplication(application.id, {
