@@ -144,6 +144,22 @@ describe('Coming Up planner', () => {
     ]));
   });
 
+  it('sends scheduled interview reminders while an application is still at the assessment stage', () => {
+    const seeded = createApplicationWithDates();
+    const scheduledAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    getDatabase().sqlite.prepare(
+      "UPDATE applications SET status = 'assessment', interview_preparation_json = ? WHERE id = ?"
+    ).run(JSON.stringify({
+      rounds: [{ id: 'assessment-interview', name: 'Technical screen', scheduledAt, format: 'video' }]
+    }), seeded.application.id);
+
+    expect(dispatchComingUpReminders()).toBe(1);
+    expect(dispatchComingUpReminders()).toBe(0);
+    expect(getDatabase().sqlite.prepare(
+      "SELECT COUNT(*) AS count FROM notifications WHERE title = 'Interview coming up'"
+    ).get()).toEqual({ count: 1 });
+  });
+
   it('dispatches a due planner reminder only once for the scheduled date', () => {
     const scheduledAt = new Date(Date.now() - 60000).toISOString();
     const item = createComingUpItem(1, {

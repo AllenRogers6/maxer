@@ -496,7 +496,7 @@ export function dispatchComingUpReminders(nowMs = Date.now()): number {
 
     const currentTime = Date.parse(now);
     const applications = client.prepare(
-      "SELECT a.id, a.status, a.interview_preparation_json AS interviewPreparationJson, a.offer_evaluation_json AS offerEvaluationJson, j.title, j.employer_name AS employerName FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.status IN ('interview_requested','interview_scheduled','offer') LIMIT 500"
+      "SELECT a.id, a.status, a.interview_preparation_json AS interviewPreparationJson, a.offer_evaluation_json AS offerEvaluationJson, j.title, j.employer_name AS employerName FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer') LIMIT 500"
     ).all() as Array<{
       id: string; status: string; interviewPreparationJson: string | null; offerEvaluationJson: string | null;
       title: string; employerName: string;
