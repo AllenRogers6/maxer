@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { addManualJob, addSource, createApplication, updateApplication } from '.
 import { getDatabase } from '../src/lib/server/db/index.js';
 import { configureDatabaseEncryption, hasPlaintextSqliteHeader } from '../src/lib/server/db/database-crypto.js';
 import { updateSearchSchedule } from '../src/lib/server/scheduler.js';
-import { createVault, decryptVaultArtifact, lockVault } from '../src/lib/server/vault.js';
+import { createVault, lockVault } from '../src/lib/server/vault.js';
 import { saveApplicationAnswerDraft } from '../src/lib/server/application-automation.js';
 
 const root = mkdtempSync(join(tmpdir(), 'maxer-backup-restore-'));
@@ -162,23 +162,37 @@ try {
     'The full encrypted database backup must preserve application-specific answer draft rows and ciphertext.');
   assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM application_answer_library').get() as { count: number }).count, 0,
     'Application-only answer drafts must remain separate from the global reusable-answer library.');
-  for (const fixture of applicationAnswerFixtures) {
-    const row = restoredApplicationAnswerDrafts.find((draft) => draft.question_key === fixture.questionKey);
-    assert.ok(row, 'The restored application answer draft must exist.');
-    const questionDigest = createHash('sha256').update(row.question_key).digest('hex');
-    const plaintext = decryptVaultArtifact(
-      'application-answer-v1:' + application.id + ':' + questionDigest,
-      row.ciphertext
-    );
-    try {
-      assert.equal(plaintext.toString('utf8'), fixture.answer,
-        'The restored application-specific answer must still authenticate and decrypt with the Vault data key.');
-    } finally {
-      plaintext.fill(0);
-    }
-  }
   assert.deepEqual(restoredDatabase.pragma('foreign_key_check'), [],
     'Restored application answer drafts must retain valid application references.');
+
+  const restoredVaultVerification = [
+    "import assert from 'node:assert/strict';",
+    "import { getDatabase } from './src/lib/server/db/index.js';",
+    "import { unlockVault, lockVault } from './src/lib/server/vault.js';",
+    "import { listApplicationAnswerDrafts } from './src/lib/server/application-automation.js';",
+    'const database = getDatabase().sqlite;',
+    'try {',
+    "  assert.equal(await unlockVault('backup-rehearsal-vault-password'), true, 'The restored Vault must unlock with its original master password.');",
+    '  const drafts = listApplicationAnswerDrafts(' + JSON.stringify(application.id) + ');',
+    '  const answers = new Map(drafts.map((draft) => [draft.questionKey, draft.answer]));',
+    ...applicationAnswerFixtures.map((fixture) =>
+      '  assert.equal(answers.get(' + JSON.stringify(fixture.questionKey) + '), ' + JSON.stringify(fixture.answer) + ');'
+    ),
+    '} finally {',
+    '  await lockVault();',
+    '  database.close();',
+    '}'
+  ].join('\\n');
+  const restoredVaultResult = spawnSync(process.execPath, [
+    '--import', 'tsx', '--input-type=module', '--eval', restoredVaultVerification
+  ], {
+    cwd: process.cwd(),
+    env: { ...process.env, MAXER_DATA_DIR: restoreDirectory, MAXER_DATABASE_KEY: databaseKey },
+    encoding: 'utf8'
+  });
+  assert.equal(restoredVaultResult.error, undefined, restoredVaultResult.error?.message);
+  assert.equal(restoredVaultResult.status, 0, restoredVaultResult.stdout + restoredVaultResult.stderr,
+    'The restored database must independently unlock the Vault and decrypt its application-specific answers.');
 
   const overwrite = spawnSync(process.execPath, ['scripts/restore.mjs', backupPath], {
     cwd: process.cwd(),
@@ -187,7 +201,7 @@ try {
   });
   assert.notEqual(overwrite.status, 0, 'Restore must refuse to overwrite an existing database.');
 
-  process.stdout.write('SQLite backup/restore rehearsal passed: integrity, owner, jobs, applications, source configuration, schedule, snapshot isolation, permissions, and overwrite protection.\n');
+  process.stdout.write('SQLite backup/restore rehearsal passed: integrity, owner, jobs, applications, encrypted application-answer drafts, source configuration, schedule, snapshot isolation, permissions, and overwrite protection.\n');
 } finally {
   await lockVault();
   restoredDatabase?.close();
