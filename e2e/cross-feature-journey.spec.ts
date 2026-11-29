@@ -443,7 +443,11 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
       localStorage.setItem('maxer-theme-v1', JSON.stringify(preferences));
       window.dispatchEvent(new Event('maxer-ui-preferences-change'));
     }, { mode: 'light', preset: 'teal', custom: customTheme });
-    await captureVisual(page, testInfo, route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') + '-desktop.png');
+    const screenshotName = route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+    await captureVisual(page, testInfo, screenshotName + '-desktop-light.png');
+    await applyAndCheckTheme(page, { mode: 'dark', preset: 'teal', custom: customTheme }, route);
+    await captureVisual(page, testInfo, screenshotName + '-desktop-dark.png');
+    await applyAndCheckTheme(page, { mode: 'light', preset: 'teal', custom: customTheme }, route);
   }
 
   const responsiveViewports = [
