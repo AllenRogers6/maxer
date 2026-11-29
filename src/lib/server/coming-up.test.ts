@@ -1,0 +1,204 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createOwner } from './auth.js';
+import { getDatabase } from './db/index.js';
+import { addManualJob, createApplication } from './jobs.js';
+import { getCareerWorkspace } from './career-workspace.js';
+import { deleteWorkspaceData } from './data-management.js';
+import {
+  buildComingUpCalendar,
+  createComingUpItem,
+  dispatchComingUpReminders,
+  getComingUpSnapshot,
+  scheduleCareerPlanTask,
+  updateComingUpItem
+} from './coming-up.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-coming-up-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+beforeEach(async () => {
+  await deleteWorkspaceData();
+  await createOwner('coming-up-test-password');
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+function createApplicationWithDates() {
+  const suffix = Math.random().toString(36).slice(2, 10);
+  const job = addManualJob({
+    title: 'IT Support Specialist',
+    employerName: 'Northstar ' + suffix,
+    locationText: 'Minneapolis, MN',
+    url: 'https://jobs.example.test/' + suffix
+  });
+  const application = createApplication(job.id);
+  const followUpAt = new Date(Date.now() + 2 * 86400000).toISOString();
+  const interviewAt = new Date(Date.now() + 3 * 86400000).toISOString();
+  const responseDeadline = new Date(Date.now() + 5 * 86400000).toISOString();
+  getDatabase().sqlite.prepare(
+    "UPDATE applications SET status = 'offer', follow_up_at = ?, interview_preparation_json = ?, offer_evaluation_json = ? WHERE id = ?"
+  ).run(
+    followUpAt,
+    JSON.stringify({ rounds: [{ id: 'round-manager', name: 'Manager interview', scheduledAt: interviewAt, format: 'video', locationOrLink: 'Secure video link' }] }),
+    JSON.stringify({ responseDeadline, basePayAmount: 50000 }),
+    application.id
+  );
+  return { application, followUpAt, interviewAt, responseDeadline };
+}
+
+describe('Coming Up planner', () => {
+  it('combines application follow-ups, scheduled interviews, and offer deadlines without copying their records', () => {
+    const seeded = createApplicationWithDates();
+    const snapshot = getComingUpSnapshot(1);
+
+    expect(snapshot.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'application_follow_up',
+        applicationId: seeded.application.id,
+        startsAt: seeded.followUpAt
+      }),
+      expect.objectContaining({
+        kind: 'interview',
+        applicationId: seeded.application.id,
+        title: 'Manager interview: IT Support Specialist',
+        startsAt: seeded.interviewAt
+      }),
+      expect.objectContaining({
+        kind: 'offer_deadline',
+        applicationId: seeded.application.id,
+        startsAt: seeded.responseDeadline
+      })
+    ]));
+  });
+
+  it('creates workspace-owned events and exposes them in the planner snapshot', () => {
+    const scheduledAt = new Date(Date.now() + 3600000).toISOString();
+    const item = createComingUpItem(1, {
+      kind: 'personal_event',
+      title: 'Meet workforce counselor',
+      description: 'Bring questions about apprenticeship options.',
+      scheduledAt
+    });
+
+    expect(item).toMatchObject({
+      kind: 'personal_event',
+      title: 'Meet workforce counselor',
+      startsAt: scheduledAt,
+      editable: true
+    });
+    expect(getComingUpSnapshot(1).items).toContainEqual(expect.objectContaining({
+      id: item.id,
+      title: 'Meet workforce counselor'
+    }));
+  });
+
+  it('notifies once before upcoming interviews and offer response deadlines', () => {
+    const seeded = createApplicationWithDates();
+    const interviewAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    const responseDeadline = new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString();
+    getDatabase().sqlite.prepare(
+      'UPDATE applications SET interview_preparation_json = ?, offer_evaluation_json = ? WHERE id = ?'
+    ).run(
+      JSON.stringify({ rounds: [{ id: 'round-soon', name: 'Technical interview', scheduledAt: interviewAt, format: 'video' }] }),
+      JSON.stringify({ responseDeadline }),
+      seeded.application.id
+    );
+
+    expect(dispatchComingUpReminders()).toBe(2);
+    expect(dispatchComingUpReminders()).toBe(0);
+    const titles = getDatabase().sqlite.prepare(
+      'SELECT title FROM notifications ORDER BY title'
+    ).all() as Array<{ title: string }>;
+    expect(titles.map((item) => item.title)).toEqual(expect.arrayContaining([
+      'Interview coming up',
+      'Offer response deadline approaching'
+    ]));
+  });
+
+  it('dispatches a due planner reminder only once for the scheduled date', () => {
+    const scheduledAt = new Date(Date.now() - 60000).toISOString();
+    const item = createComingUpItem(1, {
+      kind: 'learning_task',
+      title: 'Review networking notes',
+      scheduledAt
+    });
+
+    expect(dispatchComingUpReminders()).toBe(1);
+    expect(dispatchComingUpReminders()).toBe(0);
+    const row = getDatabase().sqlite.prepare(
+      'SELECT reminded_at AS remindedAt FROM coming_up_items WHERE id = ?'
+    ).get(item.id) as { remindedAt: string | null };
+    expect(row.remindedAt).toBeTruthy();
+
+    const rescheduledAt = new Date(Date.now() + 3600000).toISOString();
+    updateComingUpItem(1, item.id, { scheduledAt: rescheduledAt });
+    const reset = getDatabase().sqlite.prepare(
+      'SELECT reminded_at AS remindedAt FROM coming_up_items WHERE id = ?'
+    ).get(item.id) as { remindedAt: string | null };
+    expect(reset.remindedAt).toBeNull();
+    expect(dispatchComingUpReminders()).toBe(0);
+
+    updateComingUpItem(1, item.id, { scheduledAt: new Date(Date.now() - 60000).toISOString() });
+    expect(dispatchComingUpReminders()).toBe(1);
+    const notification = getDatabase().sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM notifications WHERE title = ?'
+    ).get('Coming Up reminder') as { count: number };
+    expect(notification.count).toBe(2);
+  });
+
+  it('keeps scheduled career-plan tasks linked to the source plan when completed or reopened', () => {
+    const client = getDatabase().sqlite;
+    const occupationCode = '15-1252.00';
+    client.prepare('INSERT INTO onet_occupations (code, title, description) VALUES (?, ?, ?)')
+      .run(occupationCode, 'Software Developers', 'Develop and maintain software.');
+    client.prepare('INSERT INTO onet_occupation_tasks (occupation_code, task_id, task_text, task_type) VALUES (?, ?, ?, ?)')
+      .run(occupationCode, 'task-1', 'Write and test software.', 'Core');
+    client.prepare('INSERT INTO career_workspaces (owner_id, occupation_code, completed_task_ids_json, task_ratings_json, notes, saved_at, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?)')
+      .run(occupationCode, '[]', '{}', 'Keep the plan practical.', new Date().toISOString(), new Date().toISOString());
+
+    const item = scheduleCareerPlanTask(1, {
+      occupationCode,
+      taskId: 'foundation',
+      scheduledAt: new Date(Date.now() + 86400000).toISOString()
+    });
+    expect(getComingUpSnapshot(1).unscheduledCareerTasks.some((task) =>
+      task.occupationCode === occupationCode && task.taskId === 'foundation'
+    )).toBe(false);
+
+    expect(updateComingUpItem(1, item.id, { completed: true }).completed).toBe(true);
+    expect(getCareerWorkspace(1, occupationCode)?.completedTaskIds).toContain('foundation');
+
+    expect(updateComingUpItem(1, item.id, { completed: false }).completed).toBe(false);
+    expect(getCareerWorkspace(1, occupationCode)?.completedTaskIds).not.toContain('foundation');
+  });
+
+  it('exports active planner items as escaped iCalendar events', () => {
+    createComingUpItem(1, {
+      kind: 'personal_event',
+      title: 'Review, benefits; and terms',
+      description: 'Bring line one\nBring line two',
+      scheduledAt: new Date(Date.now() + 3600000).toISOString()
+    });
+    const calendar = buildComingUpCalendar(getComingUpSnapshot(1), new Date('2026-11-29T12:00:00.000Z'));
+
+    expect(calendar).toContain('BEGIN:VCALENDAR');
+    expect(calendar).toContain('SUMMARY:Review\\, benefits\\; and terms');
+    expect(calendar).toContain('DESCRIPTION:Bring line one\\nBring line two');
+    expect(calendar).toContain('END:VCALENDAR');
+    expect(calendar.endsWith('\r\n')).toBe(true);
+  });
+});
