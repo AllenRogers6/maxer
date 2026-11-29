@@ -244,6 +244,7 @@ describe('application UI consistency', () => {
     expect(legacyAppStyles).toContain('.import-plugin-control{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;');
     expect(legacyAppStyles).toContain('.vault-credential-actions button, .vault-panel .vault-actions button { min-height: 44px;');
     expect(legacyAppStyles).toContain('.account-card-actions button{min-height:44px;');
+    expect(legacyAppStyles).not.toMatch(/\\.account-card-actions button\\s*\\{\\s*min-height:\\s*33px/);
     expect(legacyAppStyles).toContain('.category-actions button{min-height:44px;');
     expect(legacyAppStyles).toContain('.suggested-job-actions button{min-height:44px;');
     expect(legacyAppStyles).toContain('.suggestion-feedback>summary{display:inline-flex;min-height:44px;');
