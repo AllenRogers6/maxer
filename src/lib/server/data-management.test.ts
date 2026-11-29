@@ -146,8 +146,12 @@ describe('workspace data management', () => {
   it('exports workspace records without authentication or vault secrets', async () => {
     seedWorkspace();
     const applicationRow = getDatabase().sqlite.prepare('SELECT id FROM applications LIMIT 1').get() as { id: string };
-    getDatabase().sqlite.prepare('UPDATE applications SET interview_preparation_json = ? WHERE id = ?')
-      .run(JSON.stringify({ rounds: [{ name: 'Hiring manager', scheduledAt: '2026-12-01T16:00:00.000Z' }], notes: 'Private interview notes.' }), applicationRow.id);
+    getDatabase().sqlite.prepare('UPDATE applications SET interview_preparation_json = ?, offer_evaluation_json = ? WHERE id = ?')
+      .run(
+        JSON.stringify({ rounds: [{ name: 'Hiring manager', scheduledAt: '2026-12-01T16:00:00.000Z' }], notes: 'Private interview notes.' }),
+        JSON.stringify({ basePayAmount: 52000, basePayCurrency: 'USD', basePayPeriod: 'year', decision: 'negotiating' }),
+        applicationRow.id
+      );
     await createVault('data export test master password');
     const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
     saveVaultCredential(account.id, 'Do-not-export-this-password');
@@ -164,7 +168,7 @@ describe('workspace data management', () => {
     ).run(reusableQuestionKey, reusableAnswerCiphertext, timestamp, timestamp, timestamp);
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 30 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 31 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
@@ -206,6 +210,7 @@ describe('workspace data management', () => {
     expect(result.data.job_postings).toHaveLength(1);
     expect(result.data.applications).toHaveLength(1);
     expect((result.data.applications as Array<{ interview_preparation_json: string }>)[0]!.interview_preparation_json).toContain('Private interview notes.');
+    expect((result.data.applications as Array<{ offer_evaluation_json: string }>)[0]!.offer_evaluation_json).toContain('"basePayAmount":52000');
     expect(result.data.application_status_events).toHaveLength(1);
     const documentExports = result.data.application_document_exports ?? [];
     expect(documentExports).toHaveLength(1);
