@@ -182,7 +182,7 @@ try {
     '  await lockVault();',
     '  database.close();',
     '}'
-  ].join('\\n');
+  ].join('\n');
   const restoredVaultResult = spawnSync(process.execPath, [
     '--import', 'tsx', '--input-type=module', '--eval', restoredVaultVerification
   ], {
