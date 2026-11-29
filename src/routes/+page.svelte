@@ -992,6 +992,11 @@
   }
 </script>
 
+<svelte:head>
+  <title>Jobs · Maxer</title>
+  <meta name="description" content="Discover relevant jobs, review fit and requirements, and organize your search in Maxer." />
+</svelte:head>
+
 <Dialog bind:open={dismissDialogOpen} title="Dismiss this job?" description="This job will be hidden from your active results.">
   <div slot="footer" class="dialog-actions">
     <button type="button" class="quiet-button" onclick={() => dismissDialogOpen = false}>Cancel</button>
