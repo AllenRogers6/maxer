@@ -86,6 +86,8 @@ To restore a vault backup, use a fresh workspace whose vault has not already bee
 
 The ordinary JSON workspace export deliberately omits `application_answer_library`: detached ciphertext cannot be decrypted without the matching Vault data key, and screening answers must never be exported as plaintext. Use the encrypted Vault archive to transfer reusable answers to another empty workspace. The Vault-only archive does not include application-specific `application_answer_drafts`, which remain tied to their application IDs; preserve those with a full encrypted database backup and its database key.
 
+Workspace JSON export format version 28 and later includes `career_learning_resources` and `career_learning_recommendation_preferences`. This preserves saved links, user notes, access classifications, and hidden-resource choices without including Vault contents or screening answers.
+
 A database backup already contains the encrypted vault rows and can be restored as a whole. The separate encrypted vault export is useful when transferring the vault into a different, otherwise-empty workspace.
 
 ## Independent-database clusters
