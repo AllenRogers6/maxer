@@ -3,6 +3,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, linkSync, op
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { configureDatabase, readDatabaseKey } from './database-key.mjs';
 
 process.umask(0o077);
@@ -83,20 +84,13 @@ async function main() {
     // owner-only file when attaching the encrypted backup database.
     const temporaryFd = openSync(temporary, 'wx', 0o600);
     closeSync(temporaryFd);
-    const rawKey = key.toString('hex');
-    source.prepare('ATTACH DATABASE ? AS backup KEY ?').run(temporary, `x'${rawKey}'`);
-    try {
-      source.exec('BEGIN');
-      try {
-        source.prepare("SELECT sqlcipher_export('backup')").get();
-        source.exec('COMMIT');
-      } catch (error) {
-        if (source.inTransaction) source.exec('ROLLBACK');
-        throw error;
-      }
-    } finally {
-      source.exec('DETACH DATABASE backup');
-    }
+    const backupUrl = pathToFileURL(temporary);
+    backupUrl.searchParams.set('cipher', 'sqlcipher');
+    backupUrl.searchParams.set('legacy', '4');
+    backupUrl.searchParams.set('hexkey', key.toString('hex'));
+    // VACUUM INTO creates a consistent snapshot and applies the destination
+    // cipher settings before any page is written; no plaintext file is created.
+    source.prepare('VACUUM INTO ?').run(backupUrl.href);
     validateDatabase(temporary, key);
     chmodSync(temporary, 0o600);
     linkSync(temporary, destination);
