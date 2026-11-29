@@ -47,6 +47,10 @@ function seedWorkspace(): void {
     .run('export-career-assessment', JSON.stringify({ ratings: { r1: 5, i1: 4 } }), JSON.stringify({ R: 5, I: 4, A: 2, S: 2, E: 2, C: 3 }), JSON.stringify([{ soc: '15-1252', title: 'Software Developers', matchScore: 82 }]), now);
   client.prepare('INSERT INTO career_workspaces (owner_id, occupation_code, completed_task_ids_json, task_ratings_json, notes, saved_at, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?)')
     .run('15-1252.00', JSON.stringify(['requirements']), JSON.stringify({ 'Design software solutions': 'appealing' }), 'Compare apprenticeship routes.', now, now);
+  client.prepare('INSERT INTO career_learning_resources (id, owner_id, occupation_code, title, url, category, notes, created_at, updated_at, access) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('export-learning-resource', '15-1252.00', 'TypeScript Handbook', 'https://www.typescriptlang.org/docs/', 'reference', 'Saved for portfolio learning.', now, now, 'free');
+  client.prepare('INSERT INTO career_learning_recommendation_preferences (owner_id, occupation_code, resource_url, hidden_at) VALUES (1, ?, ?, ?)')
+    .run('15-1252.00', 'https://learn.example.test/hidden-course', now);
   const source = addSource({ kind: 'greenhouse', displayName: 'Export Test Board', identifier: 'export-test-board' });
   addCustomBoard({ displayName: 'Custom export board', url: 'https://careers.custom-export.com/jobs' });
   const account = addConnectedAccount({ platformId: 'greenhouse', displayName: 'Primary Greenhouse', loginIdentifier: 'candidate@example.com', status: 'connected' });
@@ -155,13 +159,22 @@ describe('workspace data management', () => {
     ).run(reusableQuestionKey, reusableAnswerCiphertext, timestamp, timestamp, timestamp);
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 27 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 28 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
     expect(JSON.stringify(result.data.career_assessments)).toContain('export-career-assessment');
     expect(result.data.career_workspaces).toHaveLength(1);
     expect((result.data.career_workspaces as Array<{ task_ratings_json: string }>)[0]!.task_ratings_json).toContain('appealing');
+    expect(result.data.career_learning_resources).toHaveLength(1);
+    expect(result.data.career_learning_resources![0]).toMatchObject({
+      id: 'export-learning-resource', occupation_code: '15-1252.00', access: 'free',
+      notes: 'Saved for portfolio learning.'
+    });
+    expect(result.data.career_learning_recommendation_preferences).toHaveLength(1);
+    expect(result.data.career_learning_recommendation_preferences![0]).toMatchObject({
+      occupation_code: '15-1252.00', resource_url: 'https://learn.example.test/hidden-course'
+    });
     expect(result.data.user_plugins).toHaveLength(0);
     expect(result.data.user_plugin_storage).toHaveLength(0);
     expect(result.data.search_presets).toHaveLength(0);
@@ -292,6 +305,8 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.owners).toBe(1);
     expect(result.deletedCounts.career_assessments).toBe(1);
     expect(result.deletedCounts.career_workspaces).toBe(1);
+    expect(result.deletedCounts.career_learning_resources).toBe(1);
+    expect(result.deletedCounts.career_learning_recommendation_preferences).toBe(1);
     expect(result.deletedCounts.custom_boards).toBe(1);
     expect(result.deletedCounts.connected_accounts).toBe(1);
     expect(result.deletedCounts.credential_provider_links).toBe(1);
@@ -327,7 +342,7 @@ describe('workspace data management', () => {
     expect(ownerExists()).toBe(false);
 
     for (const table of [
-      'owners', 'sessions', 'preferences', 'career_assessments', 'career_workspaces', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'career_assessments', 'career_workspaces', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_runs', 'application_submission_email_evidence', 'application_reply_proposals', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_builder_documents', 'resume_builder_designs', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
