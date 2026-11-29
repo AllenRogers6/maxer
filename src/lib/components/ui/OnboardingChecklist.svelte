@@ -33,7 +33,7 @@
     <ol class="onboarding-steps">
       {#each steps as step, index}
         <li class:complete={step.complete}>
-          <span class="onboarding-step-number" aria-hidden="true">{step.complete ? '✓' : index + 1}</span>
+          <span class="onboarding-step-number" aria-hidden="true">{#if step.complete}<Icon name="check" size={17} />{:else}{index + 1}{/if}</span>
           <div class="onboarding-step-copy">
             <strong><Icon name={step.icon} size={15} /> {step.title}</strong>
             <small>{step.detail}</small>
@@ -41,7 +41,7 @@
           {#if step.complete}
             <span class="onboarding-step-state">Complete</span>
           {:else}
-            <a href={step.href} aria-label={'Continue: ' + step.title}>Continue <span aria-hidden="true">→</span></a>
+            <a href={step.href} aria-label={'Continue: ' + step.title}>Continue <Icon name="arrow_forward" size={15} /></a>
           {/if}
         </li>
       {/each}

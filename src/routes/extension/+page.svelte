@@ -1,6 +1,10 @@
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
   import type { PageData } from './$types.js';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
 
   export let data: PageData;
 
@@ -20,6 +24,11 @@
   let notice = '';
   let newToken = '';
   let createdName = '';
+  let pendingRevokeId = '';
+  let revokeDialogOpen = false;
+  $: activeConnectionCount = data.connections.filter((connection) => !connection.revokedAt).length;
+  $: revokedConnectionCount = data.connections.length - activeConnectionCount;
+  $: activePermissions = new Set(data.connections.filter((connection) => !connection.revokedAt).flatMap((connection) => connection.permissions)).size;
 
   function togglePermission(permission: Permission, checked: boolean) {
     permissions = checked
@@ -52,8 +61,15 @@
     }
   }
 
-  async function revokeConnection(id: string) {
-    if (!confirm('Revoke this browser extension connection? The extension will immediately lose access to Maxer.')) return;
+  function revokeConnection(id: string) {
+    pendingRevokeId = id;
+    revokeDialogOpen = true;
+  }
+
+  async function confirmRevokeConnection() {
+    if (!pendingRevokeId || busy) return;
+    const id = pendingRevokeId;
+    revokeDialogOpen = false;
     busy = true;
     errorMessage = '';
     notice = '';
@@ -63,6 +79,7 @@
       if (!response.ok) throw new Error(result.error ?? 'The connection could not be revoked.');
       if (newToken) newToken = '';
       notice = 'Extension connection revoked.';
+      pendingRevokeId = '';
       await invalidateAll();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'The connection could not be revoked.';
@@ -87,16 +104,30 @@
 </svelte:head>
 
 <main class="content standalone extension-connections">
-  <header class="page-header">
-    <div>
-      <p class="eyebrow">INTEGRATIONS</p>
-      <h1>Browser extension</h1>
-      <p>Connect the Maxer extension to your local workspace with individually revocable permissions.</p>
-    </div>
-    <a class="secondary" href="/preferences">Settings</a>
-  </header>
+  <PageHeader
+    title="Browser extension"
+    description="Connect the Maxer extension to your local workspace with individually scoped and revocable access."
+  >
+    <svelte:fragment slot="actions">
 
-  <section class="panel">
+    <a  class="secondary" href="/preferences">Settings</a>
+    <a  class="quiet-button" href="/applications">Applications</a>
+    </svelte:fragment>
+  </PageHeader>
+
+  <section class="extension-summary" aria-label="Extension connection overview">
+    <article><span>Active connections</span><strong>{activeConnectionCount}</strong><small>Currently authorized</small></article>
+    <article><span>Revoked connections</span><strong>{revokedConnectionCount}</strong><small>Access removed</small></article>
+    <article><span>Permission types</span><strong>{activePermissions}</strong><small>Used by active connections</small></article>
+  </section>
+
+  <nav class="extension-section-nav" aria-label="Browser extension sections">
+    <a href="#connection-create"><Icon name="add_link" size={15} />Create connection</a>
+    <a href="#connection-list"><Icon name="devices" size={15} />Existing connections</a>
+    <a href="#extension-safety"><Icon name="shield_lock" size={15} />Access and safety</a>
+  </nav>
+
+  <section class="panel" id="connection-create">
     <div class="section-heading">
       <div><h2>Create a connection</h2><p>Choose exactly which Maxer data and actions the extension can use.</p></div>
     </div>
@@ -126,7 +157,7 @@
     {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   </section>
 
-  <section class="panel">
+  <section class="panel" id="connection-list">
     <div class="section-heading">
       <div><h2>Existing connections</h2><p>Revoke devices or browser profiles that you no longer use.</p></div>
     </div>
@@ -153,44 +184,76 @@
     {/if}
   </section>
 
-  <section class="panel safety-panel">
+  <section class="panel safety-panel" id="extension-safety">
     <h2>Access and safety</h2>
     <p>Connection tokens are scoped to this Maxer workspace, stored as hashes, and can be revoked here. The extension only reads a page or fills matching blank fields after you click the corresponding action.</p>
     <p>Autofill does not answer screening questions, enter passwords, attach files, or submit forms. Marking a job as applied updates your Maxer application tracker only; it never submits anything to the employer.</p>
     <p>Resume documents, vault credentials, account passwords, cookies, and application submission controls are not exposed to the extension.</p>
   </section>
+  <Dialog bind:open={revokeDialogOpen} title="Revoke extension connection?" description="This immediately removes the selected extension's access to Maxer. The connection token will no longer work.">
+    {#if pendingRevokeId}
+      <p>Revoke <strong>{data.connections.find((connection) => connection.id === pendingRevokeId)?.name ?? 'this connection'}</strong>? The external browser extension will need a new connection token to reconnect.</p>
+    {/if}
+    <div class="job-actions">
+      <button class="danger-button" type="button" onclick={confirmRevokeConnection} disabled={busy}>Revoke connection</button>
+      <button class="secondary" type="button" onclick={() => { revokeDialogOpen = false; pendingRevokeId = ''; }} disabled={busy}>Cancel</button>
+    </div>
+  </Dialog>
 </main>
 
 <style>
-  .extension-connections{display:grid;gap:1.25rem}
-  .page-header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
-  .page-header h1{margin:.15rem 0 .5rem}
-  .page-header p{max-width:48rem}
-  .panel{background:var(--surface,Canvas);border:1px solid var(--border,rgba(128,128,128,.25));border-radius:14px;padding:1.25rem;min-width:0}
-  .section-heading{margin-bottom:1rem}
-  .section-heading h2,.safety-panel h2{margin:0 0 .3rem}
-  .section-heading p,.safety-panel p{color:var(--muted,GrayText);margin:.2rem 0}
-  .compact-form{display:grid;gap:.75rem;max-width:42rem}
-  input:not([type=checkbox]),textarea{box-sizing:border-box;width:100%;padding:.7rem;border:1px solid var(--border,GrayText);border-radius:8px;background:var(--background,Canvas);color:inherit}
-  fieldset{border:1px solid var(--border,rgba(128,128,128,.25));border-radius:10px;padding:.8rem}
-  legend{font-weight:650;padding:0 .3rem}
-  .permission-option{display:flex;align-items:flex-start;gap:.65rem;padding:.55rem 0;font-weight:400}
-  .permission-option input{margin-top:.25rem}
-  .permission-option span{display:grid;gap:.15rem}
-  .permission-option small,.connection-row small{color:var(--muted,GrayText)}
-  button,.secondary{display:inline-flex;justify-content:center;align-items:center;border:0;border-radius:8px;padding:.65rem .9rem;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
-  button:not(.secondary):not(.danger-button){background:var(--accent,#0d9488);color:white}
-  .secondary{background:var(--surface-raised,rgba(128,128,128,.15));color:inherit}
-  .danger-button{background:transparent;color:var(--danger,#b42318);border:1px solid currentColor}
-  button:disabled{opacity:.55;cursor:not-allowed}
-  .token-panel{display:grid;gap:.6rem;margin-top:1rem;padding:1rem;border:1px solid var(--accent,#0d9488);border-radius:10px}
-  .connection-list{display:grid;gap:.75rem}
-  .connection-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.75rem 0;border-bottom:1px solid var(--border,rgba(128,128,128,.2))}
-  .connection-row:last-child{border-bottom:0}
-  .connection-row p{margin:.3rem 0;overflow-wrap:anywhere}
-  .connection-row small{display:block;margin-top:.2rem}
-  .notice{color:var(--success,#067647)}
-  .error{color:var(--danger,#b42318)}
-  .muted-status,.empty-state{color:var(--muted,GrayText)}
-  @media(max-width:600px){.page-header,.connection-row{flex-direction:column;align-items:stretch}.page-header .secondary{align-self:flex-start}}
+  .extension-connections { display: grid; gap: 1rem; }
+  .extension-connections :global(.ui-page-header) { margin-bottom: 0; }
+  .extension-connections :global(.ui-page-description) { max-width: 740px; }
+  .extension-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .75rem; }
+  .extension-summary article { display: grid; gap: .3rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
+  .extension-summary span { color: var(--mx-muted); font-size: .78rem; font-weight: 700; }
+  .extension-summary strong { color: var(--mx-text); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+  .extension-summary small { color: var(--mx-muted); font-size: 12px; }
+  .extension-section-nav { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .extension-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); color: var(--mx-muted); font-size: 12px; font-weight: 700; text-decoration: none; }
+  .extension-section-nav a:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .extension-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent-strong); font-size: 12px; }
+  .extension-connections #connection-create,.extension-connections #connection-list,.extension-connections #extension-safety { scroll-margin-top: 24px; }
+  .extension-connections .panel { min-width: 0; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
+  .section-heading { margin-bottom: 1rem; }
+  .section-heading h2,.safety-panel h2 { margin: 0 0 .3rem; }
+  .section-heading p,.safety-panel p { color: var(--mx-muted); margin: .2rem 0; font-size: .84rem; line-height: 1.5; }
+  .compact-form { display: grid; gap: .75rem; max-width: 42rem; }
+  .extension-connections input:not([type=checkbox]),.extension-connections textarea { box-sizing: border-box; width: 100%; padding: .7rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-control); background: var(--mx-surface-muted); color: var(--mx-text); }
+  .extension-connections fieldset { border: 1px solid var(--mx-border); border-radius: 10px; padding: .8rem; }
+  .extension-connections legend { color: var(--mx-text); font-weight: 650; padding: 0 .3rem; }
+  .permission-option { display: flex; align-items: flex-start; gap: .65rem; padding: .55rem 0; color: var(--mx-text); font-weight: 400; }
+  .permission-option input { margin-top: .25rem; accent-color: var(--mx-accent-strong); }
+  .permission-option span { display: grid; gap: .15rem; }
+  .permission-option small,.connection-row small { color: var(--mx-muted); line-height: 1.45; }
+  .extension-connections button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; border: 1px solid transparent; border-radius: 9px; padding: .6rem .85rem; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+  .extension-connections button:not(.secondary):not(.danger-button) { background: var(--mx-accent); color: var(--mx-accent-foreground); }
+  .extension-connections .secondary { border: 1px solid var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
+  .extension-connections .danger-button { background: var(--mx-danger-soft); color: var(--mx-danger); border: 1px solid color-mix(in srgb,var(--mx-danger) 30%,var(--mx-border)); }
+  .extension-connections button:disabled { opacity: .55; cursor: not-allowed; }
+  .token-panel { display: grid; gap: .6rem; margin-top: 1rem; padding: 1rem; border: 1px solid var(--mx-warning); border-radius: 10px; background: var(--mx-warning-soft); color: var(--mx-text); }
+  .token-panel p { margin: 0; color: var(--mx-muted); font-size: .8rem; line-height: 1.5; }
+  .token-panel textarea { font-family: var(--mx-font-mono,monospace); overflow-wrap: anywhere; }
+  .connection-list { display: grid; gap: .75rem; }
+  .connection-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .85rem 0; border-bottom: 1px solid var(--mx-border); }
+  .connection-row:last-child { border-bottom: 0; }
+  .connection-row strong { color: var(--mx-text); }
+  .connection-row p { margin: .3rem 0; color: var(--mx-muted); font-size: .78rem; overflow-wrap: anywhere; }
+  .connection-row small { display: block; margin-top: .2rem; }
+  .extension-connections .notice { color: var(--mx-success); }
+  .extension-connections .error { color: var(--mx-danger); }
+  .muted-status,.empty-state { color: var(--mx-muted); }
+  .safety-panel { border-color: color-mix(in srgb,var(--mx-info) 25%,var(--mx-border)) !important; background: var(--mx-info-soft) !important; }
+  .safety-panel h2 { color: var(--mx-info); }
+  @media(max-width:700px) {
+    .extension-connections :global(.ui-page-actions) { width: 100%; }
+    .extension-connections :global(.ui-page-actions a) { flex: 1; }
+    .extension-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .extension-summary article:last-child { grid-column: 1 / -1; }
+    .connection-row { align-items: flex-start; flex-direction: column; }
+    .connection-row button { width: 100%; }
+    .extension-section-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .extension-section-nav a { flex: 0 0 auto; }
+  }
 </style>

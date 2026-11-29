@@ -1,5 +1,6 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+  import { invalidateAll } from '$app/navigation';
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
@@ -79,6 +80,7 @@ Maxer.on('jobs.decorate', (job) => ({
   let grantedPermissions:PluginPermission[]=[];
   let pendingPlugin: Plugin | null = null;
   let deleteDialogOpen = false;
+  let starterCodeDialogOpen = false;
   const lines=(value:string)=>value.split(/\r?\n/).map(item=>item.trim()).filter(Boolean).slice(0,20);
   function openPlugin(plugin:Plugin){
     selected={...plugin,rules:{...plugin.rules}};
@@ -107,7 +109,8 @@ Maxer.on('jobs.decorate', (job) => ({
       const response=await fetch(selected?'/api/plugins/'+selected.id:'/api/plugins',{method:selected?'PATCH':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
       const result=await response.json() as {error?:string};
       if(!response.ok)throw new Error(result.error??'Plugin could not be saved.');
-      location.reload();
+      await invalidateAll();
+      plugins = [...data.plugins];
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin could not be saved.'}
     finally{busy=false}
   }
@@ -124,8 +127,12 @@ Maxer.on('jobs.decorate', (job) => ({
   async function toggle(plugin:Plugin){
     const payload={name:plugin.name,version:plugin.version,description:plugin.description,rules:plugin.rules,sourceCode:plugin.sourceCode,permissions:plugin.permissions,enabled:!plugin.enabled};
     const response=await fetch('/api/plugins/'+plugin.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
-    if(response.ok)location.reload();
-    else error='Plugin state could not be updated.';
+    if(response.ok) {
+      await invalidateAll();
+      plugins = [...data.plugins];
+    } else {
+      error = 'Plugin state could not be updated.';
+    }
   }
   function remove(plugin:Plugin){
     pendingPlugin = plugin;
@@ -136,7 +143,12 @@ Maxer.on('jobs.decorate', (job) => ({
     const plugin = pendingPlugin;
     deleteDialogOpen = false;
     const response=await fetch('/api/plugins/'+plugin.id,{method:'DELETE'});
-    if(response.ok)location.reload();else error='Plugin could not be deleted.';
+    if(response.ok) {
+      await invalidateAll();
+      plugins = [...data.plugins];
+    } else {
+      error = 'Plugin could not be deleted.';
+    }
     pendingPlugin = null;
   }
   async function inspectPluginFile(event:Event){
@@ -167,7 +179,8 @@ Maxer.on('jobs.decorate', (job) => ({
       const response=await fetch('/api/plugins/install',{method:'POST',body:form});
       const result=await response.json() as {error?:string};
       if(!response.ok)throw new Error(result.error??'Plugin package could not be installed.');
-      packageDialogOpen=false;location.reload();
+      packageDialogOpen=false;await invalidateAll();
+      plugins = [...data.plugins];
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin package could not be installed.'}
     finally{packageImporting=false}
   }
@@ -183,17 +196,25 @@ Maxer.on('jobs.decorate', (job) => ({
       const response=await fetch('/api/plugins',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(manifest)});
       const result=await response.json() as {error?:string};
       if(!response.ok)throw new Error(result.error??'Plugin import was rejected.');
-      location.reload();
+      await invalidateAll();
+      plugins = [...data.plugins];
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin file is invalid.'}
     finally{importing=false}
   }
     function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];sourceCode='';permissions=[];dialogOpen=true}
   function togglePermission(permission:PluginPermission,checked:boolean){permissions=checked?[...new Set([...permissions,permission])]:permissions.filter((item)=>item!==permission)}
-  function loadStarterCode(){if(!sourceCode.trim()||window.confirm('Replace the current plugin code with the starter example?'))sourceCode=starterCode}
+  function loadStarterCode(){
+    if (!sourceCode.trim()) sourceCode = starterCode;
+    else starterCodeDialogOpen = true;
+  }
+  function confirmStarterCode(){
+    sourceCode = starterCode;
+    starterCodeDialogOpen = false;
+  }
 </script>
 <svelte:head><title>User plugins · Maxer</title></svelte:head>
 <main class="content standalone plugins-page">
-  <PageHeader eyebrow="EXTEND YOUR WORKSPACE" title="User plugins" description="Install rule packs or write JavaScript plugins that add custom pages, extend job cards, react to events, and store plugin-specific settings.">
+  <PageHeader title="User plugins" description="Install rule packs or write JavaScript plugins that add custom pages, extend job cards, react to events, and store plugin-specific settings.">
     <svelte:fragment slot="actions"><label class="secondary import-plugin-control">{packageImporting?'Inspecting…':'Install from file'}<input type="file" accept=".maxer-plugin,application/zip" onchange={inspectPluginFile} disabled={packageImporting}/></label><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
   </PageHeader>
   <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Install a .maxer-plugin package or import a legacy JSON manifest" tier="advanced" description="Import an existing JSON plugin manifest. New plugins should use Install from file.">
@@ -320,6 +341,13 @@ Maxer.on('jobs.decorate', (job) => ({
       </div>
     {/if}
   </Dialog>
+  <Dialog bind:open={starterCodeDialogOpen} title="Replace plugin code with starter example?" description="The editor contents will be replaced. Your installed plugin will not change until you save the editor.">
+    <p>Any unsaved code currently in the editor will be overwritten. This does not change an installed plugin until you save your changes.</p>
+    <div class="job-actions">
+      <button class="primary" type="button" onclick={confirmStarterCode}>Replace editor code</button>
+      <button class="secondary" type="button" onclick={() => starterCodeDialogOpen = false}>Keep current code</button>
+    </div>
+  </Dialog>
   <Dialog bind:open={deleteDialogOpen} title="Delete plugin?" description="This plugin's code, permissions, and rules will be removed.">
     {#if pendingPlugin}
       <p>Delete <strong>{pendingPlugin.name}</strong>?</p>
@@ -335,17 +363,17 @@ Maxer.on('jobs.decorate', (job) => ({
   .plugin-capability-diff ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
   .plugin-capability-diff li{display:grid;gap:3px}
   .plugin-capability-diff li strong{font-size:12px}
-  .plugin-capability-diff li small{color:var(--mx-muted);font-size:11px}
+  .plugin-capability-diff li small{color:var(--mx-muted);font-size:12px}
   .plugin-package-review{display:grid;gap:14px;min-width:0}
   .plugin-package-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .plugin-package-heading>div{display:grid;gap:4px;min-width:0}
   .plugin-package-heading strong{font-size:15px;overflow-wrap:anywhere}
-  .plugin-package-heading small{color:var(--mx-muted);font-size:11px}
+  .plugin-package-heading small{color:var(--mx-muted);font-size:12px}
   .plugin-package-review>p{margin:0;overflow-wrap:anywhere}
   .plugin-package-review section{display:grid;gap:8px;padding:12px;border:1px solid var(--mx-border);border-radius:11px;background:var(--mx-surface-muted)}
   .plugin-package-review h3{margin:0;font-size:12px}
-  .plugin-package-review ul{display:grid;gap:5px;margin:0;padding-left:18px;font-size:11px;overflow-wrap:anywhere}
+  .plugin-package-review ul{display:grid;gap:5px;margin:0;padding-left:18px;font-size:12px;overflow-wrap:anywhere}
   .plugin-source-review{border:1px solid var(--mx-border);border-radius:10px;overflow:hidden}
-  .plugin-source-review>summary{padding:11px 12px;background:var(--mx-surface-muted);font-size:11px;font-weight:750;cursor:pointer}
-  .plugin-source-review pre{max-height:360px;overflow:auto;margin:0;padding:12px;background:var(--mx-surface);font:11px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+  .plugin-source-review>summary{display:flex;min-height:44px;align-items:center;padding:11px 12px;background:var(--mx-surface-muted);font-size:12px;font-weight:750;cursor:pointer}
+  .plugin-source-review pre{max-height:360px;overflow:auto;margin:0;padding:12px;background:var(--mx-surface);font:12px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>

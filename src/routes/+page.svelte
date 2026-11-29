@@ -7,6 +7,8 @@
   import { loadInterfacePreferences } from '#lib/ui/preferences.js';
   import { parseJobRequirements } from '#lib/job-content.js';
   import Icon from '#lib/components/ui/Icon.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
   import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
   import type { PageData } from './$types.js';
   export let data: PageData;
@@ -17,6 +19,9 @@
   let authError = '';
   let working = false;
   let notice = '';
+  let shareDialogOpen = false;
+  let shareUrl = '';
+  let shareCopyNotice = '';
   let sourceKind: 'greenhouse' | 'lever' = 'greenhouse';
   let sourceName = '';
   let sourceIdentifier = '';
@@ -40,6 +45,7 @@
   let filterDescription = data.searchFilters.hasDescription ? '1' : '';
   let filterCategoryIds: string[] = [...(data.searchFilters.categoryIds ?? [])];
   $: advancedFilterCount = [Boolean(filterSourceId), filterSort !== 'relevance', Number(filterMinScore) > 0, filterDescription === '1', filterCategoryIds.length > 0, Number(filterPageSize) !== Number(data.searchFilters.pageSize)].filter(Boolean).length;
+  $: activeSearchFilterCount = [filterQuery.trim(), filterLocation.trim(), filterEmploymentType, filterWorkArrangement, filterPostedDays].filter(Boolean).length + advancedFilterCount;
   let presetName = '';
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
@@ -217,6 +223,16 @@
     void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_view', jobId: id, origin: 'jobs-list' }) }).catch(() => undefined);
   }
 
+  function selectJobFromCard(node: HTMLElement, jobId: string) {
+    const handleClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('button, a, input, select, textarea, label, summary, [role="button"]')) return;
+      selectJob(jobId);
+    };
+    node.addEventListener('click', handleClick);
+    return { destroy: () => node.removeEventListener('click', handleClick) };
+  }
+
   async function saveSelectedJobCategories() {
     if (!selectedJob) return;
     categorySaving = true;
@@ -247,6 +263,16 @@
     return matched.slice('Resume skills match: '.length).split(',').map((item) => item.trim()).filter(Boolean).slice(0, 5);
   }
 
+  async function copySharedJobUrl() {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable.');
+      await navigator.clipboard.writeText(shareUrl);
+      shareCopyNotice = 'Job link copied to clipboard.';
+    } catch {
+      shareCopyNotice = 'Clipboard access is blocked. Select the link below and copy it manually.';
+    }
+  }
+
   function trackApplyOpen(jobId: string) {
     void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_apply_opened', jobId, origin: 'external-apply-link' }) }).catch(() => undefined);
   }
@@ -263,7 +289,9 @@
         await navigator.clipboard.writeText(url);
         notice = 'Job link copied to clipboard.';
       } else {
-        window.prompt('Copy this job link', url);
+        shareUrl = url;
+        shareCopyNotice = 'Select the link below and copy it. Clipboard access is unavailable in this browser context.';
+        shareDialogOpen = true;
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return;
@@ -783,7 +811,9 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Could not add source.');
-      location.reload();
+      sourceName = '';
+      sourceIdentifier = '';
+      await invalidateAll();
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Could not add source.';
     } finally { working = false; }
@@ -799,7 +829,11 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Could not save job.');
-      location.reload();
+      manualTitle = '';
+      manualEmployer = '';
+      manualLocation = '';
+      manualUrl = '';
+      await invalidateAll();
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Could not save job.';
     } finally { working = false; }
@@ -830,7 +864,8 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Could not import these jobs.');
       bulkImportNotice = result.imported + ' jobs imported; ' + result.rejected + ' rows skipped.';
-      if (result.imported > 0) location.reload();
+      if (input) input.value = '';
+      if (result.imported > 0) await invalidateAll();
     } catch (error) {
       bulkImportError = error instanceof Error ? error.message : 'Could not import these jobs.';
     } finally {
@@ -860,7 +895,7 @@
     const response = await fetch('/api/jobs/' + id + '/disposition', {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state })
     });
-    if (response.ok) location.reload();
+    if (response.ok) await invalidateAll();
     else notice = 'Could not update this job.';
   }
 
@@ -957,6 +992,11 @@
   }
 </script>
 
+<svelte:head>
+  <title>Jobs · Maxer</title>
+  <meta name="description" content="Discover relevant jobs, review fit and requirements, and organize your search in Maxer." />
+</svelte:head>
+
 <Dialog bind:open={dismissDialogOpen} title="Dismiss this job?" description="This job will be hidden from your active results.">
   <div slot="footer" class="dialog-actions">
     <button type="button" class="quiet-button" onclick={() => dismissDialogOpen = false}>Cancel</button>
@@ -965,7 +1005,7 @@
 </Dialog>
 
 {#if !data.authenticated}
-  <main class="auth-shell">
+  <main class="auth-shell" class:guest-mode={data.guest}>
     <section class="auth-card">
       {#if data.guest}
         <div class="guest-intro">
@@ -1058,12 +1098,26 @@
 {:else}
   <div class="app-shell">
       <main class="content">
-      <section class="page-heading">
-        <div><p class="eyebrow">YOUR SEARCH WORKSPACE</p><h1>Find your next job.</h1><p class="muted">Relevant openings, ranked transparently. Review matches, compare details, and prepare applications without losing control of submission.</p></div>
-        <button class="primary" onclick={runSearch} disabled={working}>{working ? 'Searching…' : 'Run search'}</button>
-      </section>
+      <PageHeader
+        title="Find your next job."
+        description="Relevant openings, ranked transparently. Review matches, compare details, and prepare applications without losing control of submission."
+      >
+        <svelte:fragment slot="actions">
+          <button class="primary" type="button" onclick={runSearch} disabled={working}>
+            <Icon name="search" size={17} />{working ? 'Searching…' : 'Run search'}
+          </button>
+          <a class="quiet-button" href="/needs-you">Needs you</a>
+        </svelte:fragment>
+      </PageHeader>
+      <nav class="workspace-shortcuts" aria-label="Job search workspace shortcuts">
+        <a href="#search-filters"><Icon name="tune" size={16} />Search filters</a>
+        <a href="#job-results"><Icon name="work" size={16} />Job results</a>
+        <a href="/applications"><Icon name="assignment" size={16} />Applications</a>
+        <a href="/sources"><Icon name="travel_explore" size={16} />Job sources</a>
+        <Badge>{activeSearchFilterCount} active {activeSearchFilterCount === 1 ? 'filter' : 'filters'}</Badge>
+      </nav>
       {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-      <section class="panel">
+      <section class="panel" id="search-filters">
         <div class="section-heading">
           <div>
             <p class="eyebrow">UNIFIED JOB SEARCH</p>
@@ -1173,7 +1227,7 @@
         </div>
       </section>
 </DisclosureSection>
-      <section class="metrics">
+      <section class="metrics" id="workspace-metrics" aria-label="Job search workspace metrics">
         <article><span>Configured sources</span><strong>{data.searchSources.length}</strong></article>
         <article><span>Postings retrieved</span><strong>{data.matchSummary.totalPostings.toLocaleString()}</strong></article>
         <article><span>Eligible matches</span><strong>{data.matchSummary.matchedPostings.toLocaleString()}</strong></article>
@@ -1283,7 +1337,7 @@
                           <a class="suggestion-link-card" href={suggestionHref(suggestion.query)}>
                             <strong>{suggestion.query}</strong>
                             <small>{suggestion.reason}</small>
-                            <span>Search again <span aria-hidden="true">→</span></span>
+                            <span>Search again <Icon name="arrow_forward" size={15} /></span>
                           </a>
                         {/each}
                       </div>
@@ -1373,7 +1427,7 @@
                   {@const decoration = pluginDecorations[job.id]}
                   {@const displayScore = Math.max(0, Math.min(100, (job.score ?? 0) + (decoration?.scoreAdjustment ?? 0)))}
                   {@const displayBadges = [...new Set([...pluginBadges(reasons), ...(decoration?.badges ?? [])])].slice(0, 5)}
-                  <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)}>
+                  <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)} use:selectJobFromCard={job.id}>
                     {#if data.authenticated}
                       <label class="check-option bulk-job-select"><input type="checkbox" checked={selectedBulkJobIds.has(job.id)} disabled={alreadyTracked || bulkApplying || (!selectedBulkJobIds.has(job.id) && selectedBulkJobIds.size >= 25)} onchange={(event) => toggleBulkJob(job.id, event.currentTarget.checked)} /><span>{alreadyTracked ? 'Already tracked' : 'Add to batch'}</span></label>
                     {/if}
@@ -1395,14 +1449,14 @@
                         <div class="job-card-categories" aria-label="Job categories">
                           {#each job.categoryIds as categoryId}
                             {@const category = data.categories.find((item) => item.id === categoryId)}
-                            {#if category}<a href={'/?category=' + encodeURIComponent(category.id)}>{category.name}</a>{/if}
+                            {#if category}<span class="job-category-chip" title={category.name}>{category.name}</span>{/if}
                           {/each}
                         </div>
                       {/if}
                       <p class="job-select-snippet">{(job.descriptionText ?? 'The employer did not provide a description.').replace(/\s+/g, ' ').slice(0, 150)}{(job.descriptionText ?? '').length > 150 ? '…' : ''}</p>
                       {#if skills.length}
                         <div class="qualification-chips" aria-label="Matched resume qualifications">
-                          {#each skills as skill}<span>✓ {skill}</span>{/each}
+                          {#each skills as skill}<span><Icon name="check" size={13} />{skill}</span>{/each}
                         </div>
                       {/if}
                       {#if displayBadges.length}
@@ -1434,7 +1488,7 @@
             {@const selectedRequirementMatches = matchRequirementResults(selectedJob.requirementMatchesJson)}
             {@const jobRequirements = parseJobRequirements(selectedJob.descriptionText)}
             <section class="job-detail-panel" class:mobile-open={mobileDetailOpen} aria-label="Selected job details">
-              <button type="button" class="mobile-detail-back" onclick={() => mobileDetailOpen = false}>← Back to results</button>
+              <button type="button" class="mobile-detail-back" onclick={() => mobileDetailOpen = false}><Icon name="arrow_back" size={17} />Back to results</button>
               <div class="job-detail-summary">
                 <div class="job-detail-title-row">
                   <div><p class="eyebrow">JOB DETAILS</p><h2 aria-label="Selected job details" aria-describedby="selected-job-title-description">{selectedJob.title}</h2>
@@ -1512,19 +1566,19 @@
                   <div class="job-requirements-extras" aria-label="Additional job information">
                     {#if jobRequirements.responsibilities.length}
                       <details class="requirement-accordion">
-                        <summary><span class="requirement-accordion-copy"><strong>Responsibilities</strong><small>Key duties and expectations</small></span><span class="requirement-accordion-meta">{jobRequirements.responsibilities.length}</span><span class="requirement-accordion-chevron" aria-hidden="true">⌄</span></summary>
+                        <summary><span class="requirement-accordion-copy"><strong>Responsibilities</strong><small>Key duties and expectations</small></span><span class="requirement-accordion-meta">{jobRequirements.responsibilities.length}</span><span class="requirement-accordion-chevron" aria-hidden="true"><Icon name="expand_more" size={20} /></span></summary>
                         <div class="requirement-accordion-content"><ul>{#each jobRequirements.responsibilities as requirement}<li>{requirement}</li>{/each}</ul></div>
                       </details>
                     {/if}
                     {#if jobRequirements.compensation.length}
                       <details class="requirement-accordion" open>
-                        <summary><span class="requirement-accordion-copy"><strong>Compensation</strong><small>Pay, bonuses, and other rewards</small></span><span class="requirement-accordion-meta">{jobRequirements.compensation.length}</span><span class="requirement-accordion-chevron" aria-hidden="true">⌄</span></summary>
+                        <summary><span class="requirement-accordion-copy"><strong>Compensation</strong><small>Pay, bonuses, and other rewards</small></span><span class="requirement-accordion-meta">{jobRequirements.compensation.length}</span><span class="requirement-accordion-chevron" aria-hidden="true"><Icon name="expand_more" size={20} /></span></summary>
                         <div class="requirement-accordion-content"><ul>{#each jobRequirements.compensation as value}<li>{value}</li>{/each}</ul></div>
                       </details>
                     {/if}
                     {#if jobRequirements.benefits.length}
                       <details class="requirement-accordion">
-                        <summary><span class="requirement-accordion-copy"><strong>Benefits</strong><small>Perks and employee benefits</small></span><span class="requirement-accordion-meta">{jobRequirements.benefits.length}</span><span class="requirement-accordion-chevron" aria-hidden="true">⌄</span></summary>
+                        <summary><span class="requirement-accordion-copy"><strong>Benefits</strong><small>Perks and employee benefits</small></span><span class="requirement-accordion-meta">{jobRequirements.benefits.length}</span><span class="requirement-accordion-chevron" aria-hidden="true"><Icon name="expand_more" size={20} /></span></summary>
                         <div class="requirement-accordion-content"><ul>{#each jobRequirements.benefits as benefit}<li>{benefit}</li>{/each}</ul></div>
                       </details>
                     {/if}
@@ -1568,7 +1622,7 @@
                 <section>
                   <h3>Your match</h3>
                   {#if qualificationChips(selectedReasons).length}
-                    <div class="qualification-chips detail-qualifications">{#each qualificationChips(selectedReasons) as skill}<span>✓ {skill}</span>{/each}</div>
+                    <div class="qualification-chips detail-qualifications">{#each qualificationChips(selectedReasons) as skill}<span><Icon name="check" size={13} />{skill}</span>{/each}</div>
                   {/if}
                   {#if [...new Set([...pluginBadges(selectedReasons), ...(pluginDecorations[selectedJob?.id ?? '']?.badges ?? [])])].length}
                     <div class="plugin-result-badges" aria-label="Plugin labels">
@@ -1584,7 +1638,7 @@
                       <ul class="match-reasons">
                         {#each selectedRequirementMatches as requirement}
                           <li>
-                            {requirement.status === 'matched' ? '✓' : requirement.status === 'not_matched' ? '×' : '?'}
+                            {#if requirement.status === 'matched'}<Icon name="check_circle" size={15} />{:else if requirement.status === 'not_matched'}<Icon name="cancel" size={15} />{:else}<Icon name="help_outline" size={15} />{/if}
                             {requirement.requirement}
                             <small> · {requirement.importance === 'must' ? 'Required' : requirement.importance === 'should' ? 'Preferred' : 'Nice to have'}
                             · {requirement.status === 'matched' ? 'Found in confirmed resume' : requirement.status === 'not_matched' ? 'Not found in confirmed resume' : 'Not enough resume data'}
@@ -1599,7 +1653,7 @@
                     <details class="match-details">
                       <summary>
                         <span class="match-summary-copy"><strong>Score breakdown</strong><small>See how your experience compares to this role</small></span>
-                        <span class="match-summary-score"><strong>{selectedJob.score ?? 0}</strong><span>/100</span><span class="match-summary-chevron" aria-hidden="true">⌄</span></span>
+                        <span class="match-summary-score"><strong>{selectedJob.score ?? 0}</strong><span>/100</span><span class="match-summary-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></span>
                       </summary>
                       <div class="match-details-content">
                         <div class="match-overview">
@@ -1675,7 +1729,7 @@
                 </div>
                 <div class="job-actions">
                   {#if job.sourceUrl}<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
-                  <button class="secondary" onclick={() => setDisposition(job.id, 'seen')}>Restore job</button>
+                  <button type="button" class="secondary" onclick={() => setDisposition(job.id, 'seen')}>Restore job</button>
                 </div>
               </article>
             {/each}
@@ -1696,7 +1750,7 @@
             <label for="source-kind">Source type</label><select id="source-kind" bind:value={sourceKind}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option></select>
             <label for="source-name">Employer name</label><input id="source-name" bind:value={sourceName} maxlength="100" required placeholder="Employer" />
             <label for="source-id">Board identifier</label><input id="source-id" bind:value={sourceIdentifier} maxlength="80" required placeholder="employer-board-id" />
-            <button class="secondary" disabled={working}>Add employer board</button>
+            <button type="submit" class="secondary" disabled={working}>Add employer board</button>
           </form>
         </section>
 </DisclosureSection>
@@ -1708,7 +1762,7 @@
             <label for="manual-employer">Employer</label><input id="manual-employer" bind:value={manualEmployer} required maxlength="200" />
             <label for="manual-location">Location</label><input id="manual-location" bind:value={manualLocation} maxlength="250" />
             <label for="manual-url">Posting URL (HTTPS)</label><input id="manual-url" type="url" bind:value={manualUrl} required placeholder="https://" />
-            <button class="secondary" disabled={working}>Save job</button>
+            <button type="submit" class="secondary" disabled={working}>Save job</button>
           </form>
         </section>
 </DisclosureSection>
@@ -1725,7 +1779,7 @@
               <label for="bulk-job-import-file">Import file</label>
               <input id="bulk-job-import-file" type="file" accept={bulkImportFormat === 'csv' ? '.csv,text/csv' : '.html,text/html'} required />
               <p class="muted">CSV columns: title, url, company, location, description. Up to 500 jobs and 2 MiB per file.</p>
-              <button class="secondary" disabled={bulkImporting}>{bulkImporting ? 'Importing…' : 'Import jobs'}</button>
+              <button type="submit" class="secondary" disabled={bulkImporting}>{bulkImporting ? 'Importing…' : 'Import jobs'}</button>
               {#if bulkImportNotice}<p class="notice" role="status">{bulkImportNotice}</p>{/if}
               {#if bulkImportError}<p class="error" role="alert">{bulkImportError}</p>{/if}
             </form>
@@ -1733,7 +1787,17 @@
         </DisclosureSection>
 
       </div>
-    </main>
+      <Dialog bind:open={shareDialogOpen} title="Share this job" description="Copy the public job link to share it with someone.">
+    <label class="share-link-field">Job link
+      <input value={shareUrl} readonly onfocus={(event) => event.currentTarget.select()} />
+    </label>
+    <p class="fine-print" role="status">{shareCopyNotice}</p>
+    <div class="job-actions">
+      <button class="primary" type="button" onclick={copySharedJobUrl}>Copy link</button>
+      <button class="secondary" type="button" onclick={() => shareDialogOpen = false}>Close</button>
+    </div>
+  </Dialog>
+</main>
     <footer class="footer">Maxer · Local-first job discovery · Phase 1 foundation</footer>
   </div>
 {/if}
@@ -1741,25 +1805,13 @@
 
 
 <style>
-  .guest-intro{max-width:560px;margin:0 auto;text-align:center}
-  .guest-intro h1{margin:.35rem 0}
-  .guest-actions{display:flex;justify-content:center;gap:.65rem;flex-wrap:wrap;margin-top:1rem}
-  .guest-demo{width:min(900px,calc(100vw - 2rem));margin:1.25rem auto 0;padding:1.15rem;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);text-align:left}
-  .guest-demo-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem}
-  .guest-demo-heading h2{margin:.1rem 0 .8rem}
-  .guest-sample-label{border:1px solid var(--border);border-radius:999px;padding:.3rem .6rem;font-size:.75rem;color:var(--muted)}
-  .guest-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}
-  .guest-stats article{display:grid;gap:.15rem;padding:.8rem;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted)}
-  .guest-stats strong{font-size:1.45rem}.guest-stats span,.guest-demo-list span,.guest-career small{font-size:.8rem;color:var(--muted)}
-  .guest-tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin:1rem 0;padding-bottom:.6rem;border-bottom:1px solid var(--border)}
-  .guest-tabs button{padding:.45rem .7rem;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text)}
-  .guest-tabs button.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-strong)}
-  .guest-demo-list{display:grid;gap:.5rem}
-  .guest-demo-list article{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.7rem;border:1px solid var(--border);border-radius:10px}
-  .guest-demo-list article div{display:grid;gap:.2rem;min-width:0}.guest-demo-list b{white-space:nowrap;font-size:.8rem}
-  .guest-career{display:grid;gap:.5rem;padding:.85rem;border:1px solid var(--border);border-radius:10px}
-  .guest-career p{margin:0;color:var(--muted)}
-  .guest-progress{height:9px;background:var(--surface-muted);border-radius:99px;overflow:hidden}
-  .guest-progress span{display:block;width:62%;height:100%;background:var(--accent);border-radius:99px}
-  @media(max-width:620px){.guest-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.guest-demo-list article{align-items:flex-start;flex-direction:column}}
+  .workspace-shortcuts{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:-8px 0 15px;padding:8px;border:1px solid var(--mx-border);border-radius:13px;background:var(--mx-surface-muted)}
+  .workspace-shortcuts a{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:6px 9px;border-radius:8px;color:var(--mx-muted);font-size:10px;font-weight:750;text-decoration:none;transition:background var(--mx-motion-fast),color var(--mx-motion-fast)}
+  .workspace-shortcuts a:hover{background:var(--mx-accent-soft);color:var(--mx-accent-strong)}
+  .workspace-shortcuts a :global(.material-symbols-outlined){color:var(--mx-accent-strong);font-size:17px}
+  .workspace-shortcuts :global(.ui-badge){margin-left:auto;font-variant-numeric:tabular-nums}
+  .content > :global(.ui-page-header){margin-bottom:17px}
+  .content > :global(.ui-page-header .ui-page-description){max-width:760px}
+  .content #search-filters,.content #workspace-metrics,.content #job-results{scroll-margin-top:22px}
+  @media(max-width:680px){.content > :global(.ui-page-header .ui-page-actions){width:100%}.content > :global(.ui-page-header .ui-page-actions button),.content > :global(.ui-page-header .ui-page-actions a){flex:1}.workspace-shortcuts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.workspace-shortcuts a{flex:0 0 auto}.workspace-shortcuts :global(.ui-badge){margin-left:0}}
 </style>

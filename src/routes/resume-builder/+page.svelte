@@ -2,6 +2,9 @@
   import { afterUpdate, onDestroy, onMount } from 'svelte';
   import ResumePdfViewer from '#lib/components/ResumePdfViewer.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import { ICON_OPTIONS } from '#lib/ui/icons.js';
   import type { PageData } from './$types.js';
 
@@ -213,6 +216,9 @@
   let savedDocumentId = data.savedDocumentId ?? '';
   let savedDocumentVersion = data.savedDocumentVersion ?? 0;
   let savedDesigns: SavedResumeDesign[] = data.savedDesigns ?? [];
+  let pendingDeleteDesign: SavedResumeDesign | null = null;
+  let deleteSavedDesignDialogOpen = false;
+  let deleteSavedDesignBusy = false;
   let designName = '';
   let designDescription = '';
   let activeDesignId = '';
@@ -922,8 +928,15 @@
     }
   }
 
-  async function deleteSavedDesign(saved: SavedResumeDesign) {
-    if (!window.confirm('Delete “' + saved.name + '”? This only removes the saved design preset, not resumes that use it.')) return;
+  function deleteSavedDesign(saved: SavedResumeDesign) {
+    pendingDeleteDesign = saved;
+    deleteSavedDesignDialogOpen = true;
+  }
+
+  async function confirmDeleteSavedDesign() {
+    const saved = pendingDeleteDesign;
+    if (!saved || deleteSavedDesignBusy) return;
+    deleteSavedDesignBusy = true;
     designError = '';
     designFeedback = '';
     try {
@@ -936,8 +949,12 @@
         activeDesignVersion = 0;
       }
       designFeedback = 'Deleted “' + saved.name + '”. Existing resumes are unchanged.';
+      deleteSavedDesignDialogOpen = false;
+      pendingDeleteDesign = null;
     } catch (cause) {
       designError = cause instanceof Error ? cause.message : 'The design could not be deleted.';
+    } finally {
+      deleteSavedDesignBusy = false;
     }
   }
 
@@ -1003,19 +1020,25 @@
 </svelte:head>
 
 <main class="content resume-builder-page">
-  <a class="back-link" href="/resumes">← Resumes</a>
-  <div class="builder-heading">
-    <div>
-      <p class="eyebrow">RESUME STUDIO</p>
-      <h1>Build your resume</h1>
-      <p class="muted">Edit every section, rearrange the layout, customize the design, and see the PDF update as you work. Save this version to Stored resumes without changing your confirmed profile.</p>
-    </div>
-    <div class="builder-heading-actions">
-      <button class="secondary" type="button" onclick={saveResume} disabled={busy}>{savedDocumentId ? 'Save changes' : 'Save to resumes'}</button>
-      <button class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>Export DOCX</button>
-      <button class="primary" type="button" onclick={() => download('pdf')} disabled={busy}>{busy ? 'Preparing…' : 'Download PDF'}</button>
-    </div>
-  </div>
+  <PageHeader
+    title="Build your resume"
+    description="Edit every section, rearrange the layout, customize the design, and see the PDF update as you work. Saved versions remain separate from your confirmed profile."
+  >
+    <svelte:fragment slot="actions">
+
+    <a  class="quiet-button" href="/resumes">Resume library</a>
+    <Badge  tone={savedDocumentId ? 'success' : 'warning'}>{savedDocumentId ? 'Saved version' : 'New draft'}</Badge>
+    <button  class="secondary" type="button" onclick={saveResume} disabled={busy}>
+      <Icon name="save" size={16} />{savedDocumentId ? 'Save changes' : 'Save to resumes'}
+    </button>
+    <button  class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>
+      <Icon name="description" size={16} />Export DOCX
+    </button>
+    <button  class="primary" type="button" onclick={() => download('pdf')} disabled={busy}>
+      <Icon name="picture_as_pdf" size={16} />{busy ? 'Preparing…' : 'Download PDF'}
+    </button>
+    </svelte:fragment>
+  </PageHeader>
 
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
@@ -1099,10 +1122,10 @@
                 </label>
                 <input class="section-title-input" aria-label="Section heading" value={section.title} maxlength="80" oninput={(event) => updateSectionTitle(section, event.currentTarget.value)} />
                 <div class="section-order-actions">
-                  <button type="button" class="icon-button" aria-label="Move section up" title="Move up" onclick={() => moveSection(index, -1)} disabled={index === 0}>↑</button>
-                  <button type="button" class="icon-button" aria-label="Move section down" title="Move down" onclick={() => moveSection(index, 1)} disabled={index === sections.length - 1}>↓</button>
+                  <button type="button" class="icon-button" aria-label="Move section up" title="Move up" onclick={() => moveSection(index, -1)} disabled={index === 0}><Icon name="arrow_upward" size={16} /></button>
+                  <button type="button" class="icon-button" aria-label="Move section down" title="Move down" onclick={() => moveSection(index, 1)} disabled={index === sections.length - 1}><Icon name="arrow_downward" size={16} /></button>
                   {#if section.id.startsWith('custom-')}
-                    <button type="button" class="icon-button remove-section" aria-label="Remove section" title="Remove section" onclick={() => removeCustomSection(section.id)}>×</button>
+                    <button type="button" class="icon-button remove-section" aria-label="Remove section" title="Remove section" onclick={() => removeCustomSection(section.id)}><Icon name="close" size={16} /></button>
                   {/if}
                 </div>
               </div>
@@ -1640,20 +1663,34 @@
       <p class="fine-print preview-footnote">Select Edit PDF, then click text to edit or delete it. Changes also update DOCX and TXT exports.</p>
     </aside>
   </div>
+  <Dialog bind:open={deleteSavedDesignDialogOpen} title="Delete saved design preset?" description="This removes the preset from your design library. It does not change any existing resume or saved document that already uses it.">
+    {#if pendingDeleteDesign}
+      <p>Delete <strong>{pendingDeleteDesign.name}</strong> from your saved designs?</p>
+    {/if}
+    <div class="job-actions">
+      <button class="danger-button" type="button" onclick={confirmDeleteSavedDesign} disabled={deleteSavedDesignBusy}>{deleteSavedDesignBusy ? 'Deleting…' : 'Delete preset'}</button>
+      <button class="secondary" type="button" onclick={() => { deleteSavedDesignDialogOpen = false; pendingDeleteDesign = null; }} disabled={deleteSavedDesignBusy}>Cancel</button>
+    </div>
+  </Dialog>
 </main>
 
 <style>
   .resume-builder-page { max-width: 1540px; }
+  .resume-builder-page :global(.ui-page-header) { margin-bottom: 1rem; }
+  .resume-builder-page :global(.ui-page-description) { max-width: 740px; }
+  .resume-builder-page :global(.ui-page-actions) { align-items: center; }
+  .resume-builder-page :global(.ui-page-actions button) { white-space: nowrap; }
+
   .builder-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; margin: 1rem 0 1.5rem; }
   .builder-heading h1 { margin: 0.2rem 0 0.55rem; }
   .builder-heading .muted { max-width: 760px; margin-bottom: 0; }
   .builder-heading-actions, .export-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
   .resume-builder-grid { display: grid; grid-template-columns: minmax(360px, 0.9fr) minmax(460px, 1.1fr); align-items: start; gap: 1.25rem; }
   .resume-editor { display: grid; gap: 1rem; min-width: 0; }
-  .editor-navigation { position: sticky; top: 0.4rem; z-index: 8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; padding: 0.35rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; background: var(--panel, #fff); box-shadow: 0 4px 14px rgba(15,23,42,.07); }
-  .editor-navigation button { min-height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--muted, #667085); cursor: pointer; font-size: 0.84rem; font-weight: 650; }
-  .editor-navigation button.active { background: var(--surface-muted, rgba(120,130,140,.10)); color: var(--text, #172b2e); box-shadow: inset 0 0 0 1px var(--border, #d8dee5); }
-  .editor-navigation button:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
+  .editor-navigation { position: sticky; top: 0.4rem; z-index: 8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; padding: 0.35rem; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); box-shadow: none; }
+  .editor-navigation button { min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--mx-muted); cursor: pointer; font-size: 0.84rem; font-weight: 650; }
+  .editor-navigation button.active { background: var(--mx-surface-muted); color: var(--mx-text); box-shadow: inset 0 0 0 1px var(--mx-border); }
+  .editor-navigation button:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
   .tab-hidden { display: none !important; }
   .editor-panel { display: grid; gap: 0.85rem; }
   .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
@@ -1661,42 +1698,42 @@
   .panel-heading .eyebrow, .preview-toolbar .eyebrow { margin-bottom: 0.25rem; }
   .editor-panel label { display: grid; gap: 0.35rem; }
   .editor-panel input:not([type="checkbox"]):not([type="color"]):not([type="range"]), .editor-panel textarea, .editor-panel select { width: 100%; min-width: 0; }
-  .editor-details { border-top: 1px solid var(--border, #d8dee5); padding-top: 0.75rem; }
+  .editor-details { border-top: 1px solid var(--mx-border); padding-top: 0.75rem; }
   .editor-details summary { cursor: pointer; font-weight: 600; }
   .editor-details > :not(summary) { margin-top: 0.8rem; }
-  .section-jump-nav { position: sticky; top: 3.5rem; z-index: 5; display: flex; flex-wrap: nowrap; gap: 0.35rem; overflow-x: auto; padding: 0.45rem; border: 1px solid var(--border, #d8dee5); border-radius: 10px; background: var(--panel, #fff); scrollbar-width: thin; }
-  .section-jump-nav button { flex: 0 0 auto; min-height: 32px; padding: 0.35rem 0.6rem; border: 1px solid var(--border, #d8dee5); border-radius: 7px; background: var(--surface-muted, rgba(120,130,140,.06)); color: var(--text, #344054); cursor: pointer; font-size: 0.76rem; white-space: nowrap; }
+  .section-jump-nav { position: sticky; top: 3.5rem; z-index: 5; display: flex; flex-wrap: nowrap; gap: 0.35rem; overflow-x: auto; padding: 0.45rem; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); scrollbar-width: thin; }
+  .section-jump-nav button { flex: 0 0 auto; min-height: 44px; padding: 0.35rem 0.6rem; border: 1px solid var(--mx-border); border-radius: 7px; background: var(--mx-surface-muted); color: var(--mx-text); cursor: pointer; font-size: 0.76rem; white-space: nowrap; }
   .section-jump-nav button.excluded { opacity: 0.55; text-decoration: line-through; }
-  .section-jump-nav button:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
+  .section-jump-nav button:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
   .resume-section-list { display: grid; gap: 0.7rem; }
-  .resume-section-editor { scroll-margin-top: 6.5rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; padding: 0.75rem; display: grid; gap: 0.65rem; min-width: 0; }
-  .resume-section-editor.section-hidden { opacity: 0.72; background: var(--surface-muted, rgba(120, 130, 140, 0.06)); }
+  .resume-section-editor { scroll-margin-top: 6.5rem; border: 1px solid var(--mx-border); border-radius: 12px; padding: 0.75rem; display: grid; gap: 0.65rem; min-width: 0; }
+  .resume-section-editor.section-hidden { opacity: 0.72; background: var(--mx-surface-muted); }
   .resume-section-controls { display: grid; grid-template-columns: auto minmax(100px, 1fr) auto; align-items: center; gap: 0.55rem; }
   .include-section { display: flex !important; align-items: center; gap: 0.45rem !important; white-space: nowrap; }
   .include-section input { width: auto !important; }
   .section-title-input { font-weight: 650; }
   .section-order-actions { display: flex; gap: 0.2rem; }
-  .icon-button { border: 1px solid var(--border, #d8dee5); background: transparent; color: inherit; width: 30px; height: 30px; border-radius: 7px; cursor: pointer; font-size: 1rem; }
+  .icon-button { display:inline-flex; align-items:center; justify-content:center; border: 1px solid var(--mx-border); background: transparent; color: inherit; width: 44px; min-width:44px; height: 44px; min-height:44px; border-radius: 9px; cursor: pointer; font-size: 1rem; }
   .icon-button:disabled { opacity: 0.32; cursor: not-allowed; }
-  .remove-section { color: #b42318; }
+  .remove-section { color: var(--mx-danger); }
   .resume-section-editor textarea { min-height: 82px; resize: vertical; }
   .section-help { margin: 0; }
-  .ai-inline-button { justify-self: start; min-height: 32px; padding: 0.35rem 0.65rem; font-size: 0.78rem; }
+  .ai-inline-button { justify-self: start; min-height: 44px; padding: 0.35rem 0.65rem; font-size: 0.78rem; }
   .ai-editor-panel .ai-consent { align-items: flex-start; white-space: normal; }
   .ai-editor-panel .ai-consent input { margin-top: 0.2rem; }
-  .ai-suggestion { display: grid; gap: 0.7rem; padding: 0.85rem; border: 1px solid var(--border, #d8dee5); border-radius: 11px; background: var(--surface-muted, rgba(120,130,140,.04)); }
-  .ai-selection-preview { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border, #d8dee5); border-radius: 9px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .ai-suggestion { display: grid; gap: 0.7rem; padding: 0.85rem; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); }
+  .ai-selection-preview { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface-muted); }
   .ai-selection-preview p { margin: 0; overflow-wrap: anywhere; }
   .ai-selection-preview button { justify-self: start; }
   .ai-suggestion-actions, .pdf-edit-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .add-section-button { justify-self: start; }
   .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
-  .template-option { display: grid; gap: 0.65rem; justify-items: stretch; padding: 0.6rem; border: 1px solid var(--border, #d8dee5); border-radius: 11px; text-align: left; color: inherit; background: transparent; cursor: pointer; min-width: 0; }
-  .template-option.selected { border-color: var(--accent, #0A6164); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #0A6164) 20%, transparent); background: var(--surface-muted, rgba(120,130,140,.05)); }
-  .template-option:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
+  .template-option { display: grid; gap: 0.65rem; justify-items: stretch; padding: 0.6rem; border: 1px solid var(--mx-border); border-radius: 11px; text-align: left; color: inherit; background: transparent; cursor: pointer; min-width: 0; }
+  .template-option.selected { border-color: var(--mx-accent-strong); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mx-accent) 20%, transparent); background: var(--mx-surface-muted); }
+  .template-option:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
   .template-option-copy { display: grid; gap: 0.2rem; }
   .template-option-copy strong { font-size: 0.88rem; }
-  .template-option-copy small { color: var(--muted, #667085); font-size: 0.75rem; line-height: 1.35; }
+  .template-option-copy small { color: var(--mx-muted); font-size: 0.75rem; line-height: 1.35; }
   .template-sheet { position: relative; display: grid; align-content: start; gap: 4px; width: 100%; aspect-ratio: 0.78; padding: 9px 10px; overflow: hidden; border: 1px solid #d8dee5; border-radius: 4px; background: #fff; color: #1f2937; box-shadow: 0 2px 7px rgba(15,23,42,.08); }
   .template-mock-name { display: block; color: #17243a; font-size: clamp(0.55rem, 1vw, 0.76rem); line-height: 1.1; font-weight: 800; }
   .template-mock-contact { display: block; color: #667085; font-size: clamp(0.28rem, .58vw, 0.42rem); white-space: nowrap; }
@@ -1762,34 +1799,34 @@
   .template-serif-rule { display: block; width: 100%; height: 3px; margin: 2px 0; border-top: 1px solid #6e3844; border-bottom: 1px solid #6e3844; }
   .template-minimal-gap { display: block; height: 9px; }
   .template-modern-accent { display: block; width: 35%; height: 3px; margin-top: 3px; border-radius: 2px; background: #0a6164; }
-  .custom-canvas-panel { display: grid; gap: 0.8rem; padding: 0.9rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .custom-canvas-panel { display: grid; gap: 0.8rem; padding: 0.9rem; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface-muted); }
   .custom-canvas-panel h3 { margin: 0; font-size: 1rem; }
   .custom-canvas-panel > p { margin: 0; }
   .design-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
-  .design-color-grid input[type="color"] { width: 100%; height: 42px; padding: 0.15rem; border: 1px solid var(--border, #d8dee5); border-radius: 8px; background: transparent; }
+  .design-color-grid input[type="color"] { width: 100%; height: 44px; min-height:44px; padding: 0.15rem; border: 1px solid var(--mx-border); border-radius: 8px; background: transparent; }
   .design-range { display: grid; gap: 0.25rem; }
   .design-range label { display: flex; align-items: center; justify-content: space-between; }
   .design-range input { width: 100%; }
   .design-toggle { margin-top: 0.25rem; }
   .export-actions { padding-bottom: 1rem; }
-  .resume-preview-panel { position: sticky; top: 1rem; min-width: 0; border: 1px solid var(--border, #d8dee5); border-radius: 14px; overflow: hidden; background: var(--panel, #fff); box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08); }
-  .preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--border, #d8dee5); }
-  .preview-status { display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--muted, #667085); white-space: nowrap; }
-  .preview-dot { width: 8px; height: 8px; border-radius: 50%; background: #98a2b3; }
-  .preview-dot.ready { background: #12b76a; }
-  .preview-dot.updating { background: #f79009; }
+  .resume-preview-panel { position: sticky; top: 1rem; min-width: 0; border: 1px solid var(--mx-border); border-radius: 14px; overflow: hidden; background: var(--mx-surface); box-shadow: none; }
+  .preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--mx-border); }
+  .preview-status { display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--mx-muted); white-space: nowrap; }
+  .preview-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mx-muted); }
+  .preview-dot.ready { background: var(--mx-success); }
+  .preview-dot.updating { background: var(--mx-warning); }
 
-  .pdf-edit-panel { display: grid; gap: 0.65rem; padding: 0.9rem; border-top: 1px solid var(--border, #d8dee5); background: var(--panel, #fff); }
+  .pdf-edit-panel { display: grid; gap: 0.65rem; padding: 0.9rem; border-top: 1px solid var(--mx-border); background: var(--mx-surface); }
   .pdf-edit-panel h3 { margin: 0; font-size: 1rem; }
   .pdf-edit-panel .panel-heading { align-items: center; }
   .pdf-edit-panel textarea { width: 100%; min-width: 0; }
   .pdf-edit-match-list { display: grid; gap: 0.45rem; max-height: 280px; overflow: auto; }
-  .pdf-edit-match { display: grid; gap: 0.25rem; padding: 0.65rem; border: 1px solid var(--border, #d8dee5); border-radius: 8px; background: var(--surface-muted, rgba(120,130,140,.04)); color: var(--text, #344054); text-align: left; cursor: pointer; }
-  .pdf-edit-match span { font-size: 0.78rem; font-weight: 400; color: var(--muted, #667085); overflow-wrap: anywhere; }
-  .pdf-edit-match small { font-size: 0.7rem; color: var(--muted, #667085); }
-  .pdf-edit-match:focus-visible { outline: 2px solid var(--accent, #0A6164); outline-offset: 2px; }
+  .pdf-edit-match { display: grid; gap: 0.25rem; padding: 0.65rem; border: 1px solid var(--mx-border); border-radius: 8px; background: var(--mx-surface-muted); color: var(--mx-text); text-align: left; cursor: pointer; }
+  .pdf-edit-match span { font-size: 0.78rem; font-weight: 400; color: var(--mx-muted); overflow-wrap: anywhere; }
+  .pdf-edit-match small { font-size: 0.7rem; color: var(--mx-muted); }
+  .pdf-edit-match:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: 2px; }
   .pdf-edit-error { margin: 0.7rem; }
-  .preview-footnote { padding: 0.65rem 0.9rem; margin: 0; border-top: 1px solid var(--border, #d8dee5); }
+  .preview-footnote { padding: 0.65rem 0.9rem; margin: 0; border-top: 1px solid var(--mx-border); }
   @media (max-width: 1050px) {
     .resume-builder-grid { grid-template-columns: minmax(0, 1fr); }
     .resume-preview-panel { position: static; }
@@ -1809,23 +1846,23 @@
 
   }
 
-  .design-library { display: grid; gap: 0.75rem; padding: 0.9rem; border: 1px solid var(--border, #d8dee5); border-radius: 12px; background: var(--surface-muted, rgba(120,130,140,.04)); }
+  .design-library { display: grid; gap: 0.75rem; padding: 0.9rem; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface-muted); }
   .design-library h3 { margin: 0; font-size: 1rem; }
   .saved-design-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.65rem; }
-  .saved-design-card { display: grid; align-content: start; gap: 0.45rem; min-width: 0; padding: 0.75rem; border: 1px solid var(--border, #d8dee5); border-radius: 10px; background: var(--panel, #fff); }
-  .saved-design-card.active { border-color: var(--accent, #0A6164); box-shadow: 0 0 0 1px var(--accent, #0A6164); }
-  .saved-design-card p { min-height: 2.3em; margin: 0; color: var(--muted, #667085); font-size: 0.82rem; }
-  .saved-design-card small { color: var(--muted, #667085); font-size: 0.72rem; }
+  .saved-design-card { display: grid; align-content: start; gap: 0.45rem; min-width: 0; padding: 0.75rem; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); }
+  .saved-design-card.active { border-color: var(--mx-accent-strong); box-shadow: 0 0 0 1px var(--mx-accent); }
+  .saved-design-card p { min-height: 2.3em; margin: 0; color: var(--mx-muted); font-size: 0.82rem; }
+  .saved-design-card small { color: var(--mx-muted); font-size: 0.72rem; }
   .saved-design-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
   .saved-design-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .saved-design-actions button { min-height: 34px; padding: 0.35rem 0.55rem; font-size: 0.78rem; }
-  .design-save-form { display: grid; gap: 0.65rem; border-top: 1px solid var(--border, #d8dee5); padding-top: 0.8rem; }
-  .empty-designs { margin: 0; color: var(--muted, #667085); font-size: 0.86rem; }
+  .saved-design-actions button { min-height: 44px; padding: 0.35rem 0.55rem; font-size: 0.78rem; }
+  .design-save-form { display: grid; gap: 0.65rem; border-top: 1px solid var(--mx-border); padding-top: 0.8rem; }
+  .empty-designs { margin: 0; color: var(--mx-muted); font-size: 0.86rem; }
   .design-icon-details { display: grid; gap: 0.8rem; }
   .design-icon-details h3 { margin: 0.35rem 0 0; font-size: 0.92rem; }
   .design-icon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.55rem; }
-  .design-icon-row { display: grid !important; grid-template-columns: minmax(70px, 1fr) 26px minmax(110px, 1.1fr); align-items: center; gap: 0.5rem !important; padding: 0.55rem; border: 1px solid var(--border, #d8dee5); border-radius: 9px; }
+  .design-icon-row { display: grid !important; grid-template-columns: minmax(70px, 1fr) 26px minmax(110px, 1.1fr); align-items: center; gap: 0.5rem !important; padding: 0.55rem; border: 1px solid var(--mx-border); border-radius: 9px; }
   .design-icon-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
-  .design-icon-row select { min-height: 34px; font-size: 0.76rem; }
+  .design-icon-row select { min-height: 44px; font-size: 0.76rem; }
 
 </style>

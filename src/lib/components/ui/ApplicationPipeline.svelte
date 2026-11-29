@@ -17,6 +17,20 @@
   }
 
   export let applications: ApplicationRecord[] = [];
+  export let showStats = true;
+  export let showQuickActions = true;
+  export let showViewAllLink = true;
+
+  const statusLabels: Record<string, string> = {
+    saved: 'Saved', preparing: 'Preparing', ready: 'Ready', applied: 'Applied',
+    assessment: 'Assessment', interview_requested: 'Interview requested',
+    interview_scheduled: 'Interview scheduled', offer: 'Offer', rejected: 'Rejected',
+    withdrawn: 'Withdrawn', closed: 'Closed'
+  };
+
+  function formatStatus(status: string): string {
+    return statusLabels[status] ?? status.replace(/_/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
+  }
 
   const stageGroups = [
     { id: 'queued', label: 'Queued', statuses: ['saved', 'preparing', 'ready'] },
@@ -44,7 +58,7 @@
       .sort((first, second) => Date.parse(second.occurredAt) - Date.parse(first.occurredAt))[0];
     if (!latestEvent) return 'Added to tracker';
     return Date.parse(latestEvent.occurredAt) >= Date.parse(application.updatedAt ?? '')
-      ? (latestEvent.fromStatus ? latestEvent.fromStatus.replace(/_/g, ' ') : 'Created') + ' → ' + latestEvent.toStatus.replace(/_/g, ' ')
+      ? (latestEvent.fromStatus ? formatStatus(latestEvent.fromStatus) : 'Created') + ' → ' + formatStatus(latestEvent.toStatus)
       : 'Application details updated';
   }
 
@@ -60,25 +74,29 @@
   ).slice(0, 3);
 </script>
 
-<section class="application-pipeline content standalone" aria-labelledby="application-pipeline-title">
+<section class="application-pipeline" aria-labelledby="application-pipeline-title">
   <div class="pipeline-heading">
     <div>
       <p class="eyebrow">APPLICATION OVERVIEW</p>
       <h2 id="application-pipeline-title">Your pipeline</h2>
       <p class="muted">A quick view of where each opportunity stands.</p>
     </div>
+    {#if showQuickActions}
     <div class="pipeline-quick-actions">
       <a class="secondary" href="/application-sessions">Review queue</a>
       <a class="primary" href="/">Find jobs</a>
     </div>
+    {/if}
   </div>
-  <div class="pipeline-stats">
-    <article><span>Active opportunities</span><strong>{activeCount}</strong></article>
-    <article><span>Applied</span><strong>{countFor(stageGroups[1]!.statuses)}</strong></article>
-    <article><span>Interviewing</span><strong>{interviewCount}</strong></article>
-    <article><span>Offers</span><strong>{offerCount}</strong></article>
-    <article><span>Needs attention</span><strong>{needsAttention}</strong></article>
-  </div>
+  {#if showStats}
+    <div class="pipeline-stats">
+      <article><span>Active opportunities</span><strong>{activeCount}</strong></article>
+      <article><span>Applied</span><strong>{countFor(stageGroups[1]!.statuses)}</strong></article>
+      <article><span>Interviewing</span><strong>{interviewCount}</strong></article>
+      <article><span>Offers</span><strong>{offerCount}</strong></article>
+      <article><span>Needs attention</span><strong>{needsAttention}</strong></article>
+    </div>
+  {/if}
   <div class="pipeline-track" role="list" aria-label="Application stages">
     {#each stageGroups as stage, index}
       <div class="pipeline-stage" role="listitem">
@@ -89,7 +107,10 @@
     {/each}
   </div>
   <section class="pipeline-recent" aria-labelledby="pipeline-recent-title">
-    <div class="pipeline-recent-heading"><h3 id="pipeline-recent-title">Recent activity</h3><a href="/applications">View all applications</a></div>
+    <div class="pipeline-recent-heading">
+      <h3 id="pipeline-recent-title">Recent activity</h3>
+      {#if showViewAllLink}<a href="/applications">View all applications</a>{/if}
+    </div>
     {#if recentActivity.length}
       <ol>
         {#each recentActivity as application (application.id)}

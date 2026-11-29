@@ -5,6 +5,9 @@
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import BulkApplicationActions from '#lib/components/ui/BulkApplicationActions.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
   import { showToast } from '#lib/ui/toasts.js';
   import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
   export let data: PageData;
@@ -81,6 +84,17 @@
     if (applicationSort === 'applied_newest') return Date.parse(right.appliedAt ?? '') - Date.parse(left.appliedAt ?? '');
     return Date.parse(latestActivityAt(right)) - Date.parse(latestActivityAt(left));
   });
+  $: applicationSummary = [
+    { label: 'Total tracked', count: data.applications.length, detail: 'All application stages' },
+    { label: 'Active pipeline', count: data.applications.filter((application) => !['rejected', 'withdrawn', 'closed'].includes(application.status)).length, detail: 'Still in progress' },
+    { label: 'Scheduled follow-ups', count: data.applications.filter((application) => Boolean(application.followUpAt)).length, detail: 'Have a follow-up date' },
+    { label: 'Positive progress', count: data.applications.filter((application) => ['assessment', 'interview_requested', 'interview_scheduled', 'offer'].includes(application.status)).length, detail: 'Assessment, interview, or offer' }
+  ];
+  function clearApplicationFilters(): void {
+    applicationSearch = '';
+    applicationStatusFilter = 'all';
+    applicationSort = 'recent_activity';
+  }
   let savingId = '';
   let savingPreparationId = '';
   let browserAssistanceNotice = '';
@@ -490,7 +504,7 @@
       const result = await response.json() as { error?: string; url?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save the application page URL.');
       browserApplicationUrlInputs = { ...browserApplicationUrlInputs, [id]: result.url ?? browserApplicationUrlInputs[id] ?? '' };
-      location.reload();
+      await invalidateAll();
     } catch (error) {
       browserUrlNotice = error instanceof Error ? error.message : 'Unable to save the application page URL.';
     } finally {
@@ -673,11 +687,18 @@
       if (application?.browserAssistanceSupported) void runAutoApply(autoApplyId, 'start');
       else browserAssistanceNotice = 'This job link is not a direct employer application page. Open the employer Apply link and save its public HTTPS destination to use assisted Auto Apply.';
     }
-    const timer = window.setInterval(() => {
-      if (activeBrowserAssistanceId) void refreshBrowserAssistance(activeBrowserAssistanceId);
-    }, 3000);
-    if (activeBrowserAssistanceId) void refreshBrowserAssistance(activeBrowserAssistanceId);
-    return () => window.clearInterval(timer);
+    const refreshVisibleSession = () => {
+      if (document.visibilityState === 'visible' && activeBrowserAssistanceId) {
+        void refreshBrowserAssistance(activeBrowserAssistanceId);
+      }
+    };
+    const timer = window.setInterval(refreshVisibleSession, 3000);
+    document.addEventListener('visibilitychange', refreshVisibleSession);
+    refreshVisibleSession();
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisibleSession);
+    };
   });
 
   interface BrowserQuestion {
@@ -1061,7 +1082,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save application details.');
-      location.reload();
+      await invalidateAll();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Unable to save application details.';
     } finally {
@@ -1070,20 +1091,48 @@
   }
 </script>
 
-<svelte:head><title>Applications · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">APPLICATION TRACKER</p>
-  <h1>Applications</h1>
-  <p class="muted">Track applications, prepare documents, and review answers. Maxer may submit only when the exact employer host has documented submit permission and you separately approve that specific application; all other destinations stay manual.</p>
+<svelte:head>
+  <title>Applications · Maxer</title>
+  <meta name="description" content="Track application stages, review follow-ups, and manage approved application preparation in Maxer." />
+</svelte:head>
+<main class="content standalone application-page">
+  <PageHeader
+    title="Applications"
+    description="Track every application, see what needs attention, and keep the next step clear."
+  >
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/">Find jobs</a>
+    <a  class="quiet-button" href="/needs-you">Needs you</a>
+    <a  class="quiet-button" href="/application-sessions">Queue & permissions</a>
+    </svelte:fragment>
+  </PageHeader>
+
+  <section class="application-summary" aria-label="Application overview">
+    {#each applicationSummary as metric}
+      <article class="application-metric">
+        <span>{metric.label}</span>
+        <strong>{metric.count}</strong>
+        <small>{metric.detail}</small>
+      </article>
+    {/each}
+  </section>
+
+
   <section class="panel application-filters" aria-label="Filter applications">
-    <label for="application-search">Find an application<input id="application-search" bind:value={applicationSearch} placeholder="Search job title, employer, or location…" /></label>
-    <label for="application-status-filter">Filter by stage
+    <div class="application-filter-heading">
+      <div><p class="eyebrow">FIND A RECORD</p><h2>Filter applications</h2></div>
+      {#if applicationSearch || applicationStatusFilter !== 'all' || applicationSort !== 'recent_activity'}
+        <button class="quiet-button" type="button" onclick={clearApplicationFilters}>Clear filters</button>
+      {/if}
+    </div>
+    <label for="application-search">Search<input id="application-search" type="search" bind:value={applicationSearch} placeholder="Job title, employer, or location…" /></label>
+    <label for="application-status-filter">Application stage
       <select id="application-status-filter" bind:value={applicationStatusFilter}>
         <option value="all">Any stage</option><option value="active">Active</option><option value="saved">Saved</option><option value="preparing">Preparing</option><option value="ready">Ready to apply</option><option value="applied">Applied</option><option value="assessment">Assessment</option><option value="interview_requested">Interview requested</option><option value="interview_scheduled">Interview scheduled</option><option value="offer">Offer</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option><option value="closed">Closed</option>
       </select>
     </label>
-    <label for="application-sort">Sort applications
+    <label for="application-sort">Sort by
       <select id="application-sort" bind:value={applicationSort}>
         <option value="recent_activity">Most recent activity</option>
         <option value="oldest_activity">Oldest activity</option>
@@ -1092,27 +1141,37 @@
         <option value="company_az">Employer A–Z</option>
       </select>
     </label>
-    <span class="fine-print">{filteredApplications.length} of {data.applications.length} applications</span>
+    <div class="application-result-count" aria-live="polite">
+      <Badge>{filteredApplications.length} of {data.applications.length}</Badge>
+      <span>applications shown</span>
+    </div>
   </section>
-  <p><a class="secondary" href="/application-sessions">Manage application sessions and employer permissions →</a></p>
-  <DisclosureSection id="applications-auto-apply-guide" title="More options" summary="Understand preparation, review, and approval" tier="more">
+  {#if data.applications.length}
+    <BulkApplicationActions applications={data.applications} />
+  {/if}
+  <DisclosureSection id="applications-auto-apply-guide" title="Auto Apply guide" summary="Permission safeguards, preparation, and submission behavior" tier="more">
 <section class="panel application-preparation" aria-label="How to use Auto Apply">
+    <aside class="automation-policy-note" aria-label="Application submission safeguards">
+      <span><Icon name="verified_user" size={19} /></span>
+      <p><strong>Submission remains permission-gated.</strong> Maxer may submit only when the exact employer host has documented submit permission and you separately approve that specific application. Unsupported or unapproved destinations remain manual.</p>
+      <a href="/application-sessions#employer-adapter-permissions">Review controls</a>
+    </aside>
     <h2>How Auto Apply works</h2>
     <ol class="preparation-list">
-      <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/resumes#profile">Resumes → Local profile</a>, check your name, email, phone, and location.</li>
+      <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/preferences#local-profile">Preferences → Local profile</a>, check your name, email, phone, and location.</li>
       <li><strong>Use your defaults.</strong> Auto Apply selects the confirmed profile's source resume, or automatically tailors and selects a job-specific version when enabled in Preferences. Saved selected cover letters and attachments are retained.</li>
       <li><strong>Checklist is optional.</strong> It is a reminder only and never blocks Auto Apply. You do not need to check items before starting.</li>
       <li><strong>Open the employer page.</strong> Auto Apply opens a restricted browser for supported ATS pages and public employer career pages. A saved login profile is optional; a fresh browser works without unlocking the vault.</li>
       <li><strong>Use your saved information.</strong> Maxer selects your saved/default resume, generates a job-tailored resume when enabled, fills permitted confirmed profile fields, and attaches selected documents when the employer allows it.</li>
       <li><strong>Submit in the same run.</strong> When workspace and employer permissions enable Submit and all form checks pass, Maxer submits automatically. Otherwise it pauses only for missing required information, sensitive answers, verification, or a manual-only destination.</li>
     </ol>
+    <p class="fine-print application-guide-note">Auto Apply recognizes 37 ATS adapter providers and public employer-hosted application pages using an exact-host browser. Six major ATSs have provider-specific form selectors; other registered providers use conservative generic form detection. Native forms and single-request API forms can submit automatically only when the exact payload is captured and approved. Unknown, multi-request, upload, background, and unsupported transports remain manual-only. Saved login profiles and the preparation checklist are optional. Known job-board pages remain manual-only; use an employer Apply link when the saved job URL belongs to a job board.</p>
   </section>
 </DisclosureSection>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
-  <p class="fine-print">Auto Apply recognizes 37 ATS adapter providers and public employer-hosted application pages using an exact-host browser. Six major ATSs have provider-specific form selectors; other registered providers use conservative generic form detection. Native forms and single-request API forms can submit automatically only when the exact payload is captured and approved. Unknown, multi-request, upload, background, and unsupported transports remain manual-only. Saved login profiles and the preparation checklist are optional. Known job-board pages remain manual-only; use an employer Apply link when the saved job URL belongs to a job board.</p>
   {#if filteredApplications.length}
     <div class="job-list application-list">
       {#each filteredApplications as application (application.id)}
@@ -1567,7 +1626,7 @@
         <p class="application-question-employer">Questions for <strong>{data.applications.find((application) => application.id === questionDialogApplicationId)?.employerName ?? 'this employer'}</strong></p>
         <div class="application-question-profile-note">
           <strong>Maxer tries confirmed-profile autofill first.</strong>
-          Required contact or location fields that Maxer could not verify are shown here. Saving one adds the reviewed value to <a href="/resumes#profile">Resumes → Local profile</a> and immediately retries employer autofill. Screening and voluntary self-identification answers stay under your direct control. Voluntary responses are saved only for this application and are never reused by unattended Auto Apply.
+          Required contact or location fields that Maxer could not verify are shown here. Saving one adds the reviewed value to <a href="/preferences#local-profile">Preferences → Local profile</a> and immediately retries employer autofill. Screening and voluntary self-identification answers stay under your direct control. Voluntary responses are saved only for this application and are never reused by unattended Auto Apply.
         </div>
         {#if !data.vaultUnlocked && (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField)}
           <p class="application-question-vault-note" role="status">
@@ -1734,6 +1793,22 @@
 </main>
 
 <style>
+  .application-page :global(.ui-page-header) { margin-bottom: 20px; }
+  .application-page :global(.ui-page-description) { max-width: 680px; }
+  .application-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin-bottom: 17px; }
+  .application-metric { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); box-shadow: none; }
+  .application-metric span { color: var(--mx-muted); font-size: 10px; font-weight: 750; }
+  .application-metric strong { color: var(--mx-text); font-size: 26px; font-weight: 820; letter-spacing: -.05em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .application-metric small { color: var(--mx-muted); font-size: 10px; }
+  .automation-policy-note { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: center; gap: 11px; margin-bottom: 20px; padding: 12px 14px; border: 1px solid color-mix(in srgb,var(--mx-info) 25%,var(--mx-border)); border-radius: 13px; background: var(--mx-info-soft); }
+  .automation-policy-note > span { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 9px; background: color-mix(in srgb,var(--mx-info) 12%,var(--mx-surface)); color: var(--mx-info); }
+  .automation-policy-note p { margin: 0; color: var(--mx-text); font-size: 11px; line-height: 1.5; }
+  .automation-policy-note p strong { color: var(--mx-info); }
+  .automation-policy-note a { color: var(--mx-info); font-size: 10px; font-weight: 800; white-space: nowrap; }
+  .application-filter-heading { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 12px; }
+  .application-filter-heading .eyebrow { margin: 0 0 4px; }
+  .application-filter-heading h2 { margin: 0; font-size: 16px; }
+  .application-result-count { display: flex; align-items: center; gap: 7px; color: var(--mx-muted); font-size: 10px; white-space: nowrap; }
   .application-filters {
     display: grid;
     grid-template-columns: minmax(220px, 1.5fr) repeat(2, minmax(170px, 1fr)) auto;
@@ -1786,10 +1861,18 @@
     overflow-wrap: anywhere;
   }
 
+  @media (max-width: 900px) {
+    .application-summary { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .application-filters { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  }
+
   @media (max-width: 760px) {
     .application-filters {
       grid-template-columns: 1fr;
     }
+
+    .application-filter-heading { grid-column: 1; }
+    .application-result-count { justify-content: flex-start; }
 
     .application-card-heading {
       flex-direction: column;
@@ -1884,7 +1967,7 @@
   }
 
   .application-question-saved {
-    color: var(--mx-accent);
+    color: var(--mx-accent-strong);
   }
 
   .application-question-field {
@@ -1969,6 +2052,16 @@
     text-align: center;
   }
 
+  @media (max-width: 560px) {
+    .application-page :global(.ui-page-actions) { width: 100%; }
+    .application-page :global(.ui-page-actions a) { flex: 1 1 auto; }
+    .application-summary { gap: 8px; }
+    .application-metric { padding: 12px; }
+    .application-metric strong { font-size: 23px; }
+    .automation-policy-note { grid-template-columns: 28px minmax(0,1fr); align-items: start; }
+    .automation-policy-note a { grid-column: 2; justify-self: start; }
+  }
+
   @media (max-width: 600px) {
     .application-question-options {
       grid-template-columns: 1fr;
@@ -1983,4 +2076,16 @@
     }
   }
 
+  .application-page { display: grid; gap: 15px; }
+  .application-page :global(.ui-page-header) { margin-bottom: 2px; }
+  .application-summary { margin-bottom: 0; }
+  .application-filters { gap: 12px; padding: clamp(14px, 2vw, 20px); }
+  .application-page .application-list { gap: 12px; }
+  .application-page .application-card { border-radius: 16px; padding: clamp(14px, 1.8vw, 20px); box-shadow: none; }
+  .application-page .application-card-heading h3 { font-size: 1rem; line-height: 1.35; }
+  .application-page .application-card-heading p { margin: 4px 0 0; font-size: .82rem; }
+  .application-page .application-activity { gap: 6px 14px; font-size: .75rem; }
+  .application-page .application-preparation { display: grid; gap: 12px; }
+  .application-page .automation-policy-note { margin: 0 0 2px; }
+  .application-guide-note { margin: 0; padding-top: 12px; border-top: 1px solid var(--mx-border); }
 </style>

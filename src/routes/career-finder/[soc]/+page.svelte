@@ -2,6 +2,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import CareerActionPlan from '#lib/components/career/CareerActionPlan.svelte';
   import { calculateCareerRoi } from '#lib/career-assessment.js';
   import type { PageData } from './$types.js';
@@ -17,6 +18,9 @@
   let learningResourceSaving = false;
   let learningResourceError = '';
   let learningResourceNotice = '';
+  let pendingLearningResource: PageData['learningResources'][number] | null = null;
+  let learningResourceDeleteDialogOpen = false;
+  let learningResourceDeleteBusy = false;
   let learningResources = data.learningResources;
   let learningResourcesCareerCode = data.career.onetCode;
   let hiddenCareerRecommendationUrls = data.hiddenCareerRecommendationUrls;
@@ -190,18 +194,29 @@
     }
   }
 
-  async function deleteLearningResource(id: string) {
-    if (!window.confirm('Remove this saved learning resource?')) return;
+  function deleteLearningResource(id: string) {
+    pendingLearningResource = learningResources.find((item) => item.id === id) ?? null;
+    learningResourceDeleteDialogOpen = pendingLearningResource !== null;
+  }
+
+  async function confirmDeleteLearningResource() {
+    const resource = pendingLearningResource;
+    if (!resource || learningResourceDeleteBusy) return;
+    learningResourceDeleteBusy = true;
     learningResourceError = '';
     learningResourceNotice = '';
     try {
-      const response = await fetch('/api/career-learning-resources/' + encodeURIComponent(id), { method: 'DELETE' });
+      const response = await fetch('/api/career-learning-resources/' + encodeURIComponent(resource.id), { method: 'DELETE' });
       const payload = await response.json() as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? 'The resource could not be removed.');
-      learningResources = learningResources.filter((item) => item.id !== id);
+      learningResources = learningResources.filter((item) => item.id !== resource.id);
       learningResourceNotice = 'Resource removed.';
+      learningResourceDeleteDialogOpen = false;
+      pendingLearningResource = null;
     } catch (error) {
       learningResourceError = error instanceof Error ? error.message : 'The resource could not be removed.';
+    } finally {
+      learningResourceDeleteBusy = false;
     }
   }
   async function searchCareerResources() {
@@ -289,7 +304,7 @@
 </svelte:head>
 
 <main class="content standalone career-detail-page">
-  <PageHeader eyebrow="CAREER GUIDE" title={data.career.title} description="Understand what the work involves, typical entry requirements, national pay and outlook, and whether a training investment could make sense for your circumstances.">
+  <PageHeader title={data.career.title} description="Understand what the work involves, typical entry requirements, national pay and outlook, and whether a training investment could make sense for your circumstances.">
     <svelte:fragment slot="actions"><a class="primary" href={'/?q=' + encodeURIComponent(data.career.title)}>Search current openings</a><a class="secondary" href="/career-finder">Back to career matches</a></svelte:fragment>
   </PageHeader>
 
@@ -612,7 +627,7 @@
             <a href={resource.url} target="_blank" rel="noopener noreferrer"><strong>{resource.title}</strong><small>{resourceTypeLabel(resource.category)} · {resource.url}</small></a>
             <span class="career-resource-access cost-{resource.access}">{accessLabel(resource.access)}</span>
             {#if resource.notes}<p>{resource.notes}</p>{/if}
-            <button type="button" class="secondary" onclick={() => deleteLearningResource(resource.id)}>Remove</button>
+            <button type="button" class="secondary" onclick={() => deleteLearningResource(resource.id)} disabled={learningResourceDeleteBusy}>Remove</button>
           </div>
         {/each}
       </div>
@@ -693,13 +708,22 @@
     <p>Education, wages, annual openings, and 2025–2035 projections: U.S. Bureau of Labor Statistics Occupational Projections and Characteristics. Pay data uses the published reference period {data.career.marketReferencePeriod ?? 'shown in the BLS release'}; projections are national estimates.</p>
     <p class="fine-print">O*NET: <a href={data.career.onetSourceUrl} target="_blank" rel="noopener noreferrer">Occupation profile</a> · BLS: <a href={data.career.blsSourceUrl} target="_blank" rel="noopener noreferrer">Projection data and methodology</a> · Data last fetched {data.career.marketFetchedAt ? new Date(data.career.marketFetchedAt).toLocaleString() : 'not yet available'} · Projection table published {data.career.marketPublishedAt ?? 'date unavailable'}.</p>
   </Card>
+  <Dialog bind:open={learningResourceDeleteDialogOpen} title="Remove saved learning resource?" description="This removes the link and its notes from your personal career resources. It does not delete the external website or resource.">
+    {#if pendingLearningResource}
+      <p>Remove <strong>{pendingLearningResource.title}</strong> from this career guide?</p>
+    {/if}
+    <div class="job-actions">
+      <button class="danger-button" type="button" onclick={confirmDeleteLearningResource} disabled={learningResourceDeleteBusy}>{learningResourceDeleteBusy ? 'Removing…' : 'Remove resource'}</button>
+      <button class="secondary" type="button" onclick={() => { learningResourceDeleteDialogOpen = false; pendingLearningResource = null; }} disabled={learningResourceDeleteBusy}>Cancel</button>
+    </div>
+  </Dialog>
 </main>
 
 <style>
   .career-detail-page { display: grid; gap: 1.2rem; }
   .career-learning-steps { display: grid; gap: .85rem; list-style: none; padding: 0; }
   .career-learning-steps li { display: grid; grid-template-columns: 2rem minmax(0,1fr); gap: .75rem; align-items: start; }
-  .career-learning-step-number { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--mx-surface-muted); color: var(--mx-accent); font-weight: 750; }
+  .career-learning-step-number { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--mx-surface-muted); color: var(--mx-accent-strong); font-weight: 750; }
   .career-learning-steps p { margin: .25rem 0 0; color: var(--mx-muted); line-height: 1.55; }
   .career-resource-list, .career-market-source-grid { display: grid; gap: .6rem; }
   .career-resource-discovery { display: grid; gap: .75rem; margin: 1rem 0 1.2rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .8rem; }
@@ -716,17 +740,25 @@
   .career-resource-filters input, .career-resource-filters select { min-width: 0; width: 100%; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
   .career-resource-card { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .6rem .9rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; }
   .career-resource-card > a { display: grid; gap: .3rem; min-width: 0; color: inherit; text-decoration: none; }
-  .career-resource-card > a:hover strong { color: var(--mx-accent); }
+  .career-resource-card > a:hover strong { color: var(--mx-accent-strong); }
   .career-resource-card > button { grid-column: 2; grid-row: 1; align-self: start; }
   .career-resource-meta { display: grid; gap: .2rem; grid-column: 1; }
   .career-resource-access { display: inline-flex; width: fit-content; padding: .18rem .5rem; border: 1px solid var(--mx-border); border-radius: 999px; font-size: .75rem; font-weight: 700; }
-  .career-resource-access.cost-free { color: var(--mx-success, #16803c); }
-  .career-resource-access.cost-freemium { color: var(--mx-warning, #9a6700); }
+  .career-resource-access.cost-free {
+    border-color: color-mix(in srgb, var(--mx-success) 28%, var(--mx-border));
+    background: var(--mx-success-soft);
+    color: var(--mx-success);
+  }
+  .career-resource-access.cost-freemium {
+    border-color: color-mix(in srgb, var(--mx-warning) 28%, var(--mx-border));
+    background: var(--mx-warning-soft);
+    color: var(--mx-warning);
+  }
   .career-resource-access.cost-paid, .career-resource-access.cost-unknown { color: var(--mx-muted); }
   .career-hidden-recommendations { margin-top: 1rem; padding: .8rem; border: 1px dashed var(--mx-border); border-radius: .7rem; }
   .career-hidden-recommendations > summary { cursor: pointer; font-weight: 650; }
   .career-market-source-grid > a, .career-user-resource { display: grid; gap: .3rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; color: inherit; text-decoration: none; }
-  .career-market-source-grid > a:hover { border-color: var(--mx-accent); }
+  .career-market-source-grid > a:hover { border-color: var(--mx-accent-strong); }
   .career-resource-list small, .career-market-source-grid span, .career-market-source-grid small, .career-user-resource small { color: var(--mx-muted); font-size: .82rem; line-height: 1.45; }
   .career-market-filter { display: grid; gap: .35rem; max-width: 24rem; color: var(--mx-muted); font-size: .85rem; }
   .career-market-filter select, .career-resource-form input, .career-resource-form select, .career-resource-form textarea { width: 100%; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .7rem; background: var(--mx-surface); color: var(--mx-text); }
@@ -735,8 +767,8 @@
   .career-resource-form label { display: grid; gap: .35rem; color: var(--mx-muted); font-size: .85rem; }
   .career-resource-form label:last-of-type { grid-column: 1/-1; }
   .career-resource-form-actions { grid-column: 1/-1; }
-  .career-resource-error { color: var(--mx-danger, #b42318); }
-  .career-resource-notice { color: var(--mx-success, #16803c); }
+  .career-resource-error { color: var(--mx-danger); }
+  .career-resource-notice { color: var(--mx-success); }
   .career-user-resource-list { margin-top: 1rem; }
   .career-user-resource { grid-template-columns: minmax(0,1fr) auto auto; align-items: start; }
   .career-user-resource a { display: grid; gap: .25rem; min-width: 0; color: inherit; overflow-wrap: anywhere; }
@@ -767,7 +799,7 @@
   .career-roi-prompt, .career-data-notice { color: var(--mx-muted); }
   .career-related-list { display: grid; gap: .5rem; }
   .career-related-list > a { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; color: inherit; text-decoration: none; }
-  .career-related-list > a:hover { border-color: var(--mx-accent); }
+  .career-related-list > a:hover { border-color: var(--mx-accent-strong); }
   .career-related-list small { display: block; margin-top: .15rem; color: var(--mx-muted); }
   .career-related-metrics { color: var(--mx-muted); text-align: right; font-size: .85rem; white-space: nowrap; }
   .career-data-notice { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }

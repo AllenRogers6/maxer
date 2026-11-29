@@ -2,6 +2,8 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import {
     CAREER_EDUCATION_OPTIONS,
     CAREER_INTERESTS,
@@ -33,6 +35,12 @@
   let savedCareers = data.savedCareers;
   let careerWorkspaceSavingCodes: string[] = [];
   let careerWorkspaceNotice = '';
+  type PendingCareerDelete =
+    | { kind: 'assessment'; id: string; label: string }
+    | { kind: 'comparison'; occupationCode: string; label: string };
+  let pendingCareerDelete: PendingCareerDelete | null = null;
+  let careerDeleteDialogOpen = false;
+  let careerDeleteBusy = false;
 
   let assessments = data.assessments;
   let started = false;
@@ -155,9 +163,14 @@
     historyNotice = 'Viewing assessment from ' + new Date(item.createdAt).toLocaleString() + '.';
   }
 
-  async function deleteAssessment(id: string) {
-    if (!window.confirm('Delete this career assessment and its saved results? This cannot be undone.')) return;
+  function deleteAssessment(id: string) {
+    pendingCareerDelete = { kind: 'assessment', id, label: 'this career assessment and its saved results' };
+    careerDeleteDialogOpen = true;
+  }
+
+  async function removeAssessment(id: string) {
     historyNotice = '';
+    careerDeleteBusy = true;
     try {
       const response = await fetch('/api/career-assessments/' + encodeURIComponent(id), { method: 'DELETE' });
       const payload = await response.json() as { error?: string };
@@ -169,8 +182,12 @@
         started = false;
       }
       historyNotice = 'Assessment deleted.';
+      careerDeleteDialogOpen = false;
+      pendingCareerDelete = null;
     } catch (error) {
       historyNotice = error instanceof Error ? error.message : 'Assessment could not be deleted.';
+    } finally {
+      careerDeleteBusy = false;
     }
   }
 
@@ -295,21 +312,36 @@
     }
   }
 
-  async function removeCareerFromCompare(occupationCode: string) {
+  function removeCareerFromCompare(occupationCode: string) {
     const saved = savedCareers.find((item) => item.occupationCode === occupationCode);
     if (!saved || careerWorkspaceSavingCodes.includes(occupationCode)) return;
-    if (!window.confirm('Remove ' + saved.career.title + ' from comparison? Its saved action-plan progress and notes will also be deleted.')) return;
+    pendingCareerDelete = { kind: 'comparison', occupationCode, label: saved.career.title };
+    careerDeleteDialogOpen = true;
+  }
+
+  async function confirmCareerDelete() {
+    const pending = pendingCareerDelete;
+    if (!pending || careerDeleteBusy) return;
+    if (pending.kind === 'assessment') {
+      await removeAssessment(pending.id);
+      return;
+    }
+    const occupationCode = pending.occupationCode;
     careerWorkspaceSavingCodes = [...careerWorkspaceSavingCodes, occupationCode];
     careerWorkspaceNotice = '';
+    careerDeleteBusy = true;
     try {
       const response = await fetch('/api/career-workspace/' + encodeURIComponent(occupationCode), { method: 'DELETE' });
       const payload = await response.json() as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? 'Career could not be removed.');
       savedCareers = savedCareers.filter((item) => item.occupationCode !== occupationCode);
       careerWorkspaceNotice = 'Career and its saved plan were removed.';
+      careerDeleteDialogOpen = false;
+      pendingCareerDelete = null;
     } catch (error) {
       careerWorkspaceNotice = error instanceof Error ? error.message : 'Career could not be removed.';
     } finally {
+      careerDeleteBusy = false;
       careerWorkspaceSavingCodes = careerWorkspaceSavingCodes.filter((code) => code !== occupationCode);
     }
   }
@@ -322,7 +354,7 @@
 </svelte:head>
 
 <main class="content standalone career-finder-page">
-  <PageHeader eyebrow="CAREER DISCOVERY" title="Find My Career" description="Explore occupations, compare real job requirements and market data, and find paths that fit your interests and work values." />
+  <PageHeader title="Find My Career" description="Explore occupations, compare real job requirements and market data, and find paths that fit your interests and work values." />
   <section class="career-hub-panel career-shortlist-panel">
     <div class="career-hub-heading">
       <div><Badge tone="info">Your career workspace</Badge><h2>Saved careers and comparison</h2><p>Keep up to 12 options in one private shortlist. Compare pay, outlook, entry education, and your assessment match before choosing a path.</p></div>
@@ -332,6 +364,7 @@
     {#if savedCareers.length}
       <div class="career-compare-scroll">
         <table class="career-compare-table">
+          <caption class="sr-only">Compare saved careers across assessment fit, earnings, job projections, and training.</caption>
           <thead>
             <tr>
               <th scope="col">Compare</th>
@@ -656,7 +689,7 @@
             </div>
             <p>{match.highlights[0] ?? 'Explore this occupation profile to learn what the work involves and how to enter the field.'}</p>
           </div>
-          <span class="career-match-arrow" aria-hidden="true">→</span>
+          <span class="career-match-arrow" aria-hidden="true"><Icon name="arrow_forward" size={17} /></span>
         </a>
       {/each}
     </div>
@@ -697,6 +730,15 @@
       <p class="fine-print">The O*NET Interest Profiler Short Form is a published vocational-interest instrument. Maxer’s surrounding planning questions and career-planning experience have not been independently psychometrically validated or endorsed by USDOL/ETA. Results are for exploration, not an aptitude test, clinical assessment, or prediction of hiring or job satisfaction.</p>
     </Card>
   {/if}
+  <Dialog bind:open={careerDeleteDialogOpen} title={pendingCareerDelete?.kind === 'assessment' ? 'Delete career assessment?' : 'Remove career from comparison?'} description={pendingCareerDelete?.kind === 'assessment' ? 'This permanently deletes the assessment and its saved results.' : 'This also deletes the saved action-plan progress and notes for this career.'}>
+    {#if pendingCareerDelete}
+      <p>{pendingCareerDelete.kind === 'assessment' ? 'Delete ' : 'Remove '}<strong>{pendingCareerDelete.label}</strong>?</p>
+      <div class="job-actions">
+        <button class="danger-button" type="button" onclick={confirmCareerDelete} disabled={careerDeleteBusy}>{careerDeleteBusy ? 'Deleting…' : pendingCareerDelete.kind === 'assessment' ? 'Delete assessment' : 'Remove career'}</button>
+        <button class="secondary" type="button" onclick={() => { careerDeleteDialogOpen = false; pendingCareerDelete = null; }} disabled={careerDeleteBusy}>Cancel</button>
+      </div>
+    {/if}
+  </Dialog>
 </main>
 
 <style>
@@ -717,13 +759,13 @@
   .career-catalog-card-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
   .career-soc { color: var(--mx-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
   .career-catalog-title { color: var(--mx-text); font-weight: 750; text-decoration: none; }
-  .career-catalog-title:hover, .career-description-title a:hover { color: var(--mx-accent); }
+  .career-catalog-title:hover, .career-description-title a:hover { color: var(--mx-accent-strong); }
   .career-catalog-card > p, .career-description-card > p { margin: 0; color: var(--mx-muted); font-size: .86rem; line-height: 1.5; }
   .career-catalog-card .career-sample-task { color: var(--mx-text); }
   .career-catalog-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; margin-top: .35rem; }
   .career-catalog-metrics > span { display: grid; gap: .15rem; min-width: 0; }
   .career-catalog-metrics strong { font-size: .9rem; overflow-wrap: anywhere; }
-  .career-catalog-metrics small { color: var(--mx-muted); font-size: .72rem; }
+  .career-catalog-metrics small { color: var(--mx-muted); font-size: 12px; }
   .career-catalog-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: .35rem; font-size: .85rem; }
   .career-catalog-pagination { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: var(--mx-muted); font-size: .83rem; }
   .career-catalog-pagination > div { display: flex; gap: .5rem; }
@@ -737,11 +779,11 @@
   .career-evidence-tags { display: flex; flex-wrap: wrap; gap: .35rem; }
   .career-description-reasons { margin: 0; padding-left: 1.15rem; color: var(--mx-muted); font-size: .78rem; line-height: 1.5; }
   .career-avoid-conflict { margin: 0; padding: .55rem .7rem; border-radius: .6rem; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: .78rem; line-height: 1.5; }
-  .career-evidence-tags span { border-radius: 999px; padding: .2rem .55rem; color: var(--mx-muted); background: var(--mx-surface-muted); font-size: .72rem; }
+  .career-evidence-tags span { border-radius: 999px; padding: .2rem .55rem; color: var(--mx-muted); background: var(--mx-surface-muted); font-size: 12px; }
   .career-history-list { display: grid; gap: .55rem; }
   .career-history-heading-actions { display: flex; align-items: center; gap: .6rem; }
   .career-history-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .75rem; }
-  .career-history-item.active { border-color: var(--mx-accent); }
+  .career-history-item.active { border-color: var(--mx-accent-strong); }
   .career-history-item > div:first-child { display: grid; gap: .2rem; min-width: 0; }
   .career-history-item small { color: var(--mx-muted); }
   .career-history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
@@ -770,8 +812,8 @@
   .career-question { border: 0; border-bottom: 1px solid var(--mx-border); padding: 0 0 1rem; margin: 0; min-width: 0; }
   .career-question legend { font-weight: 650; margin-bottom: .65rem; }
   .career-rating-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; }
-  .career-rating-options button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; min-height: 4rem; border: 1px solid var(--mx-border); border-radius: .7rem; background: var(--mx-surface); color: var(--mx-text); padding: .45rem .25rem; font-size: .75rem; cursor: pointer; }
-  .career-rating-options button.chosen { border-color: var(--mx-accent); background: color-mix(in srgb, var(--mx-accent) 11%, var(--mx-surface)); }
+  .career-rating-options button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; min-height: 4rem; border: 1px solid var(--mx-border); border-radius: .7rem; background: var(--mx-surface); color: var(--mx-text); padding: .45rem .25rem; font-size: 12px; cursor: pointer; }
+  .career-rating-options button.chosen { border-color: var(--mx-accent-strong); background: color-mix(in srgb, var(--mx-accent) 11%, var(--mx-surface)); }
   .rating-value { display: grid; place-items: center; width: 1.55rem; height: 1.55rem; border-radius: 50%; background: var(--mx-surface-muted); font-weight: 750; font-size: .8rem; }
   .career-context-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.5rem; }
   .career-context-grid label { display: grid; gap: .5rem; font-weight: 600; }
@@ -785,11 +827,11 @@
   .career-ranking-row > span:first-child { display: grid; gap: .2rem; }
   .career-ranking-row small { color: var(--mx-muted); font-weight: 400; line-height: 1.4; }
   .career-ranking-control { display: grid; grid-template-columns: minmax(4rem,1fr) minmax(6.5rem,auto); align-items: center; gap: .65rem; }
-  .career-ranking-control input { width: 100%; accent-color: var(--mx-accent); }
+  .career-ranking-control input { width: 100%; accent-color: var(--mx-accent-strong); }
   .career-ranking-control strong { font-size: .78rem; text-align: right; }
   .career-ranking-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: var(--mx-muted); font-size: .8rem; }
   .career-match-factor-list { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
-  .career-match-factor-list span { border-radius: 999px; padding: .25rem .55rem; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: .72rem; }
+  .career-match-factor-list span { border-radius: 999px; padding: .25rem .55rem; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 12px; }
   .career-input-prefix { position: relative; display: flex; align-items: center; }
   .career-input-prefix > span { position: absolute; left: .8rem; color: var(--mx-muted); }
   .career-input-prefix input { padding-left: 1.7rem; }
@@ -804,7 +846,7 @@
   .career-interest-row small { font-size: .8rem; margin-top: .35rem; }
   .career-match-list { display: grid; gap: .65rem; }
   .career-match-card { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 1.25rem; align-items: start; gap: .85rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .85rem; background: var(--mx-surface); color: inherit; text-decoration: none; transition: border-color .15s ease, transform .15s ease; }
-  .career-match-card:hover { border-color: var(--mx-accent); transform: translateY(-1px); }
+  .career-match-card:hover { border-color: var(--mx-accent-strong); transform: translateY(-1px); }
   .career-match-rank { display: grid; place-items: center; height: 2.5rem; border-radius: .65rem; background: var(--mx-surface-muted); font-weight: 750; font-variant-numeric: tabular-nums; }
   .career-match-title-row { display: flex; justify-content: space-between; gap: .8rem; align-items: start; }
   .career-match-title-row h4 { margin: .15rem 0 .5rem; }
@@ -821,7 +863,7 @@
     .career-value-row { grid-template-columns: minmax(6rem,1fr) minmax(5rem,1fr) 3rem; gap: .45rem; }
     .career-catalog-pagination { align-items: flex-start; flex-direction: column; }
     .career-rating-options { gap: .25rem; }
-    .career-rating-options button { font-size: .67rem; }
+    .career-rating-options button { font-size: 12px; }
     .career-match-card { grid-template-columns: 2rem minmax(0,1fr); }
     .career-match-arrow { display: none; }
     .career-match-title-row, .career-results-heading, .career-results-actions { flex-direction: column; align-items: flex-start; }

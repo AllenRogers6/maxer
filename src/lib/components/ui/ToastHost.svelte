@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import type { ToastMessage } from '#lib/ui/toasts.js';
+  import Icon from '#lib/components/ui/Icon.svelte';
 
   let toasts: ToastMessage[] = [];
   let ready = false;
@@ -60,7 +61,7 @@
   });
 </script>
 
-<div class="toast-viewport" aria-label="Notifications" data-ready={ready}>
+<div class="toast-viewport" role="region" aria-label="Notifications" data-ready={ready}>
   {#each toasts as toast (toast.id)}
     <div class={'toast toast--' + (toast.tone ?? 'neutral')} role={toast.tone === 'error' ? 'alert' : 'status'} aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}>
       <span class="toast-message">{toast.message}</span>
@@ -69,7 +70,7 @@
           {actionBusyId === toast.id ? 'Working…' : toast.actionLabel}
         </button>
       {/if}
-      <button class="toast-dismiss" type="button" aria-label="Dismiss notification" onclick={() => dismiss(toast.id)}>×</button>
+      <button class="toast-dismiss" type="button" aria-label="Dismiss notification" onclick={() => dismiss(toast.id)}><Icon name="close" size={16} /></button>
     </div>
   {/each}
 </div>

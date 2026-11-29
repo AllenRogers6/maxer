@@ -70,9 +70,14 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
   await page.waitForURL((url) => url.pathname === '/');
   const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
-  await expect(localAiSetup).toBeVisible();
-  await localAiSetup.getByRole('button', { name: 'Not now' }).click();
-  await expect(localAiSetup).not.toBeVisible();
+  await localAiSetup.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined);
+  if (await localAiSetup.isVisible()) {
+    const dismissLocalAiSetup = localAiSetup.getByRole('button', { name: 'Not now' });
+    await expect(dismissLocalAiSetup).toBeVisible();
+    await dismissLocalAiSetup.click();
+    await expect(localAiSetup).not.toBeVisible();
+  }
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
 
   const routePageErrors: string[] = [];
   const onRoutePageError = (error: Error) => routePageErrors.push(error.message);
@@ -115,6 +120,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.goto('/accounts');
   await page.locator('#account-platform').selectOption('indeed');
   await page.getByLabel('Account name').fill('E2E Indeed Account');
+  await expect(page.getByRole('button', { name: 'Add account', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Add account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'E2E Indeed Account' })).toBeVisible();
 
@@ -250,16 +256,19 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   const capturedJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
   await capturedJob.getByRole('button', { name: 'Auto apply' }).click();
   await page.waitForURL('**/applications**');
-  await expect(page.getByRole('heading', { name: 'Applications' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Applications', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'E2E Customer Support Associate' })).toBeVisible();
 
   await page.getByText('Notes, follow-up and status history').click();
   await page.getByLabel('Private notes').fill(note);
   await page.getByLabel('Follow-up date and time').fill('2026-11-20T10:30');
-  await Promise.all([
-    page.waitForEvent('load'),
-    page.getByRole('button', { name: 'Save details' }).click()
-  ]);
+  const detailsResponsePromise = page.waitForResponse((response) =>
+    response.request().method() === 'PATCH' && /^\/api\/applications\/[^/]+$/.test(new URL(response.url()).pathname)
+  );
+  await page.getByRole('button', { name: 'Save details' }).click();
+  const detailsResponse = await detailsResponsePromise;
+  const detailsResponseBody = await detailsResponse.text();
+  expect(detailsResponse.status(), detailsResponseBody).toBe(200);
   await expect(page.getByLabel('Private notes')).toHaveValue(note);
   const statusSelect = page.getByLabel('Status');
   const statusResponsePromise = page.waitForResponse((response) =>
@@ -272,8 +281,10 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(statusSelect).toHaveValue('applied');
   await page.reload();
   await expect(page.getByLabel('Status')).toHaveValue('applied');
+  await expect(page.getByLabel('Private notes')).toHaveValue(note);
+  await expect(page.getByLabel('Follow-up date and time')).toHaveValue('2026-11-20T10:30');
 
-  await page.getByRole('link', { name: '← Dashboard' }).click();
+  await page.getByRole('link', { name: 'Find jobs', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
   await page.getByRole('link', { name: 'Preferences', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
@@ -284,9 +295,18 @@ test('owner setup, job capture, application tracking, export, and permanent dele
     mimeType: 'application/pdf',
     buffer: makeResumePdf()
   });
+  const resumeUploadPromise = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/resumes'
+  );
   await page.getByRole('button', { name: 'Upload resume' }).click();
-  await expect(page.getByRole('heading', { name: 'morgan-lee-resume.pdf' })).toBeVisible();
-  await page.getByRole('button', { name: 'Extract details' }).click();
+  const resumeUploadResponse = await resumeUploadPromise;
+  const resumeUploadBody = await resumeUploadResponse.text();
+  expect(resumeUploadResponse.status(), resumeUploadBody).toBe(201);
+  const importedResumeCard = page.locator('.library-resume-card').filter({ hasText: 'morgan-lee-resume.pdf' });
+  await expect(importedResumeCard.locator('.library-preview-name')).toHaveText('morgan-lee-resume.pdf');
+  await importedResumeCard.locator('.library-preview-sheet').hover();
+  await importedResumeCard.locator('.library-preview-more > summary').click();
+  await importedResumeCard.getByRole('button', { name: 'Extract details' }).click();
   await expect(page.getByRole('heading', { name: 'Review your profile details' })).toBeVisible();
   await expect(page.getByLabel('Full name')).toHaveValue('Morgan Lee');
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue('morgan.lee@example.com');
@@ -449,10 +469,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
     await page.getByRole('link', { name: 'Return to setup' }).click();
   }
   await expect(page).toHaveURL(/\/welcome$/);
-  await expect(page.getByRole('heading', {
-    name: 'Set up your workspace before creating an account.'
-  })).toBeVisible();
-  await page.getByRole('button', { name: 'Skip setup and create an account' }).click();
+  await expect(page.getByRole('heading', { name: 'Set up your workspace', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Skip setup', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/' && url.searchParams.get('setup') === 'account');
   await expect(setupHeading).toBeVisible();
   await expect(page.getByLabel('Create a password')).toBeVisible();

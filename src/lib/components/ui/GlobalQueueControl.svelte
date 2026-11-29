@@ -56,8 +56,18 @@
         failures.push(error instanceof Error ? error.message : 'Session could not be updated.');
       }
     }
-    await invalidateAll();
-    if (failures.length) {
+    let refreshFailed = false;
+    try {
+      await invalidateAll();
+    } catch {
+      refreshFailed = true;
+    }
+
+    if (refreshFailed) {
+      errorMessage = failures.length
+        ? 'Workspace refresh failed. ' + updated + ' session(s) updated; ' + failures.length + ' could not be changed. Reload to confirm the current queue state.'
+        : 'Sessions were updated, but Maxer could not refresh the workspace. Reload to confirm the queue state.';
+    } else if (failures.length) {
       errorMessage = updated
         ? updated + ' session(s) updated; ' + failures.length + ' could not be changed. Review the individual session controls.'
         : failures[0]!;
@@ -71,7 +81,7 @@
   }
 </script>
 
-<section class="global-queue-panel content standalone" aria-labelledby="global-queue-title">
+<section class="global-queue-panel" aria-labelledby="global-queue-title">
   <div class="global-queue-copy">
     <p class="eyebrow">AUTOMATION CONTROL</p>
     <h2 id="global-queue-title">Application queue control</h2>

@@ -1,5 +1,10 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+  import { invalidateAll } from '$app/navigation';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import GlobalQueueControl from '#lib/components/ui/GlobalQueueControl.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import { APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, isApplicationAdapterCapabilitySupported } from '#lib/application-adapters.js';
   import { DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG } from '#lib/application-adapter-config.js';
   import { page } from '$app/state';
@@ -28,6 +33,13 @@
     const matchesQuery = !query || text.includes(query);
     return matchesQuery && (sessionStatusFilter === 'all' || session.status === sessionStatusFilter);
   });
+  $: sessionMetrics = [
+    { label: 'Confirmed', count: data.submissionStatistics.confirmed, detail: 'Verified submissions', tone: 'success' as const },
+    { label: 'Uncertain', count: data.submissionStatistics.uncertain, detail: 'Verify before retrying', tone: 'danger' as const },
+    { label: 'Failed', count: data.submissionStatistics.failed, detail: 'Preparation or submission failures', tone: 'warning' as const },
+    { label: 'Needs attention', count: data.sessions.reduce((total, session) => total + session.items.filter((item) => ['needs_user', 'awaiting_approval', 'failed'].includes(item.status)).length, 0), detail: 'Items awaiting review', tone: 'info' as const }
+  ];
+  $: activeSessionCount = data.sessions.filter((session) => ['queued', 'running', 'paused'].includes(session.status)).length;
   let busy = false;
   const requestedPlatform = page.url.searchParams.get('platform');
   let adapterPlatform = APPLICATION_ADAPTER_IDS.includes(requestedPlatform as (typeof APPLICATION_ADAPTER_IDS)[number])
@@ -170,7 +182,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? (editingAdapterId ? 'Permission record could not be updated.' : 'Permission record could not be saved.'));
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Permission record could not be saved.'; }
     finally { busy = false; }
   }
@@ -201,7 +213,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Session update failed.');
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Session update failed.'; }
     finally { busy = false; }
   }
@@ -216,7 +228,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Queue item update failed.');
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Queue item update failed.'; }
     finally { busy = false; }
   }
@@ -231,7 +243,7 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Manual submission could not be recorded.');
       notice = 'Your manual submission confirmation was recorded.';
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Manual submission could not be recorded.'; }
     finally { busy = false; }
   }
@@ -294,7 +306,7 @@
         : result.result?.status === 'blocked'
           ? 'Maxer blocked the outgoing request before it was sent. Reload the employer form before retrying or submitting manually.'
           : 'Submission outcome is uncertain. Verify directly with the employer; Maxer will not retry.';
-      location.reload();
+      await invalidateAll();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Application submission failed.';
     } finally { submissionBusyId = ''; }
@@ -310,7 +322,7 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'The submission outcome could not be resolved.');
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'The submission outcome could not be resolved.'; }
     finally { busy = false; }
   }
@@ -352,18 +364,54 @@
       const result = await response.json() as { item?: { title: string; employerName: string; status: string } | null; session?: unknown; error?: string };
       if (!response.ok) throw new Error(result.error ?? 'No queue item could be claimed.');
       notice = result.item ? 'Prepared queue item: ' + result.item.employerName + ' — ' + result.item.title + '. Open Applications to continue the visible browser workflow and final review.' : 'No queue item is currently ready.';
-      location.reload();
+      await invalidateAll();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Queue operation failed.'; }
     finally { busy = false; }
   }
 </script>
 
-<svelte:head><title>Application sessions · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/applications">← Applications</a>
-  <p class="eyebrow">APPLICATION AUTOMATION</p>
-  <h1>Application sessions</h1>
-  <p class="muted">Application Sessions manages resumable preparation and manual queue reviews. Auto Apply uses your saved defaults and can submit in the same run when workspace and employer permissions allow it. Screening answers, eligibility declarations, demographic answers, and legal attestations remain yours to complete and verify.</p>
+<svelte:head>
+  <title>Application sessions · Maxer</title>
+  <meta name="description" content="Manage resumable application preparation, employer permissions, and individual submission reviews." />
+</svelte:head>
+<main class="content standalone sessions-page">
+  <PageHeader
+    title="Application sessions"
+    description="Prepare applications in a resumable queue, inspect the live employer form, and review each permitted submission individually."
+  >
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="#queue">Create session</a>
+    <a  class="quiet-button" href="/applications">Application tracker</a>
+    <a  class="quiet-button" href="/needs-you">Needs you</a>
+    </svelte:fragment>
+  </PageHeader>
+
+  <section class="session-overview" aria-label="Session and submission overview">
+    {#each sessionMetrics as metric}
+      <article>
+        <span>{metric.label}</span>
+        <strong>{metric.count}</strong>
+        <small>{metric.detail}</small>
+      </article>
+    {/each}
+  </section>
+  {#if data.sessions.length}
+    <GlobalQueueControl sessions={data.sessions} />
+  {/if}
+
+  <div class="session-safety-note">
+    <span><Icon name="verified_user" size={19} /></span>
+    <p><strong>A queue is not submission consent.</strong> Preparing a session does not submit an application. Each submission still requires an exact-host permission, live form checks, your final review, and separate approval for that application. Uncertain outcomes must be verified with the employer before retrying.</p>
+    <a href="#employer-adapter-permissions">Review permissions</a>
+  </div>
+
+  <nav class="session-jump-links" aria-label="Application session sections">
+    <a href="#session-outcomes"><Icon name="monitoring" size={16} />Outcomes</a>
+    <a href="#employer-adapter-permissions"><Icon name="admin_panel_settings" size={16} />Employer permissions</a>
+    <a href="#queue"><Icon name="add_to_queue" size={16} />Create a session</a>
+    <a href="#saved-sessions"><Icon name="history" size={16} />Saved sessions <Badge>{activeSessionCount} active</Badge></a>
+  </nav>
   <DisclosureSection id="sessions-explainer" title="More options" summary="See how preparation and review work" tier="more">
 <section class="panel application-preparation" aria-label="Application session instructions">
     <h2>What happens in a session</h2>
@@ -379,7 +427,7 @@
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
-  <section class="panel application-preparation" aria-label="Submission outcome statistics">
+  <section class="panel application-preparation session-outcomes" id="session-outcomes" aria-label="Submission outcome statistics">
     <h2>Submission outcomes</h2>
     <p class="fine-print">Only recorded outcomes are counted. An uncertain attempt is not a success and must be verified with the employer before any retry.</p>
     <div class="form-grid">
@@ -432,7 +480,7 @@
       <p class="fine-print">Permissions apply only to this exact employer and host. Workspace defaults are inherited unless you choose a board-specific override. These are your permissions for Maxer, not employer-issued authorization; destination terms and restrictions still apply. Auto Apply treats your one-click action as per-application consent only when the workspace and exact employer both permit Submit; every live-form validation must still pass.</p>
       <div class="account-card-actions">
         <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
-        {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => location.reload()}>Cancel edit</button>{/if}
+        {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => { void invalidateAll(); }}>Cancel edit</button>{/if}
       </div>
     </form>
     {#if data.adapters.length}
@@ -479,8 +527,8 @@
     </form>
   </section>
 
-  <section class="panel account-panel">
-    <div class="section-heading"><div><h2>Saved sessions</h2><p class="fine-print">{filteredSessions.length} of {data.sessions.length} sessions</p></div></div>
+  <section class="panel account-panel" id="saved-sessions">
+    <div class="section-heading"><div><p class="eyebrow">RESUMABLE WORK</p><h2>Saved sessions</h2><p class="fine-print">{filteredSessions.length} of {data.sessions.length} sessions</p></div></div>
     <div class="collection-filter-grid">
       <label for="session-search">Find a session<input id="session-search" bind:value={sessionSearch} placeholder="Search role, employer, or status…" /></label>
       <label for="session-status-filter">Session status
@@ -654,4 +702,51 @@
       {/if}
     {/if}
   </Dialog>
+<style>
+  .sessions-page :global(.ui-page-header) { margin-bottom: 19px; }
+  .sessions-page :global(.ui-page-description) { max-width: 780px; }
+  .session-overview { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 11px; margin-bottom: 15px; }
+  .session-overview article { display: grid; gap: 5px; min-width: 0; padding: 15px 16px; border: 1px solid var(--mx-border); border-radius: 15px; background: var(--mx-surface); }
+  .session-overview span { color: var(--mx-muted); font-size: 11px; font-weight: 750; }
+  .session-overview strong { color: var(--mx-text); font-size: 25px; font-weight: 820; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+  .session-overview small { color: var(--mx-muted); font-size: 11px; }
+  .session-safety-note { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; align-items: center; gap: 10px; margin-bottom: 17px; padding: 13px 15px; border: 1px solid color-mix(in srgb,var(--mx-info) 25%,var(--mx-border)); border-radius: 14px; background: var(--mx-info-soft); }
+  .session-safety-note > span { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 9px; background: color-mix(in srgb,var(--mx-info) 12%,var(--mx-surface)); color: var(--mx-info); }
+  .session-safety-note p { margin: 0; color: var(--mx-text); font-size: 12px; line-height: 1.55; }
+  .session-safety-note p strong { color: var(--mx-info); }
+  .session-safety-note a { color: var(--mx-info); font-size: 12px; font-weight: 800; white-space: nowrap; }
+  .session-jump-links { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 20px; }
+  .session-jump-links > a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-text); font-size: 11px; font-weight: 750; text-decoration: none; }
+  .session-jump-links > a:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); }
+  .session-jump-links > a > :global(.material-symbols-outlined) { color: var(--mx-accent-strong); font-size: 11px; }
+  .session-jump-links :global(.ui-badge) { margin-left: 2px; }
+  .session-overview,.session-safety-note,.session-jump-links,.sessions-page #session-outcomes,.sessions-page #employer-adapter-permissions,.sessions-page #queue,.sessions-page #saved-sessions { scroll-margin-top: 24px; }
+  .sessions-page .session-outcomes .form-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+  .sessions-page .session-outcomes .form-grid > p { margin: 0; padding: 12px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); }
+  .sessions-page .session-outcomes .form-grid > p strong { color: var(--mx-text); font-size: 22px; font-variant-numeric: tabular-nums; }
+  .sessions-page .session-outcomes h2 { margin: 0 0 5px; }
+  .sessions-page .saved-sessions > .section-heading { align-items: center; }
+  .sessions-page .saved-sessions .eyebrow { margin: 0 0 4px; }
+  .sessions-page .saved-sessions h2 { margin: 0; }
+  @media (max-width: 900px) {
+    .session-overview { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .sessions-page .session-outcomes .form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  }
+  @media (max-width: 640px) {
+    .sessions-page :global(.ui-page-actions) { width: 100%; }
+    .sessions-page :global(.ui-page-actions a) { flex: 1 1 auto; }
+    .session-safety-note { grid-template-columns: 28px minmax(0,1fr); }
+    .session-safety-note a { grid-column: 2; justify-self: start; }
+    .session-jump-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .session-jump-links > a { justify-content: flex-start; }
+    .session-overview { gap: 8px; }
+    .session-overview article { padding: 12px; }
+    .session-overview strong { font-size: 22px; }
+  }
+  @media (max-width: 420px) {
+    .session-jump-links { grid-template-columns: 1fr; }
+    .sessions-page .session-outcomes .form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+
 </main>

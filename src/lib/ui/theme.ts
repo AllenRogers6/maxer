@@ -1,5 +1,5 @@
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type ThemePreset = 'teal' | 'ocean' | 'forest' | 'violet' | 'rose' | 'custom';
+export type ThemePreset = 'teal' | 'ocean' | 'forest' | 'violet' | 'rose' | 'cobalt' | 'mint' | 'amber' | 'coral' | 'plum' | 'graphite' | 'ruby' | 'custom';
 
 export interface ThemeColors {
   accent: string;
@@ -24,7 +24,14 @@ export const THEME_PRESETS: Record<Exclude<ThemePreset, 'custom'>, { name: strin
   ocean: { name: 'Ocean', accent: '#2563EB' },
   forest: { name: 'Forest', accent: '#23835B' },
   violet: { name: 'Violet', accent: '#7656C8' },
-  rose: { name: 'Rose', accent: '#C34F74' }
+  rose: { name: 'Rose', accent: '#C34F74' },
+  cobalt: { name: 'Cobalt', accent: '#3B5CCC' },
+  mint: { name: 'Mint', accent: '#15846B' },
+  amber: { name: 'Amber', accent: '#A16207' },
+  coral: { name: 'Coral', accent: '#C65D42' },
+  plum: { name: 'Plum', accent: '#8B5CF6' },
+  graphite: { name: 'Graphite', accent: '#475569' },
+  ruby: { name: 'Ruby', accent: '#B93854' }
 };
 
 const DEFAULT_COLORS: ThemeColors = {
@@ -152,6 +159,8 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
   const accentSoft = mixHex(selected.surface, selected.accent, 0.12);
   const accentStrong = ensureContrast(selected.accent, accentSoft);
   const accentForeground = ensureContrast('#FFFFFF', selected.accent);
+  const success = dark ? '#B9E9C8' : '#17633F';
+  const successForeground = ensureContrast('#FFFFFF', success);
 
   return {
     '--mx-accent': selected.accent,
@@ -168,7 +177,8 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-border': selected.border,
     '--mx-border-strong': 'color-mix(in srgb, ' + selected.border + ' 68%, ' + selected.text + ')',
     '--mx-focus': ensureContrast(selected.accent, selected.surface, 3),
-    '--mx-success': dark ? '#B9E9C8' : '#17633F',
+    '--mx-success': success,
+    '--mx-success-foreground': successForeground,
     '--mx-success-soft': dark ? '#193D2D' : '#E7F5EC',
     '--mx-warning': dark ? '#F0D3A2' : '#81520B',
     '--mx-warning-soft': dark ? '#44331A' : '#FFF4E5',
@@ -187,8 +197,23 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--ink': text,
     '--canvas': selected.background,
     '--accent': selected.accent,
+    '--accent-strong': accentStrong,
     '--line': selected.border,
-    '--shadow-card': dark ? '0 8px 28px rgb(0 0 0 / 20%)' : '0 8px 28px rgb(21 55 51 / 5%)'
+    '--shadow-card': dark ? '0 8px 28px rgb(0 0 0 / 20%)' : '0 8px 28px rgb(21 55 51 / 5%)',
+    '--background': selected.background,
+    '--surface': selected.surface,
+    '--panel': selected.surface,
+    '--surface-raised': selected.surface,
+    '--surface-muted': selected.surfaceMuted,
+    '--text': text,
+    '--muted': muted,
+    '--border': selected.border,
+    '--border-color': selected.border,
+    '--success': success,
+    '--success-foreground': successForeground,
+    '--warning': dark ? '#F0D3A2' : '#81520B',
+    '--danger': dark ? '#F3C1C5' : '#A52A31',
+    '--info': dark ? '#C5D8FC' : '#244F9E'
   };
 }
 

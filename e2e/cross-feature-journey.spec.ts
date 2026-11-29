@@ -1,7 +1,122 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 const password = 'maxer-cross-feature-e2e-password';
 const sameOriginHeaders = { origin: 'http://127.0.0.1:4173' };
+
+const themePresets = {
+  teal: '#0D9488',
+  ocean: '#2563EB',
+  forest: '#23835B',
+  violet: '#7656C8',
+  rose: '#C34F74',
+  cobalt: '#3B5CCC',
+  mint: '#15846B',
+  amber: '#A16207',
+  coral: '#C65D42',
+  plum: '#8B5CF6',
+  graphite: '#475569',
+  ruby: '#B93854'
+};
+
+const customTheme = {
+  accent: '#0D9488',
+  background: '#F4F7F8',
+  surface: '#FFFFFF',
+  surfaceMuted: '#EDF3F3',
+  text: '#152428',
+  muted: '#52666A',
+  border: '#D9E4E3'
+};
+
+const themeMatrix = [
+  ...Object.keys(themePresets).flatMap((preset) => [
+    { mode: 'light' as const, preset: preset as keyof typeof themePresets, custom: customTheme },
+    { mode: 'dark' as const, preset: preset as keyof typeof themePresets, custom: customTheme }
+  ]),
+  { mode: 'light' as const, preset: 'custom' as const, custom: customTheme },
+  { mode: 'dark' as const, preset: 'custom' as const, custom: customTheme }
+];
+
+async function captureVisual(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const path = testInfo.outputPath('ui-visual-audit', name);
+  await mkdir(dirname(path), { recursive: true });
+  await page.screenshot({ path, fullPage: true, animations: 'disabled' });
+}
+
+async function auditAccessibleNames(page: Page, route: string): Promise<void> {
+  const issues = await page.evaluate(() => {
+    const failures: string[] = [];
+    const interactive = document.querySelectorAll<HTMLElement>(
+      'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"]'
+    );
+    for (const element of interactive) {
+      if (element.getClientRects().length === 0) continue;
+      const clone = element.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll('[aria-hidden="true"]').forEach((child) => child.remove());
+      const labelledBy = element.getAttribute('aria-labelledby')?.split(/\\s+/).filter(Boolean) ?? [];
+      const referencedName = labelledBy.map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
+      const labels = (element as HTMLInputElement).labels;
+      const associatedName = labels ? Array.from(labels).map((label) => label.textContent?.trim() ?? '').join(' ').trim() : '';
+      const name = [
+        element.getAttribute('aria-label')?.trim(),
+        referencedName,
+        associatedName,
+        clone.textContent?.replace(/\\s+/g, ' ').trim(),
+        element.getAttribute('title')?.trim(),
+        (element as HTMLInputElement).value?.trim()
+      ].find((value) => Boolean(value));
+      if (!name) failures.push('Interactive element has no accessible name: ' + element.outerHTML.slice(0, 180));
+      for (const attribute of ['aria-labelledby', 'aria-describedby']) {
+        const ids = element.getAttribute(attribute)?.split(/\\s+/).filter(Boolean) ?? [];
+        for (const id of ids) if (!document.getElementById(id)) failures.push('Missing ' + attribute + ' target #' + id);
+      }
+    }
+
+    document.querySelectorAll('img').forEach((image) => {
+      if (!image.hasAttribute('alt')) failures.push('Image is missing an alt attribute: ' + image.outerHTML.slice(0, 180));
+    });
+
+    const main = document.querySelector('main');
+    if (!main) failures.push('Page is missing its main landmark.');
+    else if (main.querySelectorAll('h1').length !== 1) failures.push('Main landmark must contain exactly one level-one heading.');
+
+    return failures;
+  });
+
+  expect(issues, route + ' accessibility audit').toEqual([]);
+}
+
+async function applyAndCheckTheme(
+  page: Page,
+  theme: (typeof themeMatrix)[number],
+  route: string
+): Promise<void> {
+  await page.evaluate((preferences) => {
+    localStorage.setItem('maxer-theme-v1', JSON.stringify(preferences));
+    window.dispatchEvent(new Event('maxer-ui-preferences-change'));
+  }, theme);
+
+  const actual = await page.evaluate(() => {
+    const root = document.documentElement;
+    const styles = getComputedStyle(root);
+    return {
+      mode: root.getAttribute('data-theme'),
+      accent: styles.getPropertyValue('--mx-accent').trim(),
+      background: styles.getPropertyValue('--mx-background').trim(),
+      surface: styles.getPropertyValue('--mx-surface').trim(),
+      text: styles.getPropertyValue('--mx-text').trim()
+    };
+  });
+  const expectedAccent = theme.preset === 'custom' ? customTheme.accent : themePresets[theme.preset];
+  expect(actual.mode, route + ' theme mode').toBe(theme.mode);
+  expect(actual.accent.toLowerCase(), route + ' accent for ' + theme.preset).toBe(expectedAccent.toLowerCase());
+  expect(actual.background, route + ' background token for ' + theme.preset).not.toBe('');
+  expect(actual.surface, route + ' surface token for ' + theme.preset).not.toBe('');
+  expect(actual.text, route + ' text token for ' + theme.preset).not.toBe('');
+}
+
 
 test.afterEach(async ({ page }) => {
   const status = await page.request.get('/api/auth/status');
@@ -15,15 +130,44 @@ test.afterEach(async ({ page }) => {
   expect(deleted.status(), 'cross-feature workspace cleanup').toBe(200);
 });
 
-test('cross-feature journey connects jobs, recommendations, permissions, notifications, and progress', async ({ page }) => {
-  test.setTimeout(120_000);
+test('cross-feature journey connects jobs, recommendations, permissions, notifications, and progress', async ({ page }, testInfo) => {
+  test.setTimeout(600_000);
   await page.context().clearCookies();
   const authState = await page.request.get('/api/auth/status');
   expect(authState.status()).toBe(200);
   expect(await authState.json()).toEqual({ initialized: false, authenticated: false });
 
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/welcome');
+  await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible();
+  await captureVisual(page, testInfo, 'welcome-desktop.png');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const welcomeDimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth
+  }));
+  expect(welcomeDimensions.document, 'welcome must not overflow on mobile').toBeLessThanOrEqual(welcomeDimensions.viewport + 1);
+  await captureVisual(page, testInfo, 'welcome-mobile.png');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, '/welcome');
+  await applyAndCheckTheme(page, { mode: 'dark', preset: 'teal', custom: customTheme }, '/welcome');
+  await captureVisual(page, testInfo, 'welcome-desktop-dark.png');
+  await applyAndCheckTheme(page, { mode: 'light', preset: 'teal', custom: customTheme }, '/welcome');
+
   await page.goto('/?setup=account');
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const accountSetupDimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth
+  }));
+  expect(accountSetupDimensions.document, 'account setup must not overflow on mobile').toBeLessThanOrEqual(accountSetupDimensions.viewport + 1);
+  await captureVisual(page, testInfo, 'account-setup-mobile.png');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, '/?setup=account');
+  await applyAndCheckTheme(page, { mode: 'dark', preset: 'teal', custom: customTheme }, '/?setup=account');
+  await captureVisual(page, testInfo, 'account-setup-desktop-dark.png');
+  await applyAndCheckTheme(page, { mode: 'light', preset: 'teal', custom: customTheme }, '/?setup=account');
   await page.getByLabel('Create a password').fill(password);
   await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create local account' }).click();
@@ -34,6 +178,19 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   await page.getByLabel('Search location').fill('Bloomington, MN');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByLabel('I reviewed these details and confirm they accurately represent my profile and job-search preferences.').check();
+  await captureVisual(page, testInfo, 'onboarding-review-desktop.png');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const onboardingDimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth
+  }));
+  expect(onboardingDimensions.document, 'onboarding must not overflow on mobile').toBeLessThanOrEqual(onboardingDimensions.viewport + 1);
+  await captureVisual(page, testInfo, 'onboarding-review-mobile.png');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, '/onboarding');
+  await applyAndCheckTheme(page, { mode: 'dark', preset: 'teal', custom: customTheme }, '/onboarding');
+  await captureVisual(page, testInfo, 'onboarding-review-desktop-dark.png');
+  await applyAndCheckTheme(page, { mode: 'light', preset: 'teal', custom: customTheme }, '/onboarding');
   await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
   await page.waitForURL((url) => url.pathname === '/');
   const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
@@ -74,6 +231,14 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(jobResponse.status()).toBe(201);
   const job = await jobResponse.json() as { id: string };
   expect(job.id).toMatch(/^[0-9a-f-]{36}$/i);
+
+  const applicationResponse = await page.request.post('/api/applications', {
+    headers: sameOriginHeaders,
+    data: { jobId: job.id }
+  });
+  expect(applicationResponse.status()).toBe(201);
+  const application = await applicationResponse.json() as { id: string };
+  expect(application.id).toMatch(/^[0-9a-f-]{36}$/i);
 
   const sessionId = '00000000-0000-4000-8000-000000000021';
   const impressionId = '00000000-0000-4000-8000-000000000022';
@@ -185,7 +350,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
       description: 'Tests capability installation and revocation.',
       rules: { matchTerms: ['support'], excludeTerms: [], scoreAdjustment: 1, badge: 'Support', categorySlugs: [] },
       sourceCode: "Maxer.registerPage({ id: 'cross-feature', title: 'Cross Feature', render() {} });",
-      permissions: ['storage', 'jobs.read']
+      permissions: ['storage', 'jobs.read', 'ui.pages']
     }
   });
   expect(pluginResponse.status()).toBe(201);
@@ -193,7 +358,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   const pluginListing = await page.request.get('/api/plugins');
   expect(pluginListing.status()).toBe(200);
   expect((await pluginListing.json()).plugins).toEqual([
-    expect.objectContaining({ id: plugin.id, enabled: false, permissions: ['storage', 'jobs.read'] })
+    expect.objectContaining({ id: plugin.id, enabled: false, permissions: ['storage', 'jobs.read', 'ui.pages'] })
   ]);
 
   const enabled = await page.request.patch('/api/plugins/' + plugin.id, {
@@ -204,7 +369,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
       description: 'Tests capability installation and revocation.',
       rules: { matchTerms: ['support'], excludeTerms: [], scoreAdjustment: 1, badge: 'Support', categorySlugs: [] },
       sourceCode: "Maxer.registerPage({ id: 'cross-feature', title: 'Cross Feature', render() {} });",
-      permissions: ['storage', 'jobs.read'],
+      permissions: ['storage', 'jobs.read', 'ui.pages'],
       enabled: true
     }
   });
@@ -223,7 +388,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
       description: 'Tests capability installation and revocation.',
       rules: { matchTerms: ['support'], excludeTerms: [], scoreAdjustment: 1, badge: 'Support', categorySlugs: [] },
       sourceCode: "Maxer.registerPage({ id: 'cross-feature', title: 'Cross Feature', render() {} });",
-      permissions: ['jobs.read'],
+      permissions: ['jobs.read', 'ui.pages'],
       enabled: true
     }
   });
@@ -240,7 +405,7 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
       description: 'Tests capability installation and revocation.',
       rules: { matchTerms: ['support'], excludeTerms: [], scoreAdjustment: 1, badge: 'Support', categorySlugs: [] },
       sourceCode: "Maxer.registerPage({ id: 'cross-feature', title: 'Cross Feature', render() {} });",
-      permissions: ['jobs.read'],
+      permissions: ['jobs.read', 'ui.pages'],
       enabled: true
     }
   });
@@ -248,7 +413,6 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   const deniedStorage = await page.request.get('/api/plugins/' + plugin.id + '/storage?key=journey.state');
   expect(deniedStorage.status()).toBe(403);
   expect((await deniedStorage.json()).error).toMatch(/storage permission/i);
-  expect((await page.request.delete('/api/plugins/' + plugin.id, { headers: sameOriginHeaders })).status()).toBe(200);
 
   const finalProgress = await page.request.get('/api/progress');
   expect(finalProgress.status()).toBe(200);
@@ -257,9 +421,82 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(snapshot.unlockedAchievements).toBeGreaterThan(0);
   expect(snapshot.goals.find((goal: { period: string; metric: string }) => goal.period === 'weekly' && goal.metric === 'saved_jobs')?.progress).toBe(1);
 
-  for (const route of ['/progress', '/sources', '/plugins', '/preferences']) {
+  const auditedRoutes = [
+    '/',
+    '/accounts',
+    '/application-sessions',
+    '/applications',
+    '/browser-profiles',
+    '/career-finder',
+    '/career-finder/10-1000',
+    '/categories',
+    '/diagnostics',
+    '/extension',
+    '/insights',
+    '/needs-you',
+    '/needs-you/receipt/' + application.id,
+    '/plugins',
+    '/plugins/' + plugin.id,
+    '/preferences',
+    '/progress',
+    '/resume-builder',
+    '/resumes',
+    '/sources',
+    '/vault',
+    '/test-harness/components',
+    '/tailor/' + job.id,
+    '/cover-letters/' + job.id
+  ];
+
+  const desktopViewport = { width: 1440, height: 1000 };
+  await page.setViewportSize(desktopViewport);
+  for (const route of auditedRoutes) {
     const response = await page.goto(route);
     expect(response?.status() ?? 0, route + ' must render successfully').toBe(200);
-    await expect(page.locator('body')).not.toContainText('Internal Error');
+    await expect(page.getByRole('main'), route + ' must expose its main landmark').toHaveCount(1);
+    await expect(page.locator('h1').first(), route + ' must expose a page heading').toBeVisible();
+    await expect(page.locator('body'), route + ' must not show an internal error').not.toContainText('Internal Error');
+    await auditAccessibleNames(page, route);
+
+    for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, route);
+
+    await page.evaluate((preferences) => {
+      localStorage.setItem('maxer-theme-v1', JSON.stringify(preferences));
+      window.dispatchEvent(new Event('maxer-ui-preferences-change'));
+    }, { mode: 'light', preset: 'teal', custom: customTheme });
+    const screenshotName = route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+    await captureVisual(page, testInfo, screenshotName + '-desktop-light.png');
+    await applyAndCheckTheme(page, { mode: 'dark', preset: 'teal', custom: customTheme }, route);
+    await captureVisual(page, testInfo, screenshotName + '-desktop-dark.png');
+    await applyAndCheckTheme(page, { mode: 'light', preset: 'teal', custom: customTheme }, route);
   }
+
+  const responsiveViewports = [
+    { width: 1440, height: 1000 },
+    { width: 1024, height: 768 },
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+    { width: 320, height: 720 }
+  ];
+
+  for (const viewport of responsiveViewports) {
+    await page.setViewportSize(viewport);
+    for (const route of auditedRoutes) {
+      const response = await page.goto(route);
+      expect(response?.status() ?? 0, route + ' must render at ' + viewport.width + 'px').toBe(200);
+      const dimensions = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth
+      }));
+      expect(
+        dimensions.document,
+        route + ' must not overflow horizontally at ' + viewport.width + 'px'
+      ).toBeLessThanOrEqual(dimensions.viewport + 1);
+      if (viewport.width === 390) {
+        await captureVisual(page, testInfo, route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') + '-mobile.png');
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  expect((await page.request.delete('/api/plugins/' + plugin.id, { headers: sameOriginHeaders })).status()).toBe(200);
 });

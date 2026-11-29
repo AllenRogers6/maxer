@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { invalidateAll } from '$app/navigation';
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import ResumePdfViewer from '#lib/components/ResumePdfViewer.svelte';
   import ResumePdfThumbnail from '#lib/components/ResumePdfThumbnail.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   export let data: PageData;
   let resumeSearch = '';
   let resumes = [...data.resumes];
@@ -184,7 +188,9 @@
       if (!response.ok) throw new Error(result.error ?? 'Resume could not be uploaded.');
       selectedFile = null;
       notice = 'Resume uploaded and saved locally.';
-      location.reload();
+      await invalidateAll();
+      resumes = [...data.resumes];
+      libraryItems = [...data.libraryItems];
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be uploaded.';
     } finally {
@@ -305,18 +311,48 @@
 
 </script>
 
-<svelte:head><title>Resumes · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">PRIVATE DOCUMENTS</p>
-  <h1>Resumes</h1>
-  <p class="muted">PDF and DOCX files are parsed locally on this device. Extracted fields are suggestions only; nothing becomes your confirmed profile until you review and confirm it.</p>
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+<svelte:head>
+  <title>Resumes · Maxer</title>
+  <meta name="description" content="Manage your confirmed career profile, imported originals, generated resumes, and job-tailored versions." />
+</svelte:head>
+<main class="content standalone resume-library-page">
+  <PageHeader
+    title="Resumes & profile"
+    description="Keep your career details accurate, maintain reusable resume versions, and tailor a copy for each application."
+  >
+    <svelte:fragment slot="actions">
 
-  <section class="panel">
-    <div class="section-heading"><div><h2>Resume tools</h2><p class="fine-print">Generate a general resume or tailor it to one saved job.</p></div><a class="secondary" href="/resume-builder">Generate resume</a></div>
-    <h2>Upload a resume</h2>
+    <a  class="secondary" href="/resume-builder">Open Resume Studio</a>
+    <a  class="quiet-button" href="/">Find jobs to tailor for</a>
+    </svelte:fragment>
+  </PageHeader>
+
+  <section class="resume-workflow" aria-label="Resume workflow">
+    <a class="resume-workflow-step" href={confirmedProfile || !profileDraft ? "#profile" : "#profile-draft"}>
+      <span class="resume-workflow-number">01</span>
+      <span><strong>Confirm your profile</strong><small>{confirmedProfile ? 'Your details are confirmed and ready to reuse.' : 'Review and confirm details before autofill.'}</small></span>
+      <Badge tone={confirmedProfile ? 'success' : 'warning'}>{confirmedProfile ? 'Ready' : 'Review'}</Badge>
+    </a>
+    <a class="resume-workflow-step" href="#import-resume">
+      <span class="resume-workflow-number">02</span>
+      <span><strong>Import or create a resume</strong><small>{libraryItems.length} saved {libraryItems.length === 1 ? 'version' : 'versions'} in your library.</small></span>
+      <Icon name="arrow_forward" size={17} />
+    </a>
+    <a class="resume-workflow-step" href="/resume-builder">
+      <span class="resume-workflow-number">03</span>
+      <span><strong>Tailor for a job</strong><small>Start from a saved job and adapt a separate copy.</small></span>
+      <Icon name="arrow_forward" size={17} />
+    </a>
+  </section>
+
+  {#if notice}<p class="notice resume-feedback" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error resume-feedback" role="alert">{errorMessage}</p>{/if}
+
+  <section class="panel resume-upload-panel" id="import-resume">
+    <div class="section-heading">
+      <div><p class="eyebrow">ADD A SOURCE DOCUMENT</p><h2>Import an existing resume</h2><p class="fine-print">PDF and DOCX files are parsed locally. Extracted fields are suggestions only; nothing becomes your confirmed profile until you review and confirm it.</p></div>
+      <Badge>Private · local</Badge>
+    </div>
     <p class="fine-print">PDF and DOCX only · 10 MiB maximum per file · 50 MiB total storage · up to 20 files. Files are stored unchanged.</p>
     <form class="compact-form" onsubmit={upload}>
       <label for="resume-file">Resume file</label>
@@ -327,7 +363,7 @@
   </section>
 
   {#if !confirmedProfile && !profileDraft}
-    <section class="panel section"><h2>Create your local profile without uploading a resume</h2><p class="muted">Enter your own details and confirm them. Maxer will use only the information you provide for matching and application autofill.</p><button class="secondary" type="button" onclick={editConfirmedProfile}>Create profile manually</button></section>
+    <section class="panel section" id="profile"><h2>Create your local profile without uploading a resume</h2><p class="muted">Enter your own details and confirm them. Maxer will use only the information you provide for matching and application autofill.</p><button class="secondary" type="button" onclick={editConfirmedProfile}>Create profile manually</button></section>
   {/if}
 
   {#if confirmedProfile}
@@ -364,7 +400,7 @@
   {/if}
 
   {#if profileDraft && reviewStage === 'edit'}
-    <section class="panel section">
+    <section class="panel section" id="profile-draft">
       <p class="eyebrow">STEP 1 OF 2 · EDIT EXTRACTED DETAILS</p>
       <h2>Review your profile details</h2>
       <p class="muted">{extractionLabel}. Check the candidate details and each section. Correct errors, remove irrelevant information, and add anything the parser missed. Empty sections are allowed.</p>
@@ -466,7 +502,7 @@
     </section>
   {/if}
 
-  <section class="section stored-resume-library">
+  <section class="section stored-resume-library" id="library">
     <div class="section-heading">
       <div><p class="eyebrow">RESUME LIBRARY</p><h2>Stored resumes</h2><p class="fine-print">Imported originals, saved Resume Studio versions, and job-tailored resumes.</p></div>
       <div class="library-counts"><strong>{libraryItems.length}</strong><span>saved</span><small>{resumes.length} / 20 imported files</small></div>
@@ -486,45 +522,52 @@
       <div class="resume-card-grid library-card-grid">
         {#each pagedLibraryItems as item (item.kind + ':' + item.id)}
           <article class="job-card library-resume-card">
-            <div class="library-preview-sheet" role="button" tabindex="0" aria-label={'Preview ' + item.name}
-              onclick={() => previewResume(item)}
-              onkeydown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  void previewResume(item);
-                }
-              }}>
-              <ResumePdfThumbnail src={item.previewUrl} />
-              <span class="library-preview-label">First page · click to preview full document</span>
-            </div>
-            <div class="library-resume-copy">
-              <div class="library-item-meta">
-                <span class={'library-kind library-kind-' + item.kind}>{item.kind === 'uploaded' ? 'Imported' : item.kind === 'builder' ? 'Resume Studio' : 'Job tailored'}</span>
-                <span>{item.format}</span>
-              </div>
-              <h3>{item.name}</h3>
-              <p class="fine-print">{item.details}</p>
-              <p class="fine-print">Updated {new Date(item.updatedAt).toLocaleString()}</p>
-              <div class="job-actions library-actions">
-                <button class="secondary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}>Preview</button>
-                <a class="secondary" href={item.editUrl}>{item.kind === 'builder' ? 'Edit resume' : 'Edit a copy'}</a>
-                {#if item.kind === 'uploaded'}
-                  <a href={'/api/resumes/' + item.id}>Download original</a>
-                  <button class="quiet-button" type="button" onclick={() => extractResume(item.id, item.name)} disabled={busy}>Extract details</button>
-                  <DisclosureSection id={'resume-delete-' + item.id} title="Advanced" summary="Delete original file" tier="advanced" description="This permanently removes the original uploaded file from local storage. Saved and tailored resume copies are managed separately.">
-                    <button class="danger-button" type="button" onclick={() => requestRemoveResume(item.id)} disabled={busy}>Delete file</button>
-                  </DisclosureSection>
-                {/if}
+            <div class="library-preview-sheet">
+              <button class="library-preview-open" type="button" aria-label={'Preview ' + item.name} onclick={() => previewResume(item)}>
+                <ResumePdfThumbnail src={item.previewUrl} />
+                <span class="sr-only">Preview {item.name}</span>
+              </button>
+              <div class="library-preview-overlay">
+                <div class="library-resume-copy">
+                  <div class="library-preview-topline">
+                    <span class="library-preview-kind"><Icon name="description" size={14} />Resume</span>
+                    <span class="library-preview-format">{item.format}</span>
+                  </div>
+                  <strong class="library-preview-name" title={item.name}>{item.name}</strong>
+                  <p class="library-preview-details">{item.details}</p>
+                  <div class="library-preview-updated"><Icon name="schedule" size={13} /><span>Updated {new Date(item.updatedAt).toLocaleDateString()}</span></div>
+                  <div class="library-preview-actions">
+                    <button class="library-preview-primary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}><Icon name="visibility" size={16} />Preview</button>
+                    <a class="library-preview-edit" href={item.editUrl}><Icon name="edit" size={16} />{item.kind === 'builder' ? 'Edit resume' : 'Edit copy'}</a>
+                  </div>
+                  {#if item.kind === 'uploaded'}
+                    <details class="library-preview-more">
+                      <summary><span><Icon name="more_horiz" size={16} />More actions</span></summary>
+                      <div class="library-preview-more-content">
+                        <div class="library-preview-secondary-actions">
+                          <a href={'/api/resumes/' + item.id}><Icon name="download" size={14} />Download original</a>
+                          <button type="button" onclick={() => extractResume(item.id, item.name)} disabled={busy}><Icon name="auto_fix_high" size={14} />Extract details</button>
+                        </div>
+                        <div class="library-preview-delete">
+                          <p>Removes only this imported original. Saved and tailored copies remain.</p>
+                          <button class="danger-button" type="button" onclick={() => requestRemoveResume(item.id)} disabled={busy}><Icon name="delete_outline" size={14} />Delete original</button>
+                        </div>
+                      </div>
+                    </details>
+                  {/if}
+                </div>
               </div>
             </div>
           </article>
         {/each}
       </div>
+      {#if libraryPageCount > 1}
       <nav class="library-pagination" aria-label="Resume library pages">
         <button class="secondary" type="button" onclick={() => libraryPageNumber = Math.max(1, libraryPageNumber - 1)} disabled={libraryPageNumber <= 1}>Previous</button>
         <span>Page <strong>{libraryPageNumber}</strong> of {libraryPageCount} <small>· {filteredLibraryItems.length} resumes</small></span>
         <button class="secondary" type="button" onclick={() => libraryPageNumber = Math.min(libraryPageCount, libraryPageNumber + 1)} disabled={libraryPageNumber >= libraryPageCount}>Next</button>
       </nav>
+      {/if}
     {/if}
   </section>
   <Dialog bind:open={deleteDialogOpen} title="Delete resume?" description="This permanently removes the original file from local resume storage.">
@@ -554,32 +597,164 @@
 </main>
 
 <style>
+  .resume-library-page :global(.ui-page-header) { margin-bottom: 19px; }
+  .resume-library-page :global(.ui-page-description) { max-width: 760px; }
+  .resume-workflow { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 19px; }
+  .resume-workflow-step { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 13px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); color: var(--mx-text); text-decoration: none; box-shadow: none; transition: border-color var(--mx-motion-fast),background var(--mx-motion-fast),transform var(--mx-motion-fast); }
+  .resume-workflow-step:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-text); transform: translateY(-1px); }
+  .resume-workflow-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 10px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 11px; font-weight: 850; font-variant-numeric: tabular-nums; }
+  .resume-workflow-step > span:nth-child(2) { display: grid; gap: 3px; min-width: 0; }
+  .resume-workflow-step strong { color: var(--mx-text); font-size: 12px; }
+  .resume-workflow-step small { color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
+  .resume-workflow-step > :global(.material-symbols-outlined) { color: var(--mx-accent-strong); }
+  .resume-feedback { margin-bottom: 16px; }
+  .resume-upload-panel { scroll-margin-top: 22px; }
+  .resume-upload-panel .section-heading { align-items: flex-start; }
+  .resume-upload-panel .section-heading h2 { margin: 0; font-size: 19px; }
+  .resume-upload-panel .section-heading p { max-width: 710px; margin: 5px 0 0; line-height: 1.5; }
+  .resume-library-page #profile,.resume-library-page #library { scroll-margin-top: 22px; }
   .stored-resume-library { display: grid; gap: 1rem; }
   .stored-resume-library > .section-heading { align-items: flex-start; }
-  .library-counts { display: grid; justify-items: end; gap: .1rem; color: var(--muted, #667085); font-size: .75rem; }
-  .library-counts strong { color: var(--text, #172b2e); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .library-counts { display: grid; justify-items: end; gap: .1rem; color: var(--mx-muted); font-size: .75rem; }
+  .library-counts strong { color: var(--mx-text); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
   .library-counts small { margin-top: .25rem; }
-  .library-card-grid { align-items: stretch; }
-  .library-resume-card { display: grid; grid-template-columns: minmax(105px, .34fr) minmax(0, 1fr); gap: .9rem; min-width: 0; }
-  .library-preview-sheet { display: grid; justify-items: center; align-content: start; gap: .4rem; min-width: 0; padding: .55rem; border: 1px solid var(--border, #d8dee5); border-radius: 10px; background: var(--surface-muted, rgba(120,130,140,.05)); color: inherit; cursor: pointer; text-align: center; }
-  .library-preview-label { color: var(--muted, #667085); font-size: .68rem; }
-  .library-resume-copy { display: grid; align-content: start; gap: .35rem; min-width: 0; }
-  .library-resume-copy h3 { margin: 0; overflow-wrap: anywhere; font-size: 1rem; }
-  .library-resume-copy p { margin: 0; overflow-wrap: anywhere; }
-  .library-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; color: var(--muted, #667085); font-size: .7rem; }
-  .library-kind { display: inline-flex; padding: .2rem .45rem; border-radius: 5px; background: var(--surface-muted, rgba(120,130,140,.1)); color: var(--text, #344054); font-weight: 700; }
-  .library-kind-builder { background: rgba(10,97,100,.1); color: #0a6164; }
-  .library-kind-tailored { background: rgba(109,74,160,.1); color: #6d4aa0; }
-  .library-actions { align-items: center; margin-top: .35rem; gap: .45rem; }
-  .library-actions button, .library-actions a { min-height: 32px; padding: .35rem .6rem; font-size: .76rem; }
-  .library-pagination { display: flex; justify-content: center; align-items: center; gap: .8rem; padding: .75rem 0; color: var(--muted, #667085); font-size: .82rem; }
+  .stored-resume-library > .resume-search { width: min(100%, 400px); justify-self: start; margin-inline: 0; }
+  .library-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px)); justify-content: start; align-items: stretch; }
+  .library-resume-card { display: block; width: 100%; max-width: 240px; min-width: 0; padding: 0; overflow: hidden; }
+  .library-preview-sheet { position: relative; display: grid; align-content: start; width: 100%; max-width: 240px; min-width: 0; min-height: 320px; margin-inline: auto; overflow: hidden; border: 0; border-radius: inherit; background: var(--mx-surface-muted); }
+  .library-preview-open { display: grid; place-items: center; width: 100%; min-width: 0; min-height: 320px; padding: 12px; overflow: hidden; border: 0; border-radius: inherit; background: var(--mx-surface-muted); cursor: zoom-in; }
+  .library-preview-open :global(.resume-thumbnail) { width: 100%; max-width: 212px; height: 278px; min-height: 278px; aspect-ratio: .76; }
+  .library-preview-open :global(canvas) { width: 100%; height: auto; max-width: 100%; max-height: 100%; }
+  .library-preview-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    align-content: stretch;
+    padding: 15px;
+    overflow-y: auto;
+    background:
+      radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--mx-accent) 30%, transparent), transparent 48%),
+      linear-gradient(155deg, rgb(8 23 27 / 97%), rgb(19 39 43 / 96%));
+    color: #fff;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(5px);
+    transition: opacity var(--mx-motion-fast), visibility var(--mx-motion-fast), transform var(--mx-motion-fast);
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 30%) transparent;
+  }
+  .library-preview-sheet:hover .library-preview-overlay,
+  .library-preview-sheet:focus-within .library-preview-overlay { opacity: 1; visibility: visible; transform: translateY(0); }
+  .library-preview-sheet { transition: box-shadow var(--mx-motion-fast), border-color var(--mx-motion-fast); }
+  .library-preview-sheet:hover { box-shadow: 0 12px 30px rgb(5 20 24 / 20%); }
+  .library-resume-copy { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; align-content: stretch; gap: 10px; width: 100%; min-width: 0; height: 100%; }
+  .library-preview-topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  .library-preview-kind { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: rgb(255 255 255 / 76%); font-size: 11px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
+  .library-preview-kind :global(.mx-icon) { color: var(--mx-accent-strong); font-size: 11px; }
+  .library-preview-format { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 7px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 6px; background: rgb(255 255 255 / 8%); color: rgb(255 255 255 / 76%); font-size: 11px; font-weight: 800; letter-spacing: .04em; }
+  .library-preview-name { display: -webkit-box; overflow: hidden; margin: 1px 0 0; color: #fff; font-size: 1.02rem; font-weight: 820; letter-spacing: -.025em; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .library-preview-details { display: -webkit-box; overflow: hidden; align-self: start; margin: 0; color: rgb(255 255 255 / 77%); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .library-preview-updated { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; color: rgb(255 255 255 / 62%); font-size: 11px; line-height: 1.3; }
+  .library-preview-updated :global(.mx-icon) { flex: 0 0 auto; color: rgb(255 255 255 / 58%); }
+  .library-preview-overlay .library-preview-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 0; }
+  .library-preview-overlay .library-preview-actions a,
+  .library-preview-overlay .library-preview-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 8px;
+    border: 1px solid rgb(255 255 255 / 22%);
+    border-radius: 9px;
+    background: rgb(255 255 255 / 8%);
+    color: #fff;
+    font-size: .69rem;
+    font-weight: 760;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background var(--mx-motion-fast), border-color var(--mx-motion-fast), transform var(--mx-motion-fast);
+  }
+  .library-preview-overlay .library-preview-actions :global(.mx-icon) { flex: 0 0 auto; }
+  .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent-strong); background: var(--mx-accent); color: var(--mx-accent-foreground); box-shadow: 0 3px 10px color-mix(in srgb, var(--mx-accent) 24%, transparent); }
+  .library-preview-overlay .library-preview-actions a:hover,
+  .library-preview-overlay .library-preview-actions button:hover { border-color: rgb(255 255 255 / 42%); background: rgb(255 255 255 / 16%); color: #fff; transform: translateY(-1px); }
+  .library-preview-overlay .library-preview-primary:hover { border-color: var(--mx-accent-hover); background: var(--mx-accent-hover); color: var(--mx-accent-foreground); }
+  .library-preview-overlay .library-preview-actions button:disabled { opacity: .55; cursor: wait; transform: none; }
+  .library-preview-more { min-width: 0; border-top: 1px solid rgb(255 255 255 / 16%); padding-top: 5px; }
+  .library-preview-more > summary { display: flex; align-items: center; min-height: 44px; color: rgb(255 255 255 / 75%); cursor: pointer; font-size: 11px; font-weight: 740; list-style: none; }
+  .library-preview-more > summary::-webkit-details-marker { display: none; }
+  .library-preview-more > summary span { display: inline-flex; align-items: center; gap: 5px; }
+  .library-preview-more > summary:hover { color: #fff; }
+  .library-preview-more-content { display: grid; gap: 8px; padding-top: 6px; }
+  .library-preview-secondary-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .library-preview-secondary-actions a,
+  .library-preview-secondary-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 5px 6px;
+    border: 1px solid rgb(255 255 255 / 18%);
+    border-radius: 7px;
+    background: rgb(255 255 255 / 6%);
+    color: rgb(255 255 255 / 88%);
+    font-size: .68rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+  }
+  .library-preview-secondary-actions :global(.mx-icon) { flex: 0 0 auto; }
+  .library-preview-secondary-actions button:disabled { opacity: .55; cursor: wait; }
+  .library-preview-delete { display: grid; gap: 6px; padding-top: 7px; border-top: 1px solid rgb(255 255 255 / 13%); }
+  .library-preview-delete p { margin: 0; color: rgb(255 255 255 / 62%); font-size: 11px; line-height: 1.4; }
+  .library-preview-overlay .library-preview-delete .danger-button { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-height: 44px; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--mx-danger) 68%, white); border-radius: 7px; background: color-mix(in srgb, var(--mx-danger) 84%, transparent); color: #fff; font-size: .7rem; font-weight: 750; }
+  .library-kind { display: inline-flex; padding: .2rem .45rem; border-radius: 5px; background: var(--mx-surface-muted); color: var(--mx-text); font-weight: 700; }
+  .library-kind-builder { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .library-kind-tailored { background: var(--mx-info-soft); color: var(--mx-info); }
+  .library-kind { display: inline-flex; padding: .2rem .45rem; border-radius: 5px; background: var(--mx-surface-muted); color: var(--mx-text); font-weight: 700; }
+  .library-kind-builder { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .library-kind-tailored { background: var(--mx-info-soft); color: var(--mx-info); }
+  .library-pagination { display: flex; justify-content: center; align-items: center; gap: .8rem; padding: .75rem 0; color: var(--mx-muted); font-size: .82rem; }
   .library-pagination span { min-width: 150px; text-align: center; }
-  .library-pagination small { display: block; font-size: .7rem; }
+  .library-pagination small { display: block; font-size: 12px; }
   .library-preview-actions { margin-top: .7rem; }
+  @media (max-width: 900px) { .resume-workflow { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) {
+    .resume-library-page :global(.ui-page-actions) { width: 100%; }
+    .resume-library-page :global(.ui-page-actions a) { flex: 1 1 auto; }
+    .resume-workflow-step { padding: 11px; }
+  }
+  @media (hover: none) {
+    .library-preview-open { min-height: 250px; }
+    .library-preview-open :global(.resume-thumbnail) { height: 230px; min-height: 230px; max-height: 230px; }
+    .library-preview-overlay { position: relative; inset: auto; opacity: 1; visibility: visible; padding: 14px; border-top: 1px solid var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
+    .library-resume-copy { height: auto; grid-template-rows: auto; }
+    .library-preview-overlay { background: var(--mx-surface); color: var(--mx-text); }
+    .library-preview-kind, .library-preview-details, .library-preview-updated { color: var(--mx-muted); }
+    .library-preview-kind :global(.mx-icon), .library-preview-updated :global(.mx-icon) { color: var(--mx-accent-strong); }
+    .library-preview-format { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-muted); }
+    .library-preview-name { color: var(--mx-text); }
+    .library-preview-overlay .library-preview-actions a, .library-preview-overlay .library-preview-actions button { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
+    .library-preview-overlay .library-preview-primary { border-color: var(--mx-accent-strong); background: var(--mx-accent); color: var(--mx-accent-foreground); }
+    .library-preview-more { border-color: var(--mx-border); }
+    .library-preview-more > summary { color: var(--mx-muted); }
+    .library-preview-secondary-actions a, .library-preview-secondary-actions button { border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
+    .library-preview-delete { border-color: var(--mx-border); }
+    .library-preview-delete p { color: var(--mx-muted); }
+    .library-preview-overlay .library-preview-delete .danger-button { border-color: var(--mx-danger); background: var(--mx-danger); color: var(--mx-danger-foreground); }
+  }
   @media (max-width: 620px) {
-    .library-resume-card { grid-template-columns: 92px minmax(0, 1fr); gap: .65rem; padding: .7rem; }
-    .library-preview-sheet { padding: .35rem; }
-    .resume-thumbnail { min-height: 135px; }
+    .library-resume-card { grid-template-columns: minmax(0, 1fr); gap: .65rem; padding: .7rem; }
+    .library-preview-sheet { width: min(100%, 220px); justify-self: center; }
     .library-pagination { gap: .45rem; }
   }
 </style>

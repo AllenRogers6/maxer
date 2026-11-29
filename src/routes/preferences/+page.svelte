@@ -5,11 +5,43 @@
   import { onDestroy, onMount } from 'svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import { applyMatchScoringPreset, MATCH_SCORING_PRESETS, type MatchPresetId } from '#lib/match-scoring-presets.js';
   import { ICON_KEYS, ICON_LABELS, ICON_OPTIONS, ICON_STYLES, loadIconPreferences, saveIconPreferences, type IconPreferences } from '#lib/ui/icons.js';
   import { applyThemePreferences, defaultThemePreferences, loadThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemePreset, type ThemePreferences } from '#lib/ui/theme.js';
   import { applyMotionPreference, defaultInterfacePreferences, loadInterfacePreferences, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   export let data: PageData;
+
+  type PendingPreferenceConfirmation =
+    | { kind: 'reset-signals'; scope: 'behavior' | 'feedback' | 'all'; title: string; description: string; buttonLabel: string; variant: 'danger' }
+    | { kind: 'purge-snapshots'; retentionDays: 30 | 90 | 365; title: string; description: string; buttonLabel: string; variant: 'danger' }
+    | { kind: 'remove-managed-ai'; title: string; description: string; buttonLabel: string; variant: 'danger' }
+    | { kind: 'database-encryption'; enabled: boolean; title: string; description: string; buttonLabel: string; variant: 'primary' };
+  let pendingPreferenceConfirmation: PendingPreferenceConfirmation | null = null;
+  let preferenceConfirmationOpen = false;
+  let preferenceConfirmationBusy = false;
+
+  function requestPreferenceConfirmation(action: PendingPreferenceConfirmation) {
+    pendingPreferenceConfirmation = action;
+    preferenceConfirmationOpen = true;
+  }
+
+  async function confirmPreferenceAction() {
+    const action = pendingPreferenceConfirmation;
+    if (!action || preferenceConfirmationBusy) return;
+    preferenceConfirmationBusy = true;
+    preferenceConfirmationOpen = false;
+    try {
+      if (action.kind === 'reset-signals') await performResetRecommendationSignals(action.scope);
+      else if (action.kind === 'purge-snapshots') await performPurgeOldProfileSnapshots(action.retentionDays);
+      else if (action.kind === 'remove-managed-ai') await performRemoveManagedLocalAi();
+      else await performDatabaseEncryption(action.enabled);
+    } finally {
+      preferenceConfirmationBusy = false;
+      pendingPreferenceConfirmation = null;
+    }
+  }
 
   let themePreferences: ThemePreferences = defaultThemePreferences();
   let interfacePreferences: InterfacePreferences = defaultInterfacePreferences();
@@ -58,9 +90,16 @@
   }
 
   onMount(() => {
-    void loadBrowserDebugLogs();
-    const interval = window.setInterval(() => { if (browserDebugEnabled) void loadBrowserDebugLogs(); }, 2000);
-    return () => window.clearInterval(interval);
+    const refreshVisibleLogs = () => {
+      if (browserDebugEnabled && document.visibilityState === 'visible') void loadBrowserDebugLogs();
+    };
+    refreshVisibleLogs();
+    const interval = window.setInterval(refreshVisibleLogs, 5000);
+    document.addEventListener('visibilitychange', refreshVisibleLogs);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshVisibleLogs);
+    };
   });
 
   function persistTheme() {
@@ -632,9 +671,16 @@
     }
   }
 
-  async function resetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all') {
+  function resetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all') {
     const label = scope === 'all' ? 'all learned behavior and feedback signals' : scope === 'behavior' ? 'saved-job and application behavior history' : 'recommendation feedback history';
-    if (!window.confirm('Reset ' + label + '? Existing jobs and applications will remain unchanged.')) return;
+    requestPreferenceConfirmation({
+      kind: 'reset-signals', scope, title: 'Reset recommendation signals?',
+      description: 'This removes ' + label + '. Existing jobs and applications will remain unchanged. New behavior will be learned from this point forward.',
+      buttonLabel: 'Reset signals', variant: 'danger'
+    });
+  }
+
+  async function performResetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all') {
     recommendationSignalResetBusy = true;
     recommendationSignalResetNotice = '';
     recommendationSignalResetError = '';
@@ -787,8 +833,16 @@
   let snapshotRetentionNotice = '';
   let snapshotRetentionError = '';
 
-  async function purgeOldProfileSnapshots() {
-    if (!window.confirm('Purge duplicated source-profile snapshots older than ' + snapshotRetentionDays + ' days? This cannot be undone. Saved document text and revisions will remain, but AI assistance will be disabled for documents whose snapshots are purged.')) return;
+  function purgeOldProfileSnapshots() {
+    requestPreferenceConfirmation({
+      kind: 'purge-snapshots', retentionDays: snapshotRetentionDays,
+      title: 'Purge old source-profile snapshots?',
+      description: 'This permanently removes duplicated profile snapshots older than ' + snapshotRetentionDays + ' days. Saved document text and revisions remain, but AI assistance will be disabled for documents whose snapshots are purged.',
+      buttonLabel: 'Purge snapshots', variant: 'danger'
+    });
+  }
+
+  async function performPurgeOldProfileSnapshots(retentionDays: 30 | 90 | 365) {
     snapshotRetentionBusy = true;
     snapshotRetentionNotice = '';
     snapshotRetentionError = '';
@@ -796,7 +850,7 @@
       const response = await fetch('/api/document-privacy/purge-source-snapshots', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ retentionDays: snapshotRetentionDays })
+        body: JSON.stringify({ retentionDays })
       });
       const result = await response.json() as { result?: { resumeSnapshotsPurged: number; coverLetterSnapshotsPurged: number }; error?: string };
       if (!response.ok || !result.result) throw new Error(result.error ?? 'Profile snapshots could not be purged.');
@@ -938,8 +992,15 @@
     }
   }
 
-  async function removeManagedLocalAi() {
-    if (!window.confirm('Remove legacy Maxer-managed local AI files from earlier versions? Custom model files are not deleted.')) return;
+  function removeManagedLocalAi() {
+    requestPreferenceConfirmation({
+      kind: 'remove-managed-ai', title: 'Remove legacy managed AI files?',
+      description: 'This removes only legacy Maxer-managed local AI files from earlier versions. Custom model files are not deleted.',
+      buttonLabel: 'Remove managed files', variant: 'danger'
+    });
+  }
+
+  async function performRemoveManagedLocalAi() {
     localAiError = '';
     localAiNotice = '';
     try {
@@ -1030,7 +1091,7 @@
       if (!response.ok || !result.settings) throw new Error(result.error ?? 'Notification settings could not be saved.');
       notificationSettings = result.settings;
       notificationNotice = 'Notification settings saved.';
-      location.reload();
+      await invalidateAll();
     } catch (error) { notificationError = error instanceof Error ? error.message : 'Notification settings could not be saved.'; }
     finally { notificationSaving = false; }
   }
@@ -1065,13 +1126,20 @@
     finally { desktopSettingsBusy = false; }
   }
 
-  async function setDatabaseEncryption(enabled: boolean) {
+  function setDatabaseEncryption(enabled: boolean) {
+    requestPreferenceConfirmation({
+      kind: 'database-encryption', enabled, title: enabled ? 'Enable database encryption?' : 'Disable database encryption?',
+      description: enabled
+        ? 'Maxer will use the operating-system key store, encrypt the SQLite database, and restart. Keep your recovery information available.'
+        : 'Maxer will retain a verified encrypted recovery copy, decrypt the SQLite database, and restart. Other files are not encrypted by this setting.',
+      buttonLabel: enabled ? 'Enable encryption and restart' : 'Disable encryption and restart', variant: 'primary'
+    });
+  }
+
+  async function performDatabaseEncryption(enabled: boolean) {
     databaseEncryptionError = ''; databaseEncryptionNotice = '';
     const bridge = (window as Window & { maxerDesktop?: { configureDatabaseEncryption?: (next: boolean) => Promise<{ restartScheduled: boolean }> } }).maxerDesktop;
     if (!bridge?.configureDatabaseEncryption) { databaseEncryptionError = 'Use the packaged Maxer desktop app to change database encryption. Browser mode cannot access the OS key store or safely re-key the live database.'; return; }
-    if (!confirm(enabled
-      ? 'Enable database encryption? Maxer will use the OS key store, encrypt the SQLite database, and restart.'
-      : 'Disable database encryption? Maxer will retain a verified encrypted recovery copy, decrypt the SQLite database, and restart. Other files are not encrypted by this setting.')) return;
     databaseEncryptionBusy = true;
     try {
       await bridge.configureDatabaseEncryption(enabled);
@@ -1106,14 +1174,87 @@
   }
 </script>
 
-<svelte:head><title>Settings · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">WORKSPACE CONFIGURATION</p>
-  <h1>Settings</h1>
-  <p class="muted">Manage how Maxer finds jobs, organizes results, displays information, and protects your local workspace.</p>
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+<svelte:head>
+  <title>Settings · Maxer</title>
+  <meta name="description" content="Configure Maxer's appearance, job search, automation safeguards, local AI, notifications, and data protection." />
+</svelte:head>
+<main class="content standalone settings-page">
+  <PageHeader
+    title="Settings"
+    description="Configure how Maxer looks and works, what it searches, and how your local workspace is protected."
+  >
+    <svelte:fragment slot="actions">
+
+    <a  class="secondary" href="/">Back to jobs</a>
+    </svelte:fragment>
+  </PageHeader>
+  {#if notice}<p class="notice settings-feedback" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error settings-feedback" role="alert">{errorMessage}</p>{/if}
+
+  <div class="settings-layout">
+    <aside class="settings-sidebar" aria-label="Settings navigation">
+      <div class="settings-sidebar-heading">
+        <span class="eyebrow">WORKSPACE SETTINGS</span>
+        <strong>Make Maxer yours</strong>
+        <p>Choose a section to configure your workspace.</p>
+      </div>
+      <nav class="settings-anchor-nav" aria-label="Settings sections">
+        <div class="settings-nav-group">
+          <span class="settings-nav-label">Personalize</span>
+          <a href="#appearance"><Icon name="palette" size={16} />Appearance</a>
+          <a href="#settings-icons"><Icon name="widgets" size={16} />Icons</a>
+          <a href="#local-profile"><Icon name="badge" size={16} />Local profile</a>
+        </div>
+        <div class="settings-nav-group">
+          <span class="settings-nav-label">Search and matching</span>
+          <a href="#settings-search-intent"><Icon name="search" size={16} />Search preferences</a>
+          <a href="#settings-location"><Icon name="location_on" size={16} />Location</a>
+          <a href="#settings-employment"><Icon name="work" size={16} />Employment</a>
+          <a href="#settings-compensation"><Icon name="payments" size={16} />Pay and commute</a>
+          <a href="#settings-match-signals"><Icon name="tune" size={16} />Match scoring</a>
+          <a href="#market-data-refresh-setting"><Icon name="query_stats" size={16} />Market data</a>
+        </div>
+        <div class="settings-nav-group">
+          <span class="settings-nav-label">Automation</span>
+          <a href="#auto-tailoring-setting"><Icon name="description" size={16} />Application documents</a>
+          <a href="#settings-scheduled-search"><Icon name="schedule" size={16} />Source schedules</a>
+          <a href="#settings-local-ai"><Icon name="memory" size={16} />Local AI</a>
+        </div>
+        <div class="settings-nav-group">
+          <span class="settings-nav-label">Workspace</span>
+          <a href="#security-lock-settings"><Icon name="lock_clock" size={16} />Security and locking</a>
+          <a href="#settings-notifications"><Icon name="notifications" size={16} />Notifications</a>
+          <a href="#settings-workspace-security"><Icon name="shield_lock" size={16} />Data controls</a>
+        </div>
+      </nav>
+      <a class="settings-sidebar-footer" href="/onboarding?edit=1"><Icon name="checklist" size={16} />Review setup wizard</a>
+    </aside>
+    <div class="settings-content">
+
+  <section class="panel settings-profile-panel" id="local-profile">
+    <div class="section-heading">
+      <div><p class="eyebrow">CANDIDATE DETAILS</p><h2>Local profile</h2><p class="muted">Confirmed details used for job matching and permitted application autofill.</p></div>
+      <a class="secondary" href="/resumes#profile">{data.confirmedProfile ? 'Edit local profile' : 'Create local profile'}</a>
+    </div>
+    {#if data.confirmedProfile}
+      <div class="settings-profile-summary">
+        <strong>{data.confirmedProfile.fullName || 'Confirmed candidate'}</strong>
+        <span>{[data.confirmedProfile.email, data.confirmedProfile.phone, data.confirmedProfile.location].filter(Boolean).join(' · ') || 'No contact details confirmed'}</span>
+      </div>
+    {:else}
+      <p class="fine-print">No local profile has been confirmed yet. Add your own details or review an imported resume before Maxer uses them for matching or autofill.</p>
+    {/if}
+  </section>
+
+  <section class="settings-overview" aria-label="Related workspace tools">
+    <a href="/sources"><Icon name="travel_explore" size={16} /><strong>Job sources</strong></a>
+    <a href="/resumes#library"><Icon name="description" size={16} /><strong>Resume library</strong></a>
+    <a href="/extension"><Icon name="extension" size={16} /><strong>Browser extension</strong></a>
+    <a href="/categories"><Icon name="category" size={16} /><strong>Categories</strong></a>
+    <a href="/plugins"><Icon name="extension" size={16} /><strong>Plugins</strong></a>
+    <a href="/insights"><Icon name="insights" size={16} /><strong>Insights</strong></a>
+  </section>
+  <div class="settings-utility-grid">
   <section class="panel security-settings-panel" id="database-encryption">
     <div class="section-heading"><div><p class="eyebrow">LOCAL DATA SECURITY</p><h2>Database encryption at rest</h2><p class="muted">Current database: <strong>{databaseEncrypted ? "Encrypted" : "Not encrypted"}</strong></p></div></div>
     <p class="fine-print">This setting encrypts Maxer’s SQLite database using SQLCipher and an OS-protected key. It does not encrypt uploaded resumes, downloads, exports, or every browser-profile file; use full-disk encryption for those files. Disabling database encryption retains an encrypted recovery copy before decrypting the active database.</p>
@@ -1134,39 +1275,7 @@
     {#if desktopSettingsNotice}<p class="notice" role="status">{desktopSettingsNotice}</p>{/if}
     {#if desktopSettingsError}<p class="error" role="alert">{desktopSettingsError}</p>{/if}
   </section>
-  <section class="settings-overview" aria-label="Settings shortcuts">
-    <a href="/onboarding?edit=1"><strong>Setup wizard</strong><span>Review your profile and job preferences, or complete onboarding later.</span></a>
-    <a href="/extension"><strong>Browser extension</strong><span>Create and revoke extension connections with scoped permissions.</span></a>
-    <a href="/resumes#profile"><strong>Local profile</strong><span>Edit your confirmed candidate details and resume facts.</span></a>
-    <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access and collection.</span></a>
-    <a href="/categories"><strong>Job categories</strong><span>Browse the expanded taxonomy and manage custom labels.</span></a>
-    <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring and job labels.</span></a>
-    <a href="#security-lock-settings"><strong>Automatic locking</strong><span>Set workspace and vault inactivity timers, including Never.</span></a>
-    <a href="/insights"><strong>Career insights</strong><span>Review search activity and occupation trends.</span></a>
-  </section>
-  <DisclosureSection id="settings-icons" title="More options" summary="Customize navigation and action symbols" tier="more">
-<section class="panel icon-settings" id="icons">
-    <div class="section-heading"><div><p class="eyebrow">MATERIAL DESIGN 3</p><h2>Icons</h2><p class="muted">Use Material Symbols throughout Maxer and choose the symbol for each navigation item or common action. Changes apply immediately on this device.</p></div></div>
-    <label class="icon-style-setting">Material Symbols style
-      <select bind:value={iconPreferences.style} onchange={persistIcons}>
-        {#each ICON_STYLES as style}<option value={style.value}>{style.label}</option>{/each}
-      </select>
-    </label>
-    <div class="icon-settings-grid">
-      {#each ICON_KEYS as key}
-        <label>{ICON_LABELS[key]}
-          <select bind:value={iconPreferences[key]} onchange={persistIcons}>
-            {#each ICON_OPTIONS as option}<option value={option}>{option.replace(/_/g, ' ')}</option>{/each}
-          </select>
-        </label>
-      {/each}
-    </div>
-    <div class="job-actions"><button class="secondary" type="button" onclick={resetIcons}>Restore default icons</button></div>
-  </section>
-</DisclosureSection>
-  <nav class="settings-anchor-nav" aria-label="Settings sections">
-    <a href="#appearance">Appearance</a><a href="#security-lock-settings">Automatic locking</a><a href="#settings-local-ai">Local AI</a><a href="#search-settings">Search</a><a href="#settings-search-presets">Presets</a><a href="#settings-notifications">Notifications</a><a href="#settings-workspace-security">Data and privacy</a>
-  </nav>
+  </div>
   <section class="panel visual-settings" id="appearance">
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
     <p class="muted">Changes apply immediately in this browser. Visual preferences are stored locally and do not change your job or application data.</p>
@@ -1231,6 +1340,26 @@
       <p class="fine-print">Loading appearance preferences…</p>
     {/if}
   </section>
+  <DisclosureSection id="settings-icons" title="Icon preferences" summary="Customize navigation and action symbols" tier="more">
+<section class="panel icon-settings" id="icons">
+    <div class="section-heading"><div><p class="eyebrow">MATERIAL DESIGN 3</p><h2>Icons</h2><p class="muted">Use Material Symbols throughout Maxer and choose the symbol for each navigation item or common action. Changes apply immediately on this device.</p></div></div>
+    <label class="icon-style-setting">Material Symbols style
+      <select bind:value={iconPreferences.style} onchange={persistIcons}>
+        {#each ICON_STYLES as style}<option value={style.value}>{style.label}</option>{/each}
+      </select>
+    </label>
+    <div class="icon-settings-grid">
+      {#each ICON_KEYS as key}
+        <label>{ICON_LABELS[key]}
+          <select bind:value={iconPreferences[key]} onchange={persistIcons}>
+            {#each ICON_OPTIONS as option}<option value={option}>{option.replace(/_/g, ' ')}</option>{/each}
+          </select>
+        </label>
+      {/each}
+    </div>
+    <div class="job-actions"><button class="secondary" type="button" onclick={resetIcons}>Restore default icons</button></div>
+  </section>
+</DisclosureSection>
     <DisclosureSection id="settings-local-ai" title="Advanced AI settings" summary={localAiSettings.provider === 'local' ? 'Local model · ' + (localAiOverview.recommendation.name || localAiSettings.modelId) + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled') : 'External provider · ' + localAiSettings.provider + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled')} tier="advanced" description="Select existing model files, resource limits, or an external provider. Local inference uses RAM/CPU/GPU. External providers receive the text described in their data-handling terms.">
 <section class="panel" id="local-ai">
     <div class="section-heading">
@@ -1528,7 +1657,7 @@
     <p class="fine-print">The sampling and reasoning controls are applied to local inference. OpenAI API output limits are applied separately; the external provider may not support every local sampling option. Full power mode can use more CPU, GPU memory, and battery. The context and memory settings are targets rather than hard operating-system memory limits. Custom GGUF models and executable paths run with the same access rights as Maxer.</p>
   </section>
 </DisclosureSection>
-  <DisclosureSection id="settings-scheduled-search" title="More options" summary={scheduleEnabled ? 'On · tiered background crawl' : 'Off · enable for automatic source updates'} tier="more">
+  <DisclosureSection id="settings-scheduled-search" title="Automatic source crawling" summary={scheduleEnabled ? 'On · tiered background crawl' : 'Off · enable for automatic source updates'} tier="more">
 <section class="panel" id="scheduled-search">
     <h2>Automatic source crawling</h2>
       <p class="muted">The separate worker crawls enabled boards one at a time, prioritizing active employers. Hot boards refresh at the selected interval, active boards daily, and quiet boards weekly. Newly enabled boards are queued automatically; repeated failures back off instead of being retried continuously.</p>
@@ -1642,7 +1771,7 @@
       {#if applicationPreparationSaving}<p class="fine-print" role="status">Saving application preparation settings…</p>{:else if applicationPreparationNotice}<p class="fine-print" role="status">{applicationPreparationNotice}</p>{/if}
       {#if applicationPreparationError}<p class="error" role="alert">{applicationPreparationError}</p>{/if}
     </section>
-    <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
+    <DisclosureSection id="settings-search-intent" title="Role and keyword preferences" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
 <section class="panel">
       <h2>Search intent and relevance</h2>
       <p class="muted">Use these to discover roles and rank them against your confirmed resume. Target titles improve relevance; required and excluded terms are hard filters. No screening or eligibility answers are generated from these settings.</p>
@@ -1982,7 +2111,7 @@
 
     </section>
 </DisclosureSection>
-    <DisclosureSection id="settings-location" title="More options" summary={(locationLabel || 'No search area') + ' · ' + radiusMiles + ' mile radius'} tier="more">
+    <DisclosureSection id="settings-location" title="Location filters" summary={(locationLabel || 'No search area') + ' · ' + radiusMiles + ' mile radius'} tier="more">
 <section class="panel">
       <h2>Location</h2>
       <p class="muted">Enter a 5-digit ZIP to set the center for a metro-wide search. Supported Minnesota city names also resolve. Distances use offline Census area points and are approximate straight-line miles, not driving routes or street-level distances. Unknown locations remain eligible.</p>
@@ -1999,7 +2128,7 @@
       </div>
     </section>
 </DisclosureSection>
-    <DisclosureSection id="settings-employment" title="More options" summary={employmentTypes.length + ' employment types · ' + (includeRemote ? 'remote included' : 'remote excluded')} tier="more">
+    <DisclosureSection id="settings-employment" title="Employment preferences" summary={employmentTypes.length + ' employment types · ' + (includeRemote ? 'remote included' : 'remote excluded')} tier="more">
 <section class="panel">
       <h2>Employment type</h2>
       <p class="muted">At least one type must be selected. Listings with unknown employment type remain eligible.</p>
@@ -2030,7 +2159,7 @@
       </label>
     </section>
 </DisclosureSection>
-    <DisclosureSection id="settings-compensation" title="More options" summary={minimumPay ? '$' + minimumPay + ' / hour minimum' : 'No minimum pay filter'} tier="more">
+    <DisclosureSection id="settings-compensation" title="Compensation and commute" summary={minimumPay ? '$' + minimumPay + ' / hour minimum' : 'No minimum pay filter'} tier="more">
 <section class="panel">
       <h2>Compensation</h2>
       <p class="muted">The minimum is compared with confirmed USD hourly ranges when a provider supplies them. Jobs with unknown or overlapping pay remain eligible.</p>
@@ -2054,7 +2183,7 @@
 </DisclosureSection>
     <button class="primary" type="submit" disabled={saving || employmentTypes.length === 0}>{saving ? 'Saving…' : 'Save preferences'}</button>
   </form>
-  <DisclosureSection id="settings-search-presets" title="More options" summary={presets.length ? presets.length + ' saved presets' : 'No saved presets'} tier="more">
+  <DisclosureSection id="settings-search-presets" title="Saved search presets" summary={presets.length ? presets.length + ' saved presets' : 'No saved presets'} tier="more">
 <section class="panel" id="saved-searches">
     <h2>Saved search presets</h2>
     <p class="muted">Presets capture your saved job wants and can also include the current dashboard filters. Use the dashboard's Save preset control to capture both together.</p>
@@ -2077,7 +2206,7 @@
     </div>
   </section>
 </DisclosureSection>
-  <DisclosureSection id="settings-notifications" title="More options" summary={(notificationSettings.notifyNewJobs ? 'New job alerts on' : 'New job alerts off') + ' · ' + (notificationSettings.notifyActionRequired ? 'Review alerts on' : 'Review alerts off')} tier="more">
+  <DisclosureSection id="settings-notifications" title="Notifications" summary={(notificationSettings.notifyNewJobs ? 'New job alerts on' : 'New job alerts off') + ' · ' + (notificationSettings.notifyActionRequired ? 'Review alerts on' : 'Review alerts off')} tier="more">
 <section class="panel" id="notifications">
     <h2>Notifications</h2>
     <p class="muted">Maxer can alert you about new matching jobs and applications waiting for your review. Browser notifications appear in your computer's notification center while Maxer is open in this browser.</p>
@@ -2125,6 +2254,68 @@
     {#if pendingPreset}
       <p>Delete <strong>{pendingPreset.name}</strong>?</p>
       <div class="job-actions"><button class="danger-button" type="button" onclick={confirmDeletePreset}>Delete preset</button><button class="secondary" type="button" onclick={() => { presetDeleteDialogOpen=false; pendingPreset=null; }}>Cancel</button></div>
+    {/if}
+  </Dialog>
+    </div>
+  </div>
+<style>
+  .settings-page { width: min(1460px, calc(100% - 48px)); max-width: none; margin-inline: auto; padding-top: clamp(22px, 3vw, 38px); }
+  .settings-page :global(.ui-page-header) { margin-bottom: 2px; }
+  .settings-page :global(.ui-page-description) { max-width: 760px; }
+  .settings-layout { display: grid; grid-template-columns: 238px minmax(0, 1fr); align-items: start; gap: clamp(18px, 2.2vw, 30px); }
+  .settings-sidebar { position: sticky; top: 14px; display: grid; gap: 14px; max-height: calc(100dvh - 28px); min-width: 0; overflow-y: auto; padding: 16px 12px 12px; border: 1px solid var(--mx-border); border-radius: 18px; background: var(--mx-surface); box-shadow: none; scrollbar-width: thin; }
+  .settings-sidebar-heading { display: grid; gap: 5px; padding: 2px 8px 12px; border-bottom: 1px solid var(--mx-border); }
+  .settings-sidebar-heading .eyebrow { margin: 0; font-size: 10px; }
+  .settings-sidebar-heading strong { color: var(--mx-text); font-size: 15px; letter-spacing: -.02em; }
+  .settings-sidebar-heading p { margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.45; }
+  .settings-anchor-nav { position: static; display: grid; gap: 13px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+  .settings-nav-group { display: grid; gap: 3px; }
+  .settings-nav-label { padding: 0 9px 4px; color: var(--mx-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+  .settings-anchor-nav a { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; color: var(--mx-muted); font-size: 12px; font-weight: 650; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast), border-color var(--mx-motion-fast); }
+  .settings-anchor-nav a:hover, .settings-anchor-nav a:focus-visible { border-color: color-mix(in srgb, var(--mx-accent) 22%, var(--mx-border)); background: var(--mx-accent-soft); color: var(--mx-accent-strong); outline: none; }
+  .settings-anchor-nav a :global(.material-symbols-outlined) { color: var(--mx-accent-strong); font-size: 12px; }
+  .settings-sidebar-footer { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px; border-top: 1px solid var(--mx-border); color: var(--mx-accent-strong); font-size: 12px; font-weight: 750; text-decoration: none; }
+  .settings-content { display: grid; align-content: start; gap: 16px; min-width: 0; }
+  .settings-content > .panel, .settings-content > .settings-utility-grid > .panel, .settings-content > .preferences-form > .panel { min-width: 0; padding: clamp(17px, 2vw, 24px); border-radius: 16px; }
+  .settings-content .section-heading { align-items: center; gap: 16px; }
+  .settings-utility-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 14px; min-width: 0; }
+  .settings-utility-grid > .panel { display: grid; align-content: start; gap: 10px; margin: 0; }
+  .settings-profile-panel { display: grid; gap: 12px; scroll-margin-top: 18px; }
+  .settings-profile-panel .section-heading { margin: 0; }
+  .settings-profile-panel .section-heading p { margin: 4px 0 0; }
+  .settings-profile-summary { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); }
+  .settings-profile-summary strong { color: var(--mx-text); font-size: 13px; }
+  .settings-profile-summary span { color: var(--mx-muted); font-size: 12px; overflow-wrap: anywhere; }
+  .settings-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .settings-overview a { display: flex; min-width: 0; min-height: 44px; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); color: var(--mx-muted); text-decoration: none; transition: border-color var(--mx-motion-fast), background var(--mx-motion-fast), color var(--mx-motion-fast); }
+  .settings-overview a:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .settings-overview a :global(.material-symbols-outlined) { flex: 0 0 auto; color: var(--mx-accent-strong); font-size: 17px; }
+  .settings-overview strong { overflow: hidden; color: inherit; font-size: 11px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+  .settings-content .preferences-form { display: grid; gap: 14px; max-width: none; margin: 0; }
+  .settings-content .preferences-form > .panel { margin: 0; }
+  .settings-content .preferences-form > .primary[type="submit"] { position: sticky; bottom: 12px; z-index: 3; justify-self: end; min-width: 180px; min-height: 44px; box-shadow: var(--mx-shadow-popover); }
+  .settings-content :global(.mx-disclosure) { width: 100%; border-radius: 14px; }
+  .settings-content :global(.mx-disclosure summary) { min-height: 58px; padding: 12px 16px; }
+  .settings-content :global(.mx-disclosure-title) { font-size: 13px; }
+  .settings-content :global(.mx-disclosure-summary) { font-size: 12px; }
+  .settings-content :global(.mx-disclosure-content) { padding: 0 14px 14px; }
+  .settings-content :global(.mx-disclosure-content > .panel) { margin: 0; border-radius: 12px; box-shadow: none; }
+  .settings-content #appearance, .settings-content #icons, .settings-content #settings-local-ai, .settings-content #settings-scheduled-search, .settings-content #market-data-refresh-setting, .settings-content #security-lock-settings, .settings-content #auto-tailoring-setting, .settings-content #settings-search-intent, .settings-content #settings-location, .settings-content #settings-employment, .settings-content #settings-compensation, .settings-content #settings-notifications, .settings-content #settings-workspace-security { scroll-margin-top: 18px; }
+  .settings-content .form-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .settings-content .settings-utility-grid .fine-print { margin-top: 0; }
+  @media (max-width: 1080px) { .settings-layout { grid-template-columns: 205px minmax(0, 1fr); gap: 16px; } .settings-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .settings-utility-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 820px) { .settings-layout { grid-template-columns: minmax(0, 1fr); } .settings-sidebar { position: static; max-height: none; overflow: visible; } .settings-anchor-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } .settings-sidebar-footer { display: none; } }
+  @media (max-width: 560px) { .settings-page { width: calc(100% - 32px); padding-top: 24px; } .settings-page :global(.ui-page-actions) { width: 100%; } .settings-page :global(.ui-page-actions a) { flex: 1; } .settings-anchor-nav { grid-template-columns: minmax(0, 1fr); } .settings-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .settings-content > .panel, .settings-content > .settings-utility-grid > .panel, .settings-content > .preferences-form > .panel { padding: 15px; } .settings-content .preferences-form > .primary[type="submit"] { width: 100%; justify-self: stretch; } }
+</style>
+
+  <Dialog bind:open={preferenceConfirmationOpen} title={pendingPreferenceConfirmation?.title ?? 'Confirm change'} description={pendingPreferenceConfirmation?.description ?? 'Review this change before continuing.'}>
+    {#if pendingPreferenceConfirmation}
+      <div class="job-actions">
+        <button class={pendingPreferenceConfirmation.variant === 'danger' ? 'danger-button' : 'primary'} type="button" onclick={confirmPreferenceAction} disabled={preferenceConfirmationBusy}>
+          {preferenceConfirmationBusy ? 'Applying…' : pendingPreferenceConfirmation.buttonLabel}
+        </button>
+        <button class="secondary" type="button" onclick={() => { preferenceConfirmationOpen = false; pendingPreferenceConfirmation = null; }} disabled={preferenceConfirmationBusy}>Cancel</button>
+      </div>
     {/if}
   </Dialog>
 </main>

@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { THEME_PRESETS } from './theme.js';
+
+const appTemplate = readFileSync(new URL('../../app.html', import.meta.url), 'utf8');
+const bootstrap = appTemplate.match(/<script\b(?=[^>]*\bid="maxer-theme-bootstrap")[^>]*>([\s\S]*?)<\/script>/)?.[1] ?? '';
+
+describe('first-paint theme bootstrap', () => {
+  it('provides the request nonce required by the application CSP', () => {
+    const scriptTag = appTemplate.match(/<script\b(?=[^>]*\bid="maxer-theme-bootstrap")[^>]*>/)?.[0] ?? '';
+
+    expect(scriptTag).toContain('nonce="%sveltekit.nonce%"');
+  });
+
+  it('runs synchronously before generated styles and before the body', () => {
+    const head = appTemplate.indexOf('%sveltekit.head%');
+    const script = appTemplate.indexOf('<script id="maxer-theme-bootstrap"');
+    const body = appTemplate.indexOf('<body');
+
+    expect(head).toBeGreaterThanOrEqual(0);
+    expect(head).toBeGreaterThan(script);
+    expect(body).toBeGreaterThan(head);
+    expect(bootstrap).toContain("localStorage.getItem('maxer-theme-v1')");
+    expect(bootstrap).toContain("root.style.setProperty(name, token)");
+    expect(bootstrap).toContain("'--panel': selected.surface");
+    expect(bootstrap).toContain("root.dataset.theme = dark ? 'dark' : 'light'");
+    expect(bootstrap).toContain("root.style.backgroundColor = selected.background");
+    expect(bootstrap).toContain("root.style.color = text");
+    expect(bootstrap).toContain("root.dataset.sidebarCollapsed = window.localStorage.getItem('maxer-sidebar-collapsed-v1') === 'true' ? 'true' : 'false'");
+  });
+
+  it('keeps every selectable palette and accent synchronized before hydration', () => {
+    for (const [preset, theme] of Object.entries(THEME_PRESETS)) {
+      expect(bootstrap).toContain(preset + ": '" + theme.accent + "'");
+    }
+  });
+
+  it('falls back to the system appearance when local storage is unavailable or invalid', () => {
+    expect(bootstrap).toContain('Storage may be disabled');
+    expect(bootstrap).toContain("window.matchMedia('(prefers-color-scheme: dark)').matches");
+    expect(bootstrap.indexOf('Storage may be disabled')).toBeLessThan(
+      bootstrap.indexOf("window.matchMedia('(prefers-color-scheme: dark)').matches")
+    );
+    expect(bootstrap).toContain("saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'system'");
+  });
+});

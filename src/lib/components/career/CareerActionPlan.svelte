@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import {
     buildCareerActionPlan,
     CAREER_INTERVIEW_QUESTIONS,
@@ -21,6 +22,8 @@
   let notes = workspace?.notes ?? '';
   let saving = false;
   let errorMessage = '';
+  let removeCareerDialogOpen = false;
+  let removeCareerError = '';
   let notice = '';
   let similarCareerLoading = false;
   let similarCareerError = '';
@@ -163,7 +166,7 @@
 
   async function removeCareer() {
     if (!currentWorkspace || saving) return;
-    if (!window.confirm('Remove this career from your comparison list and delete its saved plan progress and notes?')) return;
+    removeCareerError = '';
     saving = true;
     errorMessage = '';
     notice = '';
@@ -176,8 +179,10 @@
       taskRatings = {};
       notes = '';
       notice = 'Career, task reactions, and saved plan were removed.';
+      removeCareerDialogOpen = false;
     } catch (error) {
-      errorMessage = error instanceof Error ? error.message : 'Career could not be removed.';
+      removeCareerError = error instanceof Error ? error.message : 'Career could not be removed.';
+      errorMessage = removeCareerError;
     } finally {
       saving = false;
     }
@@ -194,7 +199,7 @@
     <div class="career-action-plan-actions">
       {#if currentWorkspace}
         <span class="career-plan-saved">Saved for comparison</span>
-        <button type="button" class="danger-quiet" disabled={saving} onclick={removeCareer}>Remove career</button>
+        <button type="button" class="danger-quiet" disabled={saving} onclick={() => { removeCareerError = ''; removeCareerDialogOpen = true; }}>Remove career</button>
       {:else}
         <button type="button" class="secondary" disabled={saving} onclick={saveCareer}>Save career to compare</button>
       {/if}
@@ -301,12 +306,21 @@
   </details>
 
   {#if notice}<p class="career-plan-notice" role="status">{notice}</p>{/if}
-  {#if errorMessage}<p class="career-error" role="alert">{errorMessage}</p>{/if}
+  {#if errorMessage && !removeCareerDialogOpen}<p class="career-error" role="alert">{errorMessage}</p>{/if}
   <p class="fine-print">Your saved careers, checklist progress, and notes are private to your Maxer account. They are not sent to search or AI providers.</p>
 </section>
 
+<Dialog bind:open={removeCareerDialogOpen} title="Remove saved career?" description="This removes the career and its saved plan from your private comparison list.">
+  <p>Saved checklist progress, task reactions, and private notes for {career.title} will be deleted. This cannot be undone.</p>
+  {#if removeCareerError}<p class="career-error" role="alert">{removeCareerError}</p>{/if}
+  <div slot="footer" class="dialog-actions">
+    <button type="button" class="quiet-button" onclick={() => removeCareerDialogOpen = false} disabled={saving}>Keep career</button>
+    <button type="button" class="danger-button" onclick={removeCareer} disabled={saving}>{saving ? 'Removing…' : 'Remove career and progress'}</button>
+  </div>
+</Dialog>
+
 <style>
-  .career-action-plan { display: grid; gap: 1rem; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: 1rem; background: var(--mx-surface); }
+  .career-action-plan { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 1rem; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: 1rem; background: var(--mx-surface); }
   .career-action-plan-heading, .career-plan-progress > div:first-child { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
   .career-action-plan-heading h2 { margin: .35rem 0; }
   .career-action-plan-heading p { margin: 0; color: var(--mx-muted); }
@@ -324,7 +338,7 @@
   .career-plan-task-copy { display: grid; gap: .25rem; }
   .career-plan-task-copy small { color: var(--mx-muted); line-height: 1.5; }
   .career-plan-task.completed .career-plan-task-copy strong { color: var(--mx-muted); text-decoration: line-through; }
-  .career-task-preview { display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .8rem; background: var(--mx-surface-muted); }
+  .career-task-preview { min-width: 0; display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .8rem; background: var(--mx-surface-muted); }
   .career-task-preview-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
   .career-task-preview-heading h3 { margin: 0 0 .3rem; }
   .career-task-preview-heading p { margin: 0; color: var(--mx-muted); font-size: .85rem; }
@@ -334,7 +348,7 @@
   .career-task-reaction-copy > span { color: var(--mx-muted); font-size: .72rem; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
   .career-task-reaction-copy p { margin: .25rem 0 0; font-size: .88rem; line-height: 1.5; }
   .career-task-reaction-options { display: flex; flex-wrap: wrap; gap: .45rem; }
-  .career-task-reaction-options button { border: 1px solid var(--mx-border); border-radius: 999px; background: var(--mx-surface); color: var(--mx-text); padding: .45rem .7rem; font-size: .78rem; cursor: pointer; }
+  .career-task-reaction-options button { display:inline-flex; min-height:44px; align-items:center; justify-content:center; border: 1px solid var(--mx-border); border-radius: 999px; background: var(--mx-surface); color: var(--mx-text); padding: .45rem .85rem; font-size: .78rem; cursor: pointer; }
   .career-task-reaction-options button.chosen { border-color: var(--mx-accent); background: color-mix(in srgb, var(--mx-accent) 12%, var(--mx-surface)); font-weight: 700; }
   .career-task-reaction-options button:disabled { cursor: wait; opacity: .65; }
   .career-similar-search { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; }
@@ -346,6 +360,7 @@
   .career-similar-result-score { color: var(--mx-muted); font-size: .78rem; white-space: nowrap; }
   @media (max-width: 600px) {
     .career-task-preview-heading { flex-direction: column; }
+    .career-task-reaction-summary { max-width: 100%; white-space: normal; }
     .career-task-reaction-options button { flex: 1 1 auto; }
     .career-similar-result { flex-direction: column; }
   }
@@ -355,7 +370,7 @@
   .career-plan-notes textarea { width: 100%; border: 1px solid var(--mx-border); border-radius: .65rem; padding: .75rem; color: var(--mx-text); background: var(--mx-surface); resize: vertical; }
   .career-plan-notes small { color: var(--mx-muted); font-size: .78rem; }
   .career-interview-guide { padding: .9rem 1rem; border: 1px solid var(--mx-border); border-radius: .75rem; }
-  .career-interview-guide summary { cursor: pointer; font-weight: 650; }
+  .career-interview-guide summary { display:flex; min-height:44px; align-items:center; cursor: pointer; font-weight: 650; }
   .career-interview-guide ol { display: grid; gap: .5rem; padding-left: 1.25rem; margin: .8rem 0 0; color: var(--mx-muted); }
   .career-plan-notice { margin: 0; color: var(--mx-success, var(--mx-text)); font-size: .85rem; }
   @media (max-width: 600px) { .career-action-plan-heading, .career-plan-progress > div:first-child { flex-direction: column; } }

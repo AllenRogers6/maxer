@@ -21,7 +21,7 @@ jobs:
   validate:
     name: Lint, typecheck, tests (2 passes), and production build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -46,12 +46,6 @@ jobs:
 
       - name: Install locked dependencies and generate SvelteKit config
         run: npm ci --no-audit --no-fund
-
-      - name: Validate local documentation links and anchors
-        run: npm run docs:check
-
-      - name: Lint JavaScript, TypeScript, and Svelte script blocks
-        run: npm run lint
 
       - name: Validate Electron desktop entry points and tests
         run: |
@@ -83,17 +77,11 @@ jobs:
       - name: Validate live source provider verification catalog
         run: npm run verify:live-sources -- --list
 
-      - name: Typecheck
-        run: npm run check
-
-      - name: Run full test suite twice
-        run: npm run test:twice
+      - name: Run full project validation
+        run: npm run check:all
 
       - name: Verify SQLite hot query plans with EXPLAIN QUERY PLAN
         run: npx vitest run src/lib/server/db-performance.test.ts
-
-      - name: Build production application
-        run: npm run build
 
       - name: Verify generated PDF fallback fonts are in client assets
         run: |
@@ -132,6 +120,21 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run browser end-to-end tests
-        run: npm run test:e2e
+        run: npx playwright test
         env:
           PLAYWRIGHT_DATA_DIR: ${{ runner.temp }}/maxer-e2e-data
+
+      - name: Upload route and component visual audit screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxer-ui-visual-audit
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Package and launch the Linux desktop application
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb
+          npm run desktop:pack
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" npm run test:desktop:smoke

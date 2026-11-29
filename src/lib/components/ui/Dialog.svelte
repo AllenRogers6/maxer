@@ -1,16 +1,30 @@
 <script lang="ts">
-  export let open = false;
-  export let title = 'Dialog';
-  export let description = '';
-  export let wide = false;
-  export let closeOnBackdrop = true;
-  export let onclose: (() => void) | undefined = undefined;
-  let dialog: HTMLDialogElement;
+  import Icon from '#lib/components/ui/Icon.svelte';
 
-  $: if (dialog) {
+  let {
+    open = $bindable(false),
+    title = 'Dialog',
+    description = '',
+    wide = false,
+    closeOnBackdrop = true,
+    onclose
+  }: {
+    open?: boolean;
+    title?: string;
+    description?: string;
+    wide?: boolean;
+    closeOnBackdrop?: boolean;
+    onclose?: (() => void) | undefined;
+  } = $props();
+
+  const dialogId = $props.id();
+  let dialog = $state<HTMLDialogElement>();
+
+  $effect(() => {
+    if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     else if (!open && dialog.open) dialog.close();
-  }
+  });
 
   function close() {
     if (!open) return;
@@ -32,13 +46,13 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="ui-dialog" class:wide aria-label={title} oncancel={handleCancel} onclose={handleClose} onclick={backdropClick}>
+<dialog bind:this={dialog} class="ui-dialog" class:wide aria-labelledby={dialogId + '-title'} aria-describedby={description ? dialogId + '-description' : undefined} oncancel={handleCancel} onclose={handleClose} onclick={backdropClick}>
   <header class="ui-dialog-header">
     <div>
-      <h2>{title}</h2>
-      {#if description}<p>{description}</p>{/if}
+      <h2 id={dialogId + '-title'}>{title}</h2>
+      {#if description}<p id={dialogId + '-description'}>{description}</p>{/if}
     </div>
-    <button type="button" class="ui-dialog-close" aria-label="Close dialog" onclick={close}>×</button>
+    <button type="button" class="ui-dialog-close" aria-label="Close dialog" onclick={close}><Icon name="close" size={19} /></button>
   </header>
   <div class="ui-dialog-content"><slot /></div>
   <slot name="footer" />

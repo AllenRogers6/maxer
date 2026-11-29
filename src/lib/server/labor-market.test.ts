@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLS_OCCUPATIONAL_PROJECTIONS_URL, buildBlsRequestHeaders, buildBlsLaborMarketSnapshot, parseBlsOccupationalProjections, parseBlsOewsEmployment, selectUnderRadarOccupations, type MarketOccupation } from './labor-market.js';
+import { BLS_OCCUPATIONAL_PROJECTIONS_URL, buildBlsRequestHeaders, buildBlsLaborMarketSnapshot, normalizeBlsLaborMarketSnapshot, parseBlsOccupationalProjections, parseBlsOewsEmployment, selectUnderRadarOccupations, type BlsLaborMarketSnapshot, type MarketOccupation } from './labor-market.js';
 
 const projectionsPage = [
   '<table><thead><tr>',
@@ -97,6 +97,24 @@ Accountants and auditors | 13-2011 | Line item | 1,595.2 | 1,674.6 | 0.9 | 1.0 |
     });
     expect(snapshot.mostEmployed).toEqual([]);
     expect(snapshot.mostOpenings[0]?.annualOpenings).toBeGreaterThan(0);
+  });
+  it('rebuilds ranking arrays missing from legacy BLS cache snapshots',()=>{
+    const projections=parseBlsOccupationalProjections(projectionsPage);
+    const snapshot=buildBlsLaborMarketSnapshot(projections,new Map([
+      ['11-1021',{currentEmployment:3503020,annualMeanWage:134940}],
+      ['29-1141',{currentEmployment:3391450,annualMeanWage:97550}]
+    ]),24,Date.UTC(2026,10,25));
+    const legacy={...snapshot} as unknown as Record<string,unknown>;
+    delete legacy.largestGains;
+    delete legacy.mostEmployed;
+    delete legacy.mostOpenings;
+    delete legacy.underRadar;
+    const normalized=normalizeBlsLaborMarketSnapshot(legacy as unknown as BlsLaborMarketSnapshot);
+
+    expect(normalized.largestGains[0]?.employmentChange).toBe(194700);
+    expect(normalized.mostEmployed[0]?.currentEmployment).toBe(3503020);
+    expect(normalized.mostOpenings[0]?.annualOpenings).toBe(285000);
+    expect(normalized.underRadar).toEqual(expect.any(Array));
   });
   it('surfaces high-opening occupations outside the fastest-growth shortlist',()=>{
     const occupations=Array.from({length:8},(_,index):MarketOccupation=>({

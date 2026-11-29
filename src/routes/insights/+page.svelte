@@ -63,12 +63,35 @@
   function formatEmployment(value: number | null) { return value === null ? '—' : new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(value); }
   function formatWage(value: number | null) { return value === null ? 'Wage unavailable' : new Intl.NumberFormat(undefined,{style:'currency',currency:'USD',maximumFractionDigits:0}).format(value); }
 </script>
-<svelte:head><title>Insights · Maxer</title><meta name="description" content="Your personal job-search analytics and national labor-market demand data."/></svelte:head>
-<main class="content standalone insights-page">
-  <PageHeader eyebrow="YOUR WORKSPACE DATA" title="Insights & trends" description="Understand your search activity, job pipeline, and the roles appearing in the sources you follow.">
-    <svelte:fragment slot="actions"><a class="secondary" href="/categories">Manage categories</a></svelte:fragment>
+<svelte:head>
+  <title>Insights · Maxer</title>
+  <meta name="description" content="Explore your job-search activity, recommendation quality, career-market demand, and local matching signals." />
+</svelte:head>
+<main class="content standalone insights-page insights-redesign">
+  <PageHeader
+    title="Insights"
+    description="A clear view of your search momentum, job fit, recommendations, and the wider labor market."
+  >
+    <svelte:fragment slot="actions">
+      <a class="secondary" href="/preferences#market-data-refresh-setting">Data settings</a>
+      <a class="secondary" href="/categories">Manage categories</a>
+    </svelte:fragment>
   </PageHeader>
-  <div class="insight-metric-grid">
+  <nav class="insights-section-nav" aria-label="Insights sections">
+    <a href="#insights-overview">Overview</a>
+    <a href="#insights-fit">Profile fit</a>
+    <a href="#insights-recommendations">Recommendations</a>
+    <a href="#insights-market">Market &amp; discovery</a>
+    <a href="#insights-search">Search history</a>
+    <a href="#insights-system">System health</a>
+  </nav>
+
+  <section class="insights-section" id="insights-overview" aria-labelledby="insights-overview-title">
+    <div class="insights-section-heading">
+      <div><p class="eyebrow">01 · ACTIVITY</p><h2 id="insights-overview-title">Your search at a glance</h2><p>Workspace activity and recent momentum. Personal activity metrics are separate from national labor-market estimates.</p></div>
+      <Badge tone="info">Updated {new Date(analytics.generatedAt).toLocaleDateString()}</Badge>
+    </div>
+    <div class="insight-metric-grid insight-overview-metrics">
     <Card padding="md"><span class="metric-label">Jobs collected · all time</span><strong class="metric-number">{analytics.metrics.totalJobs.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.jobsAdded30.toLocaleString()} added in 30 days</span></Card>
     <Card padding="md"><span class="metric-label">Applications applied · last 30 days</span><strong class="metric-number">{analytics.metrics.applied30.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.appliedAllTime.toLocaleString()} applied all time</span></Card>
     <Card padding="md"><span class="metric-label">Applications tracked</span><strong class="metric-number">{analytics.metrics.applicationsTotal.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.applicationsCreated30.toLocaleString()} new in 30 days</span></Card>
@@ -76,8 +99,35 @@
     <Card padding="md"><span class="metric-label">Apply link opens · 30 days</span><strong class="metric-number">{analytics.metrics.applyOpens30.toLocaleString()}</strong><span class="fine-print">Opens of original employer apply links</span></Card>
     <Card padding="md"><span class="metric-label">Jobs saved · all time</span><strong class="metric-number">{analytics.metrics.savedJobs.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.saved30.toLocaleString()} save events in 30 days</span></Card>
   </div>
+    <section class="insight-chart-grid">
+    <Card padding="lg">
+      <div class="insight-card-heading"><div><h2>Jobs collected</h2><p class="fine-print">New job postings first seen each day · last 30 days</p></div><Badge tone="info">30 days</Badge></div>
+      <div class="trend-chart" role="img" aria-label="Daily jobs collected over the last 30 days">
+        {#each analytics.daily as day (day.date)}
+          <div class="trend-column"><span class="trend-value">{day.jobsAdded}</span><div class="trend-bar jobs-bar" style={'height:'+Math.max(2,day.jobsAdded/maxDaily*100)+'%'}></div><span class="trend-date">{dayLabel(day.date).split(' ')[1]}</span></div>
+        {/each}
+      </div>
+      <div class="chart-axis"><span>{dayLabel(analytics.daily[0]?.date ?? new Date().toISOString())}</span><span>Today</span></div>
+    </Card>
+    <Card padding="lg">
+      <div class="insight-card-heading"><div><h2>Applications submitted</h2><p class="fine-print">Status changed to applied · last 30 days</p></div><Badge tone="success">30 days</Badge></div>
+      <div class="trend-chart" role="img" aria-label="Daily applications submitted over the last 30 days">
+        {#each analytics.daily as day (day.date)}
+          <div class="trend-column"><span class="trend-value">{day.applicationsApplied}</span><div class="trend-bar applied-bar" style={'height:'+Math.max(2,day.applicationsApplied/maxApplied*100)+'%'}></div><span class="trend-date">{dayLabel(day.date).split(' ')[1]}</span></div>
+        {/each}
+      </div>
+      <div class="chart-axis"><span>{dayLabel(analytics.daily[0]?.date ?? new Date().toISOString())}</span><span>Today</span></div>
+    </Card>
+  </section>
+  </section>
 
-  <Card padding="lg">
+  <section class="insights-section" id="insights-fit" aria-labelledby="insights-fit-title">
+    <div class="insights-section-heading">
+      <div><p class="eyebrow">02 · PERSONAL FIT</p><h2 id="insights-fit-title">Profile signals and data quality</h2><p>Use repeated job requirements and listing similarities as review cues—not automatic judgments or changes to your profile.</p></div>
+      <a class="text-link" href="/resumes">Review resume profile</a>
+    </div>
+    <div class="insights-card-grid insights-card-grid--two">
+      <Card padding="lg">
     <div class="insight-card-heading">
       <div><h2>Requirements appearing across saved jobs</h2><p class="fine-print">Repeated requirements that are not found in your confirmed profile text. This is a profile-document gap indicator, not proof that you lack the skill or experience.</p></div>
       <Badge tone="info">{localAiInsights.savedJobCount} saved jobs checked</Badge>
@@ -94,25 +144,7 @@
     {:else}<p class="empty-hint">No repeated profile-document gaps were found across saved jobs yet.</p>{/if}
     <p class="fine-print">Review and confirm relevant experience in <a href="/resumes">your resume profile</a>, or explore <a href="/career-finder">career guides</a>. Maxer will not add a qualification from a missing keyword.</p>
   </Card>
-
-  <Card padding="lg">
-    <div class="insight-card-heading">
-      <div><h2>Optional local reranker</h2><p class="fine-print">Reorders up to 50 existing recent postings using your confirmed profile and local model. It does not add postings or alter qualification evidence.</p></div>
-      <Badge>{localAiInsights.rerankerEnabled ? "Enabled" : "Off"}</Badge>
-    </div>
-    <button class="secondary" type="button" onclick={rerankLocalJobs} disabled={!localAiInsights.rerankerEnabled || !localAiInsights.rerankerCandidates.length || rerankerBusy}>{rerankerBusy ? "Reranking locally…" : "Rerank up to 50 recent jobs"}</button>
-    {#if !localAiInsights.rerankerEnabled}<p class="fine-print">Enable the optional reranker in Preferences → Local AI → Local semantic matching. It is off by default.</p>{/if}
-    {#if rerankerError}<p class="error" role="alert">{rerankerError}</p>{/if}
-    {#if rerankedJobs.length}
-      <ol class="trend-role-list">
-        {#each rerankedJobs as job}
-          <li class="trend-role-row"><div><strong>{job.title}</strong><p class="fine-print">{job.employerName}</p></div><a class="secondary" href={"/tailor/" + job.id}>Review job</a></li>
-        {/each}
-      </ol>
-    {/if}
-  </Card>
-
-  <Card padding="lg">
+      <Card padding="lg">
     <div class="insight-card-heading">
       <div><h2>Possible duplicate postings</h2><p class="fine-print">MinHash/description similarity is grouped only when employer and title agree closely. Nothing is merged, deleted, or automatically hidden.</p></div>
       <Badge>{localAiInsights.nearDuplicates.length} candidate groups</Badge>
@@ -129,7 +161,16 @@
     {:else}<p class="empty-hint">No likely duplicates found in the recent job sample.</p>{/if}
     <p class="fine-print">Compared {localAiInsights.duplicateCandidateCount} recent and saved listings. Similarity is a review hint, not proof that postings are identical.</p>
   </Card>
-  <Card padding="lg">
+    </div>
+  </section>
+
+  <section class="insights-section" id="insights-recommendations" aria-labelledby="insights-recommendations-title">
+    <div class="insights-section-heading">
+      <div><p class="eyebrow">03 · RECOMMENDATIONS</p><h2 id="insights-recommendations-title">How recommendations perform</h2><p>Review engagement, downstream outcomes, and how well ranking aligns with the feedback you have recorded.</p></div>
+      <Badge tone="info">Locally recorded signals</Badge>
+    </div>
+    <div class="insights-card-grid insights-card-grid--two">
+      <Card padding="lg">
     <div class="insight-card-heading">
       <div><h2>Match-score calibration</h2><p class="fine-print">Observed precision among your highest-scored jobs with explicit saved, applied, or hidden feedback.</p></div>
       <Badge tone={analytics.matchingCalibration.ready ? 'success' : 'warning'}>
@@ -147,8 +188,7 @@
     </div>
     <p class="fine-print">{analytics.matchingCalibration.note}</p>
   </Card>
-
-  <Card padding="lg">
+      <Card padding="lg">
     <div class="insight-card-heading">
       <div><h2>Recommendation engagement</h2><p class="fine-print">Locally recorded recommendation exposures, clicks, and feedback. Jobs that were never shown are not treated as dislikes.</p></div>
       <Badge tone="info">Last 30 days</Badge>
@@ -173,9 +213,7 @@
       <p class="empty-hint">Recommendation engagement appears after you open the suggestions panel and interact with suggested jobs.</p>
     {/if}
   </Card>
-
-
-  <Card padding="lg">
+      <Card padding="lg">
     <div class="insight-card-heading">
       <div><h2>Recommendation conversion funnel</h2><p class="fine-print">Attribution is linked to recommendation impressions and the application pipeline. Conversion rates use impressions as the denominator.</p></div>
       <Badge tone="info">Last {recommendationPlatform.windowDays} days</Badge>
@@ -207,105 +245,15 @@
       <p class="empty-hint">Section conversion appears after recommendation impressions are recorded.</p>
     {/if}
   </Card>
-
-  <Card padding="lg">
-    <div class="insight-card-heading">
-      <div><h2>Learned ranking model</h2><p class="fine-print">Pairwise learning-to-rank compares positive save/apply signals with negative hide feedback from the same recommendation session. A later-session holdout validates ranking; deterministic hard exclusions remain outside the learned model.</p></div>
-      <Badge tone={recommendationModel.ready ? 'success' : 'warning'}>{recommendationModel.ready ? 'Model active' : 'Collecting labels'}</Badge>
     </div>
-    <div class="insight-metric-grid">
-      <div class="insight-metric"><span class="metric-label">Attributed training samples</span><strong class="metric-number">{recommendationModel.samples.toLocaleString()}</strong><span class="fine-print">Requires 50 within-session positive/negative pairs and five distinct sessions</span></div>
-      <div class="insight-metric"><span class="metric-label">Holdout Precision@10</span><strong class="metric-number">{recommendationModel.evaluation.precisionAtK == null ? '—' : (recommendationModel.evaluation.precisionAtK * 100).toFixed(1) + '%'}</strong><span class="fine-print">Temporal holdout</span></div>
-      <div class="insight-metric"><span class="metric-label">Holdout NDCG@10</span><strong class="metric-number">{recommendationModel.evaluation.ndcgAtK == null ? '—' : (recommendationModel.evaluation.ndcgAtK * 100).toFixed(1) + '%'}</strong><span class="fine-print">Ranking quality</span></div>
-      <div class="insight-metric"><span class="metric-label">MRR</span><strong class="metric-number">{recommendationModel.evaluation.mrr == null ? '—' : recommendationModel.evaluation.mrr.toFixed(3)}</strong><span class="fine-print">Mean reciprocal rank</span></div>
-    </div>
-    <div class="insight-metric-grid">
-      <div class="insight-metric"><span class="metric-label">Semantic weight</span><strong class="metric-number">{recommendationModel.semanticCalibration.weightPercent.toFixed(1)}%</strong><span class="fine-print">{recommendationModel.semanticCalibration.ready ? "Feedback-calibrated" : "Default weight retained"}</span></div>
-      <div class="insight-metric"><span class="metric-label">Semantic feedback</span><strong class="metric-number">{recommendationModel.semanticCalibration.sampleCount}</strong><span class="fine-print">{recommendationModel.semanticCalibration.positiveSamples} positive · {recommendationModel.semanticCalibration.negativeSamples} negative</span></div>
-    </div>
-    <p class="fine-print">{recommendationModel.trainedAt ? 'Last trained ' + new Date(recommendationModel.trainedAt).toLocaleString() : 'The deterministic content ranker remains active until enough attributed labels exist.'}</p>
-  </Card>
-
-  <Card padding="lg">
-    <div class="insight-card-heading">
-      <div><h2>Recommendation background processing</h2><p class="fine-print">Durable SQLite tasks are leased to the local worker and retried after recoverable errors.</p></div>
-      <Badge tone={recommendationTasks.failed ? 'warning' : 'success'}>{recommendationTasks.failed ? recommendationTasks.failed + ' failed' : 'Queue healthy'}</Badge>
-    </div>
-    <div class="insight-metric-grid">
-      <div class="insight-metric"><span class="metric-label">Pending</span><strong class="metric-number">{recommendationTasks.pending}</strong></div>
-      <div class="insight-metric"><span class="metric-label">Running</span><strong class="metric-number">{recommendationTasks.running}</strong></div>
-      <div class="insight-metric"><span class="metric-label">Completed</span><strong class="metric-number">{recommendationTasks.completed.toLocaleString()}</strong></div>
-      <div class="insight-metric"><span class="metric-label">Failed</span><strong class="metric-number">{recommendationTasks.failed}</strong></div>
-    </div>
-    {#if recommendationTasks.lastError}<p class="error" role="status">Latest task error: {recommendationTasks.lastError}</p>{/if}
-    <p class="fine-print">Semantic index: {recommendationSemantic.indexedJobs.toLocaleString()} / {recommendationSemantic.totalJobs.toLocaleString()} jobs · runtime {recommendationSemantic.runtimeInstalled ? 'installed' : 'not installed'} · model {recommendationSemantic.modelInstalled ? 'installed' : 'not installed'}.</p>
-    <div class="stack-sm">
-      <div class="row-wrap"><strong>Vector storage benchmark</strong><span class="fine-print">{vectorBenchmark ? "Measured " + new Date(vectorBenchmark.measuredAt).toLocaleString() : "Not measured yet"}</span></div>
-      <button class="secondary" type="button" onclick={runVectorBenchmark} disabled={benchmarkBusy || !recommendationSemantic.modelInstalled || recommendationSemantic.dimensions !== 768 || recommendationSemantic.indexedJobs < 100}>{benchmarkBusy ? "Benchmarking…" : "Benchmark float32, int8, and 256 dimensions"}</button>
-      {#if recommendationSemantic.dimensions !== 768}<p class="fine-print">Switch to 768 dimensions and allow its index to finish before comparing the 256-dimensional Matryoshka variant against the full baseline.</p>{/if}
-      {#if benchmarkError}<p class="error" role="alert">{benchmarkError}</p>{/if}
-      {#if vectorBenchmark}
-        <div class="insight-metric-grid">
-          <div class="insight-metric"><span class="metric-label">float32 scan</span><strong class="metric-number">{vectorBenchmark.float32ElapsedMs.toFixed(2)} ms</strong></div>
-          <div class="insight-metric"><span class="metric-label">int8 scan</span><strong class="metric-number">{vectorBenchmark.int8ElapsedMs.toFixed(2)} ms</strong><span class="fine-print">{(vectorBenchmark.int8Top50Overlap * 100).toFixed(1)}% top-50 overlap</span></div>
-          <div class="insight-metric"><span class="metric-label">256 dimensions</span><strong class="metric-number">{vectorBenchmark.dimensions256ElapsedMs.toFixed(2)} ms</strong><span class="fine-print">{(vectorBenchmark.matryoshkaTop50Overlap * 100).toFixed(1)}% top-50 overlap</span></div>
-        </div>
-        <p class="fine-print">Local scan time and top-50 overlap on {vectorBenchmark.sampleSize.toLocaleString()} indexed jobs. The benchmark does not switch vector storage or dimensions automatically.</p>
-      {/if}
-    </div>
-  </Card>
-
-  <section class="insight-chart-grid">
-    <Card padding="lg">
-      <div class="insight-card-heading"><div><h2>Jobs collected</h2><p class="fine-print">New job postings first seen each day · last 30 days</p></div><Badge tone="info">30 days</Badge></div>
-      <div class="trend-chart" role="img" aria-label="Daily jobs collected over the last 30 days">
-        {#each analytics.daily as day (day.date)}
-          <div class="trend-column"><span class="trend-value">{day.jobsAdded}</span><div class="trend-bar jobs-bar" style={'height:'+Math.max(2,day.jobsAdded/maxDaily*100)+'%'}></div><span class="trend-date">{dayLabel(day.date).split(' ')[1]}</span></div>
-        {/each}
-      </div>
-      <div class="chart-axis"><span>{dayLabel(analytics.daily[0]?.date ?? new Date().toISOString())}</span><span>Today</span></div>
-    </Card>
-    <Card padding="lg">
-      <div class="insight-card-heading"><div><h2>Applications submitted</h2><p class="fine-print">Status changed to applied · last 30 days</p></div><Badge tone="success">30 days</Badge></div>
-      <div class="trend-chart" role="img" aria-label="Daily applications submitted over the last 30 days">
-        {#each analytics.daily as day (day.date)}
-          <div class="trend-column"><span class="trend-value">{day.applicationsApplied}</span><div class="trend-bar applied-bar" style={'height:'+Math.max(2,day.applicationsApplied/maxApplied*100)+'%'}></div><span class="trend-date">{dayLabel(day.date).split(' ')[1]}</span></div>
-        {/each}
-      </div>
-      <div class="chart-axis"><span>{dayLabel(analytics.daily[0]?.date ?? new Date().toISOString())}</span><span>Today</span></div>
-    </Card>
   </section>
 
-  <DisclosureSection id="insights-search-history" title="More options" summary="Explore detailed search and category activity" tier="more">
-<section class="insight-two-column">
-    <Card padding="lg">
-      <h2>Most searched keywords</h2><p class="fine-print">Based on searches retained locally for up to 180 days.</p>
-      {#if analytics.topSearches.length}
-        <div class="ranked-list">
-          {#each analytics.topSearches as item,index}
-            <div class="ranked-row"><span class="rank-index">{index+1}</span><div class="ranked-main"><strong>{item.label}</strong><div class="rank-track"><span style={'width:'+(item.count/maxSearch*100)+'%'}></span></div></div><strong class="rank-count">{item.count}</strong></div>
-          {/each}
-        </div>
-      {:else}<p class="empty-hint">Search history will appear after you run job searches.</p>{/if}
-      {#if analytics.topSearchCategories.length}
-        <h3 class="subsection-title">Most searched categories (inferred)</h3>
-        <div class="chip-list">{#each analytics.topSearchCategories as item}<Badge>{item.label} · {item.count}</Badge>{/each}</div>
-      {/if}
-    </Card>
-    <Card padding="lg">
-      <h2>Your most active job categories</h2><p class="fine-print">Categories with the largest number of collected postings.</p>
-      {#if analytics.activeCategories.length}
-        <div class="ranked-list">
-          {#each analytics.activeCategories as item,index}
-            <div class="ranked-row"><span class="rank-index">{index+1}</span><div class="ranked-main"><strong>{item.label}</strong><div class="rank-track"><span style={'width:'+(item.count/Math.max(1,...analytics.activeCategories.map(row=>row.count))*100)+'%'}></span></div></div><strong class="rank-count">{item.count}</strong></div>
-          {/each}
-        </div>
-      {:else}<p class="empty-hint">Categories will populate as jobs are collected.</p>{/if}
-    </Card>
-  </section>
-</DisclosureSection>
-
-  {#if data.marketData?.kind === 'world-bank'}
+  <section class="insights-section" id="insights-market" aria-labelledby="insights-market-title">
+    <div class="insights-section-heading">
+      <div><p class="eyebrow">04 · DISCOVERY</p><h2 id="insights-market-title">Career market and opportunity signals</h2><p>Compare locally collected postings with broader employment projections and emerging patterns.</p></div>
+      {#if data.marketData?.kind === 'bls'}<Badge tone="info">U.S. projections</Badge>{:else if data.marketData?.kind === 'world-bank'}<Badge tone="info">International indicators</Badge>{:else}<Badge>Market data not configured</Badge>{/if}
+    </div>
+    {#if data.marketData?.kind === 'world-bank'}
     <Card padding="lg">
       <div class="insight-card-heading">
         <div><h2>Labor-market signals · {data.marketData.countryName}</h2><p class="fine-print">World Bank / ILO annual indicators · {data.marketData.scope === 'world' ? 'global aggregate' : data.marketData.countryCode}</p></div>
@@ -387,8 +335,7 @@
   {:else}
     <Card padding="lg"><h2>National labor-market data</h2><p class="empty-hint">Choose a data source in Preferences to load occupation forecasts or global and country labor-market indicators.</p><a class="secondary" href="/preferences#market-data-refresh-setting">Configure labor-market data</a></Card>
   {/if}
-
-  <Card padding="lg">
+    <Card padding="lg">
     <div class="insight-card-heading"><div><h2>Under-the-radar opportunities</h2><p class="fine-print">A discovery score combines your match score (65%), title rarity (20%), and recency (15%). These are uncommon postings in your local collection, not necessarily rare occupations nationally.</p></div><Badge tone="success">Explore</Badge></div>
     {#if analytics.nicheJobs.length}
       <div class="niche-job-grid">
@@ -403,8 +350,7 @@
       </div>
     {:else}<p class="empty-hint">No under-the-radar roles match the current criteria yet. Collect more postings or adjust the search and matching preferences to widen discovery.</p>{/if}
   </Card>
-
-  <section class="insight-chart-grid">
+    <section class="insight-chart-grid">
     <Card padding="lg">
       <h2>Job categories gaining momentum</h2>
       <p class="fine-print">New active postings in the last 30 days compared with the prior 30 days in this workspace.</p>
@@ -448,55 +394,113 @@
       {:else}<p class="empty-hint">Skill signals appear as job descriptions accumulate in your workspace.</p>{/if}
     </Card>
   </section>
+  </section>
 
-  <DisclosureSection id="insights-occupational-forecast" title="Advanced insights" summary={data.marketData?.kind === 'world-bank' ? 'Global and country labor indicators' : 'Occupation projections and methodology'} tier="advanced" description="National employment statistics and projections are not live vacancy counts.">
-    {#if data.marketData?.kind === 'bls'}
-      <section class="projection-section">
-        <div class="projection-heading"><div><p class="eyebrow">U.S. NATIONAL OCCUPATIONAL FORECAST</p><h2>Roles projected to grow, 2025–2035</h2><p class="fine-print">BLS projections · published {new Date(data.marketData.projectionsPublishedAt).toLocaleDateString()}</p></div><Badge tone="info">BLS · U.S.</Badge></div>
-        <div class="projection-grid">
-          <Card padding="lg"><div class="projection-subheading"><div><h3>Fastest percentage growth</h3><p class="fine-print">Detailed occupations ranked by projected percentage employment growth.</p></div><a href={data.marketData.projectionsSourceUrl} target="_blank" rel="noopener noreferrer">BLS table</a></div>
-            <div class="projection-list">{#each data.marketData.fastestGrowing.slice(0,15) as occupation,index}
-              <article class="projection-row"><span class="projection-rank">{index+1}</span><div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {occupation.medianAnnualWage === null ? 'Median wage unavailable' : '$'+occupation.medianAnnualWage.toLocaleString()+' median annual wage (2025)'}</small></div><div class="projection-stat"><strong>+{occupation.growthPercent?.toFixed(1)}%</strong><small>{formatEmployment(occupation.employmentChange)} jobs</small></div></article>
-            {/each}</div>
-            <button class="secondary" type="button" onclick={() => openMarketList('growth')}>Browse all growth occupations</button>
-          </Card>
-          <Card padding="lg"><div class="projection-subheading"><div><h3>Largest projected job gains</h3><p class="fine-print">Occupations expected to add the most jobs in total.</p></div><a href={data.marketData.projectionsSourceUrl} target="_blank" rel="noopener noreferrer">BLS table</a></div>
-            <div class="projection-list">{#each data.marketData.largestGains.slice(0,15) as occupation,index}
-              <article class="projection-row"><span class="projection-rank">{index+1}</span><div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {occupation.medianAnnualWage === null ? 'Median wage unavailable' : '$'+occupation.medianAnnualWage.toLocaleString()+' median annual wage (2025)'}</small></div><div class="projection-stat"><strong>{formatEmployment(occupation.employmentChange)}</strong><small>+{occupation.growthPercent?.toFixed(1)}%</small></div></article>
-            {/each}</div>
-            <button class="secondary" type="button" onclick={() => openMarketList('gains')}>Browse all projected gains</button>
-          </Card>
-          <Card padding="lg">
-            <div class="projection-subheading">
-              <div><h3>Most annual openings</h3><p class="fine-print">Annual average openings include both growth and replacement demand.</p></div>
-              <a href={data.marketData.projectionsSourceUrl} target="_blank" rel="noopener noreferrer">BLS table</a>
-            </div>
-            <div class="projection-list">
-              {#each data.marketData.mostOpenings.slice(0, 15) as occupation, index}
-                <article class="projection-row">
-                  <span class="projection-rank">{index + 1}</span>
-                  <div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {formatWage(occupation.medianAnnualWage)}</small></div>
-                  <div class="projection-stat"><strong>{formatEmployment(occupation.annualOpenings)}</strong><small>openings / year</small></div>
-                </article>
-              {/each}
-            </div>
-            <button class="secondary" type="button" onclick={() => openMarketList('openings')}>Browse all annual openings</button>
-          </Card>
+  <section class="insights-section" id="insights-search" aria-labelledby="insights-search-title">
+    <div class="insights-section-heading">
+      <div><p class="eyebrow">05 · SEARCH PATTERNS</p><h2 id="insights-search-title">What you have been exploring</h2><p>Review retained search terms and the categories represented in collected postings.</p></div>
+    </div>
+    <DisclosureSection id="insights-search-history" title="Search and category activity" summary="Explore detailed search and category activity" tier="more">
+<section class="insight-two-column">
+    <Card padding="lg">
+      <h2>Most searched keywords</h2><p class="fine-print">Based on searches retained locally for up to 180 days.</p>
+      {#if analytics.topSearches.length}
+        <div class="ranked-list">
+          {#each analytics.topSearches as item,index}
+            <div class="ranked-row"><span class="rank-index">{index+1}</span><div class="ranked-main"><strong>{item.label}</strong><div class="rank-track"><span style={'width:'+(item.count/maxSearch*100)+'%'}></span></div></div><strong class="rank-count">{item.count}</strong></div>
+          {/each}
         </div>
-        <p class="fine-print">The refresh interval controls when Maxer rechecks BLS. Employment period: {data.marketData.employmentReferencePeriod}. Last fetched {new Date(data.marketData.fetchedAt).toLocaleString()}{data.marketData.stale ? ' · showing saved data after a refresh issue.' : ''}.</p>
-        <Card padding="lg" className="outlook-disclaimer"><h3>How to interpret this forecast</h3><p>Annual openings include replacement demand as well as net growth. The projections are not live advertised vacancies.</p><p class="fine-print">Employment counts and wages use BLS May 2025 OEWS. Projected growth and openings use the BLS 2025–2035 projections.</p><a href="https://www.bls.gov/emp/documentation/data-overview.htm" target="_blank" rel="noopener noreferrer">BLS projections methodology</a> · <a href="https://www.bls.gov/oes/" target="_blank" rel="noopener noreferrer">BLS OEWS</a></Card>
-      </section>
-    {:else if data.marketData?.kind === 'world-bank'}
-      <Card padding="lg">
-        <h2>{data.marketData.countryName} labor-market indicators</h2>
-        <p>{data.marketData.referenceNote}</p>
-        <p class="fine-print">The World Bank / ILO series provide cross-country context. They do not provide occupation-specific 10-year growth projections. Use BLS for U.S. occupation forecasts or review the selected country's official statistics office for occupation-level projections.</p>
-        <a href={data.marketData.sourceUrl} target="_blank" rel="noopener noreferrer">World Bank indicator source</a>
-      </Card>
-    {:else}
-      <Card padding="lg"><h2>National labor-market data</h2><p class="empty-hint">Choose a source in Preferences to load official projections or international indicators.</p></Card>
+      {:else}<p class="empty-hint">Search history will appear after you run job searches.</p>{/if}
+      {#if analytics.topSearchCategories.length}
+        <h3 class="subsection-title">Most searched categories (inferred)</h3>
+        <div class="chip-list">{#each analytics.topSearchCategories as item}<Badge>{item.label} · {item.count}</Badge>{/each}</div>
+      {/if}
+    </Card>
+    <Card padding="lg">
+      <h2>Your most active job categories</h2><p class="fine-print">Categories with the largest number of collected postings.</p>
+      {#if analytics.activeCategories.length}
+        <div class="ranked-list">
+          {#each analytics.activeCategories as item,index}
+            <div class="ranked-row"><span class="rank-index">{index+1}</span><div class="ranked-main"><strong>{item.label}</strong><div class="rank-track"><span style={'width:'+(item.count/Math.max(1,...analytics.activeCategories.map(row=>row.count))*100)+'%'}></span></div></div><strong class="rank-count">{item.count}</strong></div>
+          {/each}
+        </div>
+      {:else}<p class="empty-hint">Categories will populate as jobs are collected.</p>{/if}
+    </Card>
+  </section>
+</DisclosureSection>
+  </section>
+
+  <section class="insights-section" id="insights-system" aria-labelledby="insights-system-title">
+    <div class="insights-section-heading">
+      <div><p class="eyebrow">06 · ADVANCED</p><h2 id="insights-system-title">Local intelligence tools</h2><p>Optional reranking, model evaluation, and background-worker diagnostics. These controls do not change saved job evidence or submit applications.</p></div>
+    </div>
+    <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Optional local reranker</h2><p class="fine-print">Reorders up to 50 existing recent postings using your confirmed profile and local model. It does not add postings or alter qualification evidence.</p></div>
+      <Badge>{localAiInsights.rerankerEnabled ? "Enabled" : "Off"}</Badge>
+    </div>
+    <button class="secondary" type="button" onclick={rerankLocalJobs} disabled={!localAiInsights.rerankerEnabled || !localAiInsights.rerankerCandidates.length || rerankerBusy}>{rerankerBusy ? "Reranking locally…" : "Rerank up to 50 recent jobs"}</button>
+    {#if !localAiInsights.rerankerEnabled}<p class="fine-print">Enable the optional reranker in Preferences → Local AI → Local semantic matching. It is off by default.</p>{/if}
+    {#if rerankerError}<p class="error" role="alert">{rerankerError}</p>{/if}
+    {#if rerankedJobs.length}
+      <ol class="trend-role-list">
+        {#each rerankedJobs as job}
+          <li class="trend-role-row"><div><strong>{job.title}</strong><p class="fine-print">{job.employerName}</p></div><a class="secondary" href={"/tailor/" + job.id}>Review job</a></li>
+        {/each}
+      </ol>
     {/if}
-  </DisclosureSection>
+  </Card>
+    <DisclosureSection id="insights-system-diagnostics" title="Model and processing diagnostics" summary="Training quality, semantic index status, task queue, and local vector benchmark" tier="advanced">
+      <div class="insights-card-grid insights-card-grid--two">
+        <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Learned ranking model</h2><p class="fine-print">Pairwise learning-to-rank compares positive save/apply signals with negative hide feedback from the same recommendation session. A later-session holdout validates ranking; deterministic hard exclusions remain outside the learned model.</p></div>
+      <Badge tone={recommendationModel.ready ? 'success' : 'warning'}>{recommendationModel.ready ? 'Model active' : 'Collecting labels'}</Badge>
+    </div>
+    <div class="insight-metric-grid">
+      <div class="insight-metric"><span class="metric-label">Attributed training samples</span><strong class="metric-number">{recommendationModel.samples.toLocaleString()}</strong><span class="fine-print">Requires 50 within-session positive/negative pairs and five distinct sessions</span></div>
+      <div class="insight-metric"><span class="metric-label">Holdout Precision@10</span><strong class="metric-number">{recommendationModel.evaluation.precisionAtK == null ? '—' : (recommendationModel.evaluation.precisionAtK * 100).toFixed(1) + '%'}</strong><span class="fine-print">Temporal holdout</span></div>
+      <div class="insight-metric"><span class="metric-label">Holdout NDCG@10</span><strong class="metric-number">{recommendationModel.evaluation.ndcgAtK == null ? '—' : (recommendationModel.evaluation.ndcgAtK * 100).toFixed(1) + '%'}</strong><span class="fine-print">Ranking quality</span></div>
+      <div class="insight-metric"><span class="metric-label">MRR</span><strong class="metric-number">{recommendationModel.evaluation.mrr == null ? '—' : recommendationModel.evaluation.mrr.toFixed(3)}</strong><span class="fine-print">Mean reciprocal rank</span></div>
+    </div>
+    <div class="insight-metric-grid">
+      <div class="insight-metric"><span class="metric-label">Semantic weight</span><strong class="metric-number metric-number--compact">{recommendationModel.semanticCalibration.weightPercent.toFixed(1)}%</strong><span class="fine-print">{recommendationModel.semanticCalibration.ready ? "Feedback-calibrated" : "Default weight retained"}</span></div>
+      <div class="insight-metric"><span class="metric-label">Semantic feedback</span><strong class="metric-number">{recommendationModel.semanticCalibration.sampleCount}</strong><span class="fine-print">{recommendationModel.semanticCalibration.positiveSamples} positive · {recommendationModel.semanticCalibration.negativeSamples} negative</span></div>
+    </div>
+    <p class="fine-print">{recommendationModel.trainedAt ? 'Last trained ' + new Date(recommendationModel.trainedAt).toLocaleString() : 'The deterministic content ranker remains active until enough attributed labels exist.'}</p>
+  </Card>
+        <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Recommendation background processing</h2><p class="fine-print">Durable SQLite tasks are leased to the local worker and retried after recoverable errors.</p></div>
+      <Badge tone={recommendationTasks.failed ? 'warning' : 'success'}>{recommendationTasks.failed ? recommendationTasks.failed + ' failed' : 'Queue healthy'}</Badge>
+    </div>
+    <div class="insight-metric-grid">
+      <div class="insight-metric"><span class="metric-label">Pending</span><strong class="metric-number">{recommendationTasks.pending}</strong></div>
+      <div class="insight-metric"><span class="metric-label">Running</span><strong class="metric-number">{recommendationTasks.running}</strong></div>
+      <div class="insight-metric"><span class="metric-label">Completed</span><strong class="metric-number">{recommendationTasks.completed.toLocaleString()}</strong></div>
+      <div class="insight-metric"><span class="metric-label">Failed</span><strong class="metric-number">{recommendationTasks.failed}</strong></div>
+    </div>
+    {#if recommendationTasks.lastError}<p class="error" role="status">Latest task error: {recommendationTasks.lastError}</p>{/if}
+    <p class="fine-print">Semantic index: {recommendationSemantic.indexedJobs.toLocaleString()} / {recommendationSemantic.totalJobs.toLocaleString()} jobs · runtime {recommendationSemantic.runtimeInstalled ? 'installed' : 'not installed'} · model {recommendationSemantic.modelInstalled ? 'installed' : 'not installed'}.</p>
+    <div class="stack-sm">
+      <div class="row-wrap"><strong>Vector storage benchmark</strong><span class="fine-print">{vectorBenchmark ? "Measured " + new Date(vectorBenchmark.measuredAt).toLocaleString() : "Not measured yet"}</span></div>
+      <button class="secondary" type="button" onclick={runVectorBenchmark} disabled={benchmarkBusy || !recommendationSemantic.modelInstalled || recommendationSemantic.dimensions !== 768 || recommendationSemantic.indexedJobs < 100}>{benchmarkBusy ? "Benchmarking…" : "Benchmark float32, int8, and 256 dimensions"}</button>
+      {#if recommendationSemantic.dimensions !== 768}<p class="fine-print">Switch to 768 dimensions and allow its index to finish before comparing the 256-dimensional Matryoshka variant against the full baseline.</p>{/if}
+      {#if benchmarkError}<p class="error" role="alert">{benchmarkError}</p>{/if}
+      {#if vectorBenchmark}
+        <div class="insight-metric-grid">
+          <div class="insight-metric"><span class="metric-label">float32 scan</span><strong class="metric-number">{vectorBenchmark.float32ElapsedMs.toFixed(2)} ms</strong></div>
+          <div class="insight-metric"><span class="metric-label">int8 scan</span><strong class="metric-number">{vectorBenchmark.int8ElapsedMs.toFixed(2)} ms</strong><span class="fine-print">{(vectorBenchmark.int8Top50Overlap * 100).toFixed(1)}% top-50 overlap</span></div>
+          <div class="insight-metric"><span class="metric-label">256 dimensions</span><strong class="metric-number">{vectorBenchmark.dimensions256ElapsedMs.toFixed(2)} ms</strong><span class="fine-print">{(vectorBenchmark.matryoshkaTop50Overlap * 100).toFixed(1)}% top-50 overlap</span></div>
+        </div>
+        <p class="fine-print">Local scan time and top-50 overlap on {vectorBenchmark.sampleSize.toLocaleString()} indexed jobs. The benchmark does not switch vector storage or dimensions automatically.</p>
+      {/if}
+    </div>
+  </Card>
+      </div>
+    </DisclosureSection>
+  </section>
+
   {#if data.marketData?.kind === 'bls'}
   <Dialog bind:open={marketDialogOpen} title={marketDialogTitle} description="Search and browse the complete U.S. national occupation ranking.">
   <label>Search occupations<input type="search" bind:value={marketSearch} oninput={resetMarketPage} placeholder="Search job title or SOC code" /></label>
@@ -530,4 +534,93 @@
   </Dialog>
   {/if}
   <p class="fine-print insights-updated">Updated {new Date(analytics.generatedAt).toLocaleString()}</p>
-</main>
+</main><style>
+  .metric-number--compact { font-size: 1rem; line-height: 1.25; font-weight: 700; letter-spacing: 0; }
+  .insights-redesign { width: min(1460px, calc(100% - 48px)); max-width: none; padding-top: clamp(22px, 3vw, 38px); gap: 25px; }
+  .insights-redesign :global(.ui-page-header) { align-items: center; margin: 0; padding: clamp(20px, 3vw, 30px); border: 1px solid var(--mx-border); border-radius: 20px; background: var(--mx-surface-muted); box-shadow: none; }
+  .insights-redesign :global(.ui-page-header h1) { font-size: clamp(30px, 4vw, 42px); letter-spacing: -.055em; }
+  .insights-redesign :global(.ui-page-description) { max-width: 680px; font-size: 13px; }
+  .insights-redesign :global(.ui-page-eyebrow) { margin-bottom: 10px; }
+  .insights-redesign :global(.ui-page-actions) { flex: 0 0 auto; }
+  .insights-section-nav { position: sticky; top: 76px; z-index: 12; display: flex; align-items: center; gap: 5px; min-width: 0; padding: 6px; overflow-x: auto; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface); box-shadow: none; backdrop-filter: none; scrollbar-width: none; }
+  .insights-section-nav::-webkit-scrollbar { display: none; }
+  .insights-section-nav a { display: inline-flex; flex: 0 0 auto; align-items: center; min-height: 44px; padding: 7px 12px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; transition: background var(--mx-motion-fast), color var(--mx-motion-fast); }
+  .insights-section-nav a:hover, .insights-section-nav a:focus-visible { background: var(--mx-accent-soft); color: var(--mx-accent-strong); outline: none; }
+  .insights-section { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 132px; }
+  .insights-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; min-width: 0; padding: 0 2px 12px; border-bottom: 1px solid var(--mx-border); }
+  .insights-section-heading > div { display: grid; gap: 5px; min-width: 0; }
+  .insights-section-heading .eyebrow { margin: 0; font-size: 10px; }
+  .insights-section-heading h2 { margin: 0; color: var(--mx-text); font-size: clamp(18px, 2vw, 22px); font-weight: 820; letter-spacing: -.035em; }
+  .insights-section-heading p:not(.eyebrow) { max-width: 780px; margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.55; }
+  .insights-section-heading > :global(.badge), .insights-section-heading > a { flex: 0 0 auto; }
+  .insights-overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+  .insights-overview-metrics :global(.ui-card) { position: relative; display: grid; align-content: space-between; gap: 9px; min-height: 132px; overflow: hidden; padding: 17px 18px; border-radius: 15px; background: var(--mx-surface); box-shadow: none; }
+  .insights-overview-metrics :global(.ui-card)::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--mx-accent); content: ""; opacity: .65; }
+  .insights-overview-metrics :global(.metric-label) { font-size: 11px; letter-spacing: .01em; }
+  .insights-overview-metrics :global(.metric-number) { font-size: clamp(25px, 2.7vw, 34px); }
+  .insights-overview-metrics :global(.fine-print) { margin: 0; font-size: 12px; }
+  .insights-card-grid { display: grid; gap: 14px; min-width: 0; }
+  .insights-card-grid--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .insights-card-grid > :global(.ui-card) { display: grid; align-content: start; min-width: 0; padding: clamp(16px, 2vw, 23px); border-radius: 16px; box-shadow: none; }
+  .insights-redesign :global(.ui-card h2) { color: var(--mx-text); font-size: 15px; font-weight: 800; letter-spacing: -.025em; line-height: 1.35; }
+  .insights-redesign :global(.ui-card .fine-print) { font-size: 12px; line-height: 1.55; }
+  .insights-redesign :global(.insight-card-heading) { align-items: flex-start; gap: 12px; margin-bottom: 7px; }
+  .insights-redesign :global(.insight-card-heading > div) { display: grid; gap: 5px; min-width: 0; }
+  .insights-redesign :global(.insight-card-heading .fine-print) { margin: 0; }
+  .insights-redesign :global(.insight-metric-grid) { gap: 9px; margin-top: 12px; }
+  .insights-redesign :global(.insight-metric) { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 12px; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); }
+  .insights-redesign :global(.insight-metric .metric-number) { font-size: clamp(20px, 2vw, 28px); }
+  .insights-redesign :global(.insight-metric .fine-print) { margin: 0; font-size: 11px; }
+  .insights-redesign :global(.insight-chart-grid) { gap: 14px; }
+  .insights-redesign :global(.trend-chart) { position: relative; height: 154px; margin-top: 17px; padding-top: 18px; background: repeating-linear-gradient(to bottom, transparent 0, transparent 37px, var(--mx-border) 38px, transparent 39px); }
+  .insights-redesign :global(.trend-column) { gap: 5px; }
+  .insights-redesign :global(.trend-bar) { min-height: 3px; border-radius: 5px 5px 2px 2px; }
+  .insights-redesign :global(.trend-value) { font-size: 10px; font-weight: 750; }
+  .insights-redesign :global(.trend-date) { font-size: 10px; }
+  .insights-redesign :global(.chart-axis) { margin-top: 9px; font-size: 10px; }
+  .insights-redesign :global(.trend-role-list), .insights-redesign :global(.ranked-list), .insights-redesign :global(.compact-job-list) { gap: 0; }
+  .insights-redesign :global(.trend-role-row), .insights-redesign :global(.compact-job-row) { align-items: center; gap: 12px; min-width: 0; padding: 12px 0; border-bottom-color: color-mix(in srgb, var(--mx-border) 80%, transparent); }
+  .insights-redesign :global(.trend-role-row > div:first-child) { min-width: 0; }
+  .insights-redesign :global(.trend-role-row strong), .insights-redesign :global(.compact-job-row strong) { font-size: 11px; line-height: 1.4; }
+  .insights-redesign :global(.trend-role-row p), .insights-redesign :global(.compact-job-row small) { font-size: 11px; line-height: 1.5; }
+  .insights-redesign :global(.trend-row-metrics) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
+  .insights-redesign :global(.trend-row-metrics .secondary) { min-height: 44px; padding: 6px 9px; font-size: 11px; }
+  .insights-redesign :global(.subsection-title) { margin: 15px 0 10px; font-size: 12px; }
+  .insights-redesign :global(.empty-hint) { margin: 10px 0 0; padding: 15px; border: 1px dashed var(--mx-border); border-radius: 11px; background: var(--mx-surface-muted); font-size: 12px; }
+  .insights-redesign :global(.niche-job-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
+  .insights-redesign :global(.niche-job-card) { gap: 8px; padding: 12px; border-radius: 11px; }
+  .insights-redesign :global(.niche-job-card strong) { font-size: 12px; }
+  .insights-redesign :global(.niche-job-card small) { font-size: 11px; line-height: 1.5; }
+  .insights-redesign :global(.niche-job-card a) { font-size: 11px; }
+  .insights-redesign :global(.ranked-row) { grid-template-columns: 24px minmax(0, 1fr) 38px; gap: 8px; }
+  .insights-redesign :global(.rank-track) { height: 5px; }
+  .insights-redesign :global(.market-pagination) { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .insights-redesign :global(.market-dialog-list) { max-height: min(60vh, 620px); overflow: auto; }
+  .insights-redesign .insights-updated { margin: 0; padding: 3px 2px 0; color: var(--mx-muted); font-size: 10px; text-align: right; }
+  @media (max-width: 1050px) { .insights-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 820px) {
+    .insights-card-grid--two { grid-template-columns: minmax(0, 1fr); }
+    .insights-redesign :global(.insight-chart-grid), .insights-redesign :global(.insight-two-column) { grid-template-columns: minmax(0, 1fr); }
+    .insights-redesign :global(.ui-page-header) { align-items: flex-start; flex-direction: column; }
+    .insights-redesign :global(.ui-page-actions) { width: 100%; }
+    .insights-redesign :global(.ui-page-actions a) { flex: 1 1 auto; }
+    .insights-section-heading { align-items: flex-start; flex-direction: column; }
+  }
+  @media (max-width: 560px) {
+    .insights-redesign { width: calc(100% - 28px); padding-top: 22px; gap: 19px; }
+    .insights-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .insights-overview-metrics :global(.ui-card) { min-height: 118px; padding: 13px 13px 13px 15px; }
+    .insights-overview-metrics :global(.metric-number) { font-size: 24px; }
+    .insights-redesign :global(.ui-card) { border-radius: 13px; }
+    .insights-redesign :global(.insight-metric-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .insights-redesign :global(.insight-metric) { padding: 10px; }
+    .insights-redesign :global(.insight-metric .metric-number) { font-size: 20px; }
+    .insights-section-nav { top: 64px; gap: 2px; }
+    .insights-section-nav a { min-height: 44px; padding-inline: 9px; font-size: 11px; }
+    .insights-section { scroll-margin-top: 116px; }
+    .insights-redesign :global(.trend-row-metrics) { justify-content: flex-start; }
+    .insights-redesign :global(.trend-role-row) { align-items: flex-start; flex-direction: column; }
+    .insights-redesign :global(.compact-job-row) { align-items: flex-start; }
+    .insights-redesign :global(.niche-job-grid) { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

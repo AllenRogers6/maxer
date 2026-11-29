@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { PageData } from './$types.js';
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
 
   export let data: PageData;
   let progress = data.progress;
@@ -118,37 +120,44 @@
       canvas.height = 675;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('This browser could not create the rank card.');
+      const theme = getComputedStyle(document.documentElement);
+      const backgroundColor = theme.getPropertyValue('--mx-background').trim() || '#F4F7F8';
+      const surfaceColor = theme.getPropertyValue('--mx-surface').trim() || '#FFFFFF';
+      const textColor = theme.getPropertyValue('--mx-text').trim() || '#152428';
+      const mutedColor = theme.getPropertyValue('--mx-muted').trim() || '#52666A';
+      const accentColor = theme.getPropertyValue('--mx-accent-strong').trim() || '#006B62';
+      const borderColor = theme.getPropertyValue('--mx-border').trim() || '#D9E4E3';
       const background = context.createLinearGradient(0, 0, 1200, 675);
-      background.addColorStop(0, '#0e272b');
-      background.addColorStop(1, '#145e58');
+      background.addColorStop(0, backgroundColor);
+      background.addColorStop(1, surfaceColor);
       context.fillStyle = background;
       context.fillRect(0, 0, canvas.width, canvas.height);
-      context.fillStyle = '#ffffff';
+      context.fillStyle = mutedColor;
       context.font = '700 34px system-ui, sans-serif';
       context.fillText('MAXER PROGRESS', 76, 90);
-      context.fillStyle = '#bce9df';
+      context.fillStyle = accentColor;
       context.font = '600 22px system-ui, sans-serif';
       context.fillText('PERSONAL RANK', 80, 172);
-      context.fillStyle = '#ffffff';
+      context.fillStyle = textColor;
       context.font = '800 66px system-ui, sans-serif';
       context.fillText(progress.rankTitle, 76, 254);
       context.font = '600 20px system-ui, sans-serif';
-      context.fillStyle = '#bce9df';
+      context.fillStyle = mutedColor;
       context.fillText('PROFILE TITLE · ' + (progress.cosmetics.equippedTitle ?? progress.rankTitle), 80, 292);
       context.font = '700 32px system-ui, sans-serif';
-      context.fillStyle = '#d8f6ef';
+      context.fillStyle = accentColor;
       context.fillText('LEVEL ' + progress.level, 80, 346);
       context.font = '700 28px system-ui, sans-serif';
       context.fillText(progress.totalXp.toLocaleString() + ' XP earned', 80, 393);
-      context.fillStyle = '#bce9df';
+      context.fillStyle = mutedColor;
       context.font = '500 23px system-ui, sans-serif';
       context.fillText(progress.streakDays + ' day streak', 80, 468);
       context.fillText(progress.unlockedAchievements + ' achievements unlocked', 80, 514);
-      context.fillStyle = 'rgba(255,255,255,0.14)';
+      context.fillStyle = borderColor;
       context.fillRect(80, 554, 1040, 18);
-      context.fillStyle = '#8ce2ce';
+      context.fillStyle = accentColor;
       context.fillRect(80, 554, 1040 * Math.max(0, Math.min(1, progress.xpIntoLevel / 250)), 18);
-      context.fillStyle = '#d8f6ef';
+      context.fillStyle = mutedColor;
       context.font = '500 18px system-ui, sans-serif';
       context.fillText('Keep building momentum · maxer', 80, 626);
       const blob = await new Promise<Blob>((resolve, reject) => {
@@ -186,16 +195,25 @@
 </svelte:head>
 
 <main class="content standalone progress-page">
-  <header class="page-heading">
-    <div>
-      <p class="eyebrow">YOUR JOB-SEARCH JOURNEY</p>
-      <h1>Progress & achievements</h1>
-      <p class="muted">Turn steady progress into momentum. XP is earned from recorded job-search actions, not time spent in the app.</p>
-    </div>
-    <button class="secondary" type="button" onclick={shareRankCard} disabled={sharing}>
-      {sharing ? 'Preparing card…' : 'Share my rank'}
+  <PageHeader
+    title="Progress & achievements"
+    description="Track meaningful progress across discovery, preparation, applications, and career planning. XP is earned from recorded actions, not time spent in the app."
+  >
+    <button slot="actions" class="secondary" type="button" onclick={shareRankCard} disabled={sharing}>
+      <Icon name="share" size={16} />{sharing ? 'Preparing card…' : 'Share my rank'}
     </button>
-  </header>
+  </PageHeader>
+
+  <nav class="progress-section-nav" aria-label="Progress page sections">
+    <a href="#quests"><Icon name="flag" size={15} />Quests</a>
+    <a href="#career-campaign"><Icon name="route" size={15} />Career campaign</a>
+    <a href="#journey"><Icon name="trending_up" size={15} />Journey</a>
+    <a href="#achievements"><Icon name="workspace_premium" size={15} />Achievements</a>
+    <a href="#goals"><Icon name="target" size={15} />Goals</a>
+    <a href="#activity-calendar"><Icon name="calendar_month" size={15} />Activity</a>
+    <a href="#reminders"><Icon name="notifications" size={15} />Reminders</a>
+    <a href="#xp-history"><Icon name="history" size={15} />XP history</a>
+  </nav>
 
   {#if shareNotice}<p class="notice" role="status">{shareNotice}</p>{/if}
 
@@ -222,7 +240,7 @@
     </div>
   </section>
 
-  <section class="progress-section quest-board-section">
+  <section class="progress-section quest-board-section" id="quests">
     <div class="progress-section-heading">
       <div><p class="eyebrow">CHALLENGE BOARD</p><h2>Daily & weekly quests</h2></div>
       <p class="muted">Complete real job-search actions to earn bonus XP. Each quest can be rewarded once during its active period.</p>
@@ -269,7 +287,7 @@
     </div>
   </section>
 
-  <section class="progress-section campaign-section">
+  <section class="progress-section campaign-section" id="career-campaign">
     <div class="progress-section-heading">
       <div><p class="eyebrow">LONG-TERM CAMPAIGN</p><h2>{progress.careerCampaign.title}</h2></div>
       <p class="muted">{progress.careerCampaign.completedChapters} / {progress.careerCampaign.chapters.length} chapters complete. {progress.careerCampaign.description}</p>
@@ -292,7 +310,7 @@
           <div class="campaign-step-list">
             {#each chapter.steps as step (step.id)}
               <div class:step-complete={step.completed} class="campaign-step">
-                <span class="campaign-step-check" aria-hidden="true">{step.completed ? '✓' : '○'}</span>
+                <span class="campaign-step-check" aria-hidden="true">{#if step.completed}<Icon name="check_circle" size={17} />{:else}<Icon name="radio_button_unchecked" size={17} />{/if}</span>
                 <span>{step.label}</span>
                 <strong>{step.progress}/{step.target}</strong>
               </div>
@@ -314,7 +332,7 @@
     </div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="journey">
     <div class="progress-section-heading">
       <div><p class="eyebrow">CAREER JOURNEY</p><h2>How you are progressing</h2></div>
       <p class="muted">Your activity across the full job-search journey, not just application volume.</p>
@@ -338,7 +356,7 @@
     </div>
   </section>
 
-  <section class="progress-section cosmetics-section">
+  <section class="progress-section cosmetics-section" id="profile-customization">
     <div class="progress-section-heading">
       <div><p class="eyebrow">COLLECTION & LOADOUT</p><h2>Customize your profile</h2></div>
       <p class="muted">Earn profile titles from achievements and unlock frames through XP. Locked items remain visible as future milestones.</p>
@@ -389,7 +407,7 @@
     </div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="goals">
     <div class="progress-section-heading">
       <div><p class="eyebrow">MILESTONES</p><h2>Your goals</h2></div>
       <p class="muted">Change targets at any time. Progress resets at the start of each period.</p>
@@ -412,7 +430,7 @@
     </div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="achievements">
     <div class="progress-section-heading">
       <div><p class="eyebrow">COLLECTION</p><h2>Achievements</h2></div>
       <p class="muted">Unlock milestones by saving jobs, submitting applications, reaching interviews, and creating tailored documents.</p>
@@ -444,7 +462,7 @@
     </div>
   </section>
 
-  <section class="progress-section activity-section">
+  <section class="progress-section activity-section" id="activity-calendar">
     <div class="progress-section-heading">
       <div><p class="eyebrow">CONSISTENCY</p><h2>Activity calendar</h2></div>
       <p class="muted">One or more meaningful job-search actions count as an active day.</p>
@@ -464,7 +482,7 @@
     <div class="activity-legend"><span>Less activity</span><i></i><i></i><i></i><span>More activity</span></div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="reminders">
     <div class="progress-section-heading">
       <div><p class="eyebrow">YOUR ROUTINE</p><h2>Goals & reminders</h2></div>
       <p class="muted">Set realistic targets and choose whether Maxer should check in with you.</p>
@@ -509,7 +527,7 @@
     </div>
   </section>
 
-  <section class="progress-section">
+  <section class="progress-section" id="xp-history">
     <div class="progress-section-heading">
       <div><p class="eyebrow">RECENT ACTIVITY</p><h2>XP history</h2></div>
       <p class="muted">Rewards are issued once per recorded action.</p>
@@ -531,12 +549,19 @@
 </main>
 
 <style>
+  .progress-page :global(.ui-page-header) { align-items: center; }
+  .progress-page :global(.ui-page-description) { max-width: 760px; }
+  .progress-section-nav { position: sticky; top: 12px; z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 9px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); backdrop-filter: none; box-shadow: none; }
+  .progress-section-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; transition: color var(--mx-motion-fast),background var(--mx-motion-fast); }
+  .progress-section-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .progress-section-nav a :global(.material-symbols-outlined) { color: var(--mx-accent-strong); font-size: 11px; }
+  .progress-page #quests,.progress-page #career-campaign,.progress-page #journey,.progress-page #profile-customization,.progress-page #goals,.progress-page #achievements,.progress-page #activity-calendar,.progress-page #reminders,.progress-page #xp-history { scroll-margin-top: 88px; }
   .progress-page { display: grid; gap: 30px; }
-  .rank-equipped-title { margin: -5px 0 8px; color: #9de6d3; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+  .rank-equipped-title { margin: -5px 0 8px; color: var(--mx-accent-foreground); font-size: 12px; font-weight: 800; letter-spacing: .08em; }
   .campaign-overview { display: flex; align-items: center; gap: 22px; padding: 16px 19px; }
   .campaign-overview > div:first-child { display: grid; gap: 2px; min-width: 140px; }
   .campaign-overview strong { font-size: 21px; }
-  .campaign-overview span { color: var(--mx-muted); font-size: 11px; }
+  .campaign-overview span { color: var(--mx-muted); font-size: 12px; }
   .campaign-overview-track { flex: 1; height: 9px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
   .campaign-overview-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
   .campaign-chapter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -546,34 +571,34 @@
   .campaign-chapter.locked { opacity: .66; }
   .campaign-chapter-top { display: flex; justify-content: space-between; align-items: center; }
   .campaign-step-number { color: var(--mx-accent-strong); font-size: 12px; font-weight: 900; letter-spacing: .08em; }
-  .campaign-status { padding: 3px 8px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; }
+  .campaign-status { padding: 3px 8px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 10px; font-weight: 800; text-transform: uppercase; }
   .campaign-chapter h3 { margin: 0; font-size: 15px; }
-  .campaign-chapter > p { min-height: 35px; margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.45; }
+  .campaign-chapter > p { min-height: 35px; margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.45; }
   .campaign-step-list { display: grid; gap: 9px; padding: 11px; border-radius: 10px; background: var(--mx-surface-muted); }
-  .campaign-step { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: center; gap: 7px; font-size: 11px; }
-  .campaign-step strong { color: var(--mx-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-  .campaign-step-check { color: var(--mx-muted); font-size: 13px; }
+  .campaign-step { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: center; gap: 7px; font-size: 12px; }
+  .campaign-step strong { color: var(--mx-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .campaign-step-check { color: var(--mx-muted); font-size: 12px; }
   .campaign-step.step-complete .campaign-step-check { color: var(--mx-accent-strong); font-weight: 900; }
-  .campaign-chapter-footer { display: flex; justify-content: space-between; gap: 8px; color: var(--mx-muted); font-size: 10px; }
+  .campaign-chapter-footer { display: flex; justify-content: space-between; gap: 8px; color: var(--mx-muted); font-size: 11px; }
   .campaign-chapter-footer strong { color: var(--mx-accent-strong); }
-  .campaign-chapter > small { color: var(--mx-muted); font-size: 10px; }
+  .campaign-chapter > small { color: var(--mx-muted); font-size: 11px; }
   .cosmetics-panel { display: grid; gap: 18px; padding: 20px; }
   .cosmetic-preview { display: flex; align-items: center; gap: 14px; padding: 15px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); }
   .cosmetic-preview > div:last-child { display: grid; gap: 3px; }
   .cosmetic-preview strong { font-size: 16px; }
-  .cosmetic-preview span, .cosmetic-preview small { color: var(--mx-muted); font-size: 11px; }
+  .cosmetic-preview span, .cosmetic-preview small { color: var(--mx-muted); font-size: 12px; }
   .cosmetic-preview-mark { display: grid; flex: 0 0 54px; width: 54px; height: 54px; place-items: center; border: 2px solid var(--mx-accent-strong); border-radius: 16px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 25px; font-weight: 900; }
   .cosmetic-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; }
-  .cosmetic-controls label { font-size: 11px; }
+  .cosmetic-controls label { font-size: 12px; }
   .cosmetic-controls button { white-space: nowrap; }
   .cosmetic-collection { display: grid; gap: 10px; padding-top: 17px; border-top: 1px solid var(--mx-border); }
   .cosmetic-collection h3 { margin: 0; font-size: 13px; }
   .cosmetic-title-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
   .cosmetic-title-item { display: grid; align-content: start; gap: 4px; padding: 11px; border: 1px solid var(--mx-border); border-radius: 10px; opacity: .62; }
   .cosmetic-title-item.unlocked { opacity: 1; border-color: color-mix(in srgb, var(--mx-accent-strong) 35%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 94%, var(--mx-accent-soft)); }
-  .cosmetic-title-item strong { font-size: 11px; }
-  .cosmetic-title-item span { color: var(--mx-accent-strong); font-size: 9px; font-weight: 800; text-transform: uppercase; }
-  .cosmetic-title-item small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .cosmetic-title-item strong { font-size: 12px; }
+  .cosmetic-title-item span { color: var(--mx-accent-strong); font-size: 10px; font-weight: 800; text-transform: uppercase; }
+  .cosmetic-title-item small { color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
   .frame-standard { border-color: #9ccfc4; }
   .frame-bronze { border-color: #b87949; box-shadow: 0 0 0 3px #b879492b; }
   .frame-silver { border-color: #9aa8b8; box-shadow: 0 0 0 3px #9aa8b82b; }
@@ -589,43 +614,46 @@
   .quest-card { display: grid; align-content: start; gap: 9px; padding: 17px; }
   .quest-card.completed { border-color: color-mix(in srgb, var(--mx-accent-strong) 50%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 92%, var(--mx-accent-soft)); }
   .quest-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .quest-category { color: var(--mx-muted); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-  .quest-reward { color: var(--mx-accent-strong); font-size: 11px; font-weight: 800; white-space: nowrap; }
+  .quest-category { color: var(--mx-muted); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .quest-reward { color: var(--mx-accent-strong); font-size: 12px; font-weight: 800; white-space: nowrap; }
   .quest-card h4 { margin: 0; font-size: 15px; }
   .quest-card p { min-height: 38px; margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.5; }
-  .quest-progress-heading { display: flex; justify-content: space-between; color: var(--mx-muted); font-size: 11px; }
+  .quest-progress-heading { display: flex; justify-content: space-between; color: var(--mx-muted); font-size: 12px; }
   .quest-progress-heading strong { color: var(--mx-text); font-variant-numeric: tabular-nums; }
   .quest-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
   .quest-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
-  .quest-card.completed .quest-track span { background: #14966e; }
-  .quest-card > small { color: var(--mx-muted); font-size: 10px; }
-  .rank-next { margin: 0 0 10px; color: #a9ead8; font-size: 12px; font-weight: 700; }
+  .quest-card.completed .quest-track span { background: var(--mx-success); }
+  .quest-card > small { color: var(--mx-muted); font-size: 11px; }
+  .rank-next { margin: 0 0 10px; color: var(--mx-accent-foreground); font-size: 12px; font-weight: 700; }
   .journey-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .journey-stat { display: grid; gap: 5px; padding: 17px; }
-  .journey-stat span { color: var(--mx-muted); font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
+  .journey-stat span { color: var(--mx-muted); font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
   .journey-stat strong { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .journey-stat small { color: var(--mx-muted); font-size: 10px; line-height: 1.4; }
+  .journey-stat small { color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
   .mastery-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--mx-border); }
   .mastery-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
   .momentum-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px; }
   .momentum-stats div { display: grid; gap: 3px; text-align: center; }
   .momentum-stats strong { font-size: 22px; font-variant-numeric: tabular-nums; }
-  .momentum-stats span { color: var(--mx-muted); font-size: 11px; }
+  .momentum-stats span { color: var(--mx-muted); font-size: 12px; }
   .progress-page .page-heading { align-items: center; }
   .progress-page .page-heading .muted { max-width: 680px; margin-bottom: 0; }
-  .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
-  .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; background: linear-gradient(118deg, #102e32, #145f59); color: white; }
-  .progress-rank-mark { display: grid; width: 88px; height: 88px; place-items: center; border: 1px solid #ffffff55; border-radius: 25px; background: #ffffff17; color: #d9fff3; font-size: 48px; font-weight: 850; }
-  .progress-rank-copy .eyebrow { color: #9de6d3; }
-  .progress-rank-copy h2 { color: white; font-size: clamp(25px, 3vw, 38px); }
-  .progress-rank-copy .muted { color: #d1e8e2; margin: 7px 0 14px; }
-  .progress-rank-copy small { color: #d1e8e2; }
-  .progress-track, .goal-track { overflow: hidden; height: 10px; border-radius: 99px; background: #ffffff2b; }
-  .progress-track span, .goal-track span { display: block; height: 100%; border-radius: inherit; background: #79dec3; transition: width 180ms ease; }
+  .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: none; }
+  .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; border-color: color-mix(in srgb, var(--mx-accent) 25%, var(--mx-border)); background: linear-gradient(120deg, color-mix(in srgb, var(--mx-accent) 10%, var(--mx-surface)), var(--mx-surface)); color: var(--mx-text); }
+  .progress-hero h2, .progress-hero p, .progress-hero small, .progress-hero strong, .progress-hero span { color: inherit; }
+  .progress-rank-mark { display: grid; width: 88px; height: 88px; place-items: center; border: 1px solid color-mix(in srgb, var(--mx-accent) 34%, var(--mx-border)); border-radius: 25px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 48px; font-weight: 850; }
+  .progress-rank-copy .eyebrow { color: var(--mx-accent-strong); }
+  .progress-rank-copy h2 { color: var(--mx-text); font-size: clamp(25px, 3vw, 38px); }
+  .progress-rank-copy .muted { color: var(--mx-muted); margin: 7px 0 14px; }
+  .progress-rank-copy small { color: var(--mx-muted); }
+  .progress-track, .goal-track { overflow: hidden; height: 10px; border-radius: 99px; background: var(--mx-border); }
+  .progress-track span, .goal-track span { display: block; height: 100%; border-radius: inherit; background: var(--mx-accent-strong); transition: width 180ms ease; }
+  .progress-hero .progress-track { background: var(--mx-border); }
+  .progress-hero .progress-track span { background: var(--mx-accent); }
   .progress-stats { display: flex; gap: 24px; }
   .progress-stats div { display: grid; gap: 2px; min-width: 76px; }
-  .progress-stats strong { color: white; font-size: 27px; line-height: 1.1; }
-  .progress-stats span { color: #d1e8e2; font-size: 11px; }
+  .progress-stats strong { color: var(--mx-text); font-size: 27px; line-height: 1.1; }
+  .progress-stats span { color: var(--mx-muted); font-size: 12px; }
   .progress-section { display: grid; gap: 15px; }
   .progress-section-heading { display: flex; justify-content: space-between; align-items: end; gap: 18px; }
   .progress-section-heading .eyebrow { margin-bottom: 5px; }
@@ -641,7 +669,7 @@
   .goal-track span { background: var(--mx-accent-strong); }
   .goal-row small { color: var(--mx-muted); }
   .achievement-filters { display: flex; flex-wrap: wrap; gap: 7px; }
-  .achievement-filters button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 99px; background: var(--mx-surface); color: var(--mx-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
+  .achievement-filters button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--mx-border); border-radius: 99px; background: var(--mx-surface); color: var(--mx-muted); font-size: 12px; font-weight: 700; cursor: pointer; }
   .achievement-filters button.active { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-text); }
   .achievement-filters button span { font-variant-numeric: tabular-nums; opacity: .75; }
   .achievement-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -651,20 +679,20 @@
   .achievement-card.unlocked .achievement-icon { background: var(--mx-accent-soft); }
   .achievement-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; }
   .achievement-card strong { font-size: 13px; }
-  .achievement-rarity { padding: 2px 6px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
-  .rarity-uncommon .achievement-rarity { color: #347b64; }
-  .rarity-rare .achievement-rarity { color: #3174a5; }
-  .rarity-epic .achievement-rarity { color: #8551a8; }
-  .rarity-legendary .achievement-rarity { color: #a56e25; }
-  .achievement-card div > small { display: block; margin-top: 5px; color: var(--mx-muted); font-size: 10px; }
-  .achievement-card p { margin: 3px 0 0; color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
+  .achievement-rarity { padding: 2px 6px; border-radius: 99px; background: var(--mx-surface-muted); color: var(--mx-muted); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+  .rarity-uncommon .achievement-rarity { color: var(--mx-success); }
+  .rarity-rare .achievement-rarity { color: var(--mx-info); }
+  .rarity-epic .achievement-rarity { color: var(--mx-accent-strong); }
+  .rarity-legendary .achievement-rarity { color: var(--mx-warning); }
+  .achievement-card div > small { display: block; margin-top: 5px; color: var(--mx-muted); font-size: 11px; }
+  .achievement-card p { margin: 3px 0 0; color: var(--mx-muted); font-size: 12px; line-height: 1.4; }
   .achievement-card > small { grid-column: 2; color: var(--mx-muted); }
   .activity-calendar { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px; padding: 17px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); }
   .activity-calendar span { aspect-ratio: 1; border-radius: 5px; background: var(--mx-surface-muted); }
   .activity-calendar span.active { background: color-mix(in srgb, var(--mx-accent-strong) 35%, var(--mx-surface-muted)); }
   .activity-calendar span.activity-2 { background: color-mix(in srgb, var(--mx-accent-strong) 65%, var(--mx-surface-muted)); }
   .activity-calendar span.activity-3 { background: var(--mx-accent-strong); }
-  .activity-legend { display: flex; align-items: center; justify-content: flex-end; gap: 5px; color: var(--mx-muted); font-size: 10px; }
+  .activity-legend { display: flex; align-items: center; justify-content: flex-end; gap: 5px; color: var(--mx-muted); font-size: 11px; }
   .activity-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--mx-surface-muted); }
   .activity-legend i:nth-of-type(2) { background: color-mix(in srgb, var(--mx-accent-strong) 65%, var(--mx-surface-muted)); }
   .activity-legend i:nth-of-type(3) { background: var(--mx-accent-strong); }
@@ -673,14 +701,14 @@
   .goal-editor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .goal-editor-grid fieldset { min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--mx-border); border-radius: 12px; }
   .goal-editor-grid legend { padding: 0 5px; font-size: 13px; font-weight: 750; }
-  .goal-editor-grid label { margin-bottom: 12px; font-size: 11px; }
+  .goal-editor-grid label { margin-bottom: 12px; font-size: 12px; }
   .goal-editor-grid label:last-child { margin-bottom: 0; }
-  .goal-editor-grid input { min-height: 37px; }
+  .goal-editor-grid input { min-height: 44px; }
   .progress-reminder-settings { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--mx-border); }
   .check-option { display: flex; grid-template-columns: auto 1fr; align-items: center; gap: 9px; width: fit-content; }
   .check-option input { width: 17px; min-height: 17px; margin: 0; }
   .reminder-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
-  .reminder-fields label { font-size: 11px; }
+  .reminder-fields label { font-size: 12px; }
   .recent-progress { padding: 4px 18px; }
   .recent-progress-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--mx-border); }
   .recent-progress-row:last-child { border-bottom: 0; }
@@ -699,6 +727,10 @@
   }
   @media (max-width: 650px) {
     .progress-page .page-heading, .progress-section-heading { align-items: start; flex-direction: column; }
+    .progress-section-nav { position: static; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .progress-section-nav a { flex: 0 0 auto; }
+    .progress-page :global(.ui-page-actions) { width: 100%; }
+    .progress-page :global(.ui-page-actions button) { flex: 1; }
     .progress-section-heading .muted { text-align: left; }
     .goal-period-grid, .goal-editor-grid, .reminder-fields, .achievement-grid, .quest-grid, .journey-stat-grid, .campaign-chapter-grid, .cosmetic-title-grid { grid-template-columns: minmax(0, 1fr); }
     .campaign-overview { align-items: flex-start; flex-direction: column; gap: 10px; }
@@ -710,7 +742,8 @@
     .quest-period-heading { align-items: flex-start; flex-direction: column; }
     .progress-hero { grid-template-columns: minmax(0, 1fr); padding: 20px; gap: 17px; }
     .progress-rank-mark { width: 64px; height: 64px; font-size: 34px; border-radius: 18px; }
-    .progress-stats { grid-column: auto; gap: 10px; }
+    .progress-stats { display: grid; grid-column: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .progress-stats div { min-width: 0; }
     .progress-stats strong { font-size: 22px; }
     .activity-calendar { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
     .progress-page .page-heading button { width: 100%; }
