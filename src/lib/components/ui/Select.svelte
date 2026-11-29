@@ -1,93 +1,155 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
-  interface SelectOption{value:string;label:string;disabled?:boolean}
+
+  interface SelectOption {
+    value: string;
+    label: string;
+    disabled?: boolean;
+  }
+
   const generatedId = $props.id();
-  export let id=generatedId;
-  export let label='';
-  export let value='';
-  export let options:SelectOption[]=[];
-  export let placeholder='Select an option';
-  export let disabled=false;
-  export let required=false;
-  export let invalid=false;
-  export let describedBy='';
-  export let onchange:((value:string)=>void)|undefined=undefined;
-  let open=false,activeIndex=-1;
-  let root:HTMLDivElement;
-  let typeahead='';
-  let typeaheadTimer:ReturnType<typeof setTimeout>|undefined;
-  $: selected=options.find(option=>option.value===value);
-  function optionId(index:number){return id+'-option-'+index}
-  function normalizeOptionText(value:string){return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
-  function setActive(index:number){
-    activeIndex=index;
-    void tick().then(()=>{
-      if(!open)return;
-      document.getElementById(optionId(index))?.scrollIntoView({block:'nearest'});
+  let {
+    id = generatedId,
+    label = '',
+    value = $bindable(''),
+    options = [],
+    placeholder = 'Select an option',
+    disabled = false,
+    required = false,
+    invalid = false,
+    describedBy = '',
+    onchange
+  }: {
+    id?: string;
+    label?: string;
+    value?: string;
+    options?: SelectOption[];
+    placeholder?: string;
+    disabled?: boolean;
+    required?: boolean;
+    invalid?: boolean;
+    describedBy?: string;
+    onchange?: ((value: string) => void) | undefined;
+  } = $props();
+
+  let open = $state(false);
+  let activeIndex = $state(-1);
+  let root: HTMLDivElement;
+  let typeahead = '';
+  let typeaheadTimer: ReturnType<typeof setTimeout> | undefined;
+  let selected = $derived(options.find((option) => option.value === value));
+
+  function optionId(index: number) {
+    return id + '-option-' + index;
+  }
+
+  function normalizeOptionText(value: string) {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  function setActive(index: number) {
+    activeIndex = index;
+    void tick().then(() => {
+      if (!open) return;
+      document.getElementById(optionId(index))?.scrollIntoView({ block: 'nearest' });
     });
   }
-  function closeWhenOutside(event:PointerEvent){
-    if(open&&root&&event.target instanceof Node&&!root.contains(event.target))open=false;
+
+  function closeWhenOutside(event: PointerEvent) {
+    if (open && root && event.target instanceof Node && !root.contains(event.target)) open = false;
   }
-  function closeWhenFocusLeaves(event:FocusEvent){
-    const next=event.relatedTarget;
-    if(next instanceof Node&&root?.contains(next))return;
-    open=false;
+
+  function closeWhenFocusLeaves(event: FocusEvent) {
+    const next = event.relatedTarget;
+    if (next instanceof Node && root?.contains(next)) return;
+    open = false;
   }
-  function openMenu(){
-    open=true;
-    const selectedIndex=options.findIndex(option=>option.value===value&&!option.disabled);
-    const firstEnabledIndex=options.findIndex(option=>!option.disabled);
-    setActive(selectedIndex>=0?selectedIndex:firstEnabledIndex);
+
+  function openMenu() {
+    open = true;
+    const selectedIndex = options.findIndex((option) => option.value === value && !option.disabled);
+    const firstEnabledIndex = options.findIndex((option) => !option.disabled);
+    setActive(selectedIndex >= 0 ? selectedIndex : firstEnabledIndex);
   }
-  function choose(option:SelectOption){
-    if(option.disabled)return;
-    value=option.value;
-    open=false;
-    typeahead='';
-    if(typeaheadTimer)clearTimeout(typeaheadTimer);
+
+  function choose(option: SelectOption) {
+    if (option.disabled) return;
+    value = option.value;
+    open = false;
+    typeahead = '';
+    if (typeaheadTimer) clearTimeout(typeaheadTimer);
     onchange?.(value);
   }
-  function searchByTyping(key:string){
-    const normalizedKey=normalizeOptionText(key);
-    typeahead=typeahead&&[...typeahead].every(character=>character===normalizedKey)?normalizedKey:typeahead+normalizedKey;
-    if(typeaheadTimer)clearTimeout(typeaheadTimer);
-    typeaheadTimer=setTimeout(()=>{typeahead='';typeaheadTimer=undefined},650);
-    const start=open?activeIndex+1:0;
-    const matches=(option:SelectOption)=>!option.disabled&&normalizeOptionText(option.label).startsWith(typeahead);
-    let match=options.findIndex((option,index)=>index>=start&&matches(option));
-    if(match<0&&start>0)match=options.findIndex(matches);
-    if(match>=0){if(!open)open=true;setActive(match)}
+
+  function searchByTyping(key: string) {
+    const normalizedKey = normalizeOptionText(key);
+    typeahead = typeahead && [...typeahead].every((character) => character === normalizedKey)
+      ? normalizedKey
+      : typeahead + normalizedKey;
+    if (typeaheadTimer) clearTimeout(typeaheadTimer);
+    typeaheadTimer = setTimeout(() => {
+      typeahead = '';
+      typeaheadTimer = undefined;
+    }, 650);
+    const start = open ? activeIndex + 1 : 0;
+    const matches = (option: SelectOption) =>
+      !option.disabled && normalizeOptionText(option.label).startsWith(typeahead);
+    let match = options.findIndex((option, index) => index >= start && matches(option));
+    if (match < 0 && start > 0) match = options.findIndex(matches);
+    if (match >= 0) {
+      if (!open) open = true;
+      setActive(match);
+    }
   }
-  function moveActive(direction:number){
-    const enabled=options.map((option,index)=>option.disabled?-1:index).filter(index=>index>=0);
-    if(!enabled.length)return;
-    const current=enabled.indexOf(activeIndex);
-    const next=current<0?(direction>0?0:enabled.length-1):(current+direction+enabled.length)%enabled.length;
+
+  function moveActive(direction: number) {
+    const enabled = options.map((option, index) => (option.disabled ? -1 : index)).filter((index) => index >= 0);
+    if (!enabled.length) return;
+    const current = enabled.indexOf(activeIndex);
+    const next = current < 0
+      ? (direction > 0 ? 0 : enabled.length - 1)
+      : (current + direction + enabled.length) % enabled.length;
     setActive(enabled[next]!);
   }
-  function handleKeydown(event:KeyboardEvent){
-    if(disabled)return;
-    if(!event.altKey&&!event.ctrlKey&&!event.metaKey&&Array.from(event.key).length===1&&event.key!==' '){
+
+  function handleKeydown(event: KeyboardEvent) {
+    if (disabled) return;
+    if (!event.altKey && !event.ctrlKey && !event.metaKey && Array.from(event.key).length === 1 && event.key !== ' ') {
       event.preventDefault();
       searchByTyping(event.key);
       return;
     }
-    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      if(!open)openMenu()
-      else moveActive(event.key==='ArrowDown'?1:-1);
-    }else if((event.key==='Enter'||event.key===' ')&&open){event.preventDefault();const option=options[activeIndex];if(option)choose(option)}
-    else if(event.key==='Escape'&&open){event.preventDefault();open=false}
-    else if(event.key==='Home'&&open){event.preventDefault();const first=options.findIndex(option=>!option.disabled);if(first>=0)setActive(first)}
-    else if(event.key==='End'&&open){event.preventDefault();const enabled=options.map((option,index)=>option.disabled?-1:index).filter(index=>index>=0);if(enabled.length)setActive(enabled.at(-1)!)}
+      if (!open) openMenu();
+      else moveActive(event.key === 'ArrowDown' ? 1 : -1);
+    } else if ((event.key === 'Enter' || event.key === ' ') && open) {
+      event.preventDefault();
+      const option = options[activeIndex];
+      if (option) choose(option);
+    } else if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      open = false;
+    } else if (event.key === 'Home' && open) {
+      event.preventDefault();
+      const first = options.findIndex((option) => !option.disabled);
+      if (first >= 0) setActive(first);
+    } else if (event.key === 'End' && open) {
+      event.preventDefault();
+      const enabled = options.map((option, index) => (option.disabled ? -1 : index)).filter((index) => index >= 0);
+      if (enabled.length) setActive(enabled.at(-1)!);
+    }
   }
-  onMount(()=>{
-    document.addEventListener('pointerdown',closeWhenOutside);
-    return ()=>document.removeEventListener('pointerdown',closeWhenOutside);
+
+  onMount(() => {
+    document.addEventListener('pointerdown', closeWhenOutside);
+    return () => document.removeEventListener('pointerdown', closeWhenOutside);
   });
-  onDestroy(()=>{if(typeaheadTimer)clearTimeout(typeaheadTimer)});
+
+  onDestroy(() => {
+    if (typeaheadTimer) clearTimeout(typeaheadTimer);
+  });
 </script>
 <div class="ui-select" bind:this={root} onfocusout={closeWhenFocusLeaves}>
   {#if label}<span class="ui-select-label" id={id+'-label'}>{label}</span>{/if}
