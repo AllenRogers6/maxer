@@ -31,12 +31,35 @@ describe('theme contrast safeguards', () => {
     }
   });
 
-  it('keeps semantic text colors readable in light and dark modes', () => {
-    for (const dark of [false, true]) {
-      const variables = buildThemeVariables(defaultThemePreferences(), dark);
-      const surface = dark ? '#182428' : '#FFFFFF';
-      for (const key of ['--mx-text', '--mx-muted', '--mx-success', '--mx-warning', '--mx-danger', '--mx-info']) {
-        expect(contrastRatio(variables[key]!, surface)).toBeGreaterThanOrEqual(4.5);
+  it('keeps text and semantic status labels readable across every palette and surface', () => {
+    const semanticPairs = [
+      ['--mx-success', '--mx-success-soft'],
+      ['--mx-warning', '--mx-warning-soft'],
+      ['--mx-danger', '--mx-danger-soft'],
+      ['--mx-info', '--mx-info-soft']
+    ] as const;
+    const presets = [...Object.keys(THEME_PRESETS), 'custom'] as ThemePreferences['preset'][];
+
+    for (const preset of presets) {
+      const preferences: ThemePreferences = { ...defaultThemePreferences(), preset };
+      for (const dark of [false, true]) {
+        const variables = buildThemeVariables(preferences, dark);
+
+        for (const background of ['--mx-background', '--mx-surface', '--mx-surface-muted'] as const) {
+          for (const foreground of ['--mx-text', '--mx-muted'] as const) {
+            expect(
+              contrastRatio(variables[foreground]!, variables[background]!),
+              preset + ' ' + (dark ? 'dark' : 'light') + ' ' + foreground + ' on ' + background
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+
+        for (const [foreground, background] of semanticPairs) {
+          expect(
+            contrastRatio(variables[foreground]!, variables[background]!),
+            preset + ' ' + (dark ? 'dark' : 'light') + ' ' + foreground + ' on ' + background
+          ).toBeGreaterThanOrEqual(4.5);
+        }
       }
     }
   });
