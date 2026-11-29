@@ -275,7 +275,9 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
     '/resume-builder',
     '/resumes',
     '/sources',
-    '/vault'
+    '/vault',
+    '/welcome',
+    '/test-harness/components'
   ];
 
   for (const route of auditedRoutes) {
@@ -284,6 +286,14 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
     await expect(page.getByRole('main'), route + ' must expose its main landmark').toHaveCount(1);
     await expect(page.locator('h1').first(), route + ' must expose a page heading').toBeVisible();
     await expect(page.locator('body'), route + ' must not show an internal error').not.toContainText('Internal Error');
+  }
+
+  for (const route of ['/tailor/' + job.id, '/cover-letters/' + job.id]) {
+    const response = await page.goto(route);
+    expect(response?.status() ?? 0, route + ' must render successfully').toBe(200);
+    await expect(page.getByRole('main'), route + ' main landmark').toHaveCount(1);
+    await expect(page.locator('h1').first(), route + ' page heading').toBeVisible();
+    await expect(page.locator('body'), route + ' rendered content').not.toContainText('Internal Error');
   }
 
   const responsiveRoutes = ['/', '/applications', '/insights', '/preferences', '/resume-builder', '/sources', '/vault'];
