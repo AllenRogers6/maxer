@@ -9,7 +9,6 @@
 .eyebrow { margin: 0 0 9px; color: var(--mx-accent-strong); font-size: 10px; font-weight: 800; letter-spacing: .13em; }
 .auth-card .eyebrow { margin-top: 26px; }
 .auth-card .muted { margin-bottom: 28px; }
-small, .fine-print { color: var(--mx-muted); font-size: 11px; }
 .auth-card form { display: grid; gap: 11px; }
 .full { width: 100%; margin-top: 8px; }
 .fine-print { margin: 22px 0 0; line-height: 1.5; }
