@@ -133,7 +133,7 @@ describe('local credential vault', () => {
     ).run(account.id, 'playwright', profileCiphertext, profileBytes.length, null, new Date().toISOString(), new Date().toISOString());
 
     const questionKey = 'question-' + 'a'.repeat(20);
-    const answerBytes = Buffer.from('Reviewed reusable answer');
+    const answerBytes = Buffer.from('é'.repeat(10_000));
     const answerCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + questionKey, answerBytes);
     getDatabase().sqlite.prepare(
       'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'

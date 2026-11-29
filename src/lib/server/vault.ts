@@ -13,6 +13,7 @@ import { getDatabase } from './db/index.js';
 import { getVaultIdleTimeoutMs } from './security-settings.js';
 
 const KDF = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 } as const;
+const MAX_REUSABLE_APPLICATION_ANSWER_BYTES = 40 * 1024;
 type VaultKdfParameters = { N: number; r: number; p: number; maxmem: number };
 const REAUTH_TIMEOUT_MS = 60 * 1000;
 const MAX_UNLOCK_ATTEMPTS = 5;
@@ -696,7 +697,7 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
         restoredDataKey,
         Buffer.from('maxer-vault-artifact-v1:reusable-application-answer-v1:' + answer.question_key)
       );
-      if (plaintext.length > 40 * 1024) throw new Error('Reusable answer exceeds its restore safety limit.');
+      if (plaintext.length > MAX_REUSABLE_APPLICATION_ANSWER_BYTES) throw new Error('Reusable answer exceeds its restore safety limit.');
     } catch {
       restoredDataKey.fill(0);
       throw new Error('Backup contains invalid encrypted reusable answers.');
@@ -820,7 +821,7 @@ export async function rotateVaultDataKey(masterPassword: string, recoveryKey: st
       }));
       const rotatedReusable = reusableAnswers.map((row) => ({
         questionKey: row.question_key,
-        ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-artifact-v1:reusable-application-answer-v1:' + row.question_key), 10 * 1024)
+        ciphertext: rotateCiphertext(row.ciphertext, Buffer.from('maxer-vault-artifact-v1:reusable-application-answer-v1:' + row.question_key), MAX_REUSABLE_APPLICATION_ANSWER_BYTES)
       }));
       const rotatedApplications = applicationAnswers.map((row) => ({
         applicationId: row.application_id,
