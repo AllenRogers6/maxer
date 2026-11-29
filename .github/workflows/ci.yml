@@ -120,7 +120,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run browser end-to-end tests
-        run: npm run test:e2e
+        run: npx playwright test
         env:
           PLAYWRIGHT_DATA_DIR: ${{ runner.temp }}/maxer-e2e-data
 
