@@ -130,15 +130,25 @@ test.afterEach(async ({ page }) => {
   expect(deleted.status(), 'cross-feature workspace cleanup').toBe(200);
 });
 
-test('cross-feature journey connects jobs, recommendations, permissions, notifications, and progress', async ({ page }) => {
-  test.setTimeout(120_000);
+test('cross-feature journey connects jobs, recommendations, permissions, notifications, and progress', async ({ page }, testInfo) => {
+  test.setTimeout(300_000);
   await page.context().clearCookies();
   const authState = await page.request.get('/api/auth/status');
   expect(authState.status()).toBe(200);
   expect(await authState.json()).toEqual({ initialized: false, authenticated: false });
 
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/welcome');
   await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible();
+  await captureVisual(page, testInfo, 'welcome-desktop.png');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const welcomeDimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth
+  }));
+  expect(welcomeDimensions.document, 'welcome must not overflow on mobile').toBeLessThanOrEqual(welcomeDimensions.viewport + 1);
+  await captureVisual(page, testInfo, 'welcome-mobile.png');
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/?setup=account');
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
   await page.getByLabel('Create a password').fill(password);
@@ -151,6 +161,15 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   await page.getByLabel('Search location').fill('Bloomington, MN');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByLabel('I reviewed these details and confirm they accurately represent my profile and job-search preferences.').check();
+  await captureVisual(page, testInfo, 'onboarding-review-desktop.png');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const onboardingDimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth
+  }));
+  expect(onboardingDimensions.document, 'onboarding must not overflow on mobile').toBeLessThanOrEqual(onboardingDimensions.viewport + 1);
+  await captureVisual(page, testInfo, 'onboarding-review-mobile.png');
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
   await page.waitForURL((url) => url.pathname === '/');
   const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
@@ -373,7 +392,6 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   const deniedStorage = await page.request.get('/api/plugins/' + plugin.id + '/storage?key=journey.state');
   expect(deniedStorage.status()).toBe(403);
   expect((await deniedStorage.json()).error).toMatch(/storage permission/i);
-  expect((await page.request.delete('/api/plugins/' + plugin.id, { headers: sameOriginHeaders })).status()).toBe(200);
 
   const finalProgress = await page.request.get('/api/progress');
   expect(finalProgress.status()).toBe(200);
@@ -455,4 +473,5 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
     }
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
+  expect((await page.request.delete('/api/plugins/' + plugin.id, { headers: sameOriginHeaders })).status()).toBe(200);
 });
