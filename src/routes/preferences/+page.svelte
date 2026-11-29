@@ -10,8 +10,37 @@
   import { applyMatchScoringPreset, MATCH_SCORING_PRESETS, type MatchPresetId } from '#lib/match-scoring-presets.js';
   import { ICON_KEYS, ICON_LABELS, ICON_OPTIONS, ICON_STYLES, loadIconPreferences, saveIconPreferences, type IconPreferences } from '#lib/ui/icons.js';
   import { applyThemePreferences, defaultThemePreferences, loadThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemePreset, type ThemePreferences } from '#lib/ui/theme.js';
-  import { applyMotionPreference, defaultInterfacePreferences, loadInterfacePreferences, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
+  import { applyMotionPreference, applyMotionStyle, defaultInterfacePreferences, loadInterfacePreferences, MOTION_STYLES, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   export let data: PageData;
+
+  function animateMotionPreview(node: HTMLElement) {
+    const onPreview = (event: Event) => {
+      node.classList.remove('is-playing');
+      if (
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        document.documentElement.dataset.motion === 'off'
+      ) return;
+
+      const selectedStyle = (event as CustomEvent<string>).detail;
+      const option = node.closest<HTMLElement>('.motion-style-option');
+      if (option?.dataset.motionStyle !== selectedStyle) return;
+
+      void node.offsetWidth;
+      node.classList.add('is-playing');
+    };
+
+    window.addEventListener('maxer-motion-preview', onPreview);
+    return {
+      destroy() {
+        window.removeEventListener('maxer-motion-preview', onPreview);
+        node.classList.remove('is-playing');
+      }
+    };
+  }
+
+  function playMotionStylePreview(style: string) {
+    window.dispatchEvent(new CustomEvent<string>('maxer-motion-preview', { detail: style }));
+  }
 
   type PendingPreferenceConfirmation =
     | { kind: 'reset-signals'; scope: 'behavior' | 'feedback' | 'all'; title: string; description: string; buttonLabel: string; variant: 'danger' }
@@ -46,17 +75,27 @@
   let themePreferences: ThemePreferences = defaultThemePreferences();
   let interfacePreferences: InterfacePreferences = defaultInterfacePreferences();
   let visualPreferencesReady = false;
+  let prefersReducedMotion = false;
   let iconPreferences: IconPreferences = loadIconPreferences();
 
   onMount(() => {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    prefersReducedMotion = reducedMotion.matches;
     themePreferences = loadThemePreferences(window.localStorage);
-    interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion);
+    interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion.matches);
     iconPreferences = loadIconPreferences(window.localStorage);
     applyThemePreferences(themePreferences, window.matchMedia('(prefers-color-scheme: dark)').matches);
-    applyMotionPreference(interfacePreferences.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    applyMotionPreference(interfacePreferences.animations && !reducedMotion.matches);
+    applyMotionStyle(interfacePreferences.motionStyle);
     visualPreferencesReady = true;
+    const syncReducedMotion = (event: MediaQueryListEvent) => {
+      prefersReducedMotion = event.matches;
+      interfacePreferences = loadInterfacePreferences(window.localStorage, event.matches);
+      applyMotionPreference(interfacePreferences.animations && !event.matches);
+    };
+    reducedMotion.addEventListener('change', syncReducedMotion);
     void loadApplicationPreparationPreferences();
+    return () => reducedMotion.removeEventListener('change', syncReducedMotion);
   });
 
   async function loadBrowserDebugLogs() {
@@ -135,7 +174,8 @@
 
   function persistInterfacePreferences() {
     saveInterfacePreferences(interfacePreferences, window.localStorage);
-    applyMotionPreference(interfacePreferences.animations);
+    applyMotionPreference(interfacePreferences.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    applyMotionStyle(interfacePreferences.motionStyle);
     window.dispatchEvent(new Event('maxer-ui-preferences-change'));
   }
 
@@ -1295,10 +1335,46 @@
     {/if}
     {#if visualPreferencesReady}
       <label class="check-option">
-        <input type="checkbox" bind:checked={interfacePreferences.animations} onchange={persistInterfacePreferences} />
-        Enable interface animations
+        <input type="checkbox" bind:checked={interfacePreferences.animations} onchange={persistInterfacePreferences} disabled={prefersReducedMotion} />
+        Enable interface motion
       </label>
-      <p class="fine-print">Turn off motion effects across Maxer. This preference is saved on this device.</p>
+      <p class="fine-print">{prefersReducedMotion ? 'Your device requests reduced motion. Maxer keeps nonessential movement off while that setting is active.' : 'Turn off motion effects across Maxer. This preference is saved on this device.'}</p>
+      <fieldset class="motion-style-settings">
+        <legend>Motion style</legend>
+        <p class="fine-print">Choose how Maxer communicates changes. Motion is used for navigation, new results, expandable details, and progress feedback—not decorative background movement.</p>
+        <div class="motion-style-grid">
+          {#each MOTION_STYLES as style (style.value)}
+            <label class="motion-style-option" class:chosen={interfacePreferences.motionStyle === style.value} data-motion-style={style.value}>
+              <input type="radio" name="motion-style" value={style.value} bind:group={interfacePreferences.motionStyle} onchange={() => { persistInterfacePreferences(); playMotionStylePreview(style.value); }} />
+              <span class="motion-style-preview" use:animateMotionPreview aria-hidden="true">
+                <span class="motion-preview-heading">
+                  <span class="motion-preview-brand"></span>
+                  <span class="motion-preview-heading-line"></span>
+                  <span class="motion-preview-count"></span>
+                </span>
+                <span class="motion-preview-results">
+                  <span class="motion-preview-card">
+                    <span class="motion-preview-company motion-preview-company--one"></span>
+                    <span class="motion-preview-copy"><span></span><span></span></span>
+                    <span class="motion-preview-badge"></span>
+                  </span>
+                  <span class="motion-preview-card">
+                    <span class="motion-preview-company motion-preview-company--two"></span>
+                    <span class="motion-preview-copy"><span></span><span></span></span>
+                    <span class="motion-preview-badge"></span>
+                  </span>
+                  <span class="motion-preview-card">
+                    <span class="motion-preview-company motion-preview-company--three"></span>
+                    <span class="motion-preview-copy"><span></span><span></span></span>
+                    <span class="motion-preview-badge"></span>
+                  </span>
+                </span>
+              </span>
+              <span class="motion-style-copy"><strong>{style.label}</strong><small>{style.description}</small></span>
+            </label>
+          {/each}
+        </div>
+      </fieldset>
       <div class="visual-settings-grid">
         <label>Color mode
           <select bind:value={themePreferences.mode} onchange={persistTheme}>
