@@ -156,6 +156,14 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
 
   await page.goto('/?setup=account');
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const accountSetupDimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth
+  }));
+  expect(accountSetupDimensions.document, 'account setup must not overflow on mobile').toBeLessThanOrEqual(accountSetupDimensions.viewport + 1);
+  await captureVisual(page, testInfo, 'account-setup-mobile.png');
+  await page.setViewportSize({ width: 1440, height: 1000 });
   for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, '/?setup=account');
   await applyAndCheckTheme(page, { mode: 'dark', preset: 'teal', custom: customTheme }, '/?setup=account');
   await captureVisual(page, testInfo, 'account-setup-desktop-dark.png');
