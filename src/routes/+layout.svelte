@@ -310,11 +310,11 @@
       <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences" title="Preferences"><Icon iconKey="settings" name="settings" /><span class="nav-label">Preferences</span></a>
       <span class="nav-section-label">MANAGE</span>
       <details class="nav-more" bind:open={navMoreOpen}>
-        <summary bind:this={navMoreSummary} class:active={moreDestinationActive} aria-label="More destinations" title="More destinations"><Icon name="more_horiz" /><span class="nav-label">More</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
+        <summary bind:this={navMoreSummary} class:active={moreDestinationActive} aria-label="Manage destinations" title="Manage destinations"><Icon name="more_horiz" /><span class="nav-label">Manage</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
         <div class="nav-more-menu">
           <a class:active={page.url.pathname.startsWith('/progress')} aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress">Progress</a>
           <a class:active={page.url.pathname.startsWith('/insights') } aria-current={page.url.pathname.startsWith('/insights') ? 'page' : undefined} href="/insights">Insights</a>
-          <a class:active={page.url.pathname.startsWith('/application-sessions') } aria-current={page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/application-sessions">Queue</a>
+          <a class:active={page.url.pathname.startsWith('/application-sessions') } aria-current={page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/application-sessions">Automation sessions</a>
           <a class:active={page.url.pathname.startsWith('/accounts') } aria-current={page.url.pathname.startsWith('/accounts') ? 'page' : undefined} href="/accounts">Accounts</a>
           <a class:active={page.url.pathname.startsWith('/browser-profiles') } aria-current={page.url.pathname.startsWith('/browser-profiles') ? 'page' : undefined} href="/browser-profiles">Browser profiles</a>
           <a class:active={page.url.pathname.startsWith('/diagnostics') } aria-current={page.url.pathname.startsWith('/diagnostics') ? 'page' : undefined} href="/diagnostics">System diagnostics</a>
