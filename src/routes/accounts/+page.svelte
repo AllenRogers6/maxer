@@ -71,16 +71,19 @@
     errorMessage = '';
     saving = true;
     try {
+      const values = new FormData(event.currentTarget as HTMLFormElement);
+      const submittedStatus = String(values.get('status') ?? 'not_connected') as AccountStatus;
+      const submittedAccount = {
+        platformId: String(values.get('platformId') ?? ''),
+        displayName: String(values.get('displayName') ?? '').trim(),
+        loginIdentifier: String(values.get('loginIdentifier') ?? '').trim() || null,
+        status: submittedStatus,
+        notes: String(values.get('notes') ?? '').trim() || null
+      };
       const response = await fetch(editingId ? '/api/accounts/' + editingId : '/api/accounts', {
         method: editingId ? 'PATCH' : 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          platformId,
-          displayName,
-          loginIdentifier: loginIdentifier.trim() || null,
-          status,
-          notes: notes.trim() || null
-        })
+        body: JSON.stringify(submittedAccount)
       });
       const result = await response.json() as { account?: Account; error?: string };
       if (!response.ok || !result.account) throw new Error(result.error ?? 'Account could not be saved.');
@@ -176,22 +179,22 @@
       <p class="muted">Associate each saved account with a supported ATS, job board, or career portal.</p>
       <form class="account-form" onsubmit={saveAccount}>
         <label for="account-platform">Platform
-          <select id="account-platform" bind:value={platformId} required>
+          <select id="account-platform" name="platformId" bind:value={platformId} required>
             {#each data.platforms as platform}
               <option value={platform.id}>{platform.displayName} · {platform.category}</option>
             {/each}
           </select>
         </label>
         <label for="account-name">Account name
-          <input id="account-name" bind:value={displayName} maxlength="120" required placeholder="Personal account" />
+          <input id="account-name" name="displayName" bind:value={displayName} maxlength="120" required placeholder="Personal account" />
         </label>
         <DisclosureSection id="account-record-options" title="More options" summary="Set a status label or add a non-secret identifier and notes" tier="more">
           <label for="account-identifier">Account identifier (optional, not encrypted)
-            <input id="account-identifier" bind:value={loginIdentifier} maxlength="320" autocomplete="off" placeholder="Personal account reference" />
+            <input id="account-identifier" name="loginIdentifier" bind:value={loginIdentifier} maxlength="320" autocomplete="off" placeholder="Personal account reference" />
           </label>
           <p class="fine-print">This is ordinary account metadata. Store a login username or email in the Credential vault to encrypt it.</p>
           <label for="account-status">Status
-            <select id="account-status" bind:value={status}>
+            <select id="account-status" name="status" bind:value={status}>
               <option value="not_connected">Not connected</option>
               <option value="connected">Connected · unverified (manual label)</option>
               <option value="needs_attention">Needs attention</option>
@@ -199,7 +202,7 @@
             </select>
           </label>
           <label for="account-notes">Notes (optional)
-            <textarea id="account-notes" bind:value={notes} maxlength="1000" rows="3" placeholder="Optional reminder; do not put passwords or recovery codes here."></textarea>
+            <textarea id="account-notes" name="notes" bind:value={notes} maxlength="1000" rows="3" placeholder="Optional reminder; do not put passwords or recovery codes here."></textarea>
           </label>
         </DisclosureSection>
         <div class="account-form-actions">
