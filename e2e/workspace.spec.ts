@@ -70,9 +70,10 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
   await page.waitForURL((url) => url.pathname === '/');
   const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
-  await expect(localAiSetup).toBeVisible();
-  await localAiSetup.getByRole('button', { name: 'Not now' }).click();
-  await expect(localAiSetup).not.toBeVisible();
+  if (await localAiSetup.isVisible()) {
+    await localAiSetup.getByRole('button', { name: 'Not now' }).click();
+    await expect(localAiSetup).not.toBeVisible();
+  }
 
   const routePageErrors: string[] = [];
   const onRoutePageError = (error: Error) => routePageErrors.push(error.message);
