@@ -63,7 +63,7 @@ function findButtonsWithoutExplicitType(source: string): string[] {
 
 function collectOpeningTags(source: string, name: string): string[] {
   const tags: string[] = [];
-  const openingTag = new RegExp('<' + name + '\\b', 'g');
+  const openingTag = new RegExp('<' + name + '\b', 'g');
   let match: RegExpExecArray | null;
 
   while ((match = openingTag.exec(source))) {
@@ -92,8 +92,8 @@ describe('Svelte component markup contracts', () => {
     const violations = collectSvelteFiles(sourceRoot).flatMap((path) => {
       const source = readFileSync(path, 'utf8');
       return collectOpeningTags(source, 'a')
-        .filter((tag) => /\\btarget\\s*=\\s*["']_blank["']/.test(tag) &&
-          !/\\brel\\s*=\\s*["'][^"']*(?:noopener|noreferrer)[^"']*["']/.test(tag))
+        .filter((tag) => /\btarget\s*=\s*["']_blank["']/.test(tag) &&
+          !/\brel\s*=\s*["'][^"']*(?:noopener|noreferrer)[^"']*["']/.test(tag))
         .map((tag) => ({ file: path.slice(sourceRoot.length), tag }));
     });
 
@@ -104,7 +104,7 @@ describe('Svelte component markup contracts', () => {
     const violations = collectSvelteFiles(sourceRoot).flatMap((path) => {
       const source = readFileSync(path, 'utf8');
       return collectOpeningTags(source, 'img')
-        .filter((tag) => !/\\balt\\s*=/.test(tag))
+        .filter((tag) => !/\balt\s*=/.test(tag))
         .map((tag) => ({ file: path.slice(sourceRoot.length), tag }));
     });
 
