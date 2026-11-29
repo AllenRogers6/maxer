@@ -549,4 +549,26 @@ describe('application UI consistency', () => {
     expect(globalQueueControl).toContain('busy = false;');
   });
 
+
+  it('removes deprecated theme variables from every route and shared component stylesheet', () => {
+    const deprecatedVariables = /\\bvar\\(\\s*--(?:background|surface|surface-muted|panel|text|muted|border|accent|success|danger|warning)\\b/;
+    const violations = applicationSources.flatMap(({ path, content }) =>
+      content.split(/\\r?\\n/).flatMap((line, index) =>
+        deprecatedVariables.test(line) ? [path + ':' + (index + 1) + ' ' + line.trim()] : []
+      )
+    );
+    expect(violations).toEqual([]);
+    expect(shellLayoutStyles).not.toMatch(deprecatedVariables);
+    expect(designStyles).not.toMatch(deprecatedVariables);
+    expect(themeOverrides).not.toMatch(deprecatedVariables);
+    expect(appStyles).not.toMatch(deprecatedVariables);
+  });
+
+  it('keeps retired shell selectors out of all active global stylesheets', () => {
+    const retiredSelectors = /\\.(?:topbar|app-header|legacy-[\\w-]+)\\b/;
+    for (const stylesheet of [appStyles, designStyles, themeOverrides, shellLayoutStyles]) {
+      expect(stylesheet).not.toMatch(retiredSelectors);
+    }
+  });
+
 });
