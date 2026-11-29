@@ -60,6 +60,21 @@ function findButtonsWithoutExplicitType(source: string): string[] {
   return missing;
 }
 
+
+function collectOpeningTags(source: string, name: string): string[] {
+  const tags: string[] = [];
+  const openingTag = new RegExp('<' + name + '\\b', 'g');
+  let match: RegExpExecArray | null;
+
+  while ((match = openingTag.exec(source))) {
+    const tag = readOpeningTag(source, match.index);
+    tags.push(tag);
+    openingTag.lastIndex = match.index + tag.length;
+  }
+
+  return tags;
+}
+
 describe('Svelte component markup contracts', () => {
   it('requires an explicit button type to prevent accidental form submission', () => {
     const violations = collectSvelteFiles(sourceRoot).flatMap((path) => {
@@ -68,6 +83,29 @@ describe('Svelte component markup contracts', () => {
         file: path.slice(sourceRoot.length),
         tag
       }));
+    });
+
+    expect(violations).toEqual([]);
+  });
+
+  it('requires opener protection on links that open a new tab', () => {
+    const violations = collectSvelteFiles(sourceRoot).flatMap((path) => {
+      const source = readFileSync(path, 'utf8');
+      return collectOpeningTags(source, 'a')
+        .filter((tag) => /\\btarget\\s*=\\s*["']_blank["']/.test(tag) &&
+          !/\\brel\\s*=\\s*["'][^"']*(?:noopener|noreferrer)[^"']*["']/.test(tag))
+        .map((tag) => ({ file: path.slice(sourceRoot.length), tag }));
+    });
+
+    expect(violations).toEqual([]);
+  });
+
+  it('requires alternative text on rendered images', () => {
+    const violations = collectSvelteFiles(sourceRoot).flatMap((path) => {
+      const source = readFileSync(path, 'utf8');
+      return collectOpeningTags(source, 'img')
+        .filter((tag) => !/\\balt\\s*=/.test(tag))
+        .map((tag) => ({ file: path.slice(sourceRoot.length), tag }));
     });
 
     expect(violations).toEqual([]);
