@@ -11,7 +11,14 @@
   type Round = PageData['preparation']['rounds'][number];
   type Story = PageData['preparation']['starStories'][number];
 
-  let draft = JSON.parse(JSON.stringify(data.preparation)) as PageData['preparation'];
+  const initialPreparation = JSON.parse(JSON.stringify(data.preparation)) as PageData['preparation'];
+  let draft: PageData['preparation'] = {
+    ...initialPreparation,
+    answers: Object.fromEntries(data.questionSuggestions.map((question) => [
+      question.id,
+      initialPreparation.answers[question.id] ?? { answer: '', practiced: false }
+    ]))
+  };
   let questionsToAskText = draft.questionsToAsk.join('\n');
   let saving = false;
   let errorMessage = '';
