@@ -1863,6 +1863,7 @@
 
   @media (max-width: 900px) {
     .application-summary { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .application-filters { grid-template-columns: repeat(2, minmax(0,1fr)); }
   }
 
   @media (max-width: 760px) {
