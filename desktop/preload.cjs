@@ -218,6 +218,8 @@ function applyInitialAppearance(root) {
   const iconPreferences = resolveIconPreferences();
 
   for (const [name, value] of Object.entries(theme.tokens)) root.style.setProperty(name, value);
+  root.style.backgroundColor = theme.background;
+  root.style.color = theme.tokens['--mx-text'];
   root.dataset.theme = theme.dark ? 'dark' : 'light';
   root.dataset.themePreset = theme.preset;
   root.dataset.motion = animationsEnabled ? 'on' : 'off';
