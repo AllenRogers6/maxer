@@ -78,6 +78,7 @@ async function main() {
   const source = new Database(sourcePath, { fileMustExist: true });
   try {
     configureDatabase(source, key);
+    source.pragma('foreign_keys = ON');
     source.pragma('busy_timeout = 5000');
     // Create the destination first so SQLite only needs to open an existing,
     // owner-only file when attaching the encrypted backup database.
