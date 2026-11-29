@@ -1194,6 +1194,9 @@
             {#if ['interview_requested', 'interview_scheduled'].includes(application.status)}
               <a class="quiet-button interview-prep-link" href={'/interview-prep/' + encodeURIComponent(application.id)}><Icon name="forum" size={16} />Prepare for interview</a>
             {/if}
+            {#if application.status === 'offer'}
+              <a class="quiet-button offer-evaluation-link" href={'/offer-evaluation/' + encodeURIComponent(application.id)}><Icon name="balance" size={16} />Evaluate offer</a>
+            {/if}
             <div class="application-activity">
               <span><strong>Last activity</strong> <time datetime={latestActivityAt(application)}>{new Date(latestActivityAt(application)).toLocaleString()}</time></span>
               <span>{latestActivityLabel(application)}</span>
