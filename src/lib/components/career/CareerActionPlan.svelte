@@ -320,7 +320,7 @@
 </Dialog>
 
 <style>
-  .career-action-plan { display: grid; gap: 1rem; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: 1rem; background: var(--mx-surface); }
+  .career-action-plan { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 1rem; padding: 1.25rem; border: 1px solid var(--mx-border); border-radius: 1rem; background: var(--mx-surface); }
   .career-action-plan-heading, .career-plan-progress > div:first-child { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
   .career-action-plan-heading h2 { margin: .35rem 0; }
   .career-action-plan-heading p { margin: 0; color: var(--mx-muted); }
@@ -338,7 +338,7 @@
   .career-plan-task-copy { display: grid; gap: .25rem; }
   .career-plan-task-copy small { color: var(--mx-muted); line-height: 1.5; }
   .career-plan-task.completed .career-plan-task-copy strong { color: var(--mx-muted); text-decoration: line-through; }
-  .career-task-preview { display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .8rem; background: var(--mx-surface-muted); }
+  .career-task-preview { min-width: 0; display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--mx-border); border-radius: .8rem; background: var(--mx-surface-muted); }
   .career-task-preview-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
   .career-task-preview-heading h3 { margin: 0 0 .3rem; }
   .career-task-preview-heading p { margin: 0; color: var(--mx-muted); font-size: .85rem; }
