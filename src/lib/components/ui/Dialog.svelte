@@ -1,18 +1,30 @@
 <script lang="ts">
   import Icon from '#lib/components/ui/Icon.svelte';
-  export let open = false;
-  export let title = 'Dialog';
-  export let description = '';
-  export let wide = false;
-  export let closeOnBackdrop = true;
-  export let onclose: (() => void) | undefined = undefined;
-  const dialogId = $props.id();
-  let dialog: HTMLDialogElement;
 
-  $: if (dialog) {
+  let {
+    open = $bindable(false),
+    title = 'Dialog',
+    description = '',
+    wide = false,
+    closeOnBackdrop = true,
+    onclose
+  }: {
+    open?: boolean;
+    title?: string;
+    description?: string;
+    wide?: boolean;
+    closeOnBackdrop?: boolean;
+    onclose?: (() => void) | undefined;
+  } = $props();
+
+  const dialogId = $props.id();
+  let dialog = $state<HTMLDialogElement>();
+
+  $effect(() => {
+    if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     else if (!open && dialog.open) dialog.close();
-  }
+  });
 
   function close() {
     if (!open) return;
