@@ -100,7 +100,7 @@ Run:
 npm run test:backup-restore
 ```
 
-The rehearsal creates an isolated workspace, takes an online database backup, changes data after the snapshot, restores to a clean directory, and verifies integrity, snapshot consistency, record persistence, file permissions, and overwrite protection. Periodically perform a real restore of an encrypted backup; a successful backup command alone does not prove recoverability.
+The rehearsal creates an isolated workspace, takes an online database backup, changes data after the snapshot, restores to a clean directory, and verifies integrity, snapshot consistency, record persistence, file permissions, and overwrite protection. It also creates reviewed and unreviewed application-specific screening-answer drafts, verifies their ciphertext and Vault-key decryption after restore, and confirms that post-backup edits are not included in the restored snapshot. Periodically perform a real restore of an encrypted backup; a successful backup command alone does not prove recoverability.
 
 Deleting a live file does not guarantee removal from filesystem snapshots, SSD remapping, or existing external backups. Use encrypted storage and a retention policy for all backup copies.
 
