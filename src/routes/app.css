@@ -254,8 +254,6 @@ small, .fine-print { color: var(--mx-muted); font-size: 11px; }
 .job-card-heading h3 { font-size: 17px; }
 .job-meta span { border: 1px solid var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-muted); }
 .primary, .secondary, .quiet-button, .danger-button { min-height: 44px; border-radius: var(--mx-radius-control); }
-.primary { box-shadow: 0 4px 14px color-mix(in srgb, var(--mx-accent) 18%, transparent); }
-input, select, textarea { border-radius: 10px; }
 .job-result-actions { min-width: 150px; }
 @media (min-width: 1100px) { .job-result-card { gap: 30px; } .job-result-card .job-main { max-width: 900px; } }
 @media (max-width: 760px) { .job-card { padding: 16px; } }
@@ -479,7 +477,6 @@ input[type=color]{min-height:44px}
 .back-link{display:inline-flex;align-items:center;gap:6px;margin:14px 0 0;color:var(--mx-muted);font-size:12px;font-weight:700}
 .back-link:hover,.text-link:hover{color:var(--mx-accent-strong)}
 .empty-state{border:1px dashed var(--mx-border);border-radius:14px;background:var(--mx-surface-muted);color:var(--mx-text)}
-.job-card,.account-card{box-shadow:0 5px 20px rgb(16 40 44 / 4%)}
 .job-card:hover,.account-card:hover{border-color:color-mix(in srgb,var(--mx-accent) 36%,var(--mx-border))}
 .source-history,.application-details,.job-details,.match-details{border-color:var(--mx-border)}
 .source-history>summary,.application-details>summary,.job-details>summary,.match-details>summary{color:var(--mx-text)}
