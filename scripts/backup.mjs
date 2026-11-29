@@ -101,7 +101,6 @@ async function main() {
     chmodSync(temporary, 0o600);
     encryptPlaintextDatabase(temporary, Database, key, hasPlaintextSqliteHeader);
     validateDatabase(temporary, key);
-    chmodSync(temporary, 0o600);
     linkSync(temporary, destination);
     unlinkSync(temporary);
     databaseCreated = true;
