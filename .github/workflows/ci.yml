@@ -124,6 +124,15 @@ jobs:
         env:
           PLAYWRIGHT_DATA_DIR: ${{ runner.temp }}/maxer-e2e-data
 
+      - name: Upload route and component visual audit screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxer-ui-visual-audit
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Package and launch the Linux desktop application
         run: |
           sudo apt-get install -y --no-install-recommends xvfb
