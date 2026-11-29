@@ -268,6 +268,7 @@
     {#if data.outcomes.length}
       <div class="inbox-table-wrap">
         <table>
+          <caption class="sr-only">Application outcomes grouped by source and resume variant, including response rates.</caption>
           <thead><tr><th scope="col">Source</th><th scope="col">Resume variant</th><th scope="col">Tailoring</th><th scope="col">Applications</th><th scope="col">Response rate</th><th scope="col">Positive response</th></tr></thead>
           <tbody>
             {#each data.outcomes as row}
