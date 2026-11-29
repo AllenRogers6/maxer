@@ -195,6 +195,7 @@
         </select>
       </label>
     </div>
+    <p class="fine-print">All monetary entries in this offer use the currency code above. Set a different offer's currency separately; Maxer does not convert currencies.</p>
     {#if draft.basePayPeriod === 'hour'}
       <label class="offer-hours-input">Paid hours per week<input type="number" min="1" max="100" step="0.5" value={draft.hoursPerWeek} oninput={(event) => draft.hoursPerWeek = Math.max(1, Math.min(100, Number(event.currentTarget.value) || 40))} /></label>
     {/if}
@@ -223,7 +224,7 @@
     </div>
     <div class="offer-form-grid offer-form-grid--three">
       <label>Annual paid time off (days)<input type="number" min="0" max="366" step="0.5" value={draft.paidTimeOffDays ?? ''} oninput={(event) => setAmount('paidTimeOffDays', event.currentTarget.value)} placeholder="Not entered" /></label>
-      <label>Your health premium / month<input type="number" min="0" step="0.01" value={draft.employeeHealthPremiumMonthly ?? ''} oninput={(event) => setAmount('employeeHealthPremiumMonthly', event.currentTarget.value)} placeholder="Not entered" /></label>
+      <label>Your health premium / month ({draft.basePayCurrency})<input type="number" min="0" step="0.01" value={draft.employeeHealthPremiumMonthly ?? ''} oninput={(event) => setAmount('employeeHealthPremiumMonthly', event.currentTarget.value)} placeholder="Not entered" /></label>
       <label>Retirement match (%)<input type="number" min="0" max="100" step="0.1" value={draft.retirementMatchPercent ?? ''} oninput={(event) => setAmount('retirementMatchPercent', event.currentTarget.value)} placeholder="Not entered" /></label>
     </div>
     <label>Other benefits and eligibility<textarea rows="4" maxlength="4000" bind:value={draft.benefitNotes} placeholder="Medical plan options, deductible, out-of-pocket maximum, dental/vision, leave, waiting periods, vesting, education, or other benefits…"></textarea></label>
@@ -356,7 +357,7 @@
     {#if data.comparisons.length > 1}
       <div class="offer-comparison-table-wrap">
         <table class="offer-comparison-table">
-          <thead><tr><th>Role</th><th>Annualized base</th><th>Target annual cash</th><th>Sign-on (one-time)</th><th>Annual equity estimate</th><th>Your rating</th></tr></thead>
+          <thead><tr><th>Role</th><th>Annualized base</th><th>Target annual cash</th><th>Sign-on (one-time)</th><th>Annual equity estimate</th><th>Benefits</th><th>Work setup</th><th>Your rating</th></tr></thead>
           <tbody>
             {#each data.comparisons as item (item.applicationId)}
               <tr class:offer-comparison-current={item.isCurrent}>
@@ -368,6 +369,15 @@
                 <td>{formatMoney(item.metrics.targetAnnualCash, item.metrics.currency)}</td>
                 <td>{formatMoney(item.metrics.signingBonusOneTime, item.metrics.currency)}</td>
                 <td>{formatMoney(item.metrics.annualEquityEstimate, item.metrics.currency)}</td>
+                <td>
+                  {item.evaluation.paidTimeOffDays === null ? 'PTO not entered' : item.evaluation.paidTimeOffDays + ' days PTO'}
+                  <small>Health premium: {formatMoney(item.evaluation.employeeHealthPremiumMonthly, item.metrics.currency)}/mo</small>
+                  <small>Retirement match: {item.evaluation.retirementMatchPercent === null ? 'Not entered' : item.evaluation.retirementMatchPercent + '%'}</small>
+                </td>
+                <td>{formatDecision(item.evaluation.workArrangement)}
+                  <small>{item.evaluation.workLocation || 'Location not entered'}</small>
+                  <small>{item.evaluation.commuteDaysPerWeek === null ? 'Commute days not entered' : item.evaluation.commuteDaysPerWeek + ' commute day(s)/week'}</small>
+                </td>
                 <td>{item.metrics.priorityScore === null ? 'Not rated' : item.metrics.priorityScore + '/100'}</td>
               </tr>
             {/each}
