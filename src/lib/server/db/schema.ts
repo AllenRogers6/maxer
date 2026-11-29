@@ -518,6 +518,7 @@ export const applications = sqliteTable('applications', {
   followUpNotifiedAt: text('follow_up_notified_at'),
   notes: text('notes'),
   preparationChecklistJson: text('preparation_checklist_json').notNull().default('{}'),
+  interviewPreparationJson: text('interview_preparation_json').notNull().default('{}'),
   finalReviewedAt: text('final_reviewed_at'),
   browserApplicationUrl: text('browser_application_url'),
   selectedResumeId: text('selected_resume_id').references(() => resumeDocuments.id, { onDelete: 'set null' }),
