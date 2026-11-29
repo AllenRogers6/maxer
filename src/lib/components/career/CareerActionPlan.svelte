@@ -360,6 +360,7 @@
   .career-similar-result-score { color: var(--mx-muted); font-size: .78rem; white-space: nowrap; }
   @media (max-width: 600px) {
     .career-task-preview-heading { flex-direction: column; }
+    .career-task-reaction-summary { max-width: 100%; white-space: normal; }
     .career-task-reaction-options button { flex: 1 1 auto; }
     .career-similar-result { flex-direction: column; }
   }
