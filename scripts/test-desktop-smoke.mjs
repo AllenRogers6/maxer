@@ -255,7 +255,7 @@ try {
     }
   }
 
-  process.stdout.write('Packaged Electron smoke test passed: account setup, 21 routes, and 21 responsive route/viewport combinations.\n');
+  process.stdout.write('Packaged Electron smoke test passed: account setup, 24 routes, and 21 responsive route/viewport combinations.\n');
 } catch (error) {
   failed = true;
   throw error;
