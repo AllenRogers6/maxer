@@ -36,6 +36,7 @@
   let loading = true;
   let saving = false;
   let pollTimer: ReturnType<typeof setInterval> | undefined;
+  let refreshInFlight: Promise<void> | null = null;
 
   $: if (setupPending !== previousSetupPending) {
     previousSetupPending = setupPending;
@@ -86,19 +87,25 @@
     return size.toFixed(unit === 0 ? 0 : 1) + ' ' + units[unit];
   }
 
-  async function refresh() {
-    try {
-      const response = await fetch('/api/local-ai');
-      const result = await response.json() as { overview?: Overview; error?: string };
-      if (!response.ok || !result.overview) throw new Error(result.error ?? 'Hardware information is unavailable.');
-      overview = result.overview;
-      if (overview.install?.status !== 'running') stopInstallPolling();
-      else startInstallPolling();
-    } catch (error) {
-      errorMessage = error instanceof Error ? error.message : 'Hardware information is unavailable.';
-    } finally {
-      loading = false;
-    }
+  function refresh(): Promise<void> {
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = (async () => {
+      try {
+        const response = await fetch('/api/local-ai');
+        const result = await response.json() as { overview?: Overview; error?: string };
+        if (!response.ok || !result.overview) throw new Error(result.error ?? 'Hardware information is unavailable.');
+        overview = result.overview;
+        if (overview.install?.status !== 'running') stopInstallPolling();
+        else startInstallPolling();
+      } catch (error) {
+        errorMessage = error instanceof Error ? error.message : 'Hardware information is unavailable.';
+      } finally {
+        loading = false;
+      }
+    })().finally(() => {
+      refreshInFlight = null;
+    });
+    return refreshInFlight;
   }
 
   async function installRecommended() {
