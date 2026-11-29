@@ -5,6 +5,10 @@ const styles = (path: string) => readFileSync(new URL(path, import.meta.url), 'u
 const designSystem = styles('../../routes/design-system.css');
 const themeOverrides = styles('../../routes/theme-overrides.css');
 const shellLayout = styles('../../routes/shell-layout.css');
+const appStyles = styles('../../routes/app.css');
+const layout = styles('../../routes/+layout.svelte');
+const progressPage = styles('../../routes/progress/+page.svelte');
+
 
 describe('shared design-system contracts', () => {
   it('does not globally replace each component transition with transform-only transitions', () => {
@@ -32,5 +36,30 @@ describe('shared design-system contracts', () => {
     expect(designSystem).toContain(':focus-visible');
     expect(designSystem).toContain('var(--mx-focus)');
     expect(designSystem).toContain('button:disabled');
+  });
+
+  it('loads CSS in a documented page → foundation → compatibility → shell order', () => {
+    const pageStyles = layout.indexOf("import './app.css'");
+    const foundation = layout.indexOf("import './design-system.css'");
+    const compatibility = layout.indexOf("import './theme-overrides.css'");
+    const shell = layout.indexOf("import './shell-layout.css'");
+
+    expect(pageStyles).toBeGreaterThan(-1);
+    expect(pageStyles).toBeLessThan(foundation);
+    expect(foundation).toBeLessThan(compatibility);
+    expect(compatibility).toBeLessThan(shell);
+    expect(appStyles).toContain('Route-specific and authentication styling only');
+    expect(designSystem).toContain('Global tokens, native-control resets');
+    expect(themeOverrides).toContain('Compatibility layer for route-level classes');
+    expect(shellLayout).toContain('Only offsets the main workspace');
+  });
+
+  it('keeps Progress hero and exported rank card on the active theme', () => {
+    expect(progressPage).toContain("getComputedStyle(document.documentElement)");
+    for (const token of ['--mx-background', '--mx-surface', '--mx-text', '--mx-muted', '--mx-accent-strong', '--mx-border']) {
+      expect(progressPage).toContain(token);
+    }
+    expect(progressPage).toContain('background: linear-gradient(120deg, color-mix(in srgb, var(--mx-accent) 10%, var(--mx-surface)), var(--mx-surface))');
+    expect(progressPage).not.toContain("background: '#0e272b'");
   });
 });
