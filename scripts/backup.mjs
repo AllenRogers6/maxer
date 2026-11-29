@@ -85,7 +85,10 @@ async function main() {
     const temporaryFd = openSync(temporary, 'wx', 0o600);
     closeSync(temporaryFd);
     const rawKey = key.toString('hex');
-    source.prepare('ATTACH DATABASE ? AS backup KEY ?').run(temporary, `x'${rawKey}'`);
+    // SQLCipher requires the x'…' raw-key notation to be parsed as a SQL
+    // literal. Only the 64-character hex value from readDatabaseKey() is
+    // interpolated; the backup path remains a bound parameter.
+    source.prepare(`ATTACH DATABASE ? AS backup KEY "x'${rawKey}'"`).run(temporary);
     try {
       const objects = source.prepare(
         "SELECT type, name, sql FROM main.sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 1 WHEN 'index' THEN 2 WHEN 'view' THEN 3 WHEN 'trigger' THEN 4 ELSE 5 END, name"
