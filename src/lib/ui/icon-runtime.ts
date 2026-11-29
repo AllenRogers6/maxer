@@ -11,8 +11,15 @@ let cachedPreferences: IconPreferences | null = null;
 let listening = false;
 
 function readPreferences(): IconPreferences {
-  const preferences = loadIconPreferences(window.localStorage);
-  document.documentElement.dataset.iconStyle = preferences.style;
+  let preferences: IconPreferences;
+  try {
+    preferences = loadIconPreferences(window.localStorage);
+  } catch {
+    preferences = loadIconPreferences({ getItem: () => null });
+  }
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.iconStyle = preferences.style;
+  }
   return preferences;
 }
 
