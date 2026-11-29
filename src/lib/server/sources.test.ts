@@ -603,10 +603,13 @@ describe('additional job feed adapters', () => {
 
   it('rejects expired Himalayas jobs and unsafe application URLs', async () => {
     const now = Math.floor(Date.now() / 1000);
-    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ jobs: [
+    const invalidJobs = [
       { guid: 'expired-job', title: 'Expired', companyName: 'Example', expiryDate: now - 60, applicationLink: 'https://apply.example.com/expired' },
       { guid: 'unsafe-link-job', title: 'Unsafe', companyName: 'Example', expiryDate: now + 3600, applicationLink: 'javascript:alert(1)' }
-    ] }));
+    ];
+    const request = vi.fn<typeof fetch>((input) => Promise.resolve(jsonResponse({
+      jobs: new URL(String(input)).searchParams.get('page') === '1' ? invalidJobs : []
+    })));
     vi.stubGlobal('fetch', request);
     const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
     const jobs = await fetchHimalayas({ ...greenhouse, kind: 'himalayas', identifier: 'US' }, {
@@ -614,6 +617,7 @@ describe('additional job feed adapters', () => {
     }, diagnostics);
     expect(jobs).toHaveLength(0);
     expect(diagnostics).toEqual({ recordsSeen: 2, recordsRejected: 2, recordsDeduplicated: 0 });
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('normalizes Remote OK entries and marks them as remote', async () => {
