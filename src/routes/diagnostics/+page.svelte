@@ -73,10 +73,16 @@
   }
 
   onMount(() => {
-    const timer = window.setInterval(() => {
+    const refreshVisible = () => {
       if (document.visibilityState === 'visible') void refresh();
-    }, 8000);
-    return () => window.clearInterval(timer);
+    };
+    refreshVisible();
+    const timer = window.setInterval(refreshVisible, 15000);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisible);
+    };
   });
 </script>
 
