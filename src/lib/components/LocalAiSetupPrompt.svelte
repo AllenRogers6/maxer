@@ -35,7 +35,7 @@
   let errorMessage = '';
   let loading = true;
   let saving = false;
-  let pollTimer: ReturnType<typeof setInterval> | undefined;
+  let pollTimer: number | undefined;
   let refreshInFlight: Promise<void> | null = null;
 
   $: if (setupPending !== previousSetupPending) {
@@ -48,7 +48,7 @@
   }
 
   function stopInstallPolling() {
-    if (pollTimer) clearInterval(pollTimer);
+    if (pollTimer !== undefined) window.clearInterval(pollTimer);
     pollTimer = undefined;
   }
 
