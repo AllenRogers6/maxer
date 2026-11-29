@@ -44,8 +44,8 @@ describe('Dialog accessible naming', () => {
 
     const dialogs = [...document.querySelectorAll('dialog')];
     expect(dialogs).toHaveLength(2);
-    expect(new Set(dialogs.map((dialog) => dialog.getAttribute('aria-labelledby')).size).toBe(2);
-    expect(new Set(dialogs.map((dialog) => dialog.getAttribute('aria-describedby')).size).toBe(2);
+    expect(new Set(dialogs.map((dialog) => dialog.getAttribute('aria-labelledby'))).size).toBe(2);
+    expect(new Set(dialogs.map((dialog) => dialog.getAttribute('aria-describedby'))).size).toBe(2);
   });
 
   it('omits the description relationship when no description is supplied', async () => {
