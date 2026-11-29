@@ -4,6 +4,8 @@ Maxer encrypts its SQLite database at rest with the SQLCipher-compatible cipher 
 
 Treat every backup as sensitive. A database backup may contain owner records, sessions, application notes, vault ciphertext, encrypted browser profiles, resumes metadata, and job-search history.
 
+The backup command creates a random, owner-only temporary SQLite snapshot beside the destination, re-encrypts it with the database key, verifies it, and then publishes the encrypted file. The temporary snapshot is plaintext only during this conversion and is removed on normal completion; an abrupt process or system failure can leave an orphaned temporary file. Keep the destination directory on encrypted storage and inspect it for hidden `*.tmp` files after an interrupted backup. Unlinking a temporary file is not guaranteed secure erasure.
+
 ## Database backup
 
 ### Electron desktop
@@ -100,7 +102,7 @@ Run:
 npm run test:backup-restore
 ```
 
-The rehearsal creates an isolated workspace, takes an online database backup, changes data after the snapshot, restores to a clean directory, and verifies integrity, snapshot consistency, record persistence, file permissions, and overwrite protection. Periodically perform a real restore of an encrypted backup; a successful backup command alone does not prove recoverability.
+The rehearsal creates an isolated workspace, takes an online database backup, changes data after the snapshot, restores to a clean directory, and verifies integrity, snapshot consistency, record persistence, file permissions, and overwrite protection. It also creates reviewed and unreviewed application-specific screening-answer drafts, verifies their ciphertext and Vault-key decryption after restore, and confirms that post-backup edits are not included in the restored snapshot. Periodically perform a real restore of an encrypted backup; a successful backup command alone does not prove recoverability.
 
 Deleting a live file does not guarantee removal from filesystem snapshots, SSD remapping, or existing external backups. Use encrypted storage and a retention policy for all backup copies.
 

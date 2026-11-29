@@ -1,9 +1,9 @@
 import Database from 'better-sqlite3';
-import { chmodSync, copyFileSync, existsSync, lstatSync, linkSync, statSync, unlinkSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, linkSync, openSync, readSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { configureDatabase, readDatabaseKey } from './database-key.mjs';
+import { configureDatabase, encryptPlaintextDatabase, readDatabaseKey } from './database-key.mjs';
 
 process.umask(0o077);
 
@@ -30,6 +30,19 @@ function exists(path) {
 function assertRegularFile(path, label) {
   const info = lstatSync(path);
   if (!info.isFile() || info.isSymbolicLink()) throw new Error(label + ' must be a regular file.');
+}
+
+const SQLITE_HEADER = Buffer.from([0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66, 0x6f, 0x72, 0x6d, 0x61, 0x74, 0x20, 0x33, 0x00]);
+
+function hasPlaintextSqliteHeader(path) {
+  const fd = openSync(path, 'r');
+  try {
+    const header = Buffer.alloc(SQLITE_HEADER.length);
+    const bytesRead = readSync(fd, header, 0, header.length, 0);
+    return bytesRead === SQLITE_HEADER.length && header.equals(SQLITE_HEADER);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function validateDatabase(path, key) {
@@ -78,23 +91,16 @@ async function main() {
   const source = new Database(sourcePath, { fileMustExist: true });
   try {
     configureDatabase(source, key);
+    source.pragma('foreign_keys = ON');
     source.pragma('busy_timeout = 5000');
-    const rawKey = key.toString('hex');
-    source.prepare(`ATTACH DATABASE ? AS backup KEY "x'${rawKey}'"`).run(temporary);
-    try {
-      source.exec('BEGIN');
-      try {
-        source.prepare("SELECT sqlcipher_export('backup')").get();
-        source.exec('COMMIT');
-      } catch (error) {
-        if (source.inTransaction) source.exec('ROLLBACK');
-        throw error;
-      }
-    } finally {
-      source.exec('DETACH DATABASE backup');
-    }
-    validateDatabase(temporary, key);
+    // VACUUM INTO creates a consistent point-in-time snapshot, including
+    // virtual tables and their indexes. The random temporary file is created
+    // under the process umask (0600), then encrypted before it is published.
+    const escapedTemporary = temporary.replaceAll("'", "''");
+    source.exec("VACUUM INTO '" + escapedTemporary + "'");
     chmodSync(temporary, 0o600);
+    encryptPlaintextDatabase(temporary, Database, key, hasPlaintextSqliteHeader);
+    validateDatabase(temporary, key);
     linkSync(temporary, destination);
     unlinkSync(temporary);
     databaseCreated = true;
