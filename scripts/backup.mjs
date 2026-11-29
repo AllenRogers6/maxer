@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { chmodSync, copyFileSync, existsSync, lstatSync, linkSync, statSync, unlinkSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, linkSync, openSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -79,6 +79,10 @@ async function main() {
   try {
     configureDatabase(source, key);
     source.pragma('busy_timeout = 5000');
+    // Create the destination first so SQLite only needs to open an existing,
+    // owner-only file when attaching the encrypted backup database.
+    const temporaryFd = openSync(temporary, 'wx', 0o600);
+    closeSync(temporaryFd);
     const rawKey = key.toString('hex');
     source.prepare('ATTACH DATABASE ? AS backup KEY ?').run(temporary, `x'${rawKey}'`);
     try {
