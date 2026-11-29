@@ -742,7 +742,8 @@
     .quest-period-heading { align-items: flex-start; flex-direction: column; }
     .progress-hero { grid-template-columns: minmax(0, 1fr); padding: 20px; gap: 17px; }
     .progress-rank-mark { width: 64px; height: 64px; font-size: 34px; border-radius: 18px; }
-    .progress-stats { grid-column: auto; gap: 10px; }
+    .progress-stats { display: grid; grid-column: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .progress-stats div { min-width: 0; }
     .progress-stats strong { font-size: 22px; }
     .activity-calendar { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
     .progress-page .page-heading button { width: 100%; }
