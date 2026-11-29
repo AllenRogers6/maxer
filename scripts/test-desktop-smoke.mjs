@@ -135,6 +135,20 @@ try {
   const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
   if (await localAiSetup.isVisible()) await localAiSetup.getByRole('button', { name: 'Not now' }).click();
 
+  const jobResponse = await page.request.post(new URL('/api/jobs', origin).toString(), {
+    headers: { origin },
+    data: {
+      title: 'Packaged Desktop Support Specialist',
+      employerName: 'Desktop Smoke Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://jobs.desktop-smoke-fixture.example.com/support',
+      descriptionText: 'Help customers troubleshoot software, document support requests, and resolve technical problems.'
+    }
+  });
+  expect(jobResponse.status()).toBe(201);
+  const job = await jobResponse.json();
+  expect(job.id).toMatch(/^[0-9a-f-]{36}$/i);
+
   const routes = [
     '/',
     '/accounts',
@@ -154,6 +168,7 @@ try {
     '/resumes',
     '/sources',
     '/vault',
+    '/welcome',
     '/test-harness/components'
   ];
 
@@ -163,6 +178,13 @@ try {
     await expect(page.getByRole('main'), route + ' main landmark').toHaveCount(1);
     await expect(page.locator('h1').first(), route + ' page heading').toBeVisible();
     await expect(page.locator('body'), route + ' rendered content').not.toContainText('Internal Error');
+  }
+
+  for (const route of ['/tailor/' + job.id, '/cover-letters/' + job.id]) {
+    const response = await page.goto(new URL(route, origin).toString());
+    expect(response?.status() ?? 0, 'packaged dynamic route ' + route).toBe(200);
+    await expect(page.getByRole('main'), route + ' main landmark').toHaveCount(1);
+    await expect(page.locator('h1').first(), route + ' page heading').toBeVisible();
   }
 
   const responsiveRoutes = ['/', '/applications', '/insights', '/preferences', '/resume-builder', '/sources', '/vault'];
@@ -186,7 +208,7 @@ try {
     }
   }
 
-  process.stdout.write('Packaged Electron smoke test passed: account setup, 19 routes, and 21 responsive route/viewport combinations.\n');
+  process.stdout.write('Packaged Electron smoke test passed: account setup, 21 routes, and 21 responsive route/viewport combinations.\n');
 } catch (error) {
   failed = true;
   throw error;
