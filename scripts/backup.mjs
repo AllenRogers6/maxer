@@ -80,7 +80,7 @@ async function main() {
     configureDatabase(source, key);
     source.pragma('busy_timeout = 5000');
     const rawKey = key.toString('hex');
-    source.prepare(`ATTACH DATABASE ? AS backup KEY "x'${rawKey}'"`).run(temporary);
+    source.prepare('ATTACH DATABASE ? AS backup KEY ?').run(temporary, `x'${rawKey}'`);
     try {
       source.exec('BEGIN');
       try {
