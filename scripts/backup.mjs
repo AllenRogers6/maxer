@@ -94,9 +94,9 @@ async function main() {
         .filter((table) => table.schema === 'main' && table.type === 'shadow')
         .map((table) => table.name));
       const tables = objects.filter((object) =>
-        object.type === 'table' && !/^CREATE\\s+VIRTUAL\\s+TABLE/i.test(object.sql) && !shadowTables.has(object.name));
+        object.type === 'table' && !/^CREATE\s+VIRTUAL\s+TABLE/i.test(object.sql) && !shadowTables.has(object.name));
       const virtualTables = objects.filter((object) =>
-        object.type === 'table' && /^CREATE\\s+VIRTUAL\\s+TABLE/i.test(object.sql));
+        object.type === 'table' && /^CREATE\s+VIRTUAL\s+TABLE/i.test(object.sql));
       const indexes = objects.filter((object) => object.type === 'index');
       const views = objects.filter((object) => object.type === 'view');
       const triggers = objects.filter((object) => object.type === 'trigger');
@@ -104,14 +104,14 @@ async function main() {
       const quoteIdentifier = (value) => '"' + String(value).replaceAll('"', '""') + '"';
       const qualifyObject = (object) => {
         const prefixes = {
-          table: /^(CREATE\\s+TABLE\\s+)/i,
-          virtualTable: /^(CREATE\\s+VIRTUAL\\s+TABLE\\s+)/i,
-          index: /^(CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+)/i,
-          view: /^(CREATE\\s+VIEW\\s+)/i,
-          trigger: /^(CREATE\\s+TRIGGER\\s+)/i
+          table: /^(CREATE\s+TABLE\s+)/i,
+          virtualTable: /^(CREATE\s+VIRTUAL\s+TABLE\s+)/i,
+          index: /^(CREATE\s+(?:UNIQUE\s+)?INDEX\s+)/i,
+          view: /^(CREATE\s+VIEW\s+)/i,
+          trigger: /^(CREATE\s+TRIGGER\s+)/i
         };
         const kind = object.type === 'table'
-          ? (/^CREATE\\s+VIRTUAL\\s+TABLE/i.test(object.sql) ? 'virtualTable' : 'table')
+          ? (/^CREATE\s+VIRTUAL\s+TABLE/i.test(object.sql) ? 'virtualTable' : 'table')
           : object.type;
         const prefix = prefixes[kind];
         if (!prefix || !prefix.test(object.sql)) {
@@ -142,7 +142,7 @@ async function main() {
         }
 
         for (const object of virtualTables) {
-          if (/\\bUSING\\s+fts5\\s*\\(/i.test(object.sql)) {
+          if (/\bUSING\s+fts5\s*\(/i.test(object.sql)) {
             const tableName = quoteIdentifier(object.name);
             source.exec(
               'INSERT INTO backup.' + tableName + ' (' + tableName + ') VALUES (\'rebuild\')'
