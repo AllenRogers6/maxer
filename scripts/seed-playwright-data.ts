@@ -1,7 +1,6 @@
 import { getDatabase } from '../src/lib/server/db/index.js';
 
 const database = getDatabase().sqlite;
-const now = new Date().toISOString();
 const code = '10-1000.00';
 const soc = '10-1000';
 
