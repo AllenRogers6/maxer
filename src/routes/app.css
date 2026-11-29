@@ -420,7 +420,7 @@ html[data-motion="on"] .job-list-pagination{animation:pagination-enter .3s cubic
  .mobile-detail-back{position:sticky;top:0;z-index:2;display:block;width:100%;padding:13px 16px;border:0;border-bottom:1px solid var(--mx-border);background:var(--mx-surface);color:var(--mx-accent-strong);text-align:left;font-size:13px;font-weight:750}
  .job-detail-summary{padding:18px}.job-detail-body{padding:18px}.job-results-section{margin-top:24px}
 }
-@media(max-width:520px){.search-basic-grid,.search-advanced-grid{grid-template-columns:1fr}.search-toolbar-actions>*{flex:1 1 auto}.job-select-heading h3{font-size:13px}.job-detail-actions>*{flex:1 1 auto;text-align:center;justify-content:center}.job-match-score{font-size:16px}}
+@media(max-width:520px){.search-basic-grid,.search-advanced-grid{grid-template-columns:1fr}.search-toolbar-actions>*{flex:1 1 auto}.job-detail-actions>*{flex:1 1 auto;text-align:center;justify-content:center}.job-match-score{font-size:16px}}
 
 /* Collection pages: source, account, application, and resume workspaces */
 .source-manager-layout{display:grid;grid-template-columns:minmax(300px,.78fr) minmax(0,1.22fr);align-items:start;gap:18px}
