@@ -329,6 +329,7 @@
         <summary bind:this={navMoreSummary} class:active={moreDestinationActive} aria-label="Manage destinations" title="Manage destinations"><Icon name="more_horiz" /><span class="nav-label">Manage</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
         <div class="nav-more-menu">
           <span class="nav-menu-section-label">ACTIVITY</span>
+          <a class:active={page.url.pathname.startsWith('/coming-up')} aria-current={page.url.pathname.startsWith('/coming-up') ? 'page' : undefined} href="/coming-up">Coming Up</a>
           <a class:active={page.url.pathname.startsWith('/progress')} aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress">Progress</a>
           <a class:active={page.url.pathname.startsWith('/insights') } aria-current={page.url.pathname.startsWith('/insights') ? 'page' : undefined} href="/insights">Insights</a>
           <a class:active={page.url.pathname.startsWith('/application-sessions') } aria-current={page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/application-sessions">Automation sessions</a>

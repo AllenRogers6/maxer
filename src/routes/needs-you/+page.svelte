@@ -60,7 +60,7 @@
     description="A focused queue for decisions, application preparation, submission verification, and employer replies."
   >
     <svelte:fragment slot="actions">
-
+    <a class="secondary" href="/coming-up"><Icon name="calendar_month" size={16} />Coming Up</a>
     <a  class="quiet-button" href="/applications">View applications</a>
     <a  class="secondary" href="/application-sessions">Open queue</a>
     </svelte:fragment>
