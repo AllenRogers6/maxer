@@ -107,7 +107,14 @@
         syncDesktopTheme();
       }
     };
-    const updateScroll = () => showTop = window.scrollY > 480;
+    let scrollFrame: number | undefined;
+    const updateScroll = () => {
+      if (scrollFrame !== undefined) return;
+      scrollFrame = window.requestAnimationFrame(() => {
+        scrollFrame = undefined;
+        showTop = window.scrollY > 480;
+      });
+    };
     const activityKey = 'maxer:session-last-activity';
     let sessionAuthenticated = false;
     let sessionTimeoutMs = 30 * 60 * 1000;
@@ -267,6 +274,7 @@
       reducedMotion.removeEventListener('change', syncVisualPreferences);
       window.removeEventListener('maxer-ui-preferences-change', syncVisualPreferences);
       window.removeEventListener('storage', syncStoredVisualPreferences);
+      if (scrollFrame !== undefined) window.cancelAnimationFrame(scrollFrame);
       window.removeEventListener('scroll', updateScroll);
       window.removeEventListener('error', onClientError);
       window.removeEventListener('error', onResourceError, true);
