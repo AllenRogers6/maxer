@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useId } from 'svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   export let open = false;
   export let title = 'Dialog';
@@ -6,6 +7,7 @@
   export let wide = false;
   export let closeOnBackdrop = true;
   export let onclose: (() => void) | undefined = undefined;
+  const dialogId = useId();
   let dialog: HTMLDialogElement;
 
   $: if (dialog) {
@@ -33,11 +35,11 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="ui-dialog" class:wide aria-label={title} oncancel={handleCancel} onclose={handleClose} onclick={backdropClick}>
+<dialog bind:this={dialog} class="ui-dialog" class:wide aria-labelledby={dialogId + '-title'} aria-describedby={description ? dialogId + '-description' : undefined} oncancel={handleCancel} onclose={handleClose} onclick={backdropClick}>
   <header class="ui-dialog-header">
     <div>
-      <h2>{title}</h2>
-      {#if description}<p>{description}</p>{/if}
+      <h2 id={dialogId + '-title'}>{title}</h2>
+      {#if description}<p id={dialogId + '-description'}>{description}</p>{/if}
     </div>
     <button type="button" class="ui-dialog-close" aria-label="Close dialog" onclick={close}><Icon name="close" size={19} /></button>
   </header>
