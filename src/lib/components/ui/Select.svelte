@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick, useId } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   interface SelectOption{value:string;label:string;disabled?:boolean}
-  export let id=useId();
+  export let id=$props.id();
   export let label='';
   export let value='';
   export let options:SelectOption[]=[];
