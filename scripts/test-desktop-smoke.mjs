@@ -116,6 +116,9 @@ try {
   expect(authState.status).toBe(200);
   expect(authState.body).toEqual({ initialized: false, authenticated: false });
 
+  await page.goto(new URL('/welcome', origin).toString());
+  await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible();
+
   const password = 'maxer-packaged-desktop-smoke-password';
   await page.goto(new URL('/?setup=account', origin).toString());
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
@@ -168,7 +171,6 @@ try {
     '/resumes',
     '/sources',
     '/vault',
-    '/welcome',
     '/test-harness/components'
   ];
 
