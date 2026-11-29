@@ -25,19 +25,23 @@ database.prepare(
 
 const refreshedAt = new Date().toISOString();
 const nextRefreshAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+const occupation = {
+  title: 'Playwright Career Fixture',
+  soc,
+  growthPercent: 8,
+  annualOpenings: 1200,
+  medianAnnualWage: 62000,
+  annualMeanWage: 65000,
+  typicalEducation: "Bachelor's degree",
+  relatedWorkExperience: 'None',
+  typicalOnTheJobTraining: 'Moderate-term on-the-job training'
+};
 const marketSnapshot = {
   kind: 'bls',
-  occupations: [{
-    title: 'Playwright Career Fixture',
-    soc,
-    growthPercent: 8,
-    annualOpenings: 1200,
-    medianAnnualWage: 62000,
-    annualMeanWage: 65000,
-    typicalEducation: "Bachelor's degree",
-    relatedWorkExperience: 'None',
-    typicalOnTheJobTraining: 'Moderate-term on-the-job training'
-  }],
+  occupations: [occupation],
+  fastestGrowing: [occupation],
+  mostOpenings: [occupation],
+  underRadar: [],
   projectionsSourceUrl: 'https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm',
   projectionsPublishedAt: refreshedAt.slice(0, 10),
   employmentReferencePeriod: 'May 2025',
