@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addConnectedAccount, removeConnectedAccount } from './connected-accounts.js';
 import { addManualJob, createApplication } from './jobs.js';
-import { createHash } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import {
   createVault,
@@ -26,6 +26,37 @@ import {
   unlockVaultWithRecovery,
   updateVaultCredential
 } from './vault.js';
+
+function decryptVaultBackupPayload(backup: Record<string, unknown>, recoveryKey: string): Record<string, unknown> {
+  const recoveryKeyBytes = Buffer.from(recoveryKey, 'base64url');
+  const salt = Buffer.from(String(backup.salt), 'base64url');
+  const key = Buffer.from(hkdfSync('sha256', recoveryKeyBytes, salt, Buffer.from('maxer-vault-backup-v1'), 32));
+  recoveryKeyBytes.fill(0);
+  try {
+    const envelope = JSON.parse(String(backup.encrypted)) as { v: number; n: string; t: string; c: string };
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.n, 'base64url'));
+    decipher.setAAD(Buffer.from('maxer-vault-backup-v1'));
+    decipher.setAuthTag(Buffer.from(envelope.t, 'base64url'));
+    const plaintext = Buffer.concat([decipher.update(Buffer.from(envelope.c, 'base64url')), decipher.final()]);
+    try { return JSON.parse(plaintext.toString('utf8')) as Record<string, unknown>; }
+    finally { plaintext.fill(0); }
+  } finally { key.fill(0); }
+}
+
+function encryptVaultBackupPayload(backup: Record<string, unknown>, payload: Record<string, unknown>, recoveryKey: string): Record<string, unknown> {
+  const recoveryKeyBytes = Buffer.from(recoveryKey, 'base64url');
+  const salt = Buffer.from(String(backup.salt), 'base64url');
+  const key = Buffer.from(hkdfSync('sha256', recoveryKeyBytes, salt, Buffer.from('maxer-vault-backup-v1'), 32));
+  recoveryKeyBytes.fill(0);
+  const plaintext = Buffer.from(JSON.stringify(payload), 'utf8');
+  try {
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, nonce);
+    cipher.setAAD(Buffer.from('maxer-vault-backup-v1'));
+    const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+    return { ...backup, encrypted: JSON.stringify({ v: 1, n: nonce.toString('base64url'), t: cipher.getAuthTag().toString('base64url'), c: ciphertext.toString('base64url') }) };
+  } finally { plaintext.fill(0); key.fill(0); }
+}
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -102,7 +133,7 @@ describe('local credential vault', () => {
     ).run(account.id, 'playwright', profileCiphertext, profileBytes.length, null, new Date().toISOString(), new Date().toISOString());
 
     const questionKey = 'question-' + 'a'.repeat(20);
-    const answerBytes = Buffer.from('Reviewed reusable answer');
+    const answerBytes = Buffer.from('é'.repeat(10_000));
     const answerCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + questionKey, answerBytes);
     getDatabase().sqlite.prepare(
       'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
@@ -203,22 +234,87 @@ describe('local credential vault', () => {
     const secret = 'Backup-secret-that-must-stay-encrypted';
     const recoveryKey = await createVault('another strong master password');
     const credential = saveVaultCredential(account.id, secret, 'backup-user@example.com');
+    const questionKey = 'question-' + 'a'.repeat(20);
+    const reusableAnswer = 'Reviewed reusable answer that must remain encrypted.';
+    const answerBytes = Buffer.from(reusableAnswer, 'utf8');
+    let answerCiphertext: string;
+    try { answerCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + questionKey, answerBytes); }
+    finally { answerBytes.fill(0); }
+    const timestamp = new Date().toISOString();
+    getDatabase().sqlite.prepare(
+      'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(questionKey, answerCiphertext, timestamp, timestamp, timestamp);
     const backup = await exportVaultBackup(recoveryKey);
+    const backupPayload = decryptVaultBackupPayload(backup, recoveryKey);
+    expect(backupPayload.version).toBe(2);
+    expect(backupPayload.reusableAnswers).toEqual([
+      expect.objectContaining({ question_key: questionKey, ciphertext: answerCiphertext, reviewed_at: timestamp })
+    ]);
+    expect(JSON.stringify(backupPayload)).not.toContain(reusableAnswer);
+    expect(JSON.stringify(backup)).not.toContain(reusableAnswer);
 
     expect(JSON.stringify(backup)).not.toContain(secret);
     expect(JSON.stringify(backup)).not.toContain(recoveryKey);
     expect(JSON.stringify(backup)).not.toContain('backup-user@example.com');
     await lockVault();
-    getDatabase().sqlite.exec('DELETE FROM vault_credentials; DELETE FROM vault_config;');
+    getDatabase().sqlite.exec('DELETE FROM vault_credentials; DELETE FROM application_answer_library; DELETE FROM vault_config;');
+    const wrongRecoveryKey = (recoveryKey[0] === 'a' ? 'b' : 'a') + recoveryKey.slice(1);
+    expect(() => restoreVaultBackup(backup, wrongRecoveryKey)).toThrow('Backup could not be decrypted.');
+    expect(getVaultStatus().configured).toBe(false);
 
     restoreVaultBackup(backup, recoveryKey);
     expect(getVaultStatus()).toMatchObject({ configured: true, unlocked: true });
     expect(revealVaultCredential(credential.id)).toBe(secret);
     expect(revealVaultCredentialDetails(credential.id)).toEqual({ username: 'backup-user@example.com', password: secret });
+    const restoredAnswer = getDatabase().sqlite.prepare(
+      'SELECT ciphertext FROM application_answer_library WHERE question_key = ?'
+    ).get(questionKey) as { ciphertext: string };
+    const restoredAnswerBytes = decryptVaultArtifact('reusable-application-answer-v1:' + questionKey, restoredAnswer.ciphertext);
+    try { expect(restoredAnswerBytes.toString('utf8')).toBe(reusableAnswer); }
+    finally { restoredAnswerBytes.fill(0); }
 
     await lockVault();
     expect(unlockVaultWithRecovery(recoveryKey)).toBe(true);
     expect(revealVaultCredential(credential.id)).toBe(secret);
+  });
+
+  it('restores version-1 Vault payloads created before reusable answers were included', async () => {
+    const recoveryKey = await createVault('legacy vault backup master password');
+    const backup = await exportVaultBackup(recoveryKey);
+    const legacyPayload = decryptVaultBackupPayload(backup, recoveryKey);
+    delete legacyPayload.reusableAnswers;
+    legacyPayload.version = 1;
+    const legacyBackup = encryptVaultBackupPayload(backup, legacyPayload, recoveryKey);
+
+    await lockVault();
+    getDatabase().sqlite.exec('DELETE FROM vault_config;');
+    restoreVaultBackup(legacyBackup, recoveryKey);
+
+    expect(getVaultStatus()).toMatchObject({ configured: true, unlocked: true });
+    expect(getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM application_answer_library').get())
+      .toEqual({ count: 0 });
+  });
+
+  it('rejects reusable-answer ciphertext that does not authenticate with the restored Vault key', async () => {
+    const recoveryKey = await createVault('invalid reusable answer backup master password');
+    const questionKey = 'question-' + 'b'.repeat(20);
+    const timestamp = new Date().toISOString();
+    getDatabase().sqlite.prepare(
+      'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(questionKey, 'not-an-encrypted-vault-envelope', timestamp, timestamp, timestamp);
+    const backup = await exportVaultBackup(recoveryKey);
+    const payload = decryptVaultBackupPayload(backup, recoveryKey);
+    const reusableAnswers = payload.reusableAnswers as Array<Record<string, unknown>>;
+    reusableAnswers[0]!.ciphertext = 'not-an-encrypted-vault-envelope';
+    const invalidBackup = encryptVaultBackupPayload(backup, payload, recoveryKey);
+
+    await lockVault();
+    getDatabase().sqlite.exec('DELETE FROM application_answer_library; DELETE FROM vault_config;');
+    expect(() => restoreVaultBackup(invalidBackup, recoveryKey))
+      .toThrow('Backup contains invalid encrypted reusable answers.');
+    expect(getVaultStatus().configured).toBe(false);
+    expect(getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM application_answer_library').get())
+      .toEqual({ count: 0 });
   });
 
   it('rejects a tampered backup and does not initialize a vault', async () => {

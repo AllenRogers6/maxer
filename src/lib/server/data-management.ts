@@ -82,6 +82,7 @@ const DELETE_TABLES = [
   'application_session_items',
   'application_sessions',
   'application_answer_drafts',
+  'application_answer_library',
   'application_adapters',
   'browser_profiles',
   'source_access_capabilities',
@@ -151,7 +152,7 @@ export function exportWorkspaceData(): MaxerDataExport {
     format: 'maxer-data-export',
     version: 27,
     generatedAt: new Date().toISOString(),
-    excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'schema_migrations'],
+    excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'schema_migrations'],
     data,
     resumeFiles: exportResumeFiles()
   };
