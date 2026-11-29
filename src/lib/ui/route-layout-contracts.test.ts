@@ -32,7 +32,7 @@ describe('route layout contracts', () => {
   it('sets a route-specific document title for every page', () => {
     const missingTitle = pages.filter((path) => {
       const source = readFileSync(path, 'utf8');
-      return !/<svelte:head>[\\s\\S]*?<title(?:\\s[^>]*)?>[\\s\\S]*?<\\/title>[\\s\\S]*?<\\/svelte:head>/.test(source);
+      return !/<svelte:head>[\s\S]*?<title(?:\s[^>]*)?>[\s\S]*?<\/title>[\s\S]*?<\/svelte:head>/.test(source);
     });
     expect(missingTitle.map((path) => path.slice(routeRoot.length))).toEqual([]);
   });
