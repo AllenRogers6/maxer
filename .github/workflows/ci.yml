@@ -21,7 +21,7 @@ jobs:
   validate:
     name: Lint, typecheck, tests (2 passes), and production build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
