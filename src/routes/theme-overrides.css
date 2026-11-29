@@ -1,4 +1,4 @@
-/* Shared application refresh: token-first surfaces, navigation, and responsive layout. */
+/* Compatibility layer for route-level classes and app-shell surfaces. Keep base controls and reusable primitives in design-system.css. */
 
 html {
   min-width: 320px;
