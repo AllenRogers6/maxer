@@ -46,13 +46,36 @@
     }
   }
 
+  function stopInstallPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = undefined;
+  }
+
+  function startInstallPolling() {
+    if (pollTimer || document.visibilityState !== 'visible') return;
+    pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, 1500);
+  }
+
   onMount(() => {
-    if (setupPending) void refresh();
+    const syncVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (setupPending) void refresh();
+        if (overview?.install?.status === 'running') startInstallPolling();
+      } else {
+        stopInstallPolling();
+      }
+    };
+    document.addEventListener('visibilitychange', syncVisibility);
+    syncVisibility();
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      stopInstallPolling();
+    };
   });
 
-  onDestroy(() => {
-    if (pollTimer) clearInterval(pollTimer);
-  });
+  onDestroy(stopInstallPolling);
 
   function formatBytes(value: number | null | undefined): string {
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 'Unknown';
@@ -69,10 +92,8 @@
       const result = await response.json() as { overview?: Overview; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Hardware information is unavailable.');
       overview = result.overview;
-      if (overview.install?.status !== 'running' && pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = undefined;
-      }
+      if (overview.install?.status !== 'running') stopInstallPolling();
+      else startInstallPolling();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Hardware information is unavailable.';
     } finally {
@@ -93,7 +114,7 @@
       const result = await response.json() as { install?: Overview['install']; error?: string };
       if (!response.ok || !result.install) throw new Error(result.error ?? 'Local AI installation could not start.');
       overview = { ...overview, install: result.install };
-      pollTimer = setInterval(() => void refresh(), 1000);
+      startInstallPolling();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Local AI installation could not start.';
     } finally {
