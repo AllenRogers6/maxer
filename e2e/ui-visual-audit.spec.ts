@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 const themePresets = {
   teal: '#0D9488',
@@ -25,8 +27,12 @@ const customColors = {
   border: '#D9E4E3'
 };
 
-test('shared controls remain accessible, keyboard-operable, and responsive', async ({ page }) => {
+test('shared controls remain accessible, keyboard-operable, and responsive', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/test-harness/components');
+  const defaultCapture = testInfo.outputPath('ui-visual-audit', 'component-harness-default.png');
+  await mkdir(dirname(defaultCapture), { recursive: true });
+  await page.screenshot({ path: defaultCapture, fullPage: true, animations: 'disabled' });
   await expect(page.getByRole('main')).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 1, name: 'Component behavior harness' })).toBeVisible();
 
@@ -48,12 +54,18 @@ test('shared controls remain accessible, keyboard-operable, and responsive', asy
   const dialog = page.getByRole('dialog', { name: 'Component settings' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAttribute('aria-describedby');
+  const dialogCapture = testInfo.outputPath('ui-visual-audit', 'component-dialog-open.png');
+  await mkdir(dirname(dialogCapture), { recursive: true });
+  await page.screenshot({ path: dialogCapture, fullPage: true, animations: 'disabled' });
   await expect(dialog.getByText('Choose a work arrangement for the accessibility test.')).toBeVisible();
 
   const arrangement = dialog.getByRole('combobox', { name: 'Work arrangement' });
   await arrangement.focus();
   await arrangement.press('ArrowDown');
   await expect(dialog.getByRole('listbox', { name: 'Work arrangement' })).toBeVisible();
+  const selectCapture = testInfo.outputPath('ui-visual-audit', 'component-select-open.png');
+  await mkdir(dirname(selectCapture), { recursive: true });
+  await page.screenshot({ path: selectCapture, fullPage: true, animations: 'disabled' });
   await arrangement.press('ArrowDown');
   await arrangement.press('Enter');
   await expect(arrangement).toContainText('Hybrid');
