@@ -104,11 +104,11 @@ async function main() {
       const quoteIdentifier = (value) => '"' + String(value).replaceAll('"', '""') + '"';
       const qualifyObject = (object) => {
         const prefixes = {
-          table: /^(CREATE\s+TABLE\s+)/i,
-          virtualTable: /^(CREATE\s+VIRTUAL\s+TABLE\s+)/i,
-          index: /^(CREATE\s+(?:UNIQUE\s+)?INDEX\s+)/i,
-          view: /^(CREATE\s+VIEW\s+)/i,
-          trigger: /^(CREATE\s+TRIGGER\s+)/i
+          table: /^(CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i,
+          virtualTable: /^(CREATE\s+VIRTUAL\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i,
+          index: /^(CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i,
+          view: /^(CREATE\s+VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i,
+          trigger: /^(CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i
         };
         const kind = object.type === 'table'
           ? (/^CREATE\s+VIRTUAL\s+TABLE/i.test(object.sql) ? 'virtualTable' : 'table')
