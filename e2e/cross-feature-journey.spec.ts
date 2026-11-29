@@ -257,9 +257,50 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(snapshot.unlockedAchievements).toBeGreaterThan(0);
   expect(snapshot.goals.find((goal: { period: string; metric: string }) => goal.period === 'weekly' && goal.metric === 'saved_jobs')?.progress).toBe(1);
 
-  for (const route of ['/progress', '/sources', '/plugins', '/preferences']) {
+  const auditedRoutes = [
+    '/',
+    '/accounts',
+    '/application-sessions',
+    '/applications',
+    '/browser-profiles',
+    '/career-finder',
+    '/categories',
+    '/diagnostics',
+    '/extension',
+    '/insights',
+    '/needs-you',
+    '/plugins',
+    '/preferences',
+    '/progress',
+    '/resume-builder',
+    '/resumes',
+    '/sources',
+    '/vault'
+  ];
+
+  for (const route of auditedRoutes) {
     const response = await page.goto(route);
     expect(response?.status() ?? 0, route + ' must render successfully').toBe(200);
-    await expect(page.locator('body')).not.toContainText('Internal Error');
+    await expect(page.getByRole('main'), route + ' must expose its main landmark').toHaveCount(1);
+    await expect(page.locator('h1').first(), route + ' must expose a page heading').toBeVisible();
+    await expect(page.locator('body'), route + ' must not show an internal error').not.toContainText('Internal Error');
   }
+
+  const responsiveRoutes = ['/', '/applications', '/insights', '/preferences', '/resume-builder', '/sources', '/vault'];
+  for (const viewport of [{ width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    for (const route of responsiveRoutes) {
+      const response = await page.goto(route);
+      expect(response?.status() ?? 0, route + ' must render at ' + viewport.width + 'px').toBe(200);
+      const dimensions = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth
+      }));
+      expect(
+        dimensions.document,
+        route + ' must not overflow horizontally at ' + viewport.width + 'px'
+      ).toBeLessThanOrEqual(dimensions.viewport + 1);
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
 });
