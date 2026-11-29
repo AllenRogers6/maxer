@@ -312,20 +312,26 @@
       <details class="nav-more" bind:open={navMoreOpen}>
         <summary bind:this={navMoreSummary} class:active={moreDestinationActive} aria-label="Manage destinations" title="Manage destinations"><Icon name="more_horiz" /><span class="nav-label">Manage</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
         <div class="nav-more-menu">
+          <span class="nav-menu-section-label">ACTIVITY</span>
           <a class:active={page.url.pathname.startsWith('/progress')} aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress">Progress</a>
           <a class:active={page.url.pathname.startsWith('/insights') } aria-current={page.url.pathname.startsWith('/insights') ? 'page' : undefined} href="/insights">Insights</a>
           <a class:active={page.url.pathname.startsWith('/application-sessions') } aria-current={page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/application-sessions">Automation sessions</a>
-          <a class:active={page.url.pathname.startsWith('/accounts') } aria-current={page.url.pathname.startsWith('/accounts') ? 'page' : undefined} href="/accounts">Accounts</a>
+
+          <span class="nav-menu-section-label">ACCOUNTS & ACCESS</span>
+          <a class:active={page.url.pathname.startsWith('/accounts') } aria-current={page.url.pathname.startsWith('/accounts') ? 'page' : undefined} href="/accounts">Connected accounts</a>
           <a class:active={page.url.pathname.startsWith('/browser-profiles') } aria-current={page.url.pathname.startsWith('/browser-profiles') ? 'page' : undefined} href="/browser-profiles">Browser profiles</a>
-          <a class:active={page.url.pathname.startsWith('/diagnostics') } aria-current={page.url.pathname.startsWith('/diagnostics') ? 'page' : undefined} href="/diagnostics">System diagnostics</a>
-          <a class:active={page.url.pathname.startsWith('/categories') } aria-current={page.url.pathname.startsWith('/categories') ? 'page' : undefined} href="/categories">Categories</a>
-          <a class:active={page.url.pathname.startsWith('/plugins') } aria-current={page.url.pathname.startsWith('/plugins') ? 'page' : undefined} href="/plugins">Plugins</a>
           <a class:active={page.url.pathname.startsWith('/extension') } aria-current={page.url.pathname.startsWith('/extension') ? 'page' : undefined} href="/extension">Browser extension</a>
+          <a class:active={page.url.pathname.startsWith('/vault') } aria-current={page.url.pathname.startsWith('/vault') ? 'page' : undefined} href="/vault">Credential vault</a>
+
+          <span class="nav-menu-section-label">TOOLS</span>
+          <a class:active={page.url.pathname.startsWith('/categories') } aria-current={page.url.pathname.startsWith('/categories') ? 'page' : undefined} href="/categories">Job categories</a>
+          <a class:active={page.url.pathname.startsWith('/plugins') } aria-current={page.url.pathname.startsWith('/plugins') ? 'page' : undefined} href="/plugins">Plugins</a>
           {#each $pluginPages.filter((item) => data.plugins.some((plugin) => plugin.id === item.pluginId && plugin.permissions.includes('ui.navigation'))) as pluginPage (pluginPage.pluginId + ':' + pluginPage.id)}
             <a class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id} aria-current={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id ? 'page' : undefined} href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)} title={pluginPage.title}><Icon name="extension" /><span class="nav-label">{pluginPage.title}</span></a>
           {/each}
-          <a class:active={page.url.pathname.startsWith('/vault') } aria-current={page.url.pathname.startsWith('/vault') ? 'page' : undefined} href="/vault">Credential vault</a>
 
+          <span class="nav-menu-section-label">SYSTEM</span>
+          <a class:active={page.url.pathname.startsWith('/diagnostics') } aria-current={page.url.pathname.startsWith('/diagnostics') ? 'page' : undefined} href="/diagnostics">System diagnostics</a>
         </div>
       </details>
     </nav>
