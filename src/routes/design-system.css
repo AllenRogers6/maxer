@@ -144,6 +144,7 @@ label { display: grid; gap: 7px; margin-bottom: 8px; color: var(--mx-text); font
 .metrics article, .metrics .metric-card { min-width: 0; }
 .eyebrow { color: var(--mx-accent-strong); font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .muted, .fine-print, small { color: var(--mx-muted); }
+small, .fine-print { font-size: 11px; }
 .muted { line-height: 1.55; }
 .notice { border-color: color-mix(in srgb, var(--mx-success) 24%, var(--mx-border)); background: var(--mx-success-soft); color: var(--mx-success); }
 .error, [role=alert].error { color: var(--mx-danger); }
