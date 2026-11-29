@@ -22,6 +22,8 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
   expect(authState.status()).toBe(200);
   expect(await authState.json()).toEqual({ initialized: false, authenticated: false });
 
+  await page.goto('/welcome');
+  await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible();
   await page.goto('/?setup=account');
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
   await page.getByLabel('Create a password').fill(password);
@@ -276,7 +278,6 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
     '/resumes',
     '/sources',
     '/vault',
-    '/welcome',
     '/test-harness/components'
   ];
 
