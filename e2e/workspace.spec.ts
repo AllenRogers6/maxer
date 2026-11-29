@@ -262,10 +262,13 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByText('Notes, follow-up and status history').click();
   await page.getByLabel('Private notes').fill(note);
   await page.getByLabel('Follow-up date and time').fill('2026-11-20T10:30');
-  await Promise.all([
-    page.waitForEvent('load'),
-    page.getByRole('button', { name: 'Save details' }).click()
-  ]);
+  const detailsResponsePromise = page.waitForResponse((response) =>
+    response.request().method() === 'PATCH' && /^\/api\/applications\/[^/]+$/.test(new URL(response.url()).pathname)
+  );
+  await page.getByRole('button', { name: 'Save details' }).click();
+  const detailsResponse = await detailsResponsePromise;
+  const detailsResponseBody = await detailsResponse.text();
+  expect(detailsResponse.status(), detailsResponseBody).toBe(200);
   await expect(page.getByLabel('Private notes')).toHaveValue(note);
   const statusSelect = page.getByLabel('Status');
   const statusResponsePromise = page.waitForResponse((response) =>
@@ -278,6 +281,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(statusSelect).toHaveValue('applied');
   await page.reload();
   await expect(page.getByLabel('Status')).toHaveValue('applied');
+  await expect(page.getByLabel('Private notes')).toHaveValue(note);
+  await expect(page.getByLabel('Follow-up date and time')).toHaveValue('2026-11-20T10:30');
 
   await page.getByRole('link', { name: '← Dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
