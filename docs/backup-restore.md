@@ -4,6 +4,8 @@ Maxer encrypts its SQLite database at rest with the SQLCipher-compatible cipher 
 
 Treat every backup as sensitive. A database backup may contain owner records, sessions, application notes, vault ciphertext, encrypted browser profiles, resumes metadata, and job-search history.
 
+The backup command creates a random, owner-only temporary SQLite snapshot beside the destination, re-encrypts it with the database key, verifies it, and then publishes the encrypted file. The temporary snapshot is plaintext only during this conversion and is removed on normal completion; an abrupt process or system failure can leave an orphaned temporary file. Keep the destination directory on encrypted storage and inspect it for hidden `*.tmp` files after an interrupted backup. Unlinking a temporary file is not guaranteed secure erasure.
+
 ## Database backup
 
 ### Electron desktop

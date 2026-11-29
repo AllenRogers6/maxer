@@ -1,9 +1,9 @@
 import Database from 'better-sqlite3';
-import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, linkSync, openSync, statSync, unlinkSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, linkSync, openSync, readSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { configureDatabase, readDatabaseKey } from './database-key.mjs';
+import { configureDatabase, encryptPlaintextDatabase, readDatabaseKey } from './database-key.mjs';
 
 process.umask(0o077);
 
@@ -30,6 +30,19 @@ function exists(path) {
 function assertRegularFile(path, label) {
   const info = lstatSync(path);
   if (!info.isFile() || info.isSymbolicLink()) throw new Error(label + ' must be a regular file.');
+}
+
+const SQLITE_HEADER = Buffer.from('SQLite format 3\\0', 'binary');
+
+function hasPlaintextSqliteHeader(path) {
+  const fd = openSync(path, 'r');
+  try {
+    const header = Buffer.alloc(SQLITE_HEADER.length);
+    const bytesRead = readSync(fd, header, 0, header.length, 0);
+    return bytesRead === SQLITE_HEADER.length && header.equals(SQLITE_HEADER);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function validateDatabase(path, key) {
@@ -80,105 +93,13 @@ async function main() {
     configureDatabase(source, key);
     source.pragma('foreign_keys = ON');
     source.pragma('busy_timeout = 5000');
-    // Create the destination first so SQLite only needs to open an existing,
-    // owner-only file when attaching the encrypted backup database.
-    const temporaryFd = openSync(temporary, 'wx', 0o600);
-    closeSync(temporaryFd);
-    const rawKey = key.toString('hex');
-    // SQLCipher requires the x'…' raw-key notation to be parsed as a SQL
-    // literal. Only the 64-character hex value from readDatabaseKey() is
-    // interpolated; the backup path remains a bound parameter.
-    source.prepare(`ATTACH DATABASE ? AS backup KEY "x'${rawKey}'"`).run(temporary);
-    try {
-      const objects = source.prepare(
-        "SELECT type, name, sql FROM main.sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 1 WHEN 'index' THEN 2 WHEN 'view' THEN 3 WHEN 'trigger' THEN 4 ELSE 5 END, name"
-      ).all();
-      const tableList = source.pragma('main.table_list');
-      const shadowTables = new Set(tableList
-        .filter((table) => table.schema === 'main' && table.type === 'shadow')
-        .map((table) => table.name));
-      const tables = objects.filter((object) =>
-        object.type === 'table' && !/^CREATE\s+VIRTUAL\s+TABLE/i.test(object.sql) && !shadowTables.has(object.name));
-      const virtualTables = objects.filter((object) =>
-        object.type === 'table' && /^CREATE\s+VIRTUAL\s+TABLE/i.test(object.sql));
-      const indexes = objects.filter((object) => object.type === 'index');
-      const views = objects.filter((object) => object.type === 'view');
-      const triggers = objects.filter((object) => object.type === 'trigger');
-
-      const quoteIdentifier = (value) => '"' + String(value).replaceAll('"', '""') + '"';
-      const qualifyObject = (object) => {
-        const prefixes = {
-          table: /^(CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i,
-          virtualTable: /^(CREATE\s+VIRTUAL\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i,
-          index: /^(CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i,
-          view: /^(CREATE\s+VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i,
-          trigger: /^(CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?)/i
-        };
-        const kind = object.type === 'table'
-          ? (/^CREATE\s+VIRTUAL\s+TABLE/i.test(object.sql) ? 'virtualTable' : 'table')
-          : object.type;
-        const prefix = prefixes[kind];
-        if (!prefix || !prefix.test(object.sql)) {
-          throw new Error('Unsupported SQLite schema definition for ' + object.type + ': ' + object.name);
-        }
-        return object.sql.replace(prefix, (match) => match + 'backup.');
-      };
-
-      source.exec('BEGIN');
-      try {
-        source.pragma('defer_foreign_keys = ON');
-
-        for (const object of [...tables, ...virtualTables]) {
-          source.exec(qualifyObject(object));
-        }
-
-        for (const table of tables) {
-          const columns = source.prepare(
-            'PRAGMA main.table_xinfo(' + quoteIdentifier(table.name) + ')'
-          ).all().filter((column) => column.hidden === 0).map((column) => column.name);
-          if (columns.length === 0) throw new Error('No copyable columns found for table: ' + table.name);
-          const columnList = columns.map(quoteIdentifier).join(', ');
-          const tableName = quoteIdentifier(table.name);
-          source.exec(
-            'INSERT INTO backup.' + tableName + ' (' + columnList + ') SELECT ' + columnList +
-            ' FROM main.' + tableName
-          );
-        }
-
-        for (const object of virtualTables) {
-          if (/\bUSING\s+fts5\s*\(/i.test(object.sql)) {
-            const tableName = quoteIdentifier(object.name);
-            source.exec(
-              'INSERT INTO backup.' + tableName + ' (' + tableName + ') VALUES (\'rebuild\')'
-            );
-          } else {
-            throw new Error('Unsupported virtual table module in database backup: ' + object.name);
-          }
-        }
-
-        const hasSequence = tableList.some((table) =>
-          table.schema === 'main' && table.name === 'sqlite_sequence');
-        if (hasSequence) {
-          source.exec('DELETE FROM backup.sqlite_sequence');
-          source.exec('INSERT INTO backup.sqlite_sequence(name, seq) SELECT name, seq FROM main.sqlite_sequence');
-        }
-
-        for (const object of indexes) source.exec(qualifyObject(object));
-        for (const object of views) source.exec(qualifyObject(object));
-        for (const object of triggers) source.exec(qualifyObject(object));
-
-        const foreignKeyViolations = source.prepare('PRAGMA backup.foreign_key_check').all();
-        if (foreignKeyViolations.length > 0) {
-          throw new Error('Encrypted backup contains foreign-key violations.');
-        }
-        source.exec('COMMIT');
-      } catch (error) {
-        if (source.inTransaction) source.exec('ROLLBACK');
-        throw error;
-      }
-    } finally {
-      source.exec('DETACH DATABASE backup');
-    }
+    // VACUUM INTO creates a consistent point-in-time snapshot, including
+    // virtual tables and their indexes. The random temporary file is created
+    // under the process umask (0600), then encrypted before it is published.
+    const escapedTemporary = temporary.replaceAll("'", "''");
+    source.exec("VACUUM INTO '" + escapedTemporary + "'");
+    chmodSync(temporary, 0o600);
+    encryptPlaintextDatabase(temporary, Database, key, hasPlaintextSqliteHeader);
     validateDatabase(temporary, key);
     chmodSync(temporary, 0o600);
     linkSync(temporary, destination);
