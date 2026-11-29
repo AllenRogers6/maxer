@@ -49,10 +49,10 @@
     <section class="panel" aria-labelledby="component-test-form-heading">
       <h2 id="component-test-form-heading">Form controls</h2>
       <form class="component-test-form" onsubmit={handleSubmit}>
-        <label for="component-test-name">Display name</label>
-        <input id="component-test-name" name="displayName" autocomplete="name" required />
-        <label for="component-test-notes">Notes</label>
-        <textarea id="component-test-notes" name="notes" rows="3"></textarea>
+        <label id="component-test-name-label" for="component-test-name">Display name</label>
+        <input id="component-test-name" name="displayName" aria-labelledby="component-test-name-label" autocomplete="name" required />
+        <label id="component-test-notes-label" for="component-test-notes">Notes</label>
+        <textarea id="component-test-notes" name="notes" aria-labelledby="component-test-notes-label" rows="3"></textarea>
         <button type="submit">Save test settings</button>
         <p class="muted" role="status" aria-live="polite" data-testid="form-submit-status">
           {submitted ? 'Test settings saved.' : 'Changes have not been saved.'}
