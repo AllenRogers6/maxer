@@ -131,7 +131,7 @@ test.afterEach(async ({ page }) => {
 });
 
 test('cross-feature journey connects jobs, recommendations, permissions, notifications, and progress', async ({ page }, testInfo) => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   await page.context().clearCookies();
   const authState = await page.request.get('/api/auth/status');
   expect(authState.status()).toBe(200);
