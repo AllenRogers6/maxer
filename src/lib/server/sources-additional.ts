@@ -19,8 +19,8 @@ function safeUrl(value: unknown): string | null {
   } catch { return null; }
 }
 function safeOriginalHttpsUrl(value: unknown): string | null {
-  const input = stringValue(value);
-  if (!input) return null;
+  const input = typeof value === 'string' ? value : '';
+  if (!input || input.length > 2048 || input !== input.trim()) return null;
   try {
     const url = new URL(input);
     return url.protocol === 'https:' && !url.username && !url.password ? input : null;
@@ -336,7 +336,7 @@ export async function fetchHimalayas(config: SourceConfig, options: SourceSearch
       const validThrough = Number.isFinite(expirySeconds) && expirySeconds > 0 && expirySeconds < 253402300800
         ? new Date(expirySeconds * 1000).toISOString()
         : null;
-      if (!guid || guid.length > 1024 || !title || !company || !validThrough || Date.parse(validThrough) <= Date.now()) {
+      if (!guid || guid.length > 1024 || !title || title.length > 500 || !company || company.length > 200 || !validThrough || Date.parse(validThrough) <= Date.now()) {
         if (diagnostics) diagnostics.recordsRejected++;
         continue;
       }
