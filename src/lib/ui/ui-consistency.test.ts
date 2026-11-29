@@ -130,7 +130,8 @@ describe('application UI consistency', () => {
     expect(designStyles).toContain('--mx-background: #F4F7F8');
     expect(appStyles).not.toMatch(/--mx-[\w-]+\s*:/);
     expect(appStyles).not.toMatch(/color-scheme:\s*light/);
-    expect(appStyles.match(/:root\s*\{/g)).toHaveLength(1);
+    expect((appStyles.match(/:root\s*\{/g) ?? [])).toHaveLength(0);
+    expect((designStyles.match(/:root\s*\{/g) ?? [])).toHaveLength(1);
     expect(appStyles).not.toMatch(/\.global-nav\s*\{|\.topbar\s*\{|\.page-heading\s*\{/);
     expect(designStyles).toContain('.back-to-top {');
     expect(themeOverrides).not.toMatch(/--mx-[\w-]+\s*:/);
@@ -205,10 +206,10 @@ describe('application UI consistency', () => {
     expect(layout).toContain('class="nav-label"');
     expect(layout).toContain('title="Jobs"');
     expect(layout).toContain('title="Find My Career"');
-    expect(themeOverrides).toContain('.global-nav.sidebar-collapsed {');
+    expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) {');
     expect(themeOverrides).toContain('width:84px;');
-    expect(themeOverrides).toContain('.global-nav.sidebar-collapsed nav > a,');
-    expect(themeOverrides).toContain('body:has(.global-nav.sidebar-collapsed) .onboarding-panel');
+    expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav > a,');
+    expect(themeOverrides).toContain('body:has(:is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav)) .onboarding-panel');
     expect(shellLayoutStyles).toContain('body:has(.global-nav.sidebar-collapsed) #main-content.route-transition');
     expect(themeOverrides).toContain('@media (max-width: 1100px) {\n  .global-nav .sidebar-collapse-toggle { display:none; }');
   });
@@ -229,7 +230,7 @@ describe('application UI consistency', () => {
     expect(resumeViewer).toContain('min-width: 44px;\n    min-height: 44px;');
     expect(careerActionPlan).toContain('.career-task-reaction-options button { display:inline-flex; min-height:44px;');
     expect(careerActionPlan).toContain('.career-interview-guide summary { display:flex; min-height:44px;');
-    expect(legacyAppStyles).toContain('.primary, .secondary, .quiet-button { min-height: 44px;');
+    expect(designStyles).toContain('.primary, .secondary, .quiet-button, .danger-button, .ui-button {\n  min-height: 44px;');
     expect(legacyAppStyles).toContain('.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;');
     expect(legacyAppStyles).toContain('.job-detail-actions>a.quiet-button{height:auto;min-height:44px;');
     expect(legacyAppStyles).not.toMatch(/\.primary[^}]*min-height:\s*38px/);
@@ -284,9 +285,9 @@ describe('application UI consistency', () => {
     expect(select).toContain('role="combobox"');
     expect(select).toContain('<Icon name="expand_more" size={19} />');
     expect(select).not.toContain('border-right:2px solid currentColor');
-    expect(select).toContain('document.addEventListener(\'pointerdown\',closeWhenOutside)');
+    expect(select).toMatch(/document\\.addEventListener\\('pointerdown',\\s*closeWhenOutside\\)/);
     expect(select).toContain('onfocusout={closeWhenFocusLeaves}');
-    expect(select).toContain('if(event.key===\'Escape\'&&open)');
+    expect(select).toMatch(/event\\.key\\s*===\\s*'Escape'\\s*&&\\s*open/);
     expect(skeleton).toContain('@media(prefers-reduced-motion:reduce)');
     expect(disclosure).toContain('<Icon name="expand_more" size={20} />');
     expect(disclosure).not.toContain('>⌄</span>');
@@ -467,18 +468,18 @@ describe('application UI consistency', () => {
   });
 
   it('keeps custom selects validation-aware and usable without a pointer', () => {
-    expect(select).toContain('export let required=false;');
-    expect(select).toContain('export let invalid=false;');
-    expect(select).toContain('export let describedBy=');
+    expect(select).toContain("required = false");
+    expect(select).toContain("invalid = false");
+    expect(select).toContain("describedBy = ''");
     expect(select).toContain("aria-required={required?'true':undefined}");
     expect(select).toContain("aria-invalid={invalid?'true':undefined}");
-    expect(select).toContain('function searchByTyping(key:string)');
-    expect(select).toContain("Array.from(event.key).length===1&&event.key!==' '");
+    expect(select).toMatch(/function searchByTyping\\(key: string\\)/);
+    expect(select).toMatch(/Array\\.from\\(event\\.key\\)\\.length\\s*===\\s*1\\s*&&\\s*event\\.key\\s*!==\\s*' '/);
     expect(select).toContain("setActive(enabled[next]!);");
-    expect(select).toContain("scrollIntoView({block:'nearest'})");
-    expect(select).toContain("onmouseenter={()=>{if(!option.disabled)activeIndex=index}}");
+    expect(select).toMatch(/scrollIntoView\\(\\{\\s*block:\\s*'nearest'\\s*\\}\\)/);
+    expect(select).toMatch(/onmouseenter=\\{\\(\\)\\s*=>\\s*\\{\\s*if\\s*\\(!option\\.disabled\\)\\s*activeIndex\\s*=\\s*index\\s*\\}\\}/);
     expect(select).toContain('min-height:44px;padding:11px 12px;');
-    expect(select).toContain('onDestroy(()=>{if(typeaheadTimer)clearTimeout(typeaheadTimer)});');
+    expect(select).toMatch(/onDestroy\\(\\(\\) => \\{\\s*if \\(typeaheadTimer\\) clearTimeout\\(typeaheadTimer\\);\\s*\\}\\);/);
   });
 
   it('keeps navigation menus dismissible and announces secondary active routes', () => {
