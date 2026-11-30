@@ -399,14 +399,14 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     host: 'jobs.lever.co',
     evidenceUrl: 'https://jobs.lever.co/maxer-managed-auto-apply/application',
     permissionNotes: 'Synthetic local browser fixture; no real employer is contacted.',
-    capabilities: ['open', 'autofill', 'attach_documents'],
+    capabilities: ['open', 'autofill', 'attach_documents', 'submit'],
     inheritPermissionDefaults: false,
     permissionConfirmed: true,
     maxDailySubmissions: 1,
     maxConcurrency: 1
   });
   expect(adapter.permissionStatus).toBe('approved');
-  expect(adapter.allowedCapabilities).toEqual(['open', 'autofill', 'attach_documents']);
+  expect(adapter.allowedCapabilities).toEqual(['open', 'autofill', 'attach_documents', 'submit']);
 
   let managedUploadBytes = 0;
   let managedUploadResponseStatus: number | null = null;
