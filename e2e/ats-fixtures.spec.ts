@@ -78,9 +78,9 @@ test('captures a real Chromium multipart upload request and response without URL
       </script>
     </body></html>`;
   const uploadBytes = Buffer.concat([
-    Buffer.from('%PDF-1.7\\n'),
+    Buffer.from('%PDF-1.7\n'),
     Buffer.alloc(1024, 0x5a),
-    Buffer.from('\\n%%EOF')
+    Buffer.from('\n%%EOF')
   ]);
   let receivedUploadBody: Buffer | null = null;
   let receivedUploadContentType = '';
@@ -130,7 +130,7 @@ test('captures a real Chromium multipart upload request and response without URL
     await expect(page.locator('#upload-status')).toHaveText('201');
     const events = collector.stop();
     expect(events.map((event) => event.phase)).toEqual(['request', 'response']);
-    expect(receivedUploadContentType).toMatch(/^multipart\\/form-data;\\s*boundary=/i);
+    expect(receivedUploadContentType).toMatch(/^multipart\/form-data;\s*boundary=/i);
     expect(receivedUploadBody).not.toBeNull();
     expect(receivedUploadBody!.byteLength).toBeGreaterThan(uploadBytes.byteLength);
     expect(receivedUploadBody!.includes(uploadBytes)).toBe(true);
