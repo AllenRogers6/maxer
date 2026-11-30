@@ -52,6 +52,7 @@ function vector(first: number, second = 0): Buffer {
 function spawnFakeRuntime(): ChildProcess {
   return Object.assign(new EventEmitter(), {
     exitCode: null,
+    signalCode: null,
     kill: vi.fn(() => true),
     pid: 12345,
     killed: false,
