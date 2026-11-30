@@ -966,7 +966,7 @@
           localAiWizardBusy = false;
         } else if (localAiOverview.install?.status === 'completed') {
           localAiWizardBusy = false;
-          localAiWizardNotice = localAiOverview.install.message;
+          if (!localAiWizardNotice) localAiWizardNotice = localAiOverview.install.message;
         }
       }
     } catch (error) {
@@ -985,8 +985,10 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'install' })
       });
-      const result = await response.json() as { error?: string; semantic?: { enabled: boolean } };
+      const result = await response.json() as { error?: string; semantic?: NonNullable<typeof recommendationSemanticStatus> };
       if (!response.ok || !result.semantic?.enabled) throw new Error(result.error ?? 'Job matching could not be enabled after installation.');
+      recommendationSemanticStatus = result.semantic;
+      recommendationSemanticEnabled = true;
       localAiWizardNotice = 'Job matching passed its embedding test. Semantic indexing has been queued.';
       await refreshLocalAi();
     } catch (error) {
@@ -1453,7 +1455,7 @@
     </div>
     <nav class="ai-wizard-steps" aria-label="AI setup steps">
       {#each ['Hardware', 'Choose models', 'Install', 'Verify'] as label, index}
-        <button type="button" class:active={localAiWizardStep === index + 1} class:done={localAiWizardStep > index + 1} onclick={() => { if (!localAiWizardBusy && index + 1 < 4) localAiWizardStep = index + 1; }} disabled={localAiWizardBusy && index < 3}>
+        <button type="button" class:active={localAiWizardStep === index + 1} class:done={localAiWizardStep > index + 1} onclick={() => { if (!localAiWizardBusy && index + 1 <= localAiWizardStep) localAiWizardStep = index + 1; }} disabled={localAiWizardBusy || index + 1 > localAiWizardStep}>
           <span>{index + 1}</span>{label}
         </button>
       {/each}
@@ -1472,7 +1474,7 @@
             <span class="eyebrow">BEST FIT FOR THIS DEVICE</span>
             <h3>{localAiOverview.recommendation.name}</h3>
             <p>{localAiOverview.recommendation.description}</p>
-            <p class="fine-print">{formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} download · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime RAM · {localAiOverview.recommendation.license}</p>
+            <p class="fine-print">{formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} base model · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime RAM · {localAiOverview.recommendation.quantization ?? 'model quantization'} · {localAiOverview.recommendation.license}</p>
           </div>
           <span class:status-good={localAiOverview.recommendation.installable} class:status-bad={!localAiOverview.recommendation.installable}>{localAiOverview.recommendation.installable ? 'Ready to install' : localAiOverview.recommendation.compatible ? 'Not enough free storage' : 'Not compatible'}</span>
         </div>
