@@ -1296,8 +1296,8 @@ async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSet
   const next = { ...current, ...patch };
   if (!['local', 'openai'].includes(next.provider)) throw new Error('Choose a supported AI provider.');
   if (!MODELS.some((model) => model.id === next.modelId) && next.modelId !== 'custom') throw new Error('Choose a recommended model or a custom model.');
-  if (next.modelId === 'custom' && !next.customModelPath.trim()) throw new Error('Enter the path to a local GGUF model file.');
-  if (next.customModelPath.trim()) {
+  if (next.modelId === 'custom') {
+    if (!next.customModelPath.trim()) throw new Error('Enter the path to a local GGUF model file.');
     const file = resolve(next.customModelPath);
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The custom model file could not be found.'); }
@@ -1314,6 +1314,8 @@ async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSet
     }
     next.customModelSha256 = approvedHash;
   } else {
+    next.customModelPath = '';
+    next.customModelName = '';
     next.customModelSha256 = '';
   }
   if (next.runtimePath.trim()) {
