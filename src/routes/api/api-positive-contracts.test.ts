@@ -55,6 +55,8 @@ import { GET as getSkillConfirmations } from './profile/skill-confirmations/+ser
 import { GET as getBrowserProfiles } from './browser-profiles/+server.js';
 import { DELETE as deleteBrowserProfile, POST as disconnectBrowserProfile } from './browser-profiles/[accountId]/+server.js';
 import { GET as getCredentialProviders } from './credential-providers/+server.js';
+import { GET as searchCredentialItems } from './credential-providers/items/+server.js';
+import { POST as handoffCredential } from './credential-providers/handoff/+server.js';
 import { POST as createCredentialLink } from './credential-providers/links/+server.js';
 import { DELETE as deleteCredentialLink } from './credential-providers/links/[accountId]/+server.js';
 import { GET as getSearchPresets, POST as createSearchPreset } from './search-presets/+server.js';
@@ -72,12 +74,14 @@ import { PUT as putCustomFeedPermissions } from './custom-feeds/[id]/permissions
 import { GET as previewCustomFeedRoute } from './custom-feeds/[id]/preview/+server.js';
 import { POST as testCustomFeed } from './custom-feeds/test/+server.js';
 import { GET as exportBrowserDebug, DELETE as clearBrowserDebug } from './debug/browser/+server.js';
+import { GET as getDebugEvents, DELETE as clearDebugEvents } from './debug/events/+server.js';
 
 const routeBoundaries = vi.hoisted(() => ({
   feedPreview: vi.fn(),
   runSearch: vi.fn(),
   importJobPostingFromUrl: vi.fn(),
-  fetchPinnedPublic: vi.fn()
+  fetchPinnedPublic: vi.fn(),
+  searchCredentialProviderItems: vi.fn()
 }));
 const feedPreview = routeBoundaries.feedPreview;
 vi.mock('#lib/server/custom-feeds.js', async (importOriginal) => {
@@ -95,6 +99,10 @@ vi.mock('#lib/server/public-pages.js', async (importOriginal) => {
 vi.mock('#lib/server/secure-public-fetch.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/secure-public-fetch.js')>();
   return { ...actual, fetchPinnedPublic: routeBoundaries.fetchPinnedPublic };
+});
+vi.mock('#lib/server/credential-providers.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/credential-providers.js')>();
+  return { ...actual, searchCredentialProviderItems: routeBoundaries.searchCredentialProviderItems };
 });
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -191,6 +199,12 @@ beforeEach(() => {
     descriptionText: 'Synthetic application route fixture.',
     sourceUrl: url
   }));
+  routeBoundaries.searchCredentialProviderItems.mockReset();
+  routeBoundaries.searchCredentialProviderItems.mockResolvedValue([{
+    ref: 'synthetic-vault-item',
+    title: 'Synthetic Lever account',
+    url: 'https://jobs.lever.co/api-contract-employer'
+  }]);
   routeBoundaries.fetchPinnedPublic.mockReset();
   routeBoundaries.fetchPinnedPublic.mockResolvedValue(new Response(JSON.stringify([
     ['EUR',1.1],['JPY',150],['GBP',0.8],['CAD',1.35],['AUD',1.52],
@@ -401,6 +415,10 @@ describe('positive owner API contracts', () => {
     assertSuccessful(await exportData(event('GET', '/api/data/export')), 'workspace export GET');
     assertSuccessful(await exportBrowserDebug(event('GET', '/api/debug/browser')), 'browser debug GET');
     assertSuccessful(await clearBrowserDebug(event('DELETE', '/api/debug/browser')), 'browser debug DELETE');
+    const eventListing = await getDebugEvents(event('GET', '/api/debug/events?level=info&scope=browser&limit=20'));
+    assertSuccessful(eventListing, 'filtered debug events GET');
+    expect((await eventListing.json()).events).toEqual(expect.any(Array));
+    assertSuccessful(await clearDebugEvents(event('DELETE', '/api/debug/events?scope=browser')), 'scoped debug events DELETE');
 
     const diagnostic = await postClientDiagnostic(event('POST', '/api/diagnostics/client', {
       event: 'window.error',
@@ -425,6 +443,27 @@ describe('positive owner API contracts', () => {
     expect((await protectedDelete.json()).error).toMatch(/vault|authenticate|unlock/i);
 
     assertSuccessful(await getCredentialProviders(event('GET', '/api/credential-providers')), 'credential providers GET');
+    const itemsUrl = new URL('http://127.0.0.1/api/credential-providers/items?provider=bitwarden&query=synthetic');
+    const items = await searchCredentialItems({
+      locals: { ownerId: 1 },
+      params: {},
+      url: itemsUrl,
+      request: new Request(itemsUrl)
+    } as never);
+    assertSuccessful(items, 'credential provider item search GET');
+    expect((await items.json()).items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ref: 'synthetic-vault-item', title: 'Synthetic Lever account' })
+    ]));
+    expect(routeBoundaries.searchCredentialProviderItems).toHaveBeenCalledWith('bitwarden', 'synthetic', undefined);
+
+    const handoffAccountId = 'api-contract-unlinked-account';
+    const handoff = await handoffCredential(event('POST', '/api/credential-providers/handoff', {
+      accountId: handoffAccountId,
+      confirmed: true
+    }));
+    expect(handoff.status).toBe(409);
+    expect((await handoff.json()).error).toMatch(/linked|password.manager|login/i);
+
     const platform = listSupportedAccountPlatforms().find((item) => item.id === 'lever');
     if (!platform) throw new Error('The seeded Lever account platform is required for credential-provider API coverage.');
     const account = addConnectedAccount({
