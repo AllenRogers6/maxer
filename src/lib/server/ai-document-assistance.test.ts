@@ -310,6 +310,41 @@ describe('Resume Studio section rewrite guardrails', () => {
     )).toBe(false);
   });
 
+  it('allows ordinary sentence-initial rewrite verbs without treating them as proper nouns', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = 'Troubleshoot customer software problems and write support documentation.';
+    const evidence = 'Troubleshoot customer software problems and write support documentation.';
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      original,
+      'Resolve customer software problems and prepare support documentation.',
+      evidence
+    )).toBe(true);
+  });
+
+  it('continues rejecting unsupported proper names and tool claims', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const evidence = 'Supported software users and documented issues.';
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      evidence,
+      'Supported software users at AcmeSoft and documented issues.',
+      evidence
+    )).toBe(false);
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      'Coordinate customer support and write documentation.',
+      'Northstar Systems coordinates customer support and writes documentation.',
+      'Coordinate customer support and write documentation.'
+    )).toBe(false);
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      'Assist users and document fixes.',
+      'Python tools assist users and document fixes.',
+      'Assist users and document fixes.'
+    )).toBe(false);
+  });
+
   it('rejects empty or unsupported section rewrites', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     expect(validateResumeBuilderSectionRewrite('summary', '', 'New summary', 'Profile evidence')).toBe(false);
