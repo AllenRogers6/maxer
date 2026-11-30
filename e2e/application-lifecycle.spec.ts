@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
 import { attachSelectedApplicationDocumentsForSession } from '../src/lib/server/browser-assistance-attachments.js';
@@ -226,6 +227,9 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   expect(await thirdClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 3 } });
 
   let uploadTransferredBytes = 0;
+  let uploadFileSize = 0;
+  let uploadFileSha256 = '';
+  let uploadContentType = '';
   let resolveUpload: ((result: { status: number }) => void) | null = null;
   const uploadResponsePromise = new Promise<{ status: number }>((resolve) => {
     resolveUpload = resolve;
@@ -248,7 +252,16 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
           if (!file) return;
           const form = new FormData();
           form.append('resume', file);
-          const response = await fetch('/uploads', { method: 'POST', body: form });
+          const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+          const fileSha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+          const response = await fetch('/uploads', {
+            method: 'POST',
+            body: form,
+            headers: {
+              'x-maxer-fixture-file-size': String(file.size),
+              'x-maxer-fixture-file-sha256': fileSha256
+            }
+          });
           if (response.ok) {
             document.querySelector('#resume-file-name').textContent = file.name;
             document.querySelector('#remove-resume').hidden = false;
@@ -262,7 +275,10 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     const url = new URL(request.url);
     if (url.hostname !== 'jobs.lever.co') return null;
     if (request.method === 'POST' && url.pathname === '/uploads') {
-      uploadTransferredBytes = request.body?.byteLength ?? 0;
+      uploadTransferredBytes = request.requestBodySize;
+      uploadFileSize = Number(request.headers['x-maxer-fixture-file-size'] ?? 0);
+      uploadFileSha256 = request.headers['x-maxer-fixture-file-sha256'] ?? '';
+      uploadContentType = request.headers['content-type'] ?? '';
       resolveUpload?.({ status: 201 });
       return {
         status: 201,
@@ -320,6 +336,9 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     const attached = await attachSelectedApplicationDocumentsForSession(applicationId, attachmentRuntime);
     const uploadResponse = await uploadResponsePromise;
     expect(uploadResponse.status).toBe(201);
+    expect(uploadFileSize).toBe(makeResumePdf().length);
+    expect(uploadFileSha256).toBe(createHash('sha256').update(makeResumePdf()).digest('hex'));
+    expect(uploadContentType).toMatch(/^multipart\\/form-data;\\s*boundary=/i);
     expect(uploadTransferredBytes).toBeGreaterThan(makeResumePdf().length);
     expect(attached).toEqual({
       attachedCount: 1,

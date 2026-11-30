@@ -130,6 +130,7 @@ export interface BrowserDriverFixtureRequest {
   resourceType: string;
   headers: Record<string, string>;
   body: Buffer | null;
+  requestBodySize: number;
 }
 
 export interface BrowserDriverFixtureResponse {
@@ -1380,12 +1381,14 @@ export class PlaywrightBrowserDriver implements BrowserDriver {
           return;
         }
         if (this.requestInterceptor) {
+          const requestSizes = await request.sizes();
           const fixture = await this.requestInterceptor({
             url: requestUrl.toString(),
             method,
             resourceType,
             headers,
-            body: request.postDataBuffer() ?? null
+            body: request.postDataBuffer() ?? null,
+            requestBodySize: requestSizes.requestBodySize
           });
           if (fixture?.submission) {
             // Synthetic submission fixtures must pass the production payload gate.
