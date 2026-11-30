@@ -26,6 +26,16 @@ export interface OfferPriorityRating {
 
 export type OfferDecisionRatings = Record<OfferDecisionFactorKey, OfferPriorityRating>;
 
+export interface OfferNegotiationPlan {
+  targetAnnualBasePay: number | null;
+  minimumAnnualBasePay: number | null;
+  targetSigningBonus: number | null;
+  priorities: string[];
+  supportingEvidence: string;
+  fallbackOptions: string;
+  privateNotes: string;
+}
+
 export interface OfferEvaluation {
   writtenOfferReceived: boolean;
   offerReceivedAt: string | null;
@@ -57,6 +67,7 @@ export interface OfferEvaluation {
   ratings: OfferDecisionRatings;
   decision: OfferDecision;
   decisionNotes: string;
+  negotiationPlan: OfferNegotiationPlan;
 }
 
 export interface OfferEvaluationMetrics {
@@ -145,7 +156,16 @@ export function createEmptyOfferEvaluation(): OfferEvaluation {
     questionsToClarify: [],
     ratings: emptyRatings(),
     decision: 'undecided',
-    decisionNotes: ''
+    decisionNotes: '',
+    negotiationPlan: {
+      targetAnnualBasePay: null,
+      minimumAnnualBasePay: null,
+      targetSigningBonus: null,
+      priorities: [],
+      supportingEvidence: '',
+      fallbackOptions: '',
+      privateNotes: ''
+    }
   };
 }
 
@@ -181,6 +201,33 @@ function parseQuestions(value: unknown): string[] {
     if (result.length >= 12) break;
   }
   return result;
+}
+
+function parseNegotiationPriorities(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const result: string[] = [];
+  for (const item of value) {
+    const priority = boundedText(item, 400);
+    if (!priority || result.some((entry) => entry.toLocaleLowerCase('en-US') === priority.toLocaleLowerCase('en-US'))) continue;
+    result.push(priority);
+    if (result.length >= 8) break;
+  }
+  return result;
+}
+
+function parseNegotiationPlan(value: unknown): OfferNegotiationPlan {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+  return {
+    targetAnnualBasePay: boundedAmount(source.targetAnnualBasePay),
+    minimumAnnualBasePay: boundedAmount(source.minimumAnnualBasePay),
+    targetSigningBonus: boundedAmount(source.targetSigningBonus),
+    priorities: parseNegotiationPriorities(source.priorities),
+    supportingEvidence: boundedText(source.supportingEvidence, 3000),
+    fallbackOptions: boundedText(source.fallbackOptions, 2000),
+    privateNotes: boundedText(source.privateNotes, 3000)
+  };
 }
 
 function parseRatings(value: unknown): OfferDecisionRatings {
@@ -255,7 +302,8 @@ export function parseOfferEvaluation(value: string | null | undefined): OfferEva
     questionsToClarify: parseQuestions(source.questionsToClarify),
     ratings: parseRatings(source.ratings),
     decision: decisions.includes(source.decision as OfferDecision) ? source.decision as OfferDecision : base.decision,
-    decisionNotes: boundedText(source.decisionNotes, 5000)
+    decisionNotes: boundedText(source.decisionNotes, 5000),
+    negotiationPlan: parseNegotiationPlan(source.negotiationPlan)
   };
 }
 

@@ -49,8 +49,21 @@ const inputSchema = z.object({
     team: ratingSchema
   }).strict(),
   decision: z.enum(['undecided', 'negotiating', 'accepted', 'declined']),
-  decisionNotes: z.string().max(5000)
-}).strict();
+  decisionNotes: z.string().max(5000),
+  negotiationPlan: z.object({
+    targetAnnualBasePay: amountSchema,
+    minimumAnnualBasePay: amountSchema,
+    targetSigningBonus: amountSchema,
+    priorities: z.array(z.string().trim().min(1).max(400)).max(8),
+    supportingEvidence: z.string().max(3000),
+    fallbackOptions: z.string().max(2000),
+    privateNotes: z.string().max(3000)
+  }).strict()
+}).strict().refine((value) =>
+  value.negotiationPlan.minimumAnnualBasePay === null ||
+  value.negotiationPlan.targetAnnualBasePay === null ||
+  value.negotiationPlan.minimumAnnualBasePay <= value.negotiationPlan.targetAnnualBasePay,
+{ path: ['negotiationPlan', 'minimumAnnualBasePay'], message: 'The minimum acceptable base pay cannot exceed the target base pay.' });
 
 export const PUT: RequestHandler = async ({ locals, params, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
