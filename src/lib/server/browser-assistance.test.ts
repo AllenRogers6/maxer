@@ -613,7 +613,10 @@ describe('supported browser-assistance URLs', () => {
 
   it('uses an unambiguous generic single-file input for the selected resume', () => {
     const source = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
-    expect(source).toContain('const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;');
+    const plannerStart = source.indexOf('export function planEmployerDocumentAssignments');
+    const attachmentStart = source.indexOf('export async function attachSelectedApplicationDocumentsForSession');
+    const planner = source.slice(plannerStart, attachmentStart);
+    expect(planner).toContain('const genericSingle = input.fileInputs.length === 1 ? input.fileInputs[0] : undefined;');
     expect(source).toContain('application document');
     expect(source).toContain('supporting documents?');
     expect(source).toContain("input.getAttribute('aria-labelledby')");
@@ -3234,14 +3237,18 @@ describe('confirmed profile field classifier golden cases', () => {
 describe('adapter-driven document upload preflight', () => {
   it('applies upload specifications and rejects unsupported files before writing temporary files', () => {
     const source = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
-    const start = source.indexOf('export async function attachSelectedApplicationDocumentsForSession');
-    const attachment = source.slice(start);
+    const plannerStart = source.indexOf('export function planEmployerDocumentAssignments');
+    const attachmentStart = source.indexOf('export async function attachSelectedApplicationDocumentsForSession');
+    const planner = source.slice(plannerStart, attachmentStart);
+    const attachment = source.slice(attachmentStart);
+    expect(planner).toContain('isApplicationAdapterUploadFileAllowed');
     expect(attachment).toContain('getApplicationAdapterUploadSpec(current.details.provider)');
-    expect(attachment).toContain('isApplicationAdapterUploadFileAllowed');
     expect(attachment).toContain('isApplicationAdapterUploadContentAllowed');
     expect(attachment).toContain('uploadSpec.maxFileCount');
     expect(attachment).toContain('uploadSpec.confirmation');
-    expect(attachment.indexOf('isApplicationAdapterUploadFileAllowed'))
+    expect(plannerStart).toBeGreaterThanOrEqual(0);
+    expect(plannerStart).toBeLessThan(attachmentStart);
+    expect(attachment.indexOf('planEmployerDocumentAssignments('))
       .toBeLessThan(attachment.indexOf('mkdtempSync(join(tmpdir()'));
     expect(attachment.indexOf('isApplicationAdapterUploadContentAllowed'))
       .toBeLessThan(attachment.indexOf('mkdtempSync(join(tmpdir()'));
@@ -3365,7 +3372,7 @@ describe('employer attachment final review after input reset', () => {
   it('prefers live input.files when the employer retains the selection', () => {
     const live = [{ name: 'Resume.pdf', size: 1024, contentType: 'application/pdf' }];
     expect(resolveEmployerAttachmentReviewFiles(live, [], false)).toEqual([
-      { name: 'Resume.pdf', sizeBytes: 1024, contentType: 'application/pdf' }
+      { name: 'Resume.pdf', sizeBytes: 1024, contentType: 'application/pdf', sha256: null }
     ]);
   });
 });
