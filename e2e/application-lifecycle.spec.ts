@@ -14,6 +14,10 @@ import { addConnectedAccount, listSupportedAccountPlatforms } from '../src/lib/s
 import { createVault } from '../src/lib/server/vault.js';
 import { stopApplicationBrowserAssistance } from '../src/lib/server/browser-assistance.js';
 import { getDatabase } from '../src/lib/server/db/index.js';
+import {
+  GET as getSubmissionPreviewRoute,
+  POST as postSubmissionApprovalRoute
+} from '../src/routes/api/application-sessions/[id]/items/[itemId]/submission/+server.js';
 
 process.env.MAXER_DATA_DIR ??= process.env.MAXER_PLAYWRIGHT_EXACT_DATA_DIR ?? resolve('.playwright-data');
 process.env.MAXER_TEST_COMPONENT_HARNESS ??= '1';
@@ -64,6 +68,32 @@ test.afterEach(async ({ page }) => {
   });
   expect(deleted.status(), 'application lifecycle workspace cleanup').toBe(200);
 });
+
+function createInProcessRouteEvent(
+  method: 'GET' | 'POST',
+  path: string,
+  params: Record<string, string>,
+  body?: unknown
+): never {
+  const url = new URL(path, 'http://127.0.0.1:4173');
+  const hasBody = body !== undefined;
+  const request = new Request(url, {
+    method,
+    headers: {
+      origin: 'http://127.0.0.1:4173',
+      ...(hasBody ? { 'content-type': 'application/json' } : {})
+    },
+    ...(hasBody ? { body: JSON.stringify(body) } : {})
+  });
+  const owner = getDatabase().sqlite.prepare('SELECT id FROM owners ORDER BY id LIMIT 1').get() as { id: number } | undefined;
+  if (!owner) throw new Error('The managed Auto Apply E2E owner is missing.');
+  return {
+    locals: { ownerId: owner.id, requestId: 'managed-auto-apply-e2e' },
+    params,
+    url,
+    request
+  } as never;
+}
 
 async function createOwner(page: Page): Promise<void> {
   await page.context().clearCookies();
@@ -508,11 +538,19 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     });
 
     // Obtain a fresh review-bound, one-time approval token through the production API.
-    const managedPreviewResponse = await page.request.get(
+    const managedSubmissionRoutePath =
       '/api/application-sessions/' + autoApplyResult.sessionId +
-      '/items/' + autoApplyResult.itemId + '/submission'
-    );
-    expect(managedPreviewResponse.status()).toBe(200);
+      '/items/' + autoApplyResult.itemId + '/submission';
+    const managedRouteParams = { id: autoApplyResult.sessionId, itemId: autoApplyResult.itemId };
+    // Invoke the production RequestHandler in-process so it observes the active
+    // Playwright browser session owned by this E2E worker (the app webServer is a
+    // separate Node process and cannot share browser-session memory).
+    const managedPreviewResponse = await getSubmissionPreviewRoute(createInProcessRouteEvent(
+      'GET',
+      managedSubmissionRoutePath,
+      managedRouteParams
+    ));
+    expect(managedPreviewResponse.status).toBe(200);
     const managedPreviewResponseBody = await managedPreviewResponse.json() as {
       preview: {
         canSubmit: boolean;
@@ -534,9 +572,6 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
 
     // This request uses the production browser click and payload gate. The test-only
     // fixture can answer it only after the outgoing payload matches the reviewed form.
-    const managedSubmitUrl =
-      '/api/application-sessions/' + autoApplyResult.sessionId +
-      '/items/' + autoApplyResult.itemId + '/submission';
     const managedSubmitBody = {
       action: 'approve_and_submit',
       reviewHash: managedPreview.reviewHash,
@@ -544,11 +579,13 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
       confirmed: true,
       manualReviewConfirmed: true
     };
-    const managedSubmitResponse = await page.request.post(managedSubmitUrl, {
-      headers: { origin: 'http://127.0.0.1:4173' },
-      data: managedSubmitBody
-    });
-    expect(managedSubmitResponse.status()).toBe(200);
+    const managedSubmitResponse = await postSubmissionApprovalRoute(createInProcessRouteEvent(
+      'POST',
+      managedSubmissionRoutePath,
+      managedRouteParams,
+      managedSubmitBody
+    ));
+    expect(managedSubmitResponse.status).toBe(200);
     expect(await managedSubmitResponse.json()).toMatchObject({
       ok: true,
       result: { status: 'uncertain', confirmed: false }
@@ -572,11 +609,13 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     expect(persistedSession).toEqual({ status: 'paused', pauseReasonCode: 'uncertain_submission' });
 
     // A replay after an uncertain outcome must not release a second employer request.
-    const replay = await page.request.post(managedSubmitUrl, {
-      headers: { origin: 'http://127.0.0.1:4173' },
-      data: managedSubmitBody
-    });
-    expect(replay.status()).toBe(409);
+    const replay = await postSubmissionApprovalRoute(createInProcessRouteEvent(
+      'POST',
+      managedSubmissionRoutePath,
+      managedRouteParams,
+      managedSubmitBody
+    ));
+    expect(replay.status).toBe(409);
     expect(managedSubmissionCount).toBe(1);
   } finally {
     await stopApplicationBrowserAssistance(autoApplyApplication.id).catch(() => false);
