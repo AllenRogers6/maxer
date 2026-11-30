@@ -210,7 +210,9 @@ beforeEach(() => {
   routeBoundaries.searchCredentialProviderItems.mockResolvedValue([{
     id: 'synthetic-vault-item',
     title: 'Synthetic Lever account',
-    url: 'https://jobs.lever.co/api-contract-employer'
+    username: 'synthetic-login@example.test',
+    url: 'https://jobs.lever.co/api-contract-employer',
+    vaultName: null
   }]);
   routeBoundaries.fetchPinnedPublic.mockReset();
   routeBoundaries.fetchPinnedPublic.mockResolvedValue(new Response(JSON.stringify([
@@ -285,8 +287,8 @@ describe('positive owner API contracts', () => {
       color: '#456789'
     }));
     expect(category.status).toBe(201);
-    const categoryId = (await category.json() as { category?: { id: string }; id?: string }).category?.id ??
-      (await category.json() as { id?: string }).id;
+    const categoryPayload = await category.json() as { category?: { id: string }; id?: string };
+    const categoryId = categoryPayload.category?.id ?? categoryPayload.id;
     expect(categoryId).toEqual(expect.any(String));
     const categoryAssignment = await putJobCategories(event(
       'PUT',
@@ -295,8 +297,14 @@ describe('positive owner API contracts', () => {
       { id: job.id }
     ));
     assertSuccessful(categoryAssignment, 'job categories PUT');
-    expect((await getJobCategories(event('GET', '/api/jobs/' + job.id + '/categories', undefined, { id: job.id })).json())
-      .categoryIds).toContain(categoryId);
+    const assignedCategories = await getJobCategories(event(
+      'GET',
+      '/api/jobs/' + job.id + '/categories',
+      undefined,
+      { id: job.id }
+    ));
+    assertSuccessful(assignedCategories, 'job categories GET');
+    expect((await assignedCategories.json()).categoryIds).toContain(categoryId);
     assertSuccessful(await deleteCategory(event('DELETE', '/api/categories/' + categoryId, undefined, { id: categoryId })), 'job route custom category DELETE');
     assertSuccessful(await deleteJob(event('DELETE', '/api/jobs/' + job.id, undefined, { id: job.id })), 'synthetic job DELETE');
   });
