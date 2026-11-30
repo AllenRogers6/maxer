@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -82,16 +82,37 @@ describe('existing local AI file discovery', () => {
     }
   });
 
-  it('does not allow model or runtime downloads outside hermetic tests', async () => {
-    const previous = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
+  it('clears stale custom model paths when switching to a catalog model', async () => {
+    const root = join(testDirectory!, 'switch-local-ai-model');
+    mkdirSync(root, { recursive: true });
+    const modelPath = join(root, 'custom.gguf');
+    const model = Buffer.alloc(1024 * 1024);
+    model.write('GGUF', 0, 'ascii');
+    writeFileSync(modelPath, model);
+
+    const previous = getLocalAiSettings();
     try {
-      await expect(startLocalAiInstall('runtime')).rejects.toThrow(/no longer downloads/i);
-      await expect(startLocalAiInstall('model', 'qwen35-general-2b')).rejects.toThrow(/no longer downloads/i);
+      await adoptLocalAiFiles({ modelPath });
+      const switched = await updateLocalAiSettings({
+        modelId: 'qwen35-general-2b',
+        enabled: false
+      });
+      expect(switched).toMatchObject({
+        modelId: 'qwen35-general-2b',
+        customModelPath: '',
+        customModelName: '',
+        customModelSha256: ''
+      });
     } finally {
-      if (previous === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = previous;
+      await updateLocalAiSettings(previous);
+      rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('restricts production local inference to Linux, where the required systemd sandbox is enforced', () => {
+    expect(isLocalAiProductionPlatformSupported('linux')).toBe(true);
+    expect(isLocalAiProductionPlatformSupported('darwin')).toBe(false);
+    expect(isLocalAiProductionPlatformSupported('win32')).toBe(false);
   });
 });
 
@@ -457,7 +478,9 @@ describe('local AI managed file cleanup', () => {
     mkdirSync(modelDirectory, { recursive: true });
     mkdirSync(runtimeDirectory, { recursive: true });
     writeFileSync(modelPath, 'base-model');
+    writeFileSync(modelPath + '.sha256', createHash('sha256').update('base-model').digest('hex') + '\n');
     writeFileSync(adapterPath, 'writing-adapter');
+    writeFileSync(adapterPath + '.sha256', createHash('sha256').update('writing-adapter').digest('hex') + '\n');
     writeFileSync(runtimePath, 'runtime');
     await updateLocalAiSettings({ provider: 'local', enabled: true, modelId: 'qwen35-writing-4b', runtimePath });
 
@@ -465,6 +488,7 @@ describe('local AI managed file cleanup', () => {
     rmSync(adapterPath);
     expect(isLocalAiReady()).toBe(false);
     writeFileSync(adapterPath, 'writing-adapter');
+    writeFileSync(adapterPath + '.sha256', createHash('sha256').update('writing-adapter').digest('hex') + '\n');
   });
 
   it('catalogues multiple model sizes with explicit quantization choices', () => {
@@ -488,6 +512,13 @@ describe('local AI managed file cleanup', () => {
       allowResumeExperienceEditing: true, allowResumeSkillsEditing: false, allowCoverLetterEditing: true,
       abliteratedSearchEnabled: true
     });
+  });
+
+  it('uses the catalogued combined writing-model size as its download estimate', () => {
+    const writing = getLocalAiModels().find((item) => item.id === 'qwen35-writing-4b');
+    expect(writing?.adapterFilename).toBe('Qwen3.5-4B-Boollm-LoRA-F16.gguf');
+    expect(writing).toBeDefined();
+    expect(getLocalAiModelDownloadBytes(writing!)).toBe(writing!.sizeBytes);
   });
 
   it('catalogues the writing model as a base model and separate adapter', () => {
@@ -526,6 +557,28 @@ describe('local AI managed file cleanup', () => {
     expect(existsSync(modelDirectory)).toBe(false);
     expect(existsSync(join(root, 'runtime'))).toBe(false);
     expect(existsSync(customModel)).toBe(true);
+  });
+});
+
+describe('existing recommendation embedding discovery', () => {
+  it('continues to use an existing Nomic GGUF from a configured model directory', async () => {
+    const previous = process.env.MAXER_LOCAL_MODELS_DIR;
+    const root = join(getDataDirectory(), 'external-models');
+    const modelPath = join(root, 'nomic-embed-text-v1.5.Q4_K_M.gguf');
+    mkdirSync(root, { recursive: true });
+    const bytes = Buffer.alloc(1024 * 1024);
+    bytes.write('GGUF', 0, 'ascii');
+    writeFileSync(modelPath, bytes);
+    process.env.MAXER_LOCAL_MODELS_DIR = root;
+    try {
+      expect(getRecommendationEmbeddingModelPath()).toBe(modelPath);
+      await expect(assertRecommendationEmbeddingModelIntegrity(modelPath)).resolves.toBeUndefined();
+      expect(existsSync(modelPath + '.sha256')).toBe(false);
+    } finally {
+      if (previous === undefined) delete process.env.MAXER_LOCAL_MODELS_DIR;
+      else process.env.MAXER_LOCAL_MODELS_DIR = previous;
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -580,6 +633,62 @@ describe('Hugging Face GGUF integrity metadata', () => {
       expect(existsSync(installedPath)).toBe(true);
       const installedBytes = await import('node:fs/promises').then((fs) => fs.readFile(installedPath));
       expect(createHash('sha256').update(installedBytes).digest('hex')).toBe(sha256);
+      const sidecar = await import('node:fs/promises').then((fs) => fs.readFile(installedPath + '.sha256', 'utf8'));
+      expect(sidecar.trim()).toBe(sha256);
+      await expect(assertLocalAiManagedModelIntegrity(installedPath)).resolves.toBeUndefined();
+      const tampered = Buffer.from(installedBytes);
+      tampered[tampered.length - 1] = (tampered[tampered.length - 1] ?? 0) ^ 0xff;
+      writeFileSync(installedPath, tampered);
+      await expect(assertLocalAiManagedModelIntegrity(installedPath)).rejects.toThrow(/approved SHA-256/);
+    } finally {
+      fetchMock.mockRestore();
+      removeManagedLocalAiFiles();
+    }
+  });
+
+  it('downloads the Nomic job-matching model into managed storage and verifies it before reuse', async () => {
+    const repository = 'nomic-ai/nomic-embed-text-v1.5-GGUF';
+    const filename = 'nomic-embed-text-v1.5.Q4_K_M.gguf';
+    const revision = 'c'.repeat(40);
+    const bytes = Buffer.alloc(1024 * 1024);
+    bytes.write('GGUF', 0, 'ascii');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const requestUrl = input instanceof Request ? input.url : String(input);
+      const url = new URL(requestUrl);
+      if (url.pathname === '/api/models/' + repository) {
+        return new Response(JSON.stringify({
+          sha: revision,
+          cardData: { license: 'apache-2.0' },
+          tags: ['gguf', 'license:apache-2.0'],
+          siblings: [{ rfilename: filename }]
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname === '/api/models/' + repository + '/tree/' + revision) {
+        return new Response(JSON.stringify([{
+          type: 'file', path: filename, size: bytes.length,
+          lfs: { oid: sha256, size: bytes.length }
+        }]), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname.includes('/resolve/' + revision + '/')) {
+        const response = new Response(bytes, {
+          status: 200,
+          headers: { 'content-length': String(bytes.length), 'content-type': 'application/octet-stream' }
+        });
+        Object.defineProperty(response, 'url', { value: requestUrl });
+        return response;
+      }
+      throw new Error('Unexpected Nomic repository request: ' + requestUrl);
+    });
+    try {
+      const installedPath = await installRecommendationEmbeddingModel();
+      expect(installedPath).toContain('/local-ai/models/recommendation-embeddings/');
+      expect(existsSync(installedPath)).toBe(true);
+      const sidecar = await import('node:fs/promises').then((fs) => fs.readFile(installedPath + '.sha256', 'utf8'));
+      expect(sidecar.trim()).toBe(sha256);
+      await expect(assertLocalAiManagedModelIntegrity(installedPath)).resolves.toBeUndefined();
+      writeFileSync(installedPath, Buffer.alloc(bytes.length, 0x41));
+      await expect(assertLocalAiManagedModelIntegrity(installedPath)).rejects.toThrow(/approved SHA-256/);
     } finally {
       fetchMock.mockRestore();
       removeManagedLocalAiFiles();

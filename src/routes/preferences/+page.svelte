@@ -823,6 +823,28 @@
   let modelSearchError = '';
   let modelSearchNotice = '';
 
+  type LocalAiWizardTask = 'resume' | 'cover-letter' | 'job-matching';
+  let localAiWizardStep = 1;
+  let localAiWizardTask: LocalAiWizardTask = 'resume';
+  let localAiWizardModelId = data.localAi.recommendation.id;
+  let localAiWizardIncludeJobMatching = false;
+  let localAiWizardBusy = false;
+  let localAiWizardError = '';
+  let localAiWizardNotice = '';
+  let localAiWizardEnableSemanticAfterInstall = false;
+  let localAiWizardSemanticBusy = false;
+  $: localAiWizardModels = localAiOverview.models.filter((model) => {
+    const terms = localAiWizardTask === 'resume'
+      ? /resume|tailor|writing|rewriting|summar/i
+      : /cover|writing|general|advanced/i;
+    return model.tasks.some((task) => terms.test(task));
+  });
+  $: localAiWizardSelectedModel = localAiOverview.models.find((model) => model.id === localAiWizardModelId);
+  $: localAiWizardCanInstall = localAiOverview.inferencePlatform.supported &&
+    (localAiWizardTask === 'job-matching'
+      ? localAiOverview.jobMatchingModel.installable
+      : Boolean(localAiWizardSelectedModel?.installable));
+
   function formatLocalAiBytes(value: number | null | undefined): string {
     if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return 'Unknown';
     const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
@@ -926,18 +948,146 @@
     localAiTimer = undefined;
   }
 
-  async function refreshLocalAi() {
+  async function refreshLocalAi(refreshHardware = false) {
     try {
-      const response = await fetch('/api/local-ai');
+      const response = await fetch('/api/local-ai' + (refreshHardware ? '?refreshHardware=1' : ''), { cache: 'no-store' });
       const result = await response.json() as { overview?: PageData['localAi']; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI status could not be loaded.');
       localAiOverview = result.overview;
       recommendationEmbeddingDimensions = result.overview.retrievalPreferences.embeddingDimensions;
       recommendationRerankerEnabled = result.overview.retrievalPreferences.rerankerEnabled;
-      if (localAiOverview.install?.status !== 'running') stopLocalAiPolling();
+      if (localAiOverview.install?.status !== 'running') {
+        stopLocalAiPolling();
+        if (localAiOverview.install?.status === 'completed' && localAiWizardEnableSemanticAfterInstall) {
+          localAiWizardEnableSemanticAfterInstall = false;
+          void enableLocalAiSemanticMatching();
+        } else if (localAiOverview.install?.status === 'failed') {
+          localAiWizardEnableSemanticAfterInstall = false;
+          localAiWizardError = localAiOverview.install.error ?? localAiOverview.install.message;
+          localAiWizardBusy = false;
+        } else if (localAiOverview.install?.status === 'completed') {
+          localAiWizardBusy = false;
+          if (!localAiWizardNotice) localAiWizardNotice = localAiOverview.install.message;
+        }
+      }
     } catch (error) {
       localAiError = error instanceof Error ? error.message : 'Local AI status could not be loaded.';
+      localAiWizardError = localAiError;
+      localAiWizardBusy = false;
       stopLocalAiPolling();
+    }
+  }
+
+  async function enableLocalAiSemanticMatching() {
+    localAiWizardSemanticBusy = true;
+    try {
+      const response = await fetch('/api/recommendations/semantic', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'install' })
+      });
+      const result = await response.json() as { error?: string; semantic?: NonNullable<typeof recommendationSemanticStatus> };
+      if (!response.ok || !result.semantic?.enabled) throw new Error(result.error ?? 'Job matching could not be enabled after installation.');
+      recommendationSemanticStatus = result.semantic;
+      recommendationSemanticEnabled = true;
+      localAiWizardNotice = 'Job matching passed its embedding test. Semantic indexing has been queued.';
+      await refreshLocalAi();
+    } catch (error) {
+      localAiWizardError = error instanceof Error ? error.message : 'Job matching could not be enabled.';
+    } finally {
+      localAiWizardSemanticBusy = false;
+      localAiWizardBusy = false;
+    }
+  }
+
+  function chooseLocalAiWizardTask(task: LocalAiWizardTask) {
+    localAiWizardTask = task;
+    if (task !== 'job-matching') {
+      const matching = localAiOverview.models.filter((model) => model.tasks.some((item) =>
+        task === 'resume' ? /resume|tailor|writing|rewriting|summar/i.test(item) : /cover|writing|general|advanced/i.test(item)
+      ));
+      localAiWizardModelId = (matching.find((model) => model.id === localAiOverview.recommendation.id && model.installable) ??
+        matching.find((model) => model.installable) ??
+        matching[0] ??
+        localAiOverview.recommendation).id;
+    }
+    localAiWizardError = '';
+    localAiWizardNotice = '';
+  }
+
+  async function startLocalAiWizardInstall() {
+    localAiWizardBusy = true;
+    localAiWizardError = '';
+    localAiWizardNotice = '';
+    if (!localAiOverview.inferencePlatform.supported) {
+      localAiWizardError = localAiOverview.inferencePlatform.reason;
+      localAiWizardBusy = false;
+      return;
+    }
+    if (!localAiWizardCanInstall) {
+      localAiWizardError = 'The selected model does not fit this device’s current memory or storage assessment.';
+      localAiWizardBusy = false;
+      return;
+    }
+    const jobMatchingOnly = localAiWizardTask === 'job-matching';
+    localAiWizardEnableSemanticAfterInstall = jobMatchingOnly ||
+      (localAiWizardIncludeJobMatching && localAiOverview.jobMatchingModel.installable);
+    try {
+      const response = await fetch('/api/local-ai', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(jobMatchingOnly
+          ? { kind: 'embedding' }
+          : {
+              kind: 'recommended',
+              modelId: localAiWizardModelId,
+              enableJobMatching: localAiWizardIncludeJobMatching && localAiOverview.jobMatchingModel.installable
+            })
+      });
+      const result = await response.json() as { install?: NonNullable<PageData['localAi']['install']>; error?: string };
+      if (!response.ok || !result.install) throw new Error(result.error ?? 'The installation could not be started.');
+      localAiOverview = { ...localAiOverview, install: result.install };
+      localAiWizardStep = 4;
+      if (result.install.status === 'failed') {
+        localAiWizardEnableSemanticAfterInstall = false;
+        localAiWizardError = result.install.error ?? result.install.message;
+        localAiWizardBusy = false;
+        return;
+      }
+      if (result.install.status === 'completed') {
+        if (localAiWizardEnableSemanticAfterInstall) {
+          localAiWizardEnableSemanticAfterInstall = false;
+          await enableLocalAiSemanticMatching();
+        } else {
+          localAiWizardNotice = result.install.message;
+          localAiWizardBusy = false;
+        }
+        await refreshLocalAi();
+        return;
+      }
+      stopLocalAiPolling();
+      localAiTimer = setInterval(() => { void refreshLocalAi(); }, 1000);
+    } catch (error) {
+      localAiWizardEnableSemanticAfterInstall = false;
+      localAiWizardError = error instanceof Error ? error.message : 'The installation could not be started.';
+      localAiWizardBusy = false;
+    }
+  }
+
+  async function testLocalAiWizardModel() {
+    localAiWizardBusy = true;
+    localAiWizardError = '';
+    localAiWizardNotice = '';
+    try {
+      const response = await fetch('/api/local-ai/test', { method: 'POST' });
+      const result = await response.json() as { error?: string; response?: string; elapsedMs?: number };
+      if (!response.ok) throw new Error(result.error ?? 'The local model test failed.');
+      localAiWizardNotice = 'Local generation test passed in ' + (result.elapsedMs ?? 0).toFixed(0) + ' ms.';
+      await refreshLocalAi();
+    } catch (error) {
+      localAiWizardError = error instanceof Error ? error.message : 'The local model test failed.';
+    } finally {
+      localAiWizardBusy = false;
     }
   }
 
@@ -1258,7 +1408,7 @@
           <span class="settings-nav-label">Automation</span>
           <a href="#auto-tailoring-setting"><Icon name="description" size={16} />Application documents</a>
           <a href="#settings-scheduled-search"><Icon name="schedule" size={16} />Source schedules</a>
-          <a href="#settings-local-ai"><Icon name="memory" size={16} />Local AI</a>
+          <a href="#ai-model-setup"><Icon name="memory" size={16} />AI Model Setup</a>
         </div>
         <div class="settings-nav-group">
           <span class="settings-nav-label">Workspace</span>
@@ -1294,6 +1444,184 @@
     <a href="/plugins"><Icon name="extension" size={16} /><strong>Plugins</strong></a>
     <a href="/insights"><Icon name="insights" size={16} /><strong>Insights</strong></a>
   </section>
+  
+  <section class="panel ai-setup-wizard" id="ai-model-setup">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">LOCAL AI · GUIDED SETUP</p>
+        <h2>AI Model Setup Wizard</h2>
+        <p class="muted">Check hardware, choose models for resume writing or job matching, install verified files, and let Maxer configure and test them.</p>
+      </div>
+      <span class="application-stage">{localAiOverview.ready ? 'Local AI ready' : localAiOverview.inferencePlatform.supported ? 'Setup available' : 'Platform restricted'}</span>
+    </div>
+    <nav class="ai-wizard-steps" aria-label="AI setup steps">
+      {#each ['Hardware', 'Choose models', 'Install', 'Verify'] as label, index}
+        <button type="button" class:active={localAiWizardStep === index + 1} class:done={localAiWizardStep > index + 1} onclick={() => { if (!localAiWizardBusy && index + 1 <= localAiWizardStep) localAiWizardStep = index + 1; }} disabled={localAiWizardBusy || index + 1 > localAiWizardStep}>
+          <span>{index + 1}</span>{label}
+        </button>
+      {/each}
+    </nav>
+
+    {#if localAiWizardStep === 1}
+      <div class="ai-wizard-section">
+        <div class="ai-hardware-grid">
+          <article><span>Processor</span><strong>{localAiOverview.hardware.cpuModel}</strong><small>{localAiOverview.hardware.cpuPhysicalCores ?? 'Unknown'} physical cores · {localAiOverview.hardware.cpuThreads} logical threads</small></article>
+          <article><span>System memory</span><strong>{formatLocalAiBytes(localAiOverview.hardware.totalMemoryBytes)}</strong><small>{formatLocalAiBytes(localAiOverview.hardware.availableMemoryBytes)} currently available</small></article>
+          <article><span>Graphics</span><strong>{localAiOverview.hardware.gpu.length ? localAiOverview.hardware.gpu.map((gpu) => gpu.name).join(', ') : 'CPU inference'}</strong><small>{localAiOverview.hardware.gpu.length ? localAiOverview.hardware.gpu.map((gpu) => gpu.backend + ' · ' + formatLocalAiBytes(gpu.memoryBytes) + (gpu.memoryFreeBytes != null ? ' free ' + formatLocalAiBytes(gpu.memoryFreeBytes) : '')).join('; ') : 'No supported accelerator reported'}</small></article>
+          <article><span>Model storage</span><strong>{formatLocalAiBytes(localAiOverview.hardware.storage.availableBytes)} free</strong><small>{localAiOverview.hardware.storage.path}</small></article>
+        </div>
+        <div class="ai-wizard-recommendation">
+          <div>
+            <span class="eyebrow">BEST FIT FOR THIS DEVICE</span>
+            <h3>{localAiOverview.recommendation.name}</h3>
+            <p>{localAiOverview.recommendation.description}</p>
+            <p class="fine-print">{formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} base model · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime RAM · {localAiOverview.recommendation.quantization ?? 'model quantization'} · {localAiOverview.recommendation.license}</p>
+          </div>
+          <span class:status-good={localAiOverview.recommendation.installable} class:status-bad={!localAiOverview.recommendation.installable}>{localAiOverview.recommendation.installable ? 'Ready to install' : localAiOverview.recommendation.compatible ? 'Not enough free storage' : 'Not compatible'}</span>
+        </div>
+        {#if !localAiOverview.inferencePlatform.supported}
+          <p class="notice" role="status">{localAiOverview.inferencePlatform.reason} The wizard can still show recommendations, but local runtime installation and inference are disabled on this platform.</p>
+        {:else}
+          <p class="fine-print">Production local inference is available only when Maxer can start its Linux systemd sandbox. Maxer rechecks that isolation policy before installing or launching a runtime.</p>
+        {/if}
+        {#if localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && !localAiOverview.runtimeRepairable}
+          <p class="notice" role="alert">The configured custom llama.cpp executable no longer matches its approved SHA-256. Maxer will not replace external executables automatically. Re-verify the runtime checksum or clear the custom path in Advanced AI Settings.</p>
+        {:else if localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && localAiOverview.runtimeRepairable}
+          <p class="notice" role="status">The managed llama.cpp runtime needs an integrity repair. The wizard will replace it with a fresh checksum-verified official build.</p>
+        {/if}
+        <div class="job-actions">
+          <button class="secondary" type="button" onclick={() => refreshLocalAi(true)} disabled={localAiWizardBusy}>Re-run hardware assessment</button>
+          <button class="primary" type="button" onclick={() => localAiWizardStep = 2} disabled={localAiWizardBusy}>Choose AI tasks</button>
+        </div>
+      </div>
+    {:else if localAiWizardStep === 2}
+      <div class="ai-wizard-section">
+        <h3>What should Maxer use local AI for?</h3>
+        <div class="ai-task-choices">
+          <button type="button" class:active={localAiWizardTask === 'resume'} onclick={() => chooseLocalAiWizardTask('resume')}>
+            <strong>Resume writing</strong><span>Tailor summaries and existing experience to a specific role.</span>
+          </button>
+          <button type="button" class:active={localAiWizardTask === 'cover-letter'} onclick={() => chooseLocalAiWizardTask('cover-letter')}>
+            <strong>Cover letters</strong><span>Draft and revise role-specific letters using confirmed profile evidence.</span>
+          </button>
+          <button type="button" class:active={localAiWizardTask === 'job-matching'} onclick={() => chooseLocalAiWizardTask('job-matching')}>
+            <strong>Job matching</strong><span>Compare job descriptions with your interests and confirmed profile locally.</span>
+          </button>
+        </div>
+        {#if localAiWizardTask === 'job-matching'}
+          <div class="ai-model-summary">
+            <h3>{localAiOverview.jobMatchingModel.name}</h3>
+            <p>{localAiOverview.jobMatchingModel.description}</p>
+            <p class="fine-print">{localAiOverview.jobMatchingModel.qualityTier} · {formatLocalAiBytes(localAiOverview.jobMatchingModel.sizeBytes)} · {formatLocalAiBytes(localAiOverview.jobMatchingModel.estimatedRuntimeMemoryBytes)} estimated runtime memory · minimum RAM {formatLocalAiBytes(localAiOverview.jobMatchingModel.minimumMemoryBytes)} · {localAiOverview.jobMatchingModel.license}</p>
+            <p class="fine-print">{localAiOverview.jobMatchingModel.qualityNote}</p>
+            <span class:status-good={localAiOverview.jobMatchingModel.installable} class:status-bad={!localAiOverview.jobMatchingModel.installable}>{localAiOverview.jobMatchingModel.installed ? 'Already installed' : localAiOverview.jobMatchingModel.installable ? 'Ready to install' : localAiOverview.jobMatchingModel.compatible ? 'Not enough free storage' : 'Insufficient RAM or CPU'}</span>
+            {#if localAiOverview.jobMatchingModel.installed}<p class="fine-print">This model is already installed.</p>{/if}
+          </div>
+        {:else}
+          <p class="fine-print">Choose a compatible generation model. The comparison includes model-reported capabilities, quantization, download size, estimated runtime memory, minimum system RAM, and declared license. Quality tiers are qualitative guidance, not benchmark scores.</p>
+          <div class="ai-model-table-wrap">
+            <table class="ai-model-table">
+              <thead><tr><th>Model</th><th>Quality</th><th>Download</th><th>Runtime memory</th><th>Minimum RAM</th><th>License</th><th>Fit</th></tr></thead>
+              <tbody>
+                {#each localAiWizardModels as model (model.id)}
+                  <tr class:selected={localAiWizardModelId === model.id}>
+                    <td>
+                      <label class="ai-model-select">
+                        <input type="radio" name="ai-wizard-model" value={model.id} bind:group={localAiWizardModelId} disabled={!model.installable} />
+                        <span><strong>{model.name}</strong><small>{model.tasks.join(' · ')}</small><small>{model.description}</small></span>
+                      </label>
+                    </td>
+                    <td>{model.qualityTier}</td>
+                    <td>{formatLocalAiBytes(model.downloadSizeBytes)}</td>
+                    <td>{formatLocalAiBytes(model.estimatedRuntimeMemoryBytes)}</td>
+                    <td>{formatLocalAiBytes(model.minimumMemoryBytes)}</td>
+                    <td>{model.license}</td>
+                    <td>{#if model.compatible && model.installable}<span class="status-good">Ready to install</span>{:else if model.compatible}<span class="status-bad">Not enough storage</span>{:else}<span class="status-bad">Insufficient RAM/CPU</span>{/if}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          {#if localAiWizardSelectedModel}
+            <p class="fine-print">Selected: {localAiWizardSelectedModel.name}. {localAiWizardSelectedModel.qualityNote}</p>
+          {/if}
+        {/if}
+        <div class="job-actions">
+          <button class="secondary" type="button" onclick={() => localAiWizardStep = 1}>Back</button>
+          <button class="primary" type="button" onclick={() => localAiWizardStep = 3} disabled={!localAiWizardCanInstall}>Review installation</button>
+        </div>
+      </div>
+    {:else if localAiWizardStep === 3}
+      <div class="ai-wizard-section">
+        <h3>Review installation</h3>
+        {#if localAiWizardTask === 'job-matching'}
+          <p><strong>Model:</strong> {localAiOverview.jobMatchingModel.name}</p>
+          <p><strong>Files:</strong> Nomic GGUF model and the official llama.cpp runtime if one is not already configured.</p>
+        {:else if localAiWizardSelectedModel}
+          <p><strong>Model:</strong> {localAiWizardSelectedModel.name}</p>
+          <p><strong>Model file:</strong> {formatLocalAiBytes(localAiWizardSelectedModel.sizeBytes)} · {localAiWizardSelectedModel.license} · {localAiWizardSelectedModel.quantization ?? 'model-specific quantization'}</p>
+          <p><strong>Estimated memory:</strong> {formatLocalAiBytes(localAiWizardSelectedModel.estimatedRuntimeMemoryBytes)} runtime · {formatLocalAiBytes(localAiWizardSelectedModel.minimumMemoryBytes)} minimum system RAM</p>
+        {/if}
+        <p><strong>Runtime:</strong>
+          {#if localAiOverview.runtimeVerified}
+            The configured llama.cpp executable passed its SHA-256 check and will be reused.
+          {:else if localAiOverview.runtimeInstalled && localAiOverview.runtimeRepairable}
+            The managed executable failed its SHA-256 check and will be replaced with a fresh official build.
+          {:else if localAiOverview.runtimeInstalled}
+            The custom executable requires explicit checksum approval in Advanced AI Settings; Maxer will not overwrite it.
+          {:else}
+            Download the official Linux build for the detected CPU architecture and available backend.
+          {/if}
+        </p>
+        <p><strong>Storage:</strong> {formatLocalAiBytes(localAiOverview.hardware.storage.availableBytes)} available in {localAiOverview.hardware.storage.path}.</p>
+        {#if localAiWizardTask !== 'job-matching' && localAiOverview.jobMatchingModel.installable && (!recommendationSemanticEnabled || !localAiOverview.jobMatchingModel.installed)}
+          <label class="check-option"><input type="checkbox" bind:checked={localAiWizardIncludeJobMatching} />
+            {localAiOverview.jobMatchingModel.installed
+              ? 'Also enable semantic job matching using the installed Nomic model.'
+              : 'Also install and enable semantic job matching (' + formatLocalAiBytes(localAiOverview.jobMatchingModel.sizeBytes) + ' additional model).'}
+          </label>
+        {/if}
+        <p class="fine-print">Maxer downloads only from the configured official release and model repositories. Model revisions and declared Apache-2.0 licenses are checked before download; every model and runtime archive is SHA-256 verified, written to a private Maxer data directory, and validated before use. Interrupted or invalid temporary downloads are removed.</p>
+        <div class="job-actions">
+          <button class="secondary" type="button" onclick={() => localAiWizardStep = 2} disabled={localAiWizardBusy}>Back</button>
+          <button class="primary" type="button" onclick={startLocalAiWizardInstall} disabled={localAiWizardBusy || !localAiWizardCanInstall || (localAiWizardIncludeJobMatching && !localAiOverview.jobMatchingModel.installable)}>
+            {localAiWizardBusy ? 'Starting…' : 'Install and configure Maxer'}
+          </button>
+        </div>
+      </div>
+    {:else}
+      <div class="ai-wizard-section" aria-live="polite">
+        <h3>{localAiOverview.install?.status === 'running' ? 'Installing and configuring' : localAiOverview.install?.status === 'failed' ? 'Setup needs attention' : 'Verification complete'}</h3>
+        {#if localAiOverview.install?.status === 'running'}
+          <p>{localAiOverview.install.message}</p>
+          <p class="fine-print">Phase: {localAiOverview.install.phase} · Started {new Date(localAiOverview.install.startedAt).toLocaleTimeString()}</p>
+          <progress value={localAiProgress} max="100"></progress>
+          {#if localAiOverview.install.totalBytes}
+            <p class="fine-print">{formatLocalAiBytes(localAiOverview.install.downloadedBytes)} of {formatLocalAiBytes(localAiOverview.install.totalBytes)} · {localAiProgress}%</p>
+          {/if}
+        {:else if localAiOverview.install?.status === 'completed'}
+          <p class="status-good">{localAiWizardNotice || localAiOverview.install.message}</p>
+          <p><strong>Generation:</strong> {localAiOverview.ready ? 'Configured and passing the runtime check' : 'Not enabled on this device or not selected'}</p>
+          <p><strong>Job matching:</strong> {localAiOverview.jobMatchingModel.installed ? 'Model installed' : 'Not installed'} · {recommendationSemanticEnabled ? 'Semantic matching enabled' : 'Semantic matching not enabled'}</p>
+          {#if localAiOverview.runtimeBenchmark}
+            <p class="fine-print">Last generation benchmark: {localAiOverview.runtimeBenchmark.elapsedMs.toFixed(0)} ms on {localAiOverview.runtimeBenchmark.modelId}.</p>
+          {/if}
+        {/if}
+        {#if localAiWizardError}<p class="error" role="alert">{localAiWizardError}</p>{/if}
+        {#if localAiWizardNotice}<p class="notice" role="status">{localAiWizardNotice}</p>{/if}
+        {#if localAiWizardSemanticBusy}<p class="fine-print">Testing the semantic embedding model and enabling background indexing…</p>{/if}
+        <div class="job-actions">
+          {#if localAiOverview.ready}
+            <button class="secondary" type="button" onclick={testLocalAiWizardModel} disabled={localAiWizardBusy}>Run generation test</button>
+          {/if}
+          <button class="secondary" type="button" onclick={() => { localAiWizardStep = 1; localAiWizardError = ''; }} disabled={localAiWizardBusy}>Run assessment again</button>
+          <a class="primary" href="#settings-local-ai">Advanced AI settings</a>
+        </div>
+      </div>
+    {/if}
+    {#if localAiWizardError && localAiWizardStep !== 4}<p class="error" role="alert">{localAiWizardError}</p>{/if}
+  </section>
+
   <div class="settings-utility-grid">
   <section class="panel security-settings-panel" id="database-encryption">
     <div class="section-heading"><div><p class="eyebrow">LOCAL DATA SECURITY</p><h2>Database encryption at rest</h2><p class="muted">Current database: <strong>{databaseEncrypted ? "Encrypted" : "Not encrypted"}</strong></p></div></div>
@@ -1442,7 +1770,7 @@
       <div><p class="eyebrow">PRIVATE INFERENCE</p><h2>Local AI and model management</h2></div>
       <span class="application-stage">{localAiOverview.providerInfo.available ? 'Ready' : 'Not ready'}</span>
     </div>
-    <p class="muted">Maxer uses GGUF models and llama.cpp files already installed on this computer. It scans common model folders and system executable paths; it never downloads or installs model or runtime binaries. The runtime starts only when needed and unloads after two minutes without a request.</p>
+    <p class="muted">Maxer can adopt existing GGUF models and llama.cpp files, or install supported models and runtimes through the AI Model Setup Wizard above. Local inference starts only when needed and unloads after two minutes without a request.</p>
     <div class="local-ai-discovery">
       <h3>Detected files on this computer</h3>
       <div class="form-grid">
@@ -1465,7 +1793,7 @@
       <button class="secondary" type="button" onclick={refreshLocalAi} disabled={localAiSaving}>Rescan model folders and executable paths</button>
       <p class="fine-print">Discovery does not execute files. When selected, Maxer validates file type, calculates SHA-256, and checks it again before model launch.</p>
       {#if !localAiOverview.discoveredFiles.models.length || !localAiOverview.discoveredFiles.runtimes.length}
-        <p class="fine-print">No files were found in common folders. Set their paths manually below or install them yourself and scan again.</p>
+        <p class="fine-print">No existing files were found in common folders. Use the AI Model Setup Wizard to install a supported model and runtime, or enter existing paths below.</p>
       {/if}
     </div>
     <div class="preparation-list">
@@ -1492,7 +1820,7 @@
       {:else}
         <p class="fine-print">No local inference benchmark is run because neither the generation model nor the embedding model fits the detected resource budget.</p>
       {/if}
-      <p class="fine-print">Maxer will not download model or runtime binaries. Confirm that the selected files and your operating system have sufficient free storage.</p>
+      <p class="fine-print">Use the AI Model Setup Wizard above to install supported models and runtime builds. Downloads are revision-pinned, SHA-256 verified, size-limited, and stored in Maxer’s private data directory.</p>
     </div>
     <div class="form-grid">
       <label>AI provider
@@ -1625,7 +1953,7 @@
       {#if selectedLocalAiModelInstalled}
         <p class="notice" role="status">This catalog model already exists in Maxer's legacy model directory and will be used in place.</p>
       {:else}
-        <p class="fine-print">Catalog entries are hardware and quantization guidance only. Maxer does not download them. Choose an existing GGUF file from the detector above, or enter its path below.</p>
+        <p class="fine-print">Use the AI Model Setup Wizard above to install a supported catalog model. Existing GGUF files can also be selected from the detector or entered below.</p>
       {/if}
       <p class="fine-print">The model file is read from its original location; Maxer does not create a second copy.</p>
     {/if}

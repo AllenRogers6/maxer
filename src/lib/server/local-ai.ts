@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants as fsConstants, accessSync, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { constants as fsConstants, accessSync, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch, homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -151,7 +151,7 @@ interface LocalAiSettingsRow {
 
 export interface InstallState {
   id: string;
-  kind: 'recommended' | 'runtime' | 'model';
+  kind: 'recommended' | 'runtime' | 'model' | 'embedding';
   status: 'running' | 'completed' | 'failed';
   phase: string;
   message: string;
@@ -244,7 +244,7 @@ const MODELS: LocalAiModel[] = [
     description: 'General-purpose Q4 model for stronger writing and reasoning than the 2B tier, without the resource requirements of 9B and larger models.',
     repository: 'ggml-org/Qwen3.5-4B-GGUF',
     filename: 'Qwen3.5-4B-Q4_K_M.gguf',
-    sizeBytes: 2_900_000_000,
+    sizeBytes: 3_030_000_000,
     estimatedRuntimeMemoryBytes: 5_500 * 1024 * 1024,
     minimumMemoryBytes: 8 * GIB,
     license: 'Apache-2.0',
@@ -546,7 +546,8 @@ export function recommendLocalAiSettings(hardware: LocalAiHardware): Pick<LocalA
 }
 
 export function getLocalAiModelDownloadBytes(model: LocalAiModel): number {
-  return model.sizeBytes + (model.adapterFilename ? 1_000_000_000 : 0);
+  // Catalog sizeBytes already includes the writing model's base and LoRA adapter.
+  return model.sizeBytes;
 }
 
 export function getModelDiskRequirement(sizeBytes: number): number {
@@ -965,6 +966,55 @@ export async function adoptLocalAiFiles(input: { modelPath?: string; runtimePath
   return saveSettings(patch);
 }
 
+function readManagedModelSha256(file: string): string | null {
+  const sidecar = file + '.sha256';
+  let descriptor: number;
+  try {
+    const info = lstatSync(sidecar);
+    if (!info.isFile() || info.isSymbolicLink() || info.size < 64 || info.size > 80) return null;
+    descriptor = openSync(sidecar, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+  } catch { return null; }
+  try {
+    const info = fstatSync(descriptor);
+    if (!info.isFile() || info.size < 64 || info.size > 80) return null;
+    const bytes = Buffer.alloc(80);
+    const length = readSync(descriptor, bytes, 0, bytes.length, 0);
+    const digest = bytes.subarray(0, length).toString('utf8').trim().toLowerCase();
+    return /^[a-f0-9]{64}$/.test(digest) ? digest : null;
+  } finally { closeSync(descriptor); }
+}
+
+function writeManagedModelSha256(file: string, digest: string): void {
+  const normalized = digest.trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(normalized)) throw new Error('A valid SHA-256 digest is required for a managed model file.');
+  const sidecar = file + '.sha256';
+  const temporary = sidecar + '.' + randomUUID() + '.tmp';
+  try {
+    writeFileSync(temporary, normalized + '\n', { flag: 'wx', mode: 0o600 });
+    try { chmodSync(temporary, 0o600); } catch { /* Windows ACLs are managed by the user account. */ }
+    rmSync(sidecar, { force: true });
+    renameSync(temporary, sidecar);
+  } finally { rmSync(temporary, { force: true }); }
+}
+
+async function assertManagedModelIntegrity(file: string): Promise<void> {
+  const expected = readManagedModelSha256(file);
+  if (!expected) throw new Error('The managed model has no approved SHA-256 sidecar. Reinstall it through the AI Model Setup Wizard.');
+  const actual = await hashCustomModel(file);
+  if (actual !== expected) throw new Error('The managed model no longer matches its approved SHA-256. Reinstall it through the AI Model Setup Wizard.');
+}
+
+export async function assertLocalAiManagedModelIntegrity(file: string): Promise<void> {
+  const root = resolve(getDataDirectory(), 'local-ai', 'models');
+  const target = resolve(file);
+  const relativePath = relative(root, target);
+  if (!relativePath || relativePath === '..' || relativePath.startsWith('../') ||
+      relativePath.startsWith('..\\') || isAbsolute(relativePath)) {
+    throw new Error('The requested model is outside Maxer’s managed local-AI model directory.');
+  }
+  await assertManagedModelIntegrity(target);
+}
+
 function modelFilePath(modelId: string, customPath = getLocalAiSettings().customModelPath): string | null {
   if (modelId === 'custom') {
     if (!customPath) return null;
@@ -980,7 +1030,7 @@ function modelFilePath(modelId: string, customPath = getLocalAiSettings().custom
   try {
     const file = join(directory, model.filename);
     const info = lstatSync(file);
-    return info.isFile() && !info.isSymbolicLink() ? file : null;
+    return info.isFile() && !info.isSymbolicLink() && Boolean(readManagedModelSha256(file)) ? file : null;
   } catch { return null; }
 }
 
@@ -991,7 +1041,7 @@ function modelAdapterFilePath(modelId: string): string | null {
   try {
     const file = join(directory, model.adapterFilename);
     const info = lstatSync(file);
-    return info.isFile() && !info.isSymbolicLink() ? file : null;
+    return info.isFile() && !info.isSymbolicLink() && Boolean(readManagedModelSha256(file)) ? file : null;
   } catch { return null; }
 }
 
@@ -1101,20 +1151,127 @@ export function getLocalAiRuntimePath(): string | null {
   return runtimeFilePath(getLocalAiSettings());
 }
 
-export function getRecommendationEmbeddingModelPath(): string | null {
-  const discovered = discoverLocalAiFiles().models.find((item) => /nomic.*embed.*text.*v?1[._-]?5/i.test(item.filename));
-  if (discovered) return discovered.path;
-  const fallback = join(getDataDirectory(), 'local-ai', 'models', 'recommendation-embeddings', RECOMMENDATION_EMBEDDING_MODEL.filename);
+function isWithinManagedModelDirectory(file: string): boolean {
+  const root = resolve(getDataDirectory(), 'local-ai', 'models');
+  const target = resolve(file);
+  const relativePath = relative(root, target);
+  return Boolean(relativePath) && relativePath !== '..' && !relativePath.startsWith('../') &&
+    !relativePath.startsWith('..\\') && !isAbsolute(relativePath);
+}
+
+function assertLocalRecommendationEmbeddingFile(file: string): void {
+  const info = lstatSync(file);
+  if (!info.isFile() || info.isSymbolicLink() || info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) {
+    throw new Error('The Nomic embedding model must be a regular GGUF file between 1 MB and 24 GB.');
+  }
+  const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
   try {
-    const info = lstatSync(fallback);
-    return info.isFile() && !info.isSymbolicLink() ? fallback : null;
+    const opened = fstatSync(descriptor);
+    if (!opened.isFile() || opened.dev !== info.dev || opened.ino !== info.ino || opened.size !== info.size) {
+      throw new Error('The Nomic embedding model changed while it was being opened.');
+    }
+    const magic = Buffer.alloc(4);
+    if (readSync(descriptor, magic, 0, 4, 0) !== 4 || magic.toString('ascii') !== 'GGUF') {
+      throw new Error('The selected Nomic embedding model is not a valid GGUF file.');
+    }
+  } finally { closeSync(descriptor); }
+}
+
+export function getRecommendationEmbeddingModelPath(): string | null {
+  const managed = join(getDataDirectory(), 'local-ai', 'models', 'recommendation-embeddings', RECOMMENDATION_EMBEDDING_MODEL.filename);
+  try {
+    const info = lstatSync(managed);
+    if (info.isFile() && !info.isSymbolicLink() && info.size >= 1024 * 1024 && info.size <= MAX_MODEL_BYTES &&
+        readManagedModelSha256(managed)) {
+      assertLocalRecommendationEmbeddingFile(managed);
+      return managed;
+    }
+  } catch { /* Continue to the previously supported scanned-folder path. */ }
+
+  const discovered = discoverLocalAiFiles().models.find((item) =>
+    /nomic.*embed.*text.*v?1[._-]?5/i.test(item.filename)
+  );
+  if (!discovered) return null;
+  try {
+    assertLocalRecommendationEmbeddingFile(discovered.path);
+    return discovered.path;
   } catch { return null; }
 }
 
+export async function assertRecommendationEmbeddingModelIntegrity(file: string): Promise<void> {
+  const target = resolve(file);
+  if (isWithinManagedModelDirectory(target)) {
+    await assertManagedModelIntegrity(target);
+    assertLocalRecommendationEmbeddingFile(target);
+    return;
+  }
+  const discovered = discoverLocalAiFiles().models.some((item) => resolve(item.path) === target);
+  if (!discovered) {
+    throw new Error('The selected embedding model is neither a managed Maxer download nor a verified regular GGUF file in a scanned model directory.');
+  }
+  assertLocalRecommendationEmbeddingFile(target);
+  await hashCustomModel(target);
+}
 export async function installRecommendationEmbeddingModel(): Promise<string> {
   const existing = getRecommendationEmbeddingModelPath();
-  if (existing) return existing;
-  throw new Error('Maxer does not download embedding models. Place the existing Nomic Embed Text v1.5 GGUF file in a scanned model directory, then rescan in Preferences.');
+  if (existing) {
+    try {
+      await assertRecommendationEmbeddingModelIntegrity(existing);
+      return existing;
+    } catch {
+      // Replace a corrupted managed copy using the pinned upstream SHA-256.
+    }
+  }
+  const artifact = await resolveModelFile(RECOMMENDATION_EMBEDDING_MODEL);
+  assertDiskSpace(getModelDiskRequirement(artifact.size), RECOMMENDATION_EMBEDDING_MODEL.name);
+  const directory = privateDirectory('models', 'recommendation-embeddings');
+  const destination = join(directory, artifact.filename);
+  const temporary = join(directory, randomUUID() + '.download');
+  try {
+    setInstallState({
+      phase: 'embedding',
+      message: 'Downloading the checksum-verified Nomic embedding model…',
+      modelId: RECOMMENDATION_EMBEDDING_MODEL.id,
+      downloadedBytes: 0,
+      totalBytes: artifact.size
+    });
+    await downloadVerified(artifact.url, temporary, artifact.sha256, MAX_MODEL_BYTES,
+      (downloadedBytes) => setInstallState({ downloadedBytes, totalBytes: artifact.size }));
+    const descriptor = openSync(temporary, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+    try {
+      const magic = Buffer.alloc(4);
+      if (readSync(descriptor, magic, 0, 4, 0) !== 4 || magic.toString('ascii') !== 'GGUF') {
+        throw new Error('The downloaded recommendation embedding model is not a valid GGUF file.');
+      }
+    } finally { closeSync(descriptor); }
+    rmSync(destination + '.sha256', { force: true });
+    rmSync(destination, { force: true });
+    renameSync(temporary, destination);
+    writeManagedModelSha256(destination, artifact.sha256);
+    return destination;
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+export function isLocalAiProductionPlatformSupported(targetPlatform: NodeJS.Platform = process.platform): boolean {
+  return targetPlatform === 'linux';
+}
+
+export async function assertLocalAiSandboxAvailable(): Promise<void> {
+  if (process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
+}
+
+export async function assertLocalAiRuntimeIntegrity(executable: string): Promise<void> {
+  const settings = getLocalAiSettings();
+  const approvedPath = runtimeFilePath(settings);
+  if (!approvedPath || resolve(approvedPath) !== resolve(executable)) {
+    throw new Error('The selected llama.cpp runtime is not the configured Maxer runtime.');
+  }
+  const actual = await hashLocalExecutable(executable);
+  if (!settings.runtimeSha256 || actual !== settings.runtimeSha256.toLowerCase()) {
+    throw new Error('The llama.cpp executable no longer matches its approved SHA-256.');
+  }
 }
 
 export function isLocalAiReady(): boolean {
@@ -1139,8 +1296,8 @@ async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSet
   const next = { ...current, ...patch };
   if (!['local', 'openai'].includes(next.provider)) throw new Error('Choose a supported AI provider.');
   if (!MODELS.some((model) => model.id === next.modelId) && next.modelId !== 'custom') throw new Error('Choose a recommended model or a custom model.');
-  if (next.modelId === 'custom' && !next.customModelPath.trim()) throw new Error('Enter the path to a local GGUF model file.');
-  if (next.customModelPath.trim()) {
+  if (next.modelId === 'custom') {
+    if (!next.customModelPath.trim()) throw new Error('Enter the path to a local GGUF model file.');
     const file = resolve(next.customModelPath);
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The custom model file could not be found.'); }
@@ -1157,6 +1314,8 @@ async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSet
     }
     next.customModelSha256 = approvedHash;
   } else {
+    next.customModelPath = '';
+    next.customModelName = '';
     next.customModelSha256 = '';
   }
   if (next.runtimePath.trim()) {
@@ -1313,18 +1472,78 @@ export async function getLocalAiOverview() {
     ? true
     : hasSufficientDiskSpace(hardware.storage.availableBytes,recommendedSetupDiskRequiredBytes);
   const runtime = runtimeFilePath(settings);
+  const runtimeManaged = Boolean(runtime && isManagedRuntimePath(runtime));
+  let runtimeVerified = false;
+  if (runtime && /^[a-f0-9]{64}$/.test(settings.runtimeSha256)) {
+    try { runtimeVerified = await hashLocalExecutable(runtime) === settings.runtimeSha256.toLowerCase(); }
+    catch { runtimeVerified = false; }
+  }
+  const runtimeRepairable = !runtime || runtimeManaged;
+  const runtimeDiskReserveBytes = runtimeVerified ? 0 : MAX_RUNTIME_BYTES * 2 + 256 * 1024 * 1024;
   const retrievalPreferences = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS embeddingDimensions,recommendation_reranker_enabled AS rerankerEnabled FROM preferences WHERE id=1').get() as { embeddingDimensions: number; rerankerEnabled: number } | undefined;
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
+  const recommendedModelInstalled = Boolean(modelFilePath(recommendation.id)) &&
+    (!recommendation.adapterFilename || Boolean(modelAdapterFilePath(recommendation.id)));
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
   const selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null ? null : getModelDiskRequirement(selectedModelDownloadBytes);
   return {
     settings,
     hardware,
-    models: getLocalAiModels().map((model) => ({
-      ...model,
-      installed: Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id)))
-    })),
-    recommendation,
+    models: getLocalAiModels().map((model) => {
+      const installed = Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id)));
+      const downloadSizeBytes = getLocalAiModelDownloadBytes(model);
+      const modelDiskRequirementBytes = installed ? 0 : getModelDiskRequirement(downloadSizeBytes);
+      const diskRequirementBytes = modelDiskRequirementBytes + runtimeDiskReserveBytes;
+      const diskEnough = hasSufficientDiskSpace(hardware.storage.availableBytes, diskRequirementBytes);
+      return {
+        ...model,
+        installed,
+        compatible: localModelFitsHardware(model, hardware),
+        installable: localModelFitsHardware(model, hardware) &&
+          ((installed && runtimeVerified) || (runtimeRepairable && diskEnough === true)),
+        downloadSizeBytes,
+        diskRequirementBytes,
+        diskEnough,
+        qualityTier: model.id === 'apex-resume-qwen25-3b' ? 'Experimental specialist' :
+          model.id === 'qwen35-general-0.8b' ? 'Basic' :
+            model.id === 'qwen35-general-2b' ? 'Entry-level' :
+              model.id === 'qwen35-general-4b' || model.id === 'qwen35-writing-4b' ? 'Balanced' :
+                model.id === 'qwen35-general-9b' ? 'High capability' : 'Workstation class',
+        qualityNote: model.id === 'apex-resume-qwen25-3b'
+          ? 'Resume-focused community fine-tune; experimental and not independently benchmarked by Maxer.'
+          : 'Qualitative model-size/task estimate, not a comparative Maxer benchmark.'
+      };
+    }),
+    recommendation: {
+      ...recommendation,
+      compatible: localModelFitsHardware(recommendation, hardware),
+      installable: localModelFitsHardware(recommendation, hardware) &&
+        (runtimeVerified && recommendedModelInstalled) || (runtimeRepairable && hasSufficientDiskSpace(
+          hardware.storage.availableBytes,
+          (recommendedModelInstalled ? 0 : getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))) + runtimeDiskReserveBytes
+        ) === true)
+    },
+    jobMatchingModel: {
+      ...RECOMMENDATION_EMBEDDING_MODEL,
+      installed: Boolean(getRecommendationEmbeddingModelPath()),
+      compatible: localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware),
+      installable: (Boolean(getRecommendationEmbeddingModelPath()) && runtimeVerified) ||
+        (runtimeRepairable && localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware) &&
+          hasSufficientDiskSpace(
+            hardware.storage.availableBytes,
+            (getRecommendationEmbeddingModelPath() ? 0 : getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes)) + runtimeDiskReserveBytes
+          ) === true),
+      diskRequirementBytes: (getRecommendationEmbeddingModelPath() ? 0 : getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes)) + runtimeDiskReserveBytes,
+      qualityTier: 'Embedding specialist',
+      qualityNote: 'Produces semantic vectors for job and career matching; it does not write resumes or cover letters.'
+    },
+    inferencePlatform: {
+      supported: process.platform === 'linux',
+      platform: process.platform,
+      reason: process.platform === 'linux'
+        ? 'Production local inference requires a working systemd user session with network and filesystem isolation.'
+        : 'Production local inference is currently disabled on this operating system until an equivalent OS-level sandbox is available.'
+    },
     retrievalPreferences: { embeddingDimensions: (retrievalPreferences?.embeddingDimensions === 256 ? 256 : 768) as 256 | 768, rerankerEnabled: Boolean(retrievalPreferences?.rerankerEnabled) },
     executionRecommendation,
     runtimeBenchmark: (getDatabase().sqlite.prepare('SELECT model_id AS modelId,hardware_fingerprint AS hardwareFingerprint,elapsed_ms AS elapsedMs,response_chars AS responseChars,benchmarked_at AS benchmarkedAt FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?').get(settings.modelId,hardwareFingerprint(hardware)) as { modelId: string; hardwareFingerprint: string; elapsedMs: number; responseChars: number; benchmarkedAt: string } | undefined) ?? null,
@@ -1336,6 +1555,8 @@ export async function getLocalAiOverview() {
     recommendationDiskEnough: recommendedSetupDiskEnough,
     storage: hardware.storage,
     runtimeInstalled: Boolean(runtime),
+    runtimeVerified,
+    runtimeRepairable,
     runtimePath: runtime,
     modelInstalled: Boolean(selectedModelPath) && (!selectedModel?.adapterFilename || Boolean(selectedModelAdapterPath)),
     modelPath: selectedModelPath,
@@ -1476,11 +1697,17 @@ async function installRuntime(): Promise<void> {
   });
   if (!releaseResponse.ok) throw new Error('The official llama.cpp release list could not be reached.');
   const releases = await releaseResponse.json() as Array<{ tag_name: string; draft: boolean; assets: Array<{ name: string; browser_download_url: string; size: number; digest?: string | null }> }>;
-  const release = releases.find((item) => !item.draft && item.assets?.length);
-  if (!release) throw new Error('No official llama.cpp release is currently available.');
   const pattern = getLocalAiRuntimeAssetPattern(hardware);
-  const asset = release.assets.find((item) => pattern.test(item.name) && item.digest?.startsWith('sha256:'));
-  if (!asset) throw new Error('A verified llama.cpp runtime is not published for the detected hardware. Choose a custom llama-server executable in Settings.');
+  const compatibleRelease = releases
+    .filter((item) => !item.draft && item.assets?.length)
+    .map((item) => ({
+      release: item,
+      asset: item.assets.find((candidate) => pattern.test(candidate.name) && candidate.digest?.startsWith('sha256:'))
+    }))
+    .find((item) => Boolean(item.asset));
+  const release = compatibleRelease?.release;
+  const asset = compatibleRelease?.asset;
+  if (!release || !asset) throw new Error('A checksum-verifiable official llama.cpp runtime is not published for this OS, CPU architecture, and detected GPU backend. Choose a compatible runtime in Settings or use an external AI provider.');
   const assetDigest = asset.digest;
   if (!assetDigest?.startsWith('sha256:')) throw new Error('The selected runtime archive does not have a verified SHA-256 digest.');
   if (asset.size > MAX_RUNTIME_BYTES) throw new Error('The selected runtime archive is larger than Maxer allows.');
@@ -1628,141 +1855,256 @@ async function installModel(modelId: string, preResolved?: Array<{ revision: str
         await header.read(magic, 0, 4, 0);
         if (magic.toString('ascii') !== 'GGUF') throw new Error('The downloaded ' + artifact.label + ' is not a valid GGUF file.');
       } finally { await header.close(); }
+      rmSync(destination + '.sha256', { force: true });
       if (existsSync(destination)) rmSync(destination, { force: true });
       renameSync(temporary, destination);
+      writeManagedModelSha256(destination, resolved.sha256);
       completedBytes += resolved.size;
     } finally { rmSync(temporary, { force: true }); }
   }
   setInstallState({ downloadedBytes: totalBytes, totalBytes, message: model.name + ' and its writing adapter were checksum-verified.' });
 }
 
-export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'model', modelId?: string): Promise<InstallState> {
-  if (process.env.NODE_ENV !== 'test') throw new Error('Maxer no longer downloads local AI models or llama.cpp binaries. Select files that already exist on this computer.');
+async function ensureLocalAiRuntimeInstalled(): Promise<void> {
+  const existing = getLocalAiRuntimePath();
+  if (!existing) {
+    await installRuntime();
+    return;
+  }
+  try {
+    await assertLocalAiRuntimeIntegrity(existing);
+  } catch (error) {
+    if (!isManagedRuntimePath(existing)) throw error;
+    setInstallState({ phase: 'runtime', message: 'The managed llama.cpp runtime failed its integrity check. Reinstalling the official verified runtime…' });
+    await installRuntime();
+  }
+}
+
+async function hasVerifiedManagedModel(model: LocalAiModel): Promise<boolean> {
+  const basePath = modelFilePath(model.id);
+  if (!basePath) return false;
+  try {
+    await assertManagedModelIntegrity(basePath);
+    if (model.adapterFilename) {
+      const adapterPath = modelAdapterFilePath(model.id);
+      if (!adapterPath) return false;
+      await assertManagedModelIntegrity(adapterPath);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function startLocalAiInstall(
+  kind: 'recommended' | 'runtime' | 'model' | 'embedding',
+  modelId?: string,
+  options: { enableJobMatching?: boolean } = {}
+): Promise<InstallState> {
   if (installState?.status === 'running') throw new Error('A local AI installation is already running.');
-  const firstRun = getLocalAiSettings().setupCompletedAt === null;
-  const recommendedHardware = kind === 'recommended' ? await detectLocalAiHardware(true) : null;
-  const requireRecommendedHardware = () => {
-    if (!recommendedHardware) throw new Error('Hardware information is unavailable for the recommended setup.');
-    return recommendedHardware;
-  };
-  const chosen = modelId ?? (recommendedHardware ? recommendLocalAiModel(recommendedHardware).id : (await recommendLocalAiModelForCurrentHardware()).id);
-  const selectedGenerationModel = MODELS.find((item) => item.id === chosen);
-  const generationModelFits = kind === 'recommended' && recommendedHardware && selectedGenerationModel
-    ? localModelFitsHardware(selectedGenerationModel,recommendedHardware)
-    : false;
-  const embeddingModelFits = kind === 'recommended' && recommendedHardware
-    ? localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL,recommendedHardware)
-    : false;
-  const embeddingsOnly = kind === 'recommended' && !generationModelFits && embeddingModelFits;
-  const deterministicOnly = kind === 'recommended' && !generationModelFits && !embeddingModelFits;
-  if (kind !== 'runtime' && !MODELS.some((model) => model.id === chosen)) throw new Error('Choose a supported recommended model.');
+  const operationId = randomUUID();
   installState = {
-    id: randomUUID(), kind, status: 'running', phase: 'starting', message: 'Preparing local AI installation…',
-    modelId: kind === 'runtime' ? null : chosen, downloadedBytes: 0, totalBytes: null, error: null,
-    startedAt: new Date().toISOString(), completedAt: null
+    id: operationId,
+    kind,
+    status: 'running',
+    phase: 'assessment',
+    message: 'Checking hardware, storage, and runtime requirements…',
+    modelId: kind === 'embedding' ? RECOMMENDATION_EMBEDDING_MODEL.id : modelId ?? null,
+    downloadedBytes: 0,
+    totalBytes: null,
+    error: null,
+    startedAt: new Date().toISOString(),
+    completedAt: null
   };
+
+  let recommendedHardware: LocalAiHardware | null = null;
+  let chosen = modelId ?? '';
+  let generationModelFits = false;
+  let embeddingModelFits = false;
+  let embeddingsOnly = false;
+  let deterministicOnly = false;
+  try {
+    if (process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
+    if (kind === 'recommended' || kind === 'model' || kind === 'embedding') {
+      recommendedHardware = await detectLocalAiHardware(true);
+    }
+    if (kind === 'recommended' || kind === 'model') {
+      chosen = chosen || recommendLocalAiModel(recommendedHardware!).id;
+      const selected = MODELS.find((item) => item.id === chosen);
+      if (!selected) throw new Error('Choose a supported model from Maxer’s verified model catalogue.');
+      generationModelFits = localModelFitsHardware(selected, recommendedHardware!);
+      if (kind === 'model' && !generationModelFits) {
+        throw new Error('This model exceeds the current RAM or CPU compatibility budget. Choose a smaller compatible model or free system memory.');
+      }
+    }
+    if (recommendedHardware) embeddingModelFits = localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, recommendedHardware);
+    if (kind === 'embedding' && !embeddingModelFits) {
+      throw new Error('The Nomic job-matching model exceeds this device’s current RAM or CPU budget.');
+    }
+    embeddingsOnly = kind === 'recommended' && !generationModelFits && embeddingModelFits;
+    deterministicOnly = kind === 'recommended' && !generationModelFits && !embeddingModelFits;
+    if (kind === 'recommended' && options.enableJobMatching && !embeddingModelFits) {
+      throw new Error('The Nomic job-matching model does not fit the available RAM and CPU budget on this device.');
+    }
+    installState = {
+      ...installState,
+      modelId: kind === 'runtime' ? null : kind === 'embedding' ? RECOMMENDATION_EMBEDDING_MODEL.id : chosen || null,
+      phase: 'starting',
+      message: 'Preparing the verified local AI installation…'
+    };
+  } catch (error) {
+    installState = {
+      ...installState,
+      status: 'failed',
+      phase: 'failed',
+      message: error instanceof Error ? error.message : 'Local AI installation could not start.',
+      error: error instanceof Error ? error.message : 'Local AI installation could not start.',
+      completedAt: new Date().toISOString()
+    };
+    return installState;
+  }
+
   void (async () => {
     try {
-      let resolvedModelFiles: Awaited<ReturnType<typeof resolveModelArtifacts>> | undefined;
-      if ((kind === 'recommended' && !embeddingsOnly && !deterministicOnly) || kind === 'model') {
-        const model = MODELS.find((item) => item.id === chosen);
-        if (!model) throw new Error('Choose a supported recommended model.');
-        resolvedModelFiles = await resolveModelArtifacts(model);
-        const totalBytes = resolvedModelFiles.reduce((total, item) => total + item.size, 0);
-        assertDiskSpace(getModelDiskRequirement(totalBytes) + (kind === 'recommended' ? 1024 * 1024 * 1024 : 0), model.name);
-      }
-      if ((kind === 'recommended' && !deterministicOnly) || kind === 'runtime') await installRuntime();
-      if (deterministicOnly) {
-        const timestamp = new Date().toISOString();
-        await saveSettings({
-          ...recommendLocalAiSettings(requireRecommendedHardware()),
-          provider:'local',
-          enabled:false,
-          modelId:chosen,
-          setupCompletedAt:timestamp
-        });
-        getDatabase().sqlite.prepare('UPDATE preferences SET recommendation_semantic_enabled=0,recommendation_reranker_enabled=0 WHERE id=1').run();
-        if (firstRun) {
-          recordDiagnostic({
-            scope:'local-ai',
-            level:'info',
-            event:'local-ai.first_run.deterministic_only',
-            message:'Neither a local generation model nor the embedding model fit the detected hardware budget. Maxer left model execution disabled and retained deterministic document tools.',
-            details:{ modelId:chosen, cpuThreads:recommendedHardware?.cpuThreads ?? 0, totalMemoryBytes:recommendedHardware?.totalMemoryBytes ?? 0, availableMemoryBytes:recommendedHardware?.availableMemoryBytes ?? 0 }
-          });
-        }
-        setInstallState({
-          status:'completed',
-          phase:'complete',
-          message:'This device is configured for deterministic document tools only. Neither the generation model nor the embedding model fits the available hardware budget, so no model files were downloaded.',
-          completedAt:timestamp
-        });
-        return;
-      }
-      if (embeddingsOnly) {
-        setInstallState({ phase: 'embedding', message: 'The recommended language model exceeds this device’s hardware budget. Installing the smaller local embedding model instead…' });
+      if (kind === 'embedding') {
+        await ensureLocalAiRuntimeInstalled();
         await installRecommendationEmbeddingModel();
         const timestamp = new Date().toISOString();
         await saveSettings({
-          ...recommendLocalAiSettings(requireRecommendedHardware()),
+          setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? timestamp
+        });
+        setInstallState({
+          status: 'completed',
+          phase: 'complete',
+          message: 'The Nomic job-matching model and llama.cpp runtime are installed and checksum-verified. Local generation remains unchanged.',
+          completedAt: timestamp
+        });
+        return;
+      }
+
+      if (kind === 'runtime') {
+        await installRuntime();
+        setInstallState({
+          status: 'completed',
+          phase: 'complete',
+          message: 'The official llama.cpp runtime was installed and checksum-verified.',
+          completedAt: new Date().toISOString()
+        });
+        return;
+      }
+
+      const model = MODELS.find((item) => item.id === chosen);
+      const shouldInstallGenerationModel = kind === 'model' || (kind === 'recommended' && !embeddingsOnly && !deterministicOnly);
+      let resolvedModelFiles: Awaited<ReturnType<typeof resolveModelArtifacts>> | undefined;
+      const modelAlreadyVerified = shouldInstallGenerationModel && model
+        ? await hasVerifiedManagedModel(model)
+        : false;
+      if (shouldInstallGenerationModel && !modelAlreadyVerified) {
+        if (!model) throw new Error('The selected model is not in Maxer’s verified catalogue.');
+        setInstallState({ phase: 'metadata', message: 'Verifying the model repository, Apache-2.0 license, revision, file size, and SHA-256…' });
+        resolvedModelFiles = await resolveModelArtifacts(model);
+        const totalBytes = resolvedModelFiles.reduce((total, item) => total + item.size, 0);
+        assertDiskSpace(getModelDiskRequirement(totalBytes) + 1024 * 1024 * 1024, model.name);
+      } else if (modelAlreadyVerified) {
+        setInstallState({ phase: 'model', message: model?.name + ' is already installed. Rechecking its saved SHA-256 before reuse…' });
+      }
+
+      if (kind === 'recommended' && !deterministicOnly) await ensureLocalAiRuntimeInstalled();
+
+      if (deterministicOnly) {
+        const timestamp = new Date().toISOString();
+        await saveSettings({
+          ...recommendLocalAiSettings(recommendedHardware!),
+          provider: 'local',
+          enabled: false,
+          modelId: chosen,
+          setupCompletedAt: timestamp
+        });
+        getDatabase().sqlite.prepare('UPDATE preferences SET recommendation_semantic_enabled=0,recommendation_reranker_enabled=0 WHERE id=1').run();
+        setInstallState({
+          status: 'completed',
+          phase: 'complete',
+          message: 'No language or embedding model fits this device’s resource budget. Maxer left local generation disabled and retained its deterministic resume tools.',
+          completedAt: timestamp
+        });
+        return;
+      }
+
+      if (embeddingsOnly) {
+        setInstallState({ phase: 'embedding', message: 'Installing the compatible Nomic embedding model for semantic job matching…' });
+        await installRecommendationEmbeddingModel();
+        const timestamp = new Date().toISOString();
+        await saveSettings({
+          ...recommendLocalAiSettings(recommendedHardware!),
           provider: 'local',
           enabled: false,
           modelId: chosen,
           setupCompletedAt: timestamp
         });
         getDatabase().sqlite.prepare('UPDATE preferences SET recommendation_reranker_enabled=0 WHERE id=1').run();
-        const semantic = getDatabase().sqlite.prepare('SELECT recommendation_semantic_enabled AS enabled FROM preferences WHERE id=1').get() as { enabled:number }|undefined;
-        if (semantic?.enabled) {
-          enqueueRecommendationTask('job_embedding_batch','job-embedding-first-run:' + timestamp,{},5);
-          enqueueRecommendationTask('profile_embedding','profile-embedding-first-run:' + timestamp,{},5);
-        }
-        if (firstRun) {
-          recordDiagnostic({
-            scope:'local-ai',
-            level:'info',
-            event:'local-ai.first_run.embeddings_only',
-            message:'Local generation was skipped because the recommended model did not fit the detected hardware. Local embeddings and deterministic document tools were configured instead.',
-            details:{ modelId:chosen, cpuThreads:recommendedHardware?.cpuThreads ?? 0, totalMemoryBytes:recommendedHardware?.totalMemoryBytes ?? 0, availableMemoryBytes:recommendedHardware?.availableMemoryBytes ?? 0 }
-          });
-        }
         setInstallState({
-          status:'completed',
-          phase:'complete',
-          message:'This device is configured for local embeddings and deterministic document tools. Generation was not installed because the recommended model exceeds the available hardware budget.',
-          completedAt:new Date().toISOString()
+          status: 'completed',
+          phase: 'complete',
+          message: 'The Nomic job-matching model and llama.cpp runtime are installed. Resume and cover-letter generation remains disabled because no generation model fits this device.',
+          completedAt: timestamp
         });
         return;
       }
-      if ((kind === 'recommended' || kind === 'model') && !embeddingsOnly) await installModel(chosen, resolvedModelFiles);
-      if (kind === 'recommended') {
-        const hardware = recommendedHardware ?? await detectLocalAiHardware(true);
-        const recommendedSettings = recommendLocalAiSettings(hardware);
-        await saveSettings({ ...recommendedSettings, provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
-        if (firstRun) {
-          const benchmark = getDatabase().sqlite.prepare('SELECT 1 FROM local_ai_runtime_benchmarks WHERE model_id=? AND hardware_fingerprint=?')
-            .get(chosen, hardwareFingerprint(hardware));
-          if (!benchmark) {
-            setInstallState({ phase: 'benchmark', message: 'Measuring first-run local inference performance on this hardware…' });
-            try {
-              await testLocalAi();
-            } catch (error) {
-              recordDiagnostic({
-                scope: 'local-ai',
-                level: 'warn',
-                event: 'local-ai.first_run_benchmark.skipped',
-                message: 'The first-run local inference benchmark could not be completed. Local embeddings remain available.',
-                details: { modelId: chosen, reason: error instanceof Error ? error.message.slice(0, 180) : 'unknown' }
-              });
-            }
-          }
-        }
-      } else if (kind === 'model') {
-        await saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString() });
+
+      if (!model) throw new Error('The selected generation model could not be resolved.');
+      if (!modelAlreadyVerified) {
+        if (!resolvedModelFiles) throw new Error('The selected generation model metadata could not be verified.');
+        await installModel(chosen, resolvedModelFiles);
       }
-      setInstallState({ status: 'completed', phase: 'complete', message: 'Local AI is installed and ready.', completedAt: new Date().toISOString() });
+      if (kind === 'model') {
+        await saveSettings({
+          provider: 'local',
+          enabled: false,
+          modelId: chosen,
+          setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString()
+        });
+        setInstallState({
+          status: 'completed',
+          phase: 'complete',
+          message: modelAlreadyVerified
+            ? 'The selected model and any writing adapter were reverified against their saved SHA-256 checksums.'
+            : 'The selected model was downloaded and SHA-256 verified. Install or select a compatible runtime, then run the local model test before enabling generation.',
+          completedAt: new Date().toISOString()
+        });
+        return;
+      }
+      if (options.enableJobMatching) {
+        await ensureLocalAiRuntimeInstalled();
+        setInstallState({ phase: 'embedding', message: 'Installing the optional Nomic job-matching model…' });
+        await installRecommendationEmbeddingModel();
+      }
+
+      const hardware = recommendedHardware ?? await detectLocalAiHardware(true);
+      await saveSettings({
+        ...recommendLocalAiSettings(hardware),
+        provider: 'local',
+        enabled: true,
+        modelId: chosen,
+        setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString()
+      });
+      setInstallState({ phase: 'test', message: 'Running a real local inference test with the selected model…' });
+      try {
+        await testLocalAi();
+      } catch (error) {
+        await saveSettings({ enabled: false });
+        throw new Error('The model and runtime were installed, but the inference test failed. Maxer disabled local generation until the model is repaired or replaced. ' +
+          (error instanceof Error ? error.message : 'Unknown inference error.'));
+      }
+      setInstallState({
+        status: 'completed',
+        phase: 'complete',
+        message: 'Local AI passed its inference test and Maxer has saved the recommended settings.',
+        completedAt: new Date().toISOString()
+      });
     } catch (error) {
       setInstallState({
-        status: 'failed', phase: 'failed',
+        status: 'failed',
+        phase: 'failed',
         message: error instanceof Error ? error.message : 'Local AI installation failed.',
         error: error instanceof Error ? error.message : 'Local AI installation failed.',
         completedAt: new Date().toISOString()
@@ -1857,7 +2199,9 @@ async function startLocalAiServer(): Promise<string> {
   if (!modelPath) throw new Error('The selected model is not installed. Install it or choose a valid custom GGUF file in Settings.');
   const model = MODELS.find((item) => item.id === settings.modelId);
   const adapterPath = modelAdapterFilePath(settings.modelId);
-  if (model?.adapterFilename && !adapterPath) throw new Error('The selected writing adapter is missing. Reinstall the selected model in Settings.');
+  if (model?.adapterFilename && !adapterPath) throw new Error('The selected writing adapter is missing or has no approved SHA-256. Reinstall the selected model in Settings.');
+  if (!settings.customModelPath) await assertManagedModelIntegrity(modelPath);
+  if (adapterPath) await assertManagedModelIntegrity(adapterPath);
   const executable = runtimeFilePath(settings);
   if (!executable) throw new Error('llama.cpp is not installed. Install the recommended runtime in Settings.');
   const executableHash = await hashLocalExecutable(executable);

@@ -6,7 +6,15 @@ import { createServer } from 'node:net';
 import { getDatabase } from './db/index.js';
 import { JOB_CONTENT_PARSER_VERSION, parseJobContent } from '#lib/job-content.js';
 import { buildPossibleEvidenceSuggestions, cosineSimilarityInt8, isEligibilityOrScreeningRequirement, prefixNomicEmbeddingText, quantizeEmbeddingInt8, truncateMatryoshkaEmbedding } from './local-ai-intelligence.js';
-import { getLocalAiRuntimePath, getRecommendationEmbeddingModelPath, installRecommendationEmbeddingModel } from './local-ai.js';
+import {
+  assertRecommendationEmbeddingModelIntegrity,
+  assertLocalAiRuntimeIntegrity,
+  assertLocalAiSandboxAvailable,
+  createLocalAiLaunchSpec,
+  getLocalAiRuntimePath,
+  getRecommendationEmbeddingModelPath,
+  installRecommendationEmbeddingModel
+} from './local-ai.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 import { listResumeTailorings } from './resume-tailorings.js';
@@ -26,6 +34,7 @@ let child: ChildProcess | null = null;
 let port: number | null = null;
 let apiKey: string | null = null;
 let modelPath: string | null = null;
+let systemdService: string | null = null;
 let startPromise: Promise<string> | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let activeRequests = 0;
@@ -50,6 +59,12 @@ export function stopRecommendationEmbeddingServer(): void {
   apiKey = null;
   modelPath = null;
   startPromise = null;
+  const service = systemdService;
+  systemdService = null;
+  if (service) {
+    const stop = spawn('systemctl', ['--user', 'stop', service], { stdio: 'ignore', windowsHide: true });
+    stop.unref?.();
+  }
   if (previous && previous.exitCode === null) previous.kill('SIGTERM');
 }
 
@@ -75,8 +90,11 @@ async function startServer(): Promise<string> {
   if (!runtimeInfo.isFile() || runtimeInfo.isSymbolicLink() || !modelInfo.isFile() || modelInfo.isSymbolicLink()) {
     throw new Error('The local semantic model or runtime path is not a regular file.');
   }
+  await assertLocalAiSandboxAvailable();
+  await assertLocalAiRuntimeIntegrity(runtime);
+  await assertRecommendationEmbeddingModelIntegrity(model);
   const selectedPort = await getFreePort(), key = randomUUID().replaceAll('-', '');
-  const process = spawn(runtime, [
+  const args = [
     '--model', model,
     '--host', '127.0.0.1',
     '--port', String(selectedPort),
@@ -91,12 +109,29 @@ async function startServer(): Promise<string> {
     '--pooling', 'mean',
     '--embedding',
     '--no-webui'
-  ], { cwd: dirname(runtime), stdio: 'ignore', windowsHide: true, env: { ...globalThis.process.env, GGML_LOG_LEVEL: 'error' } });
-  child = process;
+  ];
+  const launch = createLocalAiLaunchSpec(runtime, args, {
+    platform: process.platform,
+    allowUnsandboxed: process.env.NODE_ENV !== 'production' &&
+      process.platform === 'linux' && process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED === '1',
+    requireIsolation: process.env.NODE_ENV === 'production',
+    scopeName: 'maxer-local-ai-embedding-' + randomUUID().slice(0, 8) + '.service',
+    filesystemPaths: [...new Set([dirname(runtime), model])]
+  });
+  const environment: NodeJS.ProcessEnv = { ...globalThis.process.env, GGML_LOG_LEVEL: 'error' };
+  delete environment.MAXER_DATABASE_KEY;
+  const childProcess = spawn(launch.command, launch.args, {
+    cwd: dirname(runtime),
+    stdio: 'ignore',
+    windowsHide: true,
+    env: environment
+  });
+  child = childProcess;
+  systemdService = launch.systemdScope; 
   port = selectedPort;
   apiKey = key;
   modelPath = model;
-  process.once('exit', (code, signal) => {
+  childProcess.once('exit', (code, signal) => {
     if ((code !== null && code !== 0) || (signal && !['SIGTERM', 'SIGINT'].includes(signal))) {
       recordDiagnostic({
         scope: 'local-ai',
@@ -106,19 +141,21 @@ async function startServer(): Promise<string> {
         details: { modelId: MODEL_ID, exitCode: code, signal: signal ?? 'none' }
       });
     }
-    if (child === process) { child = null; port = null; apiKey = null; modelPath = null; }
+    if (child === childProcess) { child = null; port = null; apiKey = null; modelPath = null; systemdService = null; }
   });
-  process.once('error', (error) => {
+  childProcess.once('error', (error) => {
     recordException(error, {
       scope: 'local-ai',
       event: 'local-ai.embedding_runtime.process_error',
       details: { modelId: MODEL_ID }
     });
-    if (child === process) stopRecommendationEmbeddingServer();
+    if (child === childProcess) stopRecommendationEmbeddingServer();
   });
   const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
-    if (process.exitCode !== null) throw new Error('The semantic embedding runtime exited during startup.');
+    if (childProcess.exitCode !== null || childProcess.signalCode !== null) {
+      throw new Error('The semantic embedding runtime exited during startup.');
+    }
     try {
       const response = await fetch('http://127.0.0.1:' + selectedPort + '/health', { signal: AbortSignal.timeout(1500) });
       if (response.ok) return 'http://127.0.0.1:' + selectedPort + '/v1';
@@ -205,8 +242,17 @@ function cosine(left: Float32Array, right: Float32Array): number {
 
 export async function installRecommendationSemanticAssets(): Promise<{ modelPath: string; modelId: string }> {
   if (!getLocalAiRuntimePath()) throw new Error('Install the llama.cpp runtime from Local AI Settings first.');
+  await assertLocalAiSandboxAvailable();
   const path = await installRecommendationEmbeddingModel();
   return { modelPath: path, modelId: MODEL_ID };
+}
+
+export async function testRecommendationEmbedding(): Promise<{ ok: true; dimensions: number; elapsedMs: number }> {
+  const started = performance.now();
+  const vectors = await embedTexts(['Maxer semantic job matching setup verification.'], 'search_query');
+  const vector = vectors[0];
+  if (!vector || vector.length !== DIMENSIONS) throw new Error('The local embedding model did not return a valid 768-dimensional test vector.');
+  return { ok: true, dimensions: vector.length, elapsedMs: Number(Math.max(0, performance.now() - started).toFixed(2)) };
 }
 
 export function getRecommendationEmbeddingStatus() {

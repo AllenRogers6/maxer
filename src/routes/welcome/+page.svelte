@@ -255,7 +255,7 @@
     <section class="panel">
       <p class="eyebrow">02 · LOCAL AI</p>
       <h2>Use models and llama.cpp already on this computer</h2>
-      <p class="muted">Maxer searches common model folders and PATH for existing files. It does not download a model or install another llama.cpp binary. Files are verified and checksum-pinned when you adopt them after account creation.</p>
+      <p class="muted">This pre-account step can connect files already on your computer. After account creation, Settings includes the AI Model Setup Wizard for hardware checks, verified model and llama.cpp downloads, and automatic configuration.</p>
       <label class="check"><input type="checkbox" bind:checked={draft.enableLocalAi} /> Set up local AI with files already installed</label>
       <div class="field-grid">
         <label>Existing GGUF model
@@ -278,7 +278,7 @@
       <label>Model path (optional manual entry)<input bind:value={draft.modelPath} disabled={!draft.enableLocalAi} maxlength="4096" placeholder="/home/user/Models/model.gguf" /></label>
       <label>llama-server path (optional manual entry)<input bind:value={draft.runtimePath} disabled={!draft.enableLocalAi} maxlength="4096" placeholder="/usr/bin/llama-server" /></label>
       {#if !data.discoveredFiles.models.length || !data.discoveredFiles.runtimes.length}
-        <p class="fine">No matching files were found in the common locations. Install them yourself or leave local AI off; Maxer can scan again later from Preferences.</p>
+        <p class="fine">No matching files were found in the common locations. You can leave local AI off here and install a compatible model and runtime later from Settings → AI Model Setup Wizard.</p>
       {/if}
       <p class="fine">Only regular GGUF files and regular executable files are accepted. Maxer never runs an executable as part of discovery.</p>
     </section>

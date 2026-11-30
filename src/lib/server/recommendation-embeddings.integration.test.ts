@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
@@ -26,6 +27,7 @@ vi.mock('./local-ai.js', async (importOriginal) => {
 
 import { addManualJob } from './jobs.js';
 import { getDatabase } from './db/index.js';
+import { updateLocalAiSettings } from './local-ai.js';
 import {
   embedRecommendationJobsBatch,
   embedRecommendationProfile,
@@ -36,6 +38,7 @@ import {
 
 const MODEL_INDEX = 'nomic-embed-text-v1.5:layernorm-matryoshka-v2';
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalAllowUnsandboxed = process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED;
 let testDirectory: string;
 let database: ReturnType<typeof getDatabase>['sqlite'];
 
@@ -49,6 +52,7 @@ function vector(first: number, second = 0): Buffer {
 function spawnFakeRuntime(): ChildProcess {
   return Object.assign(new EventEmitter(), {
     exitCode: null,
+    signalCode: null,
     kill: vi.fn(() => true),
     pid: 12345,
     killed: false,
@@ -83,14 +87,32 @@ function addJob(title: string): string {
   }).id;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-recommendation-embeddings-'));
   process.env.MAXER_DATA_DIR = testDirectory;
+  process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED = '1';
   dependencies.runtimePath = join(testDirectory, 'llama-server');
-  dependencies.modelPath = join(testDirectory, 'nomic-embed-text-v1.5.gguf');
+  dependencies.modelPath = join(
+    testDirectory,
+    'local-ai',
+    'models',
+    'recommendation-embeddings',
+    'nomic-embed-text-v1.5.Q4_K_M.gguf'
+  );
   writeFileSync(dependencies.runtimePath, 'synthetic runtime');
-  writeFileSync(dependencies.modelPath, 'synthetic model');
+  mkdirSync(join(dependencies.modelPath, '..'), { recursive: true });
+  const modelBytes = Buffer.alloc(1024 * 1024);
+  modelBytes.write('GGUF', 0, 'ascii');
+  writeFileSync(dependencies.modelPath, modelBytes);
+  writeFileSync(
+    dependencies.modelPath + '.sha256',
+    createHash('sha256').update(modelBytes).digest('hex') + '\n'
+  );
   database = getDatabase().sqlite;
+  await updateLocalAiSettings({
+    runtimePath: dependencies.runtimePath,
+    runtimeSha256: createHash('sha256').update('synthetic runtime').digest('hex')
+  });
   const timestamp = new Date().toISOString();
   database.prepare(
     'INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)'
@@ -110,6 +132,8 @@ afterAll(() => {
   database.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalAllowUnsandboxed === undefined) delete process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED;
+  else process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED = originalAllowUnsandboxed;
   rmSync(testDirectory, { recursive: true, force: true });
 });
 
