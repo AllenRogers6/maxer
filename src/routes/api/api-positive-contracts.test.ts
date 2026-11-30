@@ -193,8 +193,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  feedPreview.run.mockReset();
-  feedPreview.run.mockResolvedValue({
+  feedPreview.mockReset();
+  feedPreview.mockResolvedValue({
     detectedFormat: 'json',
     jobs: [{
       title: 'Synthetic feed engineer',

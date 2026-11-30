@@ -204,10 +204,17 @@ beforeEach(() => {
     }]
   });
   boundaries.discoverLocalAiFiles.mockReset();
-  boundaries.discoverLocalAiFiles.mockResolvedValue({
-    runtimes: [{ path: '/tmp/synthetic-llama-server', kind: 'llama.cpp', available: true }],
-    models: [{ path: '/tmp/nomic-embed-text-v1.5.Q4_K_M.gguf', family: 'embedding', available: true }],
-    scannedDirectories: ['/tmp/maxer-api-specialized-contracts']
+  boundaries.discoverLocalAiFiles.mockReturnValue({
+    runtimes: [{
+      path: '/tmp/synthetic-llama-server',
+      filename: 'llama-server',
+      sizeBytes: 1024
+    }],
+    models: [{
+      path: '/tmp/nomic-embed-text-v1.5.Q4_K_M.gguf',
+      filename: 'nomic-embed-text-v1.5.Q4_K_M.gguf',
+      sizeBytes: 85 * 1024 * 1024
+    }]
   });
   boundaries.adoptLocalAiFiles.mockReset();
   boundaries.adoptLocalAiFiles.mockResolvedValue({ ok: true, adopted: ['runtime', 'model'] });
@@ -265,9 +272,13 @@ describe('application lifecycle routes', () => {
 
     const created = await createApplication(event('POST', '/api/applications', { jobId: job.id }));
     expect(created.status).toBe(201);
-    const application = await created.json() as { id: string; jobId: string; existing: boolean };
-    expect(application).toMatchObject({ jobId: job.id, existing: false });
+    const application = await created.json() as { id: string; existing: boolean };
+    expect(application).toMatchObject({ existing: false });
     expect(application.id).toMatch(/^[0-9a-f-]{36}$/i);
+    const persistedApplication = getDatabase().sqlite.prepare(
+      'SELECT job_posting_id AS jobId FROM applications WHERE id = ?'
+    ).get(application.id) as { jobId: string } | undefined;
+    expect(persistedApplication?.jobId).toBe(job.id);
 
     const listed = await listApplications(event('GET', '/api/applications'));
     assertSuccessful(listed, 'applications GET');
@@ -660,12 +671,6 @@ describe('source lifecycle and defaults routes', () => {
       { id: publicPageSource.id }
     ));
     assertSuccessful(policyUpdate, 'public page evidence-backed source policy PUT');
-    assertSuccessful(await patchSource(event(
-      'PATCH',
-      '/api/sources/' + publicPageSource.id,
-      { enabled: true },
-      { id: publicPageSource.id }
-    )), 'approved public page source enable PATCH');
     const testedSource = await testPublicPageSource(event(
       'POST',
       '/api/sources/' + publicPageSource.id + '/test',
@@ -675,6 +680,12 @@ describe('source lifecycle and defaults routes', () => {
     assertSuccessful(testedSource, 'public page source test POST');
     expect((await testedSource.json() as { count: number; pagesFetched: number }).count).toBe(1);
     expect(boundaries.collectPublicPageJobs).toHaveBeenCalledTimes(1);
+    assertSuccessful(await patchSource(event(
+      'PATCH',
+      '/api/sources/' + publicPageSource.id,
+      { enabled: true },
+      { id: publicPageSource.id }
+    )), 'successfully tested public page source enable PATCH');
 
     const bulkUpdate = await postSourceBulkUpdate(event('POST', '/api/sources/bulk', { enabled: false }));
     assertSuccessful(bulkUpdate, 'bulk source update POST');
@@ -755,7 +766,7 @@ describe('Local AI and career resource discovery routes', () => {
       '/api/career-learning-resources/recommendations',
       {
         occupationCode: '15-1252.00',
-        resourceUrl: 'https://learning.example.org/software-engineering',
+        resourceUrl: 'https://exercism.org/tracks',
         hidden: true
       }
     ));

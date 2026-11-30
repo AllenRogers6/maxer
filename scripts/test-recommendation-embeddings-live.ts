@@ -12,7 +12,8 @@ import { getDatabase } from '../src/lib/server/db/index.js';
 import {
   getLocalAiSettings,
   getLocalAiRuntimePath,
-  getRecommendationEmbeddingModelPath
+  getRecommendationEmbeddingModelPath,
+  discoverLocalAiFiles
 } from '../src/lib/server/local-ai.js';
 import {
   embedRecommendationJobsBatch,
@@ -130,28 +131,52 @@ async function runIsolatedSmoke(runtime: string, model: string): Promise<void> {
 function runParent(): void {
   const runtimeOverride = process.env.MAXER_RECOMMENDATION_LIVE_RUNTIME?.trim();
   const modelOverride = process.env.MAXER_RECOMMENDATION_LIVE_MODEL?.trim();
-  // This process reads the user's selected paths only. All SQLite writes happen in
-  // a fresh child process, so the normal Maxer database singleton is never reused.
-  const configurationDatabase = getDatabase().sqlite;
   let runtimePath: string | null = runtimeOverride || null;
   let modelPath: string | null = modelOverride || null;
-  try {
-    // Do not call getLocalAiRuntimePath() when the settings row is absent: its
-    // get-or-create helper would otherwise mutate the user's real workspace.
-    const hasLocalAiSettings = Boolean(configurationDatabase.prepare(
-      'SELECT 1 FROM local_ai_settings WHERE id = 1'
-    ).get());
-    if (!runtimePath && hasLocalAiSettings) runtimePath = getLocalAiRuntimePath();
-    if (!modelPath) modelPath = getRecommendationEmbeddingModelPath();
-  } finally {
-    // Release the read-only configuration connection before the potentially long
-    // model run. The child opens only its own isolated data directory.
-    configurationDatabase.close();
-  }
+  let configurationReadError: unknown;
+
+  // Explicit paths are sufficient for a live smoke run. Do not touch the user's
+  // real database when both are supplied; the isolated child owns all test writes.
   if (!runtimePath || !modelPath) {
+    let configurationDatabase: ReturnType<typeof getDatabase>['sqlite'] | null = null;
+    try {
+      configurationDatabase = getDatabase().sqlite;
+      // Avoid getLocalAiRuntimePath() when the settings row is absent: its
+      // get-or-create helper would otherwise mutate the user's real workspace.
+      const hasLocalAiSettings = Boolean(configurationDatabase.prepare(
+        'SELECT 1 FROM local_ai_settings WHERE id = 1'
+      ).get());
+      if (!runtimePath && hasLocalAiSettings) runtimePath = getLocalAiRuntimePath();
+      if (!modelPath) modelPath = getRecommendationEmbeddingModelPath();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/encrypted|database key|MAXER_DATABASE_KEY|could not be opened/i.test(message)) throw error;
+      configurationReadError = error;
+    } finally {
+      // Release the read-only configuration connection before the potentially long
+      // model run. The child opens only its own isolated data directory.
+      configurationDatabase?.close();
+    }
+  }
+
+  if (!runtimePath || !modelPath) {
+    // An encrypted workspace may be opened only through Electron's OS-backed key
+    // storage. Discover installed files without trying to bypass or export that key.
+    const discovered = discoverLocalAiFiles();
+    runtimePath ||= discovered.runtimes[0]?.path ?? null;
+    modelPath ||= discovered.models.find((item) =>
+      /nomic.*embed.*text.*v?1[._-]?5/i.test(item.filename)
+    )?.path ?? null;
+  }
+
+  if (!runtimePath || !modelPath) {
+    const databaseNote = configurationReadError
+      ? ' The saved Local AI settings could not be read because the workspace database is encrypted outside Electron.'
+      : '';
     throw new Error(
-      'Install llama.cpp and Nomic Embed Text v1.5 in Maxer Local AI Settings, or set ' +
-      'MAXER_RECOMMENDATION_LIVE_RUNTIME and MAXER_RECOMMENDATION_LIVE_MODEL to their file paths.'
+      databaseNote + 'Install llama.cpp and Nomic Embed Text v1.5 in Maxer Local AI Settings, ' +
+      'or set both MAXER_RECOMMENDATION_LIVE_RUNTIME and MAXER_RECOMMENDATION_LIVE_MODEL ' +
+      'to the already-installed file paths. The smoke test does not need your database encryption key.'
     );
   }
   const { runtime, model } = validateRuntimeAndModel(runtimePath, modelPath);
