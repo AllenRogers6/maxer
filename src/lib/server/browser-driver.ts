@@ -13,12 +13,10 @@ import {
   attachBrowserUploadDiagnosticListeners,
   boundedNetworkLength,
   classifyBrowserUploadRoute,
-  classifyUploadResponseStatus,
   normalizedNetworkMime,
   type BrowserUploadNetworkDiagnostic
 } from './browser-upload-diagnostics.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
-
 import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';

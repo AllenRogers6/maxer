@@ -1,5 +1,18 @@
 import type { Page, Request, Response } from 'playwright';
-import type { BrowserUploadNetworkDiagnostic } from './browser-driver.js';
+export interface BrowserUploadNetworkDiagnostic {
+  host: string;
+  routeClass: string;
+  method: string;
+  resourceType: string;
+  phase: 'request' | 'response' | 'failed';
+  status: number | null;
+  responseErrorCategory: string | null;
+  failureCode: string | null;
+  requestBytes: number | null;
+  responseBytes: number | null;
+  requestMime: string;
+  responseMime: string;
+}
 
 interface BrowserUploadRequestSnapshot {
   host: string;
