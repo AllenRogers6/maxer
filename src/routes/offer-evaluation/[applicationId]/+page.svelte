@@ -388,7 +388,7 @@
     <div class="offer-negotiation-preview">
       <div class="section-heading">
         <div><h3>Draft conversation message</h3><p>Generated only from the targets and context you entered. Review and personalize it before sending.</p></div>
-        <button class="secondary" type="button" onclick={copyNegotiationDraft} disabled={!negotiationMessage}>Copy draft</button>
+        <button class="secondary" type="button" onclick={copyNegotiationDraft} disabled={!negotiationMessage || !negotiationPosition.rangeValid}>Copy draft</button>
       </div>
       {#if negotiationMessage}
         <pre>{negotiationMessage}</pre>

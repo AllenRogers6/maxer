@@ -155,6 +155,19 @@ describe('offer evaluation', () => {
     expect(studio.factors.length).toBe(8);
   });
 
+  it('rejects a negotiation minimum above the target without saving invalid terms', () => {
+    const application = createOfferApplication();
+    const input = createEmptyOfferEvaluation();
+    input.negotiationPlan.targetAnnualBasePay = 80000;
+    input.negotiationPlan.minimumAnnualBasePay = 85000;
+
+    expect(() => saveOfferEvaluation(application.id, input)).toThrow(/minimum acceptable base pay cannot exceed/i);
+    expect(getOfferEvaluationStudio(application.id).evaluation.negotiationPlan).toMatchObject({
+      targetAnnualBasePay: null,
+      minimumAnnualBasePay: null
+    });
+  });
+
   it('returns not found for an unknown application and does not create orphan terms', () => {
     expect(() => getOfferEvaluationStudio(randomUUID())).toThrow(OfferEvaluationError);
     expect(() => saveOfferEvaluation(randomUUID(), createEmptyOfferEvaluation())).toThrow(/not found/i);

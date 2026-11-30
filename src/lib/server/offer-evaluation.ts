@@ -416,6 +416,11 @@ export function getOfferEvaluationStudio(applicationId: string): OfferEvaluation
 
 export function saveOfferEvaluation(applicationId: string, input: OfferEvaluation): OfferEvaluation {
   const normalized = parseOfferEvaluation(JSON.stringify(input));
+  if (normalized.negotiationPlan.minimumAnnualBasePay !== null &&
+      normalized.negotiationPlan.targetAnnualBasePay !== null &&
+      normalized.negotiationPlan.minimumAnnualBasePay > normalized.negotiationPlan.targetAnnualBasePay) {
+    throw new OfferEvaluationError('The minimum acceptable base pay cannot exceed the target base pay.', 400);
+  }
   const changed = getDatabase().sqlite.prepare(
     'UPDATE applications SET offer_evaluation_json = ?, updated_at = ? WHERE id = ?'
   ).run(JSON.stringify(normalized), new Date().toISOString(), applicationId).changes;
