@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
@@ -26,6 +27,7 @@ vi.mock('./local-ai.js', async (importOriginal) => {
 
 import { addManualJob } from './jobs.js';
 import { getDatabase } from './db/index.js';
+import { updateLocalAiSettings } from './local-ai.js';
 import {
   embedRecommendationJobsBatch,
   embedRecommendationProfile,
@@ -87,10 +89,27 @@ beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-recommendation-embeddings-'));
   process.env.MAXER_DATA_DIR = testDirectory;
   dependencies.runtimePath = join(testDirectory, 'llama-server');
-  dependencies.modelPath = join(testDirectory, 'nomic-embed-text-v1.5.gguf');
+  dependencies.modelPath = join(
+    testDirectory,
+    'local-ai',
+    'models',
+    'recommendation-embeddings',
+    'nomic-embed-text-v1.5.Q4_K_M.gguf'
+  );
   writeFileSync(dependencies.runtimePath, 'synthetic runtime');
-  writeFileSync(dependencies.modelPath, 'synthetic model');
+  mkdirSync(join(dependencies.modelPath, '..'), { recursive: true });
+  const modelBytes = Buffer.alloc(1024 * 1024);
+  modelBytes.write('GGUF', 0, 'ascii');
+  writeFileSync(dependencies.modelPath, modelBytes);
+  writeFileSync(
+    dependencies.modelPath + '.sha256',
+    createHash('sha256').update(modelBytes).digest('hex') + '\\n'
+  );
   database = getDatabase().sqlite;
+  await updateLocalAiSettings({
+    runtimePath: dependencies.runtimePath,
+    runtimeSha256: createHash('sha256').update('synthetic runtime').digest('hex')
+  });
   const timestamp = new Date().toISOString();
   database.prepare(
     'INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)'
