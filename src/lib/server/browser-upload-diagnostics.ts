@@ -169,7 +169,7 @@ export class BrowserUploadDiagnosticCollector {
   }
 }
 
-export function attachBrowserUploadDiagnosticListeners(page: Pick<Page, 'on'>, collector: BrowserUploadDiagnosticCollector): void {
+export function attachBrowserUploadDiagnosticListeners(page: Page, collector: BrowserUploadDiagnosticCollector): void {
   page.on('request', (request) => collector.observeRequest(request));
   page.on('response', (response) => collector.observeResponse(response));
   page.on('requestfailed', (request) => collector.observeFailure(request));

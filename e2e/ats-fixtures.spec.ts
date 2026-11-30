@@ -84,7 +84,7 @@ test('captures a real Chromium multipart upload request and response without URL
       return;
     }
     if (request.method === 'POST' && request.url?.startsWith('/api/uploads/resume')) {
-      request.resume();
+      request.on('data', () => undefined);
       request.on('end', () => {
         const body = Buffer.from('<uploaded>true</uploaded>');
         response.writeHead(201, {
