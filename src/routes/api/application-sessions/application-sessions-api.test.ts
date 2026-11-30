@@ -11,6 +11,7 @@ import { GET as getSession, PATCH as updateSession } from './[id]/+server.js';
 import { POST as claimNext } from './[id]/next/+server.js';
 import { PATCH as updateItem } from './[id]/items/[itemId]/+server.js';
 import { POST as approveApplicationReview } from '../applications/[id]/review/+server.js';
+import { GET as getAutoApply, POST as runAutoApply } from '../applications/[id]/auto-apply/+server.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -306,5 +307,33 @@ describe('uncertain submission recovery through the API', () => {
     ).all(applicationId)).toEqual([{ status: 'failed' }, { status: 'submitted' }]);
     expect(database.prepare('SELECT status FROM applications WHERE id = ?').get(applicationId))
       .toEqual({ status: 'applied' });
+  });
+});
+
+
+describe('Auto Apply API preflight', () => {
+  it('rejects an unprepared application before creating a browser session or queue', async () => {
+    const applicationId = createApplicationFixture();
+    const absentState = await getAutoApply(event('GET', '/api/applications/' + applicationId + '/auto-apply', {
+      id: applicationId
+    }));
+    expect(absentState.status).toBe(200);
+    expect(await absentState.json()).toEqual({ state: null });
+
+    const malformed = await runAutoApply(event('POST', '/api/applications/' + applicationId + '/auto-apply', {
+      id: applicationId
+    }, { action: 'submit' }));
+    expect(malformed.status).toBe(400);
+
+    const blocked = await runAutoApply(event('POST', '/api/applications/' + applicationId + '/auto-apply', {
+      id: applicationId
+    }, { action: 'start' }));
+    expect(blocked.status).toBe(409);
+    expect(await getAutoApply(event('GET', '/api/applications/' + applicationId + '/auto-apply', {
+      id: applicationId
+    })).then((response) => response.json())).toEqual({ state: null });
+    expect(getDatabase().sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM application_session_items WHERE application_id = ?'
+    ).get(applicationId)).toEqual({ count: 0 });
   });
 });

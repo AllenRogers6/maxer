@@ -17,7 +17,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 child.once('error', (error) => {
-  process.stderr.write('Unable to launch Playwright E2E tests.\\n' + error.message + '\\n');
+  process.stderr.write('Unable to launch Playwright E2E tests.\n' + error.message + '\n');
   process.exitCode = 1;
 });
 child.once('exit', (code, signal) => {

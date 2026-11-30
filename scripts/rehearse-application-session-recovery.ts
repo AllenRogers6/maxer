@@ -14,7 +14,8 @@ import {
   createApplicationSession,
   getApplicationSession,
   pauseApplicationSessionsForInterruption,
-  setApplicationSessionState
+  setApplicationSessionState,
+  updateApplicationSessionItemCheckpoint
 } from '../src/lib/server/application-automation.js';
 import { updateApplicationReview } from '../src/lib/server/application-preparation.js';
 import { recoverInterruptedApplicationSubmissions } from '../src/lib/server/application-submissions.js';
@@ -46,7 +47,9 @@ async function recoverAfterRestart(): Promise<void> {
     assert.throws(() => setApplicationSessionState(uncertainSession.id, 'resume'), /uncertain application outcome/i);
 
     const interrupted = database.prepare(`
-      SELECT i.status, i.last_error AS lastError, s.status AS sessionStatus, s.pause_reason_code AS pauseReasonCode
+      SELECT i.status, i.last_error AS lastError, i.checkpoint_step AS checkpointStep,
+             i.checkpoint_answer_hash AS checkpointAnswerHash, s.status AS sessionStatus,
+             s.pause_reason_code AS pauseReasonCode
       FROM application_session_items i
       JOIN application_sessions s ON s.id = i.session_id
       WHERE i.last_error LIKE 'Browser interrupted:%'
@@ -56,6 +59,8 @@ async function recoverAfterRestart(): Promise<void> {
     assert.match(interrupted.lastError, /^Browser interrupted:/);
     assert.equal(interrupted.sessionStatus, 'paused');
     assert.equal(interrupted.pauseReasonCode, 'browser_interrupted');
+    assert.equal(interrupted.checkpointStep, 7);
+    assert.equal(interrupted.checkpointAnswerHash, 'c'.repeat(64));
     const interruptedSession = database.prepare(`
       SELECT s.id FROM application_sessions s
       JOIN application_session_items i ON i.session_id = s.id
@@ -117,6 +122,7 @@ async function rehearse(): Promise<void> {
     );
 
     const interruptedBrowser = createFixture('lost-browser-' + randomUUID());
+    updateApplicationSessionItemCheckpoint(interruptedBrowser.itemId, 7, 'c'.repeat(64));
     pauseApplicationSessionsForInterruption(
       interruptedBrowser.applicationId,
       'Synthetic browser connection dropped while preparing the application.'

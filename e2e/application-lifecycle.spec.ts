@@ -130,6 +130,14 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   const applicationPayload = await applicationResponse.json() as { id: string };
   const applicationId = applicationPayload.id;
 
+  const emptyPreflight = await page.request.post('/api/applications/' + applicationId + '/auto-apply', {
+    data: { action: 'start' }
+  });
+  expect(emptyPreflight.status()).toBe(409);
+  expect((await emptyPreflight.json() as { error: string }).error).toMatch(/readiness|permission|resume/i);
+  expect(await (await page.request.get('/api/applications/' + applicationId + '/auto-apply')).json())
+    .toEqual({ state: null });
+
   const preparation = await page.request.patch('/api/applications/' + applicationId + '/preparation', {
     data: { resumeId: resumePayload.resume.id, tailoringId: null, coverLetterId: null, attachmentIds: [] }
   });
