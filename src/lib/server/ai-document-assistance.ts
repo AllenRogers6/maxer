@@ -542,7 +542,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       content: original
     },
     userRequest: instruction,
-    confirmedProfileEvidence: access.profileEvidence,
+    confirmedProfileEvidence: modelProfileEvidence,
     targetJob: access.targetJob
   });
   const schema: Record<string, unknown> = {
@@ -552,6 +552,21 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
     additionalProperties: false
   };
   const outputSchema = z.object({ revised: z.string().trim().min(1).max(outputLimit) }).strict();
+  const selectedProfileField: Record<string, string> = {
+    summary: 'summary',
+    skills: 'skills',
+    experience: 'experience',
+    education: 'education',
+    certifications: 'certifications',
+    projects: 'projects',
+    volunteer: 'volunteerExperience',
+    awards: 'awards',
+    languages: 'languages'
+  };
+  const modelProfileEvidence = Object.fromEntries(
+    Object.entries(access.profileEvidence)
+      .filter(([field]) => field !== selectedProfileField[input.sectionId])
+  );
   const client = getDatabase().sqlite;
   const consentId = randomUUID();
   const dataCategories = [
@@ -631,19 +646,8 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
         feedback = 'Return one non-empty revised string within the specified length limit and no other properties.';
         continue;
       }
-      const selectedProfileField: Record<string, string> = {
-        summary: 'summary',
-        skills: 'skills',
-        experience: 'experience',
-        education: 'education',
-        certifications: 'certifications',
-        projects: 'projects',
-        volunteer: 'volunteerExperience',
-        awards: 'awards',
-        languages: 'languages'
-      };
-      const otherSectionEvidence = Object.entries(access.profileEvidence)
-        .filter(([field, value]) => field !== selectedProfileField[input.sectionId] && Boolean(value))
+      const otherSectionEvidence = Object.entries(modelProfileEvidence)
+        .filter(([, value]) => Boolean(value))
         .map(([, value]) => value);
       const requiresMeaningfulChange = /\b(?:change|rewrite|tailor|match|adapt|align|target|improve|revise|update)\b/i.test(instruction);
       const copiedOtherSectionContent = hasCopiedOtherSectionContent(original, result.data.revised, otherSectionEvidence);
