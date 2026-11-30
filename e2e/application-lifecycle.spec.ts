@@ -1,19 +1,21 @@
 import { expect, test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
 import { attachSelectedApplicationDocumentsForSession } from '../src/lib/server/browser-assistance-attachments.js';
-import { PlaywrightBrowserDriver } from '../src/lib/server/browser-driver.js';
+import { PlaywrightBrowserDriver, setBrowserDriverFactoryForTest } from '../src/lib/server/browser-driver.js';
 import type {
   BrowserAttachmentRuntime,
   BrowserAttachmentSession
 } from '../src/lib/server/browser-assistance-attachments.js';
 import type { BrowserPage } from '../src/lib/server/browser-driver.js';
-import {
-  attachBrowserUploadDiagnosticListeners,
-  BrowserUploadDiagnosticCollector,
-  type BrowserUploadNetworkDiagnostic
-} from '../src/lib/server/browser-upload-diagnostics.js';
+import type { BrowserUploadNetworkDiagnostic } from '../src/lib/server/browser-upload-diagnostics.js';
+import { runApplicationAutoApply } from '../src/lib/server/application-auto-apply.js';
+import { saveApplicationAdapter, getActiveApplicationSessionItemForApplication } from '../src/lib/server/application-automation.js';
+import { addConnectedAccount, listSupportedAccountPlatforms } from '../src/lib/server/connected-accounts.js';
+import { createVault } from '../src/lib/server/vault.js';
+import { stopApplicationBrowserAssistance } from '../src/lib/server/browser-assistance.js';
 
 process.env.MAXER_DATA_DIR ??= process.env.MAXER_PLAYWRIGHT_EXACT_DATA_DIR ?? resolve('.playwright-data');
+process.env.MAXER_TEST_COMPONENT_HARNESS ??= '1';
 
 function makeResumePdf(): Buffer {
   const newline = String.fromCharCode(10);
@@ -349,4 +351,141 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     expect.objectContaining({ id: applicationId, status: 'applied' }),
     expect.objectContaining({ id: unsupportedApplicationPayload.id, status: 'saved' })
   ]));
+
+  // Exercise the production Auto Apply service with its normal browser-assistance
+  // session manager and a real managed Chromium driver. Only the employer host's
+  // HTTP responses are replaced; all navigation, form inspection, file input,
+  // multipart transfer, and queue transitions run through production code.
+  const autoApplyJob = await page.request.post('/api/jobs', {
+    headers: { origin: 'http://127.0.0.1:4173' },
+    data: {
+      title: 'Managed Browser Auto Apply Support Engineer',
+      employerName: 'Synthetic Managed Browser Employer',
+      locationText: 'Remote · US',
+      url: 'https://jobs.lever.co/maxer-managed-auto-apply/application',
+      descriptionText: 'Troubleshoot software systems, support customers, and document technical resolutions.'
+    }
+  });
+  expect(autoApplyJob.status()).toBe(201);
+  const autoApplyJobPayload = await autoApplyJob.json() as { id: string };
+  const autoApplyApplicationResponse = await page.request.post('/api/applications', {
+    headers: { origin: 'http://127.0.0.1:4173' },
+    data: { jobId: autoApplyJobPayload.id }
+  });
+  expect(autoApplyApplicationResponse.status()).toBe(201);
+  const autoApplyApplication = await autoApplyApplicationResponse.json() as { id: string };
+
+  const autoApplyPreparation = await page.request.patch(
+    '/api/applications/' + autoApplyApplication.id + '/preparation',
+    {
+      headers: { origin: 'http://127.0.0.1:4173' },
+      data: { resumeId: resumePayload.resume.id, tailoringId: null, coverLetterId: null, attachmentIds: [] }
+    }
+  );
+  expect(autoApplyPreparation.status()).toBe(200);
+
+  await createVault('managed-browser-auto-apply-vault-password');
+  const lever = listSupportedAccountPlatforms().find((platform) => platform.id === 'lever');
+  expect(lever, 'the seeded Lever platform must be available').toBeTruthy();
+  const browserAccount = addConnectedAccount({
+    platformId: lever!.id,
+    displayName: 'Synthetic managed-browser test account',
+    status: 'connected'
+  });
+  const adapter = saveApplicationAdapter({
+    platformId: 'lever',
+    employerName: 'Synthetic Managed Browser Employer',
+    host: 'jobs.lever.co',
+    evidenceUrl: 'https://jobs.lever.co/maxer-managed-auto-apply/application',
+    permissionNotes: 'Synthetic local browser fixture; no real employer is contacted.',
+    capabilities: ['open', 'autofill', 'attach_documents'],
+    inheritPermissionDefaults: false,
+    permissionConfirmed: true,
+    maxDailySubmissions: 1,
+    maxConcurrency: 1
+  });
+  expect(adapter.permissionStatus).toBe('approved');
+  expect(adapter.allowedCapabilities).toEqual(['open', 'autofill', 'attach_documents']);
+
+  let managedUploadBytes = 0;
+  let managedUploadResponseStatus: number | null = null;
+  const managedFixtureMarkup = `<!doctype html>
+    <html><head><title>Synthetic Lever application</title></head><body>
+      <main><h1>Application form</h1>
+        <form class="application-form">
+          <div data-testid="field">
+            <label for="resume-file">Upload resume</label>
+            <input id="resume-file" name="resume" type="file" accept=".pdf" required>
+            <span id="resume-file-name"></span>
+            <button id="remove-resume" type="button" hidden>Remove</button>
+            <span id="upload-error" role="alert"></span>
+          </div>
+          <button type="submit" aria-label="Submit application">Submit application</button>
+        </form>
+      </main>
+      <script>
+        const input = document.querySelector('#resume-file');
+        input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          const form = new FormData();
+          form.append('resume', file);
+          const response = await fetch('/uploads', { method: 'POST', body: form });
+          if (response.ok) {
+            document.querySelector('#resume-file-name').textContent = file.name;
+            document.querySelector('#remove-resume').hidden = false;
+          } else {
+            document.querySelector('#upload-error').textContent = 'Upload failed';
+          }
+        });
+      </script>
+    </html></body>`;
+  const releaseBrowserDriver = setBrowserDriverFactoryForTest(() => new PlaywrightBrowserDriver(async (request) => {
+    const url = new URL(request.url);
+    if (url.hostname !== 'jobs.lever.co') return null;
+    if (request.method === 'POST' && url.pathname === '/uploads') {
+      managedUploadBytes = request.body?.byteLength ?? 0;
+      managedUploadResponseStatus = 201;
+      return {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ accepted: true })
+      };
+    }
+    return {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+      body: managedFixtureMarkup
+    };
+  }));
+
+  try {
+    const autoApplyResult = await runApplicationAutoApply({
+      applicationId: autoApplyApplication.id,
+      accountId: browserAccount.id,
+      action: 'start'
+    });
+    expect(autoApplyResult.applicationId).toBe(autoApplyApplication.id);
+    expect(['paused', 'awaiting_approval']).toContain(autoApplyResult.status);
+    expect(managedUploadResponseStatus).toBe(201);
+    expect(managedUploadBytes).toBeGreaterThan(makeResumePdf().length);
+    expect(autoApplyResult.review?.attachments).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        files: expect.arrayContaining([
+          expect.objectContaining({
+            name: 'morgan-lee-lifecycle-resume.pdf',
+            evidenceSource: 'maxer_upload_verified'
+          })
+        ])
+      })
+    ]));
+    const autoApplyQueue = getActiveApplicationSessionItemForApplication(autoApplyApplication.id);
+    expect(autoApplyQueue).toMatchObject({
+      status: 'awaiting_approval',
+      sessionStatus: 'paused'
+    });
+  } finally {
+    await stopApplicationBrowserAssistance(autoApplyApplication.id).catch(() => false);
+    releaseBrowserDriver();
+  }
 });
