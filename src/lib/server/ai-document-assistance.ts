@@ -145,10 +145,20 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
     const sentenceStart = Math.max(prefix.lastIndexOf('.'), prefix.lastIndexOf('!'), prefix.lastIndexOf('?'), prefix.lastIndexOf('\n'));
     const sentencePrefix = prefix.slice(sentenceStart + 1).replace(/^\s*[•●▪◦*-]\s*/, '').trim();
     const followingText = candidate.slice(matchIndex + name.length);
-    const startsMultiWordName = /^\s+[A-Z][A-Za-z0-9+#.-]{2,}\b/.test(followingText);
+    const startsMultiWordName = /^\\s+[A-Z][A-Za-z0-9+#.-]{2,}\\b/.test(followingText);
     const identifierLike = /[a-z][A-Z0-9]|[A-Z]{2,}/.test(name);
-    // Sentence-initial resume verbs are ordinary grammar, while names and identifiers remain checked.
-    if (!sentencePrefix && !startsMultiWordName && !identifierLike && sentenceStartActionWords.has(name.toLowerCase())) continue;
+    const nameParts = name.split('-');
+    const genericDescriptorSuffixes = new Set([
+      'based', 'centered', 'centred', 'driven', 'focused', 'friendly', 'led',
+      'minded', 'oriented', 'paced', 'ready'
+    ]);
+    const evidenceWords = normalizedWords(allowedEvidence + ' ' + contextEvidence);
+    const supportedHyphenatedDescriptor = nameParts.length === 2 &&
+      genericDescriptorSuffixes.has(nameParts[1]!.toLowerCase()) &&
+      evidenceWords.has([...normalizedWords(nameParts[0]!)][0] ?? nameParts[0]!.toLowerCase());
+    // Sentence-initial verbs and evidence-backed hyphenated descriptors are ordinary resume language.
+    if (!sentencePrefix && !startsMultiWordName && !identifierLike &&
+      (sentenceStartActionWords.has(name.toLowerCase()) || supportedHyphenatedDescriptor)) continue;
     if (!(normalizedEvidence + ' ' + normalizeAiText(contextEvidence)).includes(normalizeAiText(name))) return true;
   }
   return false;
