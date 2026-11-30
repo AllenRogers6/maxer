@@ -118,8 +118,8 @@ export interface EmployerFileInput {
   progressPercent: number | null;
 }
 
-export function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 'name' | 'testId' | 'automationId' | 'label'>): string {
-  return [input.id, input.name, input.testId, input.automationId, input.label]
+export function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 'name' | 'testId' | 'automationId' | 'accessibleLabel'>): string {
+  return [input.id, input.name, input.testId, input.automationId, input.accessibleLabel]
     .map((value) => value.trim().toLowerCase())
     .join('\u0000');
 }
