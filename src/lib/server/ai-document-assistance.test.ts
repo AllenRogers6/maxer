@@ -354,6 +354,41 @@ describe('Resume Studio section rewrite guardrails', () => {
     )).toBe(false);
   });
 
+  it('rejects a professional summary that appends standalone work-history text', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = 'Motivated and dependable individual with strong communication and teamwork skills.';
+    const revised = original + '\\n\\nPM Shift';
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      original,
+      revised,
+      'Motivated and dependable individual with strong communication and teamwork skills. PM Shift',
+      false,
+      ['PM Shift'],
+      true
+    )).toBe(false);
+  });
+
+  it('rejects unchanged summaries when the user explicitly asks for a rewrite', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = 'Motivated and dependable individual with strong communication and teamwork skills.';
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      original,
+      original,
+      original,
+      false,
+      [],
+      true
+    )).toBe(false);
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      original,
+      original,
+      original
+    )).toBe(true);
+  });
+
   it('rejects empty or unsupported section rewrites', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     expect(validateResumeBuilderSectionRewrite('summary', '', 'New summary', 'Profile evidence')).toBe(false);
