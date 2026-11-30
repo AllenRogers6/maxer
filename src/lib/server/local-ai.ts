@@ -1166,7 +1166,14 @@ export function getRecommendationEmbeddingModelPath(): string | null {
 
 export async function installRecommendationEmbeddingModel(): Promise<string> {
   const existing = getRecommendationEmbeddingModelPath();
-  if (existing) return existing;
+  if (existing) {
+    try {
+      await assertManagedModelIntegrity(existing);
+      return existing;
+    } catch {
+      // Replace a corrupted managed copy using the pinned upstream SHA-256.
+    }
+  }
   const artifact = await resolveModelFile(RECOMMENDATION_EMBEDDING_MODEL);
   assertDiskSpace(getModelDiskRequirement(artifact.size), RECOMMENDATION_EMBEDDING_MODEL.name);
   const directory = privateDirectory('models', 'recommendation-embeddings');
@@ -1793,6 +1800,37 @@ async function installModel(modelId: string, preResolved?: Array<{ revision: str
   setInstallState({ downloadedBytes: totalBytes, totalBytes, message: model.name + ' and its writing adapter were checksum-verified.' });
 }
 
+async function ensureLocalAiRuntimeInstalled(): Promise<void> {
+  const existing = getLocalAiRuntimePath();
+  if (!existing) {
+    await installRuntime();
+    return;
+  }
+  try {
+    await assertLocalAiRuntimeIntegrity(existing);
+  } catch (error) {
+    if (!isManagedRuntimePath(existing)) throw error;
+    setInstallState({ phase: 'runtime', message: 'The managed llama.cpp runtime failed its integrity check. Reinstalling the official verified runtime…' });
+    await installRuntime();
+  }
+}
+
+async function hasVerifiedManagedModel(model: LocalAiModel): Promise<boolean> {
+  const basePath = modelFilePath(model.id);
+  if (!basePath) return false;
+  try {
+    await assertManagedModelIntegrity(basePath);
+    if (model.adapterFilename) {
+      const adapterPath = modelAdapterFilePath(model.id);
+      if (!adapterPath) return false;
+      await assertManagedModelIntegrity(adapterPath);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function startLocalAiInstall(
   kind: 'recommended' | 'runtime' | 'model' | 'embedding',
   modelId?: string,
@@ -1864,7 +1902,7 @@ export async function startLocalAiInstall(
   void (async () => {
     try {
       if (kind === 'embedding') {
-        if (!getLocalAiRuntimePath()) await installRuntime();
+        await ensureLocalAiRuntimeInstalled();
         await installRecommendationEmbeddingModel();
         setInstallState({
           status: 'completed',
@@ -1889,15 +1927,20 @@ export async function startLocalAiInstall(
       const model = MODELS.find((item) => item.id === chosen);
       const shouldInstallGenerationModel = kind === 'model' || (kind === 'recommended' && !embeddingsOnly && !deterministicOnly);
       let resolvedModelFiles: Awaited<ReturnType<typeof resolveModelArtifacts>> | undefined;
-      if (shouldInstallGenerationModel) {
+      const modelAlreadyVerified = shouldInstallGenerationModel && model
+        ? await hasVerifiedManagedModel(model)
+        : false;
+      if (shouldInstallGenerationModel && !modelAlreadyVerified) {
         if (!model) throw new Error('The selected model is not in Maxer’s verified catalogue.');
         setInstallState({ phase: 'metadata', message: 'Verifying the model repository, Apache-2.0 license, revision, file size, and SHA-256…' });
         resolvedModelFiles = await resolveModelArtifacts(model);
         const totalBytes = resolvedModelFiles.reduce((total, item) => total + item.size, 0);
         assertDiskSpace(getModelDiskRequirement(totalBytes) + 1024 * 1024 * 1024, model.name);
+      } else if (modelAlreadyVerified) {
+        setInstallState({ phase: 'model', message: model?.name + ' is already installed. Rechecking its saved SHA-256 before reuse…' });
       }
 
-      if (!getLocalAiRuntimePath() && kind === 'recommended' && !deterministicOnly) await installRuntime();
+      if (kind === 'recommended' && !deterministicOnly) await ensureLocalAiRuntimeInstalled();
 
       if (deterministicOnly) {
         const timestamp = new Date().toISOString();
@@ -1939,8 +1982,11 @@ export async function startLocalAiInstall(
         return;
       }
 
-      if (!model || !resolvedModelFiles) throw new Error('The selected generation model could not be resolved.');
-      await installModel(chosen, resolvedModelFiles);
+      if (!model) throw new Error('The selected generation model could not be resolved.');
+      if (!modelAlreadyVerified) {
+        if (!resolvedModelFiles) throw new Error('The selected generation model metadata could not be verified.');
+        await installModel(chosen, resolvedModelFiles);
+      }
       if (kind === 'model') {
         await saveSettings({
           provider: 'local',
@@ -1951,12 +1997,15 @@ export async function startLocalAiInstall(
         setInstallState({
           status: 'completed',
           phase: 'complete',
-          message: 'The selected model was downloaded and SHA-256 verified. Install or select a compatible runtime, then run the local model test before enabling generation.',
+          message: modelAlreadyVerified
+            ? 'The selected model and any writing adapter were reverified against their saved SHA-256 checksums.'
+            : 'The selected model was downloaded and SHA-256 verified. Install or select a compatible runtime, then run the local model test before enabling generation.',
           completedAt: new Date().toISOString()
         });
         return;
       }
       if (options.enableJobMatching) {
+        await ensureLocalAiRuntimeInstalled();
         setInstallState({ phase: 'embedding', message: 'Installing the optional Nomic job-matching model…' });
         await installRecommendationEmbeddingModel();
       }
