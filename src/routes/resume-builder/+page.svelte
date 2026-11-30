@@ -469,6 +469,10 @@
       aiError = 'Choose a section with editable text.';
       return;
     }
+    if (aiJobPostingId && !data.ai.jobContextEnabled) {
+      aiError = 'Saved-job details are excluded by your AI data-access settings. Enable “Include job descriptions” in Preferences → AI data access, then retry.';
+      return;
+    }
     if (!aiConsent) {
       aiError = 'Confirm consent before sending this section to the configured AI provider.';
       return;
@@ -1185,7 +1189,11 @@
               {/each}
             </select>
           </label>
-          <p class="fine-print">Job details are shared only when the “Include job descriptions” permission is enabled in AI Settings. The posting can guide relevance but cannot be used as proof of your qualifications.</p>
+          {#if aiJobPostingId && !data.ai.jobContextEnabled}
+            <p class="error" role="alert">Saved-job details are not being sent because “Include job descriptions” is disabled in AI data-access settings. Enable it in Preferences before requesting a job-targeted rewrite.</p>
+          {:else}
+            <p class="fine-print">Selected job details are shared only when “Include job descriptions” is enabled in AI data-access settings. The posting can guide relevance but cannot prove your qualifications.</p>
+          {/if}
           <label>What should the AI change?
             <textarea bind:value={aiInstruction} rows="5" maxlength="1500" disabled={aiLoading} placeholder="Example: Rewrite this summary for an entry-level help desk role. Keep it concise and emphasize the customer support experience already in my profile."></textarea>
           </label>
