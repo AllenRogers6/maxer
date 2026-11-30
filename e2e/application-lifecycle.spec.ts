@@ -15,25 +15,35 @@ import {
 process.env.MAXER_DATA_DIR ??= process.env.MAXER_PLAYWRIGHT_EXACT_DATA_DIR ?? resolve('.playwright-data');
 
 function makeResumePdf(): Buffer {
-  const text = 'Morgan Lee\\nMinneapolis MN\\nmorgan.lee@example.test\\nSupport Engineer\\nCustomer service and technical troubleshooting';
-  const stream = 'BT /F1 12 Tf 72 740 Td (' + text.replace(/\\\\/g, '\\\\\\\\').replace(/\\(/g, '\\\\(').replace(/\\)/g, '\\\\)').replace(/\\n/g, ') Tj 0 -18 Td (') + ') Tj ET';
+  const newline = String.fromCharCode(10);
+  const lines = [
+    'Morgan Lee',
+    'Minneapolis MN',
+    'morgan.lee@example.test',
+    'Support Engineer',
+    'Customer service and technical troubleshooting'
+  ];
+  const stream = 'BT /F1 12 Tf 72 740 Td (' +
+    lines.join(') Tj 0 -18 Td (') + ') Tj ET';
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    '<< /Length ' + Buffer.byteLength(stream) + ' >>\\nstream\\n' + stream + '\\nendstream'
+    '<< /Length ' + Buffer.byteLength(stream) + ' >>' + newline +
+      'stream' + newline + stream + newline + 'endstream'
   ];
-  let output = '%PDF-1.7\\n';
+  let output = '%PDF-1.7' + newline;
   const offsets = [0];
   for (let index = 0; index < objects.length; index += 1) {
     offsets.push(Buffer.byteLength(output, 'binary'));
-    output += (index + 1) + ' 0 obj\\n' + objects[index] + '\\nendobj\\n';
+    output += (index + 1) + ' 0 obj' + newline + objects[index] + newline + 'endobj' + newline;
   }
   const xrefOffset = Buffer.byteLength(output, 'binary');
-  output += 'xref\\n0 ' + (objects.length + 1) + '\\n0000000000 65535 f \\n';
-  for (const offset of offsets.slice(1)) output += String(offset).padStart(10, '0') + ' 00000 n \\n';
-  output += 'trailer\\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\\nstartxref\\n' + xrefOffset + '\\n%%EOF\\n';
+  output += 'xref' + newline + '0 ' + (objects.length + 1) + newline + '0000000000 65535 f ' + newline;
+  for (const offset of offsets.slice(1)) output += String(offset).padStart(10, '0') + ' 00000 n ' + newline;
+  output += 'trailer' + newline + '<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>' + newline +
+    'startxref' + newline + xrefOffset + newline + '%%EOF' + newline;
   return Buffer.from(output, 'binary');
 }
 
