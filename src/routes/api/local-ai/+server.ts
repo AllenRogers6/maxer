@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { getLocalAiInstallState, getLocalAiOverview, startLocalAiInstall, updateLocalAiSettings, type LocalAiSettings } from '#lib/server/local-ai.js';
+import { getLocalAiOverview, startLocalAiInstall, updateLocalAiSettings, type LocalAiSettings } from '#lib/server/local-ai.js';
 import type { RequestHandler } from './$types.js';
 
 const settingsSchema = z.object({
@@ -67,11 +67,6 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Local AI installation could not start.' }, { status: 400 });
   }
-};
-
-export const GET_INSTALL_STATE: RequestHandler = ({ locals }) => {
-  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  return json({ install: getLocalAiInstallState() });
 };
 
 export const PATCH: RequestHandler = async ({ locals, request }) => {
