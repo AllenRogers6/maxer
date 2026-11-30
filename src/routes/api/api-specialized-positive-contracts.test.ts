@@ -34,6 +34,7 @@ import { PUT as putSourcePermissions } from './sources/[id]/permissions/+server.
 import { GET as getLocalAiDiscovery, POST as postLocalAiDiscovery } from './local-ai/discover/+server.js';
 import { POST as testLocalAi } from './local-ai/test/+server.js';
 import { POST as installLocalAi } from './local-ai/install/+server.js';
+import { POST as startLocalAiModelInstall } from './local-ai/+server.js';
 import { POST as benchmarkSemanticRecommendations } from './recommendations/semantic/benchmark/+server.js';
 import { POST as exportResumeBuilderDocument } from './resume-builder/+server.js';
 import { POST as postResumeBuilderAiRewrite } from './resume-builder/ai-rewrite/+server.js';
@@ -53,6 +54,7 @@ const boundaries = vi.hoisted(() => ({
   discoverLocalAiFiles: vi.fn(),
   adoptLocalAiFiles: vi.fn(),
   testLocalAi: vi.fn(),
+  startLocalAiInstall: vi.fn(),
   collectPublicPageJobs: vi.fn(),
   benchmarkEmbeddings: vi.fn(),
   attachSelectedDocuments: vi.fn(),
@@ -89,6 +91,7 @@ vi.mock('#lib/server/local-ai.js', async (importOriginal) => {
     discoverLocalAiFiles: boundaries.discoverLocalAiFiles,
     adoptLocalAiFiles: boundaries.adoptLocalAiFiles,
     testLocalAi: boundaries.testLocalAi,
+    startLocalAiInstall: boundaries.startLocalAiInstall,
     removeManagedLocalAiFiles: boundaries.removeManagedLocalAiFiles,
     getLocalAiOverview: boundaries.getLocalAiOverview
   };
@@ -219,6 +222,20 @@ beforeEach(() => {
   boundaries.adoptLocalAiFiles.mockResolvedValue({ ok: true, adopted: ['runtime', 'model'] });
   boundaries.testLocalAi.mockReset();
   boundaries.testLocalAi.mockResolvedValue({ ok: true, model: 'synthetic-local-model', latencyMs: 2 });
+  boundaries.startLocalAiInstall.mockReset();
+  boundaries.startLocalAiInstall.mockResolvedValue({
+    id: 'synthetic-local-ai-install',
+    kind: 'recommended',
+    status: 'running',
+    phase: 'starting',
+    message: 'Synthetic install started.',
+    modelId: 'qwen35-general-4b',
+    downloadedBytes: 0,
+    totalBytes: null,
+    error: null,
+    startedAt: '2026-11-30T00:00:00.000Z',
+    completedAt: null
+  });
   boundaries.collectPublicPageJobs.mockReset();
   boundaries.collectPublicPageJobs.mockResolvedValue({
     jobs: [{
@@ -743,6 +760,40 @@ describe('Local AI and career resource discovery routes', () => {
       modelId: 'synthetic/nomic-embed-text'
     }));
     expect(deprecatedInstall.status).toBe(410);
+  });
+
+  it('starts a verified local-AI installation only for an authenticated owner and a valid request', async () => {
+    const response = await startLocalAiModelInstall(event('POST', '/api/local-ai', {
+      kind: 'recommended',
+      modelId: 'qwen35-general-4b',
+      enableJobMatching: true
+    }));
+    expect(response.status).toBe(202);
+    expect(await response.json()).toMatchObject({
+      install: {
+        id: 'synthetic-local-ai-install',
+        status: 'running',
+        modelId: 'qwen35-general-4b'
+      }
+    });
+    expect(boundaries.startLocalAiInstall).toHaveBeenCalledWith('recommended', 'qwen35-general-4b', {
+      enableJobMatching: true
+    });
+
+    const missingModelId = await startLocalAiModelInstall(event('POST', '/api/local-ai', { kind: 'model' }));
+    expect(missingModelId.status).toBe(400);
+
+    const unexpectedField = await startLocalAiModelInstall(event('POST', '/api/local-ai', {
+      kind: 'runtime',
+      shellCommand: 'should-not-be-accepted'
+    }));
+    expect(unexpectedField.status).toBe(400);
+
+    const unauthorized = await startLocalAiModelInstall(event('POST', '/api/local-ai', {
+      kind: 'runtime'
+    }, {}, 0));
+    expect(unauthorized.status).toBe(401);
+    expect(boundaries.startLocalAiInstall).toHaveBeenCalledTimes(1);
   });
 
   it('validates career-resource discovery and records a valid owner preference', async () => {
