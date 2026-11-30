@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { getDatabase } from '#lib/server/db/index.js';
 import { addManualJob } from '#lib/server/jobs.js';
 import { BROWSER_EXTENSION_PERMISSIONS } from '#lib/server/browser-extension-connections.js';
+import { SOURCE_JOB_CAPABILITIES } from '#lib/server/source-adapter.js';
 
 import { GET as listApplications, POST as createApplication } from './applications/+server.js';
 import { GET as getApplicationPreparation, PATCH as patchApplicationPreparation } from './applications/[id]/preparation/+server.js';
@@ -26,6 +27,12 @@ import { POST as setupLocalAi } from './local-ai/setup/+server.js';
 import { POST as searchLocalAiModels } from './local-ai/search/+server.js';
 import { POST as discoverCareerResources } from './career-learning-resources/discover/+server.js';
 import { POST as setCareerRecommendationPreference } from './career-learning-resources/recommendations/+server.js';
+import { POST as testPublicPageSource } from './sources/[id]/test/+server.js';
+import { PUT as putSourcePermissions } from './sources/[id]/permissions/+server.js';
+import { GET as getLocalAiDiscovery, POST as postLocalAiDiscovery } from './local-ai/discover/+server.js';
+import { POST as testLocalAi } from './local-ai/test/+server.js';
+import { POST as installLocalAi } from './local-ai/install/+server.js';
+import { POST as benchmarkSemanticRecommendations } from './recommendations/semantic/benchmark/+server.js';
 import { POST as exportResumeBuilderDocument } from './resume-builder/+server.js';
 
 const answerBoundary = vi.hoisted(() => ({ questions: vi.fn(), save: vi.fn() }));
@@ -33,7 +40,12 @@ const answerBoundary = vi.hoisted(() => ({ questions: vi.fn(), save: vi.fn() }))
 const boundaries = vi.hoisted(() => ({
   rerank: vi.fn(),
   searchModels: vi.fn(),
-  discoverResources: vi.fn()
+  discoverResources: vi.fn(),
+  discoverLocalAiFiles: vi.fn(),
+  adoptLocalAiFiles: vi.fn(),
+  testLocalAi: vi.fn(),
+  collectPublicPageJobs: vi.fn(),
+  benchmarkEmbeddings: vi.fn()
 }));
 
 vi.mock('#lib/server/local-ai-reranker.js', async (importOriginal) => {
@@ -50,7 +62,21 @@ vi.mock('#lib/server/application-automation.js', async (importOriginal) => {
 });
 vi.mock('#lib/server/local-ai.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/local-ai.js')>();
-  return { ...actual, searchHuggingFaceModels: boundaries.searchModels };
+  return {
+    ...actual,
+    searchHuggingFaceModels: boundaries.searchModels,
+    discoverLocalAiFiles: boundaries.discoverLocalAiFiles,
+    adoptLocalAiFiles: boundaries.adoptLocalAiFiles,
+    testLocalAi: boundaries.testLocalAi
+  };
+});
+vi.mock('#lib/server/public-pages.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/public-pages.js')>();
+  return { ...actual, collectPublicPageJobs: boundaries.collectPublicPageJobs };
+});
+vi.mock('#lib/server/recommendation-embeddings.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/recommendation-embeddings.js')>();
+  return { ...actual, benchmarkRecommendationVectorStrategies: boundaries.benchmarkEmbeddings };
 });
 vi.mock('#lib/server/career-resource-discovery.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/career-resource-discovery.js')>();
@@ -128,6 +154,37 @@ beforeEach(() => {
       url: 'https://learning.example.org/software-engineering',
       content: 'A synthetic resource used by the API contract test.'
     }]
+  });
+  boundaries.discoverLocalAiFiles.mockReset();
+  boundaries.discoverLocalAiFiles.mockResolvedValue({
+    runtimes: [{ path: '/tmp/synthetic-llama-server', kind: 'llama.cpp', available: true }],
+    models: [{ path: '/tmp/nomic-embed-text-v1.5.Q4_K_M.gguf', family: 'embedding', available: true }],
+    scannedDirectories: ['/tmp/maxer-api-specialized-contracts']
+  });
+  boundaries.adoptLocalAiFiles.mockReset();
+  boundaries.adoptLocalAiFiles.mockResolvedValue({ ok: true, adopted: ['runtime', 'model'] });
+  boundaries.testLocalAi.mockReset();
+  boundaries.testLocalAi.mockResolvedValue({ ok: true, model: 'synthetic-local-model', latencyMs: 2 });
+  boundaries.collectPublicPageJobs.mockReset();
+  boundaries.collectPublicPageJobs.mockResolvedValue({
+    jobs: [{
+      title: 'Synthetic public-page support role',
+      employerName: 'Synthetic Public Page Employer',
+      locationText: 'Remote · US',
+      postedAt: null,
+      sourceUrl: 'https://careers.example.org/jobs/support'
+    }],
+    discoveredBoards: [],
+    pagesFetched: 1,
+    requestLimitReached: false,
+    pageLimitReached: false,
+    timeLimitReached: false
+  });
+  boundaries.benchmarkEmbeddings.mockReset();
+  boundaries.benchmarkEmbeddings.mockResolvedValue({
+    ready: false,
+    reason: 'A live embedding runtime is not configured in this isolated API test.',
+    rows: []
   });
 });
 
@@ -406,6 +463,14 @@ describe('recommendation service routes', () => {
     }));
     expect(reset.status).toBe(202);
     expect((await reset.json() as { ok: boolean }).ok).toBe(true);
+
+    const benchmark = await benchmarkSemanticRecommendations(event(
+      'POST',
+      '/api/recommendations/semantic/benchmark'
+    ));
+    expect(benchmark.status).toBe(409);
+    expect((await benchmark.json() as { benchmark: { ready: boolean } }).benchmark.ready).toBe(false);
+    expect(boundaries.benchmarkEmbeddings).toHaveBeenCalled();
   });
 });
 
@@ -434,6 +499,37 @@ describe('source lifecycle and defaults routes', () => {
     assertSuccessful(history, 'source history GET');
     expect(await history.json()).toMatchObject({ events: expect.any(Array), hasMore: false });
 
+    const publicPage = await createSource(event('POST', '/api/sources', {
+      kind: 'public_page',
+      displayName: 'Synthetic public careers page',
+      identifier: 'https://careers.example.org/jobs'
+    }));
+    expect(publicPage.status).toBe(201);
+    const publicPageSource = await publicPage.json() as { id: string };
+    const allowedCapabilities = new Set(['jobs.discover', 'jobs.fetch_details']);
+    const permissionUpdate = await putSourcePermissions(event(
+      'PUT',
+      '/api/sources/' + publicPageSource.id + '/permissions',
+      {
+        capabilities: SOURCE_JOB_CAPABILITIES.map((capability) => ({
+          capability,
+          usesDefault: false,
+          allowed: allowedCapabilities.has(capability)
+        }))
+      },
+      { id: publicPageSource.id }
+    ));
+    assertSuccessful(permissionUpdate, 'source permissions PUT');
+    const testedSource = await testPublicPageSource(event(
+      'POST',
+      '/api/sources/' + publicPageSource.id + '/test',
+      undefined,
+      { id: publicPageSource.id }
+    ));
+    assertSuccessful(testedSource, 'public page source test POST');
+    expect((await testedSource.json() as { count: number; pagesFetched: number }).count).toBe(1);
+    expect(boundaries.collectPublicPageJobs).toHaveBeenCalledTimes(1);
+
     const defaults = await getSourceDefaults(event('GET', '/api/sources/policy-defaults'));
     assertSuccessful(defaults, 'source policy defaults GET');
     const values = (await defaults.json() as { defaults: Record<string, boolean> }).defaults;
@@ -461,6 +557,27 @@ describe('Local AI and career resource discovery routes', () => {
     expect((await response.json() as { models: Array<{ id: string }> }).models)
       .toEqual(expect.arrayContaining([expect.objectContaining({ id: 'synthetic-org/nomic-embed-text-gguf' })]));
     expect(boundaries.searchModels).toHaveBeenCalledWith('nomic embedding', false);
+
+    const discovered = await getLocalAiDiscovery(event('GET', '/api/local-ai/discover'));
+    assertSuccessful(discovered, 'Local AI discovery GET');
+    expect((await discovered.json() as { models: Array<{ path: string }> }).models[0]?.path)
+      .toContain('nomic-embed-text-v1.5');
+
+    const adopted = await postLocalAiDiscovery(event('POST', '/api/local-ai/discover', {
+      runtimePath: '/tmp/synthetic-llama-server',
+      modelPath: '/tmp/nomic-embed-text-v1.5.Q4_K_M.gguf'
+    }));
+    assertSuccessful(adopted, 'Local AI discovery adoption POST');
+    expect(boundaries.adoptLocalAiFiles).toHaveBeenCalled();
+
+    const tested = await testLocalAi(event('POST', '/api/local-ai/test'));
+    assertSuccessful(tested, 'Local AI connectivity test POST');
+    expect((await tested.json() as { ok: boolean }).ok).toBe(true);
+
+    const deprecatedInstall = await installLocalAi(event('POST', '/api/local-ai/install', {
+      modelId: 'synthetic/nomic-embed-text'
+    }));
+    expect(deprecatedInstall.status).toBe(410);
   });
 
   it('validates career-resource discovery and records a valid owner preference', async () => {
