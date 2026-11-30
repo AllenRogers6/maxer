@@ -410,10 +410,12 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
 
   let managedUploadBytes = 0;
   let managedUploadResponseStatus: number | null = null;
+  let managedSubmissionCount = 0;
+  let managedSubmissionBody = Buffer.alloc(0);
   const managedFixtureMarkup = `<!doctype html>
     <html><head><title>Synthetic Lever application</title></head><body>
       <main><h1>Application form</h1>
-        <form class="application-form">
+        <form class="application-form" method="post" action="/confirmation" enctype="multipart/form-data">
           <div data-testid="field">
             <label for="resume-file">Upload resume</label>
             <input id="resume-file" name="resume" type="file" accept=".pdf" required>
@@ -451,6 +453,16 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
         status: 201,
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ accepted: true })
+      };
+    }
+    if (request.method === 'POST' && url.pathname === '/confirmation') {
+      managedSubmissionCount += 1;
+      managedSubmissionBody = Buffer.from(request.body ?? Buffer.alloc(0));
+      return {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+        body: '<!doctype html><html><head><title>Application confirmation</title></head><body><main><h1>Thank you for applying</h1><p>Application received.</p><p>Application reference: SYNTH-LEVER-12345</p></main></body></html>',
+        submission: true
       };
     }
     return {
