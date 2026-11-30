@@ -145,7 +145,7 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
     const sentenceStart = Math.max(prefix.lastIndexOf('.'), prefix.lastIndexOf('!'), prefix.lastIndexOf('?'), prefix.lastIndexOf('\n'));
     const sentencePrefix = prefix.slice(sentenceStart + 1).replace(/^\s*[•●▪◦*-]\s*/, '').trim();
     const followingText = candidate.slice(matchIndex + name.length);
-    const startsMultiWordName = /^\\s+[A-Z][A-Za-z0-9+#.-]{2,}\\b/.test(followingText);
+    const startsMultiWordName = /^\s+[A-Z][A-Za-z0-9+#.-]{2,}\b/.test(followingText);
     const identifierLike = /[a-z][A-Z0-9]|[A-Z]{2,}/.test(name);
     // A single capitalized word at the start of a sentence is normal prose, not sufficient
     // evidence of a proper name. Multi-word names, acronyms, and CamelCase identifiers remain checked.
