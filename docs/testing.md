@@ -17,6 +17,7 @@ Maxer uses a layered test strategy. A passing unit suite is necessary but does n
 | Desktop tests | Electron URL policy, queue state, platform keyring behavior, and child-process shutdown faults | `desktop/*.test.mjs`; `npm run test:desktop` |
 | Browser-worker tests | Python worker protocol, process lifecycle, and IPC behavior | `python/tests/`; `npm run test:browser-worker` |
 | Application session recovery | Fresh-process recovery of interrupted submissions, uncertain-outcome quarantine, and lost-browser checkpoint preservation | `scripts/rehearse-application-session-recovery.ts`; `npm run test:application-recovery` |
+| Managed browser crash recovery | Kills the Maxer browser-session worker and its actual headless Chromium process, then recovers the expired browser lease and pauses its application queue in a fresh process | `npm run test:managed-browser-recovery` |
 | Operational rehearsals | Backup/restore, worker restart, active-crawl recovery, and cross-process verification | Rehearsal scripts |
 | Document interoperability | Generated PDF/DOCX opening and rendering through external tools | `npm run test:document-exports` |
 | Mutation testing | Whether focused tests detect deliberate changes in application-adapter logic | `npm run test:mutation` |
@@ -48,6 +49,8 @@ Run focused suites while iterating:
 npm run test:api
 npm run test:api-security
 npm run test:application-recovery
+npx playwright install chromium
+npm run test:managed-browser-recovery
 npm run test:security
 npm run test:application
 npm run test:ats-hermetic
@@ -65,6 +68,7 @@ Run browser and operational checks:
 
 ```bash
 npx playwright install chromium
+npm run test:managed-browser-recovery
 npm run test:e2e
 npm run test:backup-restore
 npm run test:worker-restart

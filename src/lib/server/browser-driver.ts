@@ -109,6 +109,8 @@ export interface BrowserDriverSession {
   pause(): Promise<void>;
   resume(): Promise<void>;
   close(): Promise<void>;
+  /** Exposes the Chromium PID only inside an explicit non-production test harness. */
+  getProcessIdForTest?(): number | null;
 }
 
 export interface BrowserDriverAttention {
@@ -1626,7 +1628,13 @@ export class PlaywrightBrowserDriver implements BrowserDriver {
         isPaused: async () => paused,
         pause: async () => { if (closed) throw new Error('The browser session is closed.'); paused = true; },
         resume: async () => { if (closed) throw new Error('The browser session is closed.'); paused = false; },
-        close
+        close,
+        getProcessIdForTest: () => {
+          if (process.env.NODE_ENV === 'production' || process.env.MAXER_TEST_COMPONENT_HARNESS !== '1') {
+            throw new Error('The Chromium process ID is available only in a non-production test harness.');
+          }
+          return browserServer?.process()?.pid ?? null;
+        }
       };
     } catch (error) {
       try {

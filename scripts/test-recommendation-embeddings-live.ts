@@ -32,7 +32,7 @@ assert.equal(runtimeInfo.isFile(), true, 'llama-server must be a regular file');
 assert.equal(runtimeInfo.isSymbolicLink(), false, 'llama-server must not be a symlink');
 assert.equal(modelInfo.isFile(), true, 'the embedding model must be a regular file');
 assert.equal(modelInfo.isSymbolicLink(), false, 'the embedding model must not be a symlink');
-assert.match(model.split(/[\\/]/).at(-1) ?? '', /nomic.*embed.*text.*v?1[._-]?5.*\\.gguf$/i);
+assert.match(model.split(/[\\/]).at(-1) ?? '', /nomic.*embed.*text.*v?1[._-]?5.*\.gguf$/i);
 assert.ok(modelInfo.size >= 1_048_576 && modelInfo.size <= 24 * 1024 ** 3);
 accessSync(runtime, fsConstants.X_OK);
 
@@ -105,7 +105,7 @@ try {
   assert.deepEqual(profileVector, { dimensions: 768, byteLength: 3072 });
 
   process.stdout.write(
-    'Live recommendation embedding smoke passed using the configured local llama.cpp executable and Nomic GGUF model.\\n'
+    'Live recommendation embedding smoke passed using the configured local llama.cpp executable and Nomic GGUF model.\n'
   );
 } finally {
   stopRecommendationEmbeddingServer();
