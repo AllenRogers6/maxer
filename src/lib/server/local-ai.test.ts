@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -485,6 +485,13 @@ describe('local AI managed file cleanup', () => {
       allowResumeExperienceEditing: true, allowResumeSkillsEditing: false, allowCoverLetterEditing: true,
       abliteratedSearchEnabled: true
     });
+  });
+
+  it('uses the catalogued combined writing-model size as its download estimate', () => {
+    const writing = getLocalAiModels().find((item) => item.id === 'qwen35-writing-4b');
+    expect(writing?.adapterFilename).toBe('Qwen3.5-4B-Boollm-LoRA-F16.gguf');
+    expect(writing).toBeDefined();
+    expect(getLocalAiModelDownloadBytes(writing!)).toBe(writing!.sizeBytes);
   });
 
   it('catalogues the writing model as a base model and separate adapter', () => {
