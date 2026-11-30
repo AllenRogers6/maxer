@@ -962,6 +962,7 @@
           localAiWizardEnableSemanticAfterInstall = false;
           void enableLocalAiSemanticMatching();
         } else if (localAiOverview.install?.status === 'failed') {
+          localAiWizardEnableSemanticAfterInstall = false;
           localAiWizardError = localAiOverview.install.error ?? localAiOverview.install.message;
           localAiWizardBusy = false;
         } else if (localAiOverview.install?.status === 'completed') {
