@@ -130,7 +130,6 @@ export interface BrowserDriverFixtureRequest {
   resourceType: string;
   headers: Record<string, string>;
   body: Buffer | null;
-  requestBodySize: number;
 }
 
 export interface BrowserDriverFixtureResponse {
@@ -1389,8 +1388,7 @@ export class PlaywrightBrowserDriver implements BrowserDriver {
             method,
             resourceType,
             headers,
-            body: requestBody,
-            requestBodySize: requestBody?.byteLength ?? 0
+            body: requestBody
           });
           const reportRequestFulfilled = async (): Promise<void> => {
             let requestBodySize = requestBody?.byteLength ?? 0;
