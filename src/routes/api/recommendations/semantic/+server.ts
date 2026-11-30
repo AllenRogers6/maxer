@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { enqueueRecommendationTask } from '#lib/server/recommendation-platform.js';
-import { getRecommendationEmbeddingStatus, installRecommendationSemanticAssets } from '#lib/server/recommendation-embeddings.js';
+import { getRecommendationEmbeddingStatus, installRecommendationSemanticAssets, testRecommendationEmbedding } from '#lib/server/recommendation-embeddings.js';
 import { getSearchPreferences, updateSearchPreferences } from '#lib/server/jobs.js';
 import type { RequestHandler } from './$types.js';
 
@@ -19,7 +19,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Invalid semantic search action.' }, { status: 400 });
   try {
-    if (parsed.data.action === 'install') await installRecommendationSemanticAssets();
+    if (parsed.data.action === 'install') {
+      await installRecommendationSemanticAssets();
+      await testRecommendationEmbedding();
+    }
     const preferences = getSearchPreferences();
     if (!preferences.recommendationSemanticEnabled) updateSearchPreferences({ ...preferences, recommendationSemanticEnabled: true });
     enqueueRecommendationTask('profile_embedding', 'semantic-profile-install:' + new Date().toISOString().slice(0, 13), {}, 5);
