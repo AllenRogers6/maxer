@@ -166,6 +166,13 @@ describe('application UI consistency', () => {
     expect(resumeViewer).not.toMatch(/var\(--(?:border|panel|muted|text|accent)\b/);
   });
 
+  it('defers PDF.js loading until the viewer is mounted in the browser', () => {
+    expect(resumeViewer).toContain("import { onDestroy, onMount } from 'svelte';");
+    expect(resumeViewer).toContain('let isMounted=false;');
+    expect(resumeViewer).toContain('if(isMounted){');
+    expect(resumeViewer).toContain('onMount(()=>{');
+  });
+
   it('keeps the static accent foreground readable against the default accent', () => {
     const accent = designStyles.match(/--mx-accent:\s*(#[0-9a-f]{6})/i)?.[1];
     const foreground = designStyles.match(/--mx-accent-foreground:\s*(#[0-9a-f]{6})/i)?.[1];
