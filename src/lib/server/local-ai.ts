@@ -990,7 +990,7 @@ function writeManagedModelSha256(file: string, digest: string): void {
   const sidecar = file + '.sha256';
   const temporary = sidecar + '.' + randomUUID() + '.tmp';
   try {
-    writeFileSync(temporary, normalized + '\\n', { flag: 'wx', mode: 0o600 });
+    writeFileSync(temporary, normalized + '\n', { flag: 'wx', mode: 0o600 });
     try { chmodSync(temporary, 0o600); } catch { /* Windows ACLs are managed by the user account. */ }
     rmSync(sidecar, { force: true });
     renameSync(temporary, sidecar);
@@ -1425,6 +1425,8 @@ export async function getLocalAiOverview() {
   const runtime = runtimeFilePath(settings);
   const retrievalPreferences = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS embeddingDimensions,recommendation_reranker_enabled AS rerankerEnabled FROM preferences WHERE id=1').get() as { embeddingDimensions: number; rerankerEnabled: number } | undefined;
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
+  const recommendedModelInstalled = Boolean(modelFilePath(recommendation.id)) &&
+    (!recommendation.adapterFilename || Boolean(modelAdapterFilePath(recommendation.id)));
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
   const selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null ? null : getModelDiskRequirement(selectedModelDownloadBytes);
   return {
@@ -1456,7 +1458,7 @@ export async function getLocalAiOverview() {
       ...recommendation,
       compatible: localModelFitsHardware(recommendation, hardware),
       installable: localModelFitsHardware(recommendation, hardware) &&
-        (Boolean(modelFilePath(recommendation.id)) || hasSufficientDiskSpace(
+        (recommendedModelInstalled || hasSufficientDiskSpace(
           hardware.storage.availableBytes,
           getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))
         ) === true)
