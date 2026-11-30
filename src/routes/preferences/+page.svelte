@@ -827,7 +827,7 @@
   let localAiWizardStep = 1;
   let localAiWizardTask: LocalAiWizardTask = 'resume';
   let localAiWizardModelId = data.localAi.recommendation.id;
-  let localAiWizardIncludeJobMatching = data.localAi.jobMatchingModel.installable;
+  let localAiWizardIncludeJobMatching = false;
   let localAiWizardBusy = false;
   let localAiWizardError = '';
   let localAiWizardNotice = '';
@@ -1484,6 +1484,11 @@
         {:else}
           <p class="fine-print">Production local inference is available only when Maxer can start its Linux systemd sandbox. Maxer rechecks that isolation policy before installing or launching a runtime.</p>
         {/if}
+        {#if localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && !localAiOverview.runtimeRepairable}
+          <p class="notice" role="alert">The configured custom llama.cpp executable no longer matches its approved SHA-256. Maxer will not replace external executables automatically. Re-verify the runtime checksum or clear the custom path in Advanced AI Settings.</p>
+        {:else if localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && localAiOverview.runtimeRepairable}
+          <p class="notice" role="status">The managed llama.cpp runtime needs an integrity repair. The wizard will replace it with a fresh checksum-verified official build.</p>
+        {/if}
         <div class="job-actions">
           <button class="secondary" type="button" onclick={() => refreshLocalAi(true)} disabled={localAiWizardBusy}>Re-run hardware assessment</button>
           <button class="primary" type="button" onclick={() => localAiWizardStep = 2} disabled={localAiWizardBusy}>Choose AI tasks</button>
@@ -1557,10 +1562,24 @@
           <p><strong>Model file:</strong> {formatLocalAiBytes(localAiWizardSelectedModel.sizeBytes)} · {localAiWizardSelectedModel.license} · {localAiWizardSelectedModel.quantization ?? 'model-specific quantization'}</p>
           <p><strong>Estimated memory:</strong> {formatLocalAiBytes(localAiWizardSelectedModel.estimatedRuntimeMemoryBytes)} runtime · {formatLocalAiBytes(localAiWizardSelectedModel.minimumMemoryBytes)} minimum system RAM</p>
         {/if}
-        <p><strong>Runtime:</strong> Official llama.cpp build matched to detected OS, CPU architecture, and supported GPU backend. Existing verified runtime will be reused.</p>
+        <p><strong>Runtime:</strong>
+          {#if localAiOverview.runtimeVerified}
+            The configured llama.cpp executable passed its SHA-256 check and will be reused.
+          {:else if localAiOverview.runtimeInstalled && localAiOverview.runtimeRepairable}
+            The managed executable failed its SHA-256 check and will be replaced with a fresh official build.
+          {:else if localAiOverview.runtimeInstalled}
+            The custom executable requires explicit checksum approval in Advanced AI Settings; Maxer will not overwrite it.
+          {:else}
+            Download the official Linux build for the detected CPU architecture and available backend.
+          {/if}
+        </p>
         <p><strong>Storage:</strong> {formatLocalAiBytes(localAiOverview.hardware.storage.availableBytes)} available in {localAiOverview.hardware.storage.path}.</p>
-        {#if localAiWizardTask !== 'job-matching' && localAiOverview.jobMatchingModel.installable && !localAiOverview.jobMatchingModel.installed}
-          <label class="check-option"><input type="checkbox" bind:checked={localAiWizardIncludeJobMatching} /> Also install and enable semantic job matching ({formatLocalAiBytes(localAiOverview.jobMatchingModel.sizeBytes)} additional model)</label>
+        {#if localAiWizardTask !== 'job-matching' && localAiOverview.jobMatchingModel.installable && !recommendationSemanticEnabled}
+          <label class="check-option"><input type="checkbox" bind:checked={localAiWizardIncludeJobMatching} />
+            {localAiOverview.jobMatchingModel.installed
+              ? 'Also enable semantic job matching using the installed Nomic model.'
+              : 'Also install and enable semantic job matching (' + formatLocalAiBytes(localAiOverview.jobMatchingModel.sizeBytes) + ' additional model).'}
+          </label>
         {/if}
         <p class="fine-print">Maxer downloads only from the configured official release and model repositories. Model revisions and declared Apache-2.0 licenses are checked before download; every model and runtime archive is SHA-256 verified, written to a private Maxer data directory, and validated before use. Interrupted or invalid temporary downloads are removed.</p>
         <div class="job-actions">
