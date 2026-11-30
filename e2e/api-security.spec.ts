@@ -86,6 +86,9 @@ function discoverProtectedApiOperations(): ApiOperation[] {
 }
 
 const protectedApiOperations = discoverProtectedApiOperations();
+const ownerResourceOperations = protectedApiOperations.filter((operation) =>
+  operation.policy === 'owner-session' && /\\[[^\\]]+\\]/.test(operation.route)
+);
 
 test.describe('complete unauthenticated API access matrix', () => {
   for (const operation of protectedApiOperations) {
@@ -116,6 +119,47 @@ test.describe('complete unauthenticated API access matrix', () => {
       }
     });
   }
+});
+
+test.describe('authenticated API resource-contract matrix', () => {
+  test('every owner-protected resource handler safely rejects an absent resource and empty payload', async ({ request }) => {
+    test.setTimeout(120_000);
+    expect(ownerResourceOperations.length).toBeGreaterThan(40);
+
+    const password = 'maxer-api-resource-contract-password';
+    const setup = await request.post('/api/auth/setup', {
+      headers: { origin: localOrigin },
+      data: { password, confirmPassword: password }
+    });
+    expect(setup.status(), 'isolated API contract workspace setup').toBe(200);
+
+    const ownerCheck = await request.get('/api/jobs');
+    expect(ownerCheck.status(), 'the setup cookie must authorize owner routes').toBe(200);
+
+    for (const operation of ownerResourceOperations) {
+      const response = await request.fetch(operation.requestPath, {
+        method: operation.method,
+        headers: { origin: localOrigin },
+        ...(operation.method === 'GET' || operation.method === 'OPTIONS' || operation.method === 'DELETE'
+          ? {}
+          : { data: {} })
+      });
+      expect(
+        response.status(),
+        operation.method + ' ' + operation.route + ' must handle a missing resource without a server error'
+      ).toBeLessThan(500);
+      expect(
+        response.status(),
+        operation.method + ' ' + operation.route + ' must not reject the authenticated owner'
+      ).not.toBe(401);
+    }
+
+    const cleanup = await request.post('/api/data/delete', {
+      headers: { origin: localOrigin },
+      data: { password, confirmation: 'DELETE' }
+    });
+    expect(cleanup.status(), 'the API contract workspace must be securely removed').toBe(200);
+  });
 });
 
 test.describe('intentional public authentication endpoints', () => {
