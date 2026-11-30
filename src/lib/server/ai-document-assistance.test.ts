@@ -322,6 +322,15 @@ describe('Resume Studio section rewrite guardrails', () => {
     )).toBe(true);
   });
 
+  it('allows a second rewrite after an earlier rewrite changes the opening verb', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const evidence = 'Troubleshoot customer software problems and write support documentation.';
+    const first = 'Resolve customer software problems and prepare support documentation.';
+    const second = 'Improve customer software problems and prepare support documentation.';
+    expect(validateResumeBuilderSectionRewrite('summary', evidence, first, evidence)).toBe(true);
+    expect(validateResumeBuilderSectionRewrite('summary', first, second, evidence)).toBe(true);
+  });
+
   it('continues rejecting unsupported proper names and tool claims', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     const evidence = 'Supported software users and documented issues.';
