@@ -10,6 +10,7 @@ import { GET as listSessions, POST as createSession } from './+server.js';
 import { GET as getSession, PATCH as updateSession } from './[id]/+server.js';
 import { POST as claimNext } from './[id]/next/+server.js';
 import { PATCH as updateItem } from './[id]/items/[itemId]/+server.js';
+import { POST as approveApplicationReview } from '../applications/[id]/review/+server.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -215,5 +216,95 @@ describe('application session API state transitions', () => {
       id: wrongSessionId,
       itemId
     }, { action: 'mark_ready' }))).status).toBe(404);
+  });
+});
+
+
+describe('uncertain submission recovery through the API', () => {
+  it('requires explicit not-submitted verification and a fresh final review before retry', async () => {
+    const database = getDatabase().sqlite;
+    const applicationId = createApplicationFixture();
+    updateApplicationReview(applicationId, 'approve');
+
+    const created = await createSession(event('POST', '/api/application-sessions', {}, {
+      applicationIds: [applicationId],
+      mode: 'prepare',
+      maxConcurrency: 1,
+      dailyQuota: 4
+    }));
+    const body = await created.json() as { session: { id: string; items: Array<{ id: string }> } };
+    const sessionId = body.session.id;
+    const itemId = body.session.items[0]!.id;
+    await claimNext(event('POST', '/api/application-sessions/' + sessionId + '/next', { id: sessionId }));
+    expect((await updateItem(event('PATCH', '/api/application-sessions/' + sessionId + '/items/' + itemId, {
+      id: sessionId, itemId
+    }, { action: 'mark_ready' }))).status).toBe(200);
+
+    expect((await updateItem(event('PATCH', '/api/application-sessions/' + sessionId + '/items/' + itemId, {
+      id: sessionId, itemId
+    }, { action: 'needs_user', message: 'Synthetic submission result needs verification.' }))).status).toBe(200);
+
+    const timestamp = new Date().toISOString();
+    database.prepare(`
+      INSERT INTO application_submission_runs (
+        id, application_id, session_id, session_item_id, approval_hash, status,
+        manual_review_confirmed_at, approved_at, started_at, review_snapshot_json,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 'uncertain', ?, ?, ?, ?, ?, ?)
+    `).run(
+      randomUUID(), applicationId, sessionId, itemId, 'b'.repeat(64),
+      timestamp, timestamp, timestamp, JSON.stringify({ version: 1, synthetic: true }), timestamp, timestamp
+    );
+
+    const prematureResume = await updateSession(event('PATCH', '/api/application-sessions/' + sessionId, { id: sessionId }, {
+      action: 'resume'
+    }));
+    expect(prematureResume.status).toBe(409);
+
+    const unsubmitted = await updateItem(event('PATCH', '/api/application-sessions/' + sessionId + '/items/' + itemId, {
+      id: sessionId, itemId
+    }, { action: 'record_not_submitted', confirmed: true }));
+    expect(unsubmitted.status).toBe(200);
+    expect(database.prepare('SELECT status FROM application_submission_runs WHERE application_id = ?')
+      .get(applicationId)).toEqual({ status: 'failed' });
+    expect(database.prepare('SELECT final_reviewed_at AS reviewedAt, status FROM applications WHERE id = ?')
+      .get(applicationId)).toMatchObject({ reviewedAt: null, status: 'preparing' });
+
+    const retry = await updateItem(event('PATCH', '/api/application-sessions/' + sessionId + '/items/' + itemId, {
+      id: sessionId, itemId
+    }, { action: 'retry' }));
+    expect(retry.status).toBe(200);
+    expect((await updateSession(event('PATCH', '/api/application-sessions/' + sessionId, { id: sessionId }, {
+      action: 'resume'
+    }))).status).toBe(200);
+
+    const secondAttempt = await claimNext(event('POST', '/api/application-sessions/' + sessionId + '/next', { id: sessionId }));
+    expect(await secondAttempt.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 2 } });
+
+    const staleApproval = await updateItem(event('PATCH', '/api/application-sessions/' + sessionId + '/items/' + itemId, {
+      id: sessionId, itemId
+    }, { action: 'mark_ready' }));
+    expect(staleApproval.status).toBe(409);
+
+    const freshReview = await approveApplicationReview(event(
+      'POST',
+      '/api/applications/' + applicationId + '/review',
+      { id: applicationId },
+      { action: 'approve' }
+    ));
+    expect(freshReview.status).toBe(200);
+    expect((await updateItem(event('PATCH', '/api/application-sessions/' + sessionId + '/items/' + itemId, {
+      id: sessionId, itemId
+    }, { action: 'mark_ready' }))).status).toBe(200);
+
+    const confirmed = await updateItem(event('PATCH', '/api/application-sessions/' + sessionId + '/items/' + itemId, {
+      id: sessionId, itemId
+    }, { action: 'record_submitted', confirmed: true }));
+    expect(confirmed.status).toBe(200);
+    expect(database.prepare(
+      'SELECT status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at'
+    ).all(applicationId)).toEqual([{ status: 'failed' }, { status: 'submitted' }]);
+    expect(database.prepare('SELECT status FROM applications WHERE id = ?').get(applicationId))
+      .toEqual({ status: 'applied' });
   });
 });
