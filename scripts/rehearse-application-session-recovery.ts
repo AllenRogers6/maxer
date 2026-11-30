@@ -44,7 +44,7 @@ async function simulateInterruptedSubmission(): Promise<void> {
     timestamp, timestamp, timestamp, JSON.stringify({ version: 1, synthetic: true }),
     timestamp, timestamp
   );
-  process.stdout.write('INTERRUPTED_SUBMISSION_READY\\n');
+  process.stdout.write('INTERRUPTED_SUBMISSION_READY\n');
   setInterval(() => undefined, 1_000);
 }
 
@@ -101,7 +101,7 @@ async function recoverAfterRestart(): Promise<void> {
     );
 
     assert.equal(database.prepare('SELECT COUNT(*) AS count FROM application_submission_runs').get()?.count, 1);
-    process.stdout.write('Application recovery child verified uncertain submission quarantine and durable interrupted-browser pause.\\n');
+    process.stdout.write('Application recovery child verified uncertain submission quarantine and durable interrupted-browser pause.\n');
   } finally {
     database.close();
   }
@@ -157,6 +157,7 @@ async function rehearse(): Promise<void> {
       },
       stdio: ['ignore', 'pipe', 'pipe']
     });
+    child = crashWorker;
     let crashOutput = '';
     let crashError = '';
     const crashExit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
@@ -181,6 +182,7 @@ async function rehearse(): Promise<void> {
     const killedWorker = await crashExit;
     assert.equal(killedWorker.signal, 'SIGKILL');
     assert.equal(killedWorker.code, null);
+    child = null;
 
     child = spawn(process.execPath, ['--import', 'tsx', childScript, '--recover'], {
       cwd: process.cwd(),
