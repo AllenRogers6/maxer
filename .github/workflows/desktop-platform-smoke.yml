@@ -53,7 +53,10 @@ jobs:
 
       - name: Install Linux desktop and browser dependencies
         if: runner.os == 'Linux'
-        run: npx playwright install --with-deps chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb
+          npx playwright install --with-deps chromium
 
       - name: Install browser dependencies
         if: runner.os != 'Linux'
