@@ -629,7 +629,22 @@ describe('positive owner API contracts', () => {
     assertSuccessful(wdc, 'external employer discovery import POST');
   });
 
-  it('accepts an authenticated cluster request and exposes cluster state', async () => {  it('accepts signed cluster heartbeats and performs the complete lease lifecycle', async () => {
+  it('accepts an authenticated cluster job request and exposes cluster state', async () => {
+    const target = 'http://127.0.0.1/api/cluster/jobs';
+    const body = JSON.stringify({ limit: 10, filters: { query: 'software' } });
+    const headers = makeClusterAuthHeaders(body, target);
+    const request = new Request(target, { method: 'POST', headers, body });
+    const jobs = await postClusterJobs({
+      locals: {},
+      params: {},
+      url: new URL(target),
+      request
+    } as never);
+    assertSuccessful(jobs, 'cluster jobs POST');
+    assertSuccessful(await getClusterStatus(event('GET', '/api/cluster/status')), 'cluster status GET');
+  });
+
+  it('accepts signed cluster heartbeats and performs the complete lease lifecycle', async () => {
     const sourceKey = clusterSourceKey('greenhouse', 'https://boards.greenhouse.io/api-contract-employer');
     const heartbeatBody = {
       nodeId: 'api-contract-peer',
@@ -651,11 +666,7 @@ describe('positive owner API contracts', () => {
     expect((await heartbeat.json() as { nodes: Array<{ nodeId: string }> }).nodes)
       .toEqual(expect.arrayContaining([expect.objectContaining({ nodeId: 'api-contract-peer' })]));
 
-    const baseLease = {
-      nodeId: 'api-contract-peer',
-      workerId: 'api-contract-worker',
-      sourceKey
-    };
+    const baseLease = { nodeId: 'api-contract-peer', workerId: 'api-contract-worker', sourceKey };
     const postLease = async (payload: Record<string, unknown>) => {
       const target = 'http://127.0.0.1/api/cluster/leases';
       const raw = JSON.stringify(payload);
@@ -668,38 +679,16 @@ describe('positive owner API contracts', () => {
     };
     const claim = await postLease({ ...baseLease, action: 'claim' });
     assertSuccessful(claim, 'signed cluster lease claim POST');
-    const claimed = await claim.json() as {
-      acquired: boolean;
-      lease: { token: string; generation: number } | null;
-    };
+    const claimed = await claim.json() as { acquired: boolean; lease: { token: string; generation: number } | null };
     expect(claimed.acquired).toBe(true);
     expect(claimed.lease?.token).toEqual(expect.any(String));
-    const fencing = {
-      ...baseLease,
-      token: claimed.lease!.token,
-      generation: claimed.lease!.generation
-    };
+    const fencing = { ...baseLease, token: claimed.lease!.token, generation: claimed.lease!.generation };
     const renewed = await postLease({ ...fencing, action: 'heartbeat' });
     assertSuccessful(renewed, 'signed cluster lease heartbeat POST');
     expect(await renewed.json()).toMatchObject({ acquired: true });
     const released = await postLease({ ...fencing, action: 'release' });
     assertSuccessful(released, 'signed cluster lease release POST');
     expect(await released.json()).toMatchObject({ acquired: true });
-  });
-
-
-    const target = 'http://127.0.0.1/api/cluster/jobs';
-    const body = JSON.stringify({ limit: 10, filters: { query: 'software' } });
-    const headers = makeClusterAuthHeaders(body, target);
-    const request = new Request(target, { method: 'POST', headers, body });
-    const jobs = await postClusterJobs({
-      locals: {},
-      params: {},
-      url: new URL(target),
-      request
-    } as never);
-    assertSuccessful(jobs, 'cluster jobs POST');
-    assertSuccessful(await getClusterStatus(event('GET', '/api/cluster/status')), 'cluster status GET');
   });
 
   it('exercises the one-time application reply contract and valid missing-resource responses', async () => {
@@ -722,7 +711,7 @@ describe('positive owner API contracts', () => {
     expect([404, 409]).toContain(reused.status);
   });
 
-  it('skips onboarding safely for an authenticated owner', async () => {  it('updates main search preferences from a valid minimal request', async () => {
+  it('updates main search preferences from a valid minimal request', async () => {
     const updated = await putPreferences(event('PUT', '/api/preferences', {
       locationLabel: 'Minneapolis, MN',
       postalCode: '55401',
@@ -832,7 +821,7 @@ describe('positive owner API contracts', () => {
     expect([200, 404, 409]).toContain(response.status);
   });
 
-
+  it('skips onboarding safely for an authenticated owner', async () => {
     assertSuccessful(await skipOnboarding(event('POST', '/api/onboarding/skip')), 'onboarding skip POST');
   });
 });
