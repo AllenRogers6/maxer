@@ -357,7 +357,7 @@ describe('Resume Studio section rewrite guardrails', () => {
   it('rejects a professional summary that appends standalone work-history text', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     const original = 'Motivated and dependable individual with strong communication and teamwork skills.';
-    const revised = original + '\\n\\nPM Shift';
+    const revised = original + '\n\nPM Shift';
     expect(validateResumeBuilderSectionRewrite(
       'summary',
       original,
