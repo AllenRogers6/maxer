@@ -344,6 +344,11 @@ export async function refreshNationalLaborMarketData(force=false):Promise<Nation
   const updated=snapshotFromCache(readCache());
   return snapshotMatchesSelection(updated)?updated:null;
 }
+export function getCachedBlsLaborMarketSnapshot(): BlsLaborMarketSnapshot | null {
+  const snapshot = snapshotFromCache(readCache());
+  return snapshot?.kind === 'bls' && snapshotMatchesSelection(snapshot) ? snapshot : null;
+}
+
 export async function getNationalLaborMarketData():Promise<NationalLaborMarketSnapshot|null>{
   const current=snapshotFromCache(readCache());
   const refreshed=await refreshNationalLaborMarketData();

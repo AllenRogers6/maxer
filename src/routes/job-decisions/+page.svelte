@@ -260,7 +260,11 @@
           </p>
         {/if}
 
-        <JobDecisionBrief job={selectedJob} />
+        <JobDecisionBrief
+          job={selectedJob}
+          marketBenchmark={selectedJob.marketBenchmark}
+          marketDataAvailable={selectedJob.marketDataAvailable}
+        />
 
         <section class="decision-action-panel" aria-labelledby="record-decision-title">
           <div>

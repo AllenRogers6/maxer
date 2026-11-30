@@ -2,7 +2,7 @@ import { decodeHTML } from 'entities';
 import { parseFragment } from 'parse5';
 
 const MAX_DESCRIPTION_LENGTH = 1_000_000;
-export const JOB_CONTENT_PARSER_VERSION = '2.1.0';
+export const JOB_CONTENT_PARSER_VERSION = '2.2.0';
 
 const HTML_BLOCK_ELEMENTS = new Set([
   'address', 'article', 'aside', 'blockquote', 'dd', 'details', 'div', 'dl',
@@ -106,7 +106,7 @@ export interface JobSalary {
   min: number | null;
   max: number | null;
   currency: string;
-  period: 'hour' | 'month' | 'year' | 'unknown';
+  period: 'hour' | 'day' | 'week' | 'month' | 'year' | 'unknown';
   raw: string;
   bonus: boolean;
   equity: boolean;
@@ -857,7 +857,7 @@ function parseSalary(value: string): JobSalary[] {
   const ranges: JobSalary[] = [];
   const occupied: Array<{ start: number; end: number }> = [];
   const rangePattern = new RegExp(
-    String.raw`(?:(${CURRENCY_CODE_PATTERN})\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)\s*(?:-|–|—|to)\s*(?:(${CURRENCY_CODE_PATTERN})\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(${CURRENCY_CODE_PATTERN}))?(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?`,
+    String.raw`(?:(${CURRENCY_CODE_PATTERN})\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)\s*(?:-|–|—|to)\s*(?:(${CURRENCY_CODE_PATTERN})\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(${CURRENCY_CODE_PATTERN}))?(?:\s*(?:per|\/)\s*(hour|hr|day|daily|week|weekly|month|year|annum|annual))?`,
     'gi'
   );
   let match: RegExpExecArray | null;
@@ -871,7 +871,9 @@ function parseSalary(value: string): JobSalary[] {
     const context = value.slice(Math.max(0, match.index - 80), Math.min(value.length, rangePattern.lastIndex + 80));
     const periodToken = (match[8] ?? '').toLowerCase();
     const period: JobSalary['period'] = /hour|hr/.test(periodToken) ? 'hour'
-      : /month/.test(periodToken) ? 'month'
+      : /day/.test(periodToken) ? 'day'
+        : /week/.test(periodToken) ? 'week'
+          : /month/.test(periodToken) ? 'month'
         : /year|annual|annum/.test(periodToken)
           ? 'year'
           : /\b(?:OTE|per annum|annually|annual salary|base salary)\b/i.test(context) ? 'year' : 'unknown';
@@ -889,7 +891,7 @@ function parseSalary(value: string): JobSalary[] {
   }
 
   const singlePattern = new RegExp(
-    String.raw`(?:(${CURRENCY_CODE_PATTERN})\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?`,
+    String.raw`(?:(${CURRENCY_CODE_PATTERN})\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(?:per|\/)\s*(hour|hr|day|daily|week|weekly|month|year|annum|annual))?`,
     'gi'
   );
   while ((match = singlePattern.exec(value))) {
@@ -902,7 +904,9 @@ function parseSalary(value: string): JobSalary[] {
     const context = value.slice(Math.max(0, match.index - 80), Math.min(value.length, singlePattern.lastIndex + 80));
     const periodToken = (match[4] ?? '').toLowerCase();
     const period: JobSalary['period'] = /hour|hr/.test(periodToken) ? 'hour'
-      : /month/.test(periodToken) ? 'month'
+      : /day/.test(periodToken) ? 'day'
+        : /week/.test(periodToken) ? 'week'
+          : /month/.test(periodToken) ? 'month'
         : /year|annual|annum/.test(periodToken) || /\b(?:OTE|per annum|annually|annual salary|base salary)\b/i.test(context) ? 'year'
           : 'unknown';
     ranges.push({
@@ -1309,7 +1313,7 @@ export function parseJobContent(
       if (Number.isFinite(min) || Number.isFinite(max)) {
         salariesFromMetadata.push({
           min: Number.isFinite(min) ? min : null, max: Number.isFinite(max) ? max : null,
-          currency, period: /hour/i.test(unit) ? 'hour' : /month/i.test(unit) ? 'month' : /year/i.test(unit) ? 'year' : 'unknown',
+          currency, period: /hour/i.test(unit) ? 'hour' : /day/i.test(unit) ? 'day' : /week/i.test(unit) ? 'week' : /month/i.test(unit) ? 'month' : /year/i.test(unit) ? 'year' : 'unknown',
           raw: 'JSON-LD baseSalary', bonus: false, equity: false, confidence: 0.99
         });
       }
@@ -1318,7 +1322,11 @@ export function parseJobContent(
 
   const salaries = parseSalary(normalizedText).concat(salariesFromMetadata);
   const dedupedSalaries = salaries.filter((salary, index) =>
-    salaries.findIndex((entry) => entry.min === salary.min && entry.max === salary.max && entry.currency === salary.currency) === index
+    salaries.findIndex((entry) =>
+      entry.min === salary.min && entry.max === salary.max &&
+      entry.currency === salary.currency && entry.period === salary.period &&
+      entry.bonus === salary.bonus && entry.equity === salary.equity
+    ) === index
   );
   const logistics = extractLogistics(normalizedText, metadata);
   const benefitDetails = extractBenefits(items);

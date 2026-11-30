@@ -86,6 +86,8 @@ describe('structured job content parser', () => {
     const parsed = parseJobContent([
       'Annual OTE salary range: CAD 120k–150k plus bonus and equity.',
       'Hourly pay range: £40–£55 per hour.',
+      'Day rate: $220–$260 per day.',
+      'Weekly compensation: $1,200–$1,400 per week.',
       'This is a full-time remote role, with up to 25% travel.',
       'No visa sponsorship is available. No on-call duties.',
       '### Benefits',
@@ -94,7 +96,9 @@ describe('structured job content parser', () => {
 
     expect(parsed.salaries).toEqual(expect.arrayContaining([
       expect.objectContaining({ min: 120000, max: 150000, currency: 'CAD', period: 'year', bonus: true, equity: true }),
-      expect.objectContaining({ min: 40, max: 55, currency: 'GBP', period: 'hour' })
+      expect.objectContaining({ min: 40, max: 55, currency: 'GBP', period: 'hour' }),
+      expect.objectContaining({ min: 220, max: 260, currency: 'USD', period: 'day' }),
+      expect.objectContaining({ min: 1200, max: 1400, currency: 'USD', period: 'week' })
     ]));
     expect(parsed.logistics).toMatchObject({
       workArrangement: 'remote',
@@ -170,6 +174,41 @@ describe('structured job content parser', () => {
       currency: 'JPY',
       period: 'year'
     }));
+  });
+
+  it('preserves repeated numeric ranges when their periods differ', () => {
+    const parsed = parseJobContent([
+      'Weekly rate: USD 1,000–1,200 per week.',
+      'Daily consulting rate: USD 1,000–1,200 per day.'
+    ].join('\n'));
+    expect(parsed.salaries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ min: 1000, max: 1200, currency: 'USD', period: 'week' }),
+      expect.objectContaining({ min: 1000, max: 1200, currency: 'USD', period: 'day' })
+    ]));
+  });
+
+  it('normalizes JSON-LD daily and weekly salary units', () => {
+    for (const [unitText, period] of [['DAY', 'day'], ['WEEK', 'week']] as const) {
+      const jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'JobPosting',
+        baseSalary: {
+          '@type': 'MonetaryAmount',
+          currency: 'USD',
+          value: { minValue: 200, maxValue: 250, unitText }
+        }
+      };
+      const parsed = parseJobContent(
+        '<script type="application/ld+json">' + JSON.stringify(jsonLd) + '</script>' +
+        '<p>Compensation details are provided by the employer.</p>'
+      );
+      expect(parsed.salaries).toContainEqual(expect.objectContaining({
+        min: 200,
+        max: 250,
+        currency: 'USD',
+        period
+      }));
+    }
   });
 
 });
