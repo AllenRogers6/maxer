@@ -181,7 +181,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   const sessionId = sessionPayload.session.id;
   const itemId = sessionPayload.session.items[0]!.id;
 
-  const firstClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next');
+  const firstClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next', { headers: { origin: 'http://127.0.0.1:4173' } });
   expect(firstClaim.status()).toBe(200);
   expect(await firstClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 1 } });
 
@@ -190,7 +190,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   const resume = await page.request.patch('/api/application-sessions/' + sessionId, { headers: { origin: 'http://127.0.0.1:4173' }, data: { action: 'resume' } });
   expect(resume.status()).toBe(200);
 
-  const secondClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next');
+  const secondClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next', { headers: { origin: 'http://127.0.0.1:4173' } });
   expect(await secondClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 2 } });
   const failedPreparation = await page.request.patch(
     '/api/application-sessions/' + sessionId + '/items/' + itemId,
@@ -202,7 +202,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     { headers: { origin: 'http://127.0.0.1:4173' }, data: { action: 'retry' } }
   );
   expect(retry.status()).toBe(200);
-  const thirdClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next');
+  const thirdClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next', { headers: { origin: 'http://127.0.0.1:4173' } });
   expect(await thirdClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 3 } });
 
   let uploadResponsePromise: Promise<Response> = new Promise<Response>(() => undefined);
