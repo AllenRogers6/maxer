@@ -1243,7 +1243,12 @@ class PlaywrightPage implements BrowserPage {
 }
 
 export class PlaywrightBrowserDriver implements BrowserDriver {
-  constructor(private readonly requestInterceptor?: BrowserDriverRequestInterceptor) {}
+  constructor(private readonly requestInterceptor?: BrowserDriverRequestInterceptor) {
+    if (requestInterceptor &&
+        (process.env.NODE_ENV === 'production' || process.env.MAXER_TEST_COMPONENT_HARNESS !== '1')) {
+      throw new Error('Browser request interception is available only in a non-production test harness.');
+    }
+  }
 
   readonly name = 'playwright' as const;
   private browser: Browser | null = null;
