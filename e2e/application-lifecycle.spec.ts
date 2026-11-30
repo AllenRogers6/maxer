@@ -102,6 +102,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   await createOwner(page);
 
   const jobResponse = await page.request.post('/api/jobs', {
+    headers: { origin: 'http://127.0.0.1:4173' },
     data: {
       title: 'Application Lifecycle Support Engineer',
       employerName: 'Synthetic Lifecycle Employer',
@@ -114,6 +115,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   const job = await jobResponse.json() as { id: string };
 
   const resumeResponse = await page.request.post('/api/resumes', {
+    headers: { origin: 'http://127.0.0.1:4173' },
     multipart: {
       file: {
         name: 'morgan-lee-lifecycle-resume.pdf',
@@ -125,12 +127,13 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   expect(resumeResponse.status()).toBe(201);
   const resumePayload = await resumeResponse.json() as { resume: { id: string } };
 
-  const applicationResponse = await page.request.post('/api/applications', { data: { jobId: job.id } });
+  const applicationResponse = await page.request.post('/api/applications', { headers: { origin: 'http://127.0.0.1:4173' }, data: { jobId: job.id } });
   expect(applicationResponse.status()).toBe(201);
   const applicationPayload = await applicationResponse.json() as { id: string };
   const applicationId = applicationPayload.id;
 
   const unsupportedJob = await page.request.post('/api/jobs', {
+    headers: { origin: 'http://127.0.0.1:4173' },
     data: {
       title: 'Unsupported adapter preflight fixture',
       employerName: 'Synthetic Unsupported Employer',
@@ -141,12 +144,14 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   expect(unsupportedJob.status()).toBe(201);
   const unsupportedJobPayload = await unsupportedJob.json() as { id: string };
   const unsupportedApplication = await page.request.post('/api/applications', {
+    headers: { origin: 'http://127.0.0.1:4173' },
     data: { jobId: unsupportedJobPayload.id }
   });
   expect(unsupportedApplication.status()).toBe(201);
   const unsupportedApplicationPayload = await unsupportedApplication.json() as { id: string };
 
   const emptyPreflight = await page.request.post('/api/applications/' + unsupportedApplicationPayload.id + '/auto-apply', {
+    headers: { origin: 'http://127.0.0.1:4173' },
     data: { action: 'start' }
   });
   expect(emptyPreflight.status()).toBe(409);
@@ -155,15 +160,18 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     .toEqual({ state: null });
 
   const preparation = await page.request.patch('/api/applications/' + applicationId + '/preparation', {
+    headers: { origin: 'http://127.0.0.1:4173' },
     data: { resumeId: resumePayload.resume.id, tailoringId: null, coverLetterId: null, attachmentIds: [] }
   });
   expect(preparation.status()).toBe(200);
   const review = await page.request.post('/api/applications/' + applicationId + '/review', {
+    headers: { origin: 'http://127.0.0.1:4173' },
     data: { action: 'approve' }
   });
   expect(review.status()).toBe(200);
 
   const sessionResponse = await page.request.post('/api/application-sessions', {
+    headers: { origin: 'http://127.0.0.1:4173' },
     data: { applicationIds: [applicationId], mode: 'prepare', maxConcurrency: 1, dailyQuota: 4 }
   });
   expect(sessionResponse.status()).toBe(201);
@@ -177,21 +185,21 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   expect(firstClaim.status()).toBe(200);
   expect(await firstClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 1 } });
 
-  const pause = await page.request.patch('/api/application-sessions/' + sessionId, { data: { action: 'pause' } });
+  const pause = await page.request.patch('/api/application-sessions/' + sessionId, { headers: { origin: 'http://127.0.0.1:4173' }, data: { action: 'pause' } });
   expect(pause.status()).toBe(200);
-  const resume = await page.request.patch('/api/application-sessions/' + sessionId, { data: { action: 'resume' } });
+  const resume = await page.request.patch('/api/application-sessions/' + sessionId, { headers: { origin: 'http://127.0.0.1:4173' }, data: { action: 'resume' } });
   expect(resume.status()).toBe(200);
 
   const secondClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next');
   expect(await secondClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 2 } });
   const failedPreparation = await page.request.patch(
     '/api/application-sessions/' + sessionId + '/items/' + itemId,
-    { data: { action: 'failed', message: 'Synthetic retryable preparation failure.' } }
+    { headers: { origin: 'http://127.0.0.1:4173' }, data: { action: 'failed', message: 'Synthetic retryable preparation failure.' } }
   );
   expect(failedPreparation.status()).toBe(200);
   const retry = await page.request.patch(
     '/api/application-sessions/' + sessionId + '/items/' + itemId,
-    { data: { action: 'retry' } }
+    { headers: { origin: 'http://127.0.0.1:4173' }, data: { action: 'retry' } }
   );
   expect(retry.status()).toBe(200);
   const thirdClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next');
@@ -306,7 +314,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
 
   const ready = await page.request.patch(
     '/api/application-sessions/' + sessionId + '/items/' + itemId,
-    { data: { action: 'mark_ready' } }
+    { headers: { origin: 'http://127.0.0.1:4173' }, data: { action: 'mark_ready' } }
   );
   expect(ready.status()).toBe(200);
 
@@ -322,7 +330,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
 
   const manualEvidence = await page.request.patch(
     '/api/application-sessions/' + sessionId + '/items/' + itemId,
-    { data: { action: 'record_submitted', confirmed: true } }
+    { headers: { origin: 'http://127.0.0.1:4173' }, data: { action: 'record_submitted', confirmed: true } }
   );
   expect(manualEvidence.status()).toBe(200);
   const finalSession = await page.request.get('/api/application-sessions/' + sessionId);
