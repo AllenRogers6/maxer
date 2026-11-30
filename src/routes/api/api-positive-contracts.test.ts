@@ -18,6 +18,8 @@ import { GET as getAiConsentEvents } from './ai/consent-events/+server.js';
 import { POST as postAiImprove } from './ai/improve/+server.js';
 import { GET as listJobs, POST as createJob } from './jobs/+server.js';
 import { DELETE as deleteJob } from './jobs/[id]/+server.js';
+import { POST as postJobEvidenceSuggestions } from './jobs/[id]/evidence-suggestions/+server.js';
+import { POST as postJobRequirementExtraction } from './jobs/[id]/requirement-extraction/+server.js';
 import { POST as decideJob } from './jobs/[id]/decision/+server.js';
 import { PATCH as patchJobDisposition } from './jobs/[id]/disposition/+server.js';
 import { GET as getJobCategories, PUT as putJobCategories } from './jobs/[id]/categories/+server.js';
@@ -88,7 +90,9 @@ const routeBoundaries = vi.hoisted(() => ({
   runSearch: vi.fn(),
   importJobPostingFromUrl: vi.fn(),
   fetchPinnedPublic: vi.fn(),
-  searchCredentialProviderItems: vi.fn()
+  searchCredentialProviderItems: vi.fn(),
+  getPossibleRequirementEvidence: vi.fn(),
+  extractJobRequirementsWithLocalAi: vi.fn()
 }));
 const feedPreview = routeBoundaries.feedPreview;
 vi.mock('#lib/server/custom-feeds.js', async (importOriginal) => {
@@ -111,6 +115,14 @@ vi.mock('#lib/server/credential-providers.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/credential-providers.js')>();
   return { ...actual, searchCredentialProviderItems: routeBoundaries.searchCredentialProviderItems };
 });
+vi.mock('#lib/server/recommendation-embeddings.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/recommendation-embeddings.js')>();
+  return { ...actual, getPossibleRequirementEvidence: routeBoundaries.getPossibleRequirementEvidence };
+});
+vi.mock('#lib/server/job-requirement-extraction.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/job-requirement-extraction.js')>();
+  return { ...actual, extractJobRequirementsWithLocalAi: routeBoundaries.extractJobRequirementsWithLocalAi };
+});
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 const originalExternalToken = process.env.MAXER_EXTERNAL_JOB_IMPORT_TOKEN;
@@ -123,6 +135,7 @@ const originalClusterCoordinator = process.env.MAXER_CLUSTER_COORDINATOR_URL;
 const originalClusterNodeId = process.env.MAXER_CLUSTER_NODE_ID;
 const originalClusterNodeUrl = process.env.MAXER_CLUSTER_NODE_URL;
 const originalClusterSecret = process.env.MAXER_CLUSTER_SHARED_SECRET;
+const originalClusterCapacity = process.env.MAXER_CLUSTER_NODE_CAPACITY;
 let testDirectory: string | undefined;
 
 function event(
@@ -172,6 +185,7 @@ beforeAll(() => {
   process.env.MAXER_EMAIL_IMPORT_ALLOWED_SENDERS = 'alerts@example.org';
   process.env.MAXER_CLUSTER_NODE_ID = 'api-contract-node';
   process.env.MAXER_CLUSTER_NODE_URL = 'https://api-contract-node.example.org';
+  process.env.MAXER_CLUSTER_NODE_CAPACITY = '2';
   process.env.MAXER_CLUSTER_ROLE = 'coordinator';
   delete process.env.MAXER_CLUSTER_COORDINATOR_URL;
   process.env.MAXER_CLUSTER_SHARED_SECRET = 'api-positive-contract-cluster-secret-with-enough-entropy';
@@ -214,6 +228,15 @@ beforeEach(() => {
     url: 'https://jobs.lever.co/api-contract-employer',
     vaultName: null
   }]);
+  routeBoundaries.getPossibleRequirementEvidence.mockReset();
+  routeBoundaries.getPossibleRequirementEvidence.mockResolvedValue({
+    suggestions: [{ requirement: 'Troubleshoot software systems', evidence: [], confidence: 0.91 }]
+  });
+  routeBoundaries.extractJobRequirementsWithLocalAi.mockReset();
+  routeBoundaries.extractJobRequirementsWithLocalAi.mockResolvedValue({
+    requirements: [{ text: 'Troubleshoot software systems', importance: 'required' }],
+    provider: 'synthetic-local-ai-fixture'
+  });
   routeBoundaries.fetchPinnedPublic.mockReset();
   routeBoundaries.fetchPinnedPublic.mockResolvedValue(new Response(JSON.stringify([
     ['EUR',1.1],['JPY',150],['GBP',0.8],['CAD',1.35],['AUD',1.52],
@@ -250,6 +273,8 @@ afterAll(() => {
   else process.env.MAXER_CLUSTER_NODE_URL = originalClusterNodeUrl;
   if (originalClusterSecret === undefined) delete process.env.MAXER_CLUSTER_SHARED_SECRET;
   else process.env.MAXER_CLUSTER_SHARED_SECRET = originalClusterSecret;
+  if (originalClusterCapacity === undefined) delete process.env.MAXER_CLUSTER_NODE_CAPACITY;
+  else process.env.MAXER_CLUSTER_NODE_CAPACITY = originalClusterCapacity;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
@@ -312,6 +337,28 @@ describe('positive owner API contracts', () => {
     expect((await assignedCategories.json()).categoryIds).toContain(categoryId);
     assertSuccessful(await deleteCategory(event('DELETE', '/api/categories/' + categoryId, undefined, { id: categoryId })), 'job route custom category DELETE');
     assertSuccessful(await deleteJob(event('DELETE', '/api/jobs/' + job.id, undefined, { id: job.id })), 'synthetic job DELETE');
+    const extracted = await postJobRequirementExtraction(event(
+      'POST',
+      '/api/jobs/' + job.id + '/requirement-extraction',
+      undefined,
+      { id: job.id }
+    ));
+    assertSuccessful(extracted, 'job requirement extraction POST');
+    expect((await extracted.json()).extraction.provider).toBe('synthetic-local-ai-fixture');
+    expect(routeBoundaries.extractJobRequirementsWithLocalAi).toHaveBeenCalledWith(job.id);
+
+    const suggestions = await postJobEvidenceSuggestions(event(
+      'POST',
+      '/api/jobs/' + job.id + '/evidence-suggestions',
+      { unknownRequirements: ['Troubleshoot software systems'] },
+      { id: job.id }
+    ));
+    assertSuccessful(suggestions, 'job requirement evidence suggestions POST');
+    expect((await suggestions.json()).suggestions[0].confidence).toBe(0.91);
+    expect(routeBoundaries.getPossibleRequirementEvidence).toHaveBeenCalledWith(
+      job.id,
+      ['Troubleshoot software systems']
+    );
   });
 
   it('reads AI consent events and validates a consented improvement request without invoking a provider for a missing draft', async () => {
