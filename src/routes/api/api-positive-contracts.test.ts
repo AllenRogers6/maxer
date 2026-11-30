@@ -14,6 +14,13 @@ import { makeClusterAuthHeaders } from '#lib/server/cluster.js';
 import { clusterSourceKey } from '#lib/server/cluster.js';
 
 import { GET as getAnalytics, POST as postAnalytics } from './analytics/+server.js';
+import { GET as getAiConsentEvents } from './ai/consent-events/+server.js';
+import { POST as postAiImprove } from './ai/improve/+server.js';
+import { GET as listJobs, POST as createJob } from './jobs/+server.js';
+import { DELETE as deleteJob } from './jobs/[id]/+server.js';
+import { POST as decideJob } from './jobs/[id]/decision/+server.js';
+import { PATCH as patchJobDisposition } from './jobs/[id]/disposition/+server.js';
+import { GET as getJobCategories, PUT as putJobCategories } from './jobs/[id]/categories/+server.js';
 import { GET as getCategories, POST as postCategory } from './categories/+server.js';
 import { DELETE as deleteCategory, PATCH as patchCategory } from './categories/[id]/+server.js';
 import { GET as getCareerAssessments, POST as postCareerAssessment } from './career-assessments/+server.js';
@@ -201,7 +208,7 @@ beforeEach(() => {
   }));
   routeBoundaries.searchCredentialProviderItems.mockReset();
   routeBoundaries.searchCredentialProviderItems.mockResolvedValue([{
-    ref: 'synthetic-vault-item',
+    id: 'synthetic-vault-item',
     title: 'Synthetic Lever account',
     url: 'https://jobs.lever.co/api-contract-employer'
   }]);
@@ -245,6 +252,66 @@ afterAll(() => {
 });
 
 describe('positive owner API contracts', () => {
+  it('creates, lists, disposes, decides, categorizes, and deletes a job through its route handlers', async () => {
+    const created = await createJob(event('POST', '/api/jobs', {
+      title: 'API contract route-created software support role',
+      employerName: 'Synthetic Job Route Employer',
+      locationText: 'Remote · US',
+      url: 'https://jobs.lever.co/api-route-contract/support-role',
+      descriptionText: 'Troubleshoot software issues, test fixes, and document verified resolutions.'
+    }));
+    expect(created.status).toBe(201);
+    const job = await created.json() as { id: string; title: string };
+    expect(job.id).toEqual(expect.any(String));
+    expect(job.title).toContain('software support role');
+    assertSuccessful(await listJobs(event('GET', '/api/jobs')), 'jobs GET');
+
+    assertSuccessful(await patchJobDisposition(event(
+      'PATCH',
+      '/api/jobs/' + job.id + '/disposition',
+      { state: 'saved' },
+      { id: job.id }
+    )), 'job disposition PATCH');
+    const decision = await decideJob(event(
+      'POST',
+      '/api/jobs/' + job.id + '/decision',
+      { decision: 'interested', reason: 'The synthetic role matches the support profile.' },
+      { id: job.id }
+    ));
+    assertSuccessful(decision, 'job decision POST');
+
+    const category = await postCategory(event('POST', '/api/categories', {
+      name: 'Job route contract category',
+      color: '#456789'
+    }));
+    expect(category.status).toBe(201);
+    const categoryId = (await category.json() as { category?: { id: string }; id?: string }).category?.id ??
+      (await category.json() as { id?: string }).id;
+    expect(categoryId).toEqual(expect.any(String));
+    const categoryAssignment = await putJobCategories(event(
+      'PUT',
+      '/api/jobs/' + job.id + '/categories',
+      { categoryIds: [categoryId] },
+      { id: job.id }
+    ));
+    assertSuccessful(categoryAssignment, 'job categories PUT');
+    expect((await getJobCategories(event('GET', '/api/jobs/' + job.id + '/categories', undefined, { id: job.id })).json())
+      .categoryIds).toContain(categoryId);
+    assertSuccessful(await deleteCategory(event('DELETE', '/api/categories/' + categoryId, undefined, { id: categoryId })), 'job route custom category DELETE');
+    assertSuccessful(await deleteJob(event('DELETE', '/api/jobs/' + job.id, undefined, { id: job.id })), 'synthetic job DELETE');
+  });
+
+  it('reads AI consent events and validates a consented improvement request without invoking a provider for a missing draft', async () => {
+    assertSuccessful(await getAiConsentEvents(event('GET', '/api/ai/consent-events')), 'AI consent events GET');
+    const response = await postAiImprove(event('POST', '/api/ai/improve', {
+      documentType: 'resume',
+      documentId: randomUUID(),
+      consent: true
+    }));
+    expect([403, 404, 409, 503]).toContain(response.status);
+    expect(response.status).not.toBe(400);
+  });
+
   it('records analytics events and returns an authenticated snapshot', async () => {
     assertSuccessful(await getAnalytics(event('GET', '/api/analytics')), 'analytics GET');
     const tracked = await postAnalytics(event('POST', '/api/analytics', {
@@ -452,7 +519,7 @@ describe('positive owner API contracts', () => {
     } as never);
     assertSuccessful(items, 'credential provider item search GET');
     expect((await items.json()).items).toEqual(expect.arrayContaining([
-      expect.objectContaining({ ref: 'synthetic-vault-item', title: 'Synthetic Lever account' })
+      expect.objectContaining({ id: 'synthetic-vault-item', title: 'Synthetic Lever account' })
     ]));
     expect(routeBoundaries.searchCredentialProviderItems).toHaveBeenCalledWith('bitwarden', 'synthetic', undefined);
 
