@@ -48,6 +48,44 @@ function assertSuccessful(response: Response, label: string): void {
   expect(response.status, label + ' status').toBeLessThan(300);
 }
 
+function syntheticResumePdf(): Buffer {
+  const stream = [
+    'BT', '/F1 12 Tf', '50 740 Td',
+    '(Maxer API Extraction User) Tj',
+    '0 -18 Td', '(extraction@example.test) Tj',
+    '0 -18 Td', '(612-555-0100) Tj',
+    '0 -18 Td', '(Minneapolis, MN) Tj',
+    '0 -36 Td', '(Professional Summary) Tj',
+    '0 -18 Td', '(Troubleshoot software issues and document verified resolutions.) Tj',
+    '0 -36 Td', '(Skills) Tj',
+    '0 -18 Td', '(Troubleshooting, SQL, testing, documentation) Tj',
+    '0 -36 Td', '(Experience) Tj',
+    '0 -18 Td', '(Reproduced issues and verified fixes.) Tj',
+    '0 -36 Td', '(Education) Tj',
+    '0 -18 Td', '(Associate degree coursework) Tj',
+    'ET'
+  ].join('\n');
+  const streamLength = Buffer.byteLength(stream, 'ascii');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length ' + streamLength + ' >>\nstream\n' + stream + '\nendstream'
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(pdf, 'ascii'));
+    pdf += (index + 1) + ' 0 obj\n' + objects[index] + '\nendobj\n';
+  }
+  const xrefOffset = Buffer.byteLength(pdf, 'ascii');
+  pdf += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+  for (const offset of offsets.slice(1)) pdf += String(offset).padStart(10, '0') + ' 00000 n \n';
+  pdf += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
+  return Buffer.from(pdf, 'ascii');
+}
+
 beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-document-lifecycle-api-'));
   process.env.MAXER_DATA_DIR = testDirectory;
@@ -66,7 +104,7 @@ afterAll(() => {
 describe('resume and generated-document API lifecycle', () => {
   it('uploads, lists, downloads, and deletes a synthetic PDF resume', async () => {
     const form = new FormData();
-    const bytes = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n', 'ascii');
+    const bytes = syntheticResumePdf();
     form.set('file', new File([bytes], 'api-contract-resume.pdf', { type: 'application/pdf' }));
     const uploadUrl = 'http://127.0.0.1/api/resumes';
     const uploaded = await uploadResume(event(
@@ -92,6 +130,37 @@ describe('resume and generated-document API lifecycle', () => {
     assertSuccessful(preview, 'uploaded resume PDF preview GET');
     expect(preview.headers.get('content-type')).toBe('application/pdf');
     expect(Buffer.from(await preview.arrayBuffer())).toEqual(bytes);
+
+    const extracted = await extractResumeProfileRoute(event(
+      'POST',
+      '/api/resumes/' + document.id + '/extract',
+      undefined,
+      { id: document.id }
+    ));
+    assertSuccessful(extracted, 'resume text extraction POST');
+    const extraction = (await extracted.json() as {
+      extraction: { format: string; pageCount: number | null; characterCount: number; profile: Record<string, string> };
+    }).extraction;
+    expect(extraction).toMatchObject({ format: 'PDF', pageCount: 1 });
+    expect(extraction.characterCount).toBeGreaterThan(100);
+    expect(extraction.profile).toMatchObject({
+      fullName: 'Maxer API Extraction User',
+      email: 'extraction@example.test',
+      phone: '612-555-0100',
+      location: 'Minneapolis, MN'
+    });
+    expect(extraction.profile.summary).toContain('verified resolutions');
+    expect(extraction.profile.skills).toContain('SQL');
+
+    const confirmedProfile = await confirmExtractedResumeProfileRoute(event(
+      'PUT',
+      '/api/resumes/' + document.id + '/extract',
+      { reviewed: true, ...extraction.profile },
+      { id: document.id }
+    ));
+    assertSuccessful(confirmedProfile, 'reviewed resume profile confirmation PUT');
+    expect(await confirmedProfile.json()).toMatchObject({ ok: true, confirmed: true });
+
     assertSuccessful(await deleteResume(event('DELETE', '/api/resumes/' + document.id, undefined, { id: document.id })), 'resume DELETE');
     expect((await listResumes(event('GET', '/api/resumes'))).status).toBe(200);
   });
