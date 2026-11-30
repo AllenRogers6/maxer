@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Response } from '@playwright/test';
 import { resolve } from 'node:path';
 import { attachSelectedApplicationDocumentsForSession } from '../src/lib/server/browser-assistance-attachments.js';
 import type {
@@ -12,7 +12,7 @@ import {
   type BrowserUploadNetworkDiagnostic
 } from '../src/lib/server/browser-upload-diagnostics.js';
 
-process.env.MAXER_DATA_DIR ??= resolve('.playwright-data');
+process.env.MAXER_DATA_DIR ??= process.env.PLAYWRIGHT_DATA_DIR ?? resolve('.playwright-data');
 
 function makeResumePdf(): Buffer {
   const text = 'Morgan Lee\\nMinneapolis MN\\nmorgan.lee@example.test\\nSupport Engineer\\nCustomer service and technical troubleshooting';
@@ -159,7 +159,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   const thirdClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next');
   expect(await thirdClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 3 } });
 
-  let uploadResponsePromise: Promise<import('@playwright/test').Response> = Promise.resolve(null as never);
+  let uploadResponsePromise: Promise<Response> = new Promise<Response>(() => undefined);
   let uploadTransferredBytes = 0;
   await page.route('https://jobs.lever.co/**', async (route) => {
     const request = route.request();
