@@ -7,6 +7,7 @@ import { getDatabase } from '#lib/server/db/index.js';
 import { addManualJob } from '#lib/server/jobs.js';
 import { POST as uploadResume, GET as listResumes } from './resumes/+server.js';
 import { GET as downloadResume, DELETE as deleteResume } from './resumes/[id]/+server.js';
+import { GET as previewResume } from './resumes/[id]/preview/+server.js';
 import { POST as createCoverLetter } from './jobs/[id]/cover-letter/+server.js';
 import { PUT as updateCoverLetter } from './cover-letters/[id]/+server.js';
 import { GET as exportCoverLetter } from './cover-letters/[id]/export/+server.js';
@@ -15,6 +16,8 @@ import { POST as createTailoring } from './jobs/[id]/tailor/+server.js';
 import { PUT as updateTailoring } from './resume-tailorings/[id]/+server.js';
 import { POST as createPagePlan } from './resume-tailorings/[id]/page-plan/+server.js';
 import { GET as getEvidenceGraph } from './resume-tailorings/[id]/evidence-graph/+server.js';
+import { GET as previewTailoring } from './resume-tailorings/[id]/preview/+server.js';
+import { GET as lintTailoring } from './resume-tailorings/[id]/ats-lint/+server.js';
 import { GET as exportTailoring } from './resume-tailorings/[id]/export/+server.js';
 import { POST as restoreTailoring } from './resume-tailorings/[id]/revisions/[version]/restore/+server.js';
 import { PUT as updateProfile } from './profile/+server.js';
@@ -84,6 +87,10 @@ describe('resume and generated-document API lifecycle', () => {
     assertSuccessful(downloaded, 'resume download GET');
     expect(downloaded.headers.get('content-type')).toBe('application/pdf');
     expect(Buffer.from(await downloaded.arrayBuffer())).toEqual(bytes);
+    const preview = await previewResume(event('GET', '/api/resumes/' + document.id + '/preview', undefined, { id: document.id }));
+    assertSuccessful(preview, 'uploaded resume PDF preview GET');
+    expect(preview.headers.get('content-type')).toBe('application/pdf');
+    expect(Buffer.from(await preview.arrayBuffer())).toEqual(bytes);
     assertSuccessful(await deleteResume(event('DELETE', '/api/resumes/' + document.id, undefined, { id: document.id })), 'resume DELETE');
     expect((await listResumes(event('GET', '/api/resumes'))).status).toBe(200);
   });
@@ -274,6 +281,25 @@ describe('resume and generated-document API lifecycle', () => {
     ));
     assertSuccessful(evidence, 'tailored resume evidence graph GET');
     expect((await evidence.json() as { count: number }).count).toBeGreaterThanOrEqual(0);
+
+    const preview = await previewTailoring(event(
+      'GET',
+      '/api/resume-tailorings/' + tailoring.id + '/preview',
+      undefined,
+      { id: tailoring.id }
+    ));
+    assertSuccessful(preview, 'tailored resume PDF preview GET');
+    expect(preview.headers.get('content-type')).toBe('application/pdf');
+    expect(Buffer.from(await preview.arrayBuffer()).subarray(0, 4).toString('ascii')).toBe('%PDF');
+
+    const atsLint = await lintTailoring(event(
+      'GET',
+      '/api/resume-tailorings/' + tailoring.id + '/ats-lint?template=ats',
+      undefined,
+      { id: tailoring.id }
+    ));
+    assertSuccessful(atsLint, 'tailored resume ATS lint GET');
+    expect((await atsLint.json() as { report: unknown }).report).toBeTruthy();
 
     const exported = await exportTailoring(event(
       'GET',

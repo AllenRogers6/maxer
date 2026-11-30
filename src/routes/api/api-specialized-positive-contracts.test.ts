@@ -4,8 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from '#lib/server/db/index.js';
 import { addManualJob } from '#lib/server/jobs.js';
-import { CAREER_QUESTION_GROUPS } from '#lib/career-assessment.js';
-import { CAREER_WORK_VALUES } from '#lib/career-assessment.js';
 import { BROWSER_EXTENSION_PERMISSIONS } from '#lib/server/browser-extension-connections.js';
 
 import { GET as listApplications, POST as createApplication } from './applications/+server.js';
@@ -103,8 +101,9 @@ beforeEach(() => {
   }]);
   boundaries.discoverResources.mockReset();
   boundaries.discoverResources.mockResolvedValue({
-    query: 'software engineering learning resources',
+    careerTitle: 'Software Developers',
     provider: 'tavily',
+    aiProvider: 'Synthetic local AI fixture',
     resources: [{
       title: 'Synthetic software engineering guide',
       url: 'https://learning.example.org/software-engineering',
