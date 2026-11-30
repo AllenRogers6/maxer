@@ -86,6 +86,7 @@ import {
   resolveEmployerAttachmentReviewFiles,
   hasSuccessfulGreenhouseUploadStorageResponse,
   isConfirmedGreenhouseUploadAttachment,
+  isEmployerUploadConfirmationSatisfied,
   type VerifiedEmployerAttachment,
   type PendingEmployerAttachment,
   type BrowserAttachmentRuntime
@@ -97,7 +98,8 @@ export {
   shouldClearUnconfirmedEmployerFileSelection,
   resolveEmployerAttachmentReviewFiles,
   hasSuccessfulGreenhouseUploadStorageResponse,
-  isConfirmedGreenhouseUploadAttachment
+  isConfirmedGreenhouseUploadAttachment,
+  isEmployerUploadConfirmationSatisfied
 } from './browser-assistance-attachments.js';
 
 import {

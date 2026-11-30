@@ -336,6 +336,26 @@ export function isConfirmedGreenhouseUploadAttachment(
     hasSuccessfulGreenhouseUploadStorageResponse(events);
 }
 
+export function isEmployerUploadConfirmationSatisfied(input: {
+  confirmation: 'retained-input-or-rendered-item' | 'rendered-item-and-storage-evidence';
+  retainedFilesConfirmed: boolean;
+  renderedItemConfirmed: boolean;
+  filenameVisible: boolean;
+  uploadPending: boolean;
+  uploadErrorCategory: string;
+  networkEvents: readonly BrowserUploadNetworkDiagnostic[];
+}): boolean {
+  if (input.confirmation === 'rendered-item-and-storage-evidence') {
+    return isConfirmedGreenhouseUploadAttachment(
+      input.filenameVisible,
+      input.uploadPending,
+      input.uploadErrorCategory,
+      input.networkEvents
+    );
+  }
+  return input.retainedFilesConfirmed || input.renderedItemConfirmed;
+}
+
 function recordEmployerUploadNetworkDiagnostics(
   enabled: boolean,
   provider: BrowserProvider,
@@ -1025,6 +1045,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         ];
         const uploadDeadline = Date.now() + (uploadSpec.confirmation === 'rendered-item-and-storage-evidence' ? 30_000 : 20_000);
         let confirmedUpload: EmployerFileInput | undefined;
+        let retainedFilesConfirmed = false;
         let uploadFailure = '';
         let lastObservedInput: EmployerFileInput | undefined;
         let verificationPolls = 0;
@@ -1053,6 +1074,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
             expectedMetadata.every((expected) => liveInput.contextText.includes(expected.name)));
           if (uploadSpec.confirmation === 'rendered-item-and-storage-evidence' ? renderedUploadConfirmed : filesRetained || renderedUploadConfirmed) {
             confirmedUpload = liveInput;
+            retainedFilesConfirmed = filesRetained;
             break;
           }
           if (uploadSpec.confirmation === 'rendered-item-and-storage-evidence' && verificationPolls % 4 === 0) {
@@ -1093,28 +1115,40 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         recordEmployerUploadNetworkDiagnostics(debugEnabled, current.details.provider, uploadNetworkEvents);
         const greenhouseStorageResponseConfirmed = uploadSpec.confirmation === 'rendered-item-and-storage-evidence' &&
           hasSuccessfulGreenhouseUploadStorageResponse(uploadNetworkEvents);
+        const inputFilenameVisible = Boolean(lastObservedInput &&
+          expectedMetadata.every((expected) => lastObservedInput.contextText.includes(expected.name)));
+        const observedFilenameVisible = pageLevelFilenameVisible || inputFilenameVisible;
+        const observedUploadPending = pageLevelPending || Boolean(lastObservedInput?.uploadPending);
+        const observedUploadErrorCategory = lastObservedInput?.uploadErrorCategory &&
+          lastObservedInput.uploadErrorCategory !== 'none'
+          ? lastObservedInput.uploadErrorCategory
+          : uploadFailure ? 'employer_validation' : pageLevelErrorCategory;
+        const uploadConfirmed = isEmployerUploadConfirmationSatisfied({
+          confirmation: uploadSpec.confirmation,
+          retainedFilesConfirmed,
+          renderedItemConfirmed: Boolean(confirmedUpload) || pageLevelUploadConfirmed,
+          filenameVisible: observedFilenameVisible,
+          uploadPending: observedUploadPending,
+          uploadErrorCategory: observedUploadErrorCategory,
+          networkEvents: uploadNetworkEvents
+        });
         const pageLevelStorageConfirmed = uploadSpec.confirmation === 'rendered-item-and-storage-evidence' &&
-          isConfirmedGreenhouseUploadAttachment(
-            pageLevelFilenameVisible,
-            pageLevelPending,
-            pageLevelErrorCategory,
-            uploadNetworkEvents
-          );
+          uploadConfirmed;
         pageLevelUploadConfirmed = pageLevelUploadConfirmed || pageLevelStorageConfirmed;
         recordBrowserDebug(debugEnabled, 'browser', 'employer upload page state inspected', {
           provider: current.details.provider,
           visibleItemMatchCount,
-          pageLevelFilenameVisible,
+          pageLevelFilenameVisible: observedFilenameVisible,
           nearbyRemoveSignalCount,
           greenhouseStorageResponseConfirmed,
           pageLevelStorageConfirmed,
-          pageLevelConfirmed: pageLevelUploadConfirmed,
-          pageLevelPending,
-          pageLevelErrorCategory
-        }, pageLevelErrorCategory !== 'none' ? 'warn' : 'info');
+          pageLevelConfirmed: uploadConfirmed,
+          pageLevelPending: observedUploadPending,
+          pageLevelErrorCategory: observedUploadErrorCategory
+        }, observedUploadErrorCategory !== 'none' ? 'warn' : 'info');
         recordBrowserDebug(debugEnabled, 'browser', 'employer document upload verification', {
           provider: current.details.provider,
-          confirmed: Boolean(confirmedUpload) || pageLevelUploadConfirmed,
+          confirmed: uploadConfirmed,
           confirmationMethod: pageLevelStorageConfirmed ? 'page_filename_and_storage_response' :
             pageLevelUploadConfirmed ? 'page_label_and_remove_action' :
             confirmedUpload ? 'file_input_and_remove_action' : 'none',
@@ -1135,15 +1169,14 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           verificationPolls,
           networkEventCount: uploadNetworkEvents.length
         }, confirmedUpload || pageLevelUploadConfirmed ? 'info' : 'warn');
-        if (!confirmedUpload && !pageLevelUploadConfirmed) {
+        if (!uploadConfirmed) {
           const clearUnconfirmedSelection = shouldClearUnconfirmedEmployerFileSelection({
             hadExistingSelection: expectedInput.hasFiles,
             fileInputRetained: Boolean(lastObservedInput?.hasFiles),
             uploadPending: Boolean(lastObservedInput?.uploadPending),
             pageLevelPending,
             hasRemoveAction: Boolean(lastObservedInput?.hasRemoveAction),
-            filenameVisible: pageLevelFilenameVisible ||
-              Boolean(lastObservedInput && expectedMetadata.every((expected) => lastObservedInput.contextText.includes(expected.name))),
+            filenameVisible: observedFilenameVisible,
             networkEventCount: uploadNetworkEvents.length,
             uploadFailed: Boolean(uploadFailure) || pageLevelErrorCategory !== 'none'
           });
