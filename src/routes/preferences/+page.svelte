@@ -1748,7 +1748,7 @@
       <div><p class="eyebrow">PRIVATE INFERENCE</p><h2>Local AI and model management</h2></div>
       <span class="application-stage">{localAiOverview.providerInfo.available ? 'Ready' : 'Not ready'}</span>
     </div>
-    <p class="muted">Maxer uses GGUF models and llama.cpp files already installed on this computer. It scans common model folders and system executable paths; it never downloads or installs model or runtime binaries. The runtime starts only when needed and unloads after two minutes without a request.</p>
+    <p class="muted">Maxer can adopt existing GGUF models and llama.cpp files, or install supported models and runtimes through the AI Model Setup Wizard above. Local inference starts only when needed and unloads after two minutes without a request.</p>
     <div class="local-ai-discovery">
       <h3>Detected files on this computer</h3>
       <div class="form-grid">
@@ -1771,7 +1771,7 @@
       <button class="secondary" type="button" onclick={refreshLocalAi} disabled={localAiSaving}>Rescan model folders and executable paths</button>
       <p class="fine-print">Discovery does not execute files. When selected, Maxer validates file type, calculates SHA-256, and checks it again before model launch.</p>
       {#if !localAiOverview.discoveredFiles.models.length || !localAiOverview.discoveredFiles.runtimes.length}
-        <p class="fine-print">No files were found in common folders. Set their paths manually below or install them yourself and scan again.</p>
+        <p class="fine-print">No existing files were found in common folders. Use the AI Model Setup Wizard to install a supported model and runtime, or enter existing paths below.</p>
       {/if}
     </div>
     <div class="preparation-list">
@@ -1798,7 +1798,7 @@
       {:else}
         <p class="fine-print">No local inference benchmark is run because neither the generation model nor the embedding model fits the detected resource budget.</p>
       {/if}
-      <p class="fine-print">Maxer will not download model or runtime binaries. Confirm that the selected files and your operating system have sufficient free storage.</p>
+      <p class="fine-print">Use the AI Model Setup Wizard above to install supported models and runtime builds. Downloads are revision-pinned, SHA-256 verified, size-limited, and stored in Maxer’s private data directory.</p>
     </div>
     <div class="form-grid">
       <label>AI provider
@@ -1931,7 +1931,7 @@
       {#if selectedLocalAiModelInstalled}
         <p class="notice" role="status">This catalog model already exists in Maxer's legacy model directory and will be used in place.</p>
       {:else}
-        <p class="fine-print">Catalog entries are hardware and quantization guidance only. Maxer does not download them. Choose an existing GGUF file from the detector above, or enter its path below.</p>
+        <p class="fine-print">Use the AI Model Setup Wizard above to install a supported catalog model. Existing GGUF files can also be selected from the detector or entered below.</p>
       {/if}
       <p class="fine-print">The model file is read from its original location; Maxer does not create a second copy.</p>
     {/if}
