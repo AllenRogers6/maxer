@@ -97,7 +97,8 @@ export {
   shouldClearUnconfirmedEmployerFileSelection,
   resolveEmployerAttachmentReviewFiles,
   hasSuccessfulGreenhouseUploadStorageResponse,
-  isConfirmedGreenhouseUploadAttachment
+  isConfirmedGreenhouseUploadAttachment,
+  isEmployerUploadConfirmationSatisfied
 } from './browser-assistance-attachments.js';
 
 import {

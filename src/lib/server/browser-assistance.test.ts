@@ -10,7 +10,7 @@ import { applicationComboboxSearchValue, resolveSelectedInternationalPhoneCountr
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { isPermittedApplicationFrameUrl, isPermittedDriverHost } from './browser-driver.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, applicationCountryOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, resolveConfirmedPhoneCountryPreference, applicationCountrySearchVariants, applicationPhoneCountryOptionMatches, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, applicationCountryOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, isEmployerPendingFileSelectionMatch, canReplaceEmployerFileInputSelection, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, isExplicitManualEmploymentQuestion, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, isConfirmedLocationAutocompleteControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, isEmployerUploadConfirmationSatisfied, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, resolveConfirmedPhoneCountryPreference, applicationCountrySearchVariants, applicationPhoneCountryOptionMatches, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
 
 describe('international phone dialing country selection', () => {
   it('preserves an existing dialing country unless the user explicitly repairs it', () => {
@@ -402,16 +402,76 @@ describe('Greenhouse upload confirmation', () => {
     expect(isConfirmedGreenhouseUploadAttachment(true, false, 'employer_validation', [successfulResponse])).toBe(false);
   });
 
-  it('rejects unrelated hosts, failed uploads, and non-success responses', () => {
-    expect(hasSuccessfulGreenhouseUploadStorageResponse([
-      { ...successfulResponse, host: 'attacker.s3.amazonaws.com' }
-    ])).toBe(false);
-    expect(hasSuccessfulGreenhouseUploadStorageResponse([
-      { ...successfulResponse, phase: 'failed', status: null, failureCode: 'NETWORK_FAILURE' }
-    ])).toBe(false);
-    expect(hasSuccessfulGreenhouseUploadStorageResponse([
-      { ...successfulResponse, status: 403, responseErrorCategory: 'permission_denied' }
-    ])).toBe(false);
+  it('does not let retained input or a rendered item bypass Greenhouse storage evidence', () => {
+    const attempt = {
+      confirmation: 'rendered-item-and-storage-evidence' as const,
+      retainedFilesConfirmed: true,
+      renderedItemConfirmed: true,
+      filenameVisible: true,
+      uploadPending: false,
+      uploadErrorCategory: 'none',
+      networkEvents: []
+    };
+    expect(isEmployerUploadConfirmationSatisfied(attempt)).toBe(false);
+    expect(isEmployerUploadConfirmationSatisfied({
+      ...attempt,
+      networkEvents: [successfulResponse]
+    })).toBe(true);
+    expect(isEmployerUploadConfirmationSatisfied({
+      ...attempt,
+      filenameVisible: false,
+      networkEvents: [successfulResponse]
+    })).toBe(false);
+    expect(isEmployerUploadConfirmationSatisfied({
+      ...attempt,
+      uploadPending: true,
+      networkEvents: [successfulResponse]
+    })).toBe(false);
+    expect(isEmployerUploadConfirmationSatisfied({
+      ...attempt,
+      uploadErrorCategory: 'employer_validation',
+      networkEvents: [successfulResponse]
+    })).toBe(false);
+  });
+
+  it('allows retained-input or rendered-item confirmation for other adapter upload policies', () => {
+    const attempt = {
+      confirmation: 'retained-input-or-rendered-item' as const,
+      retainedFilesConfirmed: false,
+      renderedItemConfirmed: false,
+      filenameVisible: false,
+      uploadPending: false,
+      uploadErrorCategory: 'none',
+      networkEvents: []
+    };
+    expect(isEmployerUploadConfirmationSatisfied({
+      ...attempt,
+      retainedFilesConfirmed: true
+    })).toBe(true);
+    expect(isEmployerUploadConfirmationSatisfied({
+      ...attempt,
+      renderedItemConfirmed: true
+    })).toBe(true);
+    expect(isEmployerUploadConfirmationSatisfied(attempt)).toBe(false);
+  });
+
+  it('rejects unrelated hosts and malformed Greenhouse storage responses', () => {
+    const rejectedEvents = [
+      { ...successfulResponse, host: 'attacker.s3.amazonaws.com' },
+      { ...successfulResponse, host: 'grnhse-prod-jben-us-east-1.s3.amazonaws.com.attacker.test' },
+      { ...successfulResponse, method: 'GET' },
+      { ...successfulResponse, resourceType: 'document' },
+      { ...successfulResponse, routeClass: 'xhr' },
+      { ...successfulResponse, phase: 'request' as const },
+      { ...successfulResponse, status: 403 },
+      { ...successfulResponse, requestMime: 'application/json' },
+      { ...successfulResponse, responseMime: 'text/plain' },
+      { ...successfulResponse, responseErrorCategory: 'transport_error' },
+      { ...successfulResponse, failureCode: 'NETWORK_FAILURE' }
+    ];
+    for (const event of rejectedEvents) {
+      expect(hasSuccessfulGreenhouseUploadStorageResponse([event])).toBe(false);
+    }
   });
 });
 
@@ -2811,7 +2871,9 @@ describe('Auto Apply browser and form progression', () => {
     expect(attachment).toContain('const liveInput = findEmployerFileInput(liveInputs, expectedInput)');
     expect(attachment).not.toContain('uploadInput.evaluate(');
     expect(attachment).toContain("uploadSpec.confirmation === 'rendered-item-and-storage-evidence' ? renderedUploadConfirmed");
-    expect(attachment).toContain('isConfirmedGreenhouseUploadAttachment(');
+    expect(attachment).toContain('isEmployerUploadConfirmationSatisfied(');
+    expect(attachment).toContain('if (!uploadConfirmed)');
+    expect(source).toContain('isConfirmedGreenhouseUploadAttachment(');
     expect(source).toContain("return filenameVisible && !uploadPending && uploadErrorCategory === 'none'");
     expect(source).toContain('hasSuccessfulGreenhouseUploadStorageResponse(events)');
     expect(attachment).toContain("page_filename_and_storage_response");
@@ -3329,6 +3391,7 @@ describe('unconfirmed employer upload retry cleanup', () => {
     expect(shouldClearUnconfirmedEmployerFileSelection(clean)).toBe(false);
     expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, hadExistingSelection: true, uploadFailed: true })).toBe(false);
     expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, uploadPending: true, uploadFailed: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, pageLevelPending: true, uploadFailed: true })).toBe(false);
     expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, filenameVisible: true, uploadFailed: true })).toBe(false);
     expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, networkEventCount: 1 })).toBe(false);
     expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, uploadFailed: true })).toBe(true);
