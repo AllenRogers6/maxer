@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants as fsConstants, accessSync, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { constants as fsConstants, accessSync, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch, homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -965,6 +965,44 @@ export async function adoptLocalAiFiles(input: { modelPath?: string; runtimePath
   return saveSettings(patch);
 }
 
+function readManagedModelSha256(file: string): string | null {
+  const sidecar = file + '.sha256';
+  let descriptor: number;
+  try {
+    const info = lstatSync(sidecar);
+    if (!info.isFile() || info.isSymbolicLink() || info.size < 64 || info.size > 80) return null;
+    descriptor = openSync(sidecar, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+  } catch { return null; }
+  try {
+    const info = fstatSync(descriptor);
+    if (!info.isFile() || info.size < 64 || info.size > 80) return null;
+    const bytes = Buffer.alloc(80);
+    const length = readSync(descriptor, bytes, 0, bytes.length, 0);
+    const digest = bytes.subarray(0, length).toString('utf8').trim().toLowerCase();
+    return /^[a-f0-9]{64}$/.test(digest) ? digest : null;
+  } finally { closeSync(descriptor); }
+}
+
+function writeManagedModelSha256(file: string, digest: string): void {
+  const normalized = digest.trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(normalized)) throw new Error('A valid SHA-256 digest is required for a managed model file.');
+  const sidecar = file + '.sha256';
+  const temporary = sidecar + '.' + randomUUID() + '.tmp';
+  try {
+    writeFileSync(temporary, normalized + '\\n', { flag: 'wx', mode: 0o600 });
+    try { chmodSync(temporary, 0o600); } catch { /* Windows ACLs are managed by the user account. */ }
+    rmSync(sidecar, { force: true });
+    renameSync(temporary, sidecar);
+  } finally { rmSync(temporary, { force: true }); }
+}
+
+async function assertManagedModelIntegrity(file: string): Promise<void> {
+  const expected = readManagedModelSha256(file);
+  if (!expected) throw new Error('The managed model has no approved SHA-256 sidecar. Reinstall it through the AI Model Setup Wizard.');
+  const actual = await hashCustomModel(file);
+  if (actual !== expected) throw new Error('The managed model no longer matches its approved SHA-256. Reinstall it through the AI Model Setup Wizard.');
+}
+
 function modelFilePath(modelId: string, customPath = getLocalAiSettings().customModelPath): string | null {
   if (modelId === 'custom') {
     if (!customPath) return null;
@@ -980,7 +1018,7 @@ function modelFilePath(modelId: string, customPath = getLocalAiSettings().custom
   try {
     const file = join(directory, model.filename);
     const info = lstatSync(file);
-    return info.isFile() && !info.isSymbolicLink() ? file : null;
+    return info.isFile() && !info.isSymbolicLink() && Boolean(readManagedModelSha256(file)) ? file : null;
   } catch { return null; }
 }
 
@@ -991,7 +1029,7 @@ function modelAdapterFilePath(modelId: string): string | null {
   try {
     const file = join(directory, model.adapterFilename);
     const info = lstatSync(file);
-    return info.isFile() && !info.isSymbolicLink() ? file : null;
+    return info.isFile() && !info.isSymbolicLink() && Boolean(readManagedModelSha256(file)) ? file : null;
   } catch { return null; }
 }
 
@@ -1102,21 +1140,17 @@ export function getLocalAiRuntimePath(): string | null {
 }
 
 export function getRecommendationEmbeddingModelPath(): string | null {
-  const discovered = discoverLocalAiFiles().models.find((item) => /nomic.*embed.*text.*v?1[._-]?5/i.test(item.filename));
-  const fallback = join(getDataDirectory(), 'local-ai', 'models', 'recommendation-embeddings', RECOMMENDATION_EMBEDDING_MODEL.filename);
-  for (const candidate of [discovered?.path, fallback]) {
-    if (!candidate) continue;
+  const candidate = join(getDataDirectory(), 'local-ai', 'models', 'recommendation-embeddings', RECOMMENDATION_EMBEDDING_MODEL.filename);
+  try {
+    const info = lstatSync(candidate);
+    if (!info.isFile() || info.isSymbolicLink() || info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES ||
+        !readManagedModelSha256(candidate)) return null;
+    const descriptor = openSync(candidate, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
     try {
-      const info = lstatSync(candidate);
-      if (!info.isFile() || info.isSymbolicLink() || info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) continue;
-      const descriptor = openSync(candidate, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
-      try {
-        const magic = Buffer.alloc(4);
-        if (readSync(descriptor, magic, 0, 4, 0) === 4 && magic.toString('ascii') === 'GGUF') return candidate;
-      } finally { closeSync(descriptor); }
-    } catch { /* Continue to the managed path. */ }
-  }
-  return null;
+      const magic = Buffer.alloc(4);
+      return readSync(descriptor, magic, 0, 4, 0) === 4 && magic.toString('ascii') === 'GGUF' ? candidate : null;
+    } finally { closeSync(descriptor); }
+  } catch { return null; }
 }
 
 export async function installRecommendationEmbeddingModel(): Promise<string> {
@@ -1144,7 +1178,10 @@ export async function installRecommendationEmbeddingModel(): Promise<string> {
         throw new Error('The downloaded recommendation embedding model is not a valid GGUF file.');
       }
     } finally { closeSync(descriptor); }
+    rmSync(destination + '.sha256', { force: true });
+    rmSync(destination, { force: true });
     renameSync(temporary, destination);
+    writeManagedModelSha256(destination, artifact.sha256);
     return destination;
   } finally {
     rmSync(temporary, { force: true });
@@ -1735,8 +1772,10 @@ async function installModel(modelId: string, preResolved?: Array<{ revision: str
         await header.read(magic, 0, 4, 0);
         if (magic.toString('ascii') !== 'GGUF') throw new Error('The downloaded ' + artifact.label + ' is not a valid GGUF file.');
       } finally { await header.close(); }
+      rmSync(destination + '.sha256', { force: true });
       if (existsSync(destination)) rmSync(destination, { force: true });
       renameSync(temporary, destination);
+      writeManagedModelSha256(destination, resolved.sha256);
       completedBytes += resolved.size;
     } finally { rmSync(temporary, { force: true }); }
   }
@@ -2031,7 +2070,9 @@ async function startLocalAiServer(): Promise<string> {
   if (!modelPath) throw new Error('The selected model is not installed. Install it or choose a valid custom GGUF file in Settings.');
   const model = MODELS.find((item) => item.id === settings.modelId);
   const adapterPath = modelAdapterFilePath(settings.modelId);
-  if (model?.adapterFilename && !adapterPath) throw new Error('The selected writing adapter is missing. Reinstall the selected model in Settings.');
+  if (model?.adapterFilename && !adapterPath) throw new Error('The selected writing adapter is missing or has no approved SHA-256. Reinstall the selected model in Settings.');
+  if (!settings.customModelPath) await assertManagedModelIntegrity(modelPath);
+  if (adapterPath) await assertManagedModelIntegrity(adapterPath);
   const executable = runtimeFilePath(settings);
   if (!executable) throw new Error('llama.cpp is not installed. Install the recommended runtime in Settings.');
   const executableHash = await hashLocalExecutable(executable);
