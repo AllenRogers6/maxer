@@ -226,14 +226,10 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   const thirdClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next', { headers: { origin: 'http://127.0.0.1:4173' } });
   expect(await thirdClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 3 } });
 
-  let uploadTransferredBytes = 0;
+  let uploadRequestBody: Buffer | null = null;
   let uploadFileSize = 0;
   let uploadFileSha256 = '';
   let uploadContentType = '';
-  let resolveUpload: ((result: { status: number }) => void) | null = null;
-  const uploadResponsePromise = new Promise<{ status: number }>((resolve) => {
-    resolveUpload = resolve;
-  });
   const fixtureMarkup = `<!doctype html>
     <html><head><title>Synthetic Lever application</title></head><body>
       <form class="application-form">
@@ -275,17 +271,14 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     const url = new URL(request.url);
     if (url.hostname !== 'jobs.lever.co') return null;
     if (request.method === 'POST' && url.pathname === '/uploads') {
+      uploadRequestBody = request.body;
       uploadFileSize = Number(request.headers['x-maxer-fixture-file-size'] ?? 0);
       uploadFileSha256 = request.headers['x-maxer-fixture-file-sha256'] ?? '';
       uploadContentType = request.headers['content-type'] ?? '';
       return {
         status: 201,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ accepted: true }),
-        onRequestFulfilled: (requestBodySize) => {
-          uploadTransferredBytes = requestBodySize;
-          resolveUpload?.({ status: 201 });
-        }
+        body: JSON.stringify({ accepted: true })
       };
     }
     return {
@@ -336,12 +329,12 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
 
   try {
     const attached = await attachSelectedApplicationDocumentsForSession(applicationId, attachmentRuntime);
-    const uploadResponse = await uploadResponsePromise;
-    expect(uploadResponse.status).toBe(201);
     expect(uploadFileSize).toBe(makeResumePdf().length);
     expect(uploadFileSha256).toBe(createHash('sha256').update(makeResumePdf()).digest('hex'));
     expect(uploadContentType).toMatch(/^multipart\/form-data;\s*boundary=/i);
-    expect(uploadTransferredBytes).toBeGreaterThan(makeResumePdf().length);
+    expect(uploadRequestBody).not.toBeNull();
+    expect(uploadRequestBody!.byteLength).toBeGreaterThan(makeResumePdf().length);
+    expect(uploadRequestBody!.includes(makeResumePdf())).toBe(true);
     expect(attached).toEqual({
       attachedCount: 1,
       attachedFiles: ['morgan-lee-lifecycle-resume.pdf'],
