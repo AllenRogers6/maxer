@@ -456,13 +456,16 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
       };
     }
     if (request.method === 'POST' && url.pathname === '/confirmation') {
-      managedSubmissionCount += 1;
-      managedSubmissionBody = Buffer.from(request.body ?? Buffer.alloc(0));
+      const syntheticSubmissionBody = Buffer.from(request.body ?? Buffer.alloc(0));
       return {
         status: 200,
         headers: { 'content-type': 'text/html; charset=utf-8' },
         body: '<!doctype html><html><head><title>Application confirmation</title></head><body><main><h1>Thank you for applying</h1><p>Application received.</p><p>Application reference: SYNTH-LEVER-12345</p></main></body></html>',
-        submission: true
+        submission: true,
+        onSubmissionFulfilled: () => {
+          managedSubmissionCount += 1;
+          managedSubmissionBody = Buffer.from(syntheticSubmissionBody);
+        }
       };
     }
     return {

@@ -138,6 +138,8 @@ export interface BrowserDriverFixtureResponse {
   headers?: Record<string, string>;
   /** Test-only response, released only after the reviewed payload gate matches. */
   submission?: boolean;
+  /** Runs only after the synthetic response was fulfilled behind the matching production gate. */
+  onSubmissionFulfilled?: () => void;
 }
 
 export type BrowserDriverRequestInterceptor = (
@@ -1398,6 +1400,7 @@ export class PlaywrightBrowserDriver implements BrowserDriver {
                 ...(fixture.headers ? { headers: fixture.headers } : {}),
                 body: fixture.body
               });
+              fixture.onSubmissionFulfilled?.();
             });
             if (gateResult === 'pass') await route.abort('blockedbyclient');
             return;
