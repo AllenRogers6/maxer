@@ -25,7 +25,7 @@ function importedRouteModules(testPath: string): string[] {
 describe('API route test inventory', () => {
   it('requires every API route handler module to be imported by a route-level test', () => {
     const apiRoot = resolve(process.cwd(), 'src/routes/api');
-    const routeModules = walk(apiRoot).filter((path) => path.endsWith('/+server.ts'));
+    const routeModules = walk(apiRoot).filter((path) => path.split(/[\\/]/).at(-1) === '+server.ts');
     const testFiles = walk(apiRoot).filter((path) => path.endsWith('.test.ts') || path.endsWith('.spec.ts'));
     const testedModules = new Set(testFiles.flatMap(importedRouteModules));
     const uncovered = routeModules.filter((path) => !testedModules.has(path))
