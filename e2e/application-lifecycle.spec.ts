@@ -12,7 +12,6 @@ import { runApplicationAutoApply } from '../src/lib/server/application-auto-appl
 import { saveApplicationAdapter, getActiveApplicationSessionItemForApplication } from '../src/lib/server/application-automation.js';
 import { addConnectedAccount, listSupportedAccountPlatforms } from '../src/lib/server/connected-accounts.js';
 import { createVault } from '../src/lib/server/vault.js';
-import { getDatabase } from '../src/lib/server/db/index.js';
 import { stopApplicationBrowserAssistance } from '../src/lib/server/browser-assistance.js';
 
 process.env.MAXER_DATA_DIR ??= process.env.MAXER_PLAYWRIGHT_EXACT_DATA_DIR ?? resolve('.playwright-data');
@@ -54,7 +53,6 @@ function makeResumePdf(): Buffer {
 const LIFECYCLE_PASSWORD = 'maxer-lifecycle-e2e-password';
 
 test.afterEach(async ({ page }) => {
-  getDatabase().sqlite.close();
   const status = await page.request.get('/api/auth/status');
   if (!status.ok()) return;
   const state = await status.json() as { initialized: boolean; authenticated: boolean };
