@@ -1423,11 +1423,18 @@ export async function getLocalAiOverview() {
     ? true
     : hasSufficientDiskSpace(hardware.storage.availableBytes,recommendedSetupDiskRequiredBytes);
   const runtime = runtimeFilePath(settings);
+  const runtimeManaged = Boolean(runtime && isManagedRuntimePath(runtime));
+  let runtimeVerified = false;
+  if (runtime && /^[a-f0-9]{64}$/.test(settings.runtimeSha256)) {
+    try { runtimeVerified = await hashLocalExecutable(runtime) === settings.runtimeSha256.toLowerCase(); }
+    catch { runtimeVerified = false; }
+  }
+  const runtimeRepairable = !runtime || runtimeManaged;
+  const runtimeDiskReserveBytes = runtimeVerified ? 0 : MAX_RUNTIME_BYTES * 2 + 256 * 1024 * 1024;
   const retrievalPreferences = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS embeddingDimensions,recommendation_reranker_enabled AS rerankerEnabled FROM preferences WHERE id=1').get() as { embeddingDimensions: number; rerankerEnabled: number } | undefined;
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
   const recommendedModelInstalled = Boolean(modelFilePath(recommendation.id)) &&
     (!recommendation.adapterFilename || Boolean(modelAdapterFilePath(recommendation.id)));
-  const runtimeDiskReserveBytes = runtime ? 0 : GIB;
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
   const selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null ? null : getModelDiskRequirement(selectedModelDownloadBytes);
   return {
@@ -1443,7 +1450,7 @@ export async function getLocalAiOverview() {
         installed,
         compatible: localModelFitsHardware(model, hardware),
         installable: localModelFitsHardware(model, hardware) &&
-          ((installed && Boolean(runtime)) || diskEnough === true),
+          ((installed && runtimeVerified) || (runtimeRepairable && diskEnough === true)),
         downloadSizeBytes,
         diskRequirementBytes,
         diskEnough,
@@ -1461,21 +1468,22 @@ export async function getLocalAiOverview() {
       ...recommendation,
       compatible: localModelFitsHardware(recommendation, hardware),
       installable: localModelFitsHardware(recommendation, hardware) &&
-        ((recommendedModelInstalled && Boolean(runtime)) || hasSufficientDiskSpace(
+        ((recommendedModelInstalled && runtimeVerified) || (runtimeRepairable && hasSufficientDiskSpace(
           hardware.storage.availableBytes,
           getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation)) + runtimeDiskReserveBytes
-        ) === true)
+        ) === true))
     },
     jobMatchingModel: {
       ...RECOMMENDATION_EMBEDDING_MODEL,
       installed: Boolean(getRecommendationEmbeddingModelPath()),
       compatible: localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware),
-      installable: (Boolean(getRecommendationEmbeddingModelPath()) && Boolean(runtime)) ||
+      installable: (Boolean(getRecommendationEmbeddingModelPath()) && runtimeVerified) ||
+        (runtimeRepairable && 
         (localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware) &&
           hasSufficientDiskSpace(
             hardware.storage.availableBytes,
             getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes) + runtimeDiskReserveBytes
-          ) === true),
+          ) === true)),
       diskRequirementBytes: getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes) + runtimeDiskReserveBytes,
       qualityTier: 'Embedding specialist',
       qualityNote: 'Produces semantic vectors for job and career matching; it does not write resumes or cover letters.'
@@ -1498,6 +1506,8 @@ export async function getLocalAiOverview() {
     recommendationDiskEnough: recommendedSetupDiskEnough,
     storage: hardware.storage,
     runtimeInstalled: Boolean(runtime),
+    runtimeVerified,
+    runtimeRepairable,
     runtimePath: runtime,
     modelInstalled: Boolean(selectedModelPath) && (!selectedModel?.adapterFilename || Boolean(selectedModelAdapterPath)),
     modelPath: selectedModelPath,
