@@ -3,10 +3,9 @@ import { resolve } from 'node:path';
 import { attachSelectedApplicationDocumentsForSession } from '../src/lib/server/browser-assistance-attachments.js';
 import type {
   BrowserAttachmentRuntime,
-  BrowserAttachmentSession,
-  BrowserLocator,
-  BrowserPage
+  BrowserAttachmentSession
 } from '../src/lib/server/browser-assistance-attachments.js';
+import type { BrowserLocator, BrowserPage } from '../src/lib/server/browser-driver.js';
 import {
   attachBrowserUploadDiagnosticListeners,
   BrowserUploadDiagnosticCollector,

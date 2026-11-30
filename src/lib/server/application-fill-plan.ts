@@ -35,11 +35,24 @@ export function buildApplicationFillPlan(model: ApplicationFormModel, proposals:
   const blockers: ApplicationBlocker[] = [];
   const ids = new Set<string>();
   const fields = new Map(model.fields.map((field) => [field.id, field]));
+  const proposalCounts = new Map<string, number>();
   for (const proposal of proposals) {
-    if (ids.has(proposal.fieldId)) {
-      blockers.push({code:'field_ambiguous',severity:'blocking',fieldId:proposal.fieldId,message:'More than one fill mapping targets the same employer control.'});
+    proposalCounts.set(proposal.fieldId, (proposalCounts.get(proposal.fieldId) ?? 0) + 1);
+  }
+  for (const proposal of proposals) {
+    if ((proposalCounts.get(proposal.fieldId) ?? 0) > 1) {
+      if (!ids.has(proposal.fieldId)) {
+        ids.add(proposal.fieldId);
+        blockers.push({
+          code: 'field_ambiguous',
+          severity: 'blocking',
+          fieldId: proposal.fieldId,
+          message: 'More than one fill mapping targets the same employer control.'
+        });
+      }
       continue;
     }
+    if (ids.has(proposal.fieldId)) continue;
     ids.add(proposal.fieldId);
     const field = fields.get(proposal.fieldId);
     if (!field || !APPLICATION_PROFILE_FIELDS.includes(proposal.profileField) || forbidden.has(proposal.profileField)) {
