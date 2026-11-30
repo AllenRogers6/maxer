@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildApplicationFormModel, classifyApplicationFormWidget } from './application-form-model.js';
+import { DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG, resolveConfiguredProfileField } from '../application-adapter-config.js';
 import { buildApplicationFillPlan } from './application-fill-plan.js';
 import { buildBrowserFieldIdentitySignals } from './application-field-evidence.js';
 
@@ -123,5 +124,119 @@ describe('validated application FormModel', () => {
     expect(buildApplicationFillPlan(model, [proposal]).actions).toHaveLength(1);
     expect(buildApplicationFillPlan(model, [proposal, proposal]).blockers[0]?.code).toBe('field_ambiguous');
     expect(buildApplicationFillPlan(model, [{ ...proposal, evidence: [{ kind: 'accessible_name', value: 'Email' }] }]).actions).toHaveLength(0);
+  });
+});
+
+
+describe('autofill regression safety', () => {
+  const base = {
+    version: 1 as const,
+    provider: 'greenhouse',
+    pageUrl: 'https://boards.greenhouse.io/acme/jobs/1',
+    scannedAt: '2026-11-29T12:00:00.000Z',
+    mutationVersion: 'fixture-1'
+  };
+
+  function formField(input: {
+    id: string;
+    label: string;
+    name: string;
+    type?: string;
+    required?: boolean;
+    state?: 'blank' | 'invalid' | 'populated';
+  }) {
+    const evidence = buildBrowserFieldIdentitySignals({
+      tagName: 'input',
+      type: input.type ?? 'text',
+      name: input.name,
+      label: input.label,
+      dataAutomationId: input.id
+    });
+    return {
+      id: input.id,
+      label: input.label,
+      tagName: 'input',
+      type: input.type ?? 'text',
+      role: '',
+      widget: 'native' as const,
+      classification: input.name,
+      required: input.required ?? true,
+      state: input.state ?? 'blank',
+      confidence: 80,
+      evidence,
+      optionCount: 0,
+      maxLength: 254
+    };
+  }
+
+  it('blocks required employer fields when no confirmed mapping or reviewed answer exists', () => {
+    const model = buildApplicationFormModel({
+      ...base,
+      fields: [formField({ id: 'required-phone', label: 'Phone number', name: 'phone', type: 'tel' })]
+    });
+    const plan = buildApplicationFillPlan(model, []);
+    expect(plan.actions).toEqual([]);
+    expect(plan.blockers).toContainEqual(expect.objectContaining({
+      code: 'required_field_missing',
+      severity: 'blocking',
+      fieldId: 'required-phone'
+    }));
+  });
+
+  it('reports invalid required fields without silently replacing their values', () => {
+    const evidence = buildBrowserFieldIdentitySignals({
+      tagName: 'input', type: 'email', name: 'email', label: 'Email address'
+    });
+    const model = buildApplicationFormModel({
+      ...base,
+      fields: [formField({
+        id: 'invalid-email', label: 'Email address', name: 'email', type: 'email', state: 'invalid'
+      })]
+    });
+    const plan = buildApplicationFillPlan(model, [{
+      fieldId: 'invalid-email',
+      profileField: 'email',
+      valueSource: 'confirmed_profile',
+      mappingRule: 'profile_field',
+      evidence
+    }]);
+    expect(plan.actions).toEqual([]);
+    expect(plan.blockers).toContainEqual(expect.objectContaining({
+      code: 'field_invalid',
+      severity: 'blocking',
+      fieldId: 'invalid-email'
+    }));
+  });
+
+  it('blocks duplicate and weak-identity proposals while allowing an exact employer-specific mapping', () => {
+    const evidence = buildBrowserFieldIdentitySignals({
+      tagName: 'input', type: 'email', name: 'email', label: 'Email address',
+      dataAutomationId: 'candidate-email'
+    });
+    const model = buildApplicationFormModel({
+      ...base,
+      fields: [formField({ id: 'candidate-email', label: 'Email address', name: 'email', type: 'email' })]
+    });
+    const proposal = {
+      fieldId: 'candidate-email',
+      profileField: 'email' as const,
+      valueSource: 'confirmed_profile' as const,
+      mappingRule: 'reviewed_mapping' as const,
+      evidence
+    };
+    const duplicated = buildApplicationFillPlan(model, [proposal, proposal]);
+    expect(duplicated.actions).toEqual([]);
+    expect(duplicated.blockers).toContainEqual(expect.objectContaining({ code: 'field_ambiguous' }));
+
+    const mapping = {
+      ...DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG,
+      fieldMappings: [{ attribute: 'dataAutomationId' as const, value: 'candidate-email', profileField: 'email' as const }]
+    };
+    expect(resolveConfiguredProfileField(
+      { dataAutomationId: 'candidate-email' }, mapping, 'Email address'
+    )).toBe('email');
+    expect(resolveConfiguredProfileField(
+      { dataAutomationId: 'candidate-email' }, mapping, 'Work authorization'
+    )).toBeNull();
   });
 });
