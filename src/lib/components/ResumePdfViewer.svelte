@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   // Vite's ?url query exposes a default asset URL; the import resolver does not model this transform.
   // oxlint-disable-next-line import/default
   import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -25,6 +25,7 @@
   let pendingTask:LoadingTask|null=null;
   let pdfModule:PdfJs|null=null;
   let previousPdf:Blob|null=null;
+  let isMounted=false;
   let pages:HTMLElement[]=[];
   let currentPage=1;
   let pageCount=0;
@@ -41,9 +42,16 @@
 
   $: if(pdf!==previousPdf){
     previousPdf=pdf;
-    if(pdf) void loadPdf(pdf);
-    else void clearDocument();
+    if(isMounted){
+      if(pdf) void loadPdf(pdf);
+      else void clearDocument();
+    }
   }
+
+  onMount(()=>{
+    isMounted=true;
+    if(pdf) void loadPdf(pdf);
+  });
 
   function destroyTask(task:LoadingTask|null):Promise<void>{
     if(!task)return Promise.resolve();
@@ -257,6 +265,7 @@
   }
 
   onDestroy(()=>{
+    isMounted=false;
     isDestroyed=true;
     generation+=1;
     renderGeneration+=1;
