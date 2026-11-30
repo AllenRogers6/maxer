@@ -1374,27 +1374,48 @@ export async function getLocalAiOverview() {
   return {
     settings,
     hardware,
-    models: getLocalAiModels().map((model) => ({
-      ...model,
-      installed: Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id))),
-      compatible: localModelFitsHardware(model, hardware),
-      qualityTier: model.id === 'apex-resume-qwen25-3b' ? 'Experimental specialist' :
-        model.id === 'qwen35-general-0.8b' ? 'Basic' :
-          model.id === 'qwen35-general-2b' ? 'Entry-level' :
-            model.id === 'qwen35-general-4b' || model.id === 'qwen35-writing-4b' ? 'Balanced' :
-              model.id === 'qwen35-general-9b' ? 'High capability' : 'Workstation class',
-      qualityNote: model.id === 'apex-resume-qwen25-3b'
-        ? 'Resume-focused community fine-tune; experimental and not independently benchmarked by Maxer.'
-        : 'Qualitative model-size/task estimate, not a comparative Maxer benchmark.'
-    })),
+    models: getLocalAiModels().map((model) => {
+      const installed = Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id)));
+      const diskRequirementBytes = getModelDiskRequirement(getLocalAiModelDownloadBytes(model));
+      const diskEnough = hasSufficientDiskSpace(hardware.storage.availableBytes, diskRequirementBytes);
+      return {
+        ...model,
+        installed,
+        compatible: localModelFitsHardware(model, hardware),
+        installable: localModelFitsHardware(model, hardware) && (installed || diskEnough === true),
+        downloadSizeBytes: getLocalAiModelDownloadBytes(model),
+        diskRequirementBytes,
+        diskEnough,
+        qualityTier: model.id === 'apex-resume-qwen25-3b' ? 'Experimental specialist' :
+          model.id === 'qwen35-general-0.8b' ? 'Basic' :
+            model.id === 'qwen35-general-2b' ? 'Entry-level' :
+              model.id === 'qwen35-general-4b' || model.id === 'qwen35-writing-4b' ? 'Balanced' :
+                model.id === 'qwen35-general-9b' ? 'High capability' : 'Workstation class',
+        qualityNote: model.id === 'apex-resume-qwen25-3b'
+          ? 'Resume-focused community fine-tune; experimental and not independently benchmarked by Maxer.'
+          : 'Qualitative model-size/task estimate, not a comparative Maxer benchmark.'
+      };
+    }),
     recommendation: {
       ...recommendation,
-      compatible: localModelFitsHardware(recommendation, hardware)
+      compatible: localModelFitsHardware(recommendation, hardware),
+      installable: localModelFitsHardware(recommendation, hardware) &&
+        (Boolean(modelFilePath(recommendation.id)) || hasSufficientDiskSpace(
+          hardware.storage.availableBytes,
+          getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))
+        ) === true)
     },
     jobMatchingModel: {
       ...RECOMMENDATION_EMBEDDING_MODEL,
       installed: Boolean(getRecommendationEmbeddingModelPath()),
       compatible: localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware),
+      installable: Boolean(getRecommendationEmbeddingModelPath()) ||
+        (localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware) &&
+          hasSufficientDiskSpace(
+            hardware.storage.availableBytes,
+            getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes)
+          ) === true),
+      diskRequirementBytes: getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes),
       qualityTier: 'Embedding specialist',
       qualityNote: 'Produces semantic vectors for job and career matching; it does not write resumes or cover letters.'
     },
