@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -530,6 +530,28 @@ describe('local AI managed file cleanup', () => {
     expect(existsSync(modelDirectory)).toBe(false);
     expect(existsSync(join(root, 'runtime'))).toBe(false);
     expect(existsSync(customModel)).toBe(true);
+  });
+});
+
+describe('existing recommendation embedding discovery', () => {
+  it('continues to use an existing Nomic GGUF from a configured model directory', async () => {
+    const previous = process.env.MAXER_LOCAL_MODELS_DIR;
+    const root = join(getDataDirectory(), 'external-models');
+    const modelPath = join(root, 'nomic-embed-text-v1.5.Q4_K_M.gguf');
+    mkdirSync(root, { recursive: true });
+    const bytes = Buffer.alloc(1024 * 1024);
+    bytes.write('GGUF', 0, 'ascii');
+    writeFileSync(modelPath, bytes);
+    process.env.MAXER_LOCAL_MODELS_DIR = root;
+    try {
+      expect(getRecommendationEmbeddingModelPath()).toBe(modelPath);
+      await expect(assertRecommendationEmbeddingModelIntegrity(modelPath)).resolves.toBeUndefined();
+      expect(existsSync(modelPath + '.sha256')).toBe(false);
+    } finally {
+      if (previous === undefined) delete process.env.MAXER_LOCAL_MODELS_DIR;
+      else process.env.MAXER_LOCAL_MODELS_DIR = previous;
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
