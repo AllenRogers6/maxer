@@ -79,6 +79,7 @@ describe('browser-assisted document assignment safety', () => {
     const afterUpload = makeInput({
       ...beforeUpload,
       label: 'resume resume-file Upload resume Upload resume morgan-lee-lifecycle-resume.pdf Remove',
+      accessibleLabel: 'resume resume-file Upload resume morgan-lee-lifecycle-resume.pdf Remove',
       contextText: 'Upload resume morgan-lee-lifecycle-resume.pdf Remove',
       hasFiles: true,
       hasRemoveAction: true,
