@@ -1682,8 +1682,6 @@
   .resume-builder-page :global(.ui-page-actions button) { white-space: nowrap; }
 
   .builder-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; margin: 1rem 0 1.5rem; }
-  .builder-heading h1 { margin: 0.2rem 0 0.55rem; }
-  .builder-heading .muted { max-width: 760px; margin-bottom: 0; }
   .builder-heading-actions, .export-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
   .resume-builder-grid { display: grid; grid-template-columns: minmax(360px, 0.9fr) minmax(460px, 1.1fr); align-items: start; gap: 1.25rem; }
   .resume-editor { display: grid; gap: 1rem; min-width: 0; }
@@ -1835,7 +1833,7 @@
   @media (max-width: 680px) {
     .builder-heading { align-items: flex-start; flex-direction: column; }
     .builder-heading-actions { width: 100%; }
-    .builder-heading-actions button, .export-actions button { flex: 1 1 auto; }
+    .export-actions button { flex: 1 1 auto; }
     .resume-section-controls { grid-template-columns: auto minmax(90px, 1fr); }
     .section-order-actions { grid-column: 1 / -1; justify-self: end; }
    .design-color-grid { grid-template-columns: 1fr; }

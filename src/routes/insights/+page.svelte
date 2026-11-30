@@ -553,12 +553,7 @@
   .insights-section-heading h2 { margin: 0; color: var(--mx-text); font-size: clamp(18px, 2vw, 22px); font-weight: 820; letter-spacing: -.035em; }
   .insights-section-heading p:not(.eyebrow) { max-width: 780px; margin: 0; color: var(--mx-muted); font-size: 12px; line-height: 1.55; }
   .insights-section-heading > :global(.badge), .insights-section-heading > a { flex: 0 0 auto; }
-  .insights-overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
-  .insights-overview-metrics :global(.ui-card) { position: relative; display: grid; align-content: space-between; gap: 9px; min-height: 132px; overflow: hidden; padding: 17px 18px; border-radius: 15px; background: var(--mx-surface); box-shadow: none; }
-  .insights-overview-metrics :global(.ui-card)::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--mx-accent); content: ""; opacity: .65; }
-  .insights-overview-metrics :global(.metric-label) { font-size: 11px; letter-spacing: .01em; }
-  .insights-overview-metrics :global(.metric-number) { font-size: clamp(25px, 2.7vw, 34px); }
-  .insights-overview-metrics :global(.fine-print) { margin: 0; font-size: 12px; }
+  .insight-overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
   .insights-card-grid { display: grid; gap: 14px; min-width: 0; }
   .insights-card-grid--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .insights-card-grid > :global(.ui-card) { display: grid; align-content: start; min-width: 0; padding: clamp(16px, 2vw, 23px); border-radius: 16px; box-shadow: none; }
@@ -597,7 +592,7 @@
   .insights-redesign :global(.market-pagination) { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .insights-redesign :global(.market-dialog-list) { max-height: min(60vh, 620px); overflow: auto; }
   .insights-redesign .insights-updated { margin: 0; padding: 3px 2px 0; color: var(--mx-muted); font-size: 10px; text-align: right; }
-  @media (max-width: 1050px) { .insights-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1050px) { .insight-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 820px) {
     .insights-card-grid--two { grid-template-columns: minmax(0, 1fr); }
     .insights-redesign :global(.insight-chart-grid), .insights-redesign :global(.insight-two-column) { grid-template-columns: minmax(0, 1fr); }
@@ -608,9 +603,7 @@
   }
   @media (max-width: 560px) {
     .insights-redesign { width: calc(100% - 28px); padding-top: 22px; gap: 19px; }
-    .insights-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .insights-overview-metrics :global(.ui-card) { min-height: 118px; padding: 13px 13px 13px 15px; }
-    .insights-overview-metrics :global(.metric-number) { font-size: 24px; }
+    .insight-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .insights-redesign :global(.ui-card) { border-radius: 13px; }
     .insights-redesign :global(.insight-metric-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
     .insights-redesign :global(.insight-metric) { padding: 10px; }

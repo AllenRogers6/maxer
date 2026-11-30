@@ -385,7 +385,7 @@ function openVersion(letter:Letter) {
   .document-workflow-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 750; text-decoration: none; }
   .document-workflow-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .document-workflow-nav a span { color: var(--mx-accent-strong); font-size: 10px; font-weight: 900; font-variant-numeric: tabular-nums; }
-  .cover-letter-page #cover-letter-preferences,.cover-letter-page #cover-letter-evidence,.cover-letter-page #cover-letter-editor,.cover-letter-page #cover-letter-review,.cover-letter-page #cover-letter-history { scroll-margin-top: 24px; }
+  .cover-letter-page #cover-letter-preferences,.cover-letter-page #cover-letter-evidence,.cover-letter-page #cover-letter-editor,.cover-letter-page #cover-letter-review,.cover-letter-page :global(#cover-letter-history) { scroll-margin-top: 24px; }
   .cover-letter-page .cover-letter-preview { padding: clamp(18px,3vw,30px); border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); color: var(--mx-text); }
   .cover-letter-page .cover-letter-preview p { color: var(--mx-text); line-height: 1.65; }
   @media (max-width: 700px) {

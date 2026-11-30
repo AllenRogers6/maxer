@@ -178,6 +178,10 @@ beforeAll(() => {
   database.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
   database.prepare('INSERT OR IGNORE INTO onet_occupations (code, title, description) VALUES (?, ?, ?)')
     .run('15-1252.00', 'Software Developers', 'Develop, test, and maintain software applications and systems.');
+  const addCareerInterest = database.prepare(
+    'INSERT OR IGNORE INTO onet_career_interests (occupation_code, interest_code, interest_score) VALUES (?, ?, ?)'
+  );
+  for (const group of CAREER_QUESTION_GROUPS) addCareerInterest.run('15-1252.00', group.code, 50);
   database.prepare('INSERT OR IGNORE INTO onet_occupation_tasks (occupation_code, task_id, task_type, task_text) VALUES (?, ?, ?, ?)')
     .run('15-1252.00', 'TASK-API-1', 'Core', 'Develop and test software applications.');
   process.env.MAXER_EXTERNAL_JOB_IMPORT_TOKEN = 'api-positive-contract-external-token';
@@ -358,6 +362,12 @@ describe('positive owner API contracts', () => {
       job.id,
       ['Troubleshoot software systems']
     );
+    const protectedDelete = await deleteJob(event('DELETE', '/api/jobs/' + job.id, undefined, { id: job.id }));
+    expect(protectedDelete.status).toBe(409);
+    expect((await protectedDelete.json()).error).toMatch(/application history/i);
+    assertSuccessful(await patchJobDisposition(event('PATCH', '/api/jobs/' + job.id + '/disposition', {
+      state: 'hidden'
+    }, { id: job.id })), 'synthetic job hidden disposition PATCH');
     assertSuccessful(await deleteJob(event('DELETE', '/api/jobs/' + job.id, undefined, { id: job.id })), 'synthetic job DELETE');
     assertSuccessful(await deleteCategory(event('DELETE', '/api/categories/' + categoryId, undefined, { id: categoryId })), 'job route custom category DELETE');
   });
@@ -567,7 +577,7 @@ describe('positive owner API contracts', () => {
       source: 'window'
     }));
     assertSuccessful(diagnostic, 'client diagnostics POST');
-    expect((await diagnostic.json()).id).toEqual(expect.any(String));
+    expect((await diagnostic.json()).id).toEqual(expect.any(Number));
 
     assertSuccessful(await purgeSourceSnapshots(event('POST', '/api/document-privacy/purge-source-snapshots', {
       retentionDays: 90

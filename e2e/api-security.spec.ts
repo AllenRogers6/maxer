@@ -133,32 +133,40 @@ test.describe('authenticated API resource-contract matrix', () => {
     });
     expect(setup.status(), 'isolated API contract workspace setup').toBe(200);
 
-    const ownerCheck = await request.get('/api/jobs');
-    expect(ownerCheck.status(), 'the setup cookie must authorize owner routes').toBe(200);
+    try {
+      const ownerCheck = await request.get('/api/jobs');
+      expect(ownerCheck.status(), 'the setup cookie must authorize owner routes').toBe(200);
 
-    for (const operation of ownerResourceOperations) {
-      const response = await request.fetch(operation.requestPath, {
-        method: operation.method,
-        headers: { origin: localOrigin },
-        ...(operation.method === 'GET' || operation.method === 'OPTIONS' || operation.method === 'DELETE'
-          ? {}
-          : { data: {} })
-      });
-      expect(
-        response.status(),
-        operation.method + ' ' + operation.route + ' must handle a missing resource without a server error'
-      ).toBeLessThan(500);
-      expect(
-        response.status(),
-        operation.method + ' ' + operation.route + ' must not reject the authenticated owner'
-      ).not.toBe(401);
+      for (const operation of ownerResourceOperations) {
+        const response = await request.fetch(operation.requestPath, {
+          method: operation.method,
+          headers: { origin: localOrigin },
+          ...(operation.method === 'GET' || operation.method === 'OPTIONS' || operation.method === 'DELETE'
+            ? {}
+            : { data: {} })
+        });
+        expect(
+          response.status(),
+          operation.method + ' ' + operation.route + ' must handle a missing resource without a server error'
+        ).toBeLessThan(500);
+        expect(
+          response.status(),
+          operation.method + ' ' + operation.route + ' must not reject the authenticated owner'
+        ).not.toBe(401);
+      }
+    } finally {
+      const authStatus = await request.get('/api/auth/status');
+      const state = authStatus.ok()
+        ? await authStatus.json() as { initialized: boolean; authenticated: boolean }
+        : { initialized: false, authenticated: false };
+      if (state.initialized && state.authenticated) {
+        const cleanup = await request.post('/api/data/delete', {
+          headers: { origin: localOrigin },
+          data: { password, confirmation: 'DELETE' }
+        });
+        expect(cleanup.status(), 'the API contract workspace must be securely removed').toBe(200);
+      }
     }
-
-    const cleanup = await request.post('/api/data/delete', {
-      headers: { origin: localOrigin },
-      data: { password, confirmation: 'DELETE' }
-    });
-    expect(cleanup.status(), 'the API contract workspace must be securely removed').toBe(200);
   });
 });
 

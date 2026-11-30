@@ -999,10 +999,12 @@
 </svelte:head>
 
 <Dialog bind:open={dismissDialogOpen} title="Dismiss this job?" description="This job will be hidden from your active results.">
-  <div slot="footer" class="dialog-actions">
-    <button type="button" class="quiet-button" onclick={() => dismissDialogOpen = false}>Cancel</button>
-    <button type="button" class="danger-button" onclick={confirmDismissJob}>Dismiss job</button>
-  </div>
+  {#snippet footer()}
+    <div class="dialog-actions">
+      <button type="button" class="quiet-button" onclick={() => dismissDialogOpen = false}>Cancel</button>
+      <button type="button" class="danger-button" onclick={confirmDismissJob}>Dismiss job</button>
+    </div>
+  {/snippet}
 </Dialog>
 
 {#if !data.authenticated}
