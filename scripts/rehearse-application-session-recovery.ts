@@ -164,6 +164,7 @@ async function rehearse(): Promise<void> {
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     database.close();
+    databaseKey?.fill(0);
     if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
     else process.env.MAXER_DATA_DIR = originalDataDirectory;
     if (originalDatabaseKey === undefined) delete process.env.MAXER_DATABASE_KEY;
