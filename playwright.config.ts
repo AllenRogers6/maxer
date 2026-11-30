@@ -2,6 +2,10 @@ import { defineConfig, devices } from '@playwright/test';
 import { resolve } from 'node:path';
 
 const baseURL = 'http://127.0.0.1:4173';
+const playwrightDataRoot = resolve(process.env.PLAYWRIGHT_DATA_DIR ?? '.playwright-data');
+const playwrightDataDirectory = resolve(playwrightDataRoot, 'maxer-e2e-shared');
+process.env.MAXER_DATA_DIR = playwrightDataDirectory;
+process.env.MAXER_PLAYWRIGHT_EXACT_DATA_DIR = playwrightDataDirectory;
 
 export default defineConfig({
   testDir: './e2e',
@@ -28,7 +32,8 @@ export default defineConfig({
       PORT: '4173',
       ORIGIN: baseURL,
       COOKIE_SECURE: 'false',
-      MAXER_DATA_DIR: process.env.PLAYWRIGHT_DATA_DIR ?? resolve('.playwright-data'),
+      MAXER_DATA_DIR: playwrightDataRoot,
+      MAXER_PLAYWRIGHT_EXACT_DATA_DIR: playwrightDataDirectory,
       MAXER_TEST_COMPONENT_HARNESS: '1'
     }
   }

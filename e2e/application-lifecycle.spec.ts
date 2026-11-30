@@ -12,7 +12,7 @@ import {
   type BrowserUploadNetworkDiagnostic
 } from '../src/lib/server/browser-upload-diagnostics.js';
 
-process.env.MAXER_DATA_DIR ??= process.env.PLAYWRIGHT_DATA_DIR ?? resolve('.playwright-data');
+process.env.MAXER_DATA_DIR ??= process.env.MAXER_PLAYWRIGHT_EXACT_DATA_DIR ?? resolve('.playwright-data');
 
 function makeResumePdf(): Buffer {
   const text = 'Morgan Lee\\nMinneapolis MN\\nmorgan.lee@example.test\\nSupport Engineer\\nCustomer service and technical troubleshooting';
@@ -61,11 +61,25 @@ function wrapLocator(
   }) as unknown as BrowserLocator;
 }
 
+const LIFECYCLE_PASSWORD = 'maxer-lifecycle-e2e-password';
+
+test.afterEach(async ({ page }) => {
+  const status = await page.request.get('/api/auth/status');
+  if (!status.ok()) return;
+  const state = await status.json() as { initialized: boolean; authenticated: boolean };
+  if (!state.initialized || !state.authenticated) return;
+  const deleted = await page.request.post('/api/data/delete', {
+    headers: { origin: 'http://127.0.0.1:4173' },
+    data: { password: LIFECYCLE_PASSWORD, confirmation: 'DELETE' }
+  });
+  expect(deleted.status(), 'application lifecycle workspace cleanup').toBe(200);
+});
+
 async function createOwner(page: Page): Promise<void> {
   await page.context().clearCookies();
   await page.goto('/?setup=account');
   await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
-  const password = 'maxer-lifecycle-e2e-password';
+  const password = LIFECYCLE_PASSWORD;
   await page.getByLabel('Create a password').fill(password);
   await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create local account' }).click();
