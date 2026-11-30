@@ -1427,6 +1427,7 @@ export async function getLocalAiOverview() {
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
   const recommendedModelInstalled = Boolean(modelFilePath(recommendation.id)) &&
     (!recommendation.adapterFilename || Boolean(modelAdapterFilePath(recommendation.id)));
+  const runtimeDiskReserveBytes = runtime ? 0 : GIB;
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
   const selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null ? null : getModelDiskRequirement(selectedModelDownloadBytes);
   return {
@@ -1434,14 +1435,16 @@ export async function getLocalAiOverview() {
     hardware,
     models: getLocalAiModels().map((model) => {
       const installed = Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id)));
-      const diskRequirementBytes = getModelDiskRequirement(getLocalAiModelDownloadBytes(model));
+      const downloadSizeBytes = getLocalAiModelDownloadBytes(model);
+      const diskRequirementBytes = getModelDiskRequirement(downloadSizeBytes) + runtimeDiskReserveBytes;
       const diskEnough = hasSufficientDiskSpace(hardware.storage.availableBytes, diskRequirementBytes);
       return {
         ...model,
         installed,
         compatible: localModelFitsHardware(model, hardware),
-        installable: localModelFitsHardware(model, hardware) && (installed || diskEnough === true),
-        downloadSizeBytes: getLocalAiModelDownloadBytes(model),
+        installable: localModelFitsHardware(model, hardware) &&
+          ((installed && Boolean(runtime)) || diskEnough === true),
+        downloadSizeBytes,
         diskRequirementBytes,
         diskEnough,
         qualityTier: model.id === 'apex-resume-qwen25-3b' ? 'Experimental specialist' :
@@ -1458,22 +1461,22 @@ export async function getLocalAiOverview() {
       ...recommendation,
       compatible: localModelFitsHardware(recommendation, hardware),
       installable: localModelFitsHardware(recommendation, hardware) &&
-        (recommendedModelInstalled || hasSufficientDiskSpace(
+        ((recommendedModelInstalled && Boolean(runtime)) || hasSufficientDiskSpace(
           hardware.storage.availableBytes,
-          getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))
+          getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation)) + runtimeDiskReserveBytes
         ) === true)
     },
     jobMatchingModel: {
       ...RECOMMENDATION_EMBEDDING_MODEL,
       installed: Boolean(getRecommendationEmbeddingModelPath()),
       compatible: localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware),
-      installable: Boolean(getRecommendationEmbeddingModelPath()) ||
+      installable: (Boolean(getRecommendationEmbeddingModelPath()) && Boolean(runtime)) ||
         (localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware) &&
           hasSufficientDiskSpace(
             hardware.storage.availableBytes,
-            getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes)
+            getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes) + runtimeDiskReserveBytes
           ) === true),
-      diskRequirementBytes: getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes),
+      diskRequirementBytes: getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes) + runtimeDiskReserveBytes,
       qualityTier: 'Embedding specialist',
       qualityNote: 'Produces semantic vectors for job and career matching; it does not write resumes or cover letters.'
     },
