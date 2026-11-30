@@ -275,15 +275,17 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     const url = new URL(request.url);
     if (url.hostname !== 'jobs.lever.co') return null;
     if (request.method === 'POST' && url.pathname === '/uploads') {
-      uploadTransferredBytes = request.requestBodySize;
       uploadFileSize = Number(request.headers['x-maxer-fixture-file-size'] ?? 0);
       uploadFileSha256 = request.headers['x-maxer-fixture-file-sha256'] ?? '';
       uploadContentType = request.headers['content-type'] ?? '';
-      resolveUpload?.({ status: 201 });
       return {
         status: 201,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ accepted: true })
+        body: JSON.stringify({ accepted: true }),
+        onRequestFulfilled: (requestBodySize) => {
+          uploadTransferredBytes = requestBodySize;
+          resolveUpload?.({ status: 201 });
+        }
       };
     }
     return {
