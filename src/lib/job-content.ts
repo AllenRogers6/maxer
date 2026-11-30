@@ -1308,8 +1308,8 @@ export function parseJobContent(
       const scalar = typeof salary.value === 'number' || typeof salary.value === 'string' ? salary.value : NaN;
       const min = Number(value.minValue ?? value.value ?? scalar);
       const max = Number(value.maxValue ?? value.value ?? scalar);
-      const unit = String(value.unitText ?? 'YEAR').toUpperCase();
-      const currency = String(salary.currency ?? 'USD').toUpperCase();
+      const unit = String(value.unitText ?? '').toUpperCase();
+      const currency = typeof salary.currency === 'string' ? salary.currency.trim().toUpperCase() : '';
       if (Number.isFinite(min) || Number.isFinite(max)) {
         salariesFromMetadata.push({
           min: Number.isFinite(min) ? min : null, max: Number.isFinite(max) ? max : null,

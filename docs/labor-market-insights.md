@@ -27,7 +27,7 @@ These are descriptive signals for the local collection. They can be affected by 
 
 ## Pay context in job decisions
 
-The Job Decision Brief preserves the posted amount and pay period, then calculates an annualized equivalent only when both the currency and period are explicit. The conversion assumptions are 2,080 paid hours, 260 paid workdays, 52 paid weeks, or 12 months per year. Hourly, daily, and weekly equivalents are full-time estimates, not promises about the employer's actual schedule or annual earnings. Maxer does not convert currencies.
+The Job Decision Brief preserves the posted amount and pay period, then calculates an annualized equivalent only when the currency is recognized and the pay period is explicit. The conversion assumptions are 2,080 paid hours, 260 paid workdays, 52 paid weeks, or 12 months per year. Hourly, daily, and weekly equivalents are full-time estimates, not promises about the employer's actual schedule or annual earnings. Maxer does not convert currencies.
 
 Description pay is shown separately from structured feed pay. Ranges identified as bonus, commission, on-target earnings, or equity are not used as base-wage comparisons. Ambiguous periods and incomplete ranges are not forced into an annual comparison.
 

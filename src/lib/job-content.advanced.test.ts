@@ -187,6 +187,28 @@ describe('structured job content parser', () => {
     ]));
   });
 
+  it('keeps JSON-LD salary period unknown when unitText is absent', () => {
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'JobPosting',
+      baseSalary: {
+        '@type': 'MonetaryAmount',
+        currency: 'USD',
+        value: { minValue: 50000, maxValue: 60000 }
+      }
+    };
+    const parsed = parseJobContent(
+      '<script type="application/ld+json">' + JSON.stringify(jsonLd) + '</script>' +
+      '<p>Compensation details are provided by the employer.</p>'
+    );
+    expect(parsed.salaries).toContainEqual(expect.objectContaining({
+      min: 50000,
+      max: 60000,
+      currency: 'USD',
+      period: 'unknown'
+    }));
+  });
+
   it('normalizes JSON-LD daily and weekly salary units', () => {
     for (const [unitText, period] of [['DAY', 'day'], ['WEEK', 'week']] as const) {
       const jsonLd = {
