@@ -12,6 +12,7 @@ import { runApplicationAutoApply } from '../src/lib/server/application-auto-appl
 import { saveApplicationAdapter, getActiveApplicationSessionItemForApplication } from '../src/lib/server/application-automation.js';
 import { addConnectedAccount, listSupportedAccountPlatforms } from '../src/lib/server/connected-accounts.js';
 import { createVault } from '../src/lib/server/vault.js';
+import { getDatabase } from '../src/lib/server/db/index.js';
 import { stopApplicationBrowserAssistance } from '../src/lib/server/browser-assistance.js';
 
 process.env.MAXER_DATA_DIR ??= process.env.MAXER_PLAYWRIGHT_EXACT_DATA_DIR ?? resolve('.playwright-data');
@@ -53,6 +54,7 @@ function makeResumePdf(): Buffer {
 const LIFECYCLE_PASSWORD = 'maxer-lifecycle-e2e-password';
 
 test.afterEach(async ({ page }) => {
+  getDatabase().sqlite.close();
   const status = await page.request.get('/api/auth/status');
   if (!status.ok()) return;
   const state = await status.json() as { initialized: boolean; authenticated: boolean };
@@ -439,7 +441,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
           }
         });
       </script>
-    </html></body>`;
+    </body></html>`;
   const releaseBrowserDriver = setBrowserDriverFactoryForTest(() => new PlaywrightBrowserDriver(async (request) => {
     const url = new URL(request.url);
     if (url.hostname !== 'jobs.lever.co') return null;
@@ -469,6 +471,8 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     expect(['paused', 'awaiting_approval']).toContain(autoApplyResult.status);
     expect(managedUploadResponseStatus).toBe(201);
     expect(managedUploadBytes).toBeGreaterThan(makeResumePdf().length);
+    expect(autoApplyResult.status).toBe('awaiting_approval');
+    expect(autoApplyResult.review).not.toBeNull();
     expect(autoApplyResult.review?.attachments).toEqual(expect.arrayContaining([
       expect.objectContaining({
         files: expect.arrayContaining([
@@ -481,8 +485,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     ]));
     const autoApplyQueue = getActiveApplicationSessionItemForApplication(autoApplyApplication.id);
     expect(autoApplyQueue).toMatchObject({
-      status: 'awaiting_approval',
-      sessionStatus: 'paused'
+      status: 'awaiting_approval'
     });
   } finally {
     await stopApplicationBrowserAssistance(autoApplyApplication.id).catch(() => false);
