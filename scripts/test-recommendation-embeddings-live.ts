@@ -20,7 +20,7 @@ import {
   stopRecommendationEmbeddingServer
 } from '../src/lib/server/recommendation-embeddings.js';
 
-const CHILD_FLAG = 'MAXER_RECOMMENDATION_LIVE_ISOLATED_CHILD';
+const CHILD_ARGUMENT = '--isolated-child';
 
 function validateRuntimeAndModel(runtimeValue: string, modelValue: string): { runtime: string; model: string } {
   const requestedRuntime = resolve(runtimeValue);
@@ -147,7 +147,6 @@ function runParent(): void {
   try {
     const childEnvironment: NodeJS.ProcessEnv = {
       ...process.env,
-      [CHILD_FLAG]: '1',
       MAXER_DATA_DIR: temporaryDirectory,
       MAXER_LOCAL_MODELS_DIR: dirname(model),
       MAXER_RECOMMENDATION_LIVE_RUNTIME: runtime,
@@ -157,7 +156,7 @@ function runParent(): void {
     delete childEnvironment.MAXER_DATABASE_KEY;
     const child = spawnSync(
       process.execPath,
-      ['--import', 'tsx', fileURLToPath(import.meta.url)],
+      ['--import', 'tsx', fileURLToPath(import.meta.url), CHILD_ARGUMENT],
       { cwd: process.cwd(), env: childEnvironment, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
     );
     if (child.error) throw child.error;
@@ -174,7 +173,7 @@ function runParent(): void {
   }
 }
 
-if (process.env[CHILD_FLAG] === '1') {
+if (process.argv.includes(CHILD_ARGUMENT)) {
   const runtimePath = process.env.MAXER_RECOMMENDATION_LIVE_RUNTIME?.trim();
   const modelPath = process.env.MAXER_RECOMMENDATION_LIVE_MODEL?.trim();
   if (!runtimePath || !modelPath) throw new Error('The isolated live embedding process is missing its model configuration.');
