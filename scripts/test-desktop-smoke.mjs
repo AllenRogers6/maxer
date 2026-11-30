@@ -7,16 +7,22 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
 
-const unpackedDirectory = resolve('release-desktop', 'linux-unpacked');
-const executable = ['maxer', 'Maxer']
-  .map((name) => join(unpackedDirectory, name))
-  .find((path) => existsSync(path));
-
-if (process.platform !== 'linux') {
-  throw new Error('The packaged desktop smoke test currently targets Linux.');
-}
+const executableCandidates = process.platform === 'win32'
+  ? [resolve('release-desktop', 'win-unpacked', 'Maxer.exe')]
+  : process.platform === 'darwin'
+    ? [
+      resolve('release-desktop', 'mac', 'Maxer.app', 'Contents', 'MacOS', 'Maxer'),
+      resolve('release-desktop', 'mac-arm64', 'Maxer.app', 'Contents', 'MacOS', 'Maxer'),
+      resolve('release-desktop', 'mac-x64', 'Maxer.app', 'Contents', 'MacOS', 'Maxer')
+    ]
+    : [
+      join(resolve('release-desktop', 'linux-unpacked'), 'maxer'),
+      join(resolve('release-desktop', 'linux-unpacked'), 'Maxer')
+    ];
+const executable = executableCandidates.find((path) => existsSync(path));
 if (!executable) {
-  throw new Error('The packaged Maxer executable was not found in release-desktop/linux-unpacked. Run npm run desktop:pack first.');
+  throw new Error('The packaged Maxer executable was not found for ' + process.platform +
+    ' in release-desktop. Run npm run desktop:pack first.');
 }
 
 async function reservePort() {
@@ -92,7 +98,7 @@ if (seed.error || seed.status !== 0) {
 }
 
 const appProcess = spawn(executable, [
-  '--no-sandbox',
+  ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
   '--disable-gpu',
   '--disable-dev-shm-usage',
   '--remote-debugging-address=127.0.0.1',
