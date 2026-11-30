@@ -128,7 +128,13 @@ describe('browser upload network diagnostics', () => {
 
   it('ignores responses for requests that were not classified as uploads', () => {
     const collector = new BrowserUploadDiagnosticCollector();
-    const request = requestFixture({ url: 'https://jobs.example.test/assets/app.js', resourceType: 'script' });
+    const request = requestFixture({
+      url: 'https://jobs.example.test/assets/app.js',
+      method: 'GET',
+      headers: { 'content-type': 'text/javascript' },
+      resourceType: 'script',
+      body: null
+    });
     collector.start();
     collector.observeRequest(request);
     collector.observeResponse(responseFixture(request));
