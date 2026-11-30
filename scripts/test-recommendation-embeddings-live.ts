@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { addManualJob } from '../src/lib/server/jobs.js';
 import { getDatabase } from '../src/lib/server/db/index.js';
 import {
+  getLocalAiSettings,
   getLocalAiRuntimePath,
   getRecommendationEmbeddingModelPath
 } from '../src/lib/server/local-ai.js';
