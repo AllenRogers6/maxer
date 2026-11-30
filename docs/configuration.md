@@ -151,7 +151,7 @@ A live verifier result is not a source approval and does not enable a provider f
 
 | Variable | Purpose | Guidance |
 | --- | --- | --- |
-| `MAXER_LOCAL_MODELS_DIR` | Additional directories to scan for existing local GGUF models and llama.cpp runtime files. | Use `:` between paths on Linux/macOS or `;` on Windows. Maxer does not download or install model files. |
+| `MAXER_LOCAL_MODELS_DIR` | Additional directories to scan for existing local GGUF models and llama.cpp runtime files. | Use `:` between paths on Linux/macOS or `;` on Windows. These directories are scanned for user-supplied GGUF files; the AI Model Setup Wizard can separately install supported catalog models into Maxer's private data directory. |
 | `MAXER_GEONAMES_CITIES_FILE` | Path to an optional local GeoNames `cities15000.txt` data file. | Optional offline place-name lookup; it does not provide address geocoding or route calculation. |
 | `MAXER_LINUX_KEYRING_BACKEND` | Explicit Electron/Linux keyring backend selection. | Allowed values are `gnome-libsecret`, `kwallet`, `kwallet5`, and `kwallet6`. Leave unset for desktop-environment detection. |
 | `MAXER_UPDATE_FEED_URL` | HTTPS Electron update feed for supported packaged desktop distributions. | Optional. Updates remain disabled until enabled in Preferences. Linux uses the package manager, not the Electron auto-updater. |
