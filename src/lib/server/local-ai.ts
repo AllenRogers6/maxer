@@ -1556,11 +1556,17 @@ async function installRuntime(): Promise<void> {
   });
   if (!releaseResponse.ok) throw new Error('The official llama.cpp release list could not be reached.');
   const releases = await releaseResponse.json() as Array<{ tag_name: string; draft: boolean; assets: Array<{ name: string; browser_download_url: string; size: number; digest?: string | null }> }>;
-  const release = releases.find((item) => !item.draft && item.assets?.length);
-  if (!release) throw new Error('No official llama.cpp release is currently available.');
   const pattern = getLocalAiRuntimeAssetPattern(hardware);
-  const asset = release.assets.find((item) => pattern.test(item.name) && item.digest?.startsWith('sha256:'));
-  if (!asset) throw new Error('A verified llama.cpp runtime is not published for the detected hardware. Choose a custom llama-server executable in Settings.');
+  const compatibleRelease = releases
+    .filter((item) => !item.draft && item.assets?.length)
+    .map((item) => ({
+      release: item,
+      asset: item.assets.find((candidate) => pattern.test(candidate.name) && candidate.digest?.startsWith('sha256:'))
+    }))
+    .find((item) => Boolean(item.asset));
+  const release = compatibleRelease?.release;
+  const asset = compatibleRelease?.asset;
+  if (!release || !asset) throw new Error('A checksum-verifiable official llama.cpp runtime is not published for this OS, CPU architecture, and detected GPU backend. Choose a compatible runtime in Settings or use an external AI provider.');
   const assetDigest = asset.digest;
   if (!assetDigest?.startsWith('sha256:')) throw new Error('The selected runtime archive does not have a verified SHA-256 digest.');
   if (asset.size > MAX_RUNTIME_BYTES) throw new Error('The selected runtime archive is larger than Maxer allows.');
