@@ -67,7 +67,7 @@ export interface BrowserAttachmentRuntime {
   requireRunningBrowserSession(session: BrowserAttachmentSession): Promise<void>;
 }
 
-interface ApplicationUploadDocument {
+export interface ApplicationUploadDocument {
   role: 'resume' | 'coverLetter' | 'attachment';
   filename: string;
   contentType: string;
@@ -86,7 +86,7 @@ function applicationDocumentFormat(filename: string, contentType: string): Appli
   return null;
 }
 
-interface EmployerFileInput {
+export interface EmployerFileInput {
   index: number;
   id: string;
   name: string;
@@ -552,6 +552,121 @@ function employerAcceptsFile(accept: string, document: ApplicationUploadDocument
   });
 }
 
+export interface EmployerDocumentAssignmentPlan {
+  assignments: Map<number, ApplicationUploadDocument[]>;
+  assigned: Set<ApplicationUploadDocument>;
+  availableInputIndices: Set<number>;
+  stalePendingControlIdentities: string[];
+}
+
+/**
+ * Maps user-selected documents to employer upload fields without taking over
+ * populated, disabled, already-verified, or ambiguously identified controls.
+ * The caller remains responsible for applying stale-pending cleanup and for
+ * rechecking file hashes immediately before replacing a pending selection.
+ */
+export function planEmployerDocumentAssignments(input: {
+  provider: BrowserProvider;
+  fileInputs: readonly EmployerFileInput[];
+  documents: readonly ApplicationUploadDocument[];
+  verifiedAttachments: readonly VerifiedEmployerAttachment[];
+  pendingAttachments: readonly PendingEmployerAttachment[];
+}): EmployerDocumentAssignmentPlan {
+  const assignments = new Map<number, ApplicationUploadDocument[]>();
+  const assigned = new Set<ApplicationUploadDocument>();
+  const stalePendingControlIdentities = new Set<string>();
+  const knownFilenames = input.documents.flatMap((document) => [
+    document.filename,
+    safeEmployerFilename(document.filename)
+  ]);
+
+  const available = (fileInput: EmployerFileInput): boolean => {
+    const controlIdentity = employerFileInputIdentity(fileInput);
+    const pending = input.pendingAttachments.find((item) => item.controlIdentity === controlIdentity);
+    const matchingPendingSelection = Boolean(
+      pending && isEmployerPendingFileSelectionMatch(fileInput.files, pending.files)
+    );
+    if (pending && !matchingPendingSelection) stalePendingControlIdentities.add(controlIdentity);
+
+    return isEmployerFileInputAvailable(
+      fileInput,
+      knownFilenames,
+      input.verifiedAttachments.some((item) => item.controlIdentity === controlIdentity),
+      matchingPendingSelection
+    );
+  };
+
+  const assign = (fileInput: EmployerFileInput | undefined, document: ApplicationUploadDocument): boolean => {
+    if (!fileInput || !available(fileInput) ||
+        !isApplicationAdapterUploadFileAllowed(input.provider, document.filename, document.contentType) ||
+        !employerAcceptsFile(fileInput.accept, document)) return false;
+    const currentDocuments = assignments.get(fileInput.index) ?? [];
+    if (currentDocuments.length && !fileInput.multiple) return false;
+    assignments.set(fileInput.index, [...currentDocuments, document]);
+    assigned.add(document);
+    return true;
+  };
+
+  const resumeInput = input.fileInputs.find((fileInput) =>
+    available(fileInput) && /\b(resume|cv|curriculum vitae)\b/i.test(fileInput.label)
+  );
+  const genericSingle = input.fileInputs.length === 1 ? input.fileInputs[0] : undefined;
+  const selectedResume = input.documents.find((document) => document.role === 'resume');
+  const genericResumeInput = genericSingle && (
+    /\b(resume|cv|curriculum vitae|application document)\b/i.test(genericSingle.label) ||
+    !/\b(cover letter|covering letter|additional documents?|supporting documents?|portfolio|transcript|certifications?|references?|work samples?)\b/i.test(genericSingle.label)
+  ) ? genericSingle : undefined;
+  if (selectedResume) assign(resumeInput ?? genericResumeInput, selectedResume);
+
+  const coverInput = input.fileInputs.find((fileInput) =>
+    available(fileInput) && !assignments.has(fileInput.index) &&
+    /\b(cover letter|covering letter)\b/i.test(fileInput.label)
+  );
+  const selectedCover = input.documents.find((document) => document.role === 'coverLetter');
+  if (selectedCover) assign(coverInput, selectedCover);
+
+  const extraInputs = input.fileInputs.filter((fileInput) =>
+    available(fileInput) && !assignments.has(fileInput.index) &&
+    /\b(attachments?|additional documents?|supporting documents?|other documents?|portfolio|transcript|certifications?)\b/i.test(fileInput.label)
+  );
+  const extraDocuments = input.documents.filter((document) => document.role === 'attachment');
+  for (const document of extraDocuments) {
+    const target = extraInputs.find((fileInput) =>
+      fileInput.multiple || !(assignments.get(fileInput.index)?.length)
+    );
+    if (target) assign(target, document);
+  }
+
+  const genericInputs = input.fileInputs.filter((fileInput) =>
+    available(fileInput) && !assignments.has(fileInput.index) &&
+    /\b(upload|attach|document|file)\b/i.test(fileInput.label) &&
+    !/\b(resume|curriculum vitae|cover letter|supporting|additional|portfolio|transcript|certifications?|references?|work samples?)\b/i.test(fileInput.label)
+  );
+  const remainingDocuments = input.documents.filter((document) => !assigned.has(document));
+  if (genericInputs.length > 0 && genericInputs.length === remainingDocuments.length) {
+    for (const [index, document] of remainingDocuments.entries()) assign(genericInputs[index], document);
+  }
+
+  if (genericSingle?.multiple && assignments.has(genericSingle.index)) {
+    for (const document of input.documents.filter((item) => !assigned.has(item))) {
+      if (employerAcceptsFile(genericSingle.accept, document)) {
+        assignments.set(genericSingle.index, [
+          ...(assignments.get(genericSingle.index) ?? []),
+          document
+        ]);
+        assigned.add(document);
+      }
+    }
+  }
+
+  return {
+    assignments,
+    assigned,
+    availableInputIndices: new Set(input.fileInputs.filter(available).map((fileInput) => fileInput.index)),
+    stalePendingControlIdentities: [...stalePendingControlIdentities]
+  };
+}
+
 function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadDocument[] {
   const preparation = getApplicationPreparationReview(applicationId);
   const selection = preparation.selection;
@@ -721,78 +836,28 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
       }, input.disabled ? 'warn' : 'info');
     }
 
-    const assignments = new Map<number, ApplicationUploadDocument[]>();
-    const assigned = new Set<ApplicationUploadDocument>();
-    const knownFilenames = documents.flatMap((document) => [document.filename, safeEmployerFilename(document.filename)]);
-    const available = (input: EmployerFileInput) => {
-      const controlIdentity = employerFileInputIdentity(input);
-      const pending = current.pendingAttachments.find((item) => item.controlIdentity === controlIdentity);
-      const matchingPendingSelection = Boolean(pending && isEmployerPendingFileSelectionMatch(input.files, pending.files));
-      if (pending && !matchingPendingSelection) {
-        current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
+    const assignmentPlan = planEmployerDocumentAssignments({
+      provider: current.details.provider,
+      fileInputs,
+      documents,
+      verifiedAttachments: current.verifiedAttachments,
+      pendingAttachments: current.pendingAttachments
+    });
+    const assignments = assignmentPlan.assignments;
+    const assigned = assignmentPlan.assigned;
+    for (const controlIdentity of assignmentPlan.stalePendingControlIdentities) {
+      const staleInput = fileInputs.find((input) => employerFileInputIdentity(input) === controlIdentity);
+      current.pendingAttachments = current.pendingAttachments.filter((item) => item.controlIdentity !== controlIdentity);
+      if (staleInput) {
         recordBrowserDebug(debugEnabled, 'browser', 'pending employer upload selection no longer matches; treating it as user-owned', {
           provider: current.details.provider,
-          controlIndex: input.index
+          controlIndex: staleInput.index
         }, 'warn');
-      }
-      return isEmployerFileInputAvailable(
-        input,
-        knownFilenames,
-        current.verifiedAttachments.some((item) => item.controlIdentity === controlIdentity),
-        matchingPendingSelection
-      );
-    };
-    const assign = (input: EmployerFileInput | undefined, document: ApplicationUploadDocument): boolean => {
-      if (!input || !available(input) ||
-          !isApplicationAdapterUploadFileAllowed(current.details.provider, document.filename, document.contentType) ||
-          !employerAcceptsFile(input.accept, document)) return false;
-      const currentDocs = assignments.get(input.index) ?? [];
-      if (currentDocs.length && !input.multiple) return false;
-      assignments.set(input.index, [...currentDocs, document]);
-      assigned.add(document);
-      return true;
-    };
-
-    const resumeInput = fileInputs.find((input) => available(input) && /\b(resume|cv|curriculum vitae)\b/i.test(input.label));
-    const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;
-    const selectedResume = documents.find((document) => document.role === 'resume');
-    const genericResumeInput = genericSingle && (
-      /\b(resume|cv|curriculum vitae|application document)\b/i.test(genericSingle.label) ||
-      !/\b(cover letter|covering letter|additional documents?|supporting documents?|portfolio|transcript|certifications?|references?|work samples?)\b/i.test(genericSingle.label)
-    ) ? genericSingle : undefined;
-    if (selectedResume) assign(resumeInput ?? genericResumeInput, selectedResume);
-
-    const coverInput = fileInputs.find((input) => available(input) && !assignments.has(input.index) && /\b(cover letter|covering letter)\b/i.test(input.label));
-    const selectedCover = documents.find((document) => document.role === 'coverLetter');
-    if (selectedCover) assign(coverInput, selectedCover);
-
-    const extraInputs = fileInputs.filter((input) => available(input) && !assignments.has(input.index) &&
-      /\b(attachments?|additional documents?|supporting documents?|other documents?|portfolio|transcript|certifications?)\b/i.test(input.label));
-    const extras = documents.filter((document) => document.role === 'attachment');
-    for (const document of extras) {
-      const target = extraInputs.find((input) => input.multiple || !(assignments.get(input.index)?.length));
-      if (target) assign(target, document);
-    }
-
-    const genericInputs = fileInputs.filter((input) => available(input) && !assignments.has(input.index) &&
-      /\b(upload|attach|document|file)\b/i.test(input.label) &&
-      !/\b(resume|curriculum vitae|cover letter|supporting|additional|portfolio|transcript|certifications?|references?|work samples?)\b/i.test(input.label));
-    const remainingDocuments = documents.filter((document) => !assigned.has(document));
-    if (genericInputs.length > 0 && genericInputs.length === remainingDocuments.length) {
-      for (const [index, document] of remainingDocuments.entries()) assign(genericInputs[index], document);
-    }
-
-    if (genericSingle?.multiple && assignments.has(genericSingle.index)) {
-      for (const document of documents.filter((item) => !assigned.has(item))) {
-        if (employerAcceptsFile(genericSingle.accept, document)) {
-          assignments.set(genericSingle.index, [...(assignments.get(genericSingle.index) ?? []), document]);
-          assigned.add(document);
-        }
       }
     }
 
     for (const document of documents) {
-      const candidates = fileInputs.filter((input) => available(input));
+      const candidates = fileInputs.filter((input) => assignmentPlan.availableInputIndices.has(input.index));
       const compatible = candidates.filter((input) => employerAcceptsFile(input.accept, document));
       const assignedInputIndex = [...assignments.entries()].find(([, items]) => items.includes(document))?.[0] ?? null;
       const extension = document.filename.toLowerCase().split('.').at(-1) ?? 'unknown';

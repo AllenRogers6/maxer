@@ -121,6 +121,7 @@ The expanded branch includes focused regression suites for these stateful bounda
 | Local AI settings | Authentication, strict input validation, numeric/path/hash bounds, partial-update behavior, and preservation of settings omitted from a patch |
 | Plugin packages | ZIP corruption, traversal and size limits, malformed archives, inspection-token owner/digest binding, one-time token use, over-grant prevention, and inspection without installation side effects |
 | Browser assistance | Authentication, malformed startup and pause/resume requests, typed manual-handoff errors, absent-session inspection, and idempotent stop behavior |
+| Browser attachment planning | Role-specific document-to-field mapping, accepted formats, multiple-file handling, preservation of employer-owned selections, pending-selection identity, stale pending cleanup, and already-verified field exclusion |
 | Application sessions | API-level queue creation, duplicate-application rejection, pause/resume, concurrency enforcement, preparation failure/retry, stopped-session behavior, and submission review/approval gates |
 | Employer application adapters | Exact-host creation/update, capability defaults, persistence, invalid platforms/hosts, and owner authentication |
 | Application workflow | Partial preference updates, bounded defaults, reply-proposal acceptance/dismissal, and the resulting application-state transitions |
@@ -139,6 +140,11 @@ npx playwright test \
   e2e/z-ui-components.spec.ts
 ```
 
+The browser attachment-assignment planner can be checked independently with:
+```bash
+npx vitest run src/lib/server/browser-assistance-attachment-plan.test.ts
+```
+
 The plugin package, source-policy, local-AI, and browser-assistance API regressions run through `npm run test:api`. The existing `npm run test:api-security` continues to verify the unauthenticated access matrix for every discovered API handler.
 
 These additions are complementary to the existing SQLite transaction-failure tests, corrupted-plugin-archive parser tests, backup/restore rehearsal, worker restart and SIGKILL recovery rehearsals, desktop tests, and PDF/DOCX interoperability checks. The desktop child-process lifecycle tests deterministically simulate graceful exit, ignored SIGTERM, forced SIGKILL, already-exited children, and signal-delivery errors. Employer-board refresh tests now also exercise a discovery-provider timeout, lease release, and a successful retry. They do not claim to simulate every operating-system process failure or provider outage.
@@ -149,7 +155,7 @@ The matching Vitest 5.1.0 V8 provider is pinned in the lockfile. Run `npm run te
 
 1. **API route completeness:** the API security matrix covers discovered handlers' unauthenticated boundary, and V8 now includes every API route module in measurement. This still does not prove valid-input behavior, missing-resource behavior, or state transitions across all 179 route files. API-level state-transition coverage now includes application-session queues and submission review gates, employer-adapter permission defaults, workflow preference persistence, reply-proposal decisions, job disposition updates, and saved Resume Studio designs; other route families remain to be expanded. Maxer currently uses a single local owner rather than multi-tenant resource ownership, so cross-owner isolation is not a meaningful invariant unless multi-user support is added; authenticated access and missing-resource handling remain required for each applicable route.
 2. **Svelte component behavior:** the guarded `/test-harness/components` route mounts the disclosure component without relying on account setup or onboarding. It is enabled only by the Playwright web-server environment and returns 404 otherwise. The global toast host also exposes a hydration-ready marker so browser tests dispatch events only after its listener is attached. Isolated component tests use the `happy-dom` Vitest environment and Svelte's `mount`/`unmount` APIs to exercise actual DOM events and state updates without booting the full application. The `test:feature-journeys` lifecycle hook builds the production bundle before launching Playwright, preventing standalone runs from exercising stale build output.
-3. **Coverage thresholds:** the global floors above are enforced on every coverage run. The first report still shows significant uncovered areas, including the application auto-apply/submission path, browser-assistance attachments and autofill, and recommendation embeddings. Add focused tests to these critical modules and introduce per-module floors once each has a reliable baseline.
+3. **Coverage thresholds:** the global floors above are enforced on every coverage run. The remaining uncovered areas include application auto-apply/submission orchestration, live browser-assisted upload transfer/verification/recovery and autofill, and recommendation embeddings. The attachment-assignment planner has a focused behavior suite, but that does not establish coverage of the live browser transfer path. Add focused tests to these critical modules and introduce per-module floors once each has a reliable baseline.
 4. **Mutation scope:** Stryker currently focuses on application-adapter modules. Expand mutation targets only when runs remain deterministic and practical.
 5. **Platform packaging:** desktop unit tests do not replace installing and launching packages on each supported operating system.
 
