@@ -1870,7 +1870,22 @@ export async function startLocalAiInstall(
 
       if (!model || !resolvedModelFiles) throw new Error('The selected generation model could not be resolved.');
       await installModel(chosen, resolvedModelFiles);
-      if (kind === 'recommended' && options.enableJobMatching) {
+      if (kind === 'model') {
+        await saveSettings({
+          provider: 'local',
+          enabled: false,
+          modelId: chosen,
+          setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString()
+        });
+        setInstallState({
+          status: 'completed',
+          phase: 'complete',
+          message: 'The selected model was downloaded and SHA-256 verified. Install or select a compatible runtime, then run the local model test before enabling generation.',
+          completedAt: new Date().toISOString()
+        });
+        return;
+      }
+      if (options.enableJobMatching) {
         setInstallState({ phase: 'embedding', message: 'Installing the optional Nomic job-matching model…' });
         await installRecommendationEmbeddingModel();
       }
