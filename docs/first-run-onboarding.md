@@ -7,7 +7,7 @@ A fresh Maxer installation opens an optional pre-account workspace setup at `/we
 The optional setup includes:
 
 - Appearance: system/light/dark mode, built-in accent palettes, a custom accent color, simple/advanced interface mode, and motion preference.
-- Local AI: select an existing GGUF model and an existing `llama-server` executable discovered in common model folders and executable search paths, or enter their absolute paths. Maxer verifies the selected files after account creation; it does not download, copy, or install them.
+- Local AI: optionally connect an existing GGUF model and `llama-server` executable discovered in common model folders and executable search paths, or enter their absolute paths. This pre-account step only adopts existing files. After account creation, the AI Model Setup Wizard in Settings can assess hardware, download supported models and the llama.cpp runtime, verify checksums, and test/configure local inference.
 - Job sources: add supported Greenhouse, Lever, Ashby, or SmartRecruiters employer boards by name and public board identifier. Additional providers, custom feeds, and permission-reviewed sources can be configured later from Sources.
 
 Automatic updates are opt-in. The setting is disabled when the installed platform or build does not have a supported HTTPS update feed. Linux package installations continue to use their system package manager.
