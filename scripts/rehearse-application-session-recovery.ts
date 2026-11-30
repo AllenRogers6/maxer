@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createOwner } from '../src/lib/server/auth.js';
 import { getDatabase } from '../src/lib/server/db/index.js';
 import { getDatabaseEncryptionKey } from '../src/lib/server/db/database-crypto.js';
@@ -72,8 +75,9 @@ async function recoverAfterRestart(): Promise<void> {
 
 async function rehearse(): Promise<void> {
   const originalDataDirectory = process.env.MAXER_DATA_DIR;
-  const root = process.env.MAXER_DATA_DIR;
-  if (!root) throw new Error('MAXER_DATA_DIR must point to an isolated test directory.');
+  const originalDatabaseKey = process.env.MAXER_DATABASE_KEY;
+  const root = mkdtempSync(join(tmpdir(), 'maxer-application-recovery-'));
+  process.env.MAXER_DATA_DIR = root;
   const databaseKey = getDatabaseEncryptionKey();
   if (databaseKey) process.env.MAXER_DATABASE_KEY = databaseKey.toString('hex');
   const database = getDatabase().sqlite;
@@ -153,9 +157,11 @@ async function rehearse(): Promise<void> {
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     database.close();
-    if (databaseKey) databaseKey.fill(0);
     if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
     else process.env.MAXER_DATA_DIR = originalDataDirectory;
+    if (originalDatabaseKey === undefined) delete process.env.MAXER_DATABASE_KEY;
+    else process.env.MAXER_DATABASE_KEY = originalDatabaseKey;
+    rmSync(root, { recursive: true, force: true });
   }
 }
 
