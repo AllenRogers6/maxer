@@ -24,6 +24,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Resume, cover-letter, and Resume Studio workflows | [Resume and cover-letter workflows](resume-and-cover-letter-workflows.md) |
 | Application preparation and browser assistance | [Application automation](application-automation.md) |
 | Upcoming application dates, career tasks, personal events, and calendar export | [Coming Up planner](coming-up.md) |
+| Job shortlisting, reasoned decisions, and side-by-side comparison | [Job decisions](job-decisions.md) |
 | Plugin packages and JavaScript SDK | [Plugin development](plugins.md) |
 | Local model setup and AI data controls | [Local AI](local-ai.md) |
 

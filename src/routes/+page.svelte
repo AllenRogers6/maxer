@@ -1113,6 +1113,7 @@
       <nav class="workspace-shortcuts" aria-label="Job search workspace shortcuts">
         <a href="#search-filters"><Icon name="tune" size={16} />Search filters</a>
         <a href="#job-results"><Icon name="work" size={16} />Job results</a>
+        <a href="/job-decisions"><Icon name="checklist" size={16} />Job decisions</a>
         <a href="/applications"><Icon name="assignment" size={16} />Applications</a>
         <a href="/sources"><Icon name="travel_explore" size={16} />Job sources</a>
         <Badge>{activeSearchFilterCount} active {activeSearchFilterCount === 1 ? 'filter' : 'filters'}</Badge>

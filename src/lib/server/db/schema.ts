@@ -507,6 +507,19 @@ export const jobDispositions = sqliteTable('job_dispositions', {
   reason: text('reason')
 }, (table) => [uniqueIndex('job_disposition_unique').on(table.jobPostingId), check('job_disposition_state_check', sql`${table.state} in ('saved','hidden','seen','applied')`)]);
 
+export const jobDecisionEvents = sqliteTable('job_decision_events', {
+  id: text('id').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  decision: text('decision').notNull(),
+  reason: text('reason'),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  check('job_decision_event_decision_check', sql`${table.decision} in ('interested','apply','pass','revisit')`),
+  check('job_decision_event_reason_check', sql`${table.reason} is null or length(${table.reason}) <= 500`),
+  index('job_decision_events_job_created_idx').on(table.jobPostingId, desc(table.createdAt), desc(table.id)),
+  index('job_decision_events_decision_created_idx').on(table.decision, desc(table.createdAt))
+]);
+
 export const applications = sqliteTable('applications', {
   id: text('id').primaryKey(),
   jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id),

@@ -48,6 +48,7 @@ const EXPORT_TABLES = [
   'custom_feed_job_records',
   'job_matches',
   'job_dispositions',
+  'job_decision_events',
   'applications',
   'application_document_exports',
   'application_status_events',
@@ -109,6 +110,7 @@ const DELETE_TABLES = [
   'application_status_events',
   'applications',
   'source_health_events',
+  'job_decision_events',
   'job_dispositions',
   'job_matches',
   'federated_job_sources',
@@ -141,7 +143,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 32;
+  version: 33;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -158,7 +160,7 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 32,
+    version: 33,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'schema_migrations'],
     data,

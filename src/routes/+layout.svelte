@@ -318,6 +318,7 @@
     <nav id="primary-navigation" class:open={menuOpen} aria-label="Main navigation">
       <span class="nav-section-label">WORKSPACE</span>
       <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/" title="Jobs"><Icon iconKey="jobs" name="work" /><span class="nav-label">Jobs</span></a>
+      <a class:active={page.url.pathname.startsWith('/job-decisions')} aria-current={page.url.pathname.startsWith('/job-decisions') ? 'page' : undefined} href="/job-decisions" title="Job decisions"><Icon name="checklist" /><span class="nav-label">Decisions</span></a>
       <a class:active={page.url.pathname.startsWith('/career-finder')} aria-current={page.url.pathname.startsWith('/career-finder') ? 'page' : undefined} href="/career-finder" title="Find My Career"><Icon iconKey="insights" name="insights" /><span class="nav-label">Find My Career</span></a>
       <a class:active={page.url.pathname.startsWith('/applications')} aria-current={page.url.pathname.startsWith('/applications') ? 'page' : undefined} href="/applications" title="Applications"><Icon iconKey="applications" name="assignment" /><span class="nav-label">Applications</span></a>
       <a class:active={page.url.pathname.startsWith('/needs-you')} aria-current={page.url.pathname.startsWith('/needs-you') ? 'page' : undefined} href="/needs-you" title="Needs you"><Icon name="inbox" /><span class="nav-label">Needs you</span></a>
