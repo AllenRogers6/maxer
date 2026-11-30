@@ -8,6 +8,7 @@ import { addManualJob } from '#lib/server/jobs.js';
 import { POST as uploadResume, GET as listResumes } from './resumes/+server.js';
 import { GET as downloadResume, DELETE as deleteResume } from './resumes/[id]/+server.js';
 import { GET as previewResume } from './resumes/[id]/preview/+server.js';
+import { POST as extractResumeProfileRoute, PUT as confirmExtractedResumeProfileRoute } from './resumes/[id]/extract/+server.js';
 import { POST as createCoverLetter } from './jobs/[id]/cover-letter/+server.js';
 import { PUT as updateCoverLetter } from './cover-letters/[id]/+server.js';
 import { GET as exportCoverLetter } from './cover-letters/[id]/export/+server.js';
@@ -93,6 +94,41 @@ describe('resume and generated-document API lifecycle', () => {
     expect(Buffer.from(await preview.arrayBuffer())).toEqual(bytes);
     assertSuccessful(await deleteResume(event('DELETE', '/api/resumes/' + document.id, undefined, { id: document.id })), 'resume DELETE');
     expect((await listResumes(event('GET', '/api/resumes'))).status).toBe(200);
+  });
+
+  it('parses and confirms only existing uploaded resumes through schema-valid requests', async () => {
+    const missingId = '00000000-0000-4000-8000-000000000099';
+    const extraction = await extractResumeProfileRoute(event(
+      'POST',
+      '/api/resumes/' + missingId + '/extract',
+      undefined,
+      { id: missingId }
+    ));
+    expect(extraction.status).toBe(404);
+
+    const confirmation = await confirmExtractedResumeProfileRoute(event(
+      'PUT',
+      '/api/resumes/' + missingId + '/extract',
+      {
+        reviewed: true,
+        fullName: 'API Contract Extraction User',
+        email: 'extraction@example.test',
+        phone: '6125550100',
+        phoneCountry: '',
+        location: 'Minneapolis, MN',
+        summary: 'Troubleshoot software problems and document clear solutions.',
+        skills: 'Troubleshooting, testing, documentation',
+        experience: 'Reproduced issues and verified fixes.',
+        education: 'Associate degree coursework',
+        certifications: '',
+        city: 'Minneapolis',
+        state: 'Minnesota',
+        postalCode: '55401',
+        country: 'United States'
+      },
+      { id: missingId }
+    ));
+    expect(confirmation.status).toBe(404);
   });
 
   it('creates, confirms, exports, and restores a versioned cover letter', async () => {
