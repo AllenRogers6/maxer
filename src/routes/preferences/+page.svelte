@@ -1408,7 +1408,7 @@
           <span class="settings-nav-label">Automation</span>
           <a href="#auto-tailoring-setting"><Icon name="description" size={16} />Application documents</a>
           <a href="#settings-scheduled-search"><Icon name="schedule" size={16} />Source schedules</a>
-          <a href="#settings-local-ai"><Icon name="memory" size={16} />Local AI</a>
+          <a href="#ai-model-setup"><Icon name="memory" size={16} />AI Model Setup</a>
         </div>
         <div class="settings-nav-group">
           <span class="settings-nav-label">Workspace</span>
