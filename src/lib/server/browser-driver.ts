@@ -136,6 +136,8 @@ export interface BrowserDriverFixtureResponse {
   status: number;
   body: string | Buffer;
   headers?: Record<string, string>;
+  /** Test-only response, released only after the reviewed payload gate matches. */
+  submission?: boolean;
 }
 
 export type BrowserDriverRequestInterceptor = (
@@ -550,7 +552,10 @@ export class PlaywrightSubmissionPayloadGate {
       : null;
   }
 
-  async inspect(route: import('playwright').Route): Promise<'pass' | 'abort' | 'continued'> {
+  async inspect(
+    route: import('playwright').Route,
+    fulfillMatchedRequest?: () => Promise<void>
+  ): Promise<'pass' | 'abort' | 'continued'> {
     const gate = this.active;
     if (!gate) return 'pass';
     const request = route.request();
@@ -728,7 +733,8 @@ export class PlaywrightSubmissionPayloadGate {
     gate.status = 'allowing';
     gate.matchedRequest = request;
     try {
-      await route.continue();
+      if (fulfillMatchedRequest) await fulfillMatchedRequest();
+      else await route.continue();
     } catch {
       const reason = 'The browser could not confirm whether the matching request was transmitted. Verify directly with the employer.';
       gate.status = 'uncertain';
@@ -1379,6 +1385,23 @@ export class PlaywrightBrowserDriver implements BrowserDriver {
             headers,
             body: request.postDataBuffer() ?? null
           });
+          if (fixture?.submission) {
+            // Synthetic submission fixtures must pass the production payload gate.
+            // If there is no matching armed gate, never release this request.
+            if (method !== 'POST') {
+              await route.abort('blockedbyclient');
+              return;
+            }
+            const gateResult = await submissionPayloadGate.inspect(route, async () => {
+              await route.fulfill({
+                status: fixture.status,
+                ...(fixture.headers ? { headers: fixture.headers } : {}),
+                body: fixture.body
+              });
+            });
+            if (gateResult === 'pass') await route.abort('blockedbyclient');
+            return;
+          }
           if (fixture) {
             await route.fulfill({
               status: fixture.status,
