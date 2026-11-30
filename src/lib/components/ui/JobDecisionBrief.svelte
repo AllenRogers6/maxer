@@ -1,6 +1,7 @@
 <script lang="ts">
   import { parseJobContent } from '#lib/job-content.js';
   import { buildJobDecisionBrief } from '#lib/job-decision-brief.js';
+  import { buildJobPayContext, type JobPayBenchmark, type NormalizedJobPayRange } from '#lib/job-pay-context.js';
 
   type DecisionJob = {
     id: string;
@@ -25,6 +26,8 @@
 
   export let job: DecisionJob;
   export let matchFactors: Array<{ label: string; score: number; max: number }> = [];
+  export let marketBenchmark: JobPayBenchmark | null = null;
+  export let marketDataAvailable = false;
 
   $: parsed = parseJobContent(job.descriptionText, { title: job.title });
   $: brief = buildJobDecisionBrief({
@@ -36,7 +39,16 @@
   $: strongestMatchFactors = matchFactors.filter((factor) => factor.label !== 'Match confidence')
     .toSorted((left, right) => right.score / right.max - left.score / left.max)
     .slice(0, 4);
-  $: payLabel = storedPayLabel();
+  $: payContext = buildJobPayContext({
+    structured: {
+      minCents: job.payMinCents,
+      maxCents: job.payMaxCents,
+      currency: job.currency,
+      period: job.payPeriod
+    },
+    extracted: parsed.salaries,
+    benchmark: marketBenchmark
+  });
   $: workArrangement = job.workArrangement ||
     (parsed.logistics.workArrangement !== 'unspecified' ? parsed.logistics.workArrangement : null);
 
@@ -46,32 +58,55 @@
     return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString();
   }
 
-  function storedPayLabel(): string | null {
-    const min = job.payMinCents;
-    const max = job.payMaxCents;
-    if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) ||
-      min === null || max === null || min < 0 || max < min) return null;
-
-    const currency = job.currency?.toUpperCase();
-    const format = (cents: number): string => {
-      if (currency && /^[A-Z]{3}$/.test(currency)) {
-        try {
-          return new Intl.NumberFormat(undefined, {
-            style: 'currency',
-            currency,
-            maximumFractionDigits: 0
-          }).format(cents / 100);
-        } catch {
-          // Fall through to a numeric display when the source currency is invalid.
-        }
-      }
-      return (cents / 100).toLocaleString(undefined, { maximumFractionDigits: 0 }) +
-        (currency ? ' ' + currency : '');
-    };
-
-    const range = min === max ? format(min) : format(min) + '–' + format(max);
-    return range + (job.payPeriod ? ' per ' + job.payPeriod : '');
+  function dateOnlyLabel(value: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return dateLabel(value);
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleDateString();
   }
+
+  function formatCents(cents: number | null, currency: string | null): string {
+    if (cents === null) return 'Not disclosed';
+    const amount = cents / 100;
+    if (currency && /^[A-Z]{3}$/.test(currency)) {
+      try {
+        return new Intl.NumberFormat(undefined, {
+          style: 'currency',
+          currency,
+          maximumFractionDigits: 0
+        }).format(amount);
+      } catch {
+        // Fall through to a numeric label when the currency is not supported by Intl.
+      }
+    }
+    return amount.toLocaleString(undefined, { maximumFractionDigits: 0 }) +
+      (currency ? ' ' + currency : '');
+  }
+
+  function payRangeLabel(range: NormalizedJobPayRange, annualized = false, periodOverride?: string): string {
+    const min = annualized ? range.annualizedMinCents : range.min;
+    const max = annualized ? range.annualizedMaxCents : range.max;
+    const currency = range.currency;
+    const minLabel = formatCents(min, currency);
+    const maxLabel = formatCents(max, currency);
+    const amount = min === null ? 'Up to ' + maxLabel
+      : max === null ? 'From ' + minLabel
+        : min === max ? minLabel : minLabel + '–' + maxLabel;
+    const period = periodOverride ?? range.period;
+    return annualized ? amount + ' per year' : amount +
+      (period === 'unknown' ? '' : ' per ' + period);
+  }
+
+  function payPositionLabel(position: 'below' | 'overlaps' | 'above'): string {
+    if (position === 'below') return 'below';
+    if (position === 'above') return 'above';
+    return 'overlaps';
+  }
+
+  function payDifferenceLabel(value: number): string {
+    return (value > 0 ? '+' : '') + value.toFixed(1) + '%';
+  }
+
 </script>
 
 <section class="job-decision-brief" aria-labelledby="job-decision-brief-title">
@@ -149,17 +184,54 @@
 
     <article class="decision-brief-card">
       <h4>Compensation and benefits</h4>
-      {#if parsed.salaries.length}
-        <ul class="decision-brief-list decision-brief-list--plain">
-          {#each parsed.salaries as salary}
-            <li><span><strong>{salary.raw}</strong><small>{Math.round(salary.confidence * 100)}% extraction confidence</small></span></li>
+      {#if payContext.ranges.length}
+        <ul class="decision-brief-list decision-brief-list--plain decision-brief-pay-ranges">
+          {#each payContext.ranges as range}
+            <li>
+              <span>
+                <strong>{range.source === 'structured' ? payRangeLabel(range) : range.raw}</strong>
+                <small>{range.source === 'structured' ? 'Structured posting pay' : 'Description text'}{range.confidence !== undefined ? ' · ' + Math.round(range.confidence * 100) + '% extraction confidence' : ''}{range.bonus ? ' · bonus / variable pay' : ''}{range.equity ? ' · equity may be included' : ''}</small>
+                {#if range.annualizedMinCents !== null || range.annualizedMaxCents !== null}
+                  <small>Annualized full-time equivalent: <strong>{payRangeLabel(range, true)}</strong></small>
+                  {#if range.hourlyEquivalentMinCents !== null || range.hourlyEquivalentMaxCents !== null}
+                    <small>Hourly equivalent: {payRangeLabel({ ...range, min: range.hourlyEquivalentMinCents, max: range.hourlyEquivalentMaxCents, annualizedMinCents: null, annualizedMaxCents: null }, false, 'hour')}</small>
+                  {/if}
+                  <small>Assumption: {range.annualizationBasis}. This is a comparison estimate, not promised annual earnings.</small>
+                {:else}
+                  <small>Not annualized: the currency or pay period is ambiguous or unsupported.</small>
+                {/if}
+              </span>
+            </li>
           {/each}
         </ul>
-      {:else if payLabel}
-        <p><strong>{payLabel}</strong></p>
-        <p class="decision-brief-note">Structured posting pay. Confirm the pay period, eligibility, and complete range with the employer.</p>
       {:else}
-        <p class="decision-brief-note">No pay range was identified. This does not mean the role is unpaid; confirm compensation before proceeding.</p>
+        <p class="decision-brief-note">No reliable pay range was identified. This does not mean the role is unpaid; confirm base compensation and variable pay with the employer.</p>
+      {/if}
+
+      {#if payContext.benchmark}
+        <div class="decision-brief-pay-benchmark">
+          <h5>U.S. national occupation context · {payContext.benchmark.title}</h5>
+          {#if payContext.benchmark.medianAnnualWage !== null}
+            <p><strong>{formatCents(Math.round(payContext.benchmark.medianAnnualWage * 100), 'USD')}</strong> BLS median annual wage</p>
+            {#if payContext.comparison}
+              <p>The comparable posted base-pay midpoint is <strong>{payPositionLabel(payContext.comparison.position)} the national median</strong> ({payDifferenceLabel(payContext.comparison.differencePercent)}).</p>
+            {:else}
+              <p class="decision-brief-note">No direct comparison is shown because there is no complete, annualizable USD base-pay range. Variable pay and other currencies are excluded.</p>
+            {/if}
+          {:else}
+            <p class="decision-brief-note">The BLS occupation match has no median wage value in the cached dataset.</p>
+          {/if}
+          <p class="decision-brief-note">{payContext.benchmark.annualOpenings.toLocaleString()} projected annual openings · {payContext.benchmark.growthPercent === null ? 'growth unavailable' : payContext.benchmark.growthPercent.toFixed(1) + '% projected employment growth'}.</p>
+          <p class="decision-brief-note">BLS national data; employment reference {payContext.benchmark.employmentReferencePeriod}. Projections page published {dateOnlyLabel(payContext.benchmark.publishedAt)}. This is not a local wage estimate or a forecast for this employer.</p>
+          {#if payContext.benchmark.stale}
+            <p class="decision-brief-note">The cached BLS snapshot is stale and may need refreshing.</p>
+          {/if}
+          {#if payContext.benchmark.sourceUrl}
+            <p><a href={payContext.benchmark.sourceUrl} target="_blank" rel="noopener noreferrer">Open BLS occupation projection source</a></p>
+          {/if}
+        </div>
+      {:else if marketDataAvailable}
+        <p class="decision-brief-note">No exact BLS occupation-title match was found for this posting. Maxer does not guess a related occupation or substitute an unrelated national wage benchmark.</p>
       {/if}
 
       <h5>Benefits identified in the description</h5>
@@ -262,6 +334,15 @@
   .decision-brief-list li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
   .decision-brief-list small { display: block; margin-top: 2px; color: var(--mx-muted); font-size: 9px; }
   .decision-brief-list--plain li { display: block; }
+  .decision-brief-pay-ranges { margin-bottom: 9px; }
+  .decision-brief-pay-ranges li { padding-bottom: 8px; border-bottom: 1px solid var(--mx-border); }
+  .decision-brief-pay-ranges li:last-child { border-bottom: 0; }
+  .decision-brief-pay-ranges small { line-height: 1.5; }
+  .decision-brief-pay-benchmark { display: grid; gap: 5px; margin-top: 8px; padding: 9px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); }
+  .decision-brief-pay-benchmark h5 { margin: 0; }
+  .decision-brief-pay-benchmark p { margin: 0; color: var(--mx-muted); font-size: 10px; line-height: 1.5; }
+  .decision-brief-pay-benchmark p strong { color: var(--mx-text); }
+  .decision-brief-pay-benchmark a { color: var(--mx-accent); font-size: 10px; font-weight: 650; }
   .decision-brief-factor-list { display: grid; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
   .decision-brief-factor-list li { display: flex; justify-content: space-between; gap: 8px; color: var(--mx-muted); font-size: 10px; }
   .decision-brief-factor-list strong { color: var(--mx-text); font-variant-numeric: tabular-nums; }
