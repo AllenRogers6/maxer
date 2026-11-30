@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
 
   let {
@@ -7,7 +8,9 @@
     description = '',
     wide = false,
     closeOnBackdrop = true,
-    onclose
+    onclose,
+    children,
+    footer
   }: {
     open?: boolean;
     title?: string;
@@ -15,6 +18,8 @@
     wide?: boolean;
     closeOnBackdrop?: boolean;
     onclose?: (() => void) | undefined;
+    children?: Snippet;
+    footer?: Snippet;
   } = $props();
 
   const dialogId = $props.id();
@@ -54,8 +59,8 @@
     </div>
     <button type="button" class="ui-dialog-close" aria-label="Close dialog" onclick={close}><Icon name="close" size={19} /></button>
   </header>
-  <div class="ui-dialog-content"><slot /></div>
-  <slot name="footer" />
+  <div class="ui-dialog-content">{@render children?.()}</div>
+  {@render footer?.()}
 </dialog>
 
 <style>

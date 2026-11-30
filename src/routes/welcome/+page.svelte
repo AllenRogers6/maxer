@@ -326,9 +326,6 @@
   .welcome :global(.ui-page-description){max-width:720px}
   .welcome-progress{height:7px;overflow:hidden;border-radius:99px;background:var(--mx-border)}
   .welcome-progress span{display:block;height:100%;border-radius:inherit;background:var(--mx-accent);transition:width var(--mx-motion-standard)}
-  .intro{text-align:center;max-width:680px;margin:1rem auto}
-  .intro h1{font-size:clamp(2rem,5vw,3rem);line-height:1.1;margin:.4rem 0 .8rem}
-  .skip-link{display:inline-block;margin-top:.5rem;padding:0;border:0;background:transparent;color:var(--mx-accent-strong);font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}
   .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
   .steps button{display:flex;align-items:center;gap:.6rem;padding:.8rem;border:1px solid var(--mx-border);border-radius:10px;background:var(--mx-surface);color:inherit}
   .steps button span{display:grid;place-items:center;width:1.8rem;height:1.8rem;border-radius:50%;background:var(--mx-surface-muted)}

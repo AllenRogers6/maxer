@@ -118,10 +118,17 @@ export interface EmployerFileInput {
   progressPercent: number | null;
 }
 
-export function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 'name' | 'testId' | 'automationId' | 'label'>): string {
-  return [input.id, input.name, input.testId, input.automationId, input.label]
-    .map((value) => value.trim().toLowerCase())
-    .join('\u0000');
+export function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 'name' | 'testId' | 'automationId' | 'accessibleLabel'>): string {
+  const stableAttribute = [
+    ['id', input.id],
+    ['automationId', input.automationId],
+    ['testId', input.testId],
+    ['name', input.name]
+  ].find(([, value]) => Boolean(value?.trim()));
+  if (stableAttribute) {
+    return stableAttribute[0] + ':' + stableAttribute[1]!.trim().toLowerCase();
+  }
+  return 'accessibleLabel:' + input.accessibleLabel.trim().toLowerCase();
 }
 
 export function isEmployerPendingFileSelectionMatch(

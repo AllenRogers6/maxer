@@ -637,7 +637,6 @@
   .momentum-stats strong { font-size: 22px; font-variant-numeric: tabular-nums; }
   .momentum-stats span { color: var(--mx-muted); font-size: 12px; }
   .progress-page .page-heading { align-items: center; }
-  .progress-page .page-heading .muted { max-width: 680px; margin-bottom: 0; }
   .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: none; }
   .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; border-color: color-mix(in srgb, var(--mx-accent) 25%, var(--mx-border)); background: linear-gradient(120deg, color-mix(in srgb, var(--mx-accent) 10%, var(--mx-surface)), var(--mx-surface)); color: var(--mx-text); }
   .progress-hero h2, .progress-hero p, .progress-hero small, .progress-hero strong, .progress-hero span { color: inherit; }
@@ -746,6 +745,5 @@
     .progress-stats div { min-width: 0; }
     .progress-stats strong { font-size: 22px; }
     .activity-calendar { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
-    .progress-page .page-heading button { width: 100%; }
   }
 </style>

@@ -23,6 +23,7 @@
   let searchQuery = '';
   let selectedJobId = data.items[0]?.id ?? '';
   let decisionReason = data.items.find((job) => job.id === selectedJobId)?.decisionReason ?? '';
+  let lastDecisionReasonJobId = selectedJobId;
   let saving = false;
   let notice = '';
   let errorMessage = '';
@@ -39,10 +40,7 @@
     return matchesQuery && matchesFilter;
   });
   $: selectedJob = filteredItems.find((job) => job.id === selectedJobId) ?? filteredItems[0] ?? null;
-  $: if (selectedJob && selectedJob.id !== selectedJobId) {
-    selectedJobId = selectedJob.id;
-    decisionReason = selectedJob.decisionReason ?? '';
-  }
+  $: syncDecisionReason(selectedJob);
   $: comparisonJobs = compareIds
     .map((id) => data.items.find((job) => job.id === id))
     .filter((job): job is PageData['items'][number] => Boolean(job));
@@ -51,8 +49,15 @@
   $: revisitCount = data.items.filter((job) => job.decision === 'revisit').length;
   $: unreviewedCount = data.items.filter((job) => job.decision === null).length;
 
+  function syncDecisionReason(job: PageData['items'][number] | null): void {
+    if (!job || job.id === lastDecisionReasonJobId) return;
+    lastDecisionReasonJobId = job.id;
+    decisionReason = job.decisionReason ?? '';
+  }
+
   function selectJob(id: string): void {
     selectedJobId = id;
+    lastDecisionReasonJobId = id;
     decisionReason = data.items.find((job) => job.id === id)?.decisionReason ?? '';
     notice = '';
     errorMessage = '';

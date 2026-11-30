@@ -97,7 +97,7 @@
 
   async function refreshPluginDecorations() {
     const request = ++pluginDecorationRequest;
-    const jobs = data.jobs.filter((job) => !job.sourceNames.toLowerCase().includes('himalayas')).map(pluginSafeJob);
+    const jobs = data.jobs.filter((job) => !(job.sourceNames ?? '').toLowerCase().includes('himalayas')).map(pluginSafeJob);
     emitPluginEvent('jobs.loaded', jobs.slice(0, 20));
     const decorated = await Promise.all(jobs.map(async (job) => [job.id, await runPluginHook('jobs.decorate', job)] as const));
     if (request === pluginDecorationRequest) pluginDecorations = Object.fromEntries(decorated);
@@ -999,10 +999,12 @@
 </svelte:head>
 
 <Dialog bind:open={dismissDialogOpen} title="Dismiss this job?" description="This job will be hidden from your active results.">
-  <div slot="footer" class="dialog-actions">
-    <button type="button" class="quiet-button" onclick={() => dismissDialogOpen = false}>Cancel</button>
-    <button type="button" class="danger-button" onclick={confirmDismissJob}>Dismiss job</button>
-  </div>
+  {#snippet footer()}
+    <div class="dialog-actions">
+      <button type="button" class="quiet-button" onclick={() => dismissDialogOpen = false}>Cancel</button>
+      <button type="button" class="danger-button" onclick={confirmDismissJob}>Dismiss job</button>
+    </div>
+  {/snippet}
 </Dialog>
 
 {#if !data.authenticated}
@@ -1467,7 +1469,7 @@
                         </div>
                       {/if}
                     </button>
-                    {#if job.sourceNames.toLowerCase().includes('himalayas')}
+                    {#if (job.sourceNames ?? '').toLowerCase().includes('himalayas')}
                       <p class="fine-print">Listing source: <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a></p>
                     {/if}
                     <div class="job-select-actions">

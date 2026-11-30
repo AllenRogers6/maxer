@@ -35,18 +35,40 @@ export function buildApplicationFillPlan(model: ApplicationFormModel, proposals:
   const blockers: ApplicationBlocker[] = [];
   const ids = new Set<string>();
   const fields = new Map(model.fields.map((field) => [field.id, field]));
+  const proposalCounts = new Map<string, number>();
   for (const proposal of proposals) {
-    if (ids.has(proposal.fieldId)) {
-      blockers.push({code:'field_ambiguous',severity:'blocking',fieldId:proposal.fieldId,message:'More than one fill mapping targets the same employer control.'});
+    proposalCounts.set(proposal.fieldId, (proposalCounts.get(proposal.fieldId) ?? 0) + 1);
+  }
+  for (const proposal of proposals) {
+    if ((proposalCounts.get(proposal.fieldId) ?? 0) > 1) {
+      if (!ids.has(proposal.fieldId)) {
+        ids.add(proposal.fieldId);
+        blockers.push({
+          code: 'field_ambiguous',
+          severity: 'blocking',
+          fieldId: proposal.fieldId,
+          message: 'More than one fill mapping targets the same employer control.'
+        });
+      }
       continue;
     }
+    if (ids.has(proposal.fieldId)) continue;
     ids.add(proposal.fieldId);
     const field = fields.get(proposal.fieldId);
     if (!field || !APPLICATION_PROFILE_FIELDS.includes(proposal.profileField) || forbidden.has(proposal.profileField)) {
       blockers.push({code:'field_unmapped',severity:field?.required?'blocking':'warning',fieldId:proposal.fieldId,message:'This employer control has no approved profile mapping.'});
       continue;
     }
-    if (['disabled','readonly','populated','invalid'].includes(field.state)) continue;
+    if (field.state === 'invalid') {
+      blockers.push({
+        code: 'field_invalid',
+        severity: field.required ? 'blocking' : 'warning',
+        fieldId: field.id,
+        message: 'The employer field contains an invalid value and must be corrected before submission.'
+      });
+      continue;
+    }
+    if (['disabled','readonly','populated'].includes(field.state)) continue;
     if (field.identityTrust !== 'stable') {
       blockers.push({
         code: 'field_ambiguous',
@@ -69,6 +91,17 @@ export function buildApplicationFillPlan(model: ApplicationFormModel, proposals:
       confidence,
       structuralKey: field.structuralKey!,
       semanticKey: field.semanticKey!
+    });
+  }
+  for (const field of model.fields) {
+    if (!field.required || ids.has(field.id) || !['blank', 'invalid'].includes(field.state)) continue;
+    blockers.push({
+      code: field.state === 'invalid' ? 'field_invalid' : 'required_field_missing',
+      severity: 'blocking',
+      fieldId: field.id,
+      message: field.state === 'invalid'
+        ? 'The required employer field contains an invalid value.'
+        : 'A required employer field has no approved autofill or reviewed-answer mapping.'
     });
   }
   return {version:1,modelVersion:model.version,actions,blockers};

@@ -76,9 +76,11 @@
           options={arrangements}
         />
         <p class="muted" data-testid="selected-arrangement">Selected: {workArrangement}</p>
-        <div slot="footer" class="component-test-dialog-actions">
-          <button type="button" onclick={() => (dialogOpen = false)}>Apply settings</button>
-        </div>
+        {#snippet footer()}
+          <div class="component-test-dialog-actions">
+            <button type="button" onclick={() => (dialogOpen = false)}>Apply settings</button>
+          </div>
+        {/snippet}
       </Dialog>
     </section>
 

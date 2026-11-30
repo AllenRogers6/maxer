@@ -77,6 +77,13 @@ test('captures a real Chromium multipart upload request and response without URL
         });
       </script>
     </body></html>`;
+  const uploadBytes = Buffer.concat([
+    Buffer.from('%PDF-1.7\n'),
+    Buffer.alloc(1024, 0x5a),
+    Buffer.from('\n%%EOF')
+  ]);
+  let receivedUploadBody: Buffer | null = null;
+  let receivedUploadContentType = '';
   const server = createServer((request, response) => {
     if (request.method === 'GET' && request.url === '/') {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -84,8 +91,13 @@ test('captures a real Chromium multipart upload request and response without URL
       return;
     }
     if (request.method === 'POST' && request.url?.startsWith('/api/uploads/resume')) {
-      request.on('data', () => undefined);
+      receivedUploadContentType = request.headers['content-type'] ?? '';
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer | string) => {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      });
       request.on('end', () => {
+        receivedUploadBody = Buffer.concat(chunks);
         const body = Buffer.from('<uploaded>true</uploaded>');
         response.writeHead(201, {
           'content-type': 'application/xml; charset=utf-8',
@@ -113,11 +125,15 @@ test('captures a real Chromium multipart upload request and response without URL
     await page.getByLabel('Resume').setInputFiles({
       name: 'fixture-resume.pdf',
       mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.7 browser upload fixture')
+      buffer: uploadBytes
     });
     await expect(page.locator('#upload-status')).toHaveText('201');
     const events = collector.stop();
     expect(events.map((event) => event.phase)).toEqual(['request', 'response']);
+    expect(receivedUploadContentType).toMatch(/^multipart\/form-data;\s*boundary=/i);
+    expect(receivedUploadBody).not.toBeNull();
+    expect(receivedUploadBody!.byteLength).toBeGreaterThan(uploadBytes.byteLength);
+    expect(receivedUploadBody!.includes(uploadBytes)).toBe(true);
     expect(events).toMatchObject([
       {
         host: '127.0.0.1',

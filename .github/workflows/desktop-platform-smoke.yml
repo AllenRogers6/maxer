@@ -1,0 +1,108 @@
+name: Desktop platform smoke
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-platform-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packaged-smoke:
+    name: Package and launch (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux
+            os: ubuntu-24.04
+          - platform: macOS
+            os: macos-14
+          - platform: Windows
+            os: windows-2022
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install PDF font tooling
+        run: python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
+
+      - name: Install Linux desktop and browser dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11
+          npx playwright install --with-deps chromium
+
+      - name: Install browser dependencies
+        if: runner.os != 'Linux'
+        run: npx playwright install chromium
+
+      - name: Prepare desktop smoke log directory
+        shell: bash
+        run: mkdir -p desktop-smoke-logs
+
+      - name: Package native desktop (Linux and macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run desktop:pack 2>&1 | tee desktop-smoke-logs/package.log
+
+      - name: Package native desktop (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run desktop:pack *>&1 | Tee-Object -FilePath desktop-smoke-logs/package.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Launch packaged desktop (Linux and macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -o pipefail
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" npm run test:desktop:smoke 2>&1 | tee desktop-smoke-logs/smoke.log
+          else
+            npm run test:desktop:smoke 2>&1 | tee desktop-smoke-logs/smoke.log
+          fi
+
+      - name: Launch packaged desktop (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run test:desktop:smoke *>&1 | Tee-Object -FilePath desktop-smoke-logs/smoke.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload native smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-smoke-logs-${{ matrix.platform }}
+          path: desktop-smoke-logs/
+          if-no-files-found: warn
+          retention-days: 7

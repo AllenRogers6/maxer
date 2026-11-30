@@ -16,9 +16,12 @@ Maxer uses a layered test strategy. A passing unit suite is necessary but does n
 | ATS browser fixtures | Employer-form controls, accessible labels, dynamic fields, uploads, and intercepted submissions | `npm run test:ats-hermetic` |
 | Desktop tests | Electron URL policy, queue state, platform keyring behavior, and child-process shutdown faults | `desktop/*.test.mjs`; `npm run test:desktop` |
 | Browser-worker tests | Python worker protocol, process lifecycle, and IPC behavior | `python/tests/`; `npm run test:browser-worker` |
+| Application session recovery | Fresh-process recovery of interrupted submissions, uncertain-outcome quarantine, and lost-browser checkpoint preservation | `scripts/rehearse-application-session-recovery.ts`; `npm run test:application-recovery` |
+| Managed browser crash recovery | Kills the Maxer browser-session worker and its actual headless Chromium process, then recovers the expired browser lease and pauses its application queue in a fresh process | `npm run test:managed-browser-recovery` |
 | Operational rehearsals | Backup/restore, worker restart, active-crawl recovery, and cross-process verification | Rehearsal scripts |
 | Document interoperability | Generated PDF/DOCX opening and rendering through external tools | `npm run test:document-exports` |
-| Mutation testing | Whether focused tests detect deliberate changes in application-adapter logic | `npm run test:mutation` |
+| Mutation testing | Whether focused tests detect deliberate changes in application-adapter logic; run manually when ready | `npm run test:mutation` or the manual Mutation tests workflow |
+| Live recommendation embedding smoke | Real llama.cpp startup, Nomic GGUF embeddings, and temporary-database persistence; requires already-installed local assets | `npm run test:recommendation-embeddings-live` |
 
 ## Local commands
 
@@ -45,6 +48,9 @@ Run focused suites while iterating:
 ```bash
 npm run test:api
 npm run test:api-security
+npm run test:application-recovery
+npx playwright install chromium
+npm run test:managed-browser-recovery
 npm run test:security
 npm run test:application
 npm run test:ats-hermetic
@@ -53,12 +59,16 @@ npm run test:browser-worker
 npm run test:feature-journeys
 npm run test:component-dom
 npm run test:coverage
+npm run test:mutation
+# Uses the runtime and Nomic model configured in Maxer; path overrides are optional
+npm run test:recommendation-embeddings-live
 ```
 
 Run browser and operational checks:
 
 ```bash
 npx playwright install chromium
+npm run test:managed-browser-recovery
 npm run test:e2e
 npm run test:backup-restore
 npm run test:worker-restart
@@ -69,7 +79,7 @@ npm run test:document-exports
 
 The normal `verify` and `check:all` commands also run the isolated DOM component suite.
 
-Run broad verification (including the isolated DOM suite and full Playwright E2E suite):
+Run broad verification (including the isolated DOM suite, API authorization matrix, durable application recovery, and full Playwright E2E suite):
 
 ```bash
 npm run verify
@@ -122,9 +132,15 @@ The expanded branch includes focused regression suites for these stateful bounda
 | Plugin packages | ZIP corruption, traversal and size limits, malformed archives, inspection-token owner/digest binding, one-time token use, over-grant prevention, and inspection without installation side effects |
 | Browser assistance | Authentication, malformed startup and pause/resume requests, typed manual-handoff errors, absent-session inspection, and idempotent stop behavior |
 | Browser attachment planning | Role-specific document-to-field mapping, accepted formats, multiple-file handling, preservation of employer-owned selections, pending-selection identity, stale pending cleanup, and already-verified field exclusion |
+| Browser attachment and Auto Apply in managed Chromium | Production `PlaywrightBrowserDriver`, real Chromium file input, production attachment service, upload diagnostics and evidence, Auto Apply preparation, a prefilled employer question requiring manual review, review-bound one-time approval, real submit-control click, exact payload gate, and synthetic multipart confirmation fulfilled inside the test route. The adapter is not marked live-verified, so the attempt is quarantined as uncertain and replay is rejected. No request reaches an ATS. | `e2e/application-lifecycle.spec.ts` |
+| Autofill safety | Required-field blockers, invalid-field preservation, duplicate/ambiguous identity rejection, and exact employer-configured mappings | `src/lib/server/application-form-model.test.ts`; `npm run test:ats-hermetic` |
+| Recommendation embeddings | Fake-runtime integration coverage for generation, normalized persistence, idempotent hashing, failed/incomplete responses, semantic opt-out, and cosine ranking; an additional live smoke test starts the configured llama.cpp runtime with the configured Nomic Embed Text v1.5 GGUF model and checks real job/profile vectors, persistence, idempotency, and relevant-vs-unrelated ranking | `src/lib/server/recommendation-embeddings.integration.test.ts`; `npm run test:recommendation-embeddings-live` |
+| Submission recovery and retry | Interrupted `submitting` records become `uncertain`, manual non-submission requires an explicit confirmation, retry requires a fresh final review, and manual submission evidence is persisted | `src/routes/api/application-sessions/application-sessions-api.test.ts`; `npm run test:application-recovery` |
 | Browser upload confirmation | Greenhouse storage-response evidence combined with visible filename/no-pending/no-error signals, adapter-specific confirmation modes, and conservative cleanup after explicit upload failure |
 | Browser upload network diagnostics | Actual Chromium multipart upload request/response/failure capture, per-attempt reset, bounded event retention, and URL-path/query redaction |
-| Application sessions | API-level queue creation, duplicate-application rejection, pause/resume, concurrency enforcement, preparation failure/retry, stopped-session behavior, and submission review/approval gates |
+| Application sessions | API-level queue creation, duplicate-application rejection, pause/resume, concurrency enforcement, preparation failure/retry, stopped-session behavior, uncertain-outcome recovery, fresh-review gates, and manual submission evidence |
+| API route inventory and positive contracts | Direct test imports for all 185 discovered API handler modules; route suites invoke 216 of 351 exported methods, with a 135-method uncovered-inventory ratchet; positive valid-request and persisted-state contracts cover job/app lifecycle, career assessments/workspaces, source policies and bulk toggles, cluster heartbeat/leases, browser-extension bulk import, guest auth, Local AI, recommendations, custom feeds, search, notifications, exchange rates, diagnostics, privacy, debug, and generated documents. Provider transports are deterministic fixtures. | `src/routes/api/api-route-coverage.test.ts`; `src/routes/api/api-positive-contracts.test.ts`; `src/routes/api/api-specialized-positive-contracts.test.ts` |
+| Resume and generated-document APIs | Multipart PDF upload/list/download/preview, actual local PDF text extraction, reviewed profile confirmation and delete; confirmed cover-letter creation/edit/export/revision restore; tailored-resume creation, page planning, preview, ATS lint, evidence graph, export, and revision restore | `src/routes/api/document-lifecycle-contracts.test.ts` |
 | Employer application adapters | Exact-host creation/update, capability defaults, persistence, invalid platforms/hosts, and owner authentication |
 | Application workflow | Partial preference updates, bounded defaults, reply-proposal acceptance/dismissal, and the resulting application-state transitions |
 | Job disposition | Saved/hidden/seen/applied state persistence, authentication, malformed requests, and missing-job behavior |
@@ -147,7 +163,7 @@ The browser attachment-assignment planner can be checked independently with:
 npx vitest run src/lib/server/browser-assistance-attachment-plan.test.ts
 ```
 
-The plugin package, source-policy, local-AI, and browser-assistance API regressions run through `npm run test:api`. The existing `npm run test:api-security` continues to verify the unauthenticated access matrix for every discovered API handler.
+The plugin package, source-policy, local-AI, application-session, browser-assistance, positive route-contract, and generated-document lifecycle regressions run through `npm run test:api`. `npm run test:api-security` verifies the unauthenticated access matrix for every discovered API handler. Positive route tests use real handlers and isolated SQLite state; only external provider boundaries (job search, inbound page retrieval, exchange-rate HTTP, custom-feed preview, and credential-manager CLI) are replaced with deterministic fixtures.
 
 These additions are complementary to the existing SQLite transaction-failure tests, corrupted-plugin-archive parser tests, backup/restore rehearsal, worker restart and SIGKILL recovery rehearsals, desktop tests, and PDF/DOCX interoperability checks. The desktop child-process lifecycle tests deterministically simulate graceful exit, ignored SIGTERM, forced SIGKILL, already-exited children, and signal-delivery errors. Employer-board refresh tests now also exercise a discovery-provider timeout, lease release, and a successful retry. They do not claim to simulate every operating-system process failure or provider outage.
 
@@ -155,10 +171,10 @@ These additions are complementary to the existing SQLite transaction-failure tes
 
 The matching Vitest 5.1.0 V8 provider is pinned in the lockfile. Run `npm run test:coverage` to produce text, LCOV, and HTML reports over server modules and API route modules. The first clean-install baseline measured 56.73% statements, 49.39% branches, 60.18% functions, and 59.94% lines. Global regression floors are set conservatively below that baseline at 55% statements, 47% branches, 58% functions, and 58% lines. Raise these floors as coverage improves; do not lower them or exclude difficult modules to make CI pass. The current suite is broad but does not prove that every statement, branch, or UI interaction is tested. Test-file count is not a coverage metric.
 
-1. **API route completeness:** the API security matrix covers discovered handlers' unauthenticated boundary, and V8 now includes every API route module in measurement. This still does not prove valid-input behavior, missing-resource behavior, or state transitions across all 179 route files. API-level state-transition coverage now includes application-session queues and submission review gates, employer-adapter permission defaults, workflow preference persistence, reply-proposal decisions, job disposition updates, and saved Resume Studio designs; other route families remain to be expanded. Maxer currently uses a single local owner rather than multi-tenant resource ownership, so cross-owner isolation is not a meaningful invariant unless multi-user support is added; authenticated access and missing-resource handling remain required for each applicable route.
+1. **API route completeness:** the route inventory guard discovers every `+server.ts` module under `src/routes/api` and requires a direct import from at least one route-level test. This prevents a new handler module from appearing without any test coverage. The positive-contract suites invoke valid requests and verify persisted state for the route families listed above; focused suites cover the stateful application, browser, plugin, source, vault, Local AI, recommendation, and Resume Studio paths. The route-level suites currently invoke 216 of 351 exported API handler methods. The inventory guard requires every handler module to be imported, every imported method to be called, and the remaining uncovered-method inventory to stay at or below its 135-method baseline. This is a coverage ratchet, not a claim that every API method has a positive valid-input contract: the positive-contract suites and focused route tests provide successful request and persisted-state assertions for their declared paths. Add a focused valid-request and state assertion when expanding coverage; do not treat a non-5xx response to an empty payload as a successful contract. Maxer currently uses a single local owner rather than multi-tenant resource ownership, so cross-owner isolation is not a meaningful invariant unless multi-user support is added.
 2. **Svelte component behavior:** the guarded `/test-harness/components` route mounts the disclosure component without relying on account setup or onboarding. It is enabled only by the Playwright web-server environment and returns 404 otherwise. The global toast host also exposes a hydration-ready marker so browser tests dispatch events only after its listener is attached. Isolated component tests use the `happy-dom` Vitest environment and Svelte's `mount`/`unmount` APIs to exercise actual DOM events and state updates without booting the full application. The `test:feature-journeys` lifecycle hook builds the production bundle before launching Playwright, preventing standalone runs from exercising stale build output.
-3. **Coverage thresholds:** the global floors above are enforced on every coverage run. The remaining uncovered areas include application auto-apply/submission orchestration, full attachment-service transfer and worker/session recovery, autofill, and recommendation embeddings. Browser upload diagnostics now have collector unit tests and a local Chromium upload fixture, but this does not simulate the complete employer adapter or durable queue recovery. Add focused integration tests for those boundaries and introduce per-module floors once each has a reliable baseline.
-4. **Mutation scope:** Stryker currently focuses on application-adapter modules. Expand mutation targets only when runs remain deterministic and practical.
-5. **Platform packaging:** desktop unit tests do not replace installing and launching packages on each supported operating system.
+3. **Browser and live-model boundaries:** the managed Auto Apply E2E now starts the production `PlaywrightBrowserDriver` and Chromium, performs the actual preparation/review/one-time-approval flow, clicks the employer submit control, and checks the exact payload through the production submission gate. Its only submission endpoint is a test-only intercepted synthetic Lever fixture; the fixture response is fulfilled only after the reviewed payload matches, the submission is recorded as uncertain because the adapter is not live-verified, and replay is rejected. It never submits to a real employer. The live recommendation smoke test uses the runtime/model selected in Maxer (or explicit path overrides), creates an isolated database, runs a real llama.cpp server with Nomic Embed Text v1.5, and verifies real embeddings and ranking. CI integration tests continue to use a fake local llama.cpp-compatible process so normal checks do not download or require a multi-gigabyte model.
+4. **Mutation scope:** Stryker now includes the application submission-approval token, browser upload diagnostics, and local recommendation embedding modules in addition to adapter, form-model, field-evidence, fill-plan, and submission-payload code. Their focused regression suites run as part of the mutation command. `npm run test:mutation` runs in a separate CI workflow so it does not lengthen the normal developer verification loop. Expand targets as deterministic regression suites become available.
+5. **Platform packaging:** a separate matrix workflow now builds, installs, launches, and exercises the packaged application on Linux, macOS, and Windows. The result is reported by that workflow; desktop unit tests alone still do not replace a successful native launch on each platform.
 
 Raise coverage gradually. Establish a trustworthy measured baseline, then ratchet thresholds for critical modules. Do not lower thresholds or add broad exclusions just to make CI green. New features should include tests in the same pull request, and bug fixes should add a regression test that fails before the fix.

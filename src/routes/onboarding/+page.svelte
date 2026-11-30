@@ -519,16 +519,14 @@
   .onboarding-page .wizard-panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); color: var(--mx-text); box-shadow: none; }
   .onboarding-page .wizard-panel .muted,.onboarding-page .wizard-panel .fine-print { color: var(--mx-muted); }
   .onboarding-page .wizard-panel input:not([type=checkbox]),.onboarding-page .wizard-panel textarea,.onboarding-page .wizard-panel select { border-color: var(--mx-border); border-radius: var(--mx-radius-control); background: var(--mx-surface-muted); color: var(--mx-text); }
-  .onboarding-page input[type=checkbox],.onboarding-page input[type=radio] { accent-color: var(--mx-accent-strong); }
-  .onboarding-page #resume-import,.onboarding-page .resume-import,.onboarding-page .review-block,.onboarding-page .optional-details { scroll-margin-top: 24px; }
+  .onboarding-page input[type=checkbox] { accent-color: var(--mx-accent-strong); }
+  .onboarding-page .resume-import,.onboarding-page .review-block,.onboarding-page .optional-details { scroll-margin-top: 24px; }
   @media (max-width: 700px) {
     .onboarding-page :global(.ui-page-actions) { width: 100%; }
     .onboarding-page :global(.ui-page-actions a) { flex: 1; }
   }
 
   .onboarding-page { max-width: 960px; margin-inline: auto; padding-bottom: 4rem; }
-  .onboarding-intro { max-width: 720px; margin: 1.5rem auto 2rem; text-align: center; }
-  .onboarding-intro h1 { margin: .35rem 0 .7rem; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.08; }
   .onboarding-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin: 0 0 1.25rem; }
   .onboarding-steps button { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: .8rem; text-align: left; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); color: var(--mx-text); }
   .onboarding-steps button:disabled { opacity: 1; }

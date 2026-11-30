@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { getDatabase } from '#lib/server/db/index.js';
 import { DELETE as deletePlugin, PATCH as updatePlugin } from './[id]/+server.js';
+import { GET as exportPlugin } from './[id]/export/+server.js';
 import { DELETE as deleteStorage, GET as getStorage, PUT as putStorage } from './[id]/storage/+server.js';
 import { GET as listPlugins, POST as createPlugin } from './+server.js';
 
@@ -96,6 +97,25 @@ describe('plugin management and capability storage APIs', () => {
     const updatedListing = await listPlugins(event('GET', '/api/plugins', 1));
     expect((await updatedListing.json()).plugins)
       .toEqual([expect.objectContaining({ id, enabled: true })]);
+  });
+
+  it('exports a valid installed plugin manifest as downloadable JSON', async () => {
+    const id = await createStoragePlugin();
+    const response = await exportPlugin(event(
+      'GET',
+      '/api/plugins/' + id + '/export?format=json',
+      1,
+      undefined,
+      id
+    ));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('content-disposition')).toContain('maxer-plugin.json');
+    expect(await response.json()).toMatchObject({
+      manifestVersion: 1,
+      name: 'Storage permission fixture',
+      permissions: ['storage', 'jobs.read']
+    });
   });
 
   it('stores, reads, and removes only JSON values through a granted storage capability', async () => {

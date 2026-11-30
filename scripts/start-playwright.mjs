@@ -4,7 +4,14 @@ import { join, resolve } from 'node:path';
 
 const dataRoot = resolve(process.env.MAXER_DATA_DIR?.trim() || '.playwright-data');
 mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
-const dataDirectory = mkdtempSync(join(dataRoot, 'maxer-e2e-'));
+const exactDataDirectory = process.env.MAXER_PLAYWRIGHT_EXACT_DATA_DIR?.trim();
+const dataDirectory = exactDataDirectory
+  ? resolve(exactDataDirectory)
+  : mkdtempSync(join(dataRoot, 'maxer-e2e-'));
+if (exactDataDirectory) {
+  rmSync(dataDirectory, { recursive: true, force: true });
+  mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
+}
 
 const seed = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/seed-playwright-data.ts'], {
   cwd: process.cwd(),

@@ -877,6 +877,8 @@ export function recordManualNonSubmission(itemId: string, confirmed: boolean): v
     if (!changed) throw new Error('The submission outcome was already resolved.');
     client.prepare("UPDATE application_session_items SET status = 'failed', submission_result = 'User verified not submitted; retry requires a new review and approval.', last_error = 'User verified the previous attempt was not submitted.', updated_at = ? WHERE id = ? AND status = 'needs_user'")
       .run(timestamp, itemId);
+    client.prepare("UPDATE applications SET final_reviewed_at = NULL, status = CASE WHEN status = 'ready' THEN 'preparing' ELSE status END, updated_at = ? WHERE id = ?")
+      .run(timestamp, row.applicationId);
     client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Previous submission verified not sent; review before retrying', pause_reason_code = 'manual_review_required', updated_at = ? WHERE id = ?")
       .run(timestamp, row.sessionId);
   }).immediate();

@@ -195,7 +195,7 @@
   .profile-overview strong { color: var(--mx-text); font-size: 23px; font-weight: 820; letter-spacing: -.05em; }
   .profile-overview small { color: var(--mx-muted); font-size: 11px; }
   .profile-vault-notice { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: center; gap: 11px; margin-bottom: 22px; padding: 13px 15px; border: 1px solid color-mix(in srgb,var(--mx-warning) 34%,var(--mx-border)); border-radius: 14px; background: var(--mx-warning-soft); }
-  .profile-vault-notice > svg,.profile-vault-notice :global(.material-symbols-outlined) { color: var(--mx-warning); }
+  .profile-vault-notice :global(.material-symbols-outlined) { color: var(--mx-warning); }
   .profile-vault-notice strong { color: var(--mx-text); font-size: 12px; }
   .profile-vault-notice p { margin: 3px 0 0; color: var(--mx-muted); font-size: 12px; }
   .profile-vault-notice a { padding: 8px 12px; text-align: center; text-decoration: none; }

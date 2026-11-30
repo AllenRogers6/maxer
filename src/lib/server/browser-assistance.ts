@@ -277,6 +277,25 @@ const BROWSER_SESSION_HEARTBEAT_MS = 10_000;
 const BROWSER_PROCESS_INSTANCE_ID = randomUUID();
 const sessionManager = new BrowserSessionManager<ActiveBrowserSession, BrowserAssistanceSession>();
 
+export function recoverExpiredBrowserAssistanceSessions(): void {
+  initializeBrowserSessionRecovery();
+}
+
+export function getApplicationBrowserProcessIdForTest(applicationId: string): number {
+  if (process.env.NODE_ENV === 'production' || process.env.MAXER_TEST_COMPONENT_HARNESS !== '1') {
+    throw new Error('The managed browser process ID is available only in a non-production test harness.');
+  }
+  const active = sessionManager.activeSession;
+  if (!active || active.details.applicationId !== applicationId) {
+    throw new Error('The requested application does not own the active managed browser session.');
+  }
+  const pid = active.driverSession.getProcessIdForTest?.();
+  if (!Number.isSafeInteger(pid) || !pid || pid < 1) {
+    throw new Error('The managed browser process ID is unavailable.');
+  }
+  return pid;
+}
+
 function initializeBrowserSessionRecovery(): void {
   if (sessionManager.recoveryInitialized) return;
   const client = getDatabase().sqlite;

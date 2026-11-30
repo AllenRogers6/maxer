@@ -313,10 +313,12 @@
 <Dialog bind:open={removeCareerDialogOpen} title="Remove saved career?" description="This removes the career and its saved plan from your private comparison list.">
   <p>Saved checklist progress, task reactions, and private notes for {career.title} will be deleted. This cannot be undone.</p>
   {#if removeCareerError}<p class="career-error" role="alert">{removeCareerError}</p>{/if}
-  <div slot="footer" class="dialog-actions">
-    <button type="button" class="quiet-button" onclick={() => removeCareerDialogOpen = false} disabled={saving}>Keep career</button>
-    <button type="button" class="danger-button" onclick={removeCareer} disabled={saving}>{saving ? 'Removing…' : 'Remove career and progress'}</button>
-  </div>
+  {#snippet footer()}
+    <div class="dialog-actions">
+      <button type="button" class="quiet-button" onclick={() => removeCareerDialogOpen = false} disabled={saving}>Keep career</button>
+      <button type="button" class="danger-button" onclick={removeCareer} disabled={saving}>{saving ? 'Removing…' : 'Remove career and progress'}</button>
+    </div>
+  {/snippet}
 </Dialog>
 
 <style>

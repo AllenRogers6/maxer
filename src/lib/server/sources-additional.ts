@@ -53,8 +53,8 @@ async function fetchJson(url: URL, headers: Record<string, string> = {}, init: P
     method: init.method ?? 'GET',
     body: typeof init.body === 'string' ? init.body : null,
     errorLabel: 'provider',
-    maxAgeMs: init.maxAgeMs,
-    maxResponseBytes: init.maxResponseBytes
+    ...(init.maxAgeMs === undefined ? {} : { maxAgeMs: init.maxAgeMs }),
+    ...(init.maxResponseBytes === undefined ? {} : { maxResponseBytes: init.maxResponseBytes })
   });
 }
 
