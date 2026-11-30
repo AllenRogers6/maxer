@@ -34,7 +34,7 @@ import { PUT as putSourcePermissions } from './sources/[id]/permissions/+server.
 import { GET as getLocalAiDiscovery, POST as postLocalAiDiscovery } from './local-ai/discover/+server.js';
 import { POST as testLocalAi } from './local-ai/test/+server.js';
 import { POST as installLocalAi } from './local-ai/install/+server.js';
-import { POST as startLocalAiModelInstall } from './local-ai/+server.js';
+import { GET as getLocalAiSettingsOverview, PATCH as patchLocalAiSettings, POST as startLocalAiModelInstall } from './local-ai/+server.js';
 import { POST as benchmarkSemanticRecommendations } from './recommendations/semantic/benchmark/+server.js';
 import { POST as exportResumeBuilderDocument } from './resume-builder/+server.js';
 import { POST as postResumeBuilderAiRewrite } from './resume-builder/ai-rewrite/+server.js';
@@ -782,6 +782,26 @@ describe('Local AI and career resource discovery routes', () => {
       modelId: 'synthetic/nomic-embed-text'
     }));
     expect(deprecatedInstall.status).toBe(410);
+  });
+
+  it('reads and updates local-AI settings through authenticated owner endpoints', async () => {
+    const overview = await getLocalAiSettingsOverview(event('GET', '/api/local-ai'));
+    assertSuccessful(overview, 'local AI overview GET');
+    expect(await overview.json()).toMatchObject({
+      overview: { ready: false, models: expect.any(Array) }
+    });
+
+    const updated = await patchLocalAiSettings(event('PATCH', '/api/local-ai', {
+      enabled: false,
+      performanceMode: 'balanced'
+    }));
+    assertSuccessful(updated, 'local AI settings PATCH');
+    expect(await updated.json()).toMatchObject({ ok: true, overview: { ready: false } });
+
+    expect((await getLocalAiSettingsOverview(event('GET', '/api/local-ai', undefined, {}, 0))).status).toBe(401);
+    expect((await patchLocalAiSettings(event('PATCH', '/api/local-ai', {
+      enabled: false
+    }, {}, 0))).status).toBe(401);
   });
 
   it('starts a verified local-AI installation only for an authenticated owner and a valid request', async () => {
