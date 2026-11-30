@@ -126,19 +126,29 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
   }
 
   const genericCapitalized = new Set(['I', 'The', 'A', 'An', 'My', 'Our', 'This', 'That', 'When', 'While', 'By', 'From', 'For', 'With', 'At', 'As', 'In', 'On', 'We', 'It', 'One', 'Thank', 'Hello', 'Dear', 'Sincerely', 'Regards', 'Best', 'There', 'These']);
+  const sentenceStartActionWords = new Set([
+    'assist', 'assisted', 'build', 'built', 'collaborate', 'collaborated', 'coordinate', 'coordinated',
+    'create', 'created', 'deliver', 'delivered', 'develop', 'developed', 'diagnose', 'diagnosed',
+    'document', 'documented', 'ensure', 'ensured', 'establish', 'established', 'evaluate', 'evaluated',
+    'execute', 'executed', 'generate', 'generated', 'help', 'helped', 'improve', 'improved',
+    'maintain', 'maintained', 'monitor', 'monitored', 'optimize', 'optimized', 'organize', 'organized',
+    'perform', 'performed', 'prepare', 'prepared', 'process', 'processed', 'provide', 'provided',
+    'resolve', 'resolved', 'review', 'reviewed', 'support', 'supported', 'troubleshoot', 'troubleshot',
+    'update', 'updated', 'verify', 'verified', 'write', 'wrote', 'analyze', 'analyzed', 'research', 'researched'
+  ]);
   const capitalizedWords = [...candidate.matchAll(/\b[A-Z][A-Za-z0-9+#.-]{2,}\b/g)];
   for (const match of capitalizedWords) {
     const name = match[0];
     if (genericCapitalized.has(name)) continue;
-    const prefix = candidate.slice(0, match.index);
-    const sentenceStart = Math.max(prefix.lastIndexOf('.'), prefix.lastIndexOf('!'), prefix.lastIndexOf('?'), prefix.lastIndexOf('\\n'));
-    const sentencePrefix = prefix.slice(sentenceStart + 1).replace(/^\\s*[•●▪◦*-]\\s*/, '').trim();
-    const followingText = candidate.slice(match.index + name.length);
-    const startsMultiWordName = /^\\s+[A-Z][A-Za-z0-9+#.-]{2,}\\b/.test(followingText);
+    const matchIndex = match.index ?? 0;
+    const prefix = candidate.slice(0, matchIndex);
+    const sentenceStart = Math.max(prefix.lastIndexOf('.'), prefix.lastIndexOf('!'), prefix.lastIndexOf('?'), prefix.lastIndexOf('\n'));
+    const sentencePrefix = prefix.slice(sentenceStart + 1).replace(/^\s*[•●▪◦*-]\s*/, '').trim();
+    const followingText = candidate.slice(matchIndex + name.length);
+    const startsMultiWordName = /^\s+[A-Z][A-Za-z0-9+#.-]{2,}\b/.test(followingText);
     const identifierLike = /[a-z][A-Z0-9]|[A-Z]{2,}/.test(name);
-    // A sentence-initial capital is ordinary grammar, not evidence of a proper noun.
-    // Keep checking multi-word names, acronyms, and internally-capitalized identifiers.
-    if (!sentencePrefix && !startsMultiWordName && !identifierLike) continue;
+    // Sentence-initial resume verbs are ordinary grammar, while names and identifiers remain checked.
+    if (!sentencePrefix && !startsMultiWordName && !identifierLike && sentenceStartActionWords.has(name.toLowerCase())) continue;
     if (!(normalizedEvidence + ' ' + normalizeAiText(contextEvidence)).includes(normalizeAiText(name))) return true;
   }
   return false;
