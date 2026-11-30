@@ -453,6 +453,10 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
             <button id="remove-resume" type="button" hidden>Remove</button>
             <span id="upload-error" role="alert"></span>
           </div>
+          <div data-testid="field">
+            <label for="role-motivation">Why are you interested in this role?</label>
+            <textarea id="role-motivation" name="roleMotivation" required>I have reviewed this synthetic employer response and will confirm its contents before submission.</textarea>
+          </div>
           <button type="submit" aria-label="Submit application">Submit application</button>
         </form>
       </main>
@@ -554,6 +558,8 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     const managedPreviewResponseBody = await managedPreviewResponse.json() as {
       preview: {
         canSubmit: boolean;
+        requiresManualReview: boolean;
+        manualReviewFields: string[];
         requiresApiSubmissionConfirmation: boolean;
         reviewHash: string;
         approvalToken: string | null;
@@ -563,6 +569,8 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     };
     const managedPreview = managedPreviewResponseBody.preview;
     expect(managedPreview.canSubmit, managedPreview.reasons.join(' ')).toBe(true);
+    expect(managedPreview.requiresManualReview).toBe(true);
+    expect(managedPreview.manualReviewFields).toContain('Why are you interested in this role?');
     expect(managedPreview.approvalToken).toMatch(/^[A-Za-z0-9_-]{40,64}$/);
     expect(managedPreview.requiresApiSubmissionConfirmation).toBe(false);
     expect(managedPreview.review?.submissionPayloadGate.transport).toBe('native_form');
