@@ -319,7 +319,7 @@ describe('Auto Apply API preflight', () => {
       locationText: 'Remote · US',
       url: 'https://example.com/careers/application'
     });
-    const applicationId = createApplication(job.id);
+    const applicationId = createApplication(job.id).id;
     const absentState = await getAutoApply(event('GET', '/api/applications/' + applicationId + '/auto-apply', {
       id: applicationId
     }));

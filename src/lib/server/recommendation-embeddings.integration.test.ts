@@ -11,7 +11,10 @@ const dependencies = vi.hoisted(() => ({
   spawn: vi.fn()
 }));
 
-vi.mock('node:child_process', () => ({ spawn: dependencies.spawn }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return { ...actual, spawn: dependencies.spawn };
+});
 vi.mock('./local-ai.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./local-ai.js')>();
   return {
