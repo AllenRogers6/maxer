@@ -1967,11 +1967,15 @@ export async function startLocalAiInstall(
       if (kind === 'embedding') {
         await ensureLocalAiRuntimeInstalled();
         await installRecommendationEmbeddingModel();
+        const timestamp = new Date().toISOString();
+        await saveSettings({
+          setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? timestamp
+        });
         setInstallState({
           status: 'completed',
           phase: 'complete',
-          message: 'The Nomic job-matching model was downloaded, checksum-verified, and validated as GGUF.',
-          completedAt: new Date().toISOString()
+          message: 'The Nomic job-matching model and llama.cpp runtime are installed and checksum-verified. Local generation remains unchanged.',
+          completedAt: timestamp
         });
         return;
       }
