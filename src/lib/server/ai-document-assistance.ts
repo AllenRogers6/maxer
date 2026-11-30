@@ -147,15 +147,6 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
     const followingText = candidate.slice(matchIndex + name.length);
     const startsMultiWordName = /^\\s+[A-Z][A-Za-z0-9+#.-]{2,}\\b/.test(followingText);
     const identifierLike = /[a-z][A-Z0-9]|[A-Z]{2,}/.test(name);
-    const nameParts = name.split('-');
-    const genericDescriptorSuffixes = new Set([
-      'based', 'centered', 'centred', 'driven', 'focused', 'friendly', 'led',
-      'minded', 'oriented', 'paced', 'ready'
-    ]);
-    const evidenceWords = normalizedWords(allowedEvidence + ' ' + contextEvidence);
-    const supportedHyphenatedDescriptor = nameParts.length === 2 &&
-      genericDescriptorSuffixes.has(nameParts[1]!.toLowerCase()) &&
-      evidenceWords.has([...normalizedWords(nameParts[0]!)][0] ?? nameParts[0]!.toLowerCase());
     // A single capitalized word at the start of a sentence is normal prose, not sufficient
     // evidence of a proper name. Multi-word names, acronyms, and CamelCase identifiers remain checked.
     if (!sentencePrefix && !startsMultiWordName && !identifierLike) continue;
