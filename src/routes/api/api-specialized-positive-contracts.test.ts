@@ -21,6 +21,7 @@ import { POST as rerankRecommendations } from './recommendations/rerank/+server.
 import { GET as getSemanticRecommendations, POST as postSemanticRecommendations } from './recommendations/semantic/+server.js';
 import { POST as resetRecommendationSignals } from './recommendations/signals/reset/+server.js';
 import { POST as createSource, GET as listSources } from './sources/+server.js';
+import { PATCH as patchSource } from './sources/[id]/+server.js';
 import { GET as getSourceHistory } from './sources/[id]/history/+server.js';
 import { GET as getSourcePolicy, PUT as putSourceAccessPolicy } from './sources/[id]/policy/+server.js';
 import { GET as getSourceDefaults, PUT as putSourceDefaults } from './sources/policy-defaults/+server.js';
@@ -553,6 +554,12 @@ describe('source lifecycle and defaults routes', () => {
       { id: publicPageSource.id }
     ));
     assertSuccessful(policyUpdate, 'public page evidence-backed source policy PUT');
+    assertSuccessful(await patchSource(event(
+      'PATCH',
+      '/api/sources/' + publicPageSource.id,
+      { enabled: true },
+      { id: publicPageSource.id }
+    )), 'approved public page source enable PATCH');
     const testedSource = await testPublicPageSource(event(
       'POST',
       '/api/sources/' + publicPageSource.id + '/test',
