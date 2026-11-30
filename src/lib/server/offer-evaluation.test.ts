@@ -103,6 +103,12 @@ describe('offer evaluation', () => {
       importance: 3,
       notes: 'Needs review'
     });
+    expect(offer.negotiationPlan).toMatchObject({
+      targetAnnualBasePay: null,
+      minimumAnnualBasePay: null,
+      priorities: [],
+      supportingEvidence: ''
+    });
   });
 
   it('saves offer terms with an application and compares other tracked offer-stage applications', () => {
@@ -115,6 +121,15 @@ describe('offer evaluation', () => {
     input.writtenOfferReceived = true;
     input.decision = 'negotiating';
     input.questionsToClarify = ['Is the bonus guaranteed or discretionary?'];
+    input.negotiationPlan = {
+      targetAnnualBasePay: 90000,
+      minimumAnnualBasePay: 82000,
+      targetSigningBonus: 5000,
+      priorities: ['Hybrid schedule', 'Four weeks of PTO'],
+      supportingEvidence: 'The role includes an on-call rotation.',
+      fallbackOptions: 'additional PTO or a later start date',
+      privateNotes: 'Do not disclose the minimum.'
+    };
 
     saveOfferEvaluation(first.id, input);
     const studio = getOfferEvaluationStudio(first.id);
@@ -123,12 +138,34 @@ describe('offer evaluation', () => {
     expect(studio.evaluation).toMatchObject({
       basePayAmount: 52000,
       writtenOfferReceived: true,
-      decision: 'negotiating'
+      decision: 'negotiating',
+      negotiationPlan: {
+        targetAnnualBasePay: 90000,
+        minimumAnnualBasePay: 82000,
+        targetSigningBonus: 5000,
+        priorities: ['Hybrid schedule', 'Four weeks of PTO'],
+        supportingEvidence: 'The role includes an on-call rotation.',
+        fallbackOptions: 'additional PTO or a later start date',
+        privateNotes: 'Do not disclose the minimum.'
+      }
     });
     expect(studio.metrics).toMatchObject({ annualizedBasePay: 52000, targetAnnualCash: 54000 });
     expect(studio.comparisons.map((item) => item.applicationId)).toEqual([first.id, second.id]);
     expect(studio.comparisons[0]?.isCurrent).toBe(true);
     expect(studio.factors.length).toBe(8);
+  });
+
+  it('rejects a negotiation minimum above the target without saving invalid terms', () => {
+    const application = createOfferApplication();
+    const input = createEmptyOfferEvaluation();
+    input.negotiationPlan.targetAnnualBasePay = 80000;
+    input.negotiationPlan.minimumAnnualBasePay = 85000;
+
+    expect(() => saveOfferEvaluation(application.id, input)).toThrow(/minimum acceptable base pay cannot exceed/i);
+    expect(getOfferEvaluationStudio(application.id).evaluation.negotiationPlan).toMatchObject({
+      targetAnnualBasePay: null,
+      minimumAnnualBasePay: null
+    });
   });
 
   it('returns not found for an unknown application and does not create orphan terms', () => {

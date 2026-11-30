@@ -6,6 +6,7 @@
   import Badge from '#lib/components/ui/Badge.svelte';
   import { showToast } from '#lib/ui/toasts.js';
   import { calculateAnnualizedBasePay, calculateOfferPriorityScore } from '#lib/offer-evaluation-math.js';
+  import { buildOfferNegotiationDraft, calculateOfferNegotiationPosition } from '#lib/offer-negotiation.js';
 
   export let data: PageData;
 
@@ -16,6 +17,7 @@
 
   let draft: Evaluation = JSON.parse(JSON.stringify(data.evaluation)) as Evaluation;
   let questionsText = draft.questionsToClarify.join('\n');
+  let negotiationPrioritiesText = draft.negotiationPlan.priorities.join('\n');
   let saving = false;
   let errorMessage = '';
   let notice = '';
@@ -25,6 +27,17 @@
     ? null
     : Math.round((annualizedBase + (draft.targetAnnualBonus ?? 0)) * 100) / 100;
   $: priorityMetrics = calculateOfferPriorityScore(draft.ratings);
+  $: negotiationPosition = calculateOfferNegotiationPosition(
+    annualizedBase,
+    draft.negotiationPlan.targetAnnualBasePay,
+    draft.negotiationPlan.minimumAnnualBasePay
+  );
+  $: negotiationMessage = buildOfferNegotiationDraft({
+    title: data.application.title,
+    employerName: data.application.employerName,
+    currency: draft.basePayCurrency,
+    plan: { ...draft.negotiationPlan, priorities: negotiationPrioritiesText.split(/\r?\n/).map((item) => item.trim()).filter(Boolean) }
+  });
   $: readinessCount = [
     draft.writtenTermsReviewed,
     draft.compensationConfirmed,
@@ -42,6 +55,28 @@
     const parsed = value.trim() === '' ? null : Number(value);
     if (parsed !== null && (!Number.isFinite(parsed) || parsed < 0)) return;
     draft = { ...draft, [key]: parsed } as Evaluation;
+  }
+
+  function setNegotiationAmount(
+    key: 'targetAnnualBasePay' | 'minimumAnnualBasePay' | 'targetSigningBonus',
+    value: string
+  ): void {
+    const parsed = value.trim() === '' ? null : Number(value);
+    if (parsed !== null && (!Number.isFinite(parsed) || parsed < 0 || parsed > 100_000_000)) return;
+    draft = {
+      ...draft,
+      negotiationPlan: { ...draft.negotiationPlan, [key]: parsed }
+    };
+  }
+
+  async function copyNegotiationDraft(): Promise<void> {
+    if (!negotiationMessage) return;
+    try {
+      await navigator.clipboard.writeText(negotiationMessage);
+      showToast('Negotiation draft copied. Review and personalize it before sending.', { tone: 'success' });
+    } catch {
+      errorMessage = 'The draft could not be copied. Check clipboard permissions and try again.';
+    }
   }
 
   function setDateTime(key: DateTimeKey, value: string): void {
@@ -99,8 +134,12 @@
   }
 
   async function saveEvaluation(): Promise<void> {
-    saving = true;
     errorMessage = '';
+    if (!negotiationPosition.rangeValid) {
+      errorMessage = 'The minimum acceptable base pay cannot exceed the target base pay.';
+      return;
+    }
+    saving = true;
     notice = '';
     try {
       const response = await fetch('/api/applications/' + encodeURIComponent(data.application.id) + '/offer-evaluation', {
@@ -108,13 +147,18 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           ...draft,
-          questionsToClarify: questionsText.split(/\r?\n/).map((item) => item.trim()).filter(Boolean)
+          questionsToClarify: questionsText.split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
+          negotiationPlan: {
+            ...draft.negotiationPlan,
+            priorities: negotiationPrioritiesText.split(/\r?\n/).map((item) => item.trim()).filter(Boolean)
+          }
         })
       });
       const result = await response.json() as { evaluation?: Evaluation; error?: string };
       if (!response.ok || !result.evaluation) throw new Error(result.error ?? 'Offer evaluation could not be saved.');
       draft = result.evaluation;
       questionsText = draft.questionsToClarify.join('\n');
+      negotiationPrioritiesText = draft.negotiationPlan.priorities.join('\n');
       notice = 'Offer evaluation saved to this application.';
       showToast(notice, { tone: 'success' });
       await invalidateAll();
@@ -295,10 +339,70 @@
     <p class="fine-print">This score summarizes only your own entered ratings and importance weights. It is not an objective job-quality score, financial forecast, or recommendation. Different offers may use different personal ratings.</p>
   </section>
 
+  <section class="panel offer-section" aria-labelledby="offer-negotiation-title">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">06 · NEGOTIATION PLAN</p>
+        <h2 id="offer-negotiation-title">Set your terms before the conversation</h2>
+        <p>These are your own targets, not Maxer recommendations. Enter annual base-pay figures in the offer currency. Your minimum is private planning information and is never inserted into the draft message.</p>
+      </div>
+      <Badge tone={negotiationPosition.rangeValid ? 'neutral' : 'danger'}>{negotiationPosition.rangeValid ? 'Range valid' : 'Review target range'}</Badge>
+    </div>
+    <div class="offer-form-grid offer-form-grid--three">
+      <label>Target annual base pay ({draft.basePayCurrency})
+        <input type="number" min="0" max="100000000" step="0.01" value={draft.negotiationPlan.targetAnnualBasePay ?? ''} oninput={(event) => setNegotiationAmount('targetAnnualBasePay', event.currentTarget.value)} placeholder="Not entered" />
+      </label>
+      <label>Minimum acceptable annual base ({draft.basePayCurrency})
+        <input type="number" min="0" max="100000000" step="0.01" value={draft.negotiationPlan.minimumAnnualBasePay ?? ''} oninput={(event) => setNegotiationAmount('minimumAnnualBasePay', event.currentTarget.value)} placeholder="Private · not shared" />
+      </label>
+      <label>Target one-time signing bonus ({draft.basePayCurrency})
+        <input type="number" min="0" max="100000000" step="0.01" value={draft.negotiationPlan.targetSigningBonus ?? ''} oninput={(event) => setNegotiationAmount('targetSigningBonus', event.currentTarget.value)} placeholder="Not entered" />
+      </label>
+    </div>
+    {#if !negotiationPosition.rangeValid}
+      <p class="error" role="alert">Your minimum acceptable base pay is higher than your target. Adjust one of the amounts before saving.</p>
+    {:else if negotiationPosition.targetGap !== null}
+      <p class="offer-negotiation-gap">
+        Your target is <strong>{formatMoney(Math.abs(negotiationPosition.targetGap), draft.basePayCurrency)}</strong>
+        {negotiationPosition.targetGap > 0 ? ' above' : negotiationPosition.targetGap < 0 ? ' below' : ' equal to'}
+        the recorded annualized offer{negotiationPosition.targetGapPercent === null ? '.' : ' (' + (negotiationPosition.targetGapPercent > 0 ? '+' : '') + negotiationPosition.targetGapPercent.toFixed(1) + '%).'}
+      </p>
+      {#if negotiationPosition.minimumGap !== null}
+        <p class="fine-print">Your private minimum is {formatMoney(Math.abs(negotiationPosition.minimumGap), draft.basePayCurrency)} {negotiationPosition.minimumGap > 0 ? 'above' : negotiationPosition.minimumGap < 0 ? 'below' : 'equal to'} the recorded offer. This value is never included in the copied draft.</p>
+      {/if}
+    {:else}
+      <p class="fine-print">Enter the offered base pay above to compare it with your own target and minimum.</p>
+    {/if}
+    <label>Priorities to discuss · one per line
+      <textarea rows="3" maxlength="3200" bind:value={negotiationPrioritiesText} placeholder={'Additional PTO\nHybrid schedule\nProfessional development budget'}></textarea>
+    </label>
+    <label>Supporting evidence and context
+      <textarea rows="3" maxlength="3000" bind:value={draft.negotiationPlan.supportingEvidence} placeholder="Record specific responsibilities, schedule requirements, relevant experience, or written terms that you can accurately discuss."></textarea>
+    </label>
+    <label>Fallback terms to consider
+      <textarea rows="2" maxlength="2000" bind:value={draft.negotiationPlan.fallbackOptions} placeholder="For example: additional PTO, signing bonus, adjusted start date, or a written compensation review date."></textarea>
+    </label>
+    <label>Private preparation notes
+      <textarea rows="2" maxlength="3000" bind:value={draft.negotiationPlan.privateNotes} placeholder="Record your constraints and points to remember. These notes are not included in the copied message."></textarea>
+    </label>
+    <div class="offer-negotiation-preview">
+      <div class="section-heading">
+        <div><h3>Draft conversation message</h3><p>Generated only from the targets and context you entered. Review and personalize it before sending.</p></div>
+        <button class="secondary" type="button" onclick={copyNegotiationDraft} disabled={!negotiationMessage || !negotiationPosition.rangeValid}>Copy draft</button>
+      </div>
+      {#if negotiationMessage}
+        <pre>{negotiationMessage}</pre>
+      {:else}
+        <p class="empty-hint">Add a target, priority, or supporting detail to build a draft.</p>
+      {/if}
+      <p class="fine-print">The copied message excludes your minimum acceptable base pay and private preparation notes. Maxer does not email the employer or send this message.</p>
+    </div>
+  </section>
+
   <section class="panel offer-section" aria-labelledby="offer-review-title">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">06 · VERIFY BEFORE DECIDING</p>
+        <p class="eyebrow">07 · VERIFY BEFORE DECIDING</p>
         <h2 id="offer-review-title">Review checklist</h2>
         <p>Mark a term reviewed only after confirming it in the written offer or with the employer.</p>
       </div>
@@ -317,7 +421,7 @@
   <section class="panel offer-section" aria-labelledby="offer-questions-title">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">07 · CLARIFY AND DECIDE</p>
+        <p class="eyebrow">08 · CLARIFY AND DECIDE</p>
         <h2 id="offer-questions-title">Questions and decision record</h2>
         <p>List unresolved terms to discuss. Recording a decision here does not accept, decline, or negotiate with the employer automatically.</p>
       </div>
@@ -348,7 +452,7 @@
   <section class="panel offer-section" aria-labelledby="offer-comparison-title">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">08 · COMPARE</p>
+        <p class="eyebrow">09 · COMPARE</p>
         <h2 id="offer-comparison-title">Other tracked offers</h2>
         <p>Comparison uses offer terms saved on other applications currently in the Offer stage. No salary or benefit values are inferred from a job posting.</p>
       </div>
@@ -412,6 +516,11 @@
   .offer-summary-metrics strong { font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .offer-summary-metrics span { color: var(--mx-muted); font-size: 10px; }
   .offer-section { display: grid; gap: 13px; }
+  .offer-negotiation-gap { margin: 0; padding: 10px 12px; border: 1px solid var(--mx-border); border-radius: 10px; font-size: 12px; }
+  .offer-negotiation-preview { display: grid; gap: 10px; padding: 13px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); }
+  .offer-negotiation-preview h3 { margin: 0 0 4px; font-size: 14px; }
+  .offer-negotiation-preview .section-heading p { margin: 0; color: var(--mx-muted); font-size: 11px; }
+  .offer-negotiation-preview pre { max-height: 360px; overflow: auto; margin: 0; padding: 12px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-panel); color: var(--mx-text); font: inherit; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
   .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .section-heading h2 { margin: 2px 0 5px; font-size: 17px; }
   .section-heading p:not(.eyebrow) { margin: 0; max-width: 760px; color: var(--mx-muted); font-size: 11px; line-height: 1.55; }
