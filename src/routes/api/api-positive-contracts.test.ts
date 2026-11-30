@@ -896,7 +896,7 @@ describe('custom feed API contracts with an intercepted transport', () => {
       feedFormat: 'json'
     }));
     assertSuccessful(preview, 'custom feed test POST');
-    expect(feedPreview.run).toHaveBeenCalledTimes(1);
+    expect(feedPreview).toHaveBeenCalledTimes(1);
 
     const created = await createCustomFeed(event('POST', '/api/custom-feeds', {
       displayName: 'Synthetic API Contract Feed',
