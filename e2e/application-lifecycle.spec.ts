@@ -1,12 +1,12 @@
-import { expect, test, type Page, type Response } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
 import { attachSelectedApplicationDocumentsForSession } from '../src/lib/server/browser-assistance-attachments.js';
-import { PlaywrightBrowserDriver, type BrowserPage } from '../src/lib/server/browser-driver.js';
+import { PlaywrightBrowserDriver } from '../src/lib/server/browser-driver.js';
 import type {
   BrowserAttachmentRuntime,
   BrowserAttachmentSession
 } from '../src/lib/server/browser-assistance-attachments.js';
-import type { BrowserLocator, BrowserPage } from '../src/lib/server/browser-driver.js';
+import type { BrowserPage } from '../src/lib/server/browser-driver.js';
 import {
   attachBrowserUploadDiagnosticListeners,
   BrowserUploadDiagnosticCollector,
@@ -46,30 +46,6 @@ function makeResumePdf(): Buffer {
   output += 'trailer' + newline + '<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>' + newline +
     'startxref' + newline + xrefOffset + newline + '%%EOF' + newline;
   return Buffer.from(output, 'binary');
-}
-
-function wrapLocator(
-  locator: ReturnType<Page['locator']>,
-  uploadComplete: () => Promise<unknown>
-): BrowserLocator {
-  return new Proxy(locator, {
-    get(target, property) {
-      if (property === 'setInputFiles') {
-        return async (paths: string[]) => {
-          await target.setInputFiles(paths);
-          await uploadComplete();
-        };
-      }
-      const value = Reflect.get(target, property, target) as unknown;
-      if (['first', 'nth', 'locator'].includes(String(property)) && typeof value === 'function') {
-        return (...args: unknown[]) => wrapLocator(
-          Reflect.apply(value, target, args) as ReturnType<Page['locator']>,
-          uploadComplete
-        );
-      }
-      return typeof value === 'function' ? value.bind(target) : value;
-    }
-  }) as unknown as BrowserLocator;
 }
 
 const LIFECYCLE_PASSWORD = 'maxer-lifecycle-e2e-password';

@@ -6,7 +6,7 @@ import { BrowserWorkerEventChannel, type BrowserWorkerEventHandlers } from './br
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserChannel } from '../browser-channel.js';
-import { chromium, type Browser, type BrowserServer, type Dialog, type Locator, type Page, type Route } from 'playwright';
+import { chromium, type Browser, type BrowserServer, type Dialog, type Locator, type Page } from 'playwright';
 import { installBrowserPageHelpers } from './browser-page-helpers.js';
 import {
   BrowserUploadDiagnosticCollector,
