@@ -22,16 +22,61 @@ function importedRouteModules(testPath: string): string[] {
   return imports;
 }
 
+function importedAndInvokedRouteOperations(testPath: string): string[] {
+  const source = readFileSync(testPath, 'utf8');
+  const operations: string[] = [];
+  const pattern = /\bimport\s*\{([\s\S]*?)\}\s*from\s*['"]([^'"]*\+server\.js)['"]/g;
+  for (const match of source.matchAll(pattern)) {
+    const namedImports = match[1];
+    const specifier = match[2];
+    if (!namedImports || !specifier) continue;
+    const routePath = resolve(dirname(testPath), specifier.replace(/\.js$/, '.ts'));
+
+    for (const rawImport of namedImports.split(',')) {
+      const imported = rawImport.trim().match(/^(GET|POST|PUT|PATCH|DELETE|OPTIONS)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+      if (!imported) continue;
+      const method = imported[1];
+      const localName = imported[2] ?? method;
+      const escapedName = localName.replace(/[$]/g, '\\$');
+      if (new RegExp('\\b' + escapedName + '\\s*\\(').test(source)) {
+        operations.push(routePath + '#' + method);
+      }
+    }
+  }
+  return operations;
+}
+
+function exportedRouteMethods(routePath: string): string[] {
+  const source = readFileSync(routePath, 'utf8');
+  return [...source.matchAll(/\bexport\s+const\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS)\b/g)]
+    .map((match) => match[1] ?? '');
+}
+
 describe('API route test inventory', () => {
+  const apiRoot = resolve(process.cwd(), 'src/routes/api');
+  const routeModules = walk(apiRoot).filter((path) => path.split(/[\\/]/).at(-1) === '+server.ts');
+  const testFiles = walk(apiRoot).filter((path) => path.endsWith('.test.ts') || path.endsWith('.spec.ts'));
+
   it('requires every API route handler module to be imported by a route-level test', () => {
-    const apiRoot = resolve(process.cwd(), 'src/routes/api');
-    const routeModules = walk(apiRoot).filter((path) => path.split(/[\\/]/).at(-1) === '+server.ts');
-    const testFiles = walk(apiRoot).filter((path) => path.endsWith('.test.ts') || path.endsWith('.spec.ts'));
     const testedModules = new Set(testFiles.flatMap(importedRouteModules));
     const uncovered = routeModules.filter((path) => !testedModules.has(path))
       .map((path) => path.slice(apiRoot.length + 1))
       .sort();
 
     expect(uncovered, 'Every +server.ts module needs a direct API test import.').toEqual([]);
+  });
+
+  it('requires every exported HTTP method to be invoked by a route-level test', () => {
+    const invokedOperations = new Set(testFiles.flatMap(importedAndInvokedRouteOperations));
+    const uncovered = routeModules.flatMap((path) =>
+      exportedRouteMethods(path)
+        .filter((method) => !invokedOperations.has(path + '#' + method))
+        .map((method) => path.slice(apiRoot.length + 1) + ' [' + method + ']')
+    ).sort();
+
+    expect(
+      uncovered,
+      'Every exported API method needs a direct invocation in a route-level test; testing another method from the same file is not sufficient.'
+    ).toEqual([]);
   });
 });

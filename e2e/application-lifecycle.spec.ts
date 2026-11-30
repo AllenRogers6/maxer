@@ -600,7 +600,13 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     });
     expect(managedSubmissionCount).toBe(1);
     expect(managedSubmissionBody.byteLength).toBeGreaterThan(0);
-    expect(managedSubmissionBody.toString('latin1')).toContain('morgan-lee-lifecycle-resume.pdf');
+    const submittedMultipartBody = managedSubmissionBody.toString('latin1');
+    expect(submittedMultipartBody).toContain('name="resume"');
+    expect(submittedMultipartBody).toContain('morgan-lee-lifecycle-resume.pdf');
+    expect(submittedMultipartBody).toContain('name="roleMotivation"');
+    expect(submittedMultipartBody).toContain(
+      'I have reviewed this synthetic employer response and will confirm its contents before submission.'
+    );
 
     const persistedSubmission = getDatabase().sqlite.prepare(
       'SELECT status, error FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1'
