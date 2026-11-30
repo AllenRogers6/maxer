@@ -324,6 +324,21 @@ describe('Resume Studio section rewrite guardrails', () => {
     )).toBe(false);
   });
 
+  it('rewrites the supplied summary with ordinary sentence-opening wording', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = [
+      'Motivated and dependable individual with strong communication,',
+      'customer service, and teamwork skills. Quick to learn new tasks,',
+      'adapt to fast-paced environments, and provide friendly, professional',
+      'service. Known for being reliable, organized, and maintaining a',
+      'positive attitude while working independently or as part of a team.',
+      'Seeking an opportunity to contribute to a company while gaining',
+      'valuable professional experience.'
+    ].join('\\n');
+    const revised = 'Customer-focused candidate with strong communication and teamwork skills. Adaptable to fast-paced workplaces, quick to learn new tasks, and committed to reliable, friendly customer service.';
+    expect(validateResumeBuilderSectionRewrite('summary', original, revised, original, false, [], true)).toBe(true);
+  });
+
   it('allows evidence-backed hyphenated summary descriptors without treating them as names', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     const original = 'Motivated and dependable individual with strong communication, customer service, and teamwork skills. Quick to learn new tasks, adapt to fast-paced environments, and provide friendly, professional service. Known for being reliable, organized, and maintaining a positive attitude while working independently or as part of a team.';
