@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createOwner } from '../src/lib/server/auth.js';
 import { getDatabase } from '../src/lib/server/db/index.js';
 import { getDatabaseEncryptionKey } from '../src/lib/server/db/database-crypto.js';
@@ -126,7 +127,7 @@ async function rehearse(): Promise<void> {
       MAXER_DATA_DIR: root,
       ...(databaseKey ? { MAXER_DATABASE_KEY: databaseKey.toString('hex') } : {})
     };
-    const childScript = new URL('./rehearse-application-session-recovery.ts', import.meta.url).pathname;
+    const childScript = fileURLToPath(new URL('./rehearse-application-session-recovery.ts', import.meta.url));
     child = spawn(process.execPath, ['--import', 'tsx', childScript, '--recover'], {
       cwd: process.cwd(),
       env: childEnv,

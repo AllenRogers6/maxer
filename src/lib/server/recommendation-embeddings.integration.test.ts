@@ -12,11 +12,14 @@ const dependencies = vi.hoisted(() => ({
 }));
 
 vi.mock('node:child_process', () => ({ spawn: dependencies.spawn }));
-vi.mock('./local-ai.js', () => ({
-  getLocalAiRuntimePath: () => dependencies.runtimePath,
-  getRecommendationEmbeddingModelPath: () => dependencies.modelPath,
-  installRecommendationEmbeddingModel: vi.fn()
-}));
+vi.mock('./local-ai.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./local-ai.js')>();
+  return {
+    ...actual,
+    getLocalAiRuntimePath: () => dependencies.runtimePath,
+    getRecommendationEmbeddingModelPath: () => dependencies.modelPath
+  };
+});
 
 import { addManualJob } from './jobs.js';
 import { getDatabase } from './db/index.js';
