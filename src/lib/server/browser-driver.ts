@@ -8,7 +8,19 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserChannel } from '../browser-channel.js';
 import { chromium, type Browser, type BrowserServer, type Dialog, type Locator, type Page } from 'playwright';
 import { installBrowserPageHelpers } from './browser-page-helpers.js';
+import {
+  BrowserUploadDiagnosticCollector,
+  attachBrowserUploadDiagnosticListeners,
+  boundedNetworkLength,
+  classifyBrowserUploadRoute,
+  classifyUploadResponseStatus,
+  normalizedNetworkMime,
+  type BrowserUploadNetworkDiagnostic
+} from './browser-upload-diagnostics.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
+
+export { classifyBrowserUploadRoute, classifyUploadResponseStatus } from './browser-upload-diagnostics.js';
+export type { BrowserUploadNetworkDiagnostic } from './browser-upload-diagnostics.js';
 import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
@@ -38,36 +50,6 @@ export interface BrowserPageInspection {
     captchaChallengeVisible: boolean;
     otpInputVisible: boolean;
   };
-}
-
-export interface BrowserUploadNetworkDiagnostic {
-  host: string;
-  routeClass: string;
-  method: string;
-  resourceType: string;
-  phase: 'request' | 'response' | 'failed';
-  status: number | null;
-  responseErrorCategory: string | null;
-  failureCode: string | null;
-  requestBytes: number | null;
-  responseBytes: number | null;
-  requestMime: string;
-  responseMime: string;
-}
-
-interface BrowserUploadRequestSnapshot {
-  host: string;
-  routeClass: string;
-  method: string;
-  resourceType: string;
-  requestBytes: number | null;
-  requestMime: string;
-}
-
-interface BrowserUploadDiagnosticState {
-  active: boolean;
-  events: BrowserUploadNetworkDiagnostic[];
-  requests: Map<import('playwright').Request, BrowserUploadRequestSnapshot>;
 }
 
 export interface BrowserSubmissionPayloadGateStatus {
@@ -841,16 +823,6 @@ export class PlaywrightSubmissionPayloadGate {
   }
 }
 
-function normalizedNetworkMime(value: string | undefined): string {
-  const mime = (value ?? '').split(';', 1)[0]?.trim() ?? ''.toLowerCase();
-  return /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mime) ? mime : '';
-}
-
-function boundedNetworkLength(value: string | number | undefined): number | null {
-  const length = Number(value ?? 0);
-  return Number.isSafeInteger(length) && length > 0 && length <= 100_000_000 ? length : null;
-}
-
 export function isPermittedGreenhouseUploadStorageRequest(
   url: URL,
   provider: BrowserProvider,
@@ -883,32 +855,6 @@ export function isPermittedGreenhouseUploadStorageRequest(
       requestMethod === 'PUT' ||
       requestMethod === 'POST' && normalizedNetworkMime(requestMime) === 'multipart/form-data'
     );
-}
-
-export function classifyUploadResponseStatus(status: number): string | null {
-  if (status === 413) return 'payload_too_large';
-  if (status === 415) return 'unsupported_media_type';
-  if (status === 401) return 'authentication_required';
-  if (status === 403) return 'permission_denied';
-  if (status === 422) return 'validation_rejected';
-  if (status === 429) return 'rate_limited';
-  if (status >= 500) return 'server_error';
-  if (status >= 400) return 'http_rejected';
-  return null;
-}
-
-export function classifyBrowserUploadRoute(url: URL, method: string, resourceType: string, requestMime: string): string | null {
-  const path = url.pathname.toLowerCase();
-  if (/(?:^|\/)uploads?(?:\/|$)/.test(path)) return 'upload';
-  if (/(?:^|\/)attachments?(?:\/|$)/.test(path)) return 'attachment';
-  if (/(?:^|\/)(?:resume|resumes|curriculum)(?:\/|$)/.test(path)) return 'resume';
-  if (/(?:^|\/)documents?(?:\/|$)/.test(path)) return 'document';
-  if (/(?:^|\/)files?(?:\/|$)/.test(path)) return 'file';
-  if (method === 'OPTIONS' && ['xhr', 'fetch'].includes(resourceType)) return 'preflight';
-  if (method === 'PUT') return 'object_storage';
-  if (requestMime === 'multipart/form-data') return 'multipart';
-  if (['POST', 'PATCH'].includes(method) && ['xhr', 'fetch'].includes(resourceType)) return 'api_write';
-  return null;
 }
 
 class DeferredPlaywrightLocator implements BrowserLocator {
@@ -964,7 +910,7 @@ class PlaywrightPage implements BrowserPage {
     private readonly responseStatus: () => number | null,
     private readonly geocodingIssues: () => string[],
     private readonly submissionPayloadGate: PlaywrightSubmissionPayloadGate,
-    private readonly uploadDiagnostics: BrowserUploadDiagnosticState,
+    private readonly uploadDiagnostics: BrowserUploadDiagnosticCollector,
     private readonly onDialog: (dialog: Dialog) => void
   ) {}
   private inspectionCache: { pageUrl: string; mutationVersion: string; expiresAt: number; value: BrowserPageInspection } | null = null;
@@ -1058,14 +1004,10 @@ class PlaywrightPage implements BrowserPage {
     return true;
   }
   startUploadDiagnostics(): void {
-    this.uploadDiagnostics.events.length = 0;
-    this.uploadDiagnostics.requests.clear();
-    this.uploadDiagnostics.active = true;
+    this.uploadDiagnostics.start();
   }
   stopUploadDiagnostics(): BrowserUploadNetworkDiagnostic[] {
-    this.uploadDiagnostics.active = false;
-    this.uploadDiagnostics.requests.clear();
-    return this.uploadDiagnostics.events.slice(-32);
+    return this.uploadDiagnostics.stop();
   }
   async url(): Promise<string> { return this.page.url(); }
   async navigate(url: string): Promise<void> {
@@ -1347,17 +1289,9 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         serviceWorkers: 'block'
       });
       const submissionPayloadGate = new PlaywrightSubmissionPayloadGate();
-      const uploadDiagnostics: BrowserUploadDiagnosticState = {
-        active: false,
-        events: [],
-        requests: new Map()
-      };
+      const uploadDiagnostics = new BrowserUploadDiagnosticCollector();
       const blockedHostCounts = new Map<string, number>();
       const blockedWebSocketHostCounts = new Map<string, number>();
-      const recordUploadDiagnostic = (event: BrowserUploadNetworkDiagnostic) => {
-        uploadDiagnostics.events.push(event);
-        if (uploadDiagnostics.events.length > 32) uploadDiagnostics.events.shift();
-      };
       await context.route('**/*', async (route) => {
         let requestUrl: URL;
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
@@ -1369,7 +1303,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         const greenhouseUploadStorageAllowed = isPermittedGreenhouseUploadStorageRequest(
           requestUrl,
           provider,
-          uploadDiagnostics.active,
+          uploadDiagnostics.isActive,
           method,
           resourceType,
           requestMime,
@@ -1392,7 +1326,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           if (provider === 'greenhouse' && uploadDiagnostics.active) {
             const routeClass = classifyBrowserUploadRoute(requestUrl, method, resourceType, requestMime);
             if (routeClass) {
-              recordUploadDiagnostic({
+              uploadDiagnostics.record({
                 host: requestUrl.hostname.toLowerCase().slice(0, 180),
                 routeClass,
                 method: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS', 'HEAD'].includes(method) ? method : 'OTHER',
@@ -1512,48 +1446,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         geocodingNetworkIssues.push(issue);
         if (geocodingNetworkIssues.length > 5) geocodingNetworkIssues.shift();
       };
+      attachBrowserUploadDiagnosticListeners(page, uploadDiagnostics);
       page.on('request', (request) => {
-        if (uploadDiagnostics.active) {
-          try {
-            const requestUrl = new URL(request.url());
-            const method = request.method().toUpperCase();
-            const headers = request.headers();
-            const requestMime = normalizedNetworkMime(headers['content-type']);
-            const resourceType = request.resourceType();
-            const routeClass = classifyBrowserUploadRoute(requestUrl, method, resourceType, requestMime);
-            if (routeClass) {
-              let requestBytes = boundedNetworkLength(headers['content-length']);
-              if (requestBytes === null) {
-                try {
-                  const requestBody = request.postDataBuffer();
-                  requestBytes = requestBody ? boundedNetworkLength(requestBody.byteLength) : null;
-                } catch { /* Some streamed uploads do not expose a request buffer. */ }
-              }
-              const snapshot: BrowserUploadRequestSnapshot = {
-                host: requestUrl.hostname.toLowerCase().slice(0, 180),
-                routeClass,
-                method: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS', 'HEAD'].includes(method) ? method : 'OTHER',
-                resourceType: /^[a-z]{1,24}$/i.test(resourceType) ? resourceType : 'other',
-                requestBytes,
-                requestMime
-              };
-              if (uploadDiagnostics.requests.size >= 32) {
-                const oldest = uploadDiagnostics.requests.keys().next();
-                if (!oldest.done) uploadDiagnostics.requests.delete(oldest.value);
-              }
-              uploadDiagnostics.requests.set(request, snapshot);
-              recordUploadDiagnostic({
-                ...snapshot,
-                phase: 'request',
-                status: null,
-                responseErrorCategory: null,
-                failureCode: null,
-                responseBytes: null,
-                responseMime: ''
-              });
-            }
-          } catch { /* Ignore malformed upload request metadata. */ }
-        }
         try {
           if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
             lastHttpStatus = null;
@@ -1563,21 +1457,6 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       });
       page.on('response', (response) => {
         submissionPayloadGate.recordResponse(response);
-        const uploadRequest = uploadDiagnostics.requests.get(response.request());
-        if (uploadDiagnostics.active && uploadRequest) {
-          try {
-            const headers = response.headers();
-            recordUploadDiagnostic({
-              ...uploadRequest,
-              phase: 'response',
-              status: response.status(),
-              responseErrorCategory: classifyUploadResponseStatus(response.status()),
-              failureCode: null,
-              responseBytes: boundedNetworkLength(headers['content-length']),
-              responseMime: normalizedNetworkMime(headers['content-type'])
-            });
-          } catch { /* Ignore malformed upload response metadata. */ }
-        }
         try {
           const responseUrl = new URL(response.url());
           if (provider === 'greenhouse' && responseUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
@@ -1606,20 +1485,6 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         } catch { /* Ignore malformed response URLs and detached frames. */ }
       });
       page.on('requestfailed', (request) => {
-        const uploadRequest = uploadDiagnostics.requests.get(request);
-        if (uploadDiagnostics.active && uploadRequest) {
-          const rawFailure = request.failure()?.errorText ?? 'NETWORK_FAILURE';
-          const failureCode = /^[A-Z0-9_:-]{1,80}$/i.test(rawFailure) ? rawFailure : 'NETWORK_FAILURE';
-          recordUploadDiagnostic({
-            ...uploadRequest,
-            phase: 'failed',
-            status: null,
-            responseErrorCategory: null,
-            failureCode,
-            responseBytes: null,
-            responseMime: ''
-          });
-        }
         try {
           const requestUrl = new URL(request.url());
           if (provider === 'greenhouse' && requestUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
@@ -1629,7 +1494,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
             const failure = request.failure()?.errorText ?? '';
             recordGeocodingIssue(method + ' ' + (/^[A-Z0-9_:-]{1,80}$/i.test(failure) ? failure : 'NETWORK_FAILURE'));
           }
-        } catch { /* Ignore malformed request URLs. */ }
+        } catch { /* Ignore malformed request metadata. */ }
       });
       await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 20_000 });
       let checkpointBusy = false;
