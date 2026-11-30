@@ -82,6 +82,33 @@ describe('existing local AI file discovery', () => {
     }
   });
 
+  it('clears stale custom model paths when switching to a catalog model', async () => {
+    const root = join(testDirectory!, 'switch-local-ai-model');
+    mkdirSync(root, { recursive: true });
+    const modelPath = join(root, 'custom.gguf');
+    const model = Buffer.alloc(1024 * 1024);
+    model.write('GGUF', 0, 'ascii');
+    writeFileSync(modelPath, model);
+
+    const previous = getLocalAiSettings();
+    try {
+      await adoptLocalAiFiles({ modelPath });
+      const switched = await updateLocalAiSettings({
+        modelId: 'qwen35-general-2b',
+        enabled: false
+      });
+      expect(switched).toMatchObject({
+        modelId: 'qwen35-general-2b',
+        customModelPath: '',
+        customModelName: '',
+        customModelSha256: ''
+      });
+    } finally {
+      await updateLocalAiSettings(previous);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('restricts production local inference to Linux, where the required systemd sandbox is enforced', () => {
     expect(isLocalAiProductionPlatformSupported('linux')).toBe(true);
     expect(isLocalAiProductionPlatformSupported('darwin')).toBe(false);
