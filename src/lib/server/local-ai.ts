@@ -244,7 +244,7 @@ const MODELS: LocalAiModel[] = [
     description: 'General-purpose Q4 model for stronger writing and reasoning than the 2B tier, without the resource requirements of 9B and larger models.',
     repository: 'ggml-org/Qwen3.5-4B-GGUF',
     filename: 'Qwen3.5-4B-Q4_K_M.gguf',
-    sizeBytes: 2_900_000_000,
+    sizeBytes: 3_030_000_000,
     estimatedRuntimeMemoryBytes: 5_500 * 1024 * 1024,
     minimumMemoryBytes: 8 * GIB,
     license: 'Apache-2.0',
@@ -1151,25 +1151,72 @@ export function getLocalAiRuntimePath(): string | null {
   return runtimeFilePath(getLocalAiSettings());
 }
 
-export function getRecommendationEmbeddingModelPath(): string | null {
-  const candidate = join(getDataDirectory(), 'local-ai', 'models', 'recommendation-embeddings', RECOMMENDATION_EMBEDDING_MODEL.filename);
+function isWithinManagedModelDirectory(file: string): boolean {
+  const root = resolve(getDataDirectory(), 'local-ai', 'models');
+  const target = resolve(file);
+  const relativePath = relative(root, target);
+  return Boolean(relativePath) && relativePath !== '..' && !relativePath.startsWith('../') &&
+    !relativePath.startsWith('..\\\\') && !isAbsolute(relativePath);
+}
+
+function assertLocalRecommendationEmbeddingFile(file: string): void {
+  const info = lstatSync(file);
+  if (!info.isFile() || info.isSymbolicLink() || info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) {
+    throw new Error('The Nomic embedding model must be a regular GGUF file between 1 MB and 24 GB.');
+  }
+  const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
   try {
-    const info = lstatSync(candidate);
-    if (!info.isFile() || info.isSymbolicLink() || info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES ||
-        !readManagedModelSha256(candidate)) return null;
-    const descriptor = openSync(candidate, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
-    try {
-      const magic = Buffer.alloc(4);
-      return readSync(descriptor, magic, 0, 4, 0) === 4 && magic.toString('ascii') === 'GGUF' ? candidate : null;
-    } finally { closeSync(descriptor); }
+    const opened = fstatSync(descriptor);
+    if (!opened.isFile() || opened.dev !== info.dev || opened.ino !== info.ino || opened.size !== info.size) {
+      throw new Error('The Nomic embedding model changed while it was being opened.');
+    }
+    const magic = Buffer.alloc(4);
+    if (readSync(descriptor, magic, 0, 4, 0) !== 4 || magic.toString('ascii') !== 'GGUF') {
+      throw new Error('The selected Nomic embedding model is not a valid GGUF file.');
+    }
+  } finally { closeSync(descriptor); }
+}
+
+export function getRecommendationEmbeddingModelPath(): string | null {
+  const managed = join(getDataDirectory(), 'local-ai', 'models', 'recommendation-embeddings', RECOMMENDATION_EMBEDDING_MODEL.filename);
+  try {
+    const info = lstatSync(managed);
+    if (info.isFile() && !info.isSymbolicLink() && info.size >= 1024 * 1024 && info.size <= MAX_MODEL_BYTES &&
+        readManagedModelSha256(managed)) {
+      assertLocalRecommendationEmbeddingFile(managed);
+      return managed;
+    }
+  } catch { /* Continue to the previously supported scanned-folder path. */ }
+
+  const discovered = discoverLocalAiFiles().models.find((item) =>
+    /nomic.*embed.*text.*v?1[._-]?1[._-]?5|nomic.*embed.*text.*v?1[._-]?5/i.test(item.filename)
+  );
+  if (!discovered) return null;
+  try {
+    assertLocalRecommendationEmbeddingFile(discovered.path);
+    return discovered.path;
   } catch { return null; }
 }
 
+export async function assertRecommendationEmbeddingModelIntegrity(file: string): Promise<void> {
+  const target = resolve(file);
+  if (isWithinManagedModelDirectory(target)) {
+    await assertManagedModelIntegrity(target);
+    assertLocalRecommendationEmbeddingFile(target);
+    return;
+  }
+  const discovered = discoverLocalAiFiles().models.some((item) => resolve(item.path) === target);
+  if (!discovered) {
+    throw new Error('The selected embedding model is neither a managed Maxer download nor a verified regular GGUF file in a scanned model directory.');
+  }
+  assertLocalRecommendationEmbeddingFile(target);
+  await hashCustomModel(target);
+}
 export async function installRecommendationEmbeddingModel(): Promise<string> {
   const existing = getRecommendationEmbeddingModelPath();
   if (existing) {
     try {
-      await assertManagedModelIntegrity(existing);
+      await assertRecommendationEmbeddingModelIntegrity(existing);
       return existing;
     } catch {
       // Replace a corrupted managed copy using the pinned upstream SHA-256.
