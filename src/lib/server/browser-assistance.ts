@@ -277,6 +277,10 @@ const BROWSER_SESSION_HEARTBEAT_MS = 10_000;
 const BROWSER_PROCESS_INSTANCE_ID = randomUUID();
 const sessionManager = new BrowserSessionManager<ActiveBrowserSession, BrowserAssistanceSession>();
 
+export function recoverExpiredBrowserAssistanceSessions(): void {
+  initializeBrowserSessionRecovery();
+}
+
 function initializeBrowserSessionRecovery(): void {
   if (sessionManager.recoveryInitialized) return;
   const client = getDatabase().sqlite;

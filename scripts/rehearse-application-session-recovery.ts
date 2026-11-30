@@ -13,12 +13,13 @@ import {
   claimNextApplicationSessionItem,
   createApplicationSession,
   getApplicationSession,
-  pauseApplicationSessionsForInterruption,
   setApplicationSessionState,
   updateApplicationSessionItemCheckpoint
 } from '../src/lib/server/application-automation.js';
 import { updateApplicationReview } from '../src/lib/server/application-preparation.js';
 import { recoverInterruptedApplicationSubmissions } from '../src/lib/server/application-submissions.js';
+import { addConnectedAccount, listSupportedAccountPlatforms } from '../src/lib/server/connected-accounts.js';
+import { recoverExpiredBrowserAssistanceSessions } from '../src/lib/server/browser-assistance.js';
 
 async function simulateInterruptedSubmission(): Promise<void> {
   const applicationId = process.env.MAXER_RECOVERY_APPLICATION_ID;
@@ -51,6 +52,7 @@ async function simulateInterruptedSubmission(): Promise<void> {
 async function recoverAfterRestart(): Promise<void> {
   const database = getDatabase().sqlite;
   try {
+    recoverExpiredBrowserAssistanceSessions();
     recoverInterruptedApplicationSubmissions();
 
     const rows = database.prepare(`
@@ -135,10 +137,31 @@ async function rehearse(): Promise<void> {
 
     const interruptedSubmission = createFixture('uncertain-submit-' + randomUUID());
     const interruptedBrowser = createFixture('lost-browser-' + randomUUID());
+    const liveBrowser = createFixture('live-browser-' + randomUUID());
     updateApplicationSessionItemCheckpoint(interruptedBrowser.itemId, 7, 'c'.repeat(64));
-    pauseApplicationSessionsForInterruption(
-      interruptedBrowser.applicationId,
-      'Synthetic browser connection dropped while preparing the application.'
+    const leverPlatform = listSupportedAccountPlatforms().find((platform) => platform.id === 'lever');
+    if (!leverPlatform) throw new Error('The recovery rehearsal requires the seeded Lever platform.');
+    const browserAccount = addConnectedAccount({
+      platformId: leverPlatform.id,
+      displayName: 'Synthetic browser recovery account'
+    });
+    const browserSessionInsert = database.prepare(`
+      INSERT INTO browser_assistance_sessions (
+        id, application_id, account_id, provider, state, headless,
+        attention_type, attention_message, started_at, interrupted_at,
+        instance_id, heartbeat_at, lease_expires_at, updated_at
+      ) VALUES (?, ?, ?, 'lever', 'running', 1, NULL, NULL, ?, NULL, ?, ?, ?, ?)
+    `);
+    const browserNow = new Date().toISOString();
+    browserSessionInsert.run(
+      randomUUID(), interruptedBrowser.applicationId, browserAccount.id,
+      browserNow, randomUUID(), browserNow,
+      new Date(Date.now() - 1_000).toISOString(), browserNow
+    );
+    browserSessionInsert.run(
+      randomUUID(), liveBrowser.applicationId, browserAccount.id,
+      browserNow, randomUUID(), browserNow,
+      new Date(Date.now() + 60_000).toISOString(), browserNow
     );
 
     const childEnv = {
@@ -207,9 +230,24 @@ async function rehearse(): Promise<void> {
     const submittedItem = getApplicationSession(interruptedSubmission.sessionId)?.items[0];
     assert.equal(submittedItem?.status, 'needs_user');
     assert.equal(getApplicationSession(interruptedBrowser.sessionId)?.items[0]?.status, 'paused');
+    assert.equal(getApplicationSession(liveBrowser.sessionId)?.items[0]?.status, 'preparing');
+
+    const recoveredBrowserSession = database.prepare(
+      'SELECT state, instance_id AS instanceId, attention_type AS attentionType FROM browser_assistance_sessions WHERE application_id = ?'
+    ).get(interruptedBrowser.applicationId) as { state: string; instanceId: string | null; attentionType: string | null };
+    assert.deepEqual(recoveredBrowserSession, {
+      state: 'interrupted',
+      instanceId: null,
+      attentionType: 'session_interrupted'
+    });
+    const stillLeasedBrowserSession = database.prepare(
+      'SELECT state, instance_id AS instanceId FROM browser_assistance_sessions WHERE application_id = ?'
+    ).get(liveBrowser.applicationId) as { state: string; instanceId: string | null };
+    assert.equal(stillLeasedBrowserSession.state, 'running');
+    assert.ok(stillLeasedBrowserSession.instanceId);
 
     process.stdout.write(
-      'Application session recovery rehearsal passed: a fresh process quarantined an interrupted submission as uncertain, preserved the queue checkpoint, and kept a lost-browser session paused until the browser is explicitly restored. No retry or duplicate submission was issued.\\n'
+      'Application session recovery rehearsal passed: a fresh process quarantined an interrupted submission, recovered an expired managed-browser lease, preserved its queue checkpoint, and left a separate unexpired browser lease untouched. No retry or duplicate submission was issued.\\n'
     );
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
