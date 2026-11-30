@@ -62,6 +62,10 @@ vi.mock('#lib/server/application-automation.js', async (importOriginal) => {
     saveApplicationAnswerDraft: answerBoundary.save
   };
 });
+vi.mock('#lib/server/browser-assistance.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/browser-assistance.js')>();
+  return { ...actual, getApplicationBrowserQuestions: answerBoundary.questions };
+});
 vi.mock('#lib/server/local-ai.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/local-ai.js')>();
   return {
