@@ -7,6 +7,7 @@ const salary = (input: Partial<JobSalary> & Pick<JobSalary, 'min' | 'max' | 'cur
   max: input.max,
   currency: input.currency,
   period: input.period,
+  currencyExplicit: input.currencyExplicit,
   raw: input.raw ?? 'fixture salary',
   bonus: input.bonus ?? false,
   equity: input.equity ?? false,
@@ -88,7 +89,7 @@ describe('job pay context', () => {
     expect(context.comparison).toBeNull();
   });
 
-  it('compares clean base pay against a BLS median and categorizes range overlap', () => {
+  it('compares clean base pay against a BLS median and categorizes a below-median range', () => {
     const context = buildJobPayContext({
       structured: { minCents: 5000, maxCents: 6000, currency: 'USD', period: 'hour' },
       extracted: [],
@@ -104,7 +105,7 @@ describe('job pay context', () => {
       }
     });
     expect(context.comparison).toMatchObject({
-      position: 'overlaps',
+      position: 'below',
       differencePercent: -12,
       midpointAnnualCents: 11_440_000
     });
