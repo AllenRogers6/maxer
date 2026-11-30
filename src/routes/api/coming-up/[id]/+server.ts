@@ -37,7 +37,11 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
   const parsed = updateSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Provide a valid schedule or completion update.' }, { status: 400 });
   try {
-    const item = updateComingUpItem(locals.ownerId, params.id, parsed.data);
+    const item = updateComingUpItem(locals.ownerId, params.id, {
+      ...(parsed.data.scheduledAt === undefined ? {} : { scheduledAt: parsed.data.scheduledAt }),
+      ...(parsed.data.endsAt === undefined ? {} : { endsAt: parsed.data.endsAt }),
+      ...(parsed.data.completed === undefined ? {} : { completed: parsed.data.completed })
+    });
     return json({ item }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     const status = error instanceof ComingUpError ? error.status : 400;

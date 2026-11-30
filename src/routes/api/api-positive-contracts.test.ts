@@ -369,7 +369,7 @@ describe('positive owner API contracts', () => {
       state: 'hidden'
     }, { id: job.id })), 'synthetic job hidden disposition PATCH');
     assertSuccessful(await deleteJob(event('DELETE', '/api/jobs/' + job.id, undefined, { id: job.id })), 'synthetic job DELETE');
-    assertSuccessful(await deleteCategory(event('DELETE', '/api/categories/' + categoryId, undefined, { id: categoryId })), 'job route custom category DELETE');
+    assertSuccessful(await deleteCategory(event('DELETE', '/api/categories/' + categoryId, undefined, { id: categoryId! })), 'job route custom category DELETE');
   });
 
   it('reads AI consent events and validates a consented improvement request without invoking a provider for a missing draft', async () => {
@@ -536,7 +536,9 @@ describe('positive owner API contracts', () => {
     assertSuccessful(retrieval, 'local AI retrieval PUT');
 
     const current = await getPreferences(event('GET', '/api/preferences'));
-    const preferences = (await current.json() as { preferences: { matchScoringSignals?: unknown[] } }).preferences;
+    const preferences = (await current.json() as {
+      preferences: { matchScoringSignals?: Array<Record<string, unknown>> }
+    }).preferences;
     const signals = (preferences.matchScoringSignals ?? []).map((signal, index) => ({
       ...signal,
       ...(index === 0 ? { enabled: true, weight: Math.max(1, Number(signal.weight ?? 0)) } : {})

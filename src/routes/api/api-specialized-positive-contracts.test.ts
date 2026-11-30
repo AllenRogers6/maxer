@@ -139,8 +139,7 @@ function event(method: string, path: string, body?: unknown, params: Record<stri
   const hasBody = body !== undefined;
   const request = new Request(url, {
     method,
-    headers: hasBody ? { 'content-type': 'application/json' } : undefined,
-    ...(hasBody ? { body: JSON.stringify(body) } : {})
+    ...(hasBody ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {})
   });
   return {
     locals: { ownerId, requestId: 'api-specialized-positive-contract-test' },

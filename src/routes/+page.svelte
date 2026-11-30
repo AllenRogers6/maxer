@@ -97,7 +97,7 @@
 
   async function refreshPluginDecorations() {
     const request = ++pluginDecorationRequest;
-    const jobs = data.jobs.filter((job) => !job.sourceNames.toLowerCase().includes('himalayas')).map(pluginSafeJob);
+    const jobs = data.jobs.filter((job) => !(job.sourceNames ?? '').toLowerCase().includes('himalayas')).map(pluginSafeJob);
     emitPluginEvent('jobs.loaded', jobs.slice(0, 20));
     const decorated = await Promise.all(jobs.map(async (job) => [job.id, await runPluginHook('jobs.decorate', job)] as const));
     if (request === pluginDecorationRequest) pluginDecorations = Object.fromEntries(decorated);
@@ -1469,7 +1469,7 @@
                         </div>
                       {/if}
                     </button>
-                    {#if job.sourceNames.toLowerCase().includes('himalayas')}
+                    {#if (job.sourceNames ?? '').toLowerCase().includes('himalayas')}
                       <p class="fine-print">Listing source: <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a></p>
                     {/if}
                     <div class="job-select-actions">

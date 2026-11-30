@@ -54,8 +54,19 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   if (!parsed.success) return json({ error: 'Provide a valid planner item and date.' }, { status: 400 });
   try {
     const item = parsed.data.type === 'career_task'
-      ? scheduleCareerPlanTask(locals.ownerId, parsed.data)
-      : createComingUpItem(locals.ownerId, parsed.data);
+      ? scheduleCareerPlanTask(locals.ownerId, {
+          occupationCode: parsed.data.occupationCode,
+          taskId: parsed.data.taskId,
+          scheduledAt: parsed.data.scheduledAt,
+          ...(parsed.data.endsAt === undefined ? {} : { endsAt: parsed.data.endsAt })
+        })
+      : createComingUpItem(locals.ownerId, {
+          kind: parsed.data.kind,
+          title: parsed.data.title,
+          scheduledAt: parsed.data.scheduledAt,
+          ...(parsed.data.description === undefined ? {} : { description: parsed.data.description }),
+          ...(parsed.data.endsAt === undefined ? {} : { endsAt: parsed.data.endsAt })
+        });
     return json({ item }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     const status = error instanceof ComingUpError ? error.status : 400;

@@ -7,7 +7,7 @@ const salary = (input: Partial<JobSalary> & Pick<JobSalary, 'min' | 'max' | 'cur
   max: input.max,
   currency: input.currency,
   period: input.period,
-  currencyExplicit: input.currencyExplicit,
+  ...(input.currencyExplicit === undefined ? {} : { currencyExplicit: input.currencyExplicit }),
   raw: input.raw ?? 'fixture salary',
   bonus: input.bonus ?? false,
   equity: input.equity ?? false,

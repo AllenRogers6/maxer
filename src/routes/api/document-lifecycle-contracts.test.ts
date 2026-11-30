@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { File } from 'node:buffer';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -105,7 +104,9 @@ describe('resume and generated-document API lifecycle', () => {
   it('uploads, lists, downloads, and deletes a synthetic PDF resume', async () => {
     const form = new FormData();
     const bytes = syntheticResumePdf();
-    form.set('file', new File([bytes], 'api-contract-resume.pdf', { type: 'application/pdf' }));
+    const fileBuffer = new ArrayBuffer(bytes.length);
+    new Uint8Array(fileBuffer).set(bytes);
+    form.set('file', new Blob([fileBuffer], { type: 'application/pdf' }), 'api-contract-resume.pdf');
     const uploadUrl = 'http://127.0.0.1/api/resumes';
     const uploaded = await uploadResume(event(
       'POST',

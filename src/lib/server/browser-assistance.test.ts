@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { VerifiedEmployerAttachmentFile } from './browser-assistance-attachments.js';
 
 function requireTestValue<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error('Expected the test fixture value to exist.');
@@ -3427,7 +3428,18 @@ describe('employer attachment upload idempotence', () => {
 
 describe('employer attachment final review after input reset', () => {
   it('uses the verified upload record when the ATS clears input.files', () => {
-    const verified = [{ name: 'Morgan_Lee_Resume.pdf', sizeBytes: 24576, contentType: 'application/pdf' }];
+    const verified: VerifiedEmployerAttachmentFile[] = [{
+      name: 'Morgan_Lee_Resume.pdf',
+      sizeBytes: 24576,
+      contentType: 'application/pdf',
+      sha256: 'a'.repeat(64),
+      documentExportId: null,
+      documentType: 'uploaded_resume',
+      documentId: 'resume-document-fixture',
+      documentVersion: 1,
+      format: 'pdf',
+      evidenceSource: 'maxer_upload_verified'
+    }];
     expect(resolveEmployerAttachmentReviewFiles([], verified, true)).toEqual(verified);
     expect(resolveEmployerAttachmentReviewFiles([], verified, false)).toEqual([]);
   });

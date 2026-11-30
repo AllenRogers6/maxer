@@ -184,9 +184,15 @@ export function parseInterviewPreparation(value: string | null | undefined): Int
   const checklistSource = source.checklist && typeof source.checklist === 'object' && !Array.isArray(source.checklist)
     ? source.checklist as Record<string, unknown>
     : {};
-  const checklist = Object.fromEntries(
-    Object.keys(EMPTY_INTERVIEW_CHECKLIST).map((key) => [key, checklistSource[key] === true])
-  ) as InterviewPreparationChecklist;
+  const checklist: InterviewPreparationChecklist = {
+    researchedEmployer: checklistSource.researchedEmployer === true,
+    reviewedJobDescription: checklistSource.reviewedJobDescription === true,
+    preparedExamples: checklistSource.preparedExamples === true,
+    practicedAnswers: checklistSource.practicedAnswers === true,
+    preparedQuestions: checklistSource.preparedQuestions === true,
+    confirmedInterviewDetails: checklistSource.confirmedInterviewDetails === true,
+    testedTravelOrTechnology: checklistSource.testedTravelOrTechnology === true
+  };
 
   return {
     rounds,

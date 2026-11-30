@@ -335,7 +335,7 @@ describe('Auto Apply API preflight', () => {
       id: applicationId
     }, { action: 'start' }));
     expect(blocked.status).toBe(409);
-    const stateAfterBlocked = getAutoApply(event('GET', '/api/applications/' + applicationId + '/auto-apply', {
+    const stateAfterBlocked = await getAutoApply(event('GET', '/api/applications/' + applicationId + '/auto-apply', {
       id: applicationId
     }));
     expect(await stateAfterBlocked.json()).toEqual({ state: null });

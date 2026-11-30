@@ -200,9 +200,9 @@
               <small>{question.source}</small>
             </div>
             <label>Practice answer
-              <textarea rows="4" maxlength="5000" bind:value={draft.answers[question.id].answer} placeholder="Use a specific example. Explain your own contribution and the outcome…"></textarea>
+              <textarea rows="4" maxlength="5000" bind:value={draft.answers[question.id]!.answer} placeholder="Use a specific example. Explain your own contribution and the outcome…"></textarea>
             </label>
-            <label class="check-option"><input type="checkbox" bind:checked={draft.answers[question.id].practiced} /> I have practiced this answer aloud.</label>
+            <label class="check-option"><input type="checkbox" bind:checked={draft.answers[question.id]!.practiced} /> I have practiced this answer aloud.</label>
           </article>
         {/each}
       </div>
