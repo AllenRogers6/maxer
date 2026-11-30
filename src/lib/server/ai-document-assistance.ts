@@ -156,9 +156,9 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
     const supportedHyphenatedDescriptor = nameParts.length === 2 &&
       genericDescriptorSuffixes.has(nameParts[1]!.toLowerCase()) &&
       evidenceWords.has([...normalizedWords(nameParts[0]!)][0] ?? nameParts[0]!.toLowerCase());
-    // Sentence-initial verbs and evidence-backed hyphenated descriptors are ordinary resume language.
-    if (!sentencePrefix && !startsMultiWordName && !identifierLike &&
-      (sentenceStartActionWords.has(name.toLowerCase()) || supportedHyphenatedDescriptor)) continue;
+    // A single capitalized word at the start of a sentence is normal prose, not sufficient
+    // evidence of a proper name. Multi-word names, acronyms, and CamelCase identifiers remain checked.
+    if (!sentencePrefix && !startsMultiWordName && !identifierLike) continue;
     if (!(normalizedEvidence + ' ' + normalizeAiText(contextEvidence)).includes(normalizeAiText(name))) return true;
   }
   return false;
