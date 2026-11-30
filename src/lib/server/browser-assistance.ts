@@ -86,7 +86,6 @@ import {
   resolveEmployerAttachmentReviewFiles,
   hasSuccessfulGreenhouseUploadStorageResponse,
   isConfirmedGreenhouseUploadAttachment,
-  isEmployerUploadConfirmationSatisfied,
   type VerifiedEmployerAttachment,
   type PendingEmployerAttachment,
   type BrowserAttachmentRuntime

@@ -410,7 +410,7 @@ describe('Greenhouse upload confirmation', () => {
       filenameVisible: true,
       uploadPending: false,
       uploadErrorCategory: 'none',
-      networkEvents: [] as typeof successfulResponse[]
+      networkEvents: []
     };
     expect(isEmployerUploadConfirmationSatisfied(attempt)).toBe(false);
     expect(isEmployerUploadConfirmationSatisfied({
