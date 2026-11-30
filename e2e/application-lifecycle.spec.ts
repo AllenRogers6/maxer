@@ -510,14 +510,17 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
       '/items/' + autoApplyResult.itemId + '/submission'
     );
     expect(managedPreviewResponse.status()).toBe(200);
-    const managedPreview = await managedPreviewResponse.json() as {
-      canSubmit: boolean;
-      requiresApiSubmissionConfirmation: boolean;
-      reviewHash: string;
-      approvalToken: string | null;
-      review: { submissionPayloadGate: { transport: string | null; fingerprint: string | null } } | null;
-      reasons: string[];
+    const managedPreviewResponseBody = await managedPreviewResponse.json() as {
+      preview: {
+        canSubmit: boolean;
+        requiresApiSubmissionConfirmation: boolean;
+        reviewHash: string;
+        approvalToken: string | null;
+        review: { submissionPayloadGate: { transport: string | null; fingerprint: string | null } } | null;
+        reasons: string[];
+      };
     };
+    const managedPreview = managedPreviewResponseBody.preview;
     expect(managedPreview.canSubmit, managedPreview.reasons.join(' ')).toBe(true);
     expect(managedPreview.approvalToken).toMatch(/^[A-Za-z0-9_-]{40,64}$/);
     expect(managedPreview.requiresApiSubmissionConfirmation).toBe(false);
