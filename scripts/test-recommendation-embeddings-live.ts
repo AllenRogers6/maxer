@@ -140,6 +140,9 @@ function runParent(): void {
     );
   }
   const { runtime, model } = validateRuntimeAndModel(runtimePath, modelPath);
+  // Release the read-only configuration connection before the potentially long
+  // model run. The child opens only its own isolated data directory.
+  getDatabase().sqlite.close();
   const temporaryDirectory = mkdtempSync(join(tmpdir(), 'maxer-live-embeddings-'));
   try {
     const childEnvironment: NodeJS.ProcessEnv = {

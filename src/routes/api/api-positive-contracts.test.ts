@@ -72,6 +72,7 @@ import { GET as getSearchPresets, POST as createSearchPreset } from './search-pr
 import { DELETE as deleteSearchPreset, POST as loadSearchPreset } from './search-presets/[id]/+server.js';
 import { GET as getSchedule, PUT as putSchedule } from './schedule/+server.js';
 import { GET as exportData } from './data/export/+server.js';
+import { POST as deleteWorkspaceDataRoute } from './data/delete/+server.js';
 import { GET as getApplicationReplies } from './application-replies/+server.js';
 import { PATCH as resolveApplicationReply } from './application-replies/[id]/+server.js';
 import { GET as getResumeSnippets, POST as createResumeSnippet } from './resume-snippets/+server.js';
@@ -533,6 +534,18 @@ describe('positive owner API contracts', () => {
     expect(signals.length).toBeGreaterThan(0);
     const updated = await putMatchSignals(event('PUT', '/api/preferences/match-signals', { signals }));
     assertSuccessful(updated, 'match signals PUT');
+  });
+
+  it('rejects schema-valid workspace deletion with an incorrect password and preserves data', async () => {
+    const before = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM preferences WHERE id = 1').get() as { count: number };
+    expect(before.count).toBe(1);
+    const response = await deleteWorkspaceDataRoute(event('POST', '/api/data/delete', {
+      password: 'definitely-not-the-test-owner-password',
+      confirmation: 'DELETE'
+    }));
+    expect([401, 429]).toContain(response.status);
+    const after = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM preferences WHERE id = 1').get() as { count: number };
+    expect(after.count).toBe(1);
   });
 
   it('exercises category-independent profile, diagnostics, privacy, and debug read paths', async () => {
