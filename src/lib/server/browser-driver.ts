@@ -139,6 +139,8 @@ export interface BrowserDriverFixtureResponse {
   headers?: Record<string, string>;
   /** Test-only response, released only after the reviewed payload gate matches. */
   submission?: boolean;
+  /** Reports request bytes after the synthetic response is fulfilled and timing data is available. */
+  onRequestFulfilled?: (requestBodySize: number) => void;
   /** Runs only after the synthetic response was fulfilled behind the matching production gate. */
   onSubmissionFulfilled?: () => void;
 }
@@ -1381,15 +1383,24 @@ export class PlaywrightBrowserDriver implements BrowserDriver {
           return;
         }
         if (this.requestInterceptor) {
-          const requestSizes = await request.sizes();
+          const requestBody = request.postDataBuffer() ?? null;
           const fixture = await this.requestInterceptor({
             url: requestUrl.toString(),
             method,
             resourceType,
             headers,
-            body: request.postDataBuffer() ?? null,
-            requestBodySize: requestSizes.requestBodySize
+            body: requestBody,
+            requestBodySize: requestBody?.byteLength ?? 0
           });
+          const reportRequestFulfilled = async (): Promise<void> => {
+            let requestBodySize = requestBody?.byteLength ?? 0;
+            try {
+              requestBodySize = (await request.sizes()).requestBodySize;
+            } catch {
+              // A request without a completed response has no response-backed size data.
+            }
+            fixture?.onRequestFulfilled?.(requestBodySize);
+          };
           if (fixture?.submission) {
             // Synthetic submission fixtures must pass the production payload gate.
             // If there is no matching armed gate, never release this request.
@@ -1403,6 +1414,7 @@ export class PlaywrightBrowserDriver implements BrowserDriver {
                 ...(fixture.headers ? { headers: fixture.headers } : {}),
                 body: fixture.body
               });
+              await reportRequestFulfilled();
               fixture.onSubmissionFulfilled?.();
             });
             if (gateResult === 'pass') await route.abort('blockedbyclient');
@@ -1414,6 +1426,7 @@ export class PlaywrightBrowserDriver implements BrowserDriver {
               ...(fixture.headers ? { headers: fixture.headers } : {}),
               body: fixture.body
             });
+            await reportRequestFulfilled();
             return;
           }
         }
