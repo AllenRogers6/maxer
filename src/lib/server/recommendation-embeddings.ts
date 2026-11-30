@@ -120,18 +120,18 @@ async function startServer(): Promise<string> {
   });
   const environment: NodeJS.ProcessEnv = { ...globalThis.process.env, GGML_LOG_LEVEL: 'error' };
   delete environment.MAXER_DATABASE_KEY;
-  const process = spawn(launch.command, launch.args, {
+  const childProcess = spawn(launch.command, launch.args, {
     cwd: dirname(runtime),
     stdio: 'ignore',
     windowsHide: true,
     env: environment
   });
-  child = process;
+  child = childProcess;
   systemdService = launch.systemdScope; 
   port = selectedPort;
   apiKey = key;
   modelPath = model;
-  process.once('exit', (code, signal) => {
+  childProcess.once('exit', (code, signal) => {
     if ((code !== null && code !== 0) || (signal && !['SIGTERM', 'SIGINT'].includes(signal))) {
       recordDiagnostic({
         scope: 'local-ai',
@@ -141,15 +141,15 @@ async function startServer(): Promise<string> {
         details: { modelId: MODEL_ID, exitCode: code, signal: signal ?? 'none' }
       });
     }
-    if (child === process) { child = null; port = null; apiKey = null; modelPath = null; systemdService = null; }
+    if (child === childProcess) { child = null; port = null; apiKey = null; modelPath = null; systemdService = null; }
   });
-  process.once('error', (error) => {
+  childProcess.once('error', (error) => {
     recordException(error, {
       scope: 'local-ai',
       event: 'local-ai.embedding_runtime.process_error',
       details: { modelId: MODEL_ID }
     });
-    if (child === process) stopRecommendationEmbeddingServer();
+    if (child === childProcess) stopRecommendationEmbeddingServer();
   });
   const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
