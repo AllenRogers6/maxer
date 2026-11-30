@@ -57,6 +57,8 @@ const boundaries = vi.hoisted(() => ({
   startLocalAiInstall: vi.fn(),
   collectPublicPageJobs: vi.fn(),
   benchmarkEmbeddings: vi.fn(),
+  installRecommendationSemanticAssets: vi.fn(),
+  testRecommendationEmbedding: vi.fn(),
   attachSelectedDocuments: vi.fn(),
   removeManagedLocalAiFiles: vi.fn(),
   getLocalAiOverview: vi.fn(),
@@ -102,7 +104,12 @@ vi.mock('#lib/server/public-pages.js', async (importOriginal) => {
 });
 vi.mock('#lib/server/recommendation-embeddings.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/recommendation-embeddings.js')>();
-  return { ...actual, benchmarkRecommendationVectorStrategies: boundaries.benchmarkEmbeddings };
+  return {
+    ...actual,
+    benchmarkRecommendationVectorStrategies: boundaries.benchmarkEmbeddings,
+    installRecommendationSemanticAssets: boundaries.installRecommendationSemanticAssets,
+    testRecommendationEmbedding: boundaries.testRecommendationEmbedding
+  };
 });
 vi.mock('#lib/server/career-resource-discovery.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/career-resource-discovery.js')>();
@@ -257,6 +264,13 @@ beforeEach(() => {
     reason: 'A live embedding runtime is not configured in this isolated API test.',
     rows: []
   });
+  boundaries.installRecommendationSemanticAssets.mockReset();
+  boundaries.installRecommendationSemanticAssets.mockResolvedValue({
+    modelPath: '/tmp/nomic-embed-text-v1.5.Q4_K_M.gguf',
+    modelId: 'nomic-embed-text-v1.5'
+  });
+  boundaries.testRecommendationEmbedding.mockReset();
+  boundaries.testRecommendationEmbedding.mockResolvedValue({ ok: true, dimensions: 768, elapsedMs: 3 });
   boundaries.attachSelectedDocuments.mockReset();
   boundaries.attachSelectedDocuments.mockResolvedValue({ ok: true, attached: 1, skipped: 0 });
   boundaries.removeManagedLocalAiFiles.mockReset();
@@ -592,6 +606,14 @@ describe('recommendation service routes', () => {
     }));
     expect(enabled.status).toBe(202);
     expect((await enabled.json() as { ok: boolean }).ok).toBe(true);
+
+    const installed = await postSemanticRecommendations(event('POST', '/api/recommendations/semantic', {
+      action: 'install'
+    }));
+    expect(installed.status).toBe(202);
+    expect((await installed.json() as { semantic: { enabled: boolean } }).semantic.enabled).toBe(true);
+    expect(boundaries.installRecommendationSemanticAssets).toHaveBeenCalledTimes(1);
+    expect(boundaries.testRecommendationEmbedding).toHaveBeenCalledTimes(1);
 
     const reset = await resetRecommendationSignals(event('POST', '/api/recommendations/signals/reset', {
       scope: 'behavior'
