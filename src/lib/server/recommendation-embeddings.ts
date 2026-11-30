@@ -63,7 +63,7 @@ export function stopRecommendationEmbeddingServer(): void {
   systemdService = null;
   if (service) {
     const stop = spawn('systemctl', ['--user', 'stop', service], { stdio: 'ignore', windowsHide: true });
-    stop.unref();
+    stop.unref?.();
   }
   if (previous && previous.exitCode === null) previous.kill('SIGTERM');
 }
@@ -153,7 +153,9 @@ async function startServer(): Promise<string> {
   });
   const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
-    if (process.exitCode !== null) throw new Error('The semantic embedding runtime exited during startup.');
+    if (childProcess.exitCode !== null || childProcess.signalCode !== null) {
+      throw new Error('The semantic embedding runtime exited during startup.');
+    }
     try {
       const response = await fetch('http://127.0.0.1:' + selectedPort + '/health', { signal: AbortSignal.timeout(1500) });
       if (response.ok) return 'http://127.0.0.1:' + selectedPort + '/v1';
