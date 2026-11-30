@@ -335,9 +335,10 @@ describe('Auto Apply API preflight', () => {
       id: applicationId
     }, { action: 'start' }));
     expect(blocked.status).toBe(409);
-    expect(await getAutoApply(event('GET', '/api/applications/' + applicationId + '/auto-apply', {
+    const stateAfterBlocked = getAutoApply(event('GET', '/api/applications/' + applicationId + '/auto-apply', {
       id: applicationId
-    })).then((response) => response.json())).toEqual({ state: null });
+    }));
+    expect(await stateAfterBlocked.json()).toEqual({ state: null });
     expect(getDatabase().sqlite.prepare(
       'SELECT COUNT(*) AS count FROM application_session_items WHERE application_id = ?'
     ).get(applicationId)).toEqual({ count: 0 });

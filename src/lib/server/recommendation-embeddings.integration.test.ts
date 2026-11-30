@@ -91,6 +91,10 @@ beforeAll(() => {
   writeFileSync(dependencies.runtimePath, 'synthetic runtime');
   writeFileSync(dependencies.modelPath, 'synthetic model');
   database = getDatabase().sqlite;
+  const timestamp = new Date().toISOString();
+  database.prepare(
+    'INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)'
+  ).run(timestamp, timestamp);
 });
 
 afterEach(() => {
