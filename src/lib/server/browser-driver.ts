@@ -19,8 +19,6 @@ import {
 } from './browser-upload-diagnostics.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 
-export { classifyBrowserUploadRoute, classifyUploadResponseStatus } from './browser-upload-diagnostics.js';
-export type { BrowserUploadNetworkDiagnostic } from './browser-upload-diagnostics.js';
 import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
@@ -34,6 +32,9 @@ import {
   type CapturedSubmissionPayload,
   type SubmissionPayloadSnapshot
 } from './application-submission-payload.js';
+
+export { classifyBrowserUploadRoute, classifyUploadResponseStatus } from './browser-upload-diagnostics.js';
+export type { BrowserUploadNetworkDiagnostic } from './browser-upload-diagnostics.js';
 
 export type BrowserDriverName = 'playwright' | 'nodriver';
 export type BrowserProvider = ApplicationAdapterId;
@@ -1323,7 +1324,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
               details: { provider, host: blockedHost.host, count: blockedHost.count }
             });
           }
-          if (provider === 'greenhouse' && uploadDiagnostics.active) {
+          if (provider === 'greenhouse' && uploadDiagnostics.isActive) {
             const routeClass = classifyBrowserUploadRoute(requestUrl, method, resourceType, requestMime);
             if (routeClass) {
               uploadDiagnostics.record({

@@ -15,7 +15,7 @@ function requestFixture(overrides: {
     method: () => overrides.method ?? 'POST',
     headers: () => overrides.headers ?? {
       'content-type': 'multipart/form-data; boundary=fixture',
-      'content-length': '128'
+      'x-fixture': 'header-content-length-omitted'
     },
     resourceType: () => overrides.resourceType ?? 'xhr',
     postDataBuffer: () => overrides.body === undefined ? Buffer.from('multipart-payload') : overrides.body,
@@ -62,6 +62,19 @@ describe('browser upload network diagnostics', () => {
     expect(events[0]).not.toHaveProperty('url');
     expect(JSON.stringify(events)).not.toContain('must-not-be-retained');
     expect(collector.isActive).toBe(false);
+  });
+
+  it('uses a bounded content-length header only when it is trustworthy', () => {
+    const collector = new BrowserUploadDiagnosticCollector();
+    const request = requestFixture({
+      headers: {
+        'content-type': 'multipart/form-data; boundary=fixture',
+        'content-length': '100000001'
+      }
+    });
+    collector.start();
+    collector.observeRequest(request);
+    expect(collector.stop()[0]?.requestBytes).toBe(Buffer.byteLength('multipart-payload'));
   });
 
   it('correlates a response with its request and classifies the HTTP result', () => {
@@ -119,9 +132,10 @@ describe('browser upload network diagnostics', () => {
       requestFixture({ url: 'https://jobs.example.test/uploads/' + index })
     );
     for (const request of requests) collector.observeRequest(request);
+    collector.observeResponse(responseFixture(requests[0]!));
     const events = collector.stop();
     expect(events).toHaveLength(32);
-    expect(events[0]?.phase).toBe('request');
+    expect(events.every((event) => event.phase === 'request')).toBe(true);
     expect(events[0]?.host).toBe('jobs.example.test');
   });
 
