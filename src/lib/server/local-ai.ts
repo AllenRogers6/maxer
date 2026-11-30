@@ -1151,6 +1151,10 @@ export async function installRecommendationEmbeddingModel(): Promise<string> {
   }
 }
 
+export function isLocalAiProductionPlatformSupported(targetPlatform: NodeJS.Platform = process.platform): boolean {
+  return targetPlatform === 'linux';
+}
+
 export async function assertLocalAiSandboxAvailable(): Promise<void> {
   if (process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
 }
@@ -1733,7 +1737,6 @@ export async function startLocalAiInstall(
     completedAt: null
   };
 
-  let firstRun = false;
   let recommendedHardware: LocalAiHardware | null = null;
   let chosen = modelId ?? '';
   let generationModelFits = false;
@@ -1742,7 +1745,6 @@ export async function startLocalAiInstall(
   let deterministicOnly = false;
   try {
     if (process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
-    firstRun = getLocalAiSettings().setupCompletedAt === null;
     if (kind === 'recommended' || kind === 'model' || kind === 'embedding') {
       recommendedHardware = await detectLocalAiHardware(true);
     }
@@ -1818,7 +1820,7 @@ export async function startLocalAiInstall(
         assertDiskSpace(getModelDiskRequirement(totalBytes) + 1024 * 1024 * 1024, model.name);
       }
 
-      if (!getLocalAiRuntimePath()) await installRuntime();
+      if (!getLocalAiRuntimePath() && !deterministicOnly) await installRuntime();
 
       if (deterministicOnly) {
         const timestamp = new Date().toISOString();
