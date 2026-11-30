@@ -25,7 +25,10 @@ declare global {
 function installPageHelpers(): void {
   if (typeof window.__name !== 'function') {
     Object.defineProperty(window, '__name', {
-      value: (target: unknown) => target,
+      // esbuild can emit calls to its `__name` helper inside this serialized function.
+      // Object(target) is an identity operation for functions and avoids referencing
+      // the missing helper while this global compatibility shim is being installed.
+      value: Object,
       configurable: true,
       enumerable: false,
       writable: true
