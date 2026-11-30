@@ -38,6 +38,7 @@ import {
 
 const MODEL_INDEX = 'nomic-embed-text-v1.5:layernorm-matryoshka-v2';
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalAllowUnsandboxed = process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED;
 let testDirectory: string;
 let database: ReturnType<typeof getDatabase>['sqlite'];
 
@@ -88,6 +89,7 @@ function addJob(title: string): string {
 beforeAll(async () => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-recommendation-embeddings-'));
   process.env.MAXER_DATA_DIR = testDirectory;
+  process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED = '1';
   dependencies.runtimePath = join(testDirectory, 'llama-server');
   dependencies.modelPath = join(
     testDirectory,
@@ -129,6 +131,8 @@ afterAll(() => {
   database.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalAllowUnsandboxed === undefined) delete process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED;
+  else process.env.MAXER_LOCAL_AI_ALLOW_UNSANDBOXED = originalAllowUnsandboxed;
   rmSync(testDirectory, { recursive: true, force: true });
 });
 
