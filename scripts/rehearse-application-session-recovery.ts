@@ -20,6 +20,34 @@ import {
 import { updateApplicationReview } from '../src/lib/server/application-preparation.js';
 import { recoverInterruptedApplicationSubmissions } from '../src/lib/server/application-submissions.js';
 
+async function simulateInterruptedSubmission(): Promise<void> {
+  const applicationId = process.env.MAXER_RECOVERY_APPLICATION_ID;
+  const sessionId = process.env.MAXER_RECOVERY_SESSION_ID;
+  const itemId = process.env.MAXER_RECOVERY_ITEM_ID;
+  if (!applicationId || !sessionId || !itemId) {
+    throw new Error('The interrupted-submission fixture identifiers are missing.');
+  }
+  const database = getDatabase().sqlite;
+  const timestamp = new Date().toISOString();
+  const changed = database.prepare(
+    "UPDATE application_session_items SET status = 'submitting', updated_at = ? WHERE id = ? AND application_id = ? AND session_id = ? AND status = 'preparing'"
+  ).run(timestamp, itemId, applicationId, sessionId).changes;
+  if (changed !== 1) throw new Error('The recovery worker could not claim the synthetic submission boundary.');
+  database.prepare(`
+    INSERT INTO application_submission_runs (
+      id, application_id, session_id, session_item_id, approval_hash, status,
+      manual_review_confirmed_at, approved_at, started_at, review_snapshot_json,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, 'submitting', ?, ?, ?, ?, ?, ?)
+  `).run(
+    randomUUID(), applicationId, sessionId, itemId, 'a'.repeat(64),
+    timestamp, timestamp, timestamp, JSON.stringify({ version: 1, synthetic: true }),
+    timestamp, timestamp
+  );
+  process.stdout.write('INTERRUPTED_SUBMISSION_READY\\n');
+  setInterval(() => undefined, 1_000);
+}
+
 async function recoverAfterRestart(): Promise<void> {
   const database = getDatabase().sqlite;
   try {
@@ -106,21 +134,6 @@ async function rehearse(): Promise<void> {
     };
 
     const interruptedSubmission = createFixture('uncertain-submit-' + randomUUID());
-    const timestamp = new Date().toISOString();
-    database.prepare("UPDATE application_session_items SET status = 'submitting', updated_at = ? WHERE id = ?")
-      .run(timestamp, interruptedSubmission.itemId);
-    database.prepare(`
-      INSERT INTO application_submission_runs (
-        id, application_id, session_id, session_item_id, approval_hash, status,
-        manual_review_confirmed_at, approved_at, started_at, review_snapshot_json,
-        created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, 'submitting', ?, ?, ?, ?, ?, ?)
-    `).run(
-      randomUUID(), interruptedSubmission.applicationId, interruptedSubmission.sessionId, interruptedSubmission.itemId,
-      'a'.repeat(64), timestamp, timestamp, timestamp, JSON.stringify({ version: 1, synthetic: true }),
-      timestamp, timestamp
-    );
-
     const interruptedBrowser = createFixture('lost-browser-' + randomUUID());
     updateApplicationSessionItemCheckpoint(interruptedBrowser.itemId, 7, 'c'.repeat(64));
     pauseApplicationSessionsForInterruption(
@@ -134,6 +147,41 @@ async function rehearse(): Promise<void> {
       ...(databaseKey ? { MAXER_DATABASE_KEY: databaseKey.toString('hex') } : {})
     };
     const childScript = fileURLToPath(new URL('./rehearse-application-session-recovery.ts', import.meta.url));
+    const crashWorker = spawn(process.execPath, ['--import', 'tsx', childScript, '--simulate-crash'], {
+      cwd: process.cwd(),
+      env: {
+        ...childEnv,
+        MAXER_RECOVERY_APPLICATION_ID: interruptedSubmission.applicationId,
+        MAXER_RECOVERY_SESSION_ID: interruptedSubmission.sessionId,
+        MAXER_RECOVERY_ITEM_ID: interruptedSubmission.itemId
+      },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    let crashOutput = '';
+    let crashError = '';
+    const crashExit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+      crashWorker.once('error', reject);
+      crashWorker.once('exit', (code, signal) => resolve({ code, signal }));
+    });
+    const crashReady = new Promise<void>((resolve, reject) => {
+      crashWorker.stdout?.setEncoding('utf8').on('data', (value: string) => {
+        crashOutput += value;
+        if (crashOutput.includes('INTERRUPTED_SUBMISSION_READY')) resolve();
+      });
+      crashWorker.stderr?.setEncoding('utf8').on('data', (value: string) => { crashError += value; });
+      crashWorker.once('error', reject);
+      crashWorker.once('exit', (code) => {
+        if (!crashOutput.includes('INTERRUPTED_SUBMISSION_READY')) {
+          reject(new Error(crashError || 'The recovery worker exited before reaching its submission boundary (code ' + code + ').'));
+        }
+      });
+    });
+    await crashReady;
+    assert.equal(crashWorker.kill('SIGKILL'), true);
+    const killedWorker = await crashExit;
+    assert.equal(killedWorker.signal, 'SIGKILL');
+    assert.equal(killedWorker.code, null);
+
     child = spawn(process.execPath, ['--import', 'tsx', childScript, '--recover'], {
       cwd: process.cwd(),
       env: childEnv,
@@ -173,7 +221,9 @@ async function rehearse(): Promise<void> {
   }
 }
 
-if (process.argv.includes('--recover')) {
+if (process.argv.includes('--simulate-crash')) {
+  await simulateInterruptedSubmission();
+} else if (process.argv.includes('--recover')) {
   await recoverAfterRestart();
 } else {
   await rehearse();
