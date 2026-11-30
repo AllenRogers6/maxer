@@ -451,7 +451,9 @@ describe('local AI managed file cleanup', () => {
     mkdirSync(modelDirectory, { recursive: true });
     mkdirSync(runtimeDirectory, { recursive: true });
     writeFileSync(modelPath, 'base-model');
+    writeFileSync(modelPath + '.sha256', createHash('sha256').update('base-model').digest('hex') + '\\n');
     writeFileSync(adapterPath, 'writing-adapter');
+    writeFileSync(adapterPath + '.sha256', createHash('sha256').update('writing-adapter').digest('hex') + '\\n');
     writeFileSync(runtimePath, 'runtime');
     await updateLocalAiSettings({ provider: 'local', enabled: true, modelId: 'qwen35-writing-4b', runtimePath });
 
