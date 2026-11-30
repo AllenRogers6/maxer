@@ -338,7 +338,11 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     session: { status: 'completed', items: [{ id: itemId, status: 'submitted' }] }
   });
   const finalApplications = await page.request.get('/api/applications');
-  expect(await finalApplications.json()).toMatchObject({
-    applications: [expect.objectContaining({ id: applicationId, status: 'applied' })]
-  });
+  const finalApplicationRows = await finalApplications.json() as {
+    applications: Array<{ id: string; status: string }>;
+  };
+  expect(finalApplicationRows.applications).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: applicationId, status: 'applied' }),
+    expect.objectContaining({ id: unsupportedApplicationPayload.id, status: 'saved' })
+  ]));
 });
