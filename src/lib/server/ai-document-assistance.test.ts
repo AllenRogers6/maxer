@@ -324,6 +324,19 @@ describe('Resume Studio section rewrite guardrails', () => {
     )).toBe(false);
   });
 
+  it('allows evidence-backed hyphenated summary descriptors without treating them as names', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = 'Motivated and dependable individual with strong communication, customer service, and teamwork skills. Quick to learn new tasks, adapt to fast-paced environments, and provide friendly, professional service. Known for being reliable, organized, and maintaining a positive attitude while working independently or as part of a team.';
+    const revised = 'Customer-focused candidate with strong communication and teamwork skills. Quick to learn new procedures, stay organized, and provide reliable service.';
+    expect(validateResumeBuilderSectionRewrite('summary', original, revised, original, false, [], true)).toBe(true);
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      original,
+      'AcmeSoft-focused candidate with strong communication and teamwork skills.',
+      original
+    )).toBe(false);
+  });
+
   it('allows ordinary sentence-initial rewrite verbs without treating them as proper nouns', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     const original = 'Troubleshoot customer software problems and write support documentation.';
