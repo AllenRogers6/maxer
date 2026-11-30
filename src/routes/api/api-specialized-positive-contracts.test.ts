@@ -7,6 +7,9 @@ import { addManualJob } from '#lib/server/jobs.js';
 import { BROWSER_EXTENSION_PERMISSIONS } from '#lib/server/browser-extension-connections.js';
 
 import { GET as listApplications, POST as createApplication } from './applications/+server.js';
+import { GET as getApplicationPreparation, PATCH as patchApplicationPreparation } from './applications/[id]/preparation/+server.js';
+import { GET as getApplicationReview, POST as postApplicationReview } from './applications/[id]/review/+server.js';
+import { POST as postApplicationAnswer } from './applications/[id]/answers/+server.js';
 import { PATCH as updateApplication } from './applications/[id]/+server.js';
 import { PUT as saveInterviewPreparation } from './applications/[id]/interview-preparation/+server.js';
 import { PUT as saveOfferEvaluation } from './applications/[id]/offer-evaluation/+server.js';
@@ -25,6 +28,8 @@ import { POST as discoverCareerResources } from './career-learning-resources/dis
 import { POST as setCareerRecommendationPreference } from './career-learning-resources/recommendations/+server.js';
 import { POST as exportResumeBuilderDocument } from './resume-builder/+server.js';
 
+const answerBoundary = vi.hoisted(() => ({ questions: vi.fn(), save: vi.fn() }));
+
 const boundaries = vi.hoisted(() => ({
   rerank: vi.fn(),
   searchModels: vi.fn(),
@@ -34,6 +39,14 @@ const boundaries = vi.hoisted(() => ({
 vi.mock('#lib/server/local-ai-reranker.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/local-ai-reranker.js')>();
   return { ...actual, rerankTopJobsLocally: boundaries.rerank };
+});
+vi.mock('#lib/server/application-automation.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/application-automation.js')>();
+  return {
+    ...actual,
+    getApplicationBrowserQuestions: answerBoundary.questions,
+    saveApplicationAnswerDraft: answerBoundary.save
+  };
 });
 vi.mock('#lib/server/local-ai.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/local-ai.js')>();
@@ -80,6 +93,12 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  answerBoundary.questions.mockReset();
+  answerBoundary.questions.mockResolvedValue([{
+    id: 'screening-question-123',
+    prompt: 'Which troubleshooting tools have you used?'
+  }]);
+  answerBoundary.save.mockReset();
   boundaries.rerank.mockReset();
   boundaries.rerank.mockResolvedValue({
     orderedIds: ['synthetic-rerank-job'],
@@ -158,6 +177,55 @@ describe('application lifecycle routes', () => {
       notes: 'Synthetic application API lifecycle fixture.',
       preparationChecklist: checklist
     }, { id: application.id })), 'application PATCH');
+
+    const preparationRead = await getApplicationPreparation(event(
+      'GET',
+      '/api/applications/' + application.id + '/preparation',
+      undefined,
+      { id: application.id }
+    ));
+    assertSuccessful(preparationRead, 'application preparation GET');
+    const preparationSaved = await patchApplicationPreparation(event(
+      'PATCH',
+      '/api/applications/' + application.id + '/preparation',
+      { resumeId: null, tailoringId: null, coverLetterId: null, attachmentIds: [] },
+      { id: application.id }
+    ));
+    assertSuccessful(preparationSaved, 'application preparation PATCH');
+
+    const reviewRead = await getApplicationReview(event(
+      'GET',
+      '/api/applications/' + application.id + '/review',
+      undefined,
+      { id: application.id }
+    ));
+    assertSuccessful(reviewRead, 'application review GET');
+    assertSuccessful(await postApplicationReview(event(
+      'POST',
+      '/api/applications/' + application.id + '/review',
+      { action: 'edit' },
+      { id: application.id }
+    )), 'application review edit POST');
+
+    const savedAnswer = await postApplicationAnswer(event(
+      'POST',
+      '/api/applications/' + application.id + '/answers',
+      {
+        questionKey: 'screening-question-123',
+        prompt: 'Which troubleshooting tools have you used?',
+        answer: 'I have used shell tools, logs, and SQL queries to troubleshoot software issues.',
+        reviewed: true
+      },
+      { id: application.id }
+    ));
+    assertSuccessful(savedAnswer, 'application screening-answer POST');
+    expect(answerBoundary.save).toHaveBeenCalled();
+    expect(answerBoundary.save.mock.calls[0]?.slice(0, 4)).toEqual([
+      application.id,
+      'screening-question-123',
+      'I have used shell tools, logs, and SQL queries to troubleshoot software issues.',
+      true
+    ]);
 
     const interviewPreparation = await saveInterviewPreparation(event(
       'PUT',
@@ -364,7 +432,7 @@ describe('source lifecycle and defaults routes', () => {
       { id: source.id }
     ));
     assertSuccessful(history, 'source history GET');
-    expect(await history.json()).toEqual(expect.any(Array));
+    expect(await history.json()).toMatchObject({ events: expect.any(Array), hasMore: false });
 
     const defaults = await getSourceDefaults(event('GET', '/api/sources/policy-defaults'));
     assertSuccessful(defaults, 'source policy defaults GET');
