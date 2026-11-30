@@ -3248,6 +3248,8 @@ describe('adapter-driven document upload preflight', () => {
     expect(attachment).toContain('uploadSpec.confirmation');
     expect(plannerStart).toBeGreaterThanOrEqual(0);
     expect(plannerStart).toBeLessThan(attachmentStart);
+    expect(attachment.indexOf('planEmployerDocumentAssignments('))
+      .toBeLessThan(attachment.indexOf('mkdtempSync(join(tmpdir()'));
     expect(attachment.indexOf('isApplicationAdapterUploadContentAllowed'))
       .toBeLessThan(attachment.indexOf('mkdtempSync(join(tmpdir()'));
   });
