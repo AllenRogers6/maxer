@@ -87,7 +87,7 @@ function discoverProtectedApiOperations(): ApiOperation[] {
 
 const protectedApiOperations = discoverProtectedApiOperations();
 const ownerResourceOperations = protectedApiOperations.filter((operation) =>
-  operation.policy === 'owner-session' && /\\[[^\\]]+\\]/.test(operation.route)
+  operation.policy === 'owner-session' && /\[[^\]]+\]/.test(operation.route)
 );
 
 test.describe('complete unauthenticated API access matrix', () => {
