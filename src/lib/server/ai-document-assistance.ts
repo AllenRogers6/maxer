@@ -414,7 +414,7 @@ export type ResumeBuilderRewriteInput = {
 };
 
 function resumeTextSegments(value: string): string[] {
-  return value.split(/\\r?\\n|(?<=[.!?])\\s+/)
+  return value.split(/\r?\n|(?<=[.!?])\s+/)
     .map((segment) => normalizeAiText(segment))
     .filter((segment) => segment.length >= 5);
 }
@@ -449,7 +449,7 @@ export function validateResumeBuilderSectionRewrite(
   if (!limit || !original.trim() || !revised.trim() || revised.length > limit) return false;
   if (requireMeaningfulChange && normalizeAiText(original) === normalizeAiText(revised)) return false;
   if (hasCopiedOtherSectionContent(original, revised, otherSectionEvidence)) return false;
-  const factEvidence = profileEvidence + '\\n' + original;
+  const factEvidence = profileEvidence + '\n' + original;
   if (sectionId === 'skills') return validateSkillListRewrite(original, revised);
   if (!selectionOnly && sectionId === 'experience') return validateResumeExperienceRewrite(original, revised, factEvidence);
   return validateFactPreservingRewrite(original, revised, selectionOnly ? 0.25 : sectionId === 'summary' ? 0.18 : 0.22, factEvidence) &&
@@ -645,7 +645,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       const otherSectionEvidence = Object.entries(access.profileEvidence)
         .filter(([field, value]) => field !== selectedProfileField[input.sectionId] && Boolean(value))
         .map(([, value]) => value);
-      const requiresMeaningfulChange = /\\b(?:change|rewrite|tailor|match|adapt|align|target|improve|revise|update)\\b/i.test(instruction);
+      const requiresMeaningfulChange = /\b(?:change|rewrite|tailor|match|adapt|align|target|improve|revise|update)\b/i.test(instruction);
       const copiedOtherSectionContent = hasCopiedOtherSectionContent(original, result.data.revised, otherSectionEvidence);
       const unchanged = normalizeAiText(original) === normalizeAiText(result.data.revised);
       if (!validateResumeBuilderSectionRewrite(
