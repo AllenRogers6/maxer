@@ -1663,7 +1663,16 @@ export class PlaywrightBrowserDriver implements BrowserDriver {
         event: 'browser.playwright.start_failed',
         details: { provider, channel: browserChannel, headless, errorCode: failure.code }
       });
-      throw new BrowserDriverStartupError(failure.message, failure.code);
+      const startupDetail = process.env.MAXER_TEST_COMPONENT_HARNESS === '1'
+        ? (error instanceof Error ? error.message : String(error))
+          .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, '$1[redacted]@')
+          .replace(/\s+/g, ' ')
+          .slice(0, 1600)
+        : '';
+      throw new BrowserDriverStartupError(
+        startupDetail ? failure.message + ' Startup details: ' + startupDetail : failure.message,
+        failure.code
+      );
     }
   }
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { constants as fsConstants, accessSync, lstatSync, mkdtempSync, openSync, readSync, closeSync, rmSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { addManualJob } from '../src/lib/server/jobs.js';
 import { getDatabase } from '../src/lib/server/db/index.js';
@@ -32,7 +32,7 @@ assert.equal(runtimeInfo.isFile(), true, 'llama-server must be a regular file');
 assert.equal(runtimeInfo.isSymbolicLink(), false, 'llama-server must not be a symlink');
 assert.equal(modelInfo.isFile(), true, 'the embedding model must be a regular file');
 assert.equal(modelInfo.isSymbolicLink(), false, 'the embedding model must not be a symlink');
-assert.match(model.split(/[\\/]).at(-1) ?? '', /nomic.*embed.*text.*v?1[._-]?5.*\.gguf$/i);
+assert.match(basename(model), /nomic.*embed.*text.*v?1[._-]?5.*\.gguf$/i);
 assert.ok(modelInfo.size >= 1_048_576 && modelInfo.size <= 24 * 1024 ** 3);
 accessSync(runtime, fsConstants.X_OK);
 
