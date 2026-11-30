@@ -258,18 +258,6 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
             }
           });
           if (response.ok) {
-            const upload = await response.json();
-            if (typeof upload.attachmentId !== 'string' || !upload.attachmentId) {
-              document.querySelector('#upload-error').textContent = 'Upload response was invalid';
-              return;
-            }
-            input.removeAttribute('name');
-            const reference = document.createElement('input');
-            reference.type = 'hidden';
-            reference.name = 'resume';
-            reference.value = upload.attachmentId;
-            reference.dataset.maxerUploadReference = 'true';
-            input.form?.append(reference);
             document.querySelector('#resume-file-name').textContent = file.name;
             document.querySelector('#remove-resume').hidden = false;
           } else {
@@ -288,7 +276,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
       return {
         status: 201,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ accepted: true, attachmentId: 'lever-resume-attachment-12345' })
+        body: JSON.stringify({ accepted: true })
       };
     }
     return {
@@ -501,6 +489,18 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
             }
           });
           if (response.ok) {
+            const upload = await response.json();
+            if (typeof upload.attachmentId !== 'string' || !upload.attachmentId) {
+              document.querySelector('#upload-error').textContent = 'Upload response was invalid';
+              return;
+            }
+            input.removeAttribute('name');
+            const reference = document.createElement('input');
+            reference.type = 'hidden';
+            reference.name = 'resume';
+            reference.value = upload.attachmentId;
+            reference.dataset.maxerUploadReference = 'true';
+            input.form?.append(reference);
             document.querySelector('#resume-file-name').textContent = file.name;
             document.querySelector('#remove-resume').hidden = false;
           } else {
@@ -520,7 +520,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
       return {
         status: 201,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ accepted: true })
+        body: JSON.stringify({ accepted: true, attachmentId: 'lever-resume-attachment-12345' })
       };
     }
     if (request.method === 'POST' && url.pathname === '/confirmation') {
