@@ -22,6 +22,7 @@ import { GET as getSemanticRecommendations, POST as postSemanticRecommendations 
 import { POST as resetRecommendationSignals } from './recommendations/signals/reset/+server.js';
 import { POST as createSource, GET as listSources } from './sources/+server.js';
 import { GET as getSourceHistory } from './sources/[id]/history/+server.js';
+import { GET as getSourcePolicy, PUT as putSourceAccessPolicy } from './sources/[id]/policy/+server.js';
 import { GET as getSourceDefaults, PUT as putSourceDefaults } from './sources/policy-defaults/+server.js';
 import { POST as setupLocalAi } from './local-ai/setup/+server.js';
 import { POST as searchLocalAiModels } from './local-ai/search/+server.js';
@@ -485,6 +486,20 @@ describe('source lifecycle and defaults routes', () => {
     const source = await created.json() as { id: string };
     expect(source.id).toEqual(expect.any(String));
 
+    const trustedPermissions = await putSourcePermissions(event(
+      'PUT',
+      '/api/sources/' + source.id + '/permissions',
+      {
+        capabilities: SOURCE_JOB_CAPABILITIES.map((capability) => ({
+          capability,
+          usesDefault: false,
+          allowed: true
+        }))
+      },
+      { id: source.id }
+    ));
+    assertSuccessful(trustedPermissions, 'trusted ATS source permissions PUT');
+
     const listed = await listSources(event('GET', '/api/sources'));
     assertSuccessful(listed, 'sources GET');
     expect((await listed.json() as { sources: Array<{ id: string }> }).sources)
@@ -506,20 +521,38 @@ describe('source lifecycle and defaults routes', () => {
     }));
     expect(publicPage.status).toBe(201);
     const publicPageSource = await publicPage.json() as { id: string };
-    const allowedCapabilities = new Set(['jobs.discover', 'jobs.fetch_details']);
-    const permissionUpdate = await putSourcePermissions(event(
+    const policyRead = await getSourcePolicy(event(
+      'GET',
+      '/api/sources/' + publicPageSource.id + '/policy',
+      undefined,
+      { id: publicPageSource.id }
+    ));
+    assertSuccessful(policyRead, 'public page source access policy GET');
+    const evidenceUrl = 'https://careers.example.org/terms';
+    const policyUpdate = await putSourceAccessPolicy(event(
       'PUT',
-      '/api/sources/' + publicPageSource.id + '/permissions',
+      '/api/sources/' + publicPageSource.id + '/policy',
       {
+        status: 'approved',
+        evidenceUrl,
+        termsUrl: evidenceUrl,
+        attributionText: 'Synthetic source policy fixture.',
+        retentionDays: 90,
+        requestsPerMinute: 10,
+        maxPages: 3,
+        reviewNotes: 'Synthetic test-only public careers page permission.',
+        approvalExpiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
         capabilities: SOURCE_JOB_CAPABILITIES.map((capability) => ({
           capability,
+          allowed: true,
           usesDefault: false,
-          allowed: allowedCapabilities.has(capability)
+          permissionBasis: 'api_documentation',
+          evidenceUrl
         }))
       },
       { id: publicPageSource.id }
     ));
-    assertSuccessful(permissionUpdate, 'source permissions PUT');
+    assertSuccessful(policyUpdate, 'public page evidence-backed source policy PUT');
     const testedSource = await testPublicPageSource(event(
       'POST',
       '/api/sources/' + publicPageSource.id + '/test',
@@ -560,7 +593,7 @@ describe('Local AI and career resource discovery routes', () => {
 
     const discovered = await getLocalAiDiscovery(event('GET', '/api/local-ai/discover'));
     assertSuccessful(discovered, 'Local AI discovery GET');
-    expect((await discovered.json() as { models: Array<{ path: string }> }).models[0]?.path)
+    expect((await discovered.json() as { files: { models: Array<{ path: string }> } }).files.models[0]?.path)
       .toContain('nomic-embed-text-v1.5');
 
     const adopted = await postLocalAiDiscovery(event('POST', '/api/local-ai/discover', {
