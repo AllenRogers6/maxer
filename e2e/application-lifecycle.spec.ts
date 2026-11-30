@@ -1,0 +1,302 @@
+import { expect, test, type Page } from '@playwright/test';
+import { resolve } from 'node:path';
+import { attachSelectedApplicationDocumentsForSession } from '../src/lib/server/browser-assistance-attachments.js';
+import type {
+  BrowserAttachmentRuntime,
+  BrowserAttachmentSession,
+  BrowserLocator,
+  BrowserPage
+} from '../src/lib/server/browser-assistance-attachments.js';
+import {
+  attachBrowserUploadDiagnosticListeners,
+  BrowserUploadDiagnosticCollector,
+  type BrowserUploadNetworkDiagnostic
+} from '../src/lib/server/browser-upload-diagnostics.js';
+
+process.env.MAXER_DATA_DIR ??= resolve('.playwright-data');
+
+function makeResumePdf(): Buffer {
+  const text = 'Morgan Lee\\nMinneapolis MN\\nmorgan.lee@example.test\\nSupport Engineer\\nCustomer service and technical troubleshooting';
+  const stream = 'BT /F1 12 Tf 72 740 Td (' + text.replace(/\\\\/g, '\\\\\\\\').replace(/\\(/g, '\\\\(').replace(/\\)/g, '\\\\)').replace(/\\n/g, ') Tj 0 -18 Td (') + ') Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length ' + Buffer.byteLength(stream) + ' >>\\nstream\\n' + stream + '\\nendstream'
+  ];
+  let output = '%PDF-1.7\\n';
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(output, 'binary'));
+    output += (index + 1) + ' 0 obj\\n' + objects[index] + '\\nendobj\\n';
+  }
+  const xrefOffset = Buffer.byteLength(output, 'binary');
+  output += 'xref\\n0 ' + (objects.length + 1) + '\\n0000000000 65535 f \\n';
+  for (const offset of offsets.slice(1)) output += String(offset).padStart(10, '0') + ' 00000 n \\n';
+  output += 'trailer\\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\\nstartxref\\n' + xrefOffset + '\\n%%EOF\\n';
+  return Buffer.from(output, 'binary');
+}
+
+function wrapLocator(
+  page: Page,
+  selector: string,
+  uploadComplete: () => Promise<unknown>
+): BrowserLocator {
+  const locator = page.locator(selector);
+  return new Proxy(locator, {
+    get(target, property) {
+      if (property === 'setInputFiles') {
+        return async (paths: string[]) => {
+          await target.setInputFiles(paths);
+          await uploadComplete();
+        };
+      }
+      if (property === 'first' || property === 'nth' || property === 'locator') {
+        return (...args: unknown[]) => wrapLocator(
+          page,
+          selector + '::' + String(property) + '(' + String(args[0] ?? '') + ')',
+          uploadComplete
+        );
+      }
+      const value = Reflect.get(target, property, target) as unknown;
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  }) as unknown as BrowserLocator;
+}
+
+async function createOwner(page: Page): Promise<void> {
+  await page.context().clearCookies();
+  await page.goto('/?setup=account');
+  await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
+  const password = 'maxer-lifecycle-e2e-password';
+  await page.getByLabel('Create a password').fill(password);
+  await page.getByLabel('Confirm password').fill(password);
+  await page.getByRole('button', { name: 'Create local account' }).click();
+  await page.waitForURL('**/onboarding');
+  await page.getByLabel('Full name').fill('Morgan Lee');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('Search location').fill('Minneapolis, MN');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('I reviewed these details and confirm they accurately represent my profile and job-search preferences.').check();
+  await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
+  await page.waitForURL((url) => url.pathname === '/');
+  const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
+  await localAiSetup.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined);
+  if (await localAiSetup.isVisible()) await localAiSetup.getByRole('button', { name: 'Not now' }).click();
+}
+
+test('Auto Apply review gates, session recovery, Chromium attachment transfer, and submission evidence', async ({ page }) => {
+  test.setTimeout(180_000);
+  await createOwner(page);
+
+  const jobResponse = await page.request.post('/api/jobs', {
+    data: {
+      title: 'Application Lifecycle Support Engineer',
+      employerName: 'Synthetic Lifecycle Employer',
+      locationText: 'Remote · US',
+      url: 'https://jobs.lever.co/maxer-lifecycle/support-engineer',
+      descriptionText: 'Customer support, troubleshooting, documentation, and clear communication.'
+    }
+  });
+  expect(jobResponse.status()).toBe(201);
+  const job = await jobResponse.json() as { id: string };
+
+  const resumeResponse = await page.request.post('/api/resumes', {
+    multipart: {
+      file: {
+        name: 'morgan-lee-lifecycle-resume.pdf',
+        mimeType: 'application/pdf',
+        buffer: makeResumePdf()
+      }
+    }
+  });
+  expect(resumeResponse.status()).toBe(201);
+  const resumePayload = await resumeResponse.json() as { resume: { id: string } };
+
+  const applicationResponse = await page.request.post('/api/applications', { data: { jobId: job.id } });
+  expect(applicationResponse.status()).toBe(201);
+  const applicationPayload = await applicationResponse.json() as { id: string };
+  const applicationId = applicationPayload.id;
+
+  const preparation = await page.request.patch('/api/applications/' + applicationId + '/preparation', {
+    data: { resumeId: resumePayload.resume.id, tailoringId: null, coverLetterId: null, attachmentIds: [] }
+  });
+  expect(preparation.status()).toBe(200);
+  const review = await page.request.post('/api/applications/' + applicationId + '/review', {
+    data: { action: 'approve' }
+  });
+  expect(review.status()).toBe(200);
+
+  const sessionResponse = await page.request.post('/api/application-sessions', {
+    data: { applicationIds: [applicationId], mode: 'prepare', maxConcurrency: 1, dailyQuota: 4 }
+  });
+  expect(sessionResponse.status()).toBe(201);
+  const sessionPayload = await sessionResponse.json() as {
+    session: { id: string; items: Array<{ id: string }> };
+  };
+  const sessionId = sessionPayload.session.id;
+  const itemId = sessionPayload.session.items[0]!.id;
+
+  const firstClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next');
+  expect(firstClaim.status()).toBe(200);
+  expect(await firstClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 1 } });
+
+  const pause = await page.request.patch('/api/application-sessions/' + sessionId, { data: { action: 'pause' } });
+  expect(pause.status()).toBe(200);
+  const resume = await page.request.patch('/api/application-sessions/' + sessionId, { data: { action: 'resume' } });
+  expect(resume.status()).toBe(200);
+
+  const secondClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next');
+  expect(await secondClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 2 } });
+  const failedPreparation = await page.request.patch(
+    '/api/application-sessions/' + sessionId + '/items/' + itemId,
+    { data: { action: 'failed', message: 'Synthetic retryable preparation failure.' } }
+  );
+  expect(failedPreparation.status()).toBe(200);
+  const retry = await page.request.patch(
+    '/api/application-sessions/' + sessionId + '/items/' + itemId,
+    { data: { action: 'retry' } }
+  );
+  expect(retry.status()).toBe(200);
+  const thirdClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next');
+  expect(await thirdClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 3 } });
+
+  let uploadResponsePromise: Promise<import('@playwright/test').Response> = Promise.resolve(null as never);
+  let uploadTransferredBytes = 0;
+  await page.route('https://jobs.lever.co/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === 'POST' && url.pathname === '/uploads') {
+      uploadTransferredBytes = request.postDataBuffer()?.byteLength ?? 0;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ accepted: true }) });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: `<!doctype html>
+        <html><head><title>Synthetic Lever application</title></head><body>
+          <form>
+            <div data-testid="field">
+              <label for="resume-file">Upload resume</label>
+              <input id="resume-file" name="resume" type="file" accept=".pdf" required>
+              <span id="resume-file-name"></span>
+              <button id="remove-resume" type="button" hidden>Remove</button>
+              <span id="upload-error" role="alert"></span>
+            </div>
+          </form>
+          <script>
+            const input = document.querySelector('#resume-file');
+            input.addEventListener('change', async () => {
+              const file = input.files && input.files[0];
+              if (!file) return;
+              const form = new FormData();
+              form.append('resume', file);
+              const response = await fetch('/uploads', { method: 'POST', body: form });
+              if (response.ok) {
+                document.querySelector('#resume-file-name').textContent = file.name;
+                document.querySelector('#remove-resume').hidden = false;
+              } else {
+                document.querySelector('#upload-error').textContent = 'Upload failed';
+              }
+            });
+          </script>
+        </body></html>`
+    });
+  });
+
+  await page.goto('https://jobs.lever.co/maxer-lifecycle/application');
+  uploadResponsePromise = page.waitForResponse((response) =>
+    new URL(response.url()).hostname === 'jobs.lever.co' &&
+    new URL(response.url()).pathname === '/uploads'
+  );
+
+  const collector = new BrowserUploadDiagnosticCollector();
+  attachBrowserUploadDiagnosticListeners(page, collector);
+  let capturedDiagnostics: BrowserUploadNetworkDiagnostic[] = [];
+  const browserPage = {
+    url: () => page.url(),
+    isClosed: () => page.isClosed(),
+    locator: (selector: string) => wrapLocator(page, selector, () => uploadResponsePromise),
+    inspect: async () => ({
+      url: page.url(),
+      title: await page.title(),
+      text: await page.locator('body').innerText(),
+      httpStatus: 200,
+      applicationFormVisible: true
+    }),
+    startUploadDiagnostics: () => collector.start(),
+    stopUploadDiagnostics: () => {
+      capturedDiagnostics = collector.stop();
+      return capturedDiagnostics;
+    }
+  } as unknown as BrowserPage;
+  const attachmentSession: BrowserAttachmentSession = {
+    details: { applicationId, provider: 'lever', host: 'jobs.lever.co' },
+    page: browserPage,
+    driverSession: { isConnected: async () => true },
+    verifiedAttachments: [],
+    pendingAttachments: []
+  };
+  const attachmentRuntime: BrowserAttachmentRuntime = {
+    getSession: (requestedApplicationId) => requestedApplicationId === applicationId ? attachmentSession : null,
+    requireApplicationCapability: () => ({ host: 'jobs.lever.co' }),
+    requireRunningBrowserSession: async () => undefined
+  };
+
+  const attached = await attachSelectedApplicationDocumentsForSession(applicationId, attachmentRuntime);
+  const uploadResponse = await uploadResponsePromise;
+  expect(uploadResponse.status()).toBe(201);
+  expect(uploadTransferredBytes).toBeGreaterThan(makeResumePdf().length);
+  expect(attached).toEqual({
+    attachedCount: 1,
+    attachedFiles: ['morgan-lee-lifecycle-resume.pdf'],
+    notAttached: []
+  });
+  expect(attachmentSession.pendingAttachments).toEqual([]);
+  expect(attachmentSession.verifiedAttachments).toHaveLength(1);
+  expect(attachmentSession.verifiedAttachments[0]?.files[0]).toMatchObject({
+    name: 'morgan-lee-lifecycle-resume.pdf',
+    evidenceSource: 'maxer_upload_verified',
+    documentType: 'uploaded_resume',
+    format: 'pdf',
+    sha256: expect.stringMatching(/^[a-f0-9]{64}$/)
+  });
+  expect(capturedDiagnostics).toEqual(expect.arrayContaining([
+    expect.objectContaining({ phase: 'request', routeClass: 'upload', method: 'POST' }),
+    expect.objectContaining({ phase: 'response', status: 201, routeClass: 'upload' })
+  ]));
+  expect(JSON.stringify(capturedDiagnostics)).not.toContain('/uploads');
+
+  const ready = await page.request.patch(
+    '/api/application-sessions/' + sessionId + '/items/' + itemId,
+    { data: { action: 'mark_ready' } }
+  );
+  expect(ready.status()).toBe(200);
+
+  const submissionPreviewResponse = await page.request.get(
+    '/api/application-sessions/' + sessionId + '/items/' + itemId + '/submission'
+  );
+  expect(submissionPreviewResponse.status()).toBe(200);
+  const submissionPreview = await submissionPreviewResponse.json() as {
+    preview: { canSubmit: boolean; reasons: string[] };
+  };
+  expect(submissionPreview.preview.canSubmit).toBe(false);
+  expect(submissionPreview.preview.reasons.join(' ')).toMatch(/permission|browser|submission/i);
+
+  const manualEvidence = await page.request.patch(
+    '/api/application-sessions/' + sessionId + '/items/' + itemId,
+    { data: { action: 'record_submitted', confirmed: true } }
+  );
+  expect(manualEvidence.status()).toBe(200);
+  const finalSession = await page.request.get('/api/application-sessions/' + sessionId);
+  expect(await finalSession.json()).toMatchObject({
+    session: { status: 'completed', items: [{ id: itemId, status: 'submitted' }] }
+  });
+  const finalApplications = await page.request.get('/api/applications');
+  expect(await finalApplications.json()).toMatchObject({
+    applications: [expect.objectContaining({ id: applicationId, status: 'applied' })]
+  });
+});
