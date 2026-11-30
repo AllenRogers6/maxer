@@ -1574,7 +1574,7 @@
           {/if}
         </p>
         <p><strong>Storage:</strong> {formatLocalAiBytes(localAiOverview.hardware.storage.availableBytes)} available in {localAiOverview.hardware.storage.path}.</p>
-        {#if localAiWizardTask !== 'job-matching' && localAiOverview.jobMatchingModel.installable && !recommendationSemanticEnabled}
+        {#if localAiWizardTask !== 'job-matching' && localAiOverview.jobMatchingModel.installable && (!recommendationSemanticEnabled || !localAiOverview.jobMatchingModel.installed)}
           <label class="check-option"><input type="checkbox" bind:checked={localAiWizardIncludeJobMatching} />
             {localAiOverview.jobMatchingModel.installed
               ? 'Also enable semantic job matching using the installed Nomic model.'
