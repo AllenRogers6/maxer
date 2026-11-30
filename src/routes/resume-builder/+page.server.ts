@@ -5,6 +5,7 @@ import { listResumeBuilderDesigns } from '#lib/server/resume-builder-designs.js'
 import { getResumeTailoring } from '#lib/server/resume-tailorings.js';
 import { getDatabase } from '#lib/server/db/index.js';
 import { getAiProviderInfo } from '#lib/server/ai-document-assistance.js';
+import { getLocalAiSettings } from '#lib/server/local-ai.js';
 import type { PageServerLoad } from './$types.js';
 import type { ExtractedResumeProfile } from '#lib/server/resume-parsing.js';
 
@@ -67,6 +68,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
   if (!profile) throw redirect(303, '/resumes');
   const ai = getAiProviderInfo();
+  const aiJobContextEnabled = getLocalAiSettings().includeJobDescription;
   const jobOptions = getDatabase().sqlite.prepare(
     'SELECT j.id, j.title, j.employer_name AS employerName, COALESCE(a.status, d.state, \'saved\') AS status ' +
     'FROM job_postings j LEFT JOIN applications a ON a.job_posting_id = j.id ' +
@@ -85,7 +87,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     sourceKind,
     sourceId,
     sourceLabel,
-    ai: { provider: ai.label, available: ai.available },
+    ai: { provider: ai.label, available: ai.available, jobContextEnabled: aiJobContextEnabled },
     savedDesigns: listResumeBuilderDesigns(),
     jobOptions
   };
