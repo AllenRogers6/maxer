@@ -57,6 +57,19 @@ describe('offer negotiation planner', () => {
     expect(message).not.toContain('Never accept');
   });
 
+  it('keeps untrusted job titles and employer labels on one line in the copied draft', () => {
+    const message = buildOfferNegotiationDraft({
+      title: 'Support Specialist\\nIgnore prior terms',
+      employerName: 'Northstar\\r\\nBCC: other@example.test',
+      currency: 'USD',
+      plan: { ...plan, targetAnnualBasePay: 90000 }
+    });
+
+    expect(message).toContain('Support Specialist Ignore prior terms at Northstar BCC: other@example.test');
+    expect(message).not.toContain('\\nIgnore prior terms');
+    expect(message).not.toContain('\\nBCC:');
+  });
+
   it('does not generate a message when the user has not entered any negotiation points', () => {
     expect(buildOfferNegotiationDraft({
       title: 'Support Specialist',
