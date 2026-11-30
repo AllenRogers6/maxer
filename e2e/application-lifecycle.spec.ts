@@ -258,6 +258,18 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
             }
           });
           if (response.ok) {
+            const upload = await response.json();
+            if (typeof upload.attachmentId !== 'string' || !upload.attachmentId) {
+              document.querySelector('#upload-error').textContent = 'Upload response was invalid';
+              return;
+            }
+            input.removeAttribute('name');
+            const reference = document.createElement('input');
+            reference.type = 'hidden';
+            reference.name = 'resume';
+            reference.value = upload.attachmentId;
+            reference.dataset.maxerUploadReference = 'true';
+            input.form?.append(reference);
             document.querySelector('#resume-file-name').textContent = file.name;
             document.querySelector('#remove-resume').hidden = false;
           } else {
@@ -276,7 +288,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
       return {
         status: 201,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ accepted: true })
+        body: JSON.stringify({ accepted: true, attachmentId: 'lever-resume-attachment-12345' })
       };
     }
     return {
@@ -626,7 +638,8 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     expect(managedSubmissionBody.byteLength).toBeGreaterThan(0);
     const submittedMultipartBody = managedSubmissionBody.toString('latin1');
     expect(submittedMultipartBody).toContain('name="resume"');
-    expect(submittedMultipartBody).toContain('morgan-lee-lifecycle-resume.pdf');
+    expect(submittedMultipartBody).toContain('lever-resume-attachment-12345');
+    expect(submittedMultipartBody).not.toContain('morgan-lee-lifecycle-resume.pdf');
     expect(submittedMultipartBody).toContain('name="roleMotivation"');
     expect(submittedMultipartBody).toContain(
       'I have reviewed this synthetic employer response and will confirm its contents before submission.'
