@@ -1717,134 +1717,182 @@ export async function startLocalAiInstall(
   modelId?: string,
   options: { enableJobMatching?: boolean } = {}
 ): Promise<InstallState> {
-  const enableJobMatching = options.enableJobMatching === true;
-  if (process.env.NODE_ENV === 'production' && (kind === 'recommended' || kind === 'model' || (kind === 'embedding' && enableJobMatching))) {
-    await verifyLocalAiLinuxSandbox();
-  }
   if (installState?.status === 'running') throw new Error('A local AI installation is already running.');
-  const firstRun = getLocalAiSettings().setupCompletedAt === null;
-  const recommendedHardware = kind === 'recommended' ? await detectLocalAiHardware(true) : null;
-  const requireRecommendedHardware = () => {
-    if (!recommendedHardware) throw new Error('Hardware information is unavailable for the recommended setup.');
-    return recommendedHardware;
-  };
-  const chosen = modelId ?? (recommendedHardware ? recommendLocalAiModel(recommendedHardware).id : (await recommendLocalAiModelForCurrentHardware()).id);
-  const selectedGenerationModel = MODELS.find((item) => item.id === chosen);
-  const generationModelFits = kind === 'recommended' && recommendedHardware && selectedGenerationModel
-    ? localModelFitsHardware(selectedGenerationModel,recommendedHardware)
-    : false;
-  const embeddingModelFits = kind === 'recommended' && recommendedHardware
-    ? localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL,recommendedHardware)
-    : false;
-  const embeddingsOnly = kind === 'recommended' && !generationModelFits && embeddingModelFits;
-  const deterministicOnly = kind === 'recommended' && !generationModelFits && !embeddingModelFits;
-  if (kind === 'recommended' && enableJobMatching && !embeddingModelFits) {
-    throw new Error('The Nomic job-matching model does not fit the available RAM and CPU budget on this device.');
-  }
-  if (kind !== 'runtime' && kind !== 'embedding' && !MODELS.some((model) => model.id === chosen)) throw new Error('Choose a supported recommended model.');
+  const operationId = randomUUID();
   installState = {
-    id: randomUUID(), kind, status: 'running', phase: 'starting', message: 'Preparing local AI installation…',
-    modelId: kind === 'runtime' ? null : kind === 'embedding' ? RECOMMENDATION_EMBEDDING_MODEL.id : chosen, downloadedBytes: 0, totalBytes: null, error: null,
-    startedAt: new Date().toISOString(), completedAt: null
+    id: operationId,
+    kind,
+    status: 'running',
+    phase: 'assessment',
+    message: 'Checking hardware, storage, and runtime requirements…',
+    modelId: kind === 'embedding' ? RECOMMENDATION_EMBEDDING_MODEL.id : modelId ?? null,
+    downloadedBytes: 0,
+    totalBytes: null,
+    error: null,
+    startedAt: new Date().toISOString(),
+    completedAt: null
   };
+
+  let firstRun = false;
+  let recommendedHardware: LocalAiHardware | null = null;
+  let chosen = modelId ?? '';
+  let generationModelFits = false;
+  let embeddingModelFits = false;
+  let embeddingsOnly = false;
+  let deterministicOnly = false;
+  try {
+    if (process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
+    firstRun = getLocalAiSettings().setupCompletedAt === null;
+    if (kind === 'recommended' || kind === 'model' || kind === 'embedding') {
+      recommendedHardware = await detectLocalAiHardware(true);
+    }
+    if (kind === 'recommended' || kind === 'model') {
+      chosen = chosen || recommendLocalAiModel(recommendedHardware!).id;
+      const selected = MODELS.find((item) => item.id === chosen);
+      if (!selected) throw new Error('Choose a supported model from Maxer’s verified model catalogue.');
+      generationModelFits = localModelFitsHardware(selected, recommendedHardware!);
+      if (kind === 'model' && !generationModelFits) {
+        throw new Error('This model exceeds the current RAM or CPU compatibility budget. Choose a smaller compatible model or free system memory.');
+      }
+    }
+    if (recommendedHardware) embeddingModelFits = localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, recommendedHardware);
+    if (kind === 'embedding' && !embeddingModelFits) {
+      throw new Error('The Nomic job-matching model exceeds this device’s current RAM or CPU budget.');
+    }
+    embeddingsOnly = kind === 'recommended' && !generationModelFits && embeddingModelFits;
+    deterministicOnly = kind === 'recommended' && !generationModelFits && !embeddingModelFits;
+    if (kind === 'recommended' && options.enableJobMatching && !embeddingModelFits) {
+      throw new Error('The Nomic job-matching model does not fit the available RAM and CPU budget on this device.');
+    }
+    installState = {
+      ...installState,
+      modelId: kind === 'runtime' ? null : kind === 'embedding' ? RECOMMENDATION_EMBEDDING_MODEL.id : chosen || null,
+      phase: 'starting',
+      message: 'Preparing the verified local AI installation…'
+    };
+  } catch (error) {
+    installState = {
+      ...installState,
+      status: 'failed',
+      phase: 'failed',
+      message: error instanceof Error ? error.message : 'Local AI installation could not start.',
+      error: error instanceof Error ? error.message : 'Local AI installation could not start.',
+      completedAt: new Date().toISOString()
+    };
+    return installState;
+  }
+
   void (async () => {
     try {
       if (kind === 'embedding') {
+        if (!getLocalAiRuntimePath()) await installRuntime();
         await installRecommendationEmbeddingModel();
-        setInstallState({ status: 'completed', phase: 'complete', message: 'The Nomic job-matching model was downloaded and checksum-verified.', completedAt: new Date().toISOString() });
+        setInstallState({
+          status: 'completed',
+          phase: 'complete',
+          message: 'The Nomic job-matching model was downloaded, checksum-verified, and validated as GGUF.',
+          completedAt: new Date().toISOString()
+        });
         return;
       }
+
+      if (kind === 'runtime') {
+        await installRuntime();
+        setInstallState({
+          status: 'completed',
+          phase: 'complete',
+          message: 'The official llama.cpp runtime was installed and checksum-verified.',
+          completedAt: new Date().toISOString()
+        });
+        return;
+      }
+
+      const model = MODELS.find((item) => item.id === chosen);
+      const shouldInstallGenerationModel = kind === 'model' || (kind === 'recommended' && !embeddingsOnly && !deterministicOnly);
       let resolvedModelFiles: Awaited<ReturnType<typeof resolveModelArtifacts>> | undefined;
-      if ((kind === 'recommended' && !embeddingsOnly && !deterministicOnly) || kind === 'model') {
-        const model = MODELS.find((item) => item.id === chosen);
-        if (!model) throw new Error('Choose a supported recommended model.');
+      if (shouldInstallGenerationModel) {
+        if (!model) throw new Error('The selected model is not in Maxer’s verified catalogue.');
+        setInstallState({ phase: 'metadata', message: 'Verifying the model repository, Apache-2.0 license, revision, file size, and SHA-256…' });
         resolvedModelFiles = await resolveModelArtifacts(model);
         const totalBytes = resolvedModelFiles.reduce((total, item) => total + item.size, 0);
-        assertDiskSpace(getModelDiskRequirement(totalBytes) + (kind === 'recommended' ? 1024 * 1024 * 1024 : 0), model.name);
+        assertDiskSpace(getModelDiskRequirement(totalBytes) + 1024 * 1024 * 1024, model.name);
       }
-      if ((kind === 'recommended' && !deterministicOnly) || kind === 'runtime') await installRuntime();
+
+      if (!getLocalAiRuntimePath()) await installRuntime();
+
       if (deterministicOnly) {
         const timestamp = new Date().toISOString();
         await saveSettings({
-          ...recommendLocalAiSettings(requireRecommendedHardware()),
-          provider:'local',
-          enabled:false,
-          modelId:chosen,
-          setupCompletedAt:timestamp
+          ...recommendLocalAiSettings(recommendedHardware!),
+          provider: 'local',
+          enabled: false,
+          modelId: chosen,
+          setupCompletedAt: timestamp
         });
         getDatabase().sqlite.prepare('UPDATE preferences SET recommendation_semantic_enabled=0,recommendation_reranker_enabled=0 WHERE id=1').run();
-        if (firstRun) {
-          recordDiagnostic({
-            scope:'local-ai',
-            level:'info',
-            event:'local-ai.first_run.deterministic_only',
-            message:'Neither a local generation model nor the embedding model fit the detected hardware budget. Maxer left model execution disabled and retained deterministic document tools.',
-            details:{ modelId:chosen, cpuThreads:recommendedHardware?.cpuThreads ?? 0, totalMemoryBytes:recommendedHardware?.totalMemoryBytes ?? 0, availableMemoryBytes:recommendedHardware?.availableMemoryBytes ?? 0 }
-          });
-        }
         setInstallState({
-          status:'completed',
-          phase:'complete',
-          message:'This device is configured for deterministic document tools only. Neither the generation model nor the embedding model fits the available hardware budget, so no model files were downloaded.',
-          completedAt:timestamp
+          status: 'completed',
+          phase: 'complete',
+          message: 'No language or embedding model fits this device’s resource budget. Maxer left local generation disabled and retained its deterministic resume tools.',
+          completedAt: timestamp
         });
         return;
       }
+
       if (embeddingsOnly) {
-        setInstallState({ phase: 'embedding', message: 'The recommended language model exceeds this device’s hardware budget. Installing the smaller local embedding model instead…' });
+        setInstallState({ phase: 'embedding', message: 'Installing the compatible Nomic embedding model for semantic job matching…' });
         await installRecommendationEmbeddingModel();
         const timestamp = new Date().toISOString();
         await saveSettings({
-          ...recommendLocalAiSettings(requireRecommendedHardware()),
+          ...recommendLocalAiSettings(recommendedHardware!),
           provider: 'local',
           enabled: false,
           modelId: chosen,
           setupCompletedAt: timestamp
         });
         getDatabase().sqlite.prepare('UPDATE preferences SET recommendation_reranker_enabled=0 WHERE id=1').run();
-        const semantic = getDatabase().sqlite.prepare('SELECT recommendation_semantic_enabled AS enabled FROM preferences WHERE id=1').get() as { enabled:number }|undefined;
-        if (semantic?.enabled) {
-          enqueueRecommendationTask('job_embedding_batch','job-embedding-first-run:' + timestamp,{},5);
-          enqueueRecommendationTask('profile_embedding','profile-embedding-first-run:' + timestamp,{},5);
-        }
-        if (firstRun) {
-          recordDiagnostic({
-            scope:'local-ai',
-            level:'info',
-            event:'local-ai.first_run.embeddings_only',
-            message:'Local generation was skipped because the recommended model did not fit the detected hardware. Local embeddings and deterministic document tools were configured instead.',
-            details:{ modelId:chosen, cpuThreads:recommendedHardware?.cpuThreads ?? 0, totalMemoryBytes:recommendedHardware?.totalMemoryBytes ?? 0, availableMemoryBytes:recommendedHardware?.availableMemoryBytes ?? 0 }
-          });
-        }
         setInstallState({
-          status:'completed',
-          phase:'complete',
-          message:'This device is configured for local embeddings and deterministic document tools. Generation was not installed because the recommended model exceeds the available hardware budget.',
-          completedAt:new Date().toISOString()
+          status: 'completed',
+          phase: 'complete',
+          message: 'The Nomic job-matching model and llama.cpp runtime are installed. Resume and cover-letter generation remains disabled because no generation model fits this device.',
+          completedAt: timestamp
         });
         return;
       }
-      if ((kind === 'recommended' || kind === 'model') && !embeddingsOnly) await installModel(chosen, resolvedModelFiles);
-      if (kind === 'recommended' && enableJobMatching && !embeddingsOnly) await installRecommendationEmbeddingModel();
-      if (kind === 'recommended') {
-        const hardware = recommendedHardware ?? await detectLocalAiHardware(true);
-        const recommendedSettings = recommendLocalAiSettings(hardware);
-        await saveSettings({ ...recommendedSettings, provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
-        setInstallState({ phase: 'test', message: 'Running a local inference test on the selected model…' });
-        try {
-          await testLocalAi();
-        } catch (error) {
-          await saveSettings({ enabled: false });
-          throw new Error('The model and runtime were downloaded, but the first inference test failed. Maxer disabled local generation until the model is repaired or replaced. ' +
-            (error instanceof Error ? error.message : 'Unknown inference error.'));
-        }
-      } else if (kind === 'model') {
-        await saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString() });
+
+      if (!model || !resolvedModelFiles) throw new Error('The selected generation model could not be resolved.');
+      await installModel(chosen, resolvedModelFiles);
+      if (kind === 'recommended' && options.enableJobMatching) {
+        setInstallState({ phase: 'embedding', message: 'Installing the optional Nomic job-matching model…' });
+        await installRecommendationEmbeddingModel();
       }
-      setInstallState({ status: 'completed', phase: 'complete', message: 'Local AI is installed and ready.', completedAt: new Date().toISOString() });
+
+      const hardware = recommendedHardware ?? await detectLocalAiHardware(true);
+      await saveSettings({
+        ...recommendLocalAiSettings(hardware),
+        provider: 'local',
+        enabled: true,
+        modelId: chosen,
+        setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString()
+      });
+      setInstallState({ phase: 'test', message: 'Running a real local inference test with the selected model…' });
+      try {
+        await testLocalAi();
+      } catch (error) {
+        await saveSettings({ enabled: false });
+        throw new Error('The model and runtime were installed, but the inference test failed. Maxer disabled local generation until the model is repaired or replaced. ' +
+          (error instanceof Error ? error.message : 'Unknown inference error.'));
+      }
+      setInstallState({
+        status: 'completed',
+        phase: 'complete',
+        message: 'Local AI passed its inference test and Maxer has saved the recommended settings.',
+        completedAt: new Date().toISOString()
+      });
     } catch (error) {
       setInstallState({
-        status: 'failed', phase: 'failed',
+        status: 'failed',
+        phase: 'failed',
         message: error instanceof Error ? error.message : 'Local AI installation failed.',
         error: error instanceof Error ? error.message : 'Local AI installation failed.',
         completedAt: new Date().toISOString()
