@@ -6,7 +6,7 @@ import { BrowserWorkerEventChannel, type BrowserWorkerEventHandlers } from './br
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserChannel } from '../browser-channel.js';
-import { chromium, type Browser, type BrowserServer, type Dialog, type Locator, type Page } from 'playwright';
+import { chromium, type Browser, type BrowserServer, type Dialog, type Locator, type Page, type Route } from 'playwright';
 import { installBrowserPageHelpers } from './browser-page-helpers.js';
 import {
   BrowserUploadDiagnosticCollector,
@@ -121,6 +121,24 @@ export interface BrowserDriver {
   readonly name: BrowserDriverName;
   start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void, browserChannel?: BrowserChannel, browserTorEnabled?: boolean, browserTorPort?: number): Promise<BrowserDriverSession>;
 }
+
+export interface BrowserDriverFixtureRequest {
+  url: string;
+  method: string;
+  resourceType: string;
+  headers: Record<string, string>;
+  body: Buffer | null;
+}
+
+export interface BrowserDriverFixtureResponse {
+  status: number;
+  body: string | Buffer;
+  headers?: Record<string, string>;
+}
+
+export type BrowserDriverRequestInterceptor = (
+  request: BrowserDriverFixtureRequest
+) => Promise<BrowserDriverFixtureResponse | null>;
 
 export type BrowserDriverStartupErrorCode =
   | 'BROWSER_NOT_INSTALLED'
@@ -1222,7 +1240,9 @@ class PlaywrightPage implements BrowserPage {
   async close(): Promise<void> { await this.page.close(); }
 }
 
-class PlaywrightBrowserDriver implements BrowserDriver {
+export class PlaywrightBrowserDriver implements BrowserDriver {
+  constructor(private readonly requestInterceptor?: BrowserDriverRequestInterceptor) {}
+
   readonly name = 'playwright' as const;
   private browser: Browser | null = null;
   private activeSessionId: string | null = null;
@@ -1343,6 +1363,23 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           }
           await submissionPayloadGate.rejectUnpermittedRequest(route);
           return;
+        }
+        if (this.requestInterceptor) {
+          const fixture = await this.requestInterceptor({
+            url: requestUrl.toString(),
+            method,
+            resourceType,
+            headers,
+            body: request.postDataBuffer() ?? null
+          });
+          if (fixture) {
+            await route.fulfill({
+              status: fixture.status,
+              ...(fixture.headers ? { headers: fixture.headers } : {}),
+              body: fixture.body
+            });
+            return;
+          }
         }
         const gateResult = await submissionPayloadGate.inspect(route);
         if (gateResult === 'abort' || gateResult === 'continued') return;

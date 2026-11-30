@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Response } from '@playwright/test';
 import { resolve } from 'node:path';
 import { attachSelectedApplicationDocumentsForSession } from '../src/lib/server/browser-assistance-attachments.js';
+import { PlaywrightBrowserDriver, type BrowserPage } from '../src/lib/server/browser-driver.js';
 import type {
   BrowserAttachmentRuntime,
   BrowserAttachmentSession
@@ -215,112 +216,129 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   const thirdClaim = await page.request.post('/api/application-sessions/' + sessionId + '/next', { headers: { origin: 'http://127.0.0.1:4173' } });
   expect(await thirdClaim.json()).toMatchObject({ item: { id: itemId, status: 'preparing', attempts: 3 } });
 
-  let uploadResponsePromise: Promise<Response> = new Promise<Response>(() => undefined);
   let uploadTransferredBytes = 0;
-  await page.route('https://jobs.lever.co/**', async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (request.method() === 'POST' && url.pathname === '/uploads') {
-      uploadTransferredBytes = request.postDataBuffer()?.byteLength ?? 0;
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ accepted: true }) });
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: `<!doctype html>
-        <html><head><title>Synthetic Lever application</title></head><body>
-          <form>
-            <div data-testid="field">
-              <label for="resume-file">Upload resume</label>
-              <input id="resume-file" name="resume" type="file" accept=".pdf" required>
-              <span id="resume-file-name"></span>
-              <button id="remove-resume" type="button" hidden>Remove</button>
-              <span id="upload-error" role="alert"></span>
-            </div>
-          </form>
-          <script>
-            const input = document.querySelector('#resume-file');
-            input.addEventListener('change', async () => {
-              const file = input.files && input.files[0];
-              if (!file) return;
-              const form = new FormData();
-              form.append('resume', file);
-              const response = await fetch('/uploads', { method: 'POST', body: form });
-              if (response.ok) {
-                document.querySelector('#resume-file-name').textContent = file.name;
-                document.querySelector('#remove-resume').hidden = false;
-              } else {
-                document.querySelector('#upload-error').textContent = 'Upload failed';
-              }
-            });
-          </script>
-        </body></html>`
-    });
+  let resolveUpload: ((result: { status: number }) => void) | null = null;
+  const uploadResponsePromise = new Promise<{ status: number }>((resolve) => {
+    resolveUpload = resolve;
   });
-
-  await page.goto('https://jobs.lever.co/maxer-lifecycle/application');
-  uploadResponsePromise = page.waitForResponse((response) =>
-    new URL(response.url()).hostname === 'jobs.lever.co' &&
-    new URL(response.url()).pathname === '/uploads'
-  );
-
-  const collector = new BrowserUploadDiagnosticCollector();
-  attachBrowserUploadDiagnosticListeners(page, collector);
-  let capturedDiagnostics: BrowserUploadNetworkDiagnostic[] = [];
-  const browserPage = {
-    url: () => page.url(),
-    isClosed: () => page.isClosed(),
-    locator: (selector: string) => wrapLocator(page.locator(selector), () => uploadResponsePromise),
-    inspect: async () => ({
-      url: page.url(),
-      title: await page.title(),
-      text: await page.locator('body').innerText(),
-      httpStatus: 200,
-      applicationFormVisible: true
-    }),
-    startUploadDiagnostics: () => collector.start(),
-    stopUploadDiagnostics: () => {
-      capturedDiagnostics = collector.stop();
-      return capturedDiagnostics;
+  const fixtureMarkup = `<!doctype html>
+    <html><head><title>Synthetic Lever application</title></head><body>
+      <form class="application-form">
+        <div data-testid="field">
+          <label for="resume-file">Upload resume</label>
+          <input id="resume-file" name="resume" type="file" accept=".pdf" required>
+          <span id="resume-file-name"></span>
+          <button id="remove-resume" type="button" hidden>Remove</button>
+          <span id="upload-error" role="alert"></span>
+        </div>
+      </form>
+      <script>
+        const input = document.querySelector('#resume-file');
+        input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          const form = new FormData();
+          form.append('resume', file);
+          const response = await fetch('/uploads', { method: 'POST', body: form });
+          if (response.ok) {
+            document.querySelector('#resume-file-name').textContent = file.name;
+            document.querySelector('#remove-resume').hidden = false;
+          } else {
+            document.querySelector('#upload-error').textContent = 'Upload failed';
+          }
+        });
+      </script>
+    </body></html>`;
+  const driver = new PlaywrightBrowserDriver(async (request) => {
+    const url = new URL(request.url);
+    if (url.hostname !== 'jobs.lever.co') return null;
+    if (request.method === 'POST' && url.pathname === '/uploads') {
+      uploadTransferredBytes = request.body?.byteLength ?? 0;
+      resolveUpload?.({ status: 201 });
+      return {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ accepted: true })
+      };
     }
-  } as unknown as BrowserPage;
+    return {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+      body: fixtureMarkup
+    };
+  });
+  const managedBrowserSession = await driver.start(
+    'application-lifecycle-' + applicationId,
+    'https://jobs.lever.co/maxer-lifecycle/application',
+    'lever',
+    undefined,
+    true,
+    'jobs.lever.co'
+  );
+  expect(await managedBrowserSession.isConnected()).toBe(true);
+  const rawBrowserPage = managedBrowserSession.page;
+  let capturedDiagnostics: BrowserUploadNetworkDiagnostic[] = [];
+  const browserPage = new Proxy(rawBrowserPage, {
+    get(target, property) {
+      if (property === 'stopUploadDiagnostics') {
+        return () => {
+          capturedDiagnostics = target.stopUploadDiagnostics?.() ?? [];
+          return capturedDiagnostics;
+        };
+      }
+      const value = Reflect.get(target, property, target) as unknown;
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  }) as BrowserPage;
   const attachmentSession: BrowserAttachmentSession = {
     details: { applicationId, provider: 'lever', host: 'jobs.lever.co' },
     page: browserPage,
-    driverSession: { isConnected: async () => true },
+    driverSession: managedBrowserSession,
     verifiedAttachments: [],
     pendingAttachments: []
   };
   const attachmentRuntime: BrowserAttachmentRuntime = {
     getSession: (requestedApplicationId) => requestedApplicationId === applicationId ? attachmentSession : null,
     requireApplicationCapability: () => ({ host: 'jobs.lever.co' }),
-    requireRunningBrowserSession: async () => undefined
+    requireRunningBrowserSession: async (session) => {
+      if (!(await session.driverSession.isConnected()) || await session.page.isClosed()) {
+        throw new Error('The managed Chromium browser session is no longer connected.');
+      }
+    }
   };
 
-  const attached = await attachSelectedApplicationDocumentsForSession(applicationId, attachmentRuntime);
-  const uploadResponse = await uploadResponsePromise;
-  expect(uploadResponse.status()).toBe(201);
-  expect(uploadTransferredBytes).toBeGreaterThan(makeResumePdf().length);
-  expect(attached).toEqual({
-    attachedCount: 1,
-    attachedFiles: ['morgan-lee-lifecycle-resume.pdf'],
-    notAttached: []
-  });
-  expect(attachmentSession.pendingAttachments).toEqual([]);
-  expect(attachmentSession.verifiedAttachments).toHaveLength(1);
-  expect(attachmentSession.verifiedAttachments[0]?.files[0]).toMatchObject({
-    name: 'morgan-lee-lifecycle-resume.pdf',
-    evidenceSource: 'maxer_upload_verified',
-    documentType: 'uploaded_resume',
-    format: 'pdf',
-    sha256: expect.stringMatching(/^[a-f0-9]{64}$/)
-  });
-  expect(capturedDiagnostics).toEqual(expect.arrayContaining([
-    expect.objectContaining({ phase: 'request', routeClass: 'upload', method: 'POST' }),
-    expect.objectContaining({ phase: 'response', status: 201, routeClass: 'upload' })
-  ]));
-  expect(JSON.stringify(capturedDiagnostics)).not.toContain('/uploads');
+  try {
+    const attached = await attachSelectedApplicationDocumentsForSession(applicationId, attachmentRuntime);
+    const uploadResponse = await uploadResponsePromise;
+    expect(uploadResponse.status).toBe(201);
+    expect(uploadTransferredBytes).toBeGreaterThan(makeResumePdf().length);
+    expect(attached).toEqual({
+      attachedCount: 1,
+      attachedFiles: ['morgan-lee-lifecycle-resume.pdf'],
+      notAttached: []
+    });
+    expect(attachmentSession.pendingAttachments).toEqual([]);
+    expect(attachmentSession.verifiedAttachments).toHaveLength(1);
+    expect(attachmentSession.verifiedAttachments[0]?.files[0]).toMatchObject({
+      name: 'morgan-lee-lifecycle-resume.pdf',
+      evidenceSource: 'maxer_upload_verified',
+      documentType: 'uploaded_resume',
+      format: 'pdf',
+      sha256: expect.stringMatching(/^[a-f0-9]{64}$/)
+    });
+    expect(capturedDiagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ phase: 'request', routeClass: 'upload', method: 'POST' }),
+      expect.objectContaining({ phase: 'response', status: 201, routeClass: 'upload' })
+    ]));
+    expect(JSON.stringify(capturedDiagnostics)).not.toContain('/uploads');
+
+    await managedBrowserSession.pause();
+    expect(await managedBrowserSession.isPaused()).toBe(true);
+    await managedBrowserSession.resume();
+    expect(await managedBrowserSession.isPaused()).toBe(false);
+  } finally {
+    await managedBrowserSession.close();
+  }
 
   const ready = await page.request.patch(
     '/api/application-sessions/' + sessionId + '/items/' + itemId,
