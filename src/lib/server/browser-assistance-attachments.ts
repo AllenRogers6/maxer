@@ -1168,7 +1168,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           acceptSpec: lastObservedInput?.accept || 'not_available',
           verificationPolls,
           networkEventCount: uploadNetworkEvents.length
-        }, confirmedUpload || pageLevelUploadConfirmed ? 'info' : 'warn');
+        }, uploadConfirmed ? 'info' : 'warn');
         if (!uploadConfirmed) {
           const clearUnconfirmedSelection = shouldClearUnconfirmedEmployerFileSelection({
             hadExistingSelection: expectedInput.hasFiles,
