@@ -36,14 +36,13 @@ vi.mock('./browser-debug.js', () => ({
 const applicationId = 'application-1';
 const sourcePdf = Buffer.from('%PDF-1.7 synthetic Maxer resume fixture');
 
-function createBrowserPage() {
+function createBrowserPage(employerUrl = 'https://jobs.lever.co/acme/software-engineer') {
   document.body.innerHTML = [
     '<form class="application-form">',
     '  <div data-testid="field">',
     '    <label for="resume-file">Resume</label>',
     '    <input id="resume-file" name="resume" type="file" accept=".pdf" required>',
     '    <span id="resume-filename"></span>',
-    '    <button id="remove-resume" type="button" hidden>Remove</button>',
     '  </div>',
     '  <label for="first-name">First name</label>',
     '  <input id="first-name" name="firstName" type="text" value="Synthetic Applicant">',
@@ -51,12 +50,10 @@ function createBrowserPage() {
   ].join('');
   const fileInput = document.querySelector<HTMLInputElement>('#resume-file');
   const filename = document.querySelector<HTMLElement>('#resume-filename');
-  const remove = document.querySelector<HTMLButtonElement>('#remove-resume');
-  if (!fileInput || !filename || !remove) throw new Error('The synthetic upload form did not mount.');
+  if (!fileInput || !filename) throw new Error('The synthetic upload form did not mount.');
 
   fileInput.addEventListener('change', () => {
     filename.textContent = Array.from(fileInput.files ?? []).map((file) => file.name).join(', ');
-    remove.hidden = false;
   });
 
   let temporaryFilePath = '';
@@ -90,10 +87,10 @@ function createBrowserPage() {
   }) as BrowserLocator;
 
   const page = {
-    url: async () => 'https://jobs.lever.co/acme/software-engineer',
+    url: async () => employerUrl,
     locator: (selector: string) => makeLocator(selector, Array.from(document.querySelectorAll(selector))),
     inspect: async () => ({
-      url: 'https://jobs.lever.co/acme/software-engineer',
+      url: employerUrl,
       title: 'Synthetic employer application',
       text: document.body.textContent ?? '',
       httpStatus: 200,
@@ -208,7 +205,7 @@ describe('browser attachment-service transfer integration', () => {
   });
 
   it('rejects manual-only adapters before loading selected document bytes', async () => {
-    const browser = createBrowserPage();
+    const browser = createBrowserPage('https://apply.workable.com/acme/software-engineer');
     const { runtime } = createRuntime(browser.page, 'workable', 'apply.workable.com');
 
     await expect(attachSelectedApplicationDocumentsForSession(applicationId, runtime))
