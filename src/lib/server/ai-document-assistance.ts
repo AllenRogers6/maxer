@@ -32,7 +32,7 @@ const letterSchema = z.object({
 }).strict();
 
 export class AiAssistanceError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly code?: string) {
     super(message);
     this.name = 'AiAssistanceError';
   }
@@ -642,16 +642,19 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
 
   try {
     let feedback: string | undefined;
+    let validationFailureCode = 'resume_section_validation_failed';
     for (let attempt = 0; attempt < 2; attempt += 1) {
       let parsed: unknown;
       try { parsed = JSON.parse(await requestOutput(feedback)); }
       catch (error) {
         if (error instanceof AiAssistanceError) throw error;
+        validationFailureCode = 'invalid_model_json';
         feedback = 'The prior response was invalid JSON. Return only the required revised property.';
         continue;
       }
       const result = outputSchema.safeParse(parsed);
       if (!result.success) {
+        validationFailureCode = 'invalid_output_schema';
         feedback = 'Return one non-empty revised string within the specified length limit and no other properties.';
         continue;
       }
@@ -670,6 +673,17 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
         otherSectionEvidence,
         requiresMeaningfulChange
       )) {
+        validationFailureCode = copiedOtherSectionContent
+          ? 'copied_other_section_content'
+          : unchanged && requiresMeaningfulChange
+            ? 'unchanged_section'
+            : input.sectionId === 'skills'
+              ? 'skills_rewrite_not_supported'
+              : input.sectionId === 'experience'
+                ? 'experience_structure_or_fact_check_failed'
+                : input.sectionId === 'summary'
+                  ? 'summary_fact_check_failed'
+                  : 'section_fact_check_failed';
         feedback = copiedOtherSectionContent
           ? 'The previous response copied a line from another resume section. Return only the selected section. Do not append shift labels, role lines, dates, job schedules, or any other section content.'
           : unchanged && requiresMeaningfulChange
@@ -684,9 +698,9 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       updateOutcome('succeeded');
       return { content: result.data.revised, provider: providerInfo.label };
     }
-    throw new AiAssistanceError('The AI response could not pass Maxer’s resume accuracy checks. Your original section has not been changed.', 422);
+    throw new AiAssistanceError('The AI response could not pass Maxer’s resume accuracy checks. Your original section has not been changed.', 422, validationFailureCode);
   } catch (error) {
-    updateOutcome('failed', error instanceof AiAssistanceError && error.status >= 500 ? 'provider_or_validation' : 'request');
+    updateOutcome('failed', error instanceof AiAssistanceError ? error.code ?? (error.status >= 500 ? 'provider_or_validation' : 'request') : 'unexpected_error');
     if (error instanceof AiAssistanceError) throw error;
     throw new AiAssistanceError('AI assistance failed. Your original section has not been changed.', 502);
   }
