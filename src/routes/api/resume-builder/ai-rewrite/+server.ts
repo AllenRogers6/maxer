@@ -49,7 +49,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     });
     return json({ ...result, changed: true });
   } catch (error) {
-    if (error instanceof AiAssistanceError) return json({ error: error.message }, { status: error.status });
+    if (error instanceof AiAssistanceError) return json({
+      error: error.message,
+      ...(error.code ? { code: error.code } : {})
+    }, { status: error.status });
     return json({ error: 'AI assistance failed. Your local resume draft has not been changed.' }, { status: 502 });
   }
 };
