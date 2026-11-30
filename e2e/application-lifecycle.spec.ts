@@ -338,7 +338,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     expect(uploadResponse.status).toBe(201);
     expect(uploadFileSize).toBe(makeResumePdf().length);
     expect(uploadFileSha256).toBe(createHash('sha256').update(makeResumePdf()).digest('hex'));
-    expect(uploadContentType).toMatch(/^multipart\\/form-data;\\s*boundary=/i);
+    expect(uploadContentType).toMatch(/^multipart\/form-data;\s*boundary=/i);
     expect(uploadTransferredBytes).toBeGreaterThan(makeResumePdf().length);
     expect(attached).toEqual({
       attachedCount: 1,
