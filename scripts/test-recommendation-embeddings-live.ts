@@ -12,15 +12,20 @@ import {
 import {
   embedRecommendationJobsBatch,
   embedRecommendationProfile,
+  getSemanticRecommendationCandidates,
   stopRecommendationEmbeddingServer
 } from '../src/lib/server/recommendation-embeddings.js';
 
-const runtimePath = process.env.MAXER_RECOMMENDATION_LIVE_RUNTIME?.trim();
-const modelPath = process.env.MAXER_RECOMMENDATION_LIVE_MODEL?.trim();
+// Prefer the exact runtime and Nomic model already configured in Maxer. Explicit
+// environment overrides are useful for CI or an alternate local installation.
+const configuredRuntime = getLocalAiRuntimePath();
+const configuredModel = getRecommendationEmbeddingModelPath();
+const runtimePath = process.env.MAXER_RECOMMENDATION_LIVE_RUNTIME?.trim() || configuredRuntime;
+const modelPath = process.env.MAXER_RECOMMENDATION_LIVE_MODEL?.trim() || configuredModel;
 if (!runtimePath || !modelPath) {
   throw new Error(
-    'Set MAXER_RECOMMENDATION_LIVE_RUNTIME to an executable llama-server path and ' +
-    'MAXER_RECOMMENDATION_LIVE_MODEL to an existing Nomic Embed Text v1.5 GGUF file.'
+    'Install llama.cpp and Nomic Embed Text v1.5 in Maxer Local AI Settings, or set ' +
+    'MAXER_RECOMMENDATION_LIVE_RUNTIME and MAXER_RECOMMENDATION_LIVE_MODEL to their file paths.'
   );
 }
 
@@ -84,17 +89,31 @@ try {
     url: 'https://live-embedding-smoke.example.test/support',
     descriptionText: 'Troubleshoot software systems, investigate customer issues, document technical resolutions, and support users.'
   });
-
-  const jobs = await embedRecommendationJobsBatch(1);
-  assert.equal(jobs.embedded, 1, 'the real model must generate and persist one job embedding');
-  const jobVector = database.prepare(
-    'SELECT model_id AS modelId, dimensions, length(embedding) AS byteLength FROM recommendation_job_embeddings WHERE job_posting_id = ?'
-  ).get(job.id) as { modelId: string; dimensions: number; byteLength: number } | undefined;
-  assert.deepEqual(jobVector, {
-    modelId: 'nomic-embed-text-v1.5:layernorm-matryoshka-v2',
-    dimensions: 768,
-    byteLength: 3072
+  const unrelatedJob = addManualJob({
+    title: 'Live embedding smoke Astrophysics Researcher',
+    employerName: 'Maxer Live Embedding Fixture',
+    locationText: 'On-site · US',
+    url: 'https://live-embedding-smoke.example.test/astrophysics',
+    descriptionText: 'Develop numerical models of stellar evolution, analyze telescope observations, simulate gravitational systems, and publish astrophysics research.'
   });
+
+  const jobs = await embedRecommendationJobsBatch(2);
+  assert.equal(jobs.embedded, 2, 'the real model must generate and persist both job embeddings');
+  const jobVectors = database.prepare(
+    'SELECT job_posting_id AS jobId, model_id AS modelId, dimensions, length(embedding) AS byteLength FROM recommendation_job_embeddings WHERE job_posting_id IN (?, ?) ORDER BY job_posting_id'
+  ).all(job.id, unrelatedJob.id) as Array<{ jobId: string; modelId: string; dimensions: number; byteLength: number }>;
+  assert.equal(jobVectors.length, 2);
+  for (const vector of jobVectors) {
+    assert.equal(vector.modelId, 'nomic-embed-text-v1.5:layernorm-matryoshka-v2');
+    assert.equal(vector.dimensions, 768);
+    assert.equal(vector.byteLength, 3072);
+  }
+  const repeatedBatch = await embedRecommendationJobsBatch(2);
+  assert.equal(repeatedBatch.embedded, 0, 'unchanged real-model embeddings must be idempotent');
+
+  database.prepare(
+    "UPDATE preferences SET recommendation_semantic_enabled = 1 WHERE id = 1"
+  ).run();
 
   const profile = await embedRecommendationProfile();
   assert.equal(profile.embedded, true, 'the real model must generate and persist the search-profile embedding');
@@ -104,8 +123,17 @@ try {
   ).get() as { dimensions: number; byteLength: number } | undefined;
   assert.deepEqual(profileVector, { dimensions: 768, byteLength: 3072 });
 
+  const ranked = getSemanticRecommendationCandidates(20);
+  const relevantIndex = ranked.findIndex((candidate) => candidate.id === job.id);
+  const unrelatedIndex = ranked.findIndex((candidate) => candidate.id === unrelatedJob.id);
+  assert.notEqual(relevantIndex, -1, 'the live model must retrieve the profile-relevant support job');
+  assert.ok(
+    unrelatedIndex === -1 || relevantIndex < unrelatedIndex,
+    'the live model must rank the support job above the unrelated astrophysics job'
+  );
+
   process.stdout.write(
-    'Live recommendation embedding smoke passed using the configured local llama.cpp executable and Nomic GGUF model.\n'
+    'Live recommendation embedding smoke passed: the configured llama.cpp runtime generated job and profile vectors, persisted 768-dimensional embeddings, preserved idempotency, and ranked the relevant synthetic job ahead of the unrelated fixture.\\n'
   );
 } finally {
   stopRecommendationEmbeddingServer();
