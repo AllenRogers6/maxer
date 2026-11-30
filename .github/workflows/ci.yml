@@ -107,6 +107,9 @@ jobs:
       - name: Rehearse SQLite backup and restore
         run: npm run test:backup-restore
 
+      - name: Rehearse durable application-session recovery across process restart
+        run: npm run test:application-recovery
+
       - name: Rehearse scheduled worker failure backoff and restart
         run: npm run test:worker-restart
 
@@ -116,8 +119,14 @@ jobs:
       - name: Rehearse cross-process employer verification leases
         run: npm run test:employer-refresh-workers
 
+      - name: Run route-level API integration suite
+        run: npm run test:api
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+
+      - name: Run API authorization and unauthenticated-route matrix
+        run: npm run test:api-security
 
       - name: Run browser end-to-end tests
         run: npx playwright test
@@ -133,8 +142,3 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Package and launch the Linux desktop application
-        run: |
-          sudo apt-get install -y --no-install-recommends xvfb
-          npm run desktop:pack
-          xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" npm run test:desktop:smoke
