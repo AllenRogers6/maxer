@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { getLocalAiOverview, startLocalAiInstall, updateLocalAiSettings, type LocalAiSettings } from '#lib/server/local-ai.js';
+import { detectLocalAiHardware, getLocalAiOverview, startLocalAiInstall, updateLocalAiSettings, type LocalAiSettings } from '#lib/server/local-ai.js';
 import type { RequestHandler } from './$types.js';
 
 const settingsSchema = z.object({
@@ -40,9 +40,12 @@ const settingsSchema = z.object({
   searchEndpoint: z.string().max(2048).optional()
 }).strict().refine((value) => Object.keys(value).length > 0);
 
-export const GET: RequestHandler = async ({ locals }) => {
+export const GET: RequestHandler = async ({ locals, url }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  return json({ overview: await getLocalAiOverview() });
+  if (url.searchParams.get('refreshHardware') === '1') await detectLocalAiHardware(true);
+  return json({ overview: await getLocalAiOverview() }, {
+    headers: { 'cache-control': 'no-store' }
+  });
 };
 
 
