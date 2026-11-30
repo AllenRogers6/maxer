@@ -70,7 +70,8 @@
     "test:coverage": "svelte-kit sync && vitest run --coverage",
     "test:component-dom": "svelte-kit sync && vitest run src/lib/components/ui/DisclosureSection.dom.test.ts src/lib/components/ui/ToastHost.dom.test.ts src/lib/components/ui/Dialog.dom.test.ts src/lib/components/ui/Select.dom.test.ts",
     "test:desktop:smoke": "node scripts/test-desktop-smoke.mjs",
-    "test:application-recovery": "tsx scripts/rehearse-application-session-recovery.ts"
+    "test:application-recovery": "tsx scripts/rehearse-application-session-recovery.ts",
+    "test:recommendation-embeddings-live": "tsx scripts/test-recommendation-embeddings-live.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",

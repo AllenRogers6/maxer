@@ -20,6 +20,7 @@ Maxer uses a layered test strategy. A passing unit suite is necessary but does n
 | Operational rehearsals | Backup/restore, worker restart, active-crawl recovery, and cross-process verification | Rehearsal scripts |
 | Document interoperability | Generated PDF/DOCX opening and rendering through external tools | `npm run test:document-exports` |
 | Mutation testing | Whether focused tests detect deliberate changes in application-adapter logic | `npm run test:mutation` |
+| Live recommendation embedding smoke | Real llama.cpp startup, Nomic GGUF embeddings, and temporary-database persistence; requires already-installed local assets | `npm run test:recommendation-embeddings-live` |
 
 ## Local commands
 
@@ -56,6 +57,8 @@ npm run test:feature-journeys
 npm run test:component-dom
 npm run test:coverage
 npm run test:mutation
+# Optional: set MAXER_RECOMMENDATION_LIVE_RUNTIME and MAXER_RECOMMENDATION_LIVE_MODEL first
+npm run test:recommendation-embeddings-live
 ```
 
 Run browser and operational checks:
