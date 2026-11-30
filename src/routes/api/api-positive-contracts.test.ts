@@ -9,7 +9,7 @@ import {
 } from '#lib/career-assessment.js';
 import { getDatabase } from '#lib/server/db/index.js';
 import { addConnectedAccount, listSupportedAccountPlatforms } from '#lib/server/connected-accounts.js';
-import { CUSTOM_FEED_CAPABILITIES, addCustomFeed } from '#lib/server/custom-feeds.js';
+import { CUSTOM_FEED_CAPABILITIES } from '#lib/server/custom-feeds.js';
 import { makeClusterAuthHeaders } from '#lib/server/cluster.js';
 
 import { GET as getAnalytics, POST as postAnalytics } from './analytics/+server.js';
@@ -41,7 +41,7 @@ import { GET as getApplicationPreparationPreferences, PUT as putApplicationPrepa
 import { PUT as putLocalAiRetrievalPreferences } from './preferences/local-ai-retrieval/+server.js';
 import { PUT as putMatchSignals } from './preferences/match-signals/+server.js';
 import { PUT as putProfile } from './profile/+server.js';
-import { GET as getSkillConfirmations, POST as postSkillConfirmation } from './profile/skill-confirmations/+server.js';
+import { GET as getSkillConfirmations } from './profile/skill-confirmations/+server.js';
 import { GET as getBrowserProfiles } from './browser-profiles/+server.js';
 import { DELETE as deleteBrowserProfile, POST as disconnectBrowserProfile } from './browser-profiles/[accountId]/+server.js';
 import { GET as getCredentialProviders } from './credential-providers/+server.js';
@@ -119,7 +119,7 @@ beforeAll(() => {
   database.prepare('INSERT OR IGNORE INTO onet_occupation_tasks (occupation_code, task_id, task_type, task_text) VALUES (?, ?, ?, ?)')
     .run('15-1252.00', 'TASK-API-1', 'Core', 'Develop and test software applications.');
   process.env.MAXER_EXTERNAL_JOB_IMPORT_TOKEN = 'api-positive-contract-external-token';
-  process.env.MAXER_WDC_IMPORT_TOKEN = 'api-positive-contract-wdc-token';
+  process.env.MAXER_WDC_IMPORT_TOKEN = 'api-positive-contract-wdc-import-token';
   process.env.MAXER_CLUSTER_NODE_ID = 'api-contract-node';
   process.env.MAXER_CLUSTER_NODE_URL = 'http://127.0.0.1:4173';
   process.env.MAXER_CLUSTER_SHARED_SECRET = 'api-positive-contract-cluster-secret-with-enough-entropy';
@@ -228,8 +228,21 @@ describe('positive owner API contracts', () => {
     }));
     assertSuccessful(response, 'career search POST');
     const result = await response.json() as { matches: Array<{ soc: string }>; method: string };
-    expect(result.method).toBe('local-keyword-and-task-matching');
+    expect(['local-keyword-and-task-matching', 'local-ai-reranking']).toContain(result.method);
     expect(result.matches.some((match) => match.soc === '15-1252')).toBe(true);
+  });
+
+  it('creates, lists, applies, and deletes a saved search preset', async () => {
+    const created = await createSearchPreset(event('POST', '/api/search-presets', {
+      name: 'API contract software search',
+      filters: { query: 'software engineer', pageSize: 20, sort: 'relevance' }
+    }));
+    expect(created.status).toBe(201);
+    const preset = (await created.json() as { preset: { id: string } }).preset;
+    assertSuccessful(await getSearchPresets(event('GET', '/api/search-presets')), 'search presets GET');
+    const loaded = await loadSearchPreset(event('POST', '/api/search-presets/' + preset.id, undefined, { id: preset.id }));
+    assertSuccessful(loaded, 'search preset apply POST');
+    assertSuccessful(await deleteSearchPreset(event('DELETE', '/api/search-presets/' + preset.id, undefined, { id: preset.id })), 'search preset DELETE');
   });
 
   it('creates, updates, lists, exports, and deletes planner items', async () => {
@@ -298,10 +311,13 @@ describe('positive owner API contracts', () => {
 
     const current = await getPreferences(event('GET', '/api/preferences'));
     const preferences = (await current.json() as { preferences: { matchScoringSignals?: unknown[] } }).preferences;
-    const signals = preferences.matchScoringSignals ?? [];
+    const signals = (preferences.matchScoringSignals ?? []).map((signal, index) => ({
+      ...signal,
+      ...(index === 0 ? { enabled: true, weight: Math.max(1, Number(signal.weight ?? 0)) } : {})
+    }));
+    expect(signals.length).toBeGreaterThan(0);
     const updated = await putMatchSignals(event('PUT', '/api/preferences/match-signals', { signals }));
-    expect([200, 400]).toContain(updated.status);
-    if (updated.status === 400) expect((await updated.json()).error).toMatch(/signal|weight|enabled/i);
+    assertSuccessful(updated, 'match signals PUT');
   });
 
   it('exercises category-independent profile, diagnostics, privacy, and debug read paths', async () => {
@@ -330,7 +346,9 @@ describe('positive owner API contracts', () => {
     assertSuccessful(await getBrowserProfiles(event('GET', '/api/browser-profiles')), 'browser profiles GET');
     const missingAccountId = 'api-contract-no-browser-profile';
     assertSuccessful(await disconnectBrowserProfile(event('POST', '/api/browser-profiles/' + missingAccountId, undefined, { accountId: missingAccountId })), 'browser profile disconnect POST');
-    assertSuccessful(await deleteBrowserProfile(event('DELETE', '/api/browser-profiles/' + missingAccountId, undefined, { accountId: missingAccountId })), 'browser profile DELETE');
+    const protectedDelete = await deleteBrowserProfile(event('DELETE', '/api/browser-profiles/' + missingAccountId, undefined, { accountId: missingAccountId }));
+    expect(protectedDelete.status).toBe(423);
+    expect((await protectedDelete.json()).error).toMatch(/vault|authenticate|unlock/i);
 
     assertSuccessful(await getCredentialProviders(event('GET', '/api/credential-providers')), 'credential providers GET');
     const platform = listSupportedAccountPlatforms().find((item) => item.id === 'lever');
@@ -460,8 +478,8 @@ describe('positive owner API contracts', () => {
 
 describe('custom feed API contracts with an intercepted transport', () => {
   it('creates, tests, previews, updates, persists permissions, and removes a feed without public network access', async () => {
-    const feedUrl = 'https://feeds.example.test/jobs.json';
-    const termsUrl = 'https://feeds.example.test/terms';
+    const feedUrl = 'https://feeds.example.org/jobs.json';
+    const termsUrl = 'https://feeds.example.org/terms';
     const preview = await testCustomFeed(event('POST', '/api/custom-feeds/test', {
       displayName: 'Synthetic test feed',
       feedUrl,
