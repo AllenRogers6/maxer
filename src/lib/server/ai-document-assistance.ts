@@ -413,6 +413,27 @@ export type ResumeBuilderRewriteInput = {
   selectionOnly?: boolean;
 };
 
+export function getResumeBuilderModelProfileEvidence(
+  profileEvidence: Record<string, string>,
+  sectionId: string
+): Record<string, string> {
+  const selectedProfileField: Record<string, string> = {
+    summary: 'summary',
+    skills: 'skills',
+    experience: 'experience',
+    education: 'education',
+    certifications: 'certifications',
+    projects: 'projects',
+    volunteer: 'volunteerExperience',
+    awards: 'awards',
+    languages: 'languages'
+  };
+  return Object.fromEntries(
+    Object.entries(profileEvidence)
+      .filter(([field]) => field !== selectedProfileField[sectionId])
+  );
+}
+
 function resumeTextSegments(value: string): string[] {
   return value.split(/\r?\n|(?<=[.!?])\s+/)
     .map((segment) => normalizeAiText(segment))
@@ -534,6 +555,8 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       : 'Rewrite the entire selected resume section. Do not add commentary or text from other sections.',
     'Return only a JSON object with one string property named revised.'
   ].join(' ');
+  const modelProfileEvidence = getResumeBuilderModelProfileEvidence(access.profileEvidence, input.sectionId);
+
   const modelInput = JSON.stringify({
     section: {
       id: input.sectionId,
@@ -552,21 +575,6 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
     additionalProperties: false
   };
   const outputSchema = z.object({ revised: z.string().trim().min(1).max(outputLimit) }).strict();
-  const selectedProfileField: Record<string, string> = {
-    summary: 'summary',
-    skills: 'skills',
-    experience: 'experience',
-    education: 'education',
-    certifications: 'certifications',
-    projects: 'projects',
-    volunteer: 'volunteerExperience',
-    awards: 'awards',
-    languages: 'languages'
-  };
-  const modelProfileEvidence = Object.fromEntries(
-    Object.entries(access.profileEvidence)
-      .filter(([field]) => field !== selectedProfileField[input.sectionId])
-  );
   const client = getDatabase().sqlite;
   const consentId = randomUUID();
   const dataCategories = [
