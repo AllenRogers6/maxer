@@ -85,7 +85,7 @@ function addJob(title: string): string {
   }).id;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-recommendation-embeddings-'));
   process.env.MAXER_DATA_DIR = testDirectory;
   dependencies.runtimePath = join(testDirectory, 'llama-server');
@@ -103,7 +103,7 @@ beforeAll(() => {
   writeFileSync(dependencies.modelPath, modelBytes);
   writeFileSync(
     dependencies.modelPath + '.sha256',
-    createHash('sha256').update(modelBytes).digest('hex') + '\\n'
+    createHash('sha256').update(modelBytes).digest('hex') + '\n'
   );
   database = getDatabase().sqlite;
   await updateLocalAiSettings({
