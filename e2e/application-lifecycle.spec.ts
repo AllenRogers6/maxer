@@ -39,11 +39,9 @@ function makeResumePdf(): Buffer {
 }
 
 function wrapLocator(
-  page: Page,
-  selector: string,
+  locator: ReturnType<Page['locator']>,
   uploadComplete: () => Promise<unknown>
 ): BrowserLocator {
-  const locator = page.locator(selector);
   return new Proxy(locator, {
     get(target, property) {
       if (property === 'setInputFiles') {
@@ -52,14 +50,13 @@ function wrapLocator(
           await uploadComplete();
         };
       }
-      if (property === 'first' || property === 'nth' || property === 'locator') {
+      const value = Reflect.get(target, property, target) as unknown;
+      if (['first', 'nth', 'locator'].includes(String(property)) && typeof value === 'function') {
         return (...args: unknown[]) => wrapLocator(
-          page,
-          selector + '::' + String(property) + '(' + String(args[0] ?? '') + ')',
+          Reflect.apply(value, target, args) as ReturnType<Page['locator']>,
           uploadComplete
         );
       }
-      const value = Reflect.get(target, property, target) as unknown;
       return typeof value === 'function' ? value.bind(target) : value;
     }
   }) as unknown as BrowserLocator;
@@ -219,7 +216,7 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   const browserPage = {
     url: () => page.url(),
     isClosed: () => page.isClosed(),
-    locator: (selector: string) => wrapLocator(page, selector, () => uploadResponsePromise),
+    locator: (selector: string) => wrapLocator(page.locator(selector), () => uploadResponsePromise),
     inspect: async () => ({
       url: page.url(),
       title: await page.title(),
