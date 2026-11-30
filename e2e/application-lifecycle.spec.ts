@@ -447,7 +447,9 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   expect(adapter.permissionStatus).toBe('approved');
   expect(adapter.allowedCapabilities).toEqual(['open', 'autofill', 'attach_documents', 'submit']);
 
-  let managedUploadBytes = 0;
+  let managedUploadFileSize = 0;
+  let managedUploadFileSha256 = '';
+  let managedUploadContentType = '';
   let managedUploadResponseStatus: number | null = null;
   let managedSubmissionCount = 0;
   let managedSubmissionBody = Buffer.alloc(0);
@@ -476,7 +478,16 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
           if (!file) return;
           const form = new FormData();
           form.append('resume', file);
-          const response = await fetch('/uploads', { method: 'POST', body: form });
+          const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+          const fileSha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+          const response = await fetch('/uploads', {
+            method: 'POST',
+            body: form,
+            headers: {
+              'x-maxer-fixture-file-size': String(file.size),
+              'x-maxer-fixture-file-sha256': fileSha256
+            }
+          });
           if (response.ok) {
             document.querySelector('#resume-file-name').textContent = file.name;
             document.querySelector('#remove-resume').hidden = false;
@@ -490,7 +501,9 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     const url = new URL(request.url);
     if (url.hostname !== 'jobs.lever.co') return null;
     if (request.method === 'POST' && url.pathname === '/uploads') {
-      managedUploadBytes = request.body?.byteLength ?? 0;
+      managedUploadFileSize = Number(request.headers['x-maxer-fixture-file-size'] ?? 0);
+      managedUploadFileSha256 = request.headers['x-maxer-fixture-file-sha256'] ?? '';
+      managedUploadContentType = request.headers['content-type'] ?? '';
       managedUploadResponseStatus = 201;
       return {
         status: 201,
@@ -530,7 +543,9 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     expect(autoApplyResult.applicationId).toBe(autoApplyApplication.id);
     expect(['paused', 'awaiting_approval']).toContain(autoApplyResult.status);
     expect(managedUploadResponseStatus).toBe(201);
-    expect(managedUploadBytes).toBeGreaterThan(makeResumePdf().length);
+    expect(managedUploadFileSize).toBe(makeResumePdf().length);
+    expect(managedUploadFileSha256).toBe(createHash('sha256').update(makeResumePdf()).digest('hex'));
+    expect(managedUploadContentType).toMatch(/^multipart\/form-data;\s*boundary=/i);
     expect(autoApplyResult.status).toBe('awaiting_approval');
     expect(autoApplyResult.review).not.toBeNull();
     expect(autoApplyResult.review?.attachments).toEqual(expect.arrayContaining([
