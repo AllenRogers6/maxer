@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   employerFileInputIdentity,
+  resolveEmployerAttachmentReviewFiles,
   planEmployerDocumentAssignments,
   type ApplicationUploadDocument,
   type EmployerFileInput,
@@ -68,6 +69,56 @@ function assignmentsByRole(plan: ReturnType<typeof planEmployerDocumentAssignmen
 }
 
 describe('browser-assisted document assignment safety', () => {
+  it('keeps verified upload identity stable when employer UI adds the uploaded filename and remove action', () => {
+    const beforeUpload = makeInput({
+      id: 'resume-file',
+      name: 'resume',
+      label: 'resume resume-file Upload resume Upload resume',
+      accessibleLabel: 'resume resume-file Upload resume'
+    });
+    const afterUpload = makeInput({
+      ...beforeUpload,
+      label: 'resume resume-file Upload resume Upload resume morgan-lee-lifecycle-resume.pdf Remove',
+      contextText: 'Upload resume morgan-lee-lifecycle-resume.pdf Remove',
+      hasFiles: true,
+      hasRemoveAction: true,
+      files: [{
+        name: 'morgan-lee-lifecycle-resume.pdf',
+        size: 745,
+        contentType: 'application/pdf',
+        sha256: 'a'.repeat(64)
+      }]
+    });
+    const verified: VerifiedEmployerAttachment = {
+      controlIdentity: employerFileInputIdentity(beforeUpload),
+      label: 'Resume',
+      files: [{
+        name: 'morgan-lee-lifecycle-resume.pdf',
+        sizeBytes: 745,
+        contentType: 'application/pdf',
+        sha256: 'a'.repeat(64),
+        documentExportId: 'document-export-1',
+        documentType: 'uploaded_resume',
+        documentId: 'resume-1',
+        documentVersion: 1,
+        format: 'pdf',
+        evidenceSource: 'maxer_upload_verified'
+      }]
+    };
+
+    expect(employerFileInputIdentity(afterUpload)).toBe(verified.controlIdentity);
+    expect(resolveEmployerAttachmentReviewFiles(
+      afterUpload.files,
+      verified.files,
+      true
+    )).toMatchObject([{
+      name: 'morgan-lee-lifecycle-resume.pdf',
+      sha256: 'a'.repeat(64),
+      evidenceSource: 'maxer_upload_verified',
+      documentExportId: 'document-export-1'
+    }]);
+  });
+
   it('maps selected resumes, cover letters, and supporting files only to their matching labelled fields', () => {
     const inputs = [
       makeInput({ index: 0, id: 'resume', label: 'Resume / CV', accessibleLabel: 'Resume' }),
