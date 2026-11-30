@@ -40,7 +40,7 @@ function routeOperations(testPath: string, requireInvocation: boolean): string[]
       const method = imported[1];
       if (!method) continue;
       const localName = imported[2] ?? method;
-      const escapedName = localName.replace(/[$]/g, '\\
+      const escapedName = localName.replaceAll('$', '\\$');
       const invoked = new RegExp('\\b' + escapedName + '\\s*\\(').test(source);
       if (!requireInvocation || invoked) operations.push(routePath + '#' + method);
     }
