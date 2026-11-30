@@ -11,6 +11,7 @@ import { getDatabase } from '#lib/server/db/index.js';
 import { addConnectedAccount, listSupportedAccountPlatforms } from '#lib/server/connected-accounts.js';
 import { CUSTOM_FEED_CAPABILITIES } from '#lib/server/custom-feeds.js';
 import { makeClusterAuthHeaders } from '#lib/server/cluster.js';
+import { clusterSourceKey } from '#lib/server/cluster.js';
 
 import { GET as getAnalytics, POST as postAnalytics } from './analytics/+server.js';
 import { GET as getCategories, POST as postCategory } from './categories/+server.js';
@@ -33,6 +34,15 @@ import { POST as postExternalJobImport } from './external/jobs/import/+server.js
 import { POST as postExternalBulkJobImport } from './external/jobs/import/bulk/+server.js';
 import { POST as postExternalEmployerDiscoveryImport } from './external/employer-discoveries/import/+server.js';
 import { POST as postClusterJobs } from './cluster/jobs/+server.js';
+import { POST as postClusterHeartbeat } from './cluster/heartbeat/+server.js';
+import { POST as postClusterLease } from './cluster/leases/+server.js';
+import { POST as postInboundJobAlert } from './inbound/job-alert/+server.js';
+import { POST as postSearches } from './searches/+server.js';
+import { POST as postExchangeRates, GET as getExchangeRates } from './exchange-rates/+server.js';
+import { PUT as putPreferences } from './preferences/+server.js';
+import { POST as completeOnboarding } from './onboarding/+server.js';
+import { POST as postSkillConfirmation } from './profile/skill-confirmations/+server.js';
+
 import { GET as getClusterStatus } from './cluster/status/+server.js';
 import { GET as getNotificationsSettings, PUT as putNotificationsSettings } from './notification-settings/+server.js';
 import { POST as skipOnboarding } from './onboarding/skip/+server.js';
@@ -63,15 +73,38 @@ import { GET as previewCustomFeedRoute } from './custom-feeds/[id]/preview/+serv
 import { POST as testCustomFeed } from './custom-feeds/test/+server.js';
 import { GET as exportBrowserDebug, DELETE as clearBrowserDebug } from './debug/browser/+server.js';
 
-const feedPreview = vi.hoisted(() => ({ run: vi.fn() }));
+const routeBoundaries = vi.hoisted(() => ({
+  feedPreview: vi.fn(),
+  runSearch: vi.fn(),
+  importJobPostingFromUrl: vi.fn(),
+  fetchPinnedPublic: vi.fn()
+}));
+const feedPreview = routeBoundaries.feedPreview;
 vi.mock('#lib/server/custom-feeds.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/custom-feeds.js')>();
-  return { ...actual, previewCustomFeed: feedPreview.run };
+  return { ...actual, previewCustomFeed: routeBoundaries.feedPreview };
+});
+vi.mock('#lib/server/jobs.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/jobs.js')>();
+  return { ...actual, runSearch: routeBoundaries.runSearch };
+});
+vi.mock('#lib/server/public-pages.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/public-pages.js')>();
+  return { ...actual, importJobPostingFromUrl: routeBoundaries.importJobPostingFromUrl };
+});
+vi.mock('#lib/server/secure-public-fetch.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/secure-public-fetch.js')>();
+  return { ...actual, fetchPinnedPublic: routeBoundaries.fetchPinnedPublic };
 });
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 const originalExternalToken = process.env.MAXER_EXTERNAL_JOB_IMPORT_TOKEN;
 const originalWdcToken = process.env.MAXER_WDC_IMPORT_TOKEN;
+const originalEmailToken = process.env.MAXER_EMAIL_IMPORT_TOKEN;
+const originalEmailAllowlist = process.env.MAXER_EMAIL_IMPORT_ALLOWED_SENDERS;
+const originalClusterRole = process.env.MAXER_CLUSTER_ROLE;
+const originalClusterCoordinator = process.env.MAXER_CLUSTER_COORDINATOR_URL;
+
 const originalClusterNodeId = process.env.MAXER_CLUSTER_NODE_ID;
 const originalClusterNodeUrl = process.env.MAXER_CLUSTER_NODE_URL;
 const originalClusterSecret = process.env.MAXER_CLUSTER_SHARED_SECRET;
@@ -120,8 +153,12 @@ beforeAll(() => {
     .run('15-1252.00', 'TASK-API-1', 'Core', 'Develop and test software applications.');
   process.env.MAXER_EXTERNAL_JOB_IMPORT_TOKEN = 'api-positive-contract-external-token';
   process.env.MAXER_WDC_IMPORT_TOKEN = 'api-positive-contract-wdc-import-token';
+  process.env.MAXER_EMAIL_IMPORT_TOKEN = 'api-positive-contract-email-import-token';
+  process.env.MAXER_EMAIL_IMPORT_ALLOWED_SENDERS = 'alerts@example.org';
   process.env.MAXER_CLUSTER_NODE_ID = 'api-contract-node';
-  process.env.MAXER_CLUSTER_NODE_URL = 'http://127.0.0.1:4173';
+  process.env.MAXER_CLUSTER_NODE_URL = 'https://api-contract-node.example.org';
+  process.env.MAXER_CLUSTER_ROLE = 'coordinator';
+  delete process.env.MAXER_CLUSTER_COORDINATOR_URL;
   process.env.MAXER_CLUSTER_SHARED_SECRET = 'api-positive-contract-cluster-secret-with-enough-entropy';
 });
 
@@ -137,6 +174,34 @@ beforeEach(() => {
       sourceUrl: 'https://jobs.example.test/engineer'
     }]
   });
+
+  routeBoundaries.runSearch.mockReset();
+  routeBoundaries.runSearch.mockResolvedValue({
+    added: 1,
+    updated: 0,
+    skipped: 0,
+    errors: [],
+    jobs: [{ id: 'synthetic-search-result', title: 'Synthetic search result' }]
+  });
+  routeBoundaries.importJobPostingFromUrl.mockReset();
+  routeBoundaries.importJobPostingFromUrl.mockImplementation(async (url: string) => ({
+    title: 'Synthetic inbound job alert',
+    employerName: 'Synthetic Job Alert Employer',
+    locationText: 'Remote · US',
+    descriptionText: 'Synthetic application route fixture.',
+    sourceUrl: url
+  }));
+  routeBoundaries.fetchPinnedPublic.mockReset();
+  routeBoundaries.fetchPinnedPublic.mockResolvedValue(new Response(JSON.stringify([
+    ['EUR',1.1],['JPY',150],['GBP',0.8],['CAD',1.35],['AUD',1.52],
+    ['CHF',0.9],['CNY',7.2],['SEK',10.5],['NOK',10.7],['DKK',6.9],
+    ['NZD',1.65],['SGD',1.34],['HKD',7.8],['INR',83],['KRW',1350],
+    ['MXN',17],['BRL',5],['ZAR',18],['PLN',4],['CZK',23],
+    ['HUF',360],['ILS',3.7],['THB',36],['MYR',4.7],['IDR',15500]
+  ].map(([quote, rate]) => ({ quote, rate, date: '2026-11-29' }))), {
+    status: 200,
+    headers: { 'content-type': 'application/json' }
+  }));
 });
 
 afterAll(() => {
@@ -147,6 +212,15 @@ afterAll(() => {
   else process.env.MAXER_EXTERNAL_JOB_IMPORT_TOKEN = originalExternalToken;
   if (originalWdcToken === undefined) delete process.env.MAXER_WDC_IMPORT_TOKEN;
   else process.env.MAXER_WDC_IMPORT_TOKEN = originalWdcToken;
+  if (originalEmailToken === undefined) delete process.env.MAXER_EMAIL_IMPORT_TOKEN;
+  else process.env.MAXER_EMAIL_IMPORT_TOKEN = originalEmailToken;
+  if (originalEmailAllowlist === undefined) delete process.env.MAXER_EMAIL_IMPORT_ALLOWED_SENDERS;
+  else process.env.MAXER_EMAIL_IMPORT_ALLOWED_SENDERS = originalEmailAllowlist;
+  if (originalClusterRole === undefined) delete process.env.MAXER_CLUSTER_ROLE;
+  else process.env.MAXER_CLUSTER_ROLE = originalClusterRole;
+  if (originalClusterCoordinator === undefined) delete process.env.MAXER_CLUSTER_COORDINATOR_URL;
+  else process.env.MAXER_CLUSTER_COORDINATOR_URL = originalClusterCoordinator;
+
   if (originalClusterNodeId === undefined) delete process.env.MAXER_CLUSTER_NODE_ID;
   else process.env.MAXER_CLUSTER_NODE_ID = originalClusterNodeId;
   if (originalClusterNodeUrl === undefined) delete process.env.MAXER_CLUSTER_NODE_URL;
@@ -436,7 +510,65 @@ describe('positive owner API contracts', () => {
     assertSuccessful(wdc, 'external employer discovery import POST');
   });
 
-  it('accepts an authenticated cluster request and exposes cluster state', async () => {
+  it('accepts an authenticated cluster request and exposes cluster state', async () => {  it('accepts signed cluster heartbeats and performs the complete lease lifecycle', async () => {
+    const sourceKey = clusterSourceKey('greenhouse', 'https://boards.greenhouse.io/api-contract-employer');
+    const heartbeatBody = {
+      nodeId: 'api-contract-peer',
+      nodeUrl: 'https://api-contract-peer.example.org',
+      capacity: 2,
+      sources: [{ sourceKey, sourceKind: 'greenhouse' }]
+    };
+    const heartbeatUrl = 'http://127.0.0.1/api/cluster/heartbeat';
+    const heartbeatRaw = JSON.stringify(heartbeatBody);
+    const heartbeatRequest = new Request(heartbeatUrl, {
+      method: 'POST',
+      headers: makeClusterAuthHeaders(heartbeatRaw, heartbeatUrl),
+      body: heartbeatRaw
+    });
+    const heartbeat = await postClusterHeartbeat({
+      locals: {}, params: {}, url: new URL(heartbeatUrl), request: heartbeatRequest
+    } as never);
+    assertSuccessful(heartbeat, 'signed cluster heartbeat POST');
+    expect((await heartbeat.json() as { nodes: Array<{ nodeId: string }> }).nodes)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ nodeId: 'api-contract-peer' })]));
+
+    const baseLease = {
+      nodeId: 'api-contract-peer',
+      workerId: 'api-contract-worker',
+      sourceKey
+    };
+    const postLease = async (payload: Record<string, unknown>) => {
+      const target = 'http://127.0.0.1/api/cluster/leases';
+      const raw = JSON.stringify(payload);
+      const request = new Request(target, {
+        method: 'POST',
+        headers: makeClusterAuthHeaders(raw, target),
+        body: raw
+      });
+      return postClusterLease({ locals: {}, params: {}, url: new URL(target), request } as never);
+    };
+    const claim = await postLease({ ...baseLease, action: 'claim' });
+    assertSuccessful(claim, 'signed cluster lease claim POST');
+    const claimed = await claim.json() as {
+      acquired: boolean;
+      lease: { token: string; generation: number } | null;
+    };
+    expect(claimed.acquired).toBe(true);
+    expect(claimed.lease?.token).toEqual(expect.any(String));
+    const fencing = {
+      ...baseLease,
+      token: claimed.lease!.token,
+      generation: claimed.lease!.generation
+    };
+    const renewed = await postLease({ ...fencing, action: 'heartbeat' });
+    assertSuccessful(renewed, 'signed cluster lease heartbeat POST');
+    expect(await renewed.json()).toMatchObject({ acquired: true });
+    const released = await postLease({ ...fencing, action: 'release' });
+    assertSuccessful(released, 'signed cluster lease release POST');
+    expect(await released.json()).toMatchObject({ acquired: true });
+  });
+
+
     const target = 'http://127.0.0.1/api/cluster/jobs';
     const body = JSON.stringify({ limit: 10, filters: { query: 'software' } });
     const headers = makeClusterAuthHeaders(body, target);
@@ -471,7 +603,117 @@ describe('positive owner API contracts', () => {
     expect([404, 409]).toContain(reused.status);
   });
 
-  it('skips onboarding safely for an authenticated owner', async () => {
+  it('skips onboarding safely for an authenticated owner', async () => {  it('updates main search preferences from a valid minimal request', async () => {
+    const updated = await putPreferences(event('PUT', '/api/preferences', {
+      locationLabel: 'Minneapolis, MN',
+      postalCode: '55401',
+      radiusMiles: 25,
+      employmentTypes: ['fulltime'],
+      includeRemote: true,
+      includeContract: false,
+      minimumPayCents: 3000000
+    }));
+    assertSuccessful(updated, 'main preferences PUT');
+    expect((await updated.json() as { preferences: { locationLabel: string } }).preferences.locationLabel)
+      .toBe('Minneapolis, MN');
+  });
+
+  it('imports a bearer-authenticated job-alert message using a deterministic posting transport', async () => {
+    const response = await postInboundJobAlert(event('POST', '/api/inbound/job-alert', {
+      From: 'Maxer Alerts <alerts@example.org>',
+      Subject: 'A new synthetic job',
+      TextBody: 'Apply here: https://jobs.lever.co/api-contract-employer/job-alert-001'
+    }, {}, { authorization: 'Bearer ' + process.env.MAXER_EMAIL_IMPORT_TOKEN }));
+    expect(response.status).toBe(201);
+    const result = await response.json() as { imported: number; urlCount: number; sender: string };
+    expect(result).toMatchObject({ imported: 1, urlCount: 1, sender: 'alerts@example.org' });
+    expect(routeBoundaries.importJobPostingFromUrl).toHaveBeenCalledWith(
+      'https://jobs.lever.co/api-contract-employer/job-alert-001',
+      'Job-alert employer'
+    );
+  });
+
+  it('dispatches a valid search request to the search service and returns its result', async () => {
+    const response = await postSearches(event('POST', '/api/searches', {
+      searchQuery: 'software support engineer',
+      locationLabel: 'Remote, US'
+    }));
+    assertSuccessful(response, 'searches POST');
+    expect(routeBoundaries.runSearch).toHaveBeenCalledWith({
+      searchQuery: 'software support engineer',
+      locationLabel: 'Remote, US'
+    });
+    expect(await response.json()).toMatchObject({ added: 1, jobs: [{ id: 'synthetic-search-result' }] });
+  });
+
+  it('refreshes currency rates using a deterministic provider response', async () => {
+    assertSuccessful(await getExchangeRates(event('GET', '/api/exchange-rates')), 'exchange rates GET');
+    const refreshed = await postExchangeRates(event('POST', '/api/exchange-rates'));
+    assertSuccessful(refreshed, 'exchange rates POST');
+    const status = (await refreshed.json() as { status: { currencyCount: number; stale: boolean } }).status;
+    expect(status.currencyCount).toBeGreaterThanOrEqual(20);
+    expect(status.stale).toBe(false);
+    expect(routeBoundaries.fetchPinnedPublic).toHaveBeenCalledTimes(1);
+  });
+
+  it('completes onboarding with a schema-valid confirmed profile and preferences', async () => {
+    const response = await completeOnboarding(event('POST', '/api/onboarding', {
+      profile: {
+        fullName: 'API Contract Onboarding User',
+        email: 'onboarding@example.test',
+        phone: '',
+        location: 'Minneapolis, MN',
+        summary: 'Synthetic profile for onboarding route verification.',
+        skills: 'Testing, troubleshooting, documentation',
+        experience: '',
+        education: '',
+        certifications: '',
+        city: 'Minneapolis',
+        state: 'Minnesota',
+        postalCode: '55401',
+        country: 'United States',
+        linkedinUrl: '',
+        portfolioUrl: '',
+        githubUrl: '',
+        otherLinks: '',
+        projects: '',
+        volunteerExperience: '',
+        awards: '',
+        languages: '',
+        applicationSource: 'api-contract-test'
+      },
+      preferences: {
+        locationLabel: 'Minneapolis, MN',
+        postalCode: '55401',
+        radiusMiles: 25,
+        employmentTypes: ['fulltime'],
+        includeRemote: true,
+        preferredWorkArrangement: 'any',
+        includeContract: false,
+        minimumPayCents: 3000000,
+        targetTitles: ['Support Engineer'],
+        requiredKeywords: ['support'],
+        preferredKeywords: ['troubleshooting'],
+        excludedKeywords: [],
+        preferredIndustries: ['technology'],
+        preferredShifts: ['day'],
+        maxCommuteMinutes: 45
+      },
+      resumeId: null,
+      reviewed: true
+    }));
+    assertSuccessful(response, 'onboarding POST');
+    expect(await response.json()).toEqual({ ok: true, completed: true });
+  });
+
+  it('handles a schema-valid skill confirmation when no repeated unknown skill is suggested', async () => {
+    const response = await postSkillConfirmation(event('POST', '/api/profile/skill-confirmations', {
+      skill: 'Kubernetes'
+    }));
+    expect([200, 404, 409]).toContain(response.status);
+  });
+
+
     assertSuccessful(await skipOnboarding(event('POST', '/api/onboarding/skip')), 'onboarding skip POST');
   });
 });
