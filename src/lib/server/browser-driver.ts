@@ -2254,8 +2254,22 @@ class NodriverBrowserDriver implements BrowserDriver {
 }
 
 let selectedDriver: BrowserDriver | null = null;
+let browserDriverFactoryOverride: (() => BrowserDriver) | null = null;
+
+export function setBrowserDriverFactoryForTest(factory: (() => BrowserDriver) | null): () => void {
+  if (process.env.NODE_ENV === 'production' ||
+      (process.env.NODE_ENV !== 'test' && process.env.MAXER_TEST_COMPONENT_HARNESS !== '1')) {
+    throw new Error('A browser-driver override is available only in a non-production test process.');
+  }
+  const previous = browserDriverFactoryOverride;
+  browserDriverFactoryOverride = factory;
+  return () => {
+    if (browserDriverFactoryOverride === factory) browserDriverFactoryOverride = previous;
+  };
+}
 
 export function getBrowserDriver(): BrowserDriver {
+  if (browserDriverFactoryOverride) return browserDriverFactoryOverride();
   const name = getBrowserDriverName();
   if (!selectedDriver || selectedDriver.name !== name) {
     selectedDriver = name === 'nodriver' ? new NodriverBrowserDriver() : new PlaywrightBrowserDriver();
