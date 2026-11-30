@@ -1,31 +1,50 @@
 # Local AI setup and controls
 
-Maxer can use existing local GGUF models and an existing `llama-server` executable. It does not download, install, or copy model weights, LoRA adapters, or llama.cpp binaries.
+Maxer includes an **AI Model Setup Wizard** in Settings. The wizard assesses hardware, compares compatible models for resume writing and cover letters, installs the dedicated model for semantic job matching, downloads a matching llama.cpp runtime, verifies downloads, tests inference, and saves the selected local-AI configuration.
+
+## AI Model Setup Wizard
+
+The four steps are:
+
+1. **Hardware assessment** — detects the OS and architecture, CPU, supported instruction flags, core/thread counts, total and available RAM, GPU backends and exposed VRAM, and free model-storage space.
+2. **Model selection** — compares task compatibility, qualitative quality tier, download size, estimated runtime memory, minimum system RAM, quantization, and declared license. Quality tiers are descriptive guidance, not benchmark scores.
+3. **Installation** — downloads the official compatible llama.cpp release when a runtime is not already configured, then downloads the selected model. The optional Nomic embedding model can be installed alongside generation.
+4. **Verification** — checks GGUF headers and SHA-256 values, configures the recommended runtime settings, runs a real local inference test, records a hardware/model benchmark, and enables local generation only after the test succeeds. The job-matching setup separately tests an embedding vector before enabling semantic indexing.
+
+The supported generation catalog includes small general-purpose models for constrained devices, larger models for capable workstations, and an experimental resume-focused community fine-tune. The Qwen3.5 writing-specialist entry includes its base model and a separate writing adapter. The job-matching model is Nomic Embed Text v1.5; it produces vectors and does not generate resume text.
+
+The model comparison uses public model descriptions and static resource estimates. Maxer does not claim independent comparative writing-quality benchmarks for these catalog entries. Community fine-tunes are labeled experimental and their model cards should be reviewed before use.
+
+## Downloads and integrity verification
+
+Model and runtime downloads are stored under the private Maxer data directory in the `local-ai/models` and `local-ai/runtime` folders. The wizard does not install files globally or replace system packages.
+
+Before a model download, Maxer retrieves Hugging Face repository metadata, pins the download to an immutable repository revision, checks the declared license against the catalog's Apache-2.0 allowlist, and requires a SHA-256 digest for each GGUF artifact. The writing specialist's base model and adapter are resolved and verified independently. The downloaded bytes are streamed through a size-limited SHA-256 meter into a new private temporary file. Maxer rejects incomplete or oversized files, rejects checksum mismatches, checks the GGUF magic header, and only then moves the file into its managed model directory.
+
+Runtime installation selects a compatible asset from official `ggml-org/llama.cpp` GitHub releases. It requires the release asset's SHA-256 digest, enforces the runtime size limit, verifies the archive before extraction, rejects unsafe paths and links/special files, and checks that the extracted archive contains `llama-server`. The runtime is installed into a private versioned directory and hashed again when Maxer adopts and launches it.
+
+Downloads use HTTPS-only pinned public fetching, a bounded redirect allowlist, timeouts, explicit maximum sizes, temporary files, and free-space checks. Model downloads are limited to 24 GiB per artifact; runtime archives are limited to 650 MiB. Temporary partial or invalid downloads are removed. The wizard refuses to start a second installation while one is already running.
 
 ## Discovering existing files
 
-The Preferences page scans a bounded set of common locations:
+The Preferences page also scans bounded common locations:
 
 - `~/Models`, `~/models`, `~/Downloads`, and `~/llama.cpp/models`.
 - `~/.cache/llama.cpp`, `~/.cache/huggingface/hub`, `~/.local/share/llama.cpp`, and `~/.local/bin`.
 - Each directory in the process `PATH`, plus `/usr/local/bin` and `/usr/bin` on Unix-like systems.
 - Additional directories can be supplied through `MAXER_LOCAL_MODELS_DIR` (use `:` on Linux/macOS or `;` on Windows).
 
-Discovery is bounded by directory count and depth. It does not follow symbolic links, execute candidate programs, or trust file names alone. GGUF candidates must be regular files with a valid `GGUF` header. A runtime candidate must be a regular `llama-server` executable and have execute permission on POSIX systems. The selected model and runtime are validated again when adopted; Maxer records SHA-256 hashes and verifies them immediately before launch. Files stay in their original locations.
+Discovery is bounded by directory count and depth. It does not follow symbolic links, execute candidate programs, or trust file names alone. GGUF candidates must be regular files with a valid `GGUF` header. Runtime candidates must be regular `llama-server` executables and have execute permission on POSIX systems. When existing files are adopted, Maxer records SHA-256 hashes and verifies them immediately before launch. Files stay in their original locations.
 
-If discovery does not find the files, enter their absolute paths manually. Maxer requires a compatible GGUF model and a working `llama-server`; it does not automatically install missing dependencies. The selected runtime still runs with the platform's configured sandbox. On Linux, production inference requires the systemd network/filesystem restrictions described below. Production inference remains disabled on macOS and Windows until equivalent sandboxing is supported.
+If a file is not discovered, its absolute path can be entered manually. Custom model and runtime files require explicit SHA-256 approval. Maxer never runs a candidate executable as part of discovery.
 
-## Hardware detection and model recommendations
+## Platform and sandbox requirements
 
-The hardware overview reports the operating system and architecture, CPU model, detected physical/logical core counts and supported instruction flags where available, total and currently available memory, graphics devices, graphics backend, VRAM where drivers expose it, and storage capacity. Detection is best-effort; missing values are shown as unknown.
+Production local inference currently runs only on Linux with a working user systemd session. Before installing or launching local AI in production, Maxer verifies that it can create a transient systemd service with the required protections. If the sandbox probe fails, installation or startup fails closed.
 
-Model recommendations consider system RAM, available RAM, CPU threads, currently free discrete VRAM (or Apple unified memory), estimated runtime memory, and storage. These are heuristics, not guarantees that a selected model fits every runtime workload. Catalog names and sizes are guidance only; they are not install actions.
+Inference runs with external IP egress denied and loopback allowed, a read-only filesystem, restricted address families, no new privileges, and only the selected runtime/model paths mounted read-only. The local semantic embedding server uses the same sandbox and verifies the configured runtime checksum before launch.
 
-## Model discovery and licenses
-
-The optional model search queries Hugging Face metadata and displays a repository link, declared license, activity metadata, and description. Search results are not downloaded or installed. Review provenance, license, quantization, model card, and compatibility before selecting a file already present on the computer.
-
-Abliterated/uncensored model discovery is disabled by default. Enable **Allow searching for abliterated / uncensored GGUF models** before searching. Classification is heuristic and can be incomplete or incorrect. This option does not grant filesystem access, shell access, browser access, or additional Maxer actions.
+Production local inference and the production installer are disabled on macOS and Windows until equivalent OS-level sandboxing is implemented and tested. This restriction is independent of model metadata or hardware fit. Do not run untrusted custom executables.
 
 ## Inference settings
 
@@ -39,13 +58,11 @@ Preferences provides these controls:
 - **Reasoning effort:** quick, balanced, or deep.
 - **Output limits and sampling:** maximum output tokens, temperature, top-p, and repeat penalty.
 
-The selected context, output length, batch size, and model size still need to fit available memory. Larger contexts or outputs may use substantially more RAM/VRAM and battery power.
+The selected context, output length, batch size, and model size still need to fit available memory. Larger contexts or outputs may use substantially more RAM/VRAM and battery power. Recommendations are estimates, not guarantees; the runtime test is the final compatibility check.
 
 ## Local semantic job matching
 
-The optional Nomic Embed Text v1.5 model creates job-description, confirmed-profile, requirement, and resume-entry vectors locally. To use semantic retrieval, place an existing compatible Nomic GGUF embedding file in a scanned model folder and configure an existing compatible `llama-server`. Maxer does not fetch the embedding model automatically; without that file, semantic indexing remains unavailable.
-
-The default vector size is 768. Preferences can select 256 dimensions to reduce vector storage and brute-force scan work. Changing dimensions queues bounded background reindexing. Insights can benchmark float32, int8-quantized, and 256-dimensional scans on the local indexed sample. These are local measurements, not universal performance claims.
+Nomic Embed Text v1.5 creates job-description, confirmed-profile, requirement, and resume-entry vectors locally. The wizard can install the model and a compatible llama.cpp runtime, test an embedding vector, then enable semantic indexing. The default vector size is 768. Preferences can select 256 dimensions to reduce vector storage and scan work. Changing dimensions queues bounded background reindexing. Insights can benchmark float32, int8-quantized, and 256-dimensional scans on the local indexed sample. These are local measurements, not universal performance claims.
 
 Job search fuses FTS5 keyword rankings with local semantic rankings using reciprocal-rank fusion. Embedding refresh is content-hash and model-pipeline-version aware. Saved and recently viewed jobs are prioritized; unchanged text is not re-embedded merely because a posting was seen again.
 
@@ -57,6 +74,4 @@ The optional local language-model reranker is off by default and only reorders u
 
 AI data-access controls are independent of editing-operation controls. Job details and confirmed-profile categories can be enabled separately. Disabled profile categories are omitted from the prompt and recorded request categories. External providers remain subject to separate consent.
 
-Maxer does not give the model direct access to the filesystem, shell, browser, employer accounts, email, arbitrary tools, or application submission. On Linux, inference is launched in a transient systemd scope with external IP egress denied, loopback allowed, a read-only filesystem, restricted address families, no new privileges, and only the selected model/runtime paths mounted read-only. If the required policy is unavailable, startup fails closed.
-
-On macOS and Windows, production local inference is disabled until an equivalent OS-level sandbox is implemented and tested. Never use untrusted custom executables.
+Maxer does not give the model direct access to the filesystem, shell, browser, employer accounts, email, arbitrary tools, or application submission. The model returns proposed document edits; Maxer validates claims and requires the user to review and accept them. The inference runtime itself still runs with the access permitted by Maxer's operating-system sandbox.
