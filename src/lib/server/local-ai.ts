@@ -1820,7 +1820,7 @@ export async function startLocalAiInstall(
         assertDiskSpace(getModelDiskRequirement(totalBytes) + 1024 * 1024 * 1024, model.name);
       }
 
-      if (!getLocalAiRuntimePath() && !deterministicOnly) await installRuntime();
+      if (!getLocalAiRuntimePath() && kind === 'recommended' && !deterministicOnly) await installRuntime();
 
       if (deterministicOnly) {
         const timestamp = new Date().toISOString();
