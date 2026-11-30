@@ -313,7 +313,13 @@ describe('uncertain submission recovery through the API', () => {
 
 describe('Auto Apply API preflight', () => {
   it('rejects an unprepared application before creating a browser session or queue', async () => {
-    const applicationId = createApplicationFixture();
+    const job = addManualJob({
+      title: 'Unsupported adapter preflight fixture',
+      employerName: 'Synthetic Unsupported Employer',
+      locationText: 'Remote · US',
+      url: 'https://example.com/careers/application'
+    });
+    const applicationId = createApplication(job.id);
     const absentState = await getAutoApply(event('GET', '/api/applications/' + applicationId + '/auto-apply', {
       id: applicationId
     }));

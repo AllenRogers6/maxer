@@ -130,12 +130,28 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   const applicationPayload = await applicationResponse.json() as { id: string };
   const applicationId = applicationPayload.id;
 
-  const emptyPreflight = await page.request.post('/api/applications/' + applicationId + '/auto-apply', {
+  const unsupportedJob = await page.request.post('/api/jobs', {
+    data: {
+      title: 'Unsupported adapter preflight fixture',
+      employerName: 'Synthetic Unsupported Employer',
+      locationText: 'Remote · US',
+      url: 'https://example.com/careers/application'
+    }
+  });
+  expect(unsupportedJob.status()).toBe(201);
+  const unsupportedJobPayload = await unsupportedJob.json() as { id: string };
+  const unsupportedApplication = await page.request.post('/api/applications', {
+    data: { jobId: unsupportedJobPayload.id }
+  });
+  expect(unsupportedApplication.status()).toBe(201);
+  const unsupportedApplicationPayload = await unsupportedApplication.json() as { id: string };
+
+  const emptyPreflight = await page.request.post('/api/applications/' + unsupportedApplicationPayload.id + '/auto-apply', {
     data: { action: 'start' }
   });
   expect(emptyPreflight.status()).toBe(409);
-  expect((await emptyPreflight.json() as { error: string }).error).toMatch(/readiness|permission|resume/i);
-  expect(await (await page.request.get('/api/applications/' + applicationId + '/auto-apply')).json())
+  expect((await emptyPreflight.json() as { error: string }).error).toMatch(/permission|employer|supported/i);
+  expect(await (await page.request.get('/api/applications/' + unsupportedApplicationPayload.id + '/auto-apply')).json())
     .toEqual({ state: null });
 
   const preparation = await page.request.patch('/api/applications/' + applicationId + '/preparation', {

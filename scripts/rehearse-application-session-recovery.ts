@@ -54,7 +54,7 @@ async function recoverAfterRestart(): Promise<void> {
       JOIN application_sessions s ON s.id = i.session_id
       WHERE i.last_error LIKE 'Browser interrupted:%'
       LIMIT 1
-    `).get() as { status: string; lastError: string; sessionStatus: string; pauseReasonCode: string };
+    `).get() as { status: string; lastError: string; checkpointStep: number; checkpointAnswerHash: string; sessionStatus: string; pauseReasonCode: string };
     assert.equal(interrupted.status, 'paused');
     assert.match(interrupted.lastError, /^Browser interrupted:/);
     assert.equal(interrupted.sessionStatus, 'paused');
