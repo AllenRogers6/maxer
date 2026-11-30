@@ -546,7 +546,8 @@ export function recommendLocalAiSettings(hardware: LocalAiHardware): Pick<LocalA
 }
 
 export function getLocalAiModelDownloadBytes(model: LocalAiModel): number {
-  return model.sizeBytes + (model.adapterFilename ? 1_000_000_000 : 0);
+  // Catalog sizeBytes already includes the writing model's base and LoRA adapter.
+  return model.sizeBytes;
 }
 
 export function getModelDiskRequirement(sizeBytes: number): number {
