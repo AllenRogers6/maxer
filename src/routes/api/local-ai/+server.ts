@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { getLocalAiOverview, updateLocalAiSettings, type LocalAiSettings } from '#lib/server/local-ai.js';
+import { getLocalAiInstallState, getLocalAiOverview, startLocalAiInstall, updateLocalAiSettings, type LocalAiSettings } from '#lib/server/local-ai.js';
 import type { RequestHandler } from './$types.js';
 
 const settingsSchema = z.object({
@@ -43,6 +43,35 @@ const settingsSchema = z.object({
 export const GET: RequestHandler = async ({ locals }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   return json({ overview: await getLocalAiOverview() });
+};
+
+
+const installSchema = z.object({
+  kind: z.enum(['recommended', 'runtime', 'model', 'embedding']),
+  modelId: z.string().min(1).max(80).optional(),
+  enableJobMatching: z.boolean().optional()
+}).strict().refine((value) => value.kind !== 'model' || Boolean(value.modelId));
+
+export const POST: RequestHandler = async ({ locals, request }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  let body: unknown;
+  try { body = await request.json(); }
+  catch { return json({ error: 'Invalid local AI installation request.' }, { status: 400 }); }
+  const parsed = installSchema.safeParse(body);
+  if (!parsed.success) return json({ error: 'Choose a supported installation type and model.' }, { status: 400 });
+  try {
+    const install = await startLocalAiInstall(parsed.data.kind, parsed.data.modelId, {
+      enableJobMatching: parsed.data.enableJobMatching ?? false
+    });
+    return json({ install }, { status: 202 });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : 'Local AI installation could not start.' }, { status: 400 });
+  }
+};
+
+export const GET_INSTALL_STATE: RequestHandler = ({ locals }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  return json({ install: getLocalAiInstallState() });
 };
 
 export const PATCH: RequestHandler = async ({ locals, request }) => {
