@@ -119,14 +119,17 @@ export interface EmployerFileInput {
 }
 
 export function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 'name' | 'testId' | 'automationId' | 'accessibleLabel'>): string {
-  const stableAttributes = [
-    ['id', input.id],
-    ['name', input.name],
-    ['testId', input.testId],
-    ['automationId', input.automationId]
-  ].filter((entry): entry is [string, string] => Boolean(entry[1].trim()));
+  const stableAttributes: Array<[string, string]> = [];
+  const id = input.id?.trim();
+  const name = input.name?.trim();
+  const testId = input.testId?.trim();
+  const automationId = input.automationId?.trim();
+  if (id) stableAttributes.push(['id', id.toLowerCase()]);
+  if (name) stableAttributes.push(['name', name.toLowerCase()]);
+  if (testId) stableAttributes.push(['testId', testId.toLowerCase()]);
+  if (automationId) stableAttributes.push(['automationId', automationId.toLowerCase()]);
   if (stableAttributes.length) {
-    return stableAttributes.map(([key, value]) => key + ':' + value.trim().toLowerCase()).join('\u0000');
+    return stableAttributes.map(([key, value]) => key + ':' + value).join('\u0000');
   }
   return 'accessibleLabel:' + input.accessibleLabel.trim().toLowerCase();
 }
