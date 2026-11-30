@@ -263,10 +263,15 @@ describe('positive owner API contracts', () => {
       descriptionText: 'Troubleshoot software issues, test fixes, and document verified resolutions.'
     }));
     expect(created.status).toBe(201);
-    const job = await created.json() as { id: string; title: string };
+    const job = await created.json() as { id: string };
     expect(job.id).toEqual(expect.any(String));
-    expect(job.title).toContain('software support role');
-    assertSuccessful(await listJobs(event('GET', '/api/jobs')), 'jobs GET');
+    const listedJobs = await listJobs(event('GET', '/api/jobs'));
+    assertSuccessful(listedJobs, 'jobs GET');
+    expect((await listedJobs.json() as { jobs: Array<{ id: string; title: string }> }).jobs)
+      .toEqual(expect.arrayContaining([expect.objectContaining({
+        id: job.id,
+        title: 'API contract route-created software support role'
+      })]));
 
     assertSuccessful(await patchJobDisposition(event(
       'PATCH',
