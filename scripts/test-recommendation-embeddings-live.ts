@@ -131,8 +131,22 @@ function runParent(): void {
   const modelOverride = process.env.MAXER_RECOMMENDATION_LIVE_MODEL?.trim();
   // This process reads the user's selected paths only. All SQLite writes happen in
   // a fresh child process, so the normal Maxer database singleton is never reused.
-  const runtimePath = runtimeOverride || getLocalAiRuntimePath();
-  const modelPath = modelOverride || getRecommendationEmbeddingModelPath();
+  const configurationDatabase = getDatabase().sqlite;
+  let runtimePath: string | null = runtimeOverride || null;
+  let modelPath: string | null = modelOverride || null;
+  try {
+    // Do not call getLocalAiRuntimePath() when the settings row is absent: its
+    // get-or-create helper would otherwise mutate the user's real workspace.
+    const hasLocalAiSettings = Boolean(configurationDatabase.prepare(
+      'SELECT 1 FROM local_ai_settings WHERE id = 1'
+    ).get());
+    if (!runtimePath && hasLocalAiSettings) runtimePath = getLocalAiRuntimePath();
+    if (!modelPath) modelPath = getRecommendationEmbeddingModelPath();
+  } finally {
+    // Release the read-only configuration connection before the potentially long
+    // model run. The child opens only its own isolated data directory.
+    configurationDatabase.close();
+  }
   if (!runtimePath || !modelPath) {
     throw new Error(
       'Install llama.cpp and Nomic Embed Text v1.5 in Maxer Local AI Settings, or set ' +
@@ -140,9 +154,6 @@ function runParent(): void {
     );
   }
   const { runtime, model } = validateRuntimeAndModel(runtimePath, modelPath);
-  // Release the read-only configuration connection before the potentially long
-  // model run. The child opens only its own isolated data directory.
-  getDatabase().sqlite.close();
   const temporaryDirectory = mkdtempSync(join(tmpdir(), 'maxer-live-embeddings-'));
   try {
     const childEnvironment: NodeJS.ProcessEnv = {
