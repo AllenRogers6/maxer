@@ -36,6 +36,13 @@ import { POST as testLocalAi } from './local-ai/test/+server.js';
 import { POST as installLocalAi } from './local-ai/install/+server.js';
 import { POST as benchmarkSemanticRecommendations } from './recommendations/semantic/benchmark/+server.js';
 import { POST as exportResumeBuilderDocument } from './resume-builder/+server.js';
+import { POST as postResumeBuilderAiRewrite } from './resume-builder/ai-rewrite/+server.js';
+import { POST as postGuestSession } from './auth/guest/+server.js';
+import { GET as getWorkflowDesktopStatus } from './application-workflow/desktop-status/+server.js';
+import { POST as postSourceBulkUpdate } from './sources/bulk/+server.js';
+import { POST as postExtensionBulkImport } from './extension/jobs/import/bulk/+server.js';
+import { DELETE as deleteManagedLocalAi } from './local-ai/managed/+server.js';
+import { POST as postApplicationAttachments } from './applications/[id]/browser-assistance/attachments/+server.js';
 
 const answerBoundary = vi.hoisted(() => ({ questions: vi.fn(), save: vi.fn() }));
 
@@ -47,7 +54,11 @@ const boundaries = vi.hoisted(() => ({
   adoptLocalAiFiles: vi.fn(),
   testLocalAi: vi.fn(),
   collectPublicPageJobs: vi.fn(),
-  benchmarkEmbeddings: vi.fn()
+  benchmarkEmbeddings: vi.fn(),
+  attachSelectedDocuments: vi.fn(),
+  removeManagedLocalAiFiles: vi.fn(),
+  getLocalAiOverview: vi.fn(),
+  rewriteResumeSection: vi.fn()
 }));
 
 vi.mock('#lib/server/local-ai-reranker.js', async (importOriginal) => {
@@ -64,7 +75,11 @@ vi.mock('#lib/server/application-automation.js', async (importOriginal) => {
 });
 vi.mock('#lib/server/browser-assistance.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/browser-assistance.js')>();
-  return { ...actual, getApplicationBrowserQuestions: answerBoundary.questions };
+  return {
+    ...actual,
+    getApplicationBrowserQuestions: answerBoundary.questions,
+    attachSelectedApplicationDocuments: boundaries.attachSelectedDocuments
+  };
 });
 vi.mock('#lib/server/local-ai.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/local-ai.js')>();
@@ -73,7 +88,9 @@ vi.mock('#lib/server/local-ai.js', async (importOriginal) => {
     searchHuggingFaceModels: boundaries.searchModels,
     discoverLocalAiFiles: boundaries.discoverLocalAiFiles,
     adoptLocalAiFiles: boundaries.adoptLocalAiFiles,
-    testLocalAi: boundaries.testLocalAi
+    testLocalAi: boundaries.testLocalAi,
+    removeManagedLocalAiFiles: boundaries.removeManagedLocalAiFiles,
+    getLocalAiOverview: boundaries.getLocalAiOverview
   };
 });
 vi.mock('#lib/server/public-pages.js', async (importOriginal) => {
@@ -87,6 +104,31 @@ vi.mock('#lib/server/recommendation-embeddings.js', async (importOriginal) => {
 vi.mock('#lib/server/career-resource-discovery.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('#lib/server/career-resource-discovery.js')>();
   return { ...actual, discoverCareerLearningResources: boundaries.discoverResources };
+});
+vi.mock('#lib/server/ai-document-assistance.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/ai-document-assistance.js')>();
+  return { ...actual, rewriteResumeBuilderSection: boundaries.rewriteResumeSection };
+});
+vi.mock('#lib/server/resumes.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/resumes.js')>();
+  return {
+    ...actual,
+    getConfirmedResumeProfile: () => ({
+      fullName: 'API Specialized Contract User',
+      email: 'specialized@example.test',
+      phone: '6125550100',
+      location: 'Minneapolis, MN',
+      summary: 'Troubleshoot software issues and document verified resolutions.',
+      skills: 'Troubleshooting, SQL, testing, documentation',
+      experience: 'Reproduced issues, tested fixes, and documented outcomes.',
+      education: 'Associate degree coursework',
+      certifications: '',
+      projects: 'Built a local-first job tracker.',
+      volunteerExperience: '',
+      awards: '',
+      languages: ''
+    })
+  };
 });
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -192,6 +234,16 @@ beforeEach(() => {
     reason: 'A live embedding runtime is not configured in this isolated API test.',
     rows: []
   });
+  boundaries.attachSelectedDocuments.mockReset();
+  boundaries.attachSelectedDocuments.mockResolvedValue({ ok: true, attached: 1, skipped: 0 });
+  boundaries.removeManagedLocalAiFiles.mockReset();
+  boundaries.getLocalAiOverview.mockReset();
+  boundaries.getLocalAiOverview.mockResolvedValue({ ready: false, runtime: null, models: [] });
+  boundaries.rewriteResumeSection.mockReset();
+  boundaries.rewriteResumeSection.mockResolvedValue({
+    content: 'Troubleshoot software systems, verify fixes, and document clear resolutions.',
+    provider: 'synthetic-local-ai'
+  });
 });
 
 afterAll(() => {
@@ -221,6 +273,16 @@ describe('application lifecycle routes', () => {
     assertSuccessful(listed, 'applications GET');
     expect((await listed.json() as { applications: Array<{ id: string }> }).applications)
       .toEqual(expect.arrayContaining([expect.objectContaining({ id: application.id })]));
+
+    const attachments = await postApplicationAttachments(event(
+      'POST',
+      '/api/applications/' + application.id + '/browser-assistance/attachments',
+      undefined,
+      { id: application.id }
+    ));
+    assertSuccessful(attachments, 'application attachments POST');
+    expect(await attachments.json()).toMatchObject({ ok: true, attached: 1 });
+    expect(boundaries.attachSelectedDocuments).toHaveBeenCalledWith(application.id);
 
     const checklist = {
       jobDetailsVerified: true,
@@ -417,6 +479,46 @@ describe('extension connection management routes', () => {
     expect((await listed.json() as { connections: Array<{ id: string }> }).connections)
       .toEqual(expect.arrayContaining([expect.objectContaining({ id: result.connection.id })]));
 
+    const writeConnectionResponse = await createExtensionConnection(event('POST', '/api/extension/connections', {
+      name: 'API contract write-enabled extension',
+      permissions: ['jobs:write']
+    }));
+    expect(writeConnectionResponse.status).toBe(201);
+    const writeConnection = await writeConnectionResponse.json() as { token: string; connection: { id: string } };
+    const importUrl = 'http://127.0.0.1/api/extension/jobs/import/bulk';
+    const importRequest = new Request(importUrl, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + writeConnection.token,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        jobs: [
+          {
+            url: 'https://jobs.lever.co/api-specialized-employer/extension-one',
+            title: 'Synthetic extension import one',
+            employerName: 'Synthetic Extension Employer',
+            locationText: 'Remote · US'
+          },
+          {
+            url: 'https://jobs.lever.co/api-specialized-employer/extension-two',
+            title: 'Synthetic extension import two',
+            employerName: 'Synthetic Extension Employer',
+            locationText: 'Remote · US'
+          }
+        ]
+      })
+    });
+    const importedJobs = await postExtensionBulkImport({ request: importRequest } as never);
+    expect(importedJobs.status).toBe(201);
+    expect(await importedJobs.json()).toMatchObject({ imported: 2, rejected: 0 });
+    assertSuccessful(await revokeExtensionConnection(event(
+      'DELETE',
+      '/api/extension/connections/' + writeConnection.connection.id,
+      undefined,
+      { id: writeConnection.connection.id }
+    )), 'write extension connection DELETE');
+
     assertSuccessful(await revokeExtensionConnection(event(
       'DELETE',
       '/api/extension/connections/' + result.connection.id,
@@ -574,6 +676,10 @@ describe('source lifecycle and defaults routes', () => {
     expect((await testedSource.json() as { count: number; pagesFetched: number }).count).toBe(1);
     expect(boundaries.collectPublicPageJobs).toHaveBeenCalledTimes(1);
 
+    const bulkUpdate = await postSourceBulkUpdate(event('POST', '/api/sources/bulk', { enabled: false }));
+    assertSuccessful(bulkUpdate, 'bulk source update POST');
+    expect(await bulkUpdate.json()).toMatchObject({ ok: true, enabled: false });
+
     const defaults = await getSourceDefaults(event('GET', '/api/sources/policy-defaults'));
     assertSuccessful(defaults, 'source policy defaults GET');
     const values = (await defaults.json() as { defaults: Record<string, boolean> }).defaults;
@@ -618,6 +724,11 @@ describe('Local AI and career resource discovery routes', () => {
     assertSuccessful(tested, 'Local AI connectivity test POST');
     expect((await tested.json() as { ok: boolean }).ok).toBe(true);
 
+    const removedManagedFiles = await deleteManagedLocalAi(event('DELETE', '/api/local-ai/managed'));
+    assertSuccessful(removedManagedFiles, 'managed Local AI removal DELETE');
+    expect(await removedManagedFiles.json()).toMatchObject({ ok: true, overview: { ready: false } });
+    expect(boundaries.removeManagedLocalAiFiles).toHaveBeenCalledTimes(1);
+
     const deprecatedInstall = await installLocalAi(event('POST', '/api/local-ai/install', {
       modelId: 'synthetic/nomic-embed-text'
     }));
@@ -650,6 +761,47 @@ describe('Local AI and career resource discovery routes', () => {
     ));
     assertSuccessful(preference, 'career resource recommendation preference POST');
     expect((await preference.json() as { hidden: boolean }).hidden).toBe(true);
+  });
+});
+
+describe('remaining API route contracts', () => {
+  it('returns application workflow desktop status without starting a browser', async () => {
+    const response = await getWorkflowDesktopStatus(event('GET', '/api/application-workflow/desktop-status'));
+    assertSuccessful(response, 'application workflow desktop status GET');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('creates a short-lived guest session with secure cookie attributes', async () => {
+    const cookieWrites: Array<[string, string, Record<string, unknown>]> = [];
+    const response = await postGuestSession({
+      cookies: { set: (name: string, value: string, options: Record<string, unknown>) => cookieWrites.push([name, value, options]) }
+    } as never);
+    assertSuccessful(response, 'guest session POST');
+    expect(await response.json()).toEqual({ ok: true, guest: true });
+    expect(cookieWrites).toHaveLength(1);
+    expect(cookieWrites[0]?.[0]).toBe('maxer_guest');
+    expect(cookieWrites[0]?.[1]).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(cookieWrites[0]?.[2]).toMatchObject({ path: '/', httpOnly: true, sameSite: 'strict', maxAge: 7200 });
+  });
+
+  it('rewrites a confirmed resume section through the consented local-AI boundary', async () => {
+    const response = await postResumeBuilderAiRewrite(event('POST', '/api/resume-builder/ai-rewrite', {
+      sectionId: 'summary',
+      sectionTitle: 'Professional summary',
+      content: 'I troubleshoot software issues and write clear support documentation.',
+      instruction: 'Make this more concise without adding unsupported facts.',
+      consent: true
+    }));
+    assertSuccessful(response, 'resume builder AI rewrite POST');
+    expect(await response.json()).toMatchObject({
+      content: 'Troubleshoot software systems, verify fixes, and document clear resolutions.',
+      provider: 'synthetic-local-ai',
+      changed: true
+    });
+    expect(boundaries.rewriteResumeSection).toHaveBeenCalledWith(expect.objectContaining({
+      sectionId: 'summary',
+      instruction: 'Make this more concise without adding unsupported facts.'
+    }));
   });
 });
 
