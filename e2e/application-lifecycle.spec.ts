@@ -487,8 +487,79 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
     ]));
     const autoApplyQueue = getActiveApplicationSessionItemForApplication(autoApplyApplication.id);
     expect(autoApplyQueue).toMatchObject({
-      status: 'awaiting_approval'
+      status: 'awaiting_approval',
+      sessionId: autoApplyResult.sessionId,
+      itemId: autoApplyResult.itemId
     });
+
+    // Obtain a fresh review-bound, one-time approval token through the production API.
+    const managedPreviewResponse = await page.request.get(
+      '/api/application-sessions/' + autoApplyResult.sessionId +
+      '/items/' + autoApplyResult.itemId + '/submission'
+    );
+    expect(managedPreviewResponse.status()).toBe(200);
+    const managedPreview = await managedPreviewResponse.json() as {
+      canSubmit: boolean;
+      requiresApiSubmissionConfirmation: boolean;
+      reviewHash: string;
+      approvalToken: string | null;
+      review: { submissionPayloadGate: { transport: string | null; fingerprint: string | null } } | null;
+      reasons: string[];
+    };
+    expect(managedPreview.canSubmit, managedPreview.reasons.join(' ')).toBe(true);
+    expect(managedPreview.approvalToken).toMatch(/^[A-Za-z0-9_-]{40,64}$/);
+    expect(managedPreview.requiresApiSubmissionConfirmation).toBe(false);
+    expect(managedPreview.review?.submissionPayloadGate.transport).toBe('native_form');
+    expect(managedPreview.review?.submissionPayloadGate.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    const approvalToken = managedPreview.approvalToken;
+    if (!approvalToken) throw new Error('The synthetic employer review did not issue a submission approval token.');
+
+    // This request uses the production browser click and payload gate. The test-only
+    // fixture can answer it only after the outgoing payload matches the reviewed form.
+    const managedSubmitUrl =
+      '/api/application-sessions/' + autoApplyResult.sessionId +
+      '/items/' + autoApplyResult.itemId + '/submission';
+    const managedSubmitBody = {
+      action: 'approve_and_submit',
+      reviewHash: managedPreview.reviewHash,
+      approvalToken,
+      confirmed: true,
+      manualReviewConfirmed: true
+    };
+    const managedSubmitResponse = await page.request.post(managedSubmitUrl, {
+      headers: { origin: 'http://127.0.0.1:4173' },
+      data: managedSubmitBody
+    });
+    expect(managedSubmitResponse.status()).toBe(200);
+    expect(await managedSubmitResponse.json()).toMatchObject({
+      ok: true,
+      result: { status: 'uncertain', confirmed: false }
+    });
+    expect(managedSubmissionCount).toBe(1);
+    expect(managedSubmissionBody.byteLength).toBeGreaterThan(0);
+    expect(managedSubmissionBody.toString('latin1')).toContain('morgan-lee-lifecycle-resume.pdf');
+
+    const persistedSubmission = getDatabase().sqlite.prepare(
+      'SELECT status, error FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1'
+    ).get(autoApplyApplication.id) as { status: string; error: string | null } | undefined;
+    expect(persistedSubmission?.status).toBe('uncertain');
+    expect(persistedSubmission?.error).toMatch(/not live-verified|verify directly/i);
+    const persistedItem = getDatabase().sqlite.prepare(
+      'SELECT status FROM application_session_items WHERE id = ?'
+    ).get(autoApplyResult.itemId) as { status: string } | undefined;
+    expect(persistedItem?.status).toBe('needs_user');
+    const persistedSession = getDatabase().sqlite.prepare(
+      'SELECT status, pause_reason_code AS pauseReasonCode FROM application_sessions WHERE id = ?'
+    ).get(autoApplyResult.sessionId) as { status: string; pauseReasonCode: string | null } | undefined;
+    expect(persistedSession).toEqual({ status: 'paused', pauseReasonCode: 'uncertain_submission' });
+
+    // A replay after an uncertain outcome must not release a second employer request.
+    const replay = await page.request.post(managedSubmitUrl, {
+      headers: { origin: 'http://127.0.0.1:4173' },
+      data: managedSubmitBody
+    });
+    expect(replay.status()).toBe(409);
+    expect(managedSubmissionCount).toBe(1);
   } finally {
     await stopApplicationBrowserAssistance(autoApplyApplication.id).catch(() => false);
     releaseBrowserDriver();
