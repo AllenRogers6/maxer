@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -82,16 +82,10 @@ describe('existing local AI file discovery', () => {
     }
   });
 
-  it('does not allow model or runtime downloads outside hermetic tests', async () => {
-    const previous = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
-    try {
-      await expect(startLocalAiInstall('runtime')).rejects.toThrow(/no longer downloads/i);
-      await expect(startLocalAiInstall('model', 'qwen35-general-2b')).rejects.toThrow(/no longer downloads/i);
-    } finally {
-      if (previous === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = previous;
-    }
+  it('restricts production local inference to Linux, where the required systemd sandbox is enforced', () => {
+    expect(isLocalAiProductionPlatformSupported('linux')).toBe(true);
+    expect(isLocalAiProductionPlatformSupported('darwin')).toBe(false);
+    expect(isLocalAiProductionPlatformSupported('win32')).toBe(false);
   });
 });
 
