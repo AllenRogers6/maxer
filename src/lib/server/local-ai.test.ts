@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -576,6 +576,62 @@ describe('Hugging Face GGUF integrity metadata', () => {
       expect(existsSync(installedPath)).toBe(true);
       const installedBytes = await import('node:fs/promises').then((fs) => fs.readFile(installedPath));
       expect(createHash('sha256').update(installedBytes).digest('hex')).toBe(sha256);
+      const sidecar = await import('node:fs/promises').then((fs) => fs.readFile(installedPath + '.sha256', 'utf8'));
+      expect(sidecar.trim()).toBe(sha256);
+      await expect(assertLocalAiManagedModelIntegrity(installedPath)).resolves.toBeUndefined();
+      const tampered = Buffer.from(installedBytes);
+      tampered[tampered.length - 1] = (tampered[tampered.length - 1] ?? 0) ^ 0xff;
+      writeFileSync(installedPath, tampered);
+      await expect(assertLocalAiManagedModelIntegrity(installedPath)).rejects.toThrow(/approved SHA-256/);
+    } finally {
+      fetchMock.mockRestore();
+      removeManagedLocalAiFiles();
+    }
+  });
+
+  it('downloads the Nomic job-matching model into managed storage and verifies it before reuse', async () => {
+    const repository = 'nomic-ai/nomic-embed-text-v1.5-GGUF';
+    const filename = 'nomic-embed-text-v1.5.Q4_K_M.gguf';
+    const revision = 'c'.repeat(40);
+    const bytes = Buffer.alloc(1024 * 1024);
+    bytes.write('GGUF', 0, 'ascii');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const requestUrl = input instanceof Request ? input.url : String(input);
+      const url = new URL(requestUrl);
+      if (url.pathname === '/api/models/' + repository) {
+        return new Response(JSON.stringify({
+          sha: revision,
+          cardData: { license: 'apache-2.0' },
+          tags: ['gguf', 'license:apache-2.0'],
+          siblings: [{ rfilename: filename }]
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname === '/api/models/' + repository + '/tree/' + revision) {
+        return new Response(JSON.stringify([{
+          type: 'file', path: filename, size: bytes.length,
+          lfs: { oid: sha256, size: bytes.length }
+        }]), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname.includes('/resolve/' + revision + '/')) {
+        const response = new Response(bytes, {
+          status: 200,
+          headers: { 'content-length': String(bytes.length), 'content-type': 'application/octet-stream' }
+        });
+        Object.defineProperty(response, 'url', { value: requestUrl });
+        return response;
+      }
+      throw new Error('Unexpected Nomic repository request: ' + requestUrl);
+    });
+    try {
+      const installedPath = await installRecommendationEmbeddingModel();
+      expect(installedPath).toContain('/local-ai/models/recommendation-embeddings/');
+      expect(existsSync(installedPath)).toBe(true);
+      const sidecar = await import('node:fs/promises').then((fs) => fs.readFile(installedPath + '.sha256', 'utf8'));
+      expect(sidecar.trim()).toBe(sha256);
+      await expect(assertLocalAiManagedModelIntegrity(installedPath)).resolves.toBeUndefined();
+      writeFileSync(installedPath, Buffer.alloc(bytes.length, 0x41));
+      await expect(assertLocalAiManagedModelIntegrity(installedPath)).rejects.toThrow(/approved SHA-256/);
     } finally {
       fetchMock.mockRestore();
       removeManagedLocalAiFiles();
