@@ -1156,7 +1156,7 @@ function isWithinManagedModelDirectory(file: string): boolean {
   const target = resolve(file);
   const relativePath = relative(root, target);
   return Boolean(relativePath) && relativePath !== '..' && !relativePath.startsWith('../') &&
-    !relativePath.startsWith('..\\\\') && !isAbsolute(relativePath);
+    !relativePath.startsWith('..\\') && !isAbsolute(relativePath);
 }
 
 function assertLocalRecommendationEmbeddingFile(file: string): void {
@@ -1189,7 +1189,7 @@ export function getRecommendationEmbeddingModelPath(): string | null {
   } catch { /* Continue to the previously supported scanned-folder path. */ }
 
   const discovered = discoverLocalAiFiles().models.find((item) =>
-    /nomic.*embed.*text.*v?1[._-]?1[._-]?5|nomic.*embed.*text.*v?1[._-]?5/i.test(item.filename)
+    /nomic.*embed.*text.*v?1[._-]?5/i.test(item.filename)
   );
   if (!discovered) return null;
   try {
