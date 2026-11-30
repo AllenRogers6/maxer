@@ -337,7 +337,6 @@ describe('positive owner API contracts', () => {
     assertSuccessful(assignedCategories, 'job categories GET');
     expect((await assignedCategories.json()).categoryIds).toContain(categoryId);
     assertSuccessful(await deleteCategory(event('DELETE', '/api/categories/' + categoryId, undefined, { id: categoryId })), 'job route custom category DELETE');
-    assertSuccessful(await deleteJob(event('DELETE', '/api/jobs/' + job.id, undefined, { id: job.id })), 'synthetic job DELETE');
     const extracted = await postJobRequirementExtraction(event(
       'POST',
       '/api/jobs/' + job.id + '/requirement-extraction',
@@ -360,6 +359,7 @@ describe('positive owner API contracts', () => {
       job.id,
       ['Troubleshoot software systems']
     );
+    assertSuccessful(await deleteJob(event('DELETE', '/api/jobs/' + job.id, undefined, { id: job.id })), 'synthetic job DELETE');
   });
 
   it('reads AI consent events and validates a consented improvement request without invoking a provider for a missing draft', async () => {
