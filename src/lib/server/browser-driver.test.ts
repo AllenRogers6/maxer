@@ -169,20 +169,19 @@ describe('employer upload network diagnostics', () => {
   });
 
   it('keeps diagnostic network events to metadata rather than request bodies or full URLs', () => {
-    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
-    const diagnostics = source.slice(
-      source.indexOf('const uploadDiagnostics: BrowserUploadDiagnosticState'),
-      source.indexOf("await page.goto(url.toString()", source.indexOf('const uploadDiagnostics: BrowserUploadDiagnosticState'))
-    );
+    const diagnostics = readFileSync(new URL('./browser-upload-diagnostics.ts', import.meta.url), 'utf8');
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     expect(diagnostics).toContain('requestMime');
     expect(diagnostics).toContain('responseMime');
     expect(diagnostics).toContain('failureCode');
     expect(diagnostics).toContain('request.postDataBuffer()');
     expect(diagnostics).toContain('requestBody.byteLength');
+    expect(diagnostics).toContain('this.requests.clear()');
     expect(diagnostics).not.toContain('requestBody.toString');
     expect(diagnostics).not.toContain('postData:');
     expect(diagnostics).not.toContain('url: requestUrl');
     expect(diagnostics).not.toContain('requestUrl.href');
+    expect(driver).toContain('attachBrowserUploadDiagnosticListeners(page, uploadDiagnostics)');
   });
 });
 
