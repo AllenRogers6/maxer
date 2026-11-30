@@ -122,7 +122,7 @@ test.describe('complete unauthenticated API access matrix', () => {
 });
 
 test.describe('authenticated API resource-contract matrix', () => {
-  test('every owner-protected resource handler safely rejects an absent resource and empty payload', async ({ request }) => {
+  test('every owner-protected resource handler handles missing resources and malformed payloads without server errors', async ({ request }) => {
     test.setTimeout(120_000);
     expect(ownerResourceOperations.length).toBeGreaterThan(40);
 

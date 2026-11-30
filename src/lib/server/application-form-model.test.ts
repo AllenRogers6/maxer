@@ -208,6 +208,107 @@ describe('autofill regression safety', () => {
     }));
   });
 
+  it('applies autofill safeguards across every supported ATS form fixture', () => {
+    // Synthetic URL/control fixtures model each supported adapter family. They
+    // exercise the shared FormModel and fill-plan contract without contacting
+    // employer sites or asserting that any individual employer uses one markup.
+    const providers = [
+      { provider: 'greenhouse', pageUrl: 'https://boards.greenhouse.io/acme/jobs/123' },
+      { provider: 'lever', pageUrl: 'https://jobs.lever.co/acme/123' },
+      { provider: 'ashby', pageUrl: 'https://jobs.ashbyhq.com/acme/123' },
+      { provider: 'workday', pageUrl: 'https://acme.wd5.myworkdayjobs.com/en-US/External/job/123' },
+      { provider: 'icims', pageUrl: 'https://careers-acme.icims.com/jobs/123/job' },
+      { provider: 'smartrecruiters', pageUrl: 'https://jobs.smartrecruiters.com/Acme/123' }
+    ] as const;
+
+    for (const { provider, pageUrl } of providers) {
+      const email = formField({
+        id: provider + '-candidate-email',
+        label: 'Email address',
+        name: 'email',
+        type: 'email'
+      });
+      const requiredScreening = formField({
+        id: provider + '-work-authorization',
+        label: 'Are you authorized to work in this country?',
+        name: 'work_authorization'
+      });
+      const model = buildApplicationFormModel({
+        version: 1,
+        provider,
+        pageUrl,
+        scannedAt: '2026-11-29T12:00:00.000Z',
+        mutationVersion: provider + '-fixture-1',
+        fields: [email, requiredScreening]
+      });
+
+      const missing = buildApplicationFillPlan(model, []);
+      expect(missing.actions, provider + ' must not invent profile answers').toEqual([]);
+      expect(missing.blockers).toContainEqual(expect.objectContaining({
+        code: 'required_field_missing',
+        severity: 'blocking',
+        fieldId: requiredScreening.id
+      }));
+
+      const exactProposal = {
+        fieldId: email.id,
+        profileField: 'email' as const,
+        valueSource: 'confirmed_profile' as const,
+        mappingRule: 'reviewed_mapping' as const,
+        evidence: email.evidence
+      };
+      const mapped = buildApplicationFillPlan(model, [exactProposal]);
+      expect(mapped.actions, provider + ' exact email mapping').toMatchObject([
+        { fieldId: email.id, profileField: 'email', mappingRule: 'reviewed_mapping' }
+      ]);
+      expect(mapped.blockers).toContainEqual(expect.objectContaining({
+        code: 'required_field_missing',
+        fieldId: requiredScreening.id
+      }));
+
+      const ambiguous = buildApplicationFillPlan(model, [exactProposal, exactProposal]);
+      expect(ambiguous.actions, provider + ' duplicate mapping must never be applied').toEqual([]);
+      expect(ambiguous.blockers).toContainEqual(expect.objectContaining({
+        code: 'field_ambiguous',
+        fieldId: email.id
+      }));
+
+      const invalidEmail = buildApplicationFormModel({
+        version: 1,
+        provider,
+        pageUrl,
+        scannedAt: '2026-11-29T12:00:00.000Z',
+        mutationVersion: provider + '-invalid-fixture',
+        fields: [{ ...email, state: 'invalid' }]
+      });
+      const invalidPlan = buildApplicationFillPlan(invalidEmail, [exactProposal]);
+      expect(invalidPlan.actions, provider + ' invalid populated field').toEqual([]);
+      expect(invalidPlan.blockers).toContainEqual(expect.objectContaining({
+        code: 'field_invalid',
+        fieldId: email.id
+      }));
+
+      const employerMapping = {
+        ...DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG,
+        fieldMappings: [{
+          attribute: 'dataAutomationId' as const,
+          value: provider + '-candidate-email',
+          profileField: 'email' as const
+        }]
+      };
+      expect(resolveConfiguredProfileField(
+        { dataAutomationId: provider + '-candidate-email' },
+        employerMapping,
+        'Email address'
+      )).toBe('email');
+      expect(resolveConfiguredProfileField(
+        { dataAutomationId: provider + '-candidate-email' },
+        employerMapping,
+        'Work authorization'
+      )).toBeNull();
+    }
+  });
+
   it('blocks duplicate and weak-identity proposals while allowing an exact employer-specific mapping', () => {
     const evidence = buildBrowserFieldIdentitySignals({
       tagName: 'input', type: 'email', name: 'email', label: 'Email address',

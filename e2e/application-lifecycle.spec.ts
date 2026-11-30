@@ -13,6 +13,7 @@ import { saveApplicationAdapter, getActiveApplicationSessionItemForApplication }
 import { addConnectedAccount, listSupportedAccountPlatforms } from '../src/lib/server/connected-accounts.js';
 import { createVault } from '../src/lib/server/vault.js';
 import { stopApplicationBrowserAssistance } from '../src/lib/server/browser-assistance.js';
+import { getDatabase } from '../src/lib/server/db/index.js';
 
 process.env.MAXER_DATA_DIR ??= process.env.MAXER_PLAYWRIGHT_EXACT_DATA_DIR ?? resolve('.playwright-data');
 process.env.MAXER_TEST_COMPONENT_HARNESS ??= '1';
@@ -460,6 +461,9 @@ test('Auto Apply review gates, session recovery, Chromium attachment transfer, a
   }));
 
   try {
+    getDatabase().sqlite.prepare(
+      'UPDATE preferences SET browser_headless = 1 WHERE id = 1'
+    ).run();
     const autoApplyResult = await runApplicationAutoApply({
       applicationId: autoApplyApplication.id,
       accountId: browserAccount.id,
