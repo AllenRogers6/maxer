@@ -803,12 +803,12 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
     throw new BrowserAssistanceError('The active browser is not on the exact employer host for this application.', 403);
   }
 
-  const documents = buildSelectedUploadDocuments(applicationId);
   const uploadSpec = getApplicationAdapterUploadSpec(current.details.provider);
   const submissionSpec = getApplicationAdapterSubmissionSpec(current.details.provider);
   if (!submissionSpec.nativeForm.enabled) {
     throw new BrowserAssistanceError('This employer adapter does not have a verified document-upload transport. Attach documents manually.', 409);
   }
+  const documents = buildSelectedUploadDocuments(applicationId);
   let tempDirectory: string | null = null;
   try {
     const fileInputs = await inspectEmployerFileInputs(current.page);
