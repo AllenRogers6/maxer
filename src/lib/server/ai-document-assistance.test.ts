@@ -267,6 +267,20 @@ describe('AI prompt-injection input filtering', () => {
 });
 
 
+describe('Resume Studio model profile evidence', () => {
+  it('excludes the section being rewritten while retaining other confirmed evidence', async () => {
+    const { getResumeBuilderModelProfileEvidence } = await import('./ai-document-assistance.js');
+    expect(getResumeBuilderModelProfileEvidence({
+      summary: 'Current summary',
+      experience: 'Confirmed work history',
+      skills: 'Confirmed skills'
+    }, 'summary')).toEqual({
+      experience: 'Confirmed work history',
+      skills: 'Confirmed skills'
+    });
+  });
+});
+
 describe('Resume Studio section rewrite guardrails', () => {
   it('checks selected sections against confirmed evidence and preserves experience structure', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
