@@ -1003,6 +1003,17 @@ async function assertManagedModelIntegrity(file: string): Promise<void> {
   if (actual !== expected) throw new Error('The managed model no longer matches its approved SHA-256. Reinstall it through the AI Model Setup Wizard.');
 }
 
+export async function assertLocalAiManagedModelIntegrity(file: string): Promise<void> {
+  const root = resolve(getDataDirectory(), 'local-ai', 'models');
+  const target = resolve(file);
+  const relativePath = relative(root, target);
+  if (!relativePath || relativePath === '..' || relativePath.startsWith('../') ||
+      relativePath.startsWith('..\\') || isAbsolute(relativePath)) {
+    throw new Error('The requested model is outside Maxer’s managed local-AI model directory.');
+  }
+  await assertManagedModelIntegrity(target);
+}
+
 function modelFilePath(modelId: string, customPath = getLocalAiSettings().customModelPath): string | null {
   if (modelId === 'custom') {
     if (!customPath) return null;
