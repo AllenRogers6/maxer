@@ -77,6 +77,16 @@ describe('browser upload network diagnostics', () => {
     expect(collector.stop()[0]?.requestBytes).toBe(Buffer.byteLength('multipart-payload'));
   });
 
+  it('drops malformed or oversized MIME metadata', () => {
+    const collector = new BrowserUploadDiagnosticCollector();
+    const request = requestFixture({
+      headers: { 'content-type': 'x'.repeat(180) + '/fixture' }
+    });
+    collector.start();
+    collector.observeRequest(request);
+    expect(collector.stop()[0]?.requestMime).toBe('');
+  });
+
   it('correlates a response with its request and classifies the HTTP result', () => {
     const collector = new BrowserUploadDiagnosticCollector();
     const request = requestFixture();

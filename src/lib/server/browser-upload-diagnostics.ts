@@ -29,7 +29,7 @@ function normalizedFailureCode(value: string): string {
 
 export function normalizedNetworkMime(value: string | undefined): string {
   const mime = (value ?? '').split(';', 1)[0]?.trim() ?? ''.toLowerCase();
-  return /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mime) ? mime : '';
+  return mime.length <= 120 && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mime) ? mime : '';
 }
 
 export function boundedNetworkLength(value: string | number | undefined): number | null {
