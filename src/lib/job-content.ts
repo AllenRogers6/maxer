@@ -106,6 +106,7 @@ export interface JobSalary {
   min: number | null;
   max: number | null;
   currency: string;
+  currencyExplicit?: boolean;
   period: 'hour' | 'day' | 'week' | 'month' | 'year' | 'unknown';
   raw: string;
   bonus: boolean;
@@ -881,6 +882,7 @@ function parseSalary(value: string): JobSalary[] {
       min: parseAmount(match[3]),
       max: parseAmount(match[6]),
       currency: currencyCode(token),
+      currencyExplicit: ![String.fromCharCode(36), String.fromCharCode(165)].includes(token.trim()),
       period,
       raw: match[0].trim(),
       bonus: /\b(?:bonus|commission|incentive|OTE)\b/i.test(context),
@@ -913,6 +915,7 @@ function parseSalary(value: string): JobSalary[] {
       min: amount,
       max: amount,
       currency: currencyCode(token),
+      currencyExplicit: ![String.fromCharCode(36), String.fromCharCode(165)].includes(token.trim()),
       period,
       raw: match[0].trim(),
       bonus: /\b(?:bonus|commission|incentive|OTE)\b/i.test(context),
@@ -1313,7 +1316,7 @@ export function parseJobContent(
       if (Number.isFinite(min) || Number.isFinite(max)) {
         salariesFromMetadata.push({
           min: Number.isFinite(min) ? min : null, max: Number.isFinite(max) ? max : null,
-          currency, period: /hour/i.test(unit) ? 'hour' : /day/i.test(unit) ? 'day' : /week/i.test(unit) ? 'week' : /month/i.test(unit) ? 'month' : /year/i.test(unit) ? 'year' : 'unknown',
+          currency, currencyExplicit: /^[A-Z]{3}$/.test(currency), period: /hour/i.test(unit) ? 'hour' : /day/i.test(unit) ? 'day' : /week/i.test(unit) ? 'week' : /month/i.test(unit) ? 'month' : /year/i.test(unit) ? 'year' : 'unknown',
           raw: 'JSON-LD baseSalary', bonus: false, equity: false, confidence: 0.99
         });
       }

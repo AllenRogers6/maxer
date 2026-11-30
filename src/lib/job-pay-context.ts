@@ -152,7 +152,7 @@ export function buildJobPayContext(input: {
     const extracted: JobPayRangeInput = {
       min: salary.min === null ? null : Math.round(salary.min * 100),
       max: salary.max === null ? null : Math.round(salary.max * 100),
-      currency: salary.currency,
+      currency: salary.currencyExplicit === false ? null : salary.currency,
       period: salary.period,
       source: 'description',
       raw: salary.raw,

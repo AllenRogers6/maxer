@@ -46,6 +46,32 @@ describe('job pay context', () => {
     ]);
   });
 
+  it('does not annualize or benchmark a description range with an ambiguous dollar symbol', () => {
+    const context = buildJobPayContext({
+      structured: { minCents: null, maxCents: null, currency: null, period: null },
+      extracted: [salary({
+        min: 30, max: 35, currency: 'USD', currencyExplicit: false, period: 'hour',
+        raw: '$30–$35 per hour'
+      })],
+      benchmark: {
+        title: 'Software Developers',
+        soc: '15-1252',
+        medianAnnualWage: 130000,
+        annualOpenings: 1,
+        growthPercent: 1,
+        publishedAt: '2026-08-27',
+        employmentReferencePeriod: 'May 2025',
+        stale: false
+      }
+    });
+    expect(context.ranges[0]).toMatchObject({
+      currency: null,
+      annualizedMinCents: null,
+      annualizedMaxCents: null
+    });
+    expect(context.comparison).toBeNull();
+  });
+
   it('does not annualize ambiguous periods or convert non-USD currencies', () => {
     const context = buildJobPayContext({
       structured: { minCents: 2500, maxCents: 3000, currency: 'CAD', period: 'hour' },

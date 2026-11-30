@@ -88,6 +88,7 @@ describe('structured job content parser', () => {
       'Hourly pay range: £40–£55 per hour.',
       'Day rate: $220–$260 per day.',
       'Weekly compensation: $1,200–$1,400 per week.',
+      'Ambiguous dollar rate: $30–$35 per hour.',
       'This is a full-time remote role, with up to 25% travel.',
       'No visa sponsorship is available. No on-call duties.',
       '### Benefits',
@@ -98,7 +99,8 @@ describe('structured job content parser', () => {
       expect.objectContaining({ min: 120000, max: 150000, currency: 'CAD', period: 'year', bonus: true, equity: true }),
       expect.objectContaining({ min: 40, max: 55, currency: 'GBP', period: 'hour' }),
       expect.objectContaining({ min: 220, max: 260, currency: 'USD', period: 'day' }),
-      expect.objectContaining({ min: 1200, max: 1400, currency: 'USD', period: 'week' })
+      expect.objectContaining({ min: 1200, max: 1400, currency: 'USD', period: 'week' }),
+      expect.objectContaining({ min: 30, max: 35, currency: 'USD', currencyExplicit: false, period: 'hour' })
     ]));
     expect(parsed.logistics).toMatchObject({
       workArrangement: 'remote',
