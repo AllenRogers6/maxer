@@ -7,6 +7,7 @@ import { getDatabase } from './db/index.js';
 import { JOB_CONTENT_PARSER_VERSION, parseJobContent } from '#lib/job-content.js';
 import { buildPossibleEvidenceSuggestions, cosineSimilarityInt8, isEligibilityOrScreeningRequirement, prefixNomicEmbeddingText, quantizeEmbeddingInt8, truncateMatryoshkaEmbedding } from './local-ai-intelligence.js';
 import {
+  assertLocalAiManagedModelIntegrity,
   assertLocalAiRuntimeIntegrity,
   assertLocalAiSandboxAvailable,
   createLocalAiLaunchSpec,
@@ -91,6 +92,7 @@ async function startServer(): Promise<string> {
   }
   await assertLocalAiSandboxAvailable();
   await assertLocalAiRuntimeIntegrity(runtime);
+  await assertLocalAiManagedModelIntegrity(model);
   const selectedPort = await getFreePort(), key = randomUUID().replaceAll('-', '');
   const args = [
     '--model', model,
