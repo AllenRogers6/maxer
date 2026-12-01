@@ -2390,18 +2390,25 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
             (downloadedBytes, totalBytes) => setInstallState({ downloadedBytes, totalBytes: totalBytes ?? selection.sizeBytes }));
           const downloadedSize = statSync(temporary).size;
           if (downloadedSize !== selection.sizeBytes) throw new Error('The downloaded GGUF size did not match Hugging Face metadata.');
-          const header = await import('node:fs/promises').then((fs) => fs.open(temporary, 'r'));
-          try {
-            const magic = Buffer.alloc(4);
-            await header.read(magic, 0, 4, 0);
-            if (magic.toString('ascii') !== 'GGUF') throw new Error('The selected file is not a valid GGUF model.');
-          } finally {
-            await header.close();
-          }
           renameSync(temporary, destination);
         }
       } finally {
         rmSync(temporary, { force: true });
+      }
+      const destinationInfo = lstatSync(destination);
+      if (!destinationInfo.isFile() || destinationInfo.isSymbolicLink()) {
+        throw new Error('The cached model path is not a regular file. It was left unselected.');
+      }
+      if (destinationInfo.size !== selection.sizeBytes) {
+        throw new Error('The cached GGUF size did not match Hugging Face metadata. It was left unselected.');
+      }
+      const header = await import('node:fs/promises').then((fs) => fs.open(destination, 'r'));
+      try {
+        const magic = Buffer.alloc(4);
+        await header.read(magic, 0, 4, 0);
+        if (magic.toString('ascii') !== 'GGUF') throw new Error('The selected file is not a valid GGUF model.');
+      } finally {
+        await header.close();
       }
       writeManagedModelSha256(destination, selection.sha256);
 
