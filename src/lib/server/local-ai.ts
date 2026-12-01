@@ -629,7 +629,7 @@ export async function listHuggingFaceGgufFiles(repository: string): Promise<Loca
     const size = Number(entry.lfs?.size ?? entry.size);
     if (!sha256 || !Number.isSafeInteger(size) || size < 1024 * 1024 || size > MAX_MODEL_BYTES) return [];
     return [{ filename, sizeBytes: size, sha256 }];
-  }).sort((a, b) => a.sizeBytes - b.sizeBytes || a.filename.localeCompare(b.filename)).slice(0, 100);
+  }).sort((a, b) => a.sizeBytes - b.sizeBytes || a.filename.localeCompare(b.filename)).slice(0, 1000);
 
   return { repository: cleanRepository, revision: metadata.sha, license, files };
 }
