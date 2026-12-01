@@ -28,13 +28,6 @@ export function listBrowserProfiles(): BrowserProfile[] {
   ).all() as BrowserProfile[];
 }
 
-function getBrowserProfileDriver(accountId: string): 'playwright' | 'nodriver' | null {
-  const row = getDatabase().sqlite.prepare('SELECT driver FROM browser_profiles WHERE account_id = ?').get(accountId) as { driver: string } | undefined;
-  if (!row) return null;
-  if (row.driver !== 'playwright' && row.driver !== 'nodriver') throw new Error('Stored browser profile metadata is invalid.');
-  return row.driver;
-}
-
 export function loadBrowserProfileSnapshot(accountId: string, driver: 'playwright' | 'nodriver'): Buffer | null {
   if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before using a persistent browser profile.');
   const row = getDatabase().sqlite.prepare('SELECT driver, ciphertext, snapshot_bytes FROM browser_profiles WHERE account_id = ?').get(accountId) as {
@@ -73,11 +66,6 @@ export function deleteBrowserProfile(accountId: string): boolean {
   }
   return result.changes > 0;
 }
-
-function clearBrowserProfileForAccount(accountId: string): void {
-  getDatabase().sqlite.prepare('DELETE FROM browser_profiles WHERE account_id = ?').run(accountId);
-}
-
 
 function runTar(args: string[], input?: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
