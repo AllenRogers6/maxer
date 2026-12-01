@@ -152,7 +152,7 @@ function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDe
   const body = colorStyle(design?.bodyColor, base.bodyHex, base.bodyColor);
   const spacing = design?.spacing ?? 'normal';
   const spacingFactor = spacing === 'compact' ? 0.68 : spacing === 'relaxed' ? 1.45 : 1;
-  const pageSize = design?.pageSize ?? 'letter';
+  const pageSize = design?.pageSize ?? base.pageSize;
   return {
     ...base,
     margin: clampDesignNumber(design?.margin, 32, 72, base.margin),
