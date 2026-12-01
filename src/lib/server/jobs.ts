@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isBrowserChannel, type BrowserChannel } from '#lib/browser-channel.js';
 import { normalizeJobDescription, parseJobContent } from '#lib/job-content.js';
-import { createBehaviorProfile, scoreStructuredJobMatch, sanitizeMatchScoringSignals, type BehaviorProfile, type CandidateEvidence, type MatchScoringSignal, type RequirementMatch } from './job-matching.js';
+import { createBehaviorProfile, scoreStructuredJobMatch, sanitizeMatchScoringSignals, type BehaviorProfile, type CandidateEvidence, type MatchScoringSignal, type MatchingPreferences, type RequirementMatch } from './job-matching.js';
 import { listStructuredResumeEntries } from './structured-resume.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
@@ -39,38 +39,11 @@ import { parseCompensationRange } from './pay.js';
 import { getDefaultApplicationFollowUpAt } from './application-workflow-preferences.js';
 import { captureAppliedResumeVariant } from './application-outcome-snapshot.js';
 
-export interface SearchPreferences {
+export interface SearchPreferences extends MatchingPreferences {
   locationLabel: string;
   postalCode: string | null;
-  radiusMiles: number;
-  employmentTypes: string[];
-  includeRemote: boolean;
   remoteRegionPreference?: 'any' | 'us-only';
-  preferredWorkArrangement?: 'any' | 'remote' | 'hybrid' | 'onsite';
-  includeContract: boolean;
   includeGovernmentJobs?: boolean;
-  minimumPayCents: number | null;
-  searchQuery: string;
-  targetTitles: string[];
-  requiredKeywords: string[];
-  preferredKeywords: string[];
-  excludedKeywords: string[];
-  maxPostingAgeDays: number | null;
-  softRequiredKeywords?: string[];
-  softExcludedKeywords?: string[];
-  allowedCompanies?: string[];
-  preferredCompanies?: string[];
-  blockedCompanies?: string[];
-  preferredIndustries?: string[];
-  preferredShifts?: string[];
-  maxCommuteMinutes?: number;
-  minimumPayHard?: boolean;
-  maxPostingAgeHard?: boolean;
-  maxCommuteHard?: boolean;
-  workArrangementHard?: boolean;
-  preferredIndustriesHard?: boolean;
-  preferredShiftsHard?: boolean;
-  matchScoringSignals?: MatchScoringSignal[];
   recommendationFocus?: RecommendationFocus;
   includeStretchRoles?: boolean;
   recommendationExplorationPercent?: number;
