@@ -43,15 +43,15 @@ import { POST as approveSourcePolicies } from './sources/policies/bulk/+server.j
 import { GET as getVault } from './vault/+server.js';
 
 const routeMocks = vi.hoisted(() => ({
-  autofillReviewedAnswers: vi.fn(),
-  stopBrowser: vi.fn(),
-  autofillProfile: vi.fn(),
-  browserQuestions: vi.fn(),
-  browserReview: vi.fn(),
-  saveBrowserUrl: vi.fn(),
-  submissionPreview: vi.fn(),
-  authenticateExtension: vi.fn(),
-  importJobPosting: vi.fn()
+  autofillReviewedAnswers: vi.fn<(...args: any[]) => any>(),
+  stopBrowser: vi.fn<(...args: any[]) => any>(),
+  autofillProfile: vi.fn<(...args: any[]) => any>(),
+  browserQuestions: vi.fn<(...args: any[]) => any>(),
+  browserReview: vi.fn<(...args: any[]) => any>(),
+  saveBrowserUrl: vi.fn<(...args: any[]) => any>(),
+  submissionPreview: vi.fn<(...args: any[]) => any>(),
+  authenticateExtension: vi.fn<(...args: any[]) => any>(),
+  importJobPosting: vi.fn<(...args: any[]) => any>()
 }));
 
 vi.mock('#lib/server/browser-assistance.js', async (importOriginal) => {
@@ -202,7 +202,7 @@ describe('remaining positive API handler contracts', () => {
         'GET', '/api/applications/' + application.id + '/answers', undefined, { id: application.id }
       ))]
     ] as Array<[string, Response]>) {
-      expect(response.status, name).toBe(200);
+      if (response.status !== 200) throw new Error(name + ' returned HTTP ' + response.status + '.');
     }
   });
 
@@ -269,7 +269,9 @@ describe('remaining positive API handler contracts', () => {
       ['resume builder documents GET', await getResumeBuilderDocuments(event('GET', '/api/resume-builder/documents?studioKind=resume'))],
       ['vault GET', await getVault(event('GET', '/api/vault'))]
     ] as Array<[string, Response]>;
-    for (const [name, response] of reads) expect(response.status, name).toBe(200);
+    for (const [name, response] of reads) {
+      if (response.status !== 200) throw new Error(name + ' returned HTTP ' + response.status + '.');
+    }
   });
 
   it('successfully imports extension and manual jobs, records recommendation events, and bulk-imports CSV jobs', async () => {
