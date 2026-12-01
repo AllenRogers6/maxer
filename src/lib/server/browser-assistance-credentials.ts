@@ -60,7 +60,8 @@ export async function handoffExternalCredentialToActiveBrowserForSession(
   }
 
   let usernameFieldIndex: number | null = null;
-  if (credential.username) {
+  const username = credential.username;
+  if (username) {
     const usernameCandidates = await session.page.locator('input:visible').evaluateAll((elements) =>
       elements.flatMap((element, index) => {
         const input = element as HTMLInputElement;
@@ -80,11 +81,14 @@ export async function handoffExternalCredentialToActiveBrowserForSession(
     if (usernameCandidates.length > 1) {
       throw new BrowserAssistanceError('More than one possible username field was found. Nothing was filled.', 422);
     }
-    if (usernameCandidates.length === 1 && !usernameCandidates[0]!.value.trim()) usernameFieldIndex = usernameCandidates[0]!.index;
+    const [usernameCandidate] = usernameCandidates;
+    if (usernameCandidates.length === 1 && usernameCandidate && !usernameCandidate.value.trim()) {
+      usernameFieldIndex = usernameCandidate.index;
+    }
   }
 
-  if (usernameFieldIndex !== null) {
-    await session.page.locator('input:visible').nth(usernameFieldIndex).fill(credential.username!, { timeout: 2500 });
+  if (usernameFieldIndex !== null && username) {
+    await session.page.locator('input:visible').nth(usernameFieldIndex).fill(username, { timeout: 2500 });
   }
   await passwordField.fill(credential.password, { timeout: 2500 });
   return { usernameFilled: usernameFieldIndex !== null, passwordFilled: true, host: expectedHost };
