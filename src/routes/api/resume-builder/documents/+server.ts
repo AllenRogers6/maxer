@@ -39,7 +39,7 @@ const sectionsSchema = z.array(z.object({
   title: z.string().trim().min(1).max(80),
   visible: z.boolean(),
   content: z.string().max(10000).optional()
-}).strict()).max(20).superRefine((sections, context) => {
+}).strict()).max(40).superRefine((sections, context) => {
   const seen = new Set<string>();
   sections.forEach((section, index) => {
     if (seen.has(section.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: 'Resume section identifiers must be unique.' });
