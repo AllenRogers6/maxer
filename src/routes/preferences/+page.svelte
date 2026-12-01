@@ -846,6 +846,9 @@
   let modelSearchAcceptedRepositories: string[] = [];
   let modelSearchQuery = '';
   let modelSearchResults: LocalAiCatalogResult[] = [];
+  let modelSearchNextCursor: string | null = null;
+  let modelSearchActiveQuery = '';
+  let modelSearchActiveAbliterated = false;
   let modelSearchBusy = false;
   let modelSearchError = '';
   let modelSearchNotice = '';
@@ -915,23 +918,41 @@
     await saveLocalAiSettings();
   }
 
-  async function searchLocalAiModels() {
+  async function searchLocalAiModels(cursor?: string) {
+    const isNextPage = Boolean(cursor);
     modelSearchBusy = true;
     modelSearchError = '';
     modelSearchNotice = '';
-    modelSearchResults = [];
-    modelSearchRepositoryFiles = null;
+    if (!isNextPage) {
+      modelSearchResults = [];
+      modelSearchNextCursor = null;
+      modelSearchActiveQuery = modelSearchQuery.trim();
+      modelSearchActiveAbliterated = localAiSettings.abliteratedSearchEnabled;
+      modelSearchRepositoryFiles = null;
+    }
     try {
-      if (localAiSettings.abliteratedSearchEnabled && !await saveLocalAiSettings()) return;
+      if (modelSearchActiveAbliterated && !await saveLocalAiSettings()) return;
       const response = await fetch('/api/local-ai/search', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query: modelSearchQuery, includeAbliterated: localAiSettings.abliteratedSearchEnabled })
+        body: JSON.stringify({
+          query: modelSearchActiveQuery,
+          includeAbliterated: modelSearchActiveAbliterated,
+          ...(cursor ? { cursor } : {})
+        })
       });
-      const result = await response.json() as { models?: LocalAiCatalogResult[]; error?: string };
+      const result = await response.json() as { models?: LocalAiCatalogResult[]; nextCursor?: string | null; error?: string };
       if (!response.ok || !result.models) throw new Error(result.error ?? 'Model search could not be completed.');
-      modelSearchResults = result.models;
-      modelSearchNotice = result.models.length ? result.models.length + ' model repository/repositories found. Review the model cards and licenses before choosing an existing file.' : 'No matching GGUF model repositories were found.';
+      if (isNextPage) {
+        const knownIds = new Set(modelSearchResults.map((model) => model.id));
+        modelSearchResults = [...modelSearchResults, ...result.models.filter((model) => !knownIds.has(model.id))];
+      } else {
+        modelSearchResults = result.models;
+      }
+      modelSearchNextCursor = result.nextCursor ?? null;
+      modelSearchNotice = modelSearchResults.length
+        ? modelSearchResults.length + ' public GGUF model repositories loaded. Browse any result to add its verified quantizations to the model picker.'
+        : 'No matching GGUF model repositories were found.';
     } catch (error) {
       modelSearchError = error instanceof Error ? error.message : 'Model search could not be completed.';
     } finally {
@@ -944,7 +965,6 @@
     modelSearchError = '';
     modelSearchNotice = '';
     modelSearchRepositoryFiles = null;
-    modelSearchLicenseAccepted = false;
     try {
       const response = await fetch('/api/local-ai/search', {
         method: 'POST',
@@ -1699,7 +1719,7 @@
               <label>Model search query
                 <input bind:value={modelSearchQuery} maxlength="80" placeholder="e.g. Qwen 8B instruct, Llama 3.1, Mistral" />
               </label>
-              <div><button class="secondary" type="button" onclick={searchLocalAiModels} disabled={modelSearchBusy || modelSearchQuery.trim().length < 2}>{modelSearchBusy ? 'Searching…' : 'Search Hugging Face'}</button></div>
+              <div><button class="secondary" type="button" onclick={() => searchLocalAiModels()} disabled={modelSearchBusy || (modelSearchQuery.trim().length < 2 && !localAiSettings.abliteratedSearchEnabled)}>{modelSearchBusy ? 'Searching…' : 'Search Hugging Face'}</button></div>
             </div>
             {#if modelSearchNotice}<p class="notice" role="status">{modelSearchNotice}</p>{/if}
             {#if modelSearchError}<p class="error" role="alert">{modelSearchError}</p>{/if}
@@ -1715,6 +1735,11 @@
                   </li>
                 {/each}
               </ul>
+              {#if modelSearchNextCursor}
+                <button class="secondary" type="button" onclick={() => searchLocalAiModels(modelSearchNextCursor ?? undefined)} disabled={modelSearchBusy}>
+                  {modelSearchBusy ? 'Loading…' : 'Load more Hugging Face results'}
+                </button>
+              {/if}
             {/if}
             {#if modelSearchRepositoryFiles}
               <div class="ai-model-summary">
