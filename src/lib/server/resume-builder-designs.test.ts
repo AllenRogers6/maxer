@@ -143,7 +143,7 @@ describe('saved Resume Studio designs', () => {
       expectedVersion: resumeDesign.version,
       name: 'Cross-studio overwrite',
       description: '',
-      template: 'serif',
+      template: 'academic',
       design
     })).toThrowError(ResumeBuilderDesignError);
     expect(getResumeBuilderDesign(resumeDesign.id)).toEqual(resumeDesign);
