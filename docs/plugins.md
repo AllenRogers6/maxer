@@ -53,8 +53,8 @@ The entry point must be `plugin.js` at the archive root. Additional files must b
 ### Install and authorize
 
 1. Download a `.maxer-plugin` file from a publisher, repository, or another user.
-2. Open **More → Plugins → Install from file**.
-3. Maxer inspects the archive without installing it and displays the author, version, description, homepage/repository, compatibility, requested permissions, asset list, SHA-256 digest, and JavaScript source.
+2. Open **More → Plugins → Install from file**. This unified control accepts `.maxer-plugin` packages and previously exported `.json` rule manifests; new plugins should use packages.
+3. Maxer inspects the package archive without installing it and displays the author, version, description, homepage/repository, compatibility, requested permissions, asset list, SHA-256 digest, and JavaScript source.
 4. Grant only the requested capabilities the plugin needs. Unselected permissions are not saved.
 5. Install the package. It remains disabled until you explicitly enable it from the plugin's Advanced controls.
 
