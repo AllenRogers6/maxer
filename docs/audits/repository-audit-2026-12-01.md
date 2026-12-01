@@ -129,17 +129,38 @@ Residual gap: no current report proves that every one of the 189 handlers has a 
 The user ran the following commands locally on `main` commit `05abb1eda049a1dca7b404c7a5829cee74981a79`:
 
 - `git pull --ff-only`: already up to date.
-- `npm ci`: completed successfully, but npm reported **one high-severity dependency vulnerability**. The pasted output did not include the package/advisory details, so the affected dependency and remediation are not yet identified.
+- `npm ci`: completed successfully, but npm reported **one high-severity dependency vulnerability**. The first pasted output omitted its details; a later local npm audit excerpt identified the affected ws package and advisory (see the follow-up evidence below).
 - `npm run lint`: exited successfully with **0 errors and 1,442 warnings** across 707 files. The largest warning classes were 475 non-null assertions, 329 awaits in loops, 176 unused variables/imports, 96 function-scope warnings, 86 mutating sorts, 78 explicit `any` annotations, and 65 map-spread performance warnings. This is a warning backlog, not a clean lint result. The cleanup also removed one now-unused `randomUUID` import introduced by deleting the interview-story wrapper.
 - `npm run docs:check`: passed; 40 Markdown files had no unresolved local links or heading anchors.
-- `npm run check`: failed with one TypeScript error in `enterprise-ats-adapters.test.ts`: an assertion still referenced the removed `mocks.html` property. The stale assertion was corrected to `mocks.htmlPages` in commit `28e375c85faa0deb2708916288b44206bf442e13`; a rerun is still required.
+- `npm run check`: the first run failed because enterprise-ats-adapters.test.ts still referenced the removed mocks.html property. Commit 28e375c85faa0deb2708916288b44206bf442e13 corrected it to mocks.htmlPages; the follow-up local log at a454e46 then reported **0 errors and 0 warnings**.
 - `npm run audit:unused`: passed; Knip reported no issues.
 - `npm run audit:duplicates`: passed; jscpd reported 56 clone groups, 665 duplicated lines (0.86% overall, 0.93% TypeScript), and 6,727 duplicated tokens (0.69%), across 414 analyzed files. This is below the 1.3% gate and is an improvement over the earlier 71 groups / 865 lines.
 - Because `npm run verify` is an `&&` chain, the failed `npm run check` stopped verification before CLI tests, repeated tests, component-DOM tests, build, ATS/API/security tests, recovery rehearsals, desktop tests, or E2E tests. The manually invoked Knip and jscpd audits ran afterward and passed.
 
+## Follow-up local verification (December 1, 2026)
+
+A second local log was supplied against main at a454e46dd3dfdd6a4f219e4907dd44cae16b3dd4, before the corrective commit in this audit. It adds the following evidence:
+
+- docs:check: passed; all 40 Markdown files and heading anchors resolved.
+- check: passed; svelte-check reported 0 errors and 0 warnings.
+- test:cli: passed, 14/14 tests.
+- test:twice: the first Vitest run reported 1,908 passing and 7 failing tests across 188 files. Because the first run failed, the second Vitest run did not start.
+- The two noisy employer-discovery errors in the test output were expected interruption/corrupt-shard fault injections; the employer-discovery recovery test itself passed.
+- npm audit: identified high-severity GHSA-37g9-w4hg-h9qr in ws 8.21.0. The only lockfile parent was happy-dom, so this was a development/test dependency, not a direct production dependency. The affected range is >=8.0.0 <8.23.0; the lockfile is now updated to ws 8.23.1 in commit a338fbf6f42acde389713d756148e091c9da96da. The clean-install and audit result after this lockfile change remain to be confirmed locally.
+
+The seven Vitest failures were traced to concrete test or contract defects and corrected in a338fbf6f42acde389713d756148e091c9da96da:
+
+1. The answer-draft GET test expected success in a fresh workspace whose Vault was locked. The API correctly requires Vault unlock before returning decrypted screening answers. The test now initializes and unlocks its isolated Vault, then locks it during cleanup; the access control is unchanged.
+2. The API route coverage scanner's import regex consumed unrelated imports before the first route import, falsely marking accounts/+server.ts [GET] uncovered. The regex now stops at the import's closing brace.
+3. Resume profile validation omitted profile-only identity fields and phoneCountry, despite those fields being part of the profile model and API payloads. The schema now accepts them with empty defaults, restoring manual profile edits, extraction confirmation, and the expected 404 for a missing uploaded resume.
+4. Versioned-document no-op detection compared raw JSON strings. Equivalent content serialized with different property order/whitespace could incorrectly create a new revision. It now compares normalized JSON values, with a regression test.
+5. A browser attachment test asserted the name of a helper that had already been replaced by employerFileInputIdentity. Its source assertions now target the current helper and attributes.
+
+This commit is a source-level correction only; **none of these fixes has yet been validated by a post-commit local run**. The supplied log stops at the first Vitest failure, so component-DOM, build, ATS, API/security, recovery, worker, desktop, E2E, and the second Vitest pass are still unverified.
+
 The 56 remaining clone groups in the pasted jscpd output are a fresh post-cleanup inventory. They still need individual semantic review; the 0.86% score is below the gate, not proof that all duplication is eliminated or justified.
 
-No GitHub Actions workflows were triggered. The full verification chain and current security-advisory details remain outstanding.
+No GitHub Actions workflows were triggered. The post-fix clean install, full verification chain, updated audit result, and remaining manual/platform acceptance are outstanding.
  
 ## Remaining acceptance work
 
