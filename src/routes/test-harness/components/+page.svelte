@@ -1,17 +1,9 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
-  import Select from '#lib/components/ui/Select.svelte';
 
   let dialogOpen = false;
-  let workArrangement = 'remote';
   let submitted = false;
-
-  const arrangements = [
-    { value: 'remote', label: 'Remote' },
-    { value: 'hybrid', label: 'Hybrid' },
-    { value: 'onsite', label: 'On-site' }
-  ];
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
@@ -61,21 +53,14 @@
     </section>
 
     <section class="panel" aria-labelledby="component-test-dialog-heading">
-      <h2 id="component-test-dialog-heading">Dialog and select</h2>
-      <p class="muted">Opens a labelled native dialog containing the shared select control.</p>
+      <h2 id="component-test-dialog-heading">Dialog</h2>
+      <p class="muted">Opens a labelled native dialog for keyboard and focus-management checks.</p>
       <button type="button" onclick={() => (dialogOpen = true)}>Open settings dialog</button>
       <Dialog
         bind:open={dialogOpen}
         title="Component settings"
-        description="Choose a work arrangement for the accessibility test."
+        description="This dialog is used for keyboard and focus-management checks."
       >
-        <Select
-          id="component-test-arrangement"
-          label="Work arrangement"
-          bind:value={workArrangement}
-          options={arrangements}
-        />
-        <p class="muted" data-testid="selected-arrangement">Selected: {workArrangement}</p>
         {#snippet footer()}
           <div class="component-test-dialog-actions">
             <button type="button" onclick={() => (dialogOpen = false)}>Apply settings</button>
