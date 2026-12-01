@@ -2397,7 +2397,6 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
             await header.close();
           }
           renameSync(temporary, destination);
-          writeManagedModelSha256(destination, selection.sha256);
         }
       } finally {
         rmSync(temporary, { force: true });
