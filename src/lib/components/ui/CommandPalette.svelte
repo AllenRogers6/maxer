@@ -22,6 +22,7 @@
     { label: 'Connected accounts', description: 'Manage destination account metadata', href: '/accounts', icon: 'manage_accounts', keywords: 'accounts login employer' },
     { label: 'Documents and profile', description: 'Manage resumes, cover letters, and confirmed profile facts', href: '/resumes', icon: 'description', keywords: 'documents resume cv profile tailoring cover letter' },
     { label: 'Resume builder', description: 'Design and edit a live resume', href: '/resume-builder', icon: 'edit_document', keywords: 'resume editor studio template design' },
+    { label: 'CV Studio', description: 'Create and edit a detailed curriculum vitae', href: '/cv-studio', icon: 'school', keywords: 'cv curriculum vitae academic publications research teaching grants' },
     { label: 'Browser extension', description: 'Connect Maxer with scoped browser actions', href: '/extension', icon: 'extension', keywords: 'browser extension chrome edge integration connection token' },
     { label: 'Browser profiles', description: 'Manage isolated browser sessions', href: '/browser-profiles', icon: 'folder_managed', keywords: 'browser chrome profile session' },
     { label: 'Credential vault', description: 'Unlock and manage encrypted credentials', href: '/vault', icon: 'lock', keywords: 'password vault secrets credentials' },
