@@ -22,7 +22,10 @@ describe('first-paint theme bootstrap', () => {
     expect(body).toBeGreaterThan(head);
     expect(bootstrap).toContain("localStorage.getItem('maxer-theme-v1')");
     expect(bootstrap).toContain("root.style.setProperty(name, token)");
-    expect(bootstrap).toContain("'--panel': selected.surface");
+    expect(bootstrap).toContain("'--mx-surface': selected.surface");
+    expect(bootstrap).toContain("'--mx-background': selected.background");
+    expect(bootstrap).not.toContain("'--panel':");
+    expect(bootstrap).not.toContain("'--surface':");
     expect(bootstrap).toContain("root.dataset.theme = dark ? 'dark' : 'light'");
     expect(bootstrap).toContain("root.style.backgroundColor = selected.background");
     expect(bootstrap).toContain("root.style.color = text");
