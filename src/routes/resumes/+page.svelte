@@ -610,7 +610,7 @@
 <style>
   .resume-library-page :global(.ui-page-header) { margin-bottom: 19px; }
   .resume-library-page :global(.ui-page-description) { max-width: 760px; }
-  .resume-workflow { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 19px; }
+  .resume-workflow { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-bottom: 19px; }
   .resume-workflow-step { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 13px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); color: var(--mx-text); text-decoration: none; box-shadow: none; transition: border-color var(--mx-motion-fast),background var(--mx-motion-fast),transform var(--mx-motion-fast); }
   .resume-workflow-step:hover { border-color: var(--mx-accent-strong); background: var(--mx-accent-soft); color: var(--mx-text); transform: translateY(-1px); }
   .resume-workflow-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 10px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 11px; font-weight: 850; font-variant-numeric: tabular-nums; }
