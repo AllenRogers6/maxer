@@ -2096,14 +2096,14 @@ export async function startLocalAiInstall(
   let deterministicOnly = false;
   try {
     if (kind === 'recommended' && process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
-    if (kind === 'recommended' || kind === 'model' || kind === 'embedding') {
+    if (kind === 'recommended' || kind === 'embedding') {
       recommendedHardware = await detectLocalAiHardware(true);
     }
     if (kind === 'recommended' || kind === 'model') {
-      chosen = chosen || recommendLocalAiModel(recommendedHardware!).id;
+      chosen = chosen || (kind === 'recommended' ? recommendLocalAiModel(recommendedHardware!).id : '');
       const selected = MODELS.find((item) => item.id === chosen);
       if (!selected) throw new Error('Choose a supported model from Maxer’s verified model catalogue.');
-      generationModelFits = localModelFitsHardware(selected, recommendedHardware!);
+      if (kind === 'recommended') generationModelFits = localModelFitsHardware(selected, recommendedHardware!);
     }
     if (recommendedHardware) embeddingModelFits = localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, recommendedHardware);
     if (kind === 'embedding' && !embeddingModelFits) {
@@ -2315,7 +2315,7 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
     kind: 'community-model',
     status: 'running',
     phase: 'assessment',
-    message: 'Rechecking model repository, license, hardware, and storage requirements…',
+    message: 'Rechecking model repository, license, checksum, and storage requirements…',
     modelId: selection.repository + '/' + selection.filename,
     downloadedBytes: 0,
     totalBytes: selection.sizeBytes,
