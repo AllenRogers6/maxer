@@ -19,7 +19,7 @@ Maxer uses a layered test strategy. A passing unit suite is necessary but does n
 | Application session recovery | Fresh-process recovery of interrupted submissions, uncertain-outcome quarantine, and lost-browser checkpoint preservation | `scripts/rehearse-application-session-recovery.ts`; `npm run test:application-recovery` |
 | Managed browser crash recovery | Kills the Maxer browser-session worker and its actual headless Chromium process, then recovers the expired browser lease and pauses its application queue in a fresh process | `npm run test:managed-browser-recovery` |
 | Operational rehearsals | Backup/restore, worker restart, active-crawl recovery, and cross-process verification | Rehearsal scripts |
-| Document interoperability | Generated PDF/DOCX opening and rendering through external tools | `npm run test:document-exports` |
+| Document interoperability | Generated resume/CV PDF and DOCX opening and rendering through external tools; renderer unit coverage exercises all academic CV templates and the A4 preset | `npm run test:document-exports`; `src/lib/server/document-rendering.test.ts` |
 | Mutation testing | Whether focused tests detect deliberate changes in application-adapter logic; run manually when ready | `npm run test:mutation` or the manual Mutation tests workflow |
 | Live recommendation embedding smoke | Real llama.cpp startup, Nomic GGUF embeddings, and temporary-database persistence; requires already-installed local assets | `npm run test:recommendation-embeddings-live` |
 
