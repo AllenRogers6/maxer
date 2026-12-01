@@ -836,6 +836,7 @@
     repository: string;
     revision: string;
     license: string;
+    licenseKey: string;
     installable: boolean;
     installabilityReason: 'insufficient_storage' | 'storage_unknown' | null;
     diskRequirementBytes: number;
@@ -843,7 +844,7 @@
   };
   let modelSearchRepositoryFiles: LocalAiRepositoryFiles | null = null;
   let modelSearchRepositories: LocalAiRepositoryFiles[] = [];
-  let modelSearchAcceptedRepositories: string[] = [];
+  let modelSearchAcceptedLicenses: string[] = [];
   let modelSearchQuery = '';
   let modelSearchResults: LocalAiCatalogResult[] = [];
   let modelSearchNextCursor: string | null = null;
@@ -881,6 +882,7 @@
         repository: repository.repository,
         revision: repository.revision,
         license: repository.license,
+        licenseKey: repository.repository + '@' + repository.revision + ':' + repository.license,
         installable: diskEnough,
         installabilityReason: diskEnough ? null : availableStorageBytes === null ? 'storage_unknown' : 'insufficient_storage',
         diskRequirementBytes,
@@ -901,8 +903,14 @@
   $: localAiWizardCanInstall = localAiWizardTask === 'job-matching'
     ? localAiOverview.jobMatchingModel.installable
     : localAiWizardSelectedCommunityModel
-      ? localAiWizardSelectedCommunityModel.installable && modelSearchAcceptedRepositories.includes(localAiWizardSelectedCommunityModel.repository)
+      ? localAiWizardSelectedCommunityModel.installable && modelSearchAcceptedLicenses.includes(localAiWizardSelectedCommunityModel.licenseKey)
       : Boolean(localAiWizardSelectedModel?.installable);
+
+  function setLocalAiModelLicenseAccepted(licenseKey: string, accepted: boolean) {
+    modelSearchAcceptedLicenses = accepted
+      ? [...new Set([...modelSearchAcceptedLicenses, licenseKey])]
+      : modelSearchAcceptedLicenses.filter((key) => key !== licenseKey);
+  }
 
   function formatLocalAiBytes(value: number | null | undefined): string {
     if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return 'Unknown';
@@ -1131,7 +1139,7 @@
     localAiWizardNotice = '';
     const jobMatchingOnly = localAiWizardTask === 'job-matching';
     const selectedCommunityModel = localAiWizardSelectedCommunityModel;
-    if (selectedCommunityModel && !modelSearchAcceptedRepositories.includes(selectedCommunityModel.repository)) {
+    if (selectedCommunityModel && !modelSearchAcceptedLicenses.includes(selectedCommunityModel.licenseKey)) {
       localAiWizardError = 'Review and accept the declared license for this Hugging Face model before downloading it.';
       localAiWizardBusy = false;
       return;
@@ -1699,7 +1707,8 @@
               {/if}
               <p class="fine-print">{localAiWizardSelectedCommunityModel.compatibilityReason} GPU offload, context length, and runtime settings can change actual memory use. This is an estimate, not a guarantee; the inference test is the final compatibility check.</p>
               <p><strong>Download status:</strong> {#if localAiWizardSelectedCommunityModel.installable}<span class="status-good">Enough storage available</span>{:else if localAiWizardSelectedCommunityModel.installabilityReason === 'insufficient_storage'}<span class="status-bad">Not enough storage</span>{:else}<span class="status-bad">Storage unavailable</span>{/if}</p>
-              <p class="fine-print">Third-party model capabilities and behavior are not independently verified by Maxer. Review the model card and repository license before installation.</p>
+              <label class="check-option"><input type="checkbox" checked={modelSearchAcceptedLicenses.includes(localAiWizardSelectedCommunityModel.licenseKey)} onchange={(event) => setLocalAiModelLicenseAccepted(localAiWizardSelectedCommunityModel.licenseKey, event.currentTarget.checked)} /> I have reviewed and accept the {localAiWizardSelectedCommunityModel.license} license for this exact repository revision.</label>
+              <p class="fine-print">Third-party model capabilities and behavior are not independently verified by Maxer. Review the model card before installation.</p>
             </div>
           {:else if localAiWizardSelectedModel}
             <div class="ai-model-summary">
@@ -1748,12 +1757,7 @@
                 <p class="fine-print">Review the <a href={'https://huggingface.co/' + modelSearchRepositoryFiles.repository} target="_blank" rel="noreferrer">model card and license</a>. Maxer verifies the immutable revision, GGUF header, file size, and SHA-256, but does not independently audit third-party model behavior.</p>
                 {#if modelSearchRepositoryFiles.files.length}
                   <p>{modelSearchRepositoryFiles.files.length} checksum-verifiable GGUF file(s) loaded into the model picker. Select a quantization above to see its PC-fit estimate.</p>
-                  <label class="check-option"><input type="checkbox" checked={modelSearchAcceptedRepositories.includes(modelSearchRepositoryFiles.repository)} onchange={(event) => {
-                    const accepted = event.currentTarget.checked;
-                    modelSearchAcceptedRepositories = accepted
-                      ? [...new Set([...modelSearchAcceptedRepositories, modelSearchRepositoryFiles!.repository])]
-                      : modelSearchAcceptedRepositories.filter((repository) => repository !== modelSearchRepositoryFiles!.repository);
-                  }} /> I have reviewed and accept the declared {modelSearchRepositoryFiles.license} license for this repository.</label>
+                  <label class="check-option"><input type="checkbox" checked={modelSearchAcceptedLicenses.includes(modelSearchRepositoryFiles.repository + '@' + modelSearchRepositoryFiles.revision + ':' + modelSearchRepositoryFiles.license)} onchange={(event) => setLocalAiModelLicenseAccepted(modelSearchRepositoryFiles!.repository + '@' + modelSearchRepositoryFiles!.revision + ':' + modelSearchRepositoryFiles!.license, event.currentTarget.checked)} /> I have reviewed and accept the declared {modelSearchRepositoryFiles.license} license for this exact repository revision.</label>
                 {:else}
                   <p class="fine-print">No public GGUF files with verifiable SHA-256 metadata were found. Maxer will not install an unverifiable download.</p>
                 {/if}
