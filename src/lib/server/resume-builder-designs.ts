@@ -23,7 +23,7 @@ const contactIconSchema = z.object({
   email: iconSchema.optional(),
   phone: iconSchema.optional()
 }).strict();
-const cvTemplateIds = new Set(CV_TEMPLATES.map(({ id }) => id));
+const cvTemplateIds = new Set<string>(CV_TEMPLATES.map(({ id }) => id));
 
 export const resumeDesignOptionsSchema = z.object({
   accentColor: z.string().regex(/^#[0-9a-f]{6}$/i),

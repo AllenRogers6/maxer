@@ -400,8 +400,10 @@ describe('local AI hardware recommendations', () => {
   it('estimates runtime RAM and explains whether searched GGUF models fit the current PC', () => {
     const likely = estimateLocalAiModelResources(3 * GIB, hardware(32 * GIB, 16 * GIB));
     expect(likely.compatibility).toBe('likely');
-    expect(likely.estimatedRuntimeMemoryBytes).toBeGreaterThan(3 * GIB);
-    expect(likely.minimumMemoryBytes).toBeGreaterThan(likely.estimatedRuntimeMemoryBytes);
+    const estimatedRuntimeMemoryBytes = likely.estimatedRuntimeMemoryBytes;
+    if (estimatedRuntimeMemoryBytes === undefined) throw new Error('A likely-compatible model must include a runtime RAM estimate.');
+    expect(estimatedRuntimeMemoryBytes).toBeGreaterThan(3 * GIB);
+    expect(likely.minimumMemoryBytes).toBeGreaterThan(estimatedRuntimeMemoryBytes);
     expect(likely.compatibilityReason).toMatch(/meet the conservative estimate/i);
 
     const memoryPressure = estimateLocalAiModelResources(3 * GIB, hardware(16 * GIB, 4 * GIB));

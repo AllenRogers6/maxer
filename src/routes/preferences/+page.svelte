@@ -896,7 +896,7 @@
   $: localAiWizardModelOnly = localAiWizardTask !== 'job-matching' && (
     Boolean(localAiWizardSelectedCommunityModel) ||
     (Boolean(localAiWizardSelectedModel) &&
-      (!localAiWizardSelectedModel.compatible || localAiWizardRuntimeApprovalBlocked || !localAiOverview.inferencePlatform.supported))
+      (localAiWizardSelectedModel !== undefined && (!localAiWizardSelectedModel.compatible || localAiWizardRuntimeApprovalBlocked || !localAiOverview.inferencePlatform.supported)))
   );
   $: localAiWizardEmbeddingOnly = localAiWizardTask === 'job-matching' &&
     (!localAiOverview.jobMatchingModel.compatible || localAiWizardRuntimeApprovalBlocked || !localAiOverview.inferencePlatform.supported);
@@ -2018,7 +2018,7 @@
           <input bind:value={discoveredRuntimePath} maxlength="4096" placeholder="/usr/bin/llama-server" />
         </label>
       </div>
-      <button class="secondary" type="button" onclick={refreshLocalAi} disabled={localAiSaving}>Rescan model folders and executable paths</button>
+      <button class="secondary" type="button" onclick={() => void refreshLocalAi()} disabled={localAiSaving}>Rescan model folders and executable paths</button>
       <p class="fine-print">Discovery does not execute files. When selected, Maxer validates file type, calculates SHA-256, and checks it again before model launch.</p>
       {#if !localAiOverview.discoveredFiles.models.length || !localAiOverview.discoveredFiles.runtimes.length}
         <p class="fine-print">No existing files were found in common folders. Use the AI Model Setup Wizard to install a supported model and runtime, or enter existing paths below.</p>

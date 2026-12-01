@@ -94,7 +94,9 @@ describe('SQLCipher database encryption', () => {
     expect(encrypted).not.toContain(secret);
     expect(decryptDatabaseSecret(encrypted)).toBe(secret);
     const tamperedPayload = Buffer.from(encrypted.slice(3), 'base64');
-    tamperedPayload[tamperedPayload.length - 1] ^= 1;
+    if (tamperedPayload.length === 0) throw new Error('The encrypted payload is unexpectedly empty.');
+    const lastByteIndex = tamperedPayload.length - 1;
+    tamperedPayload.writeUInt8(tamperedPayload.readUInt8(lastByteIndex) ^ 1, lastByteIndex);
     expect(() => decryptDatabaseSecret('v1:' + tamperedPayload.toString('base64'))).toThrow('integrity check');
   });
 

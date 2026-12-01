@@ -54,7 +54,7 @@ const sectionsSchema = z.array(z.object({
   }
 });
 
-const cvTemplateIds = new Set(CV_TEMPLATES.map(({ id }) => id));
+const cvTemplateIds = new Set<string>(CV_TEMPLATES.map(({ id }) => id));
 
 const schema = z.object({
   id: z.string().uuid().optional(),
