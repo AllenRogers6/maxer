@@ -153,6 +153,24 @@ try {
   await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
   await page.waitForURL((url) => url.pathname === '/');
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileMenu = page.getByRole('button', { name: 'Open navigation menu' });
+  const primaryNavigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(mobileMenu).toHaveAttribute('aria-controls', 'primary-navigation');
+  await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
+  await mobileMenu.focus();
+  await mobileMenu.press('Enter');
+  await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(primaryNavigation.getByRole('link', { name: 'Job decisions' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
+  await expect(mobileMenu).toBeFocused();
+  await mobileMenu.press('Space');
+  await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
   if (await localAiSetup.isVisible()) await localAiSetup.getByRole('button', { name: 'Not now' }).click();
 
