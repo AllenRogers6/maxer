@@ -1435,8 +1435,8 @@
               <button type="button" class="primary" onclick={() => saveCustomDesign(false)} disabled={designSaving}>
                 {designSaving ? 'Saving…' : activeDesignId ? (isCvStudio ? 'Update saved CV design' : 'Update saved design') : (isCvStudio ? 'Save current CV design' : 'Save current design')}
               </button>
-              <button type="button" class="secondary" onclick={() => saveCustomDesign(true)} disabled={designSaving}>{isCvStudio ? 'Save as new CV design' : 'Save as new}</button>
-              <button type="button" class="secondary" onclick={startNewDesign}>{isCvStudio ? 'Start an academic design from scratch' : 'Start from scratch}</button>
+              <button type="button" class="secondary" onclick={() => saveCustomDesign(true)} disabled={designSaving}>{isCvStudio ? 'Save as new CV design' : 'Save as new'}</button>
+              <button type="button" class="secondary" onclick={startNewDesign}>{isCvStudio ? 'Start an academic design from scratch' : 'Start from scratch'}</button>
             </div>
           </div>
         </div>
