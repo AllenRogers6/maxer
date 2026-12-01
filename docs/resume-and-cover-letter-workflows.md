@@ -78,7 +78,7 @@ The new API routes are:
 - `PATCH /api/resume-snippets/:id` to confirm a reviewed source diff
 - `POST /api/resume-snippets/:id/reuse`
 
-Workspace export format version 26 includes the tailoring cache, reusable snippets, and saved Resume Studio documents. Workspace deletion removes both tables.
+Workspace export format version 26 includes the tailoring cache, reusable snippets, and saved Resume Studio and CV Studio documents. Workspace deletion removes both tables.
 
 
 ## Resume Studio and CV Studio
