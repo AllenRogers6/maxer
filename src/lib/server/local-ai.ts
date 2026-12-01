@@ -103,6 +103,19 @@ export interface LocalAiModel {
   filePattern?: string;
 }
 
+export interface LocalAiGgufFileOption {
+  filename: string;
+  sizeBytes: number;
+  sha256: string;
+}
+
+export interface LocalAiGgufRepositoryFiles {
+  repository: string;
+  revision: string;
+  license: string;
+  files: LocalAiGgufFileOption[];
+}
+
 export interface LocalAiModelSearchResult {
   id: string;
   url: string;
@@ -158,7 +171,7 @@ interface LocalAiSettingsRow {
 
 export interface InstallState {
   id: string;
-  kind: 'recommended' | 'runtime' | 'model' | 'embedding';
+  kind: 'recommended' | 'runtime' | 'model' | 'embedding' | 'community-model';
   status: 'running' | 'completed' | 'failed';
   phase: string;
   message: string;
@@ -494,7 +507,7 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
   url.searchParams.set('filter', 'gguf');
   url.searchParams.set('sort', 'downloads');
   url.searchParams.set('direction', '-1');
-  url.searchParams.set('limit', '15');
+  url.searchParams.set('limit', '50');
   url.searchParams.set('full', 'true');
   let response: Response;
   try {
@@ -507,7 +520,7 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
     id?: unknown; tags?: unknown; cardData?: { license?: unknown; description?: unknown };
     downloads?: unknown; likes?: unknown; lastModified?: unknown; pipeline_tag?: unknown;
   }>;
-  return payload.slice(0, 15).flatMap((item) => {
+  return payload.slice(0, 50).flatMap((item) => {
     if (typeof item.id !== 'string' || !/^[A-Za-z0-9._-]{1,96}\/[A-Za-z0-9._-]{1,96}$/.test(item.id)) return [];
     const tags = Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 40) : [];
     if (!tags.some((tag) => /gguf/i.test(tag)) && !/gguf/i.test(item.id)) return [];
@@ -528,6 +541,68 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
       abliterated
     }];
   });
+}
+
+export async function listHuggingFaceGgufFiles(repository: string): Promise<LocalAiGgufRepositoryFiles> {
+  const cleanRepository = repository.trim();
+  if (!/^[A-Za-z0-9._-]{1,96}\/[A-Za-z0-9._-]{1,96}$/.test(cleanRepository)) {
+    throw new Error('Choose a valid Hugging Face model repository.');
+  }
+  const metadataResponse = await fetchPinnedPublic('https://huggingface.co/api/models/' + cleanRepository, {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(20_000)
+  });
+  if (!metadataResponse.ok) throw new Error('The selected model repository could not be verified on Hugging Face.');
+  const metadata = await metadataResponse.json() as {
+    id?: unknown;
+    sha?: unknown;
+    gated?: unknown;
+    cardData?: { license?: unknown };
+    tags?: unknown;
+  };
+  if (metadata.id !== cleanRepository || typeof metadata.sha !== 'string' || !/^[a-f0-9]{7,64}$/i.test(metadata.sha) || metadata.gated) {
+    throw new Error('The selected model repository is gated or has no immutable revision.');
+  }
+  const tags = Array.isArray(metadata.tags) ? metadata.tags.filter((tag): tag is string => typeof tag === 'string') : [];
+  const rawLicense = typeof metadata.cardData?.license === 'string'
+    ? metadata.cardData.license
+    : tags.find((tag) => tag.startsWith('license:'))?.slice(8) ?? '';
+  const license = rawLicense.trim().replace(/[\r\n\0]/g, '').slice(0, 80);
+  if (!license || /^(?:unknown|other|not declared)$/i.test(license)) {
+    throw new Error('This repository does not declare a usable model license. Maxer will not install files without a declared license.');
+  }
+
+  const treeUrl = new URL('https://huggingface.co/api/models/' + cleanRepository + '/tree/' + metadata.sha);
+  treeUrl.searchParams.set('recursive', 'true');
+  treeUrl.searchParams.set('expand', 'true');
+  treeUrl.searchParams.set('limit', '1000');
+  const treeResponse = await fetchPinnedPublic(treeUrl, {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(30_000)
+  });
+  if (!treeResponse.ok) throw new Error('The repository file list could not be verified.');
+  const treeText = await treeResponse.text();
+  if (treeText.length > 12 * 1024 * 1024) throw new Error('The repository contains too much file metadata to inspect safely.');
+  let tree: unknown;
+  try { tree = JSON.parse(treeText) as unknown; }
+  catch { throw new Error('Hugging Face returned invalid repository file metadata.'); }
+  if (!Array.isArray(tree)) throw new Error('Hugging Face returned an unexpected repository file list.');
+
+  const files = tree.flatMap((item): LocalAiGgufFileOption[] => {
+    if (!item || typeof item !== 'object') return [];
+    const entry = item as { type?: unknown; path?: unknown; size?: unknown; lfs?: { oid?: unknown; size?: unknown } };
+    if (entry.type !== 'file' || typeof entry.path !== 'string') return [];
+    const filename = entry.path;
+    if (filename.length > 240 || filename.startsWith('/') || filename.includes('\\') ||
+        filename.includes('\0') || filename.split('/').some((part) => !part || part === '.' || part === '..') ||
+        !filename.toLowerCase().endsWith('.gguf')) return [];
+    const sha256 = parseHubSha256(typeof entry.lfs?.oid === 'string' ? entry.lfs.oid : null);
+    const size = Number(entry.lfs?.size ?? entry.size);
+    if (!sha256 || !Number.isSafeInteger(size) || size < 1024 * 1024 || size > MAX_MODEL_BYTES) return [];
+    return [{ filename, sizeBytes: size, sha256 }];
+  }).sort((a, b) => a.sizeBytes - b.sizeBytes || a.filename.localeCompare(b.filename)).slice(0, 100);
+
+  return { repository: cleanRepository, revision: metadata.sha, license, files };
 }
 
 export function recommendLocalAiSettings(hardware: LocalAiHardware): Pick<LocalAiSettings, 'performanceMode' | 'contextTokens' | 'threads' | 'gpuLayers' | 'maxMemoryPercent' | 'reasoningEffort' | 'maxOutputTokens' | 'temperature' | 'topP' | 'repeatPenalty'> {
