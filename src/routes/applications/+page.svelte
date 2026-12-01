@@ -487,10 +487,6 @@
     }
   }
 
-  async function confirmFinalReview(id: string) {
-    await runReviewAction(id, 'approve');
-  }
-
   async function saveBrowserApplicationUrl(id: string, event: SubmitEvent) {
     event.preventDefault();
     browserUrlNotice = '';
