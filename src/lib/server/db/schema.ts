@@ -1501,6 +1501,9 @@ export const userPluginStorage = sqliteTable('user_plugin_storage', {
 export const localAiSettings = sqliteTable('local_ai_settings', {
   id: integer('id').primaryKey(),
   provider: text('provider').notNull().default('local'),
+  providerApiBaseUrl: text('provider_api_base_url').notNull().default('https://api.openai.com/v1'),
+  providerModel: text('provider_model'),
+  providerApiKey: text('provider_api_key'),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
   modelId: text('model_id').notNull().default('qwen35-writing-4b'),
   customModelPath: text('custom_model_path'),
