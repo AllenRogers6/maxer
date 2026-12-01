@@ -871,6 +871,8 @@
     modelSearchError = '';
     modelSearchNotice = '';
     modelSearchResults = [];
+    modelSearchRepositoryFiles = null;
+    modelSearchLicenseAccepted = false;
     try {
       if (localAiSettings.abliteratedSearchEnabled && !await saveLocalAiSettings()) return;
       const response = await fetch('/api/local-ai/search', {
@@ -1019,7 +1021,7 @@
       const result = await response.json() as { overview?: PageData['localAi']; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI status could not be loaded.');
       localAiOverview = result.overview;
-      if (result.overview.install?.kind === 'community-model') localAiSettings = { ...result.overview.settings };
+      if (result.overview.install?.kind === 'community-model' && result.overview.install.status !== 'running') localAiSettings = { ...result.overview.settings };
       recommendationEmbeddingDimensions = result.overview.retrievalPreferences.embeddingDimensions;
       recommendationRerankerEnabled = result.overview.retrievalPreferences.rerankerEnabled;
       if (localAiOverview.install?.status !== 'running') {
@@ -2098,7 +2100,7 @@
     </section>
     <section class="application-preparation">
       <h3>Discover additional GGUF models</h3>
-      <p class="fine-print">Search Hugging Face metadata for additional GGUF model repositories. Results are discovery links only; Maxer does not install third-party search results automatically. Check model cards, quantization, hardware requirements, and license before using a model.</p>
+      <p class="fine-print">Search up to 50 Hugging Face GGUF repositories, browse their individual files, and install public models whose declared license and SHA-256 metadata can be verified. Maxer checks the pinned revision and downloaded file, but does not independently audit third-party model behavior.</p>
       <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.abliteratedSearchEnabled} /> Allow searching for abliterated / uncensored GGUF models</label>
       <p class="fine-print">Abliterated models may have altered refusal behavior. This option is off by default. It does not grant the model additional tools or operating-system access, and does not make untrusted models safe.</p>
       <div class="form-grid">
