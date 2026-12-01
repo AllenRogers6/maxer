@@ -4,7 +4,8 @@ import { join, relative, resolve, sep } from 'node:path';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { z } from 'zod';
 import { getDataDirectory } from './db/index.js';
-import { PLUGIN_PERMISSION_IDS, type PluginPermission } from '#lib/plugins/types.js';
+import type { PluginPermission } from '#lib/plugins/types.js';
+import { pluginPermissionsSchema, pluginRulesSchema } from '#lib/plugins/validation.js';
 
 const MAX_ARCHIVE_BYTES = 4 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 4 * 1024 * 1024;
@@ -17,13 +18,6 @@ const CURRENT_MAXER_VERSION = '0.1.0';
 const EMPTY_RULES = { matchTerms: [], excludeTerms: [], scoreAdjustment: 0, badge: '', categorySlugs: [] };
 
 const versionSchema = z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
-const rulesSchema = z.object({
-  matchTerms: z.array(z.string().trim().min(2).max(60)).max(20),
-  excludeTerms: z.array(z.string().trim().min(2).max(60)).max(20),
-  scoreAdjustment: z.number().int().min(-20).max(20),
-  badge: z.string().trim().max(32),
-  categorySlugs: z.array(z.string().regex(/^[a-z0-9-]{1,60}$/)).max(5)
-}).strict();
 const manifestSchema = z.object({
   manifestVersion: z.literal(1),
   id: z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/).optional(),
@@ -39,8 +33,8 @@ const manifestSchema = z.object({
     minVersion: versionSchema.optional(),
     maxVersion: versionSchema.optional()
   }).strict().optional(),
-  permissions: z.array(z.enum(PLUGIN_PERMISSION_IDS)).max(PLUGIN_PERMISSION_IDS.length).default([]),
-  rules: rulesSchema.default(EMPTY_RULES)
+  permissions: pluginPermissionsSchema.default([]),
+  rules: pluginRulesSchema.default(EMPTY_RULES)
 }).strict();
 
 export type PluginPackageManifest = z.infer<typeof manifestSchema>;
