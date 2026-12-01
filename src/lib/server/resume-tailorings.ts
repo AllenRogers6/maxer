@@ -34,7 +34,7 @@ export interface TailoredResumeContent {
   projects?: string; volunteerExperience?: string; awards?: string; languages?: string;
 }
 
-export interface TailoringExperienceEvidence {
+interface TailoringExperienceEvidence {
   text: string;
   sourceEntryId?: string;
   relevanceScore: number;
@@ -42,7 +42,7 @@ export interface TailoringExperienceEvidence {
   priority: number;
 }
 
-export interface TailoringRequirementCoverage {
+interface TailoringRequirementCoverage {
   requirement: string;
   category: 'required' | 'responsibility' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred' | 'eligibility';
   supported: boolean;
@@ -50,7 +50,7 @@ export interface TailoringRequirementCoverage {
   evidence: string[];
 }
 
-export interface TailoringAnalysis {
+interface TailoringAnalysis {
   matchedSkills: string[];
   otherProfileSkills: string[];
   jobTermsNotFoundInProfile: string[];

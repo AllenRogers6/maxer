@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 
-export type StructuredResumeSection = 'experience' | 'skills' | 'education' | 'certifications' | 'projects' | 'volunteer' | 'awards' | 'languages';
-export type StructuredResumeEntryType = 'experience' | 'experience_bullet' | 'skill' | 'education' | 'certification' | 'project' | 'volunteer' | 'award' | 'language';
+type StructuredResumeSection = 'experience' | 'skills' | 'education' | 'certifications' | 'projects' | 'volunteer' | 'awards' | 'languages';
+type StructuredResumeEntryType = 'experience' | 'experience_bullet' | 'skill' | 'education' | 'certification' | 'project' | 'volunteer' | 'award' | 'language';
 
 export interface StructuredResumeEntry {
   id: string;

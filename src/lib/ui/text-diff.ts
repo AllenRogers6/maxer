@@ -1,4 +1,4 @@
-export interface TextDiffPart {
+interface TextDiffPart {
   text: string;
   changed: boolean;
 }

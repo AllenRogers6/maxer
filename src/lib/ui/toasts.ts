@@ -1,4 +1,4 @@
-export type ToastTone = 'neutral' | 'success' | 'warning' | 'error';
+type ToastTone = 'neutral' | 'success' | 'warning' | 'error';
 
 export interface ToastOptions {
   tone?: ToastTone;
