@@ -27,7 +27,7 @@ New UI should consume `--mx-*` tokens:
 - Status: `--mx-success`, `--mx-warning`, `--mx-danger`, `--mx-info` and their soft backgrounds
 - Elevation: `--mx-shadow`, `--mx-shadow-soft`, `--mx-shadow-popover`
 
-Compatibility aliases (`--surface`, `--panel`, `--surface-muted`, `--background`, `--text`, `--muted`, `--border`, `--accent`, and semantic status aliases) are emitted by `theme.ts` for older page styles. Prefer the `--mx-*` names in new or edited components. Avoid hard-coded foreground/background colors except for user-authored document output, data visualization, and explicitly meaningful status/risk palettes.
+The theme runtime, pre-hydration bootstrap, and desktop preload emit only the canonical `--mx-*` token names. Do not add unprefixed compatibility aliases; update older styles to use the corresponding canonical token. Avoid hard-coded foreground/background colors except for user-authored document output, data visualization, and explicitly meaningful status/risk palettes.
 
 Use semantic state tokens for ordinary application status chips and callouts, including their surface and border treatments. Hard-coded colors should not remain as light-theme defaults for success, warning, danger, or informational states. Preserve intentional user-selectable resume designs, category swatches, and progress cosmetics.
 
