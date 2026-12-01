@@ -5,9 +5,9 @@ type Ipv4AddressParts = [number, number, number, number];
 export function parseIpv4Address(address: string): Ipv4AddressParts | null {
   if (isIP(address) !== 4) return null;
   const parts = address.split('.').map(Number);
-  return parts.length === 4
-    ? [parts[0]!, parts[1]!, parts[2]!, parts[3]!]
-    : null;
+  const [first, second, third, fourth] = parts;
+  if (first === undefined || second === undefined || third === undefined || fourth === undefined) return null;
+  return [first, second, third, fourth];
 }
 
 export function parseIpv6AddressWords(address: string): number[] | null {
