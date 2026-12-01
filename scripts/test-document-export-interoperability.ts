@@ -16,7 +16,7 @@ const root = mkdtempSync(join(tmpdir(), 'maxer-document-interop-'));
 const output = join(root, 'output');
 const profile = join(root, 'libreoffice-profile');
 mkdirSync(output, { recursive: true });
-const env = { ...process.env, HOME: root, SAL_USE_VCLPLUGIN: 'gen' };
+const env = { ...process.env, HOME: root };
 const resume = {
   fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 😂 ❤️ 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽 🫫 🫹 🫺 🫌 🫝 🛙 🪋 🪌 🪍',
   email: 'zoe@example.com',
