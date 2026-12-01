@@ -110,5 +110,6 @@
   },
   "main": "desktop/main.mjs",
   "description": "Local-first job search and application workspace.",
-  "desktopName": "maxer.desktop"
+  "desktopName": "maxer.desktop",
+  "license": "MIT"
 }
