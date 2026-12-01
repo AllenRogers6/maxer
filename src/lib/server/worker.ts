@@ -16,6 +16,7 @@ import { dispatchApplicationFollowUpReminders } from './application-workflow.js'
 import { dispatchComingUpReminders } from './coming-up.js';
 import { installProcessDiagnostics, recordException } from './diagnostics.js';
 import { processQueuedApplicationResumePrewarms } from './application-auto-apply.js';
+import { WorkerTaskDrain } from './worker-task-drain.js';
 
 installProcessDiagnostics('worker');
 
@@ -28,6 +29,7 @@ const startedAt = new Date().toISOString();
 const POLL_INTERVAL_MS = 5000;
 const CRAWL_LEASE_HEARTBEAT_MS = 45000;
 const MAX_CONCURRENT_CRAWLS = Math.max(1, Math.min(8, Number.parseInt(process.env.MAXER_SOURCE_WORKER_CONCURRENCY ?? '2', 10) || 2));
+const backgroundTaskDrain = new WorkerTaskDrain();
 let stopping = false;
 let activeCrawls = 0;
 let recommendationBusy = false;
@@ -96,7 +98,7 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
         logWorkerFailure('worker.source_lease.heartbeat_failed', error, { sourceKind: task.sourceKind });
       }
       if (distributedLease) {
-        void heartbeatDistributedSourceLease(distributedLease).then((valid) => {
+        backgroundTaskDrain.track(heartbeatDistributedSourceLease(distributedLease).then((valid) => {
           if (!valid) {
             distributedLeaseValid = false;
             logWorkerFailure('worker.distributed_lease.lost', new Error('Distributed source lease ownership was lost.'), { sourceKind: task.sourceKind });
@@ -104,7 +106,7 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
         }).catch((error) => {
           distributedLeaseValid = false;
           logWorkerFailure('worker.distributed_lease.heartbeat_failed', error, { sourceKind: task.sourceKind });
-        });
+        }));
       }
     }, CRAWL_LEASE_HEARTBEAT_MS);
 
@@ -145,15 +147,17 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
 }
 
 async function poll(): Promise<void> {
-  if (!ownerExists()) return;
+  if (stopping || !ownerExists()) return;
   heartbeatWorker(workerId, startedAt);
   if (isClusterManaged()) await refreshClusterMembership();
+  if (stopping) return;
   if (Date.now() - lastNotificationEmailCheck >= 60000) {
     lastNotificationEmailCheck = Date.now();
     await sendPendingEmailNotifications().catch((error) => {
       logWorkerFailure('worker.email_notifications.failed', error);
       return { sent: 0, configured: false };
     });
+    if (stopping) return;
   }
   if (!geocodeBusy && Date.now() - lastGeocodeCheck >= 60000) {
     lastGeocodeCheck = Date.now();
@@ -169,38 +173,34 @@ async function poll(): Promise<void> {
   if (!availabilityCheckBusy && Date.now() - lastAvailabilityCheck >= 15 * 60 * 1000) {
     lastAvailabilityCheck = Date.now();
     availabilityCheckBusy = true;
-    void runJobAvailabilityChecks(8).catch((error) => {
+    backgroundTaskDrain.track(runJobAvailabilityChecks(8).catch((error) => {
       logWorkerFailure('worker.availability_checks.failed', error);
       return { checked: 0, active: 0, closed: 0, unknown: 0 };
-    })
-      .finally(() => { availabilityCheckBusy = false; });
+    }).finally(() => { availabilityCheckBusy = false; }));
   }
   if (!mailboxSyncBusy && Date.now() - lastMailboxSync >= 5 * 60 * 1000) {
     lastMailboxSync = Date.now();
     mailboxSyncBusy = true;
-    void syncConfiguredJobAlertMailboxes(20).catch((error) => {
+    backgroundTaskDrain.track(syncConfiguredJobAlertMailboxes(20).catch((error) => {
       logWorkerFailure('worker.mailbox_sync.failed', error);
       return { configured: 0, checked: 0, imported: 0, failed: 0 };
-    })
-      .finally(() => { mailboxSyncBusy = false; });
+    }).finally(() => { mailboxSyncBusy = false; }));
   }
   if (!employerDirectoryRefreshBusy && Date.now() - lastEmployerDirectoryRefresh >= 30 * 60 * 1000) {
     lastEmployerDirectoryRefresh = Date.now();
     employerDirectoryRefreshBusy = true;
-    void refreshEmployerBoardDirectory(20).catch((error) => {
+    backgroundTaskDrain.track(refreshEmployerBoardDirectory(20).catch((error) => {
       logWorkerFailure('worker.employer_directory_refresh.failed', error);
       return { checked: 0, live: 0, empty: 0, failed: 0 };
-    })
-      .finally(() => { employerDirectoryRefreshBusy = false; });
+    }).finally(() => { employerDirectoryRefreshBusy = false; }));
   }
   if (!laborMarketRefreshBusy && Date.now() - lastLaborMarketRefreshCheck >= 60000) {
     lastLaborMarketRefreshCheck = Date.now();
     laborMarketRefreshBusy = true;
-    void refreshNationalLaborMarketData().catch((error) => {
+    backgroundTaskDrain.track(refreshNationalLaborMarketData().catch((error) => {
       logWorkerFailure('worker.labor_market_refresh.failed', error);
       return null;
-    })
-      .finally(() => { laborMarketRefreshBusy = false; });
+    }).finally(() => { laborMarketRefreshBusy = false; }));
   }
   if (Date.now() - lastProgressReminderCheck >= 60000) {
     lastProgressReminderCheck = Date.now();
@@ -237,9 +237,9 @@ async function poll(): Promise<void> {
       const crawlTask = claimDueSourceCrawl(workerId);
       if (!crawlTask) break;
       activeCrawls++;
-      void runCrawl(crawlTask).catch((error) => {
+      backgroundTaskDrain.track(runCrawl(crawlTask).catch((error) => {
         logWorkerFailure('worker.source_crawl.unhandled', error, { sourceKind: crawlTask.sourceKind });
-      });
+      }));
     }
   }
   if (activeCrawls > 0) return;
