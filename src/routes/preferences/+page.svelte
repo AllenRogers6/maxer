@@ -847,10 +847,9 @@
     return model.tasks.some((task) => terms.test(task));
   });
   $: localAiWizardSelectedModel = localAiOverview.models.find((model) => model.id === localAiWizardModelId);
-  $: localAiWizardCanInstall = localAiOverview.inferencePlatform.supported &&
-    (localAiWizardTask === 'job-matching'
-      ? localAiOverview.jobMatchingModel.installable
-      : Boolean(localAiWizardSelectedModel?.installable));
+  $: localAiWizardCanInstall = localAiWizardTask === 'job-matching'
+    ? localAiOverview.inferencePlatform.supported && localAiOverview.jobMatchingModel.installable
+    : Boolean(localAiWizardSelectedModel?.installable);
 
   function formatLocalAiBytes(value: number | null | undefined): string {
     if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return 'Unknown';
@@ -907,7 +906,7 @@
       if (!response.ok || !result.repositoryFiles) throw new Error(result.error ?? 'The repository GGUF files could not be verified.');
       modelSearchRepositoryFiles = result.repositoryFiles;
       modelSearchNotice = result.repositoryFiles.files.length
-        ? result.repositoryFiles.files.length + ' checksum-verifiable GGUF file(s) found. Review the license and choose a quantization that fits your RAM.'
+        ? result.repositoryFiles.files.length + ' checksum-verifiable GGUF file(s) found. Review the license and choose a file that fits your available storage; RAM affects whether it can run, not whether it can download.'
         : 'No GGUF files with verifiable SHA-256 metadata were found in this repository.';
     } catch (error) {
       modelSearchError = error instanceof Error ? error.message : 'The repository files could not be verified.';
@@ -941,7 +940,7 @@
       localAiOverview = { ...localAiOverview, install: result.install };
       if (localAiTimer) clearInterval(localAiTimer);
       localAiTimer = setInterval(() => { void refreshLocalAi(); }, 1000);
-      modelSearchNotice = 'Installing and testing ' + file.filename + '. Maxer will select it only after the verified download completes.';
+      modelSearchNotice = 'Downloading and verifying ' + file.filename + '. RAM and runtime approval do not block installation; the model stays disabled until a separate inference test succeeds.';
     } catch (error) {
       modelSearchError = error instanceof Error ? error.message : 'The community model installation could not start.';
     } finally {
@@ -1087,28 +1086,28 @@
     localAiWizardBusy = true;
     localAiWizardError = '';
     localAiWizardNotice = '';
-    if (!localAiOverview.inferencePlatform.supported) {
+    const jobMatchingOnly = localAiWizardTask === 'job-matching';
+    if (jobMatchingOnly && !localAiOverview.inferencePlatform.supported) {
       localAiWizardError = localAiOverview.inferencePlatform.reason;
       localAiWizardBusy = false;
       return;
     }
     if (!localAiWizardCanInstall) {
-      const installabilityReason = localAiWizardTask === 'job-matching'
+      const installabilityReason = jobMatchingOnly
         ? localAiOverview.jobMatchingModel.installabilityReason
         : localAiWizardSelectedModel?.installabilityReason;
       localAiWizardError = installabilityReason === 'insufficient_storage'
-        ? 'Not enough space is available on the Maxer data volume for this model and runtime.'
+        ? 'Not enough space is available on the Maxer data volume for this model.'
         : installabilityReason === 'storage_unknown'
           ? 'Maxer could not read free space on the Maxer data volume.'
-          : installabilityReason === 'external_runtime_unverified'
-            ? 'The configured external llama.cpp runtime needs its SHA-256 verified or cleared before Maxer can install a replacement.'
-            : 'The selected model does not meet this device’s detected RAM or CPU requirements.';
+          : 'Review the selected model and its storage requirements.';
       localAiWizardBusy = false;
       return;
     }
-    const jobMatchingOnly = localAiWizardTask === 'job-matching';
+    const modelOnly = !jobMatchingOnly && Boolean(localAiWizardSelectedModel) &&
+      (!localAiWizardSelectedModel.compatible || !localAiOverview.runtimeRepairable || !localAiOverview.inferencePlatform.supported);
     localAiWizardEnableSemanticAfterInstall = jobMatchingOnly ||
-      (localAiWizardIncludeJobMatching && localAiOverview.jobMatchingModel.installable);
+      (!modelOnly && localAiWizardIncludeJobMatching && localAiOverview.jobMatchingModel.installable);
     try {
       const response = await fetch('/api/local-ai', {
         method: 'POST',
@@ -1116,14 +1115,17 @@
         body: JSON.stringify(jobMatchingOnly
           ? { kind: 'embedding' }
           : {
-              kind: 'recommended',
+              kind: modelOnly ? 'model' : 'recommended',
               modelId: localAiWizardModelId,
-              enableJobMatching: localAiWizardIncludeJobMatching && localAiOverview.jobMatchingModel.installable
+              enableJobMatching: !modelOnly && localAiWizardIncludeJobMatching && localAiOverview.jobMatchingModel.installable
             })
       });
       const result = await response.json() as { install?: NonNullable<PageData['localAi']['install']>; error?: string };
       if (!response.ok || !result.install) throw new Error(result.error ?? 'The installation could not be started.');
       localAiOverview = { ...localAiOverview, install: result.install };
+      if (modelOnly) {
+        localAiWizardNotice = 'The model will be downloaded and verified without launching it. Runtime approval, hardware suitability, and inference testing are separate from installation.';
+      }
       localAiWizardStep = 4;
       if (result.install.status === 'failed') {
         localAiWizardEnableSemanticAfterInstall = false;
@@ -1563,15 +1565,16 @@
             <p>{localAiOverview.recommendation.description}</p>
             <p class="fine-print">{formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} base model · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime RAM · {localAiOverview.recommendation.quantization ?? 'model quantization'} · {localAiOverview.recommendation.license}</p>
           </div>
-          <span class:status-good={localAiOverview.recommendation.installable} class:status-bad={!localAiOverview.recommendation.installable}>{localAiOverview.recommendation.installable ? 'Ready to install' : localAiOverview.recommendation.installabilityReason === 'insufficient_storage' ? 'Not enough storage' : localAiOverview.recommendation.installabilityReason === 'storage_unknown' ? 'Storage unavailable' : localAiOverview.recommendation.installabilityReason === 'external_runtime_unverified' ? 'Runtime approval needed' : 'Not compatible'}</span>
+          <span class:status-good={localAiOverview.recommendation.installable} class:status-bad={!localAiOverview.recommendation.installable}>{localAiOverview.recommendation.installable ? 'Ready to download' : localAiOverview.recommendation.installabilityReason === 'insufficient_storage' ? 'Not enough storage' : 'Storage unavailable'}</span>
+          {#if !localAiOverview.recommendation.compatible}<p class="fine-print">This recommendation can still be downloaded, but it exceeds the current RAM/CPU estimate for running it.</p>{/if}
         </div>
         {#if !localAiOverview.inferencePlatform.supported}
-          <p class="notice" role="status">{localAiOverview.inferencePlatform.reason} The wizard can still show recommendations, but local runtime installation and inference are disabled on this platform.</p>
+          <p class="notice" role="status">{localAiOverview.inferencePlatform.reason} Model files can still be downloaded and checksum-verified; runtime installation and inference activation remain unavailable on this platform.</p>
         {:else}
           <p class="fine-print">Production local inference is available only when Maxer can start its Linux systemd sandbox. Maxer rechecks that isolation policy before installing or launching a runtime.</p>
         {/if}
         {#if localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && !localAiOverview.runtimeRepairable}
-          <p class="notice" role="alert">The configured custom llama.cpp executable no longer matches its approved SHA-256. Maxer will not replace external executables automatically. Re-verify the runtime checksum or clear the custom path in Advanced AI Settings.</p>
+          <p class="notice" role="alert">The configured custom llama.cpp executable no longer matches its approved SHA-256. Maxer will not execute or replace it automatically. This does not block model downloads; re-verify the runtime checksum or clear the custom path before running a model.</p>
         {:else if localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && localAiOverview.runtimeRepairable}
           <p class="notice" role="status">The managed llama.cpp runtime needs an integrity repair. The wizard will replace it with a fresh checksum-verified official build.</p>
         {/if}
@@ -1604,10 +1607,10 @@
             {#if localAiOverview.jobMatchingModel.installed}<p class="fine-print">This model is already installed.</p>{/if}
           </div>
         {:else}
-          <p class="fine-print">Choose a compatible generation model. The comparison includes model-reported capabilities, quantization, download size, estimated runtime memory, minimum system RAM, and declared license. Quality tiers are qualitative guidance, not benchmark scores.</p>
+          <p class="fine-print">Download eligibility is based on available storage, not RAM or CPU. Runtime memory and minimum system RAM are shown so you can judge whether a model is likely to run. An unapproved runtime does not block downloading.</p>
           <div class="ai-model-table-wrap">
             <table class="ai-model-table">
-              <thead><tr><th>Model</th><th>Quality</th><th>Download</th><th>Runtime memory</th><th>Minimum RAM</th><th>License</th><th>Fit</th></tr></thead>
+              <thead><tr><th>Model</th><th>Quality</th><th>Download</th><th>Runtime memory</th><th>Minimum RAM</th><th>License</th><th>Download status</th><th>Run estimate</th></tr></thead>
               <tbody>
                 {#each localAiWizardModels as model (model.id)}
                   <tr class:selected={localAiWizardModelId === model.id}>
@@ -1622,7 +1625,8 @@
                     <td>{formatLocalAiBytes(model.estimatedRuntimeMemoryBytes)}</td>
                     <td>{formatLocalAiBytes(model.minimumMemoryBytes)}</td>
                     <td>{model.license}</td>
-                    <td>{#if model.installable}<span class="status-good">Ready to install</span>{:else if model.installabilityReason === 'insufficient_storage'}<span class="status-bad">Not enough storage</span>{:else if model.installabilityReason === 'storage_unknown'}<span class="status-bad">Storage unavailable</span>{:else if model.installabilityReason === 'external_runtime_unverified'}<span class="status-bad">Runtime approval needed</span>{:else}<span class="status-bad">Insufficient RAM/CPU</span>{/if}</td>
+                    <td>{#if model.installable}<span class="status-good">Ready to download</span>{:else if model.installabilityReason === 'insufficient_storage'}<span class="status-bad">Not enough storage</span>{:else}<span class="status-bad">Storage unavailable</span>{/if}</td>
+                    <td>{model.compatible ? 'Estimated fit' : 'Exceeds detected RAM/CPU'}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -1647,6 +1651,7 @@
           <p><strong>Model:</strong> {localAiWizardSelectedModel.name}</p>
           <p><strong>Model file:</strong> {formatLocalAiBytes(localAiWizardSelectedModel.sizeBytes)} · {localAiWizardSelectedModel.license} · {localAiWizardSelectedModel.quantization ?? 'model-specific quantization'}</p>
           <p><strong>Estimated memory:</strong> {formatLocalAiBytes(localAiWizardSelectedModel.estimatedRuntimeMemoryBytes)} runtime · {formatLocalAiBytes(localAiWizardSelectedModel.minimumMemoryBytes)} minimum system RAM</p>
+          {#if !localAiWizardSelectedModel.compatible}<p class="notice" role="status">This model will still be downloaded and verified. Maxer will not launch it while detected RAM or CPU resources are insufficient.</p>{/if}
         {/if}
         <p><strong>Runtime:</strong>
           {#if localAiOverview.runtimeVerified}
@@ -1660,24 +1665,24 @@
           {/if}
         </p>
         <p><strong>Storage:</strong> {formatLocalAiBytes(localAiOverview.hardware.storage.availableBytes)} available in {localAiOverview.hardware.storage.path}.</p>
-        {#if localAiWizardTask !== 'job-matching' && localAiOverview.jobMatchingModel.installable && (!recommendationSemanticEnabled || !localAiOverview.jobMatchingModel.installed)}
+        {#if localAiWizardTask !== 'job-matching' && localAiWizardSelectedModel?.compatible && localAiOverview.runtimeRepairable && localAiOverview.inferencePlatform.supported && localAiOverview.jobMatchingModel.installable && (!recommendationSemanticEnabled || !localAiOverview.jobMatchingModel.installed)}
           <label class="check-option"><input type="checkbox" bind:checked={localAiWizardIncludeJobMatching} />
             {localAiOverview.jobMatchingModel.installed
               ? 'Also enable semantic job matching using the installed Nomic model.'
               : 'Also install and enable semantic job matching (' + formatLocalAiBytes(localAiOverview.jobMatchingModel.sizeBytes) + ' additional model).'}
           </label>
         {/if}
-        <p class="fine-print">Maxer downloads only from the configured official release and model repositories. Model revisions and declared Apache-2.0 licenses are checked before download; every model and runtime archive is SHA-256 verified, written to a private Maxer data directory, and validated before use. Interrupted or invalid temporary downloads are removed.</p>
+        <p class="fine-print">Model downloads are independent of runtime installation and RAM estimates. Maxer verifies pinned revisions, declared licenses, SHA-256 digests, and GGUF headers, then stores files in its private data directory. Runtime approval and inference tests are required separately before a downloaded model can run.</p>
         <div class="job-actions">
           <button class="secondary" type="button" onclick={() => localAiWizardStep = 2} disabled={localAiWizardBusy}>Back</button>
           <button class="primary" type="button" onclick={startLocalAiWizardInstall} disabled={localAiWizardBusy || !localAiWizardCanInstall || (localAiWizardIncludeJobMatching && !localAiOverview.jobMatchingModel.installable)}>
-            {localAiWizardBusy ? 'Starting…' : 'Install and configure Maxer'}
+            {localAiWizardBusy ? 'Starting…' : localAiWizardSelectedModel && (!localAiWizardSelectedModel.compatible || !localAiOverview.runtimeRepairable || !localAiOverview.inferencePlatform.supported) ? 'Download model' : 'Install and configure Maxer'}
           </button>
         </div>
       </div>
     {:else}
       <div class="ai-wizard-section" aria-live="polite">
-        <h3>{localAiOverview.install?.status === 'running' ? 'Installing and configuring' : localAiOverview.install?.status === 'failed' ? 'Setup needs attention' : 'Verification complete'}</h3>
+        <h3>{localAiOverview.install?.status === 'running' ? 'Installing and configuring' : localAiOverview.install?.status === 'failed' ? 'Setup needs attention' : localAiOverview.install?.kind === 'model' || localAiOverview.install?.kind === 'community-model' ? 'Model installed' : 'Verification complete'}</h3>
         {#if localAiOverview.install?.status === 'running'}
           <p>{localAiOverview.install.message}</p>
           <p class="fine-print">Phase: {localAiOverview.install.phase} · Started {new Date(localAiOverview.install.startedAt).toLocaleTimeString()}</p>
@@ -2139,7 +2144,7 @@
                 <li>
                   <strong>{file.filename}</strong>
                   <p class="fine-print">{formatLocalAiBytes(file.sizeBytes)} · SHA-256 <code>{file.sha256}</code></p>
-                  <button class="secondary" type="button" onclick={() => installCommunityModelFile(file)} disabled={!modelSearchLicenseAccepted || modelInstallBusy || localAiInstallRunning || !localAiOverview.inferencePlatform.supported}>{modelInstallBusy ? 'Starting…' : 'Install and test this model'}</button>
+                  <button class="secondary" type="button" onclick={() => installCommunityModelFile(file)} disabled={!modelSearchLicenseAccepted || modelInstallBusy || localAiInstallRunning}>{modelInstallBusy ? 'Starting…' : 'Download and verify model'}</button>
                 </li>
               {/each}
             </ul>
