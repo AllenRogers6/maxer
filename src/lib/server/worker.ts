@@ -322,6 +322,7 @@ async function main(): Promise<void> {
     await poll();
     if (!stopping) await waitForPollOrStop();
   }
+  await backgroundTaskDrain.drain();
   process.stdout.write('Maxer recommendation and tiered source-crawl worker stopped.\n');
 }
 
