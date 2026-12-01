@@ -1335,12 +1335,12 @@ export function parseJobContent(
   const benefitDetails = extractBenefits(items);
   const seniority = inferSeniority(options.title ?? '', experienceRequirements);
 
-  const legacy: ParsedJobRequirements = {
+  const categorized: ParsedJobRequirements = {
     required: [], preferred: [], responsibilities: [], benefits: [], compensation: [],
     experience: [], education: [], certifications: [], skills: []
   };
   for (const item of items) {
-    const target = legacy[item.category as keyof ParsedJobRequirements];
+    const target = categorized[item.category as keyof ParsedJobRequirements];
     if (!target) continue;
     if (item.category === 'required' || item.category === 'preferred') addUnique(target, item.text);
     else addUnique(target, item.sourceText || item.text);
@@ -1360,7 +1360,7 @@ export function parseJobContent(
   });
 
   return {
-    ...legacy, parserVersion: JOB_CONTENT_PARSER_VERSION, normalizedText,
+    ...categorized, parserVersion: JOB_CONTENT_PARSER_VERSION, normalizedText,
     items, unclassified: [...new Set(unclassified)], experienceRequirements,
     educationRequirements, extractedSkills, benefitDetails, salaries: dedupedSalaries,
     logistics, seniority, diagnostics
