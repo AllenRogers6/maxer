@@ -87,7 +87,9 @@ export async function runJobAvailabilityChecks(limit = 8): Promise<JobAvailabili
       item,
       result: item.validThrough && Number.isFinite(Date.parse(item.validThrough)) && Date.parse(item.validThrough) < Date.now()
         ? { status: 'closed' as const, httpStatus: null }
-        : await verifyPublicJobUrlAvailability(item.url!)
+        : item.url
+          ? await verifyPublicJobUrlAvailability(item.url)
+          : { status: 'unknown' as const, httpStatus: null }
     })));
     for (const { item, result } of results) {
       const checkedAt = new Date().toISOString();
