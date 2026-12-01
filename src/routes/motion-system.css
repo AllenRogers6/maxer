@@ -112,8 +112,7 @@ html[data-motion="on"] .status-badge {
   html[data-motion="on"] .primary:hover:not(:disabled),
   html[data-motion="on"] .secondary:hover:not(:disabled),
   html[data-motion="on"] .quiet-button:hover:not(:disabled),
-  html[data-motion="on"] .danger-button:hover:not(:disabled),
-  html[data-motion="on"] .ui-button:hover:not(:disabled) {
+  html[data-motion="on"] .danger-button:hover:not(:disabled) {
     transform: translateY(var(--mx-motion-hover-lift));
   }
 }
@@ -121,8 +120,7 @@ html[data-motion="on"] .status-badge {
 html[data-motion="on"] .primary:active:not(:disabled),
 html[data-motion="on"] .secondary:active:not(:disabled),
 html[data-motion="on"] .quiet-button:active:not(:disabled),
-html[data-motion="on"] .danger-button:active:not(:disabled),
-html[data-motion="on"] .ui-button:active:not(:disabled) {
+html[data-motion="on"] .danger-button:active:not(:disabled) {
   transform: scale(var(--mx-motion-press-scale));
 }
 
