@@ -148,6 +148,37 @@ function clearHostThrottle(host: string): void {
   ).run(new Date().toISOString(), host);
 }
 
+async function sendCachedRequest(
+  input: string | URL,
+  method: string,
+  body: string | null,
+  headers: Headers
+): Promise<Response> {
+  const host = new URL(String(input)).hostname.toLowerCase();
+  await waitForHostSlot(host);
+  const response = await fetchPinnedPublic(input, {
+    method,
+    ...(body ? { body } : {}),
+    headers,
+    signal: AbortSignal.timeout(15000),
+    redirect: 'error'
+  });
+
+  if (response.status === 429 || response.status === 503) {
+    recordHostThrottle(host, response.headers.get('retry-after'));
+  } else if (response.ok || response.status === 304) {
+    clearHostThrottle(host);
+  }
+  return response;
+}
+
+function refreshCachedResponseMetadata(key: string, response: Response): void {
+  getDatabase().sqlite.prepare(
+    'UPDATE source_http_cache SET etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified), content_type = COALESCE(?, content_type), updated_at = ? WHERE cache_key = ?'
+  ).run(response.headers.get('etag'), response.headers.get('last-modified'),
+    response.headers.get('content-type'), new Date().toISOString(), key);
+}
+
 export async function fetchJsonWithCache(
   input: string | URL,
   options: CacheOptions = {}
@@ -175,26 +206,11 @@ export async function fetchJsonWithCache(
   if (cached?.etag) headers.set('If-None-Match', cached.etag);
   if (cached?.lastModified) headers.set('If-Modified-Since', cached.lastModified);
 
-  const host = new URL(url).hostname.toLowerCase();
-  await waitForHostSlot(host);
-  const response = await fetchPinnedPublic(input, {
-    method,
-    ...(options.body ? { body: options.body } : {}),
-    headers,
-    signal: AbortSignal.timeout(15000),
-    redirect: 'error'
-  });
-
-  if (response.status === 429 || response.status === 503) {
-    recordHostThrottle(host, response.headers.get('retry-after'));
-  } else if (response.ok || response.status === 304) {
-    clearHostThrottle(host);
-  }
+  const response = await sendCachedRequest(input, method, options.body ?? null, headers);
 
   if (response.status === 304) {
     if (!cached) throw new Error('Provider returned HTTP 304 without a cached response.');
-    getDatabase().sqlite.prepare('UPDATE source_http_cache SET etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified), content_type = COALESCE(?, content_type), updated_at = ? WHERE cache_key = ?')
-      .run(response.headers.get('etag'), response.headers.get('last-modified'), response.headers.get('content-type'), new Date().toISOString(), key);
+    refreshCachedResponseMetadata(key, response);
     try { return JSON.parse(cached.body) as unknown; }
     catch { throw new Error('Cached provider response contained invalid JSON.'); }
   }
@@ -245,24 +261,10 @@ export async function fetchTextWithCache(
   const cached = useValidators ? readCachedResponse(key) : null;
   if (cached?.etag) headers.set('If-None-Match', cached.etag);
   if (cached?.lastModified) headers.set('If-Modified-Since', cached.lastModified);
-  const host = new URL(url).hostname.toLowerCase();
-  await waitForHostSlot(host);
-  const response = await fetchPinnedPublic(input, {
-    method,
-    ...(options.body ? { body: options.body } : {}),
-    headers,
-    signal: AbortSignal.timeout(15000),
-    redirect: 'error'
-  });
-  if (response.status === 429 || response.status === 503) {
-    recordHostThrottle(host, response.headers.get('retry-after'));
-  } else if (response.ok || response.status === 304) {
-    clearHostThrottle(host);
-  }
+  const response = await sendCachedRequest(input, method, options.body ?? null, headers);
   if (response.status === 304) {
     if (!cached) throw new Error('Provider returned HTTP 304 without a cached response.');
-    getDatabase().sqlite.prepare('UPDATE source_http_cache SET etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified), content_type = COALESCE(?, content_type), updated_at = ? WHERE cache_key = ?')
-      .run(response.headers.get('etag'), response.headers.get('last-modified'), response.headers.get('content-type'), new Date().toISOString(), key);
+    refreshCachedResponseMetadata(key, response);
     return { body: cached.body, contentType: cached.contentType };
   }
   const label = options.errorLabel === 'source' ? 'Source' : 'Job provider';
