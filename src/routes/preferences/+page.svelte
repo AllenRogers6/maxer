@@ -878,7 +878,7 @@
       const quantization = file.filename.match(/(?:IQ\d+_[A-Z0-9_]+|Q\d+_[A-Z0-9_]+|Q\d+|F16|BF16|FP16)/i)?.[0] ?? 'Unknown';
       return {
         ...file,
-        id: 'community:' + repository.repository + ':' + file.sha256,
+        id: 'community:' + repository.repository + ':' + file.sha256 + ':' + file.filename,
         repository: repository.repository,
         revision: repository.revision,
         license: repository.license,
