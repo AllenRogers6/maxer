@@ -4,13 +4,6 @@ const MAX_JOBS_PER_PAGE = 50;
 const MAX_TOTAL_JOBS = 500;
 const processingTabs = new Set();
 
-function cleanText(value, limit = 40000) {
-  return String(value || '').replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
-    .replace(/\s+/g, ' ').trim().slice(0, limit);
-}
-
 async function extractCareerPage() {
   const MAX_JOBS_PER_PAGE = 50;
   const clean = (value, limit = 40000) => String(value || '').replace(/<[^>]*>/g, ' ')
