@@ -14,6 +14,8 @@ files:
   - scripts/set-database-encryption.mjs
   - scripts/backup.mjs
   - scripts/restore.mjs
+  - scripts/maxer-cli-core.mjs
+  - scripts/maxer-cli-routes.json
   - worker.mjs
   - desktop/main.mjs
   - desktop/preload.cjs
@@ -21,6 +23,8 @@ files:
   - desktop/url-policy.mjs
   - desktop/queue-status.mjs
   - desktop/theme.mjs
+  - desktop/child-process-lifecycle.mjs
+  - desktop/linux-keyring.mjs
   - package.json
 extraResources:
   - from: desktop-runtime
@@ -30,6 +34,7 @@ extraResources:
       - node.exe
       - browsers/**/*
 linux:
+  executableName: maxer
   category: Office
   maintainer: Maxer Project
   target:

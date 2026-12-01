@@ -37,6 +37,8 @@ Configuration belongs in the untracked `.env` file. Start from [.env.example](..
 
 | Command | Purpose |
 | --- | --- |
+| `npm run cli -- help` | Run Maxer headlessly through the CLI |
+| `npm run test:cli` | Test CLI routing, local-only URL policy, and destructive-action guards |
 | `npm run dev` | Start the local SvelteKit/Vite development server |
 | `npm run worker` | Start the scheduled/background worker |
 | `npm run lint` | Run Oxlint across JavaScript, TypeScript, and Svelte script blocks |
@@ -55,7 +57,7 @@ Configuration belongs in the untracked `.env` file. Start from [.env.example](..
 
 Oxlint checks JavaScript/TypeScript files and the `<script>` blocks in Svelte components. Svelte markup, template expressions, component diagnostics, and accessibility warnings remain covered by `svelte-check` through `npm run check`; Oxlint does not replace it. The lint config treats correctness findings as errors and reports suspicious/performance findings as warnings.
 
-The `predev`, `precheck`, `pretest`, and `prebuild` lifecycle scripts prepare PDF fonts automatically. On a clean checkout this may require network access to fetch the pinned source files. Generated font assets are ignored by Git.
+The `predev`, `precheck`, `pretest`, and `prebuild` lifecycle scripts prepare PDF fonts automatically. The prebuild step also generates the CLI's API route catalog from the SvelteKit route tree. On a clean checkout this may require network access to fetch the pinned source files. Generated font assets are ignored by Git.
 
 ## Focused tests
 

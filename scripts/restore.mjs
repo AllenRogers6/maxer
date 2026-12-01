@@ -1,7 +1,10 @@
 import Database from 'better-sqlite3';
-import { chmodSync, copyFileSync, lstatSync, linkSync, mkdirSync, unlinkSync } from 'node:fs';
+import {
+  chmodSync, copyFileSync, existsSync, lstatSync, linkSync, mkdirSync,
+  openSync, closeSync, renameSync, unlinkSync, writeFileSync
+} from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { configureDatabase, readDatabaseKey } from './database-key.mjs';
 
@@ -49,55 +52,119 @@ function validateDatabase(path, key) {
   }
 }
 
+function writeModeFile(path) {
+  const temporary = path + '.' + randomUUID() + '.tmp';
+  const descriptor = openSync(temporary, 'wx', 0o600);
+  try {
+    writeFileSync(descriptor, JSON.stringify({ enabled: true, updatedAt: new Date().toISOString() }) + '\n', 'utf8');
+  } finally {
+    closeSync(descriptor);
+  }
+  renameSync(temporary, path);
+  try { chmodSync(path, 0o600); } catch {}
+}
+
 function main() {
   const requested = process.argv[2];
-  if (!requested) throw new Error('Usage: npm run db:restore -- /path/to/maxer-backup.sqlite');
+  const replace = process.argv[3] === '--replace';
+  if (!requested || process.argv.length !== (replace ? 4 : 3)) {
+    throw new Error('Usage: restore.mjs BACKUP.sqlite [--replace]');
+  }
 
   const key = readDatabaseKey();
-  if (!key) throw new Error('Restore requires the matching 256-bit MAXER_DATABASE_KEY. A desktop OS-wrapped key sidecar is not portable and must be restored through the same OS account.');
+  if (!key) throw new Error('Restore requires the matching 256-bit MAXER_DATABASE_KEY. Use the backup key sidecar from the same OS keychain or provide the matching deployment secret.');
   const backupPath = resolve(requested);
   const directory = dataDirectory();
-  const databasePath = resolve(directory, 'maxer.sqlite');
+  const databasePath = join(directory, 'maxer.sqlite');
   const wrappedKeyBackup = backupPath + '.key.enc';
   const wrappedKeyPath = join(directory, 'database-key.enc');
+  const encryptionModePath = join(directory, 'database-encryption.json');
+
+  if (backupPath === databasePath || backupPath === wrappedKeyPath) {
+    throw new Error('The backup source cannot be the active database or key file.');
+  }
   assertRegularFile(backupPath, 'Database backup');
   validateDatabase(backupPath, key);
-
-  for (const path of [databasePath, databasePath + '-wal', databasePath + '-shm', databasePath + '-journal']) {
-    if (exists(path)) throw new Error('Restore refused because ' + path + ' already exists. Use a new MAXER_DATA_DIR.');
-  }
-  if (exists(wrappedKeyPath)) throw new Error('Restore refused because a database key file already exists in the target data directory.');
   if (exists(wrappedKeyBackup)) assertRegularFile(wrappedKeyBackup, 'OS-wrapped database key sidecar');
+
+  const activePaths = [
+    databasePath,
+    databasePath + '-wal',
+    databasePath + '-shm',
+    databasePath + '-journal',
+    wrappedKeyPath,
+    encryptionModePath
+  ];
+  const existingPaths = activePaths.filter(exists);
+  if (existingPaths.length && !replace) {
+    throw new Error('Restore refused because workspace files already exist. Close Maxer and use the CLI replacement mode.');
+  }
+  for (const path of existingPaths) assertRegularFile(path, 'Existing workspace file');
 
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   chmodSync(directory, 0o700);
+
+  let recoveryDirectory = null;
+  const archived = [];
+  const created = [];
   const temporary = join(directory, '.maxer.sqlite.restore.' + randomUUID() + '.tmp');
   const temporaryKey = join(directory, '.database-key.restore.' + randomUUID() + '.tmp');
-  let databaseCreated = false;
-  let keyCreated = false;
   try {
+    if (existingPaths.length) {
+      const recoveryRoot = join(directory, 'restore-recovery');
+      mkdirSync(recoveryRoot, { recursive: true, mode: 0o700 });
+      chmodSync(recoveryRoot, 0o700);
+      recoveryDirectory = join(recoveryRoot, new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID());
+      mkdirSync(recoveryDirectory, { mode: 0o700 });
+      for (const path of existingPaths) {
+        const destination = join(recoveryDirectory, basename(path));
+        renameSync(path, destination);
+        archived.push({ original: path, recovery: destination });
+      }
+    }
+
     copyFileSync(backupPath, temporary);
     validateDatabase(temporary, key);
     chmodSync(temporary, 0o600);
     linkSync(temporary, databasePath);
     unlinkSync(temporary);
-    databaseCreated = true;
+    created.push(databasePath);
 
     if (exists(wrappedKeyBackup)) {
       copyFileSync(wrappedKeyBackup, temporaryKey);
       chmodSync(temporaryKey, 0o600);
       linkSync(temporaryKey, wrappedKeyPath);
       unlinkSync(temporaryKey);
-      keyCreated = true;
+      created.push(wrappedKeyPath);
+    } else {
+      const previousKey = archived.find((entry) => entry.original === wrappedKeyPath)?.recovery;
+      if (previousKey && exists(previousKey)) {
+        copyFileSync(previousKey, temporaryKey);
+        chmodSync(temporaryKey, 0o600);
+        linkSync(temporaryKey, wrappedKeyPath);
+        unlinkSync(temporaryKey);
+        created.push(wrappedKeyPath);
+      }
     }
-    process.stdout.write('Restored and verified encrypted Maxer database: ' + databasePath + '\n');
+
+    writeModeFile(encryptionModePath);
+    created.push(encryptionModePath);
+    process.stdout.write(
+      'Restored and verified encrypted Maxer database: ' + databasePath +
+      (recoveryDirectory ? '\nPrevious workspace retained at: ' + recoveryDirectory : '') + '\n'
+    );
   } catch (error) {
-    if (databaseCreated) unlinkSync(databasePath);
-    if (keyCreated) unlinkSync(wrappedKeyPath);
+    for (const path of created.reverse()) {
+      try { unlinkSync(path); } catch {}
+    }
+    for (const entry of archived.reverse()) {
+      try { renameSync(entry.recovery, entry.original); } catch {}
+    }
     throw error;
   } finally {
-    if (exists(temporary)) unlinkSync(temporary);
-    if (exists(temporaryKey)) unlinkSync(temporaryKey);
+    for (const path of [temporary, temporaryKey]) {
+      if (exists(path)) unlinkSync(path);
+    }
   }
 }
 

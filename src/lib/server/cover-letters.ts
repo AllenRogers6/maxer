@@ -339,10 +339,13 @@ function attachCoverLetterStaleness(letter: CoverLetterRecord, row: CoverLetterR
   return { ...letter, stale: { profileChanged, jobChanged, sourceSnapshotPurged, isStale: profileChanged || jobChanged } };
 }
 
-export function listCoverLetters(jobId: string): CoverLetterRecord[] {
-  const rows = getDatabase().sqlite.prepare(
-    COVER_LETTER_SELECT + ' WHERE c.job_posting_id = ? ORDER BY c.created_at DESC LIMIT 20'
-  ).all(jobId) as CoverLetterRow[];
+export function listCoverLetters(jobId?: string): CoverLetterRecord[] {
+  const query = COVER_LETTER_SELECT +
+    (jobId ? ' WHERE c.job_posting_id = ?' : '') +
+    ' ORDER BY c.created_at DESC, c.id DESC LIMIT ' + (jobId ? '20' : '500');
+  const rows = (jobId
+    ? getDatabase().sqlite.prepare(query).all(jobId)
+    : getDatabase().sqlite.prepare(query).all()) as CoverLetterRow[];
   return rows.map((row) => attachCoverLetterStaleness(parseRow(row), row));
 }
 
