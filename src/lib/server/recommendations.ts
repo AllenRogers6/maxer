@@ -1,4 +1,3 @@
-import { onetTitleSimilarity as legacyOnetTitleSimilarity } from './onet-title-taxonomy.js';
 import { assessJobQuality, onetSimilarity } from './recommendation-platform.js';
 
 export type RecommendationFocus = 'balanced' | 'pay' | 'commute' | 'relevance';
@@ -212,7 +211,7 @@ function titleSimilarity(title: string, targets: string[]): { score: number; mat
   const titleTokens = tokens(title);
   for (const target of targets) {
     const targetTokens = tokens(target);
-    const baseSimilarity = legacyOnetTitleSimilarity(title, target) === 1
+    const baseSimilarity = onetSimilarity(title, target) === 1
       ? 1
       : Math.max(overlap(titleTokens, targetTokens), titleTokens.join(' ') === targetTokens.join(' ') ? 1 : 0);
     const levelDifference = Math.abs(seniority(title) - seniority(target));
@@ -343,10 +342,10 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     if (item.reason === 'too_far' && commute !== null && commute < 0.55) return penalty + 0.18 * decay;
     if (item.reason === 'low_quality' && quality < 0.55) return penalty + 0.16 * decay;
     if (item.reason === 'too_senior' &&
-      (legacyOnetTitleSimilarity(job.title, item.title) === 1 || overlap(tokens(job.title), tokens(item.title)) >= 0.35) &&
+      (onetSimilarity(job.title, item.title) === 1 || overlap(tokens(job.title), tokens(item.title)) >= 0.35) &&
       seniority(job.title) >= seniority(item.title)) return penalty + 0.18 * decay;
     if (['not_interested', 'wrong_industry'].includes(item.reason) &&
-      (legacyOnetTitleSimilarity(job.title, item.title) === 1 || overlap(tokens(job.title), tokens(item.title)) >= 0.5)) {
+      (onetSimilarity(job.title, item.title) === 1 || overlap(tokens(job.title), tokens(item.title)) >= 0.5)) {
       return penalty + (item.reason === 'wrong_industry' ? 0.14 : 0.12) * decay;
     }
     return penalty;
@@ -368,7 +367,7 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const base = Object.values(selectedWeights).some((weight) => weight > 0) ? selectedWeights : defaults;
   const semanticSimilarity = clamp(job.semanticSimilarity ?? 0);
   const occupationSimilarity = Math.max(job.occupationSimilarity ?? 0,
-    ...profile.targetTitles.map((target) => Math.max(legacyOnetTitleSimilarity(job.title, target), onetSimilarity(job.title, target))));
+    ...profile.targetTitles.map((target) => onetSimilarity(job.title, target)));
   const features = [
     { name: 'relevance', score: relevanceScore, weight: base.relevance * focusScale.relevance },
     { name: 'qualification', score: qualification, weight: base.qualification * focusScale.qualification },
@@ -445,7 +444,7 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
 
 function titleRedundancy(left: RecommendationJob, right: RecommendationJob): number {
   if (companyMatch(left.employerName, [right.employerName])) return 1;
-  const onet = Math.max(legacyOnetTitleSimilarity(left.title, right.title), onetSimilarity(left.title, right.title));
+  const onet = onetSimilarity(left.title, right.title);
   return Math.max(onet, overlap(tokens(left.title), tokens(right.title)) * 0.75,
     left.sourceNames && right.sourceNames && left.sourceNames === right.sourceNames ? 0.3 : 0);
 }
