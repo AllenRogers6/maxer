@@ -6,6 +6,7 @@ import type { RequestHandler } from './$types.js';
 const schema = z.object({
   query: z.string().max(80).default(''),
   includeAbliterated: z.boolean().default(false),
+  cursor: z.string().max(4096).optional(),
   repository: z.string().max(200).optional()
 }).strict();
 
@@ -37,8 +38,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
         }
       });
     }
-    const models = await searchHuggingFaceModels(parsed.data.query, parsed.data.includeAbliterated);
-    return json({ models });
+    const page = await searchHuggingFaceModels(parsed.data.query, parsed.data.includeAbliterated, parsed.data.cursor);
+    return json(page);
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Model search could not be completed.' }, { status: 503 });
   }
