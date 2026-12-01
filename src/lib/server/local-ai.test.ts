@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, listHuggingFaceGgufFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -374,6 +374,8 @@ describe('local AI hardware recommendations', () => {
     expect(hasSufficientDiskSpace(2 * GIB, GIB)).toBe(true);
     expect(hasSufficientDiskSpace(512 * 1024 * 1024, GIB)).toBe(false);
     expect(hasSufficientDiskSpace(null, GIB)).toBe(null);
+    const twoGiBModelAndRuntime = getModelDiskRequirement(2 * GIB) + 2 * GIB;
+    expect(hasSufficientDiskSpace(375.2 * GIB, twoGiBModelAndRuntime)).toBe(true);
   });
 
   it('falls back to smaller models when system memory or CPU capacity is constrained', () => {
@@ -403,6 +405,79 @@ describe('Hugging Face model discovery', () => {
       expect(url.searchParams.get('filter')).toBe('gguf');
     } finally {
       fetchMock.mockRestore();
+    }
+  });
+
+  it('lists only GGUF files with pinned revision, declared license, size, and SHA-256 metadata', async () => {
+    const revision = 'a'.repeat(40);
+    const digest = 'b'.repeat(64);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === '/api/models/example/Qwen-GGUF') {
+        return new Response(JSON.stringify({
+          id: 'example/Qwen-GGUF',
+          sha: revision,
+          gated: false,
+          cardData: { license: 'apache-2.0' },
+          tags: ['gguf', 'license:apache-2.0']
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname === '/api/models/example/Qwen-GGUF/tree/' + revision) {
+        return new Response(JSON.stringify([
+          { type: 'file', path: 'Qwen-2B-Q4_K_M.gguf', size: 1024 * 1024, lfs: { oid: 'sha256:' + digest, size: 1024 * 1024 } },
+          { type: 'file', path: 'README.md', size: 4096 },
+          { type: 'file', path: '../outside.gguf', size: 1024 * 1024, lfs: { oid: 'sha256:' + digest, size: 1024 * 1024 } },
+          { type: 'file', path: 'unverified.gguf', size: 1024 * 1024 }
+        ]), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      throw new Error('Unexpected Hugging Face URL: ' + url.href);
+    });
+    try {
+      const result = await listHuggingFaceGgufFiles('example/Qwen-GGUF');
+      expect(result).toMatchObject({
+        repository: 'example/Qwen-GGUF',
+        revision,
+        license: 'apache-2.0',
+        files: [{ filename: 'Qwen-2B-Q4_K_M.gguf', sizeBytes: 1024 * 1024, sha256: digest }]
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('rejects repositories without a declared license before listing files', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      id: 'example/Unlicensed-GGUF',
+      sha: 'a'.repeat(40),
+      gated: false,
+      tags: ['gguf']
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    try {
+      await expect(listHuggingFaceGgufFiles('example/Unlicensed-GGUF')).rejects.toThrow(/declared.*license/i);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('saves a public HTTPS OpenAI-compatible provider configuration without returning credentials', async () => {
+    const previous = getLocalAiSettings();
+    try {
+      const settings = await updateLocalAiSettings({
+        provider: 'openai',
+        providerApiBaseUrl: 'https://openrouter.ai/api/v1',
+        providerModel: 'meta-llama/llama-3.3-70b-instruct'
+      });
+      expect(settings).toMatchObject({
+        provider: 'openai',
+        providerApiBaseUrl: 'https://openrouter.ai/api/v1',
+        providerModel: 'meta-llama/llama-3.3-70b-instruct',
+        providerApiKeyConfigured: false
+      });
+      await expect(updateLocalAiSettings({ providerApiBaseUrl: 'http://127.0.0.1:8080/v1' })).rejects.toThrow(/public HTTPS/i);
+    } finally {
+      await updateLocalAiSettings(previous);
     }
   });
 
