@@ -5,6 +5,11 @@ import type { RequestHandler } from './$types.js';
 
 const settingsSchema = z.object({
   provider: z.enum(['local', 'openai']).optional(),
+  providerApiBaseUrl: z.string().max(300).optional(),
+  providerModel: z.string().max(120).optional(),
+  providerApiKey: z.string().max(512).optional(),
+  clearProviderApiKey: z.boolean().optional(),
+  providerApiKeyConfigured: z.boolean().optional(),
   enabled: z.boolean().optional(),
   modelId: z.string().min(1).max(80).optional(),
   customModelPath: z.string().max(4096).optional(),
