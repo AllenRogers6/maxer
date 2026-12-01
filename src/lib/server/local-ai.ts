@@ -2440,6 +2440,65 @@ export async function testLocalAi(): Promise<{ ok: true; model: string; response
   return { ok: true, model: settings.modelId, response: content.slice(0, 300), elapsedMs, benchmarkedAt };
 }
 
+export async function testExternalAiProvider(): Promise<{ ok: true; provider: string; model: string; response: string; elapsedMs: number }> {
+  const settings = getLocalAiSettings();
+  if (settings.provider !== 'openai') throw new Error('Select an external AI provider before testing the connection.');
+  const credentials = getLocalAiProviderCredentials();
+  if (!credentials.apiKey || !credentials.model) throw new Error('Enter an external API key and model identifier before testing the connection.');
+  if (!/^[A-Za-z0-9._:/-]{1,120}$/.test(credentials.model)) throw new Error('The configured external model identifier is invalid.');
+
+  const startedAt = Date.now();
+  const compatibleEndpoint = credentials.baseUrl.replace(/\/+$/, '') + '/chat/completions';
+  const endpoint = credentials.compatibleApi ? compatibleEndpoint : 'https://api.openai.com/v1/responses';
+  const requestBody = credentials.compatibleApi
+    ? {
+        model: credentials.model,
+        messages: [{ role: 'user', content: 'Reply with the single word OK.' }],
+        max_tokens: 8,
+        temperature: 0
+      }
+    : {
+        model: credentials.model,
+        store: false,
+        input: 'Reply with the single word OK.',
+        max_output_tokens: 8
+      };
+
+  let response: Response;
+  try {
+    response = await fetchPinnedPublic(endpoint, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + credentials.apiKey, 'content-type': 'application/json', accept: 'application/json' },
+      signal: AbortSignal.timeout(20_000),
+      redirect: 'error',
+      body: JSON.stringify(requestBody)
+    });
+  } catch {
+    throw new Error('The external provider could not be reached. Verify the HTTPS endpoint and network connection.');
+  }
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) throw new Error('The external provider rejected the API key.');
+    if (response.status === 429) throw new Error('The external provider rate limit or account quota was reached.');
+    throw new Error('The external provider returned HTTP ' + response.status + '. Verify the model identifier and API endpoint.');
+  }
+
+  const payload = await response.json() as {
+    choices?: Array<{ message?: { content?: unknown } }>;
+    output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
+  };
+  const output = credentials.compatibleApi
+    ? payload.choices?.[0]?.message?.content
+    : payload.output?.flatMap((part) => part.content ?? []).find((part) => part.type === 'output_text')?.text;
+  if (typeof output !== 'string' || !output.trim()) throw new Error('The external provider connected but returned no text response.');
+  return {
+    ok: true,
+    provider: credentials.label,
+    model: credentials.model,
+    response: output.trim().slice(0, 80),
+    elapsedMs: Date.now() - startedAt
+  };
+}
+
 export function localAiProviderInfo(): { provider: LocalAiProvider; label: string; available: boolean; searchEnabled: boolean } {
   const settings = getLocalAiSettings();
   const localAvailable = isLocalAiReady();
