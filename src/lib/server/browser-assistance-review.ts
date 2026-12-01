@@ -157,6 +157,8 @@ export function buildBrowserReviewFields(
       Boolean(control.groupName || control.name) && Boolean(control.groupLabel);
     const selected = control.answered === true;
     const ignorePerOptionValidity = isChoice && type === 'checkbox' && control.required;
+    const standardValue = standardField ? standardFieldValues.get(index) : undefined;
+    const valueFingerprint = valueFingerprints.get(index);
     const field: BrowserReviewField = {
       label,
       type: tagName === 'input' ? type : tagName,
@@ -167,8 +169,8 @@ export function buildBrowserReviewFields(
           ? selected ? 'manual-review' : control.required ? 'empty' : 'manual-review'
           : control.answered === false || control.valid === false ? 'empty' : 'manual-review',
       invalid: !ignorePerOptionValidity && control.valid === false,
-      ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {}),
-      ...(valueFingerprints.has(index) ? { valueFingerprint: valueFingerprints.get(index)! } : {})
+      ...(standardValue !== undefined ? { value: standardValue.slice(0, 500) } : {}),
+      ...(valueFingerprint !== undefined ? { valueFingerprint } : {})
     };
     const groupKey = isChoice
       ? 'choice:' + type + ':' + (control.groupName || control.name) + ':' + label
