@@ -259,8 +259,10 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...profileDraft, reviewed: true })
       });
-      const result = await response.json() as { profile?: ProfileDraft; error?: string };
-      if (!response.ok || !result.profile) throw new Error(result.error ?? 'Profile could not be confirmed.');
+      const result = await response.json() as { profile?: ProfileDraft; error?: string; persisted?: boolean };
+      if (!response.ok || !result.profile || (activeResumeId === 'manual' && result.persisted !== true)) {
+        throw new Error(result.error ?? 'The profile save could not be verified. Your edits remain available for another attempt.');
+      }
       confirmedProfile = result.profile;
       profileDraft = null;
       activeResumeId = '';
