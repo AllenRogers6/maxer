@@ -78,6 +78,17 @@ export function buildApplicationFillPlan(model: ApplicationFormModel, proposals:
       });
       continue;
     }
+    const structuralKey = field.structuralKey;
+    const semanticKey = field.semanticKey;
+    if (!structuralKey || !semanticKey) {
+      blockers.push({
+        code: 'field_ambiguous',
+        severity: field.required ? 'blocking' : 'warning',
+        fieldId: field.id,
+        message: 'The field is missing a trusted structural or semantic identity. Rescan or review the field before autofill.'
+      });
+      continue;
+    }
     const confidence = scoreBrowserFieldIdentitySignals(proposal.evidence);
     if (confidence < minimumConfidence) {
       blockers.push({code:'field_ambiguous',severity:field.required?'blocking':'warning',fieldId:field.id,message:'Field identity confidence is below the safe fill threshold.'});
@@ -89,8 +100,8 @@ export function buildApplicationFillPlan(model: ApplicationFormModel, proposals:
       valueSource: proposal.valueSource,
       mappingRule: proposal.mappingRule,
       confidence,
-      structuralKey: field.structuralKey!,
-      semanticKey: field.semanticKey!
+      structuralKey,
+      semanticKey
     });
   }
   for (const field of model.fields) {
