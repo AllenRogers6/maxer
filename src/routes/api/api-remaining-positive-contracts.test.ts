@@ -54,31 +54,33 @@ const routeMocks = vi.hoisted(() => ({
   importJobPosting: vi.fn()
 }));
 
-vi.mock('#lib/server/browser-assistance.js', () => ({
-  BrowserAssistanceError: class BrowserAssistanceError extends Error {
-    constructor(message: string, readonly status: number) {
-      super(message);
-    }
-  },
-  fillReviewedApplicationAnswers: routeMocks.autofillReviewedAnswers,
-  stopApplicationBrowserAssistance: routeMocks.stopBrowser,
-  autofillConfirmedProfile: routeMocks.autofillProfile,
-  getApplicationBrowserQuestions: routeMocks.browserQuestions,
-  getBrowserFinalApplicationReview: routeMocks.browserReview,
-  setApplicationBrowserAssistanceUrl: routeMocks.saveBrowserUrl
-}));
+vi.mock('#lib/server/browser-assistance.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/browser-assistance.js')>();
+  return {
+    ...actual,
+    fillReviewedApplicationAnswers: routeMocks.autofillReviewedAnswers,
+    stopApplicationBrowserAssistance: routeMocks.stopBrowser,
+    autofillConfirmedProfile: routeMocks.autofillProfile,
+    getApplicationBrowserQuestions: routeMocks.browserQuestions,
+    getBrowserFinalApplicationReview: routeMocks.browserReview,
+    setApplicationBrowserAssistanceUrl: routeMocks.saveBrowserUrl
+  };
+});
 
-vi.mock('#lib/server/application-submissions.js', () => ({
-  getApplicationSubmissionPreview: routeMocks.submissionPreview
-}));
+vi.mock('#lib/server/application-submissions.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/application-submissions.js')>();
+  return { ...actual, getApplicationSubmissionPreview: routeMocks.submissionPreview };
+});
 
-vi.mock('#lib/server/browser-extension-connections.js', () => ({
-  authenticateBrowserExtension: routeMocks.authenticateExtension
-}));
+vi.mock('#lib/server/browser-extension-connections.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/browser-extension-connections.js')>();
+  return { ...actual, authenticateBrowserExtension: routeMocks.authenticateExtension };
+});
 
-vi.mock('#lib/server/public-pages.js', () => ({
-  importJobPostingFromUrl: routeMocks.importJobPosting
-}));
+vi.mock('#lib/server/public-pages.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/server/public-pages.js')>();
+  return { ...actual, importJobPostingFromUrl: routeMocks.importJobPosting };
+});
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
