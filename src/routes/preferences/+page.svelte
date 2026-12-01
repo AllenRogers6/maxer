@@ -1659,7 +1659,7 @@
               <h3>{modelSearchRepositoryFiles?.repository} · {localAiWizardSelectedCommunityModel.filename}</h3>
               <p><strong>Download:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.sizeBytes)} · <strong>Quantization:</strong> {localAiWizardSelectedCommunityModel.quantization}</p>
               <p><strong>Estimated runtime memory:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.estimatedRuntimeMemoryBytes)} · <strong>Minimum system RAM:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.minimumMemoryBytes)}</p>
-              <p><strong>Recommended currently available RAM:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.requiredAvailableMemoryBytes)} · <strong>Detected GPU memory:</strong> {formatLocalAiAiBytes(localAiWizardSelectedCommunityModel.gpuMemoryAvailableBytes)}</p>
+              <p><strong>Recommended currently available RAM:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.requiredAvailableMemoryBytes)} · <strong>Detected GPU memory:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.gpuMemoryAvailableBytes)}</p>
               {#if localAiWizardSelectedCommunityModel.compatibility === 'likely'}
                 <p class="status-good">Likely to fit the detected CPU and system-memory budget.</p>
               {:else if localAiWizardSelectedCommunityModel.compatibility === 'memory-pressure'}
@@ -1735,7 +1735,7 @@
         {:else if localAiWizardSelectedCommunityModel}
           <p><strong>Model:</strong> {modelSearchRepositoryFiles?.repository} · {localAiWizardSelectedCommunityModel.filename}</p>
           <p><strong>Download:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.sizeBytes)} · {modelSearchRepositoryFiles?.license} · {localAiWizardSelectedCommunityModel.quantization}</p>
-          <p><strong>Estimated memory:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.estimatedRuntimeMemoryBytes)} runtime · {formatLocalAiAiBytes(localAiWizardSelectedCommunityModel.minimumMemoryBytes)} minimum system RAM</p>
+          <p><strong>Estimated memory:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.estimatedRuntimeMemoryBytes)} runtime · {formatLocalAiBytes(localAiWizardSelectedCommunityModel.minimumMemoryBytes)} minimum system RAM</p>
           <p><strong>PC assessment:</strong> {localAiWizardSelectedCommunityModel.compatibility === 'likely' ? 'Likely fit' : localAiWizardSelectedCommunityModel.compatibility === 'memory-pressure' ? 'Potential fit after freeing RAM' : 'Exceeds conservative RAM/CPU estimate'}</p>
           <p class="fine-print">The selected file is downloaded and checksum-verified only. Runtime approval and a successful inference test are required before it can be used.</p>
         {:else if localAiWizardSelectedModel}
