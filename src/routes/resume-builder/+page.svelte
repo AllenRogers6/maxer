@@ -390,7 +390,7 @@
       pdfEditMatches = matches.slice(0, 12);
       return;
     }
-    pdfEditError = 'That PDF text could not be matched to editable resume content. Try selecting a smaller phrase.';
+    pdfEditError = 'That PDF text could not be matched to editable document content. Try selecting a smaller phrase.';
   }
 
   function applyPdfTextEdit(remove = false) {
@@ -411,7 +411,7 @@
         ? sections.find((item) => item.id === target.sectionId)?.content ?? ''
         : draft[target.field];
       if (source.slice(target.start, target.end) !== target.original) {
-        pdfEditError = 'This resume content changed while the edit was open. Select the text again before applying your change.';
+        pdfEditError = 'This document content changed while the edit was open. Select the text again before applying your change.';
         return;
       }
       let updated = source.slice(0, target.start) + (remove ? '' : pdfEditValue) + source.slice(target.end);
@@ -1078,7 +1078,7 @@
 
   <div class="resume-builder-grid">
     <div class="resume-editor">
-      <nav class="editor-navigation" aria-label="Resume editor navigation">
+      <nav class="editor-navigation" aria-label={documentKindLabel + ' editor navigation'}>
         <button type="button" aria-pressed={activeEditorTab === 'personal'} class:active={activeEditorTab === 'personal'} onclick={() => activeEditorTab = 'personal'}>Personal</button>
         <button type="button" aria-pressed={activeEditorTab === 'content'} class:active={activeEditorTab === 'content'} onclick={() => activeEditorTab = 'content'}>Content</button>
         <button type="button" aria-pressed={activeEditorTab === 'ai'} class:active={activeEditorTab === 'ai'} onclick={() => activeEditorTab = 'ai'}>AI help</button>
@@ -1121,6 +1121,7 @@
             <textarea bind:value={draft.otherLinks} rows="3" maxlength="5000" placeholder="Project name — https://example.com"></textarea>
           </label>
         </details>
+        {#if !isCvStudio}
         <details class="editor-details">
           <summary>Target role (optional)</summary>
           <div class="form-grid">
@@ -1128,9 +1129,10 @@
             <label>Target employer<input bind:value={draft.targetEmployer} maxlength="250" /></label>
           </div>
         </details>
+        {/if}
       </section>
 
-      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'content'} aria-label="Resume content">
+      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'content'} aria-label={documentKindLabel + ' content'}>
         <div class="panel-heading">
           <div>
             <p class="eyebrow">02 · CONTENT</p>
@@ -1138,9 +1140,9 @@
           </div>
           <span class="fine-print">{sections.filter((section) => section.visible).length} included</span>
         </div>
-        <p class="muted">Turn sections on or off, rename headings, edit their content, and move them into the order you want. Changes are reflected in the PDF preview.</p>
+        <p class="muted">Turn sections on or off, rename headings, edit their content, and move them into the order you want. Changes are reflected in the live PDF preview.</p>
 
-        <nav class="section-jump-nav" aria-label="Jump to a resume section">
+        <nav class="section-jump-nav" aria-label={'Jump to a ' + documentKindLabel.toLowerCase() + ' section'}>
           {#each sections as section (section.id)}
             <button type="button" class:excluded={!section.visible} onclick={() => jumpToSection(section.id)}>{section.title}</button>
           {/each}
@@ -1172,7 +1174,7 @@
                   value={section.content}
                   oninput={(event) => updateSectionContent(section, event.currentTarget.value)}
                   disabled={!section.visible}
-                  placeholder="Add the information you want employers to see…"
+                  placeholder="Add the information you want readers to see…"
                 ></textarea>
               {/if}
               {#if section.id !== 'links'}
@@ -1184,7 +1186,7 @@
         <button class="secondary add-section-button" type="button" onclick={addCustomSection}>＋ Add custom section</button>
       </section>
 
-      <section class="panel editor-panel ai-editor-panel" class:tab-hidden={activeEditorTab !== 'ai'} aria-label="AI resume assistant">
+      <section class="panel editor-panel ai-editor-panel" class:tab-hidden={activeEditorTab !== 'ai'} aria-label={'AI ' + documentKindLabel.toLowerCase() + ' assistant'}>
         <div class="panel-heading">
           <div>
             <p class="eyebrow">03 · AI ASSISTANT</p>
@@ -1196,7 +1198,7 @@
           <p class="muted">Your configured AI provider is not currently available. Enable a local model or configure OpenAI in AI Settings before using this tool.</p>
         {:else}
           <p class="muted">Choose a section, describe the result you want, and Maxer will return a suggestion. Nothing changes until you review and apply it.</p>
-          <label>Resume section
+          <label>{documentKindLabel} section
             <select value={aiSelectedSectionId} disabled={aiLoading} onchange={(event) => selectAiSection((event.currentTarget as HTMLSelectElement).value)}>
               {#each sections.filter((item) => item.id !== 'links') as section (section.id)}
                 <option value={section.id}>{section.title}</option>
