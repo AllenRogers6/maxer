@@ -19,6 +19,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     throw redirect(303, '/resumes');
   }
 
+  let studioMode: 'resume' | 'cv' = url.searchParams.get('mode') === 'cv' ? 'cv' : 'resume';
   let profile = getConfirmedResumeProfile();
   let initialContent: Record<string, string> | undefined;
   let initialSections: Array<{ id: string; title: string; visible: boolean; content?: string }> | undefined;
@@ -33,6 +34,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   if (documentIds[0]) {
     const document = getResumeBuilderDocument(documentIds[0]);
     if (!document) throw redirect(303, '/resumes');
+    studioMode = document.title.startsWith('CV · ') ? 'cv' : 'resume';
     profile = { ...document.content } as unknown as ExtractedResumeProfile;
     initialContent = { ...document.content } as unknown as Record<string, string>;
     initialSections = document.sections.map((section) => ({ ...section }));
@@ -78,6 +80,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   ).all() as Array<{ id: string; title: string; employerName: string; status: string }>;
   return {
     profile,
+    studioMode,
     initialContent,
     initialSections,
     initialDesign,
