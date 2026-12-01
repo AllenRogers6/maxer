@@ -36,8 +36,10 @@ The server and worker must use the same data directory and compatible encryption
 
 | Variable | Purpose | Guidance |
 | --- | --- | --- |
-| `MAXER_OPENAI_API_KEY` | Enables the configured OpenAI document-assistance provider. | Keep server-side. A key alone does not authorize data transfer; users still consent to each external AI operation. |
-| `MAXER_OPENAI_MODEL` | Explicit OpenAI model identifier. | Set to a model supported by the configured provider account. Maxer does not assume a default model identifier. |
+| `MAXER_OPENAI_API_KEY` | Optional server-side fallback for the OpenAI Responses API. | Keep server-side. A key alone does not authorize data transfer; users still consent to each external AI operation. |
+| `MAXER_OPENAI_MODEL` | Explicit OpenAI model identifier for the environment-variable fallback. | Set to a model supported by the configured OpenAI account. Maxer does not assume a default model identifier. |
+
+OpenAI-compatible providers can also be connected in **Preferences → AI provider** using a public HTTPS API base URL, model identifier, and API key. Maxer stores the key encrypted with the database encryption key, never returns it to the browser, and keeps per-action consent enabled. The compatible endpoint must support the Chat Completions API and strict JSON-schema responses for structured resume operations.
 | `MAXER_TAVILY_API_KEY` | Optional Tavily search integration for career-resource discovery. | Provider limits or charges may apply. |
 | `MAXER_BRAVE_SEARCH_API_KEY` | Optional Brave Search integration for career-resource discovery. | Provider limits or charges may apply. |
 
