@@ -355,6 +355,12 @@ export function updateConfirmedResumeProfile(profile: ExtractedResumeProfile): E
     syncStructuredResumeProfile(client, profile, existing?.source_resume_id ?? null);
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   })();
-  enqueueRecommendationTask('profile_embedding', 'resume-profile:' + randomUUID(), {}, 8);
+  // The profile and structured evidence are committed already. Index refresh is
+  // secondary work and must not make a successful profile save look like a failure.
+  try {
+    enqueueRecommendationTask('profile_embedding', 'resume-profile:' + randomUUID(), {}, 8);
+  } catch {
+    // The index can be rebuilt later; preserve the durable profile write.
+  }
   return profile;
 }
