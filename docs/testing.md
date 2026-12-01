@@ -126,9 +126,9 @@ The expanded branch includes focused regression suites for these stateful bounda
 | Area | Regression coverage |
 | --- | --- |
 | Source access policies | Default-deny initialization, authentication, policy persistence, approved/restricted/revoked states, HTTPS evidence, permission-basis requirements, capability allowlists, malformed policy input, and rate-limit bounds |
-| Saved resume and CV documents | Strict section validation, CV academic-section persistence, custom-section persistence, optimistic revision conflicts, PDF preview headers/content, and safe handling of corrupted stored JSON |
+| Saved resume and CV documents | Strict section validation, CV academic-section persistence with a first-class academic template, custom-section persistence, optimistic revision conflicts, PDF preview headers/content, and safe handling of corrupted stored JSON |
 | Confirmed profile persistence | Manual edits require explicit review, the PUT response reads the profile back after commit, the GET endpoint returns saved profile state, and unauthenticated reads are rejected |
-| Resume Studio saved designs | Authenticated create/list/update/delete lifecycle, schema validation, optimistic version conflicts, stale-write rejection, and missing-design behavior |
+| Resume and CV Studio saved designs | Separate authenticated create/list/update/delete libraries, first-class academic template IDs, schema validation, optimistic version conflicts, stale-write rejection, and cross-studio isolation |
 | Local AI settings | Authentication, strict input validation, numeric/path/hash bounds, partial-update behavior, and preservation of settings omitted from a patch |
 | Plugin packages | ZIP corruption, traversal and size limits, malformed archives, inspection-token owner/digest binding, one-time token use, over-grant prevention, and inspection without installation side effects |
 | Browser assistance | Authentication, malformed startup and pause/resume requests, typed manual-handoff errors, absent-session inspection, and idempotent stop behavior |
