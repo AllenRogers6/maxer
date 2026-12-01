@@ -2079,7 +2079,9 @@ export async function startLocalAiInstall(
     kind,
     status: 'running',
     phase: 'assessment',
-    message: 'Checking hardware, storage, and runtime requirements…',
+    message: kind === 'model' || kind === 'embedding-model'
+      ? 'Checking model metadata and available storage…'
+      : 'Checking hardware, storage, and runtime requirements…',
     modelId: kind === 'embedding' || kind === 'embedding-model' ? RECOMMENDATION_EMBEDDING_MODEL.id : modelId ?? null,
     downloadedBytes: 0,
     totalBytes: null,
