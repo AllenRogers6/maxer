@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import {
   deleteResumeBuilderDesign,
+  resumeBuilderDesignSchema,
   resumeDesignOptionsSchema,
   getResumeBuilderDesign,
   listResumeBuilderDesigns,
@@ -136,6 +137,10 @@ describe('saved Resume Studio designs', () => {
 
     expect(listResumeBuilderDesigns('resume')).toEqual([resumeDesign]);
     expect(listResumeBuilderDesigns('cv')).toEqual([cvDesign]);
+    const cvInput = { studioKind: 'cv' as const, name: 'CV design', description: '', template: 'academic' as const, design };
+    expect(resumeBuilderDesignSchema.safeParse(cvInput).success).toBe(true);
+    expect(resumeBuilderDesignSchema.safeParse({ ...cvInput, template: 'modern' }).success).toBe(false);
+    expect(resumeBuilderDesignSchema.safeParse({ ...cvInput, studioKind: 'resume' }).success).toBe(false);
     expect(deleteResumeBuilderDesign(resumeDesign.id, 'cv')).toBe(false);
     expect(() => saveResumeBuilderDesign({
       id: resumeDesign.id,
