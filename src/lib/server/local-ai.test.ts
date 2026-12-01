@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, listHuggingFaceGgufFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiProviderCredentials, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, listHuggingFaceGgufFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -478,6 +478,34 @@ describe('Hugging Face model discovery', () => {
       await expect(updateLocalAiSettings({ providerApiBaseUrl: 'http://127.0.0.1:8080/v1' })).rejects.toThrow(/public HTTPS/i);
     } finally {
       await updateLocalAiSettings(previous);
+    }
+  });
+
+  it('does not use OpenAI environment credentials for a different provider endpoint', async () => {
+    const previous = getLocalAiSettings();
+    const previousKey = process.env.MAXER_OPENAI_API_KEY;
+    const previousModel = process.env.MAXER_OPENAI_MODEL;
+    process.env.MAXER_OPENAI_API_KEY = 'openai-environment-key';
+    process.env.MAXER_OPENAI_MODEL = 'gpt-test';
+    try {
+      await updateLocalAiSettings({
+        provider: 'openai',
+        providerApiBaseUrl: 'https://openrouter.ai/api/v1',
+        providerModel: 'vendor/model-name'
+      });
+      expect(getLocalAiProviderCredentials()).toMatchObject({
+        apiKey: '',
+        model: 'vendor/model-name',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        compatibleApi: false,
+        label: 'External API'
+      });
+    } finally {
+      await updateLocalAiSettings(previous);
+      if (previousKey === undefined) delete process.env.MAXER_OPENAI_API_KEY;
+      else process.env.MAXER_OPENAI_API_KEY = previousKey;
+      if (previousModel === undefined) delete process.env.MAXER_OPENAI_MODEL;
+      else process.env.MAXER_OPENAI_MODEL = previousModel;
     }
   });
 
