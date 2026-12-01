@@ -191,29 +191,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-shadow': dark ? '0 16px 48px rgb(0 0 0 / 30%)' : '0 12px 36px rgb(21 55 51 / 8%)',
     '--mx-shadow-soft': dark ? '0 6px 22px rgb(0 0 0 / 22%)' : '0 6px 22px rgb(21 55 51 / 5%)',
     '--mx-shadow-popover': dark ? '0 20px 60px rgb(0 0 0 / 42%)' : '0 18px 48px rgb(21 55 51 / 16%)',
-    '--mx-gradient-surface': dark
-      ? 'linear-gradient(120deg, ' + selected.surface + ', ' + selected.surfaceMuted + ')'
-      : 'linear-gradient(120deg, ' + selected.surface + ', ' + selected.surfaceMuted + ')',
-    '--ink': text,
-    '--canvas': selected.background,
-    '--accent': selected.accent,
-    '--accent-strong': accentStrong,
-    '--line': selected.border,
-    '--shadow-card': dark ? '0 8px 28px rgb(0 0 0 / 20%)' : '0 8px 28px rgb(21 55 51 / 5%)',
-    '--background': selected.background,
-    '--surface': selected.surface,
-    '--panel': selected.surface,
-    '--surface-raised': selected.surface,
-    '--surface-muted': selected.surfaceMuted,
-    '--text': text,
-    '--muted': muted,
-    '--border': selected.border,
-    '--border-color': selected.border,
-    '--success': success,
-    '--success-foreground': successForeground,
-    '--warning': dark ? '#F0D3A2' : '#81520B',
-    '--danger': dark ? '#F3C1C5' : '#A52A31',
-    '--info': dark ? '#C5D8FC' : '#244F9E'
+    '--mx-gradient-surface': 'linear-gradient(120deg, ' + selected.surface + ', ' + selected.surfaceMuted + ')',
   };
 }
 
