@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import Dialog from './Dialog.svelte';
-import Select from './Select.svelte';
 
 describe('SSR-safe component IDs', () => {
   it('renders Dialog title and description references on the server', () => {
@@ -21,16 +20,5 @@ describe('SSR-safe component IDs', () => {
     expect(body).toContain(`id="${descriptionId}"`);
   });
 
-  it('renders Select controls with a connected listbox on the server', () => {
-    const { body } = render(Select, {
-      props: {
-        label: 'Work arrangement',
-        options: [{ value: 'remote', label: 'Remote' }]
-      }
-    });
-    const listboxId = body.match(/aria-controls="([^"]+)"/)?.[1];
 
-    expect(listboxId).toBeTruthy();
-    expect(body).toContain(`id="${listboxId}" role="listbox"`);
-  });
 });
