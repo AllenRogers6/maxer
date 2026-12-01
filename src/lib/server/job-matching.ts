@@ -411,8 +411,10 @@ function experienceMonths(candidate: CandidateEvidence, subject: string | null =
   });
   if (intervals.length) {
     intervals.sort((left, right) => left.start - right.start || left.end - right.end);
-    let start = intervals[0]!.start;
-    let end = intervals[0]!.end;
+    const firstInterval = intervals[0];
+    if (!firstInterval) return null;
+    let start = firstInterval.start;
+    let end = firstInterval.end;
     let total = 0;
     for (const interval of intervals.slice(1)) {
       if (interval.start <= end + 1) end = Math.max(end, interval.end);
