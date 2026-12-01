@@ -159,6 +159,7 @@
       <p><strong>Memory:</strong> {formatBytes(overview.hardware.totalMemoryBytes)} total · {formatBytes(overview.hardware.availableMemoryBytes)} currently available</p>
       <p><strong>GPU:</strong> {overview.hardware.gpu.length ? overview.hardware.gpu.map((item) => item.name + ' (' + item.backend + ', ' + formatBytes(item.memoryBytes) + (item.memoryKind === 'shared' ? ' shared' : item.memoryKind === 'unified' ? ' unified' : item.memoryKind === 'dedicated' ? ' dedicated' : '') + (item.memoryFreeBytes !== undefined && item.memoryFreeBytes !== null ? ', ' + formatBytes(item.memoryFreeBytes) + ' free' : '') + (item.driverVersion ? ', driver ' + item.driverVersion : '') + ')').join(', ') : 'No supported accelerator detected; CPU inference will be used.'}</p>
       <p><strong>Model storage:</strong> {formatBytes(overview.hardware.storage.availableBytes)} free of {formatBytes(overview.hardware.storage.totalBytes)}</p>
+      <p class="fine-print"><strong>Storage directory:</strong> <code>{overview.hardware.storage.path}</code></p>
     </section>
     <section class="setup-recommendation">
       <p class="eyebrow">HARDWARE-BASED RECOMMENDATION</p>
