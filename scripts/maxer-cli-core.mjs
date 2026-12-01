@@ -37,7 +37,7 @@ const RESOURCE_PATHS = Object.freeze({
   data: '/api/data/export'
 });
 
-const HELP = [
+export const HELP = [
   'Maxer CLI',
   '',
   'Usage:',
