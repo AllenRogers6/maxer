@@ -1230,6 +1230,7 @@ describe('confirmed-profile autofill field selection', () => {
   it('uses accessible descriptions and ATS metadata to identify profile controls', () => {
     const assistance = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8') +
       readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
+    const fieldSelectors = readFileSync(new URL('./browser-assistance-field-selectors.ts', import.meta.url), 'utf8');
     expect(assistance).toContain("control.getAttribute('aria-describedby')");
     expect(assistance).toContain("control.getAttribute('title')");
     expect(assistance).toContain("control.getAttribute('data-test')");
@@ -1237,8 +1238,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(assistance).toContain("control.getAttribute('data-field-id')");
     expect(assistance).toContain("control.getAttribute('aria-description')");
     expect(assistance).toContain("requiredIndicator");
-    expect(assistance).toContain("host.endsWith('.lever.co')");
-    expect(assistance).toContain(".iCIMS_JobAppFormFieldLabel");
+    expect(fieldSelectors).toContain("host.endsWith('.lever.co')");
+    expect(fieldSelectors).toContain(".iCIMS_JobAppFormFieldLabel");
     expect(assistance).toContain(".application-field__description");
     expect(classifyConfirmedProfileField(field({ type: 'email', label: 'Email', title: 'Work authorization question' }))).toBeNull();
   });
@@ -2565,7 +2566,9 @@ describe('mutation-aware application question scan cache', () => {
     expect(helper).toContain("document.addEventListener(eventName, markInteractiveMutation, true)");
     expect(helper).toContain("documentToken + ':' + currentMutationVersion()");
     expect(questions).toContain('session.questionCache');
-    expect(questions).toContain("helper?.scanControls(selector ?? 'input, textarea, select')");
+    expect(questions).toContain("helper?.scanControls(scanOptions?.selector ?? 'input, textarea, select')");
+    expect(questions).toContain('const fieldSelectors = getEmployerApplicationFieldSelectors(new URL(pageUrl).hostname)');
+    expect(questions).toContain('}, { selector: fieldSelector, ...fieldSelectors });');
     expect((questions.match(/scannedControls\.flatMap\(/g) ?? [])).toHaveLength(1);
     expect(questions).not.toContain('elements.flatMap((element, controlIndex) => {');
     expect(questions).toContain('afterMutationVersion === mutationVersion');
