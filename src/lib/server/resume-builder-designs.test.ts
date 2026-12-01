@@ -130,7 +130,7 @@ describe('saved Resume Studio designs', () => {
       studioKind: 'cv',
       name: 'Academic CV layout',
       description: '',
-      template: 'serif',
+      template: 'academic',
       design
     });
 
