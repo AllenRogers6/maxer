@@ -847,10 +847,11 @@
     return model.tasks.some((task) => terms.test(task));
   });
   $: localAiWizardSelectedModel = localAiOverview.models.find((model) => model.id === localAiWizardModelId);
+  $: localAiWizardRuntimeApprovalBlocked = localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && !localAiOverview.runtimeRepairable;
   $: localAiWizardModelOnly = localAiWizardTask !== 'job-matching' && Boolean(localAiWizardSelectedModel) &&
-    (!localAiWizardSelectedModel.compatible || !localAiOverview.runtimeRepairable || !localAiOverview.inferencePlatform.supported);
+    (!localAiWizardSelectedModel.compatible || localAiWizardRuntimeApprovalBlocked || !localAiOverview.inferencePlatform.supported);
   $: localAiWizardEmbeddingOnly = localAiWizardTask === 'job-matching' &&
-    (!localAiOverview.jobMatchingModel.compatible || !localAiOverview.runtimeRepairable || !localAiOverview.inferencePlatform.supported);
+    (!localAiOverview.jobMatchingModel.compatible || localAiWizardRuntimeApprovalBlocked || !localAiOverview.inferencePlatform.supported);
   $: localAiWizardCanInstall = localAiWizardTask === 'job-matching'
     ? localAiOverview.jobMatchingModel.installable
     : Boolean(localAiWizardSelectedModel?.installable);
