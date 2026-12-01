@@ -17,6 +17,7 @@ export { normalizeApplicationAnswerOption };
 import { classifyJunkieControl, isJunkieControlCandidate } from './junkie/index.js';
 import {
   buildApplicationQuestionIdentity,
+  buildApplicationQuestionStructuralSignals,
   type ApplicationQuestionIdentityTrust,
   type ApplicationQuestionStructuralTrust
 } from './application-question-identity.js';
@@ -329,16 +330,7 @@ export function buildBrowserApplicationQuestions(
       return result;
     }, []);
 
-    const identitySignals = [
-      control.id ? 'id:' + control.id : '',
-      control.name ? 'name:' + control.name : '',
-      control.groupName ? 'name:' + control.groupName : '',
-      control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
-      control.dataTestId ? 'testid:' + control.dataTestId : '',
-      control.dataTest ? 'test:' + control.dataTest : '',
-      control.dataQa ? 'qa:' + control.dataQa : '',
-      control.dataFieldId ? 'field:' + control.dataFieldId : ''
-    ].filter(Boolean);
+    const identitySignals = buildApplicationQuestionStructuralSignals(control);
 
     if (existing) {
       existing.required ||= control.required;

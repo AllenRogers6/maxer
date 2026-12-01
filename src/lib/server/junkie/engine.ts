@@ -2,6 +2,7 @@ import { classifyJunkieControl, scoreJunkieEvidence } from './classify.js';
 import { normalizeJunkieText } from './normalize.js';
 import {
   buildApplicationQuestionIdentity,
+  buildApplicationQuestionStructuralSignals,
   type ApplicationQuestionIdentityTrust,
   type ApplicationQuestionStructuralTrust
 } from '../application-question-identity.js';
@@ -66,16 +67,7 @@ export function detectJunkieQuestions(
     const optionValue = (control.options?.find((option) => option.label === optionLabel)?.value ??
       control.value ?? optionLabel).trim();
     const signature = normalizeJunkieText(optionLabel);
-    const structuralSignals = [
-      control.name ? 'name:' + control.name : '',
-      control.id ? 'id:' + control.id : '',
-      control.groupName ? 'name:' + control.groupName : '',
-      control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
-      control.dataTestId ? 'testid:' + control.dataTestId : '',
-      control.dataTest ? 'test:' + control.dataTest : '',
-      control.dataQa ? 'qa:' + control.dataQa : '',
-      control.dataFieldId ? 'field:' + control.dataFieldId : ''
-    ].filter(Boolean);
+    const structuralSignals = buildApplicationQuestionStructuralSignals(control);
     if (group) {
       group.indexes.push(control.index ?? index);
       group.ids.push(control.id || control.name || 'control-' + index);

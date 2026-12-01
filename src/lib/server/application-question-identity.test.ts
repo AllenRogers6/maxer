@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applicationQuestionPromptsAreEquivalent,
   buildApplicationQuestionIdentity,
+  buildApplicationQuestionStructuralSignals,
   canUseApplicationQuestionDraft
 } from './application-question-identity.js';
 const base = {
@@ -12,6 +13,29 @@ const base = {
   structuralSignals: ['name:work_authorized', 'id:work-authorized']
 };
 describe('shared application question identity', () => {
+  it('builds the same structural identity signals for browser and Junkie controls', () => {
+    expect(buildApplicationQuestionStructuralSignals({
+      id: 'work-authorized',
+      name: 'work_authorized',
+      groupName: 'eligibility',
+      dataAutomationId: 'work-authorization',
+      dataTestId: 'work-auth',
+      dataTest: 'eligibility-field',
+      dataQa: 'authorization',
+      dataFieldId: 'work-authorization-field'
+    })).toEqual([
+      'id:work-authorized',
+      'name:work_authorized',
+      'name:eligibility',
+      'automation:work-authorization',
+      'testid:work-auth',
+      'test:eligibility-field',
+      'qa:authorization',
+      'field:work-authorization-field'
+    ]);
+    expect(buildApplicationQuestionStructuralSignals({})).toEqual([]);
+  });
+
   it('keeps semantic option identity independent of option order', () => {
     const first = buildApplicationQuestionIdentity(base);
     const reordered = buildApplicationQuestionIdentity({ ...base, options: [...base.options].reverse() });

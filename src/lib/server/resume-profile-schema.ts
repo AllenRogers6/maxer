@@ -17,3 +17,9 @@ export const resumeProfileSchema = z.object({
 export const confirmedResumeProfileSchema = resumeProfileSchema.extend({
   fullName: z.string().trim().min(1).max(90)
 });
+
+export function extractReviewedResumeProfilePayload(body: unknown): Record<string, unknown> | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body) ||
+      !('reviewed' in body) || body.reviewed !== true) return null;
+  return Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'reviewed'));
+}

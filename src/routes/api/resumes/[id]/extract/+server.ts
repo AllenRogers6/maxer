@@ -3,7 +3,7 @@ import type { RequestHandler } from './$types.js';
 import { confirmResumeProfile, extractResumeProfile, ResumeStorageError } from '#lib/server/resumes.js';
 import { ResumeParsingError } from '#lib/server/resume-parsing-errors.js';
 import { getSearchPreferences, updateSearchPreferences } from '#lib/server/jobs.js';
-import { resumeProfileSchema as profileSchema } from '#lib/server/resume-profile-schema.js';
+import { resumeProfileSchema as profileSchema, extractReviewedResumeProfilePayload } from '#lib/server/resume-profile-schema.js';
 
 
 
@@ -28,10 +28,10 @@ export const PUT: RequestHandler = async ({ locals, params, request }) => {
   } catch {
     return json({ error: 'Invalid profile data.' }, { status: 400 });
   }
-  if (typeof body !== 'object' || body === null || Array.isArray(body) || !('reviewed' in body) || body.reviewed !== true) {
+  const profileData = extractReviewedResumeProfilePayload(body);
+  if (!profileData) {
     return json({ error: 'Review the complete profile and explicitly confirm it before saving.' }, { status: 400 });
   }
-  const profileData = Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'reviewed'));
   const parsed = profileSchema.safeParse(profileData);
   if (!parsed.success) return json({ error: 'Correct the extracted fields before confirming the profile.' }, { status: 400 });
   try {

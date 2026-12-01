@@ -3,6 +3,32 @@ import { normalizeApplicationAnswerOption } from './application-value-normalizat
 
 export type ApplicationQuestionIdentityTrust = 'stable' | 'weak' | 'ambiguous';
 export type ApplicationQuestionStructuralTrust = 'stable' | 'weak';
+export interface ApplicationQuestionStructuralSignalSource {
+  id?: string;
+  name?: string;
+  groupName?: string;
+  dataAutomationId?: string;
+  dataTestId?: string;
+  dataTest?: string;
+  dataQa?: string;
+  dataFieldId?: string;
+}
+
+export function buildApplicationQuestionStructuralSignals(
+  control: ApplicationQuestionStructuralSignalSource
+): string[] {
+  return [
+    control.id ? 'id:' + control.id : '',
+    control.name ? 'name:' + control.name : '',
+    control.groupName ? 'name:' + control.groupName : '',
+    control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
+    control.dataTestId ? 'testid:' + control.dataTestId : '',
+    control.dataTest ? 'test:' + control.dataTest : '',
+    control.dataQa ? 'qa:' + control.dataQa : '',
+    control.dataFieldId ? 'field:' + control.dataFieldId : ''
+  ].filter(Boolean);
+}
+
 export interface ApplicationQuestionIdentityInput {
   prompt: string;
   answerKind: string;

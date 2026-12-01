@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { confirmedResumeProfileSchema, resumeProfileSchema } from './resume-profile-schema.js';
+import { confirmedResumeProfileSchema, extractReviewedResumeProfilePayload, resumeProfileSchema } from './resume-profile-schema.js';
 
 const validProfile = {
   fullName: 'Jordan Taylor',
@@ -14,6 +14,16 @@ const validProfile = {
 };
 
 describe('resume profile confirmation schema', () => {
+  it('extracts only explicitly reviewed profile payloads without mutating the input', () => {
+    const payload = { reviewed: true, ...validProfile };
+    expect(extractReviewedResumeProfilePayload(payload)).toEqual(validProfile);
+    expect(payload.reviewed).toBe(true);
+    expect(extractReviewedResumeProfilePayload({ ...validProfile, reviewed: false })).toBeNull();
+    expect(extractReviewedResumeProfilePayload(validProfile)).toBeNull();
+    expect(extractReviewedResumeProfilePayload(null)).toBeNull();
+    expect(extractReviewedResumeProfilePayload([])).toBeNull();
+  });
+
   it('shares field validation while requiring a name for a confirmed profile', () => {
     expect(resumeProfileSchema.safeParse({ ...validProfile, fullName: '' }).success).toBe(true);
     expect(confirmedResumeProfileSchema.safeParse({ ...validProfile, fullName: '' }).success).toBe(false);

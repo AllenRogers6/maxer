@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
-import { confirmedResumeProfileSchema as profileSchema } from '#lib/server/resume-profile-schema.js';
+import { confirmedResumeProfileSchema as profileSchema, extractReviewedResumeProfilePayload } from '#lib/server/resume-profile-schema.js';
 
 
 
@@ -20,10 +20,11 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   let body: unknown;
   try { body = await request.json(); }
   catch { return json({ error: 'Invalid profile data.' }, { status: 400 }); }
-  if (typeof body !== 'object' || body === null || Array.isArray(body) || !('reviewed' in body) || body.reviewed !== true) {
+  const profileData = extractReviewedResumeProfilePayload(body);
+  if (!profileData) {
     return json({ error: 'Review the complete profile and explicitly confirm it before saving.' }, { status: 400 });
   }
-  const parsed = profileSchema.safeParse(Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'reviewed')));
+  const parsed = profileSchema.safeParse(profileData);
   if (!parsed.success) {
     const fields = parsed.error.issues.map((issue) => {
       const field = issue.path.length ? issue.path.join('.') : 'profile';

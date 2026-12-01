@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { resumeContentFields } from '#lib/server/resume-content-schema.js';
 import type { RequestHandler } from './$types.js';
+import { createVersionedDocumentUpdateSchema } from '#lib/server/versioned-document-schema.js';
 import { getResumeTailoring, ResumeTailoringError, updateResumeTailoring } from '#lib/server/resume-tailorings.js';
 
 const contentSchema = z.object({
@@ -12,13 +13,7 @@ const contentSchema = z.object({
   ...resumeContentFields
 }).strict();
 
-const updateSchema = z.object({
-  content: contentSchema,
-  status: z.enum(['draft', 'confirmed']),
-  expectedVersion: z.number().int().positive(),
-  reviewed: z.boolean().optional(),
-  changeNote: z.string().trim().max(200).optional()
-}).strict();
+const updateSchema = createVersionedDocumentUpdateSchema(contentSchema);
 
 export const GET: RequestHandler = ({ locals, params }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });

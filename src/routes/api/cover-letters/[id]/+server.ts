@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
+import { createVersionedDocumentUpdateSchema } from '#lib/server/versioned-document-schema.js';
 import { CoverLetterError, getCoverLetter, updateCoverLetter } from '#lib/server/cover-letters.js';
 
 const contentSchema = z.object({
@@ -17,13 +18,7 @@ const contentSchema = z.object({
   signOff: z.string().trim().min(1).max(500)
 }).strict();
 
-const updateSchema = z.object({
-  content: contentSchema,
-  status: z.enum(['draft', 'confirmed']),
-  expectedVersion: z.number().int().positive(),
-  reviewed: z.boolean().optional(),
-  changeNote: z.string().trim().max(200).optional()
-}).strict();
+const updateSchema = createVersionedDocumentUpdateSchema(contentSchema);
 
 export const GET: RequestHandler = ({ locals, params }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
