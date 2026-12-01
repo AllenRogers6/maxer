@@ -217,8 +217,9 @@ export function validateResumeExperienceRewrite(original: string, revised: strin
   const bullet = (line: string) => /^\s*[•●▪◦*-]\s+/.test(line);
   const marker = (line: string) => /^\s*[•●▪◦*-]\s+/.exec(line)?.[0] ?? '';
   for (let index = 0; index < before.length; index += 1) {
-    const source = before[index]!;
-    const candidate = after[index]!;
+    const source = before[index];
+    const candidate = after[index];
+    if (source === undefined || candidate === undefined) return false;
     if (bullet(source) !== bullet(candidate)) return false;
     if (!bullet(source)) {
       if (source !== candidate) return false;
