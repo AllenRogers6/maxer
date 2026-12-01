@@ -75,7 +75,8 @@ Maxer.on('jobs.decorate', (job) => ({
   let packageFile:File|null=null;
   let packageInspection:PackageInspection|null=null;
   let packageDialogOpen=false;
-  let packageImporting=false;
+  let fileBusy=false;
+  let fileBusyLabel='';
   let grantedPermissions:PluginPermission[]=[];
   let pendingPlugin: Plugin | null = null;
   let deleteDialogOpen = false;
@@ -150,14 +151,31 @@ Maxer.on('jobs.decorate', (job) => ({
     }
     pendingPlugin = null;
   }
+  async function importLegacyPluginManifest(file:File){
+    if(file.size>65536)throw new Error('Legacy plugin manifests must be 64 KB or smaller.');
+    const manifest=JSON.parse(await file.text()) as unknown;
+    const response=await fetch('/api/plugins',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(manifest)});
+    const result=await response.json() as {error?:string};
+    if(!response.ok)throw new Error(result.error??'Legacy plugin import was rejected.');
+    await invalidateAll();
+    plugins = [...data.plugins];
+  }
   async function inspectPluginFile(event:Event){
     const input=event.currentTarget as HTMLInputElement;
     const file=input.files?.[0];
     input.value='';
     if(!file)return;
-    if(!file.name.toLowerCase().endsWith('.maxer-plugin')){error='Select a .maxer-plugin package.';return}
+    const filename=file.name.toLowerCase();
+    if(filename.endsWith('.json')){
+      fileBusy=true;fileBusyLabel='Importing…';error='';
+      try{await importLegacyPluginManifest(file)}
+      catch(reason){error=reason instanceof Error?reason.message:'Plugin file is invalid.'}
+      finally{fileBusy=false;fileBusyLabel=''}
+      return;
+    }
+    if(!filename.endsWith('.maxer-plugin')){error='Select a .maxer-plugin package or a legacy JSON manifest.';return}
     if(file.size>4*1024*1024){error='Plugin packages must be 4 MB or smaller.';return}
-    packageImporting=true;error='';packageInspection=null;
+    fileBusy=true;fileBusyLabel='Inspecting…';error='';packageInspection=null;
     try{
       const form=new FormData();form.append('package',file,file.name);
       const response=await fetch('/api/plugins/inspect',{method:'POST',body:form});
@@ -165,14 +183,14 @@ Maxer.on('jobs.decorate', (job) => ({
       if(!response.ok)throw new Error(result.error??'Plugin package could not be inspected.');
       packageFile=file;packageInspection=result;grantedPermissions=[];packageDialogOpen=true;
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin package is invalid.'}
-    finally{packageImporting=false}
+    finally{fileBusy=false;fileBusyLabel=''}
   }
   function toggleGrant(permission:PluginPermission,checked:boolean){
     grantedPermissions=checked?[...new Set([...grantedPermissions,permission])]:grantedPermissions.filter((item)=>item!==permission);
   }
   async function installPackage(){
     if(!packageFile||!packageInspection)return;
-    packageImporting=true;error='';
+    fileBusy=true;fileBusyLabel='Installing…';error='';
     try{
       const form=new FormData();form.append('package',packageFile,packageFile.name);form.append('permissions',JSON.stringify(grantedPermissions));form.append('inspectionToken',packageInspection.inspectionToken);
       const response=await fetch('/api/plugins/install',{method:'POST',body:form});
@@ -181,7 +199,7 @@ Maxer.on('jobs.decorate', (job) => ({
       packageDialogOpen=false;await invalidateAll();
       plugins = [...data.plugins];
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin package could not be installed.'}
-    finally{packageImporting=false}
+    finally{fileBusy=false;fileBusyLabel=''}
   }
     function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];sourceCode='';permissions=[];dialogOpen=true}
   function togglePermission(permission:PluginPermission,checked:boolean){permissions=checked?[...new Set([...permissions,permission])]:permissions.filter((item)=>item!==permission)}
@@ -197,8 +215,9 @@ Maxer.on('jobs.decorate', (job) => ({
 <svelte:head><title>User plugins · Maxer</title></svelte:head>
 <main class="content standalone plugins-page">
   <PageHeader title="User plugins" description="Install rule packs or write JavaScript plugins that add custom pages, extend job cards, react to events, and store plugin-specific settings.">
-    <svelte:fragment slot="actions"><label class="secondary import-plugin-control">{packageImporting?'Inspecting…':'Install from file'}<input type="file" accept=".maxer-plugin,application/zip" onchange={inspectPluginFile} disabled={packageImporting}/></label><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
+    <svelte:fragment slot="actions"><label class="secondary import-plugin-control">{fileBusy?fileBusyLabel:'Install from file'}<input type="file" accept=".maxer-plugin,application/zip,.json,application/json" onchange={inspectPluginFile} disabled={fileBusy}/></label><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
   </PageHeader>
+  <p class="fine-print">Install a .maxer-plugin package, or import an older JSON manifest for backward compatibility. New plugins should use .maxer-plugin packages.</p>
   <Card padding="lg" className="plugin-safety">
     <div class="section-heading"><div><h2>Permission-based extensions</h2><p>Code runs in an isolated browser sandbox, not inside the Maxer server process.</p></div><Badge tone="success">Sandboxed runtime</Badge></div>
     <div class="plugin-capability-grid"><span>Register custom plugin pages</span><span>Extend job cards with hooks</span><span>Read limited job/application data</span><span>React to app events</span><span>Use namespaced JSON storage</span><span>Show in-app notifications</span></div>
@@ -316,7 +335,7 @@ Maxer.on('jobs.decorate', (job) => ({
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <p class="fine-print">SHA-256: {packageInspection.sha256}</p>
         <p class="fine-print">Installation does not enable the plugin. You must enable it separately after installation. Publisher details are not verified. Review code carefully; iframe sandboxing is not a complete network-egress boundary.</p>
-        <div class="job-actions"><button class="primary" type="button" onclick={installPackage} disabled={packageImporting||!packageInspection.compatibility.compatible||(packageInspection.sourceCode.trim().length>0&&grantedPermissions.length===0)}>{packageImporting?'Installing…':'Install plugin'}</button><button class="quiet-button" type="button" onclick={()=>{packageDialogOpen=false;packageFile=null;packageInspection=null;}}>Cancel</button></div>
+        <div class="job-actions"><button class="primary" type="button" onclick={installPackage} disabled={fileBusy||!packageInspection.compatibility.compatible||(packageInspection.sourceCode.trim().length>0&&grantedPermissions.length===0)}>{fileBusy?'Installing…':'Install plugin'}</button><button class="quiet-button" type="button" onclick={()=>{packageDialogOpen=false;packageFile=null;packageInspection=null;}}>Cancel</button></div>
       </div>
     {/if}
   </Dialog>
