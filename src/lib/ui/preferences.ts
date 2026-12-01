@@ -77,7 +77,6 @@ export function saveInterfacePreferences(
 ): void {
   try {
     storage?.setItem(INTERFACE_STORAGE_KEY, JSON.stringify(value));
-    storage?.setItem('maxer-animations', value.animations ? 'on' : 'off');
   } catch {
     // Keep the in-memory preference when browser storage is unavailable.
   }
