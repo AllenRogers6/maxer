@@ -262,7 +262,7 @@
     document.addEventListener('visibilitychange', checkOnReturn);
     window.addEventListener('maxer-ui-preferences-change', syncVisualPreferences);
     const syncStoredVisualPreferences = (event: StorageEvent) => {
-      if (event.key === 'maxer-theme-v1' || event.key === 'maxer-interface-preferences-v1' || event.key === 'maxer-animations') syncVisualPreferences();
+      if (event.key === 'maxer-theme-v1' || event.key === 'maxer-interface-preferences-v1') syncVisualPreferences();
     };
     window.addEventListener('storage', syncStoredVisualPreferences);
     darkMode.addEventListener('change', updateTheme);
