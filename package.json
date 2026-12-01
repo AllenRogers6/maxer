@@ -111,5 +111,5 @@
   "main": "desktop/main.mjs",
   "description": "Local-first job search and application workspace.",
   "desktopName": "maxer.desktop",
-  "license": "MIT"
+  "license": "AGPL-3.0-or-later"
 }
