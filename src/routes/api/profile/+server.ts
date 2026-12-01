@@ -66,6 +66,6 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
     if (!profile) throw new Error('The saved profile could not be read back.');
     return json({ ok: true, profile, confirmed: true, persisted: true });
   } catch {
-    return json({ error: 'The local profile could not be saved. Your previous confirmed profile has been preserved.' }, { status: 500 });
+    return json({ error: 'The profile save could not be verified. Reload the page and check the confirmed profile before retrying.' }, { status: 500 });
   }
 };
