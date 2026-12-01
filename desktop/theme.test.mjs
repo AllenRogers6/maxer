@@ -79,6 +79,13 @@ import { readFileSync as readTextFile } from 'node:fs';
 
 const preloadSource = readTextFile(new URL('./preload.cjs', import.meta.url), 'utf8');
 
+test('Electron preload emits only canonical theme CSS tokens', () => {
+  const tokens = [...preloadSource.matchAll(/['"](--[\\w-]+)['"]\\s*:/g)].map((match) => match[1]);
+  assert.ok(tokens.length > 0);
+  assert.ok(tokens.every((token) => token?.startsWith('--mx-')));
+});
+
+
 function runPreloadWithStorage(storage, { dark = false, iconNodes = [] } = {}) {
   const styles = new Map();
   const dataset = {};
