@@ -118,6 +118,18 @@ describe('saved resume document API and preview', () => {
     })));
     expect(tooManySections.status).toBe(400);
 
+    const resumeTemplateOnCv = await saveDocument(event(1, documentInput({
+      title: 'CV · Incorrect template',
+      template: 'custom'
+    })));
+    expect(resumeTemplateOnCv.status).toBe(400);
+
+    const cvTemplateOnResume = await saveDocument(event(1, documentInput({
+      title: 'Jordan Taylor - Resume',
+      template: 'academic'
+    })));
+    expect(cvTemplateOnResume.status).toBe(400);
+
     const missingVersion = await saveDocument(event(1, documentInput({
       id: '00000000-0000-4000-8000-000000000099'
     })));
