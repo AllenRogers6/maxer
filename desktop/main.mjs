@@ -258,7 +258,10 @@ async function startServer() {
   serverProcess.stderr.on('data', (chunk) => process.stderr.write(chunk));
   serverProcess.once('error', (error) => console.error('Maxer server failed to start:', error));
 
-  await waitForHttpServer(origin, serverProcess, { shouldStop: () => quitting });
+  // Avoid probing `/`: its SSR loaders perform database-backed work and can be
+  // slower than the readiness window even after the HTTP server is listening.
+  const readinessUrl = new URL('/desktop-ready.txt', origin).toString();
+  await waitForHttpServer(readinessUrl, serverProcess, { shouldStop: () => quitting });
 
   if (quitting) throw new Error('Maxer is shutting down.');
   if (!app.isPackaged) {
