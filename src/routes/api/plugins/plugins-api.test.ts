@@ -75,6 +75,27 @@ describe('plugin management and capability storage APIs', () => {
     }))).status).toBe(400);
   });
 
+  it('continues importing previously exported JSON plugin manifests', async () => {
+    const response = await createPlugin(event('POST', '/api/plugins', 1, {
+      manifestVersion: 1,
+      name: 'Legacy JSON rule pack',
+      version: '1.2.0',
+      description: 'Imported from a previously exported JSON manifest.',
+      rules,
+      permissions: []
+    }));
+
+    expect(response.status).toBe(201);
+    const result = await response.json();
+    expect(result.ok).toBe(true);
+    expect(result.id).toBeTruthy();
+
+    const listing = await listPlugins(event('GET', '/api/plugins', 1));
+    expect((await listing.json()).plugins).toEqual([
+      expect.objectContaining({ id: result.id, name: 'Legacy JSON rule pack', enabled: false })
+    ]);
+  });
+
   it('keeps executable plugins disabled until explicitly enabled and lists their requested capabilities', async () => {
     const id = await createStoragePlugin();
     const listing = await listPlugins(event('GET', '/api/plugins', 1));
