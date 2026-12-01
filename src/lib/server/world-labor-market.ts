@@ -14,7 +14,7 @@ const INDICATORS = [
 ] as const;
 
 export interface WorldBankCountryOption { code: string; name: string; }
-export interface WorldBankIndicator {
+interface WorldBankIndicator {
   id: string;
   key: string;
   label: string;
@@ -25,7 +25,7 @@ export interface WorldBankIndicator {
   previousYear: number | null;
   change: number | null;
 }
-export interface WorldBankInsight {
+interface WorldBankInsight {
   title: string;
   detail: string;
   direction: 'positive' | 'negative' | 'neutral';
@@ -237,4 +237,4 @@ export async function fetchWorldBankLaborMarketSnapshot(
   return { ...snapshot, sourceUrl: url };
 }
 
-export const WORLD_BANK_INDICATOR_CATALOG = INDICATORS.map(({ id, key, label, unit }) => ({ id, key, label, unit }));
+const WORLD_BANK_INDICATOR_CATALOG = INDICATORS.map(({ id, key, label, unit }) => ({ id, key, label, unit }));

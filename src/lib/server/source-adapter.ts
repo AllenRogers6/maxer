@@ -1,6 +1,6 @@
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceKind, SourceSearchOptions } from './sources.js';
 
-export const SOURCE_ACCESS_TYPES = [
+const SOURCE_ACCESS_TYPES = [
   'official_api',
   'licensed_feed',
   'public_feed',
@@ -8,7 +8,7 @@ export const SOURCE_ACCESS_TYPES = [
   'employer_ats',
   'manual'
 ] as const;
-export type SourceAccessType = (typeof SOURCE_ACCESS_TYPES)[number];
+type SourceAccessType = (typeof SOURCE_ACCESS_TYPES)[number];
 
 export const SOURCE_JOB_CAPABILITIES = [
   'jobs.discover',
@@ -18,7 +18,7 @@ export const SOURCE_JOB_CAPABILITIES = [
 ] as const;
 export type SourceJobCapability = (typeof SOURCE_JOB_CAPABILITIES)[number];
 
-export const SOURCE_CAPABILITIES = [
+const SOURCE_CAPABILITIES = [
   ...SOURCE_JOB_CAPABILITIES,
   'applications.open',
   'applications.browser_assist',

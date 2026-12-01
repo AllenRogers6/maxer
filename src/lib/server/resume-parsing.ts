@@ -24,8 +24,8 @@ export interface ResumeTextExtraction {
   characterCount: number;
 }
 
-export const MAX_RESUME_PAGES = 25;
-export const MAX_RESUME_TEXT_CHARS = 100_000;
+const MAX_RESUME_PAGES = 25;
+const MAX_RESUME_TEXT_CHARS = 100_000;
 const MAX_DOCX_XML_BYTES = 25 * 1024 * 1024;
 
 function normalizeText(value: string): string {

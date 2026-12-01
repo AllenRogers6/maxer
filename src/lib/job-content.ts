@@ -48,15 +48,15 @@ export interface ParsedJobRequirements {
   skills: string[];
 }
 
-export type JobRequirementCategory = keyof ParsedJobRequirements
+type JobRequirementCategory = keyof ParsedJobRequirements
   | 'location' | 'workArrangement' | 'travel' | 'schedule' | 'clearance'
   | 'visaSponsorship' | 'languages' | 'techStack' | 'application'
   | 'physicalRequirements' | 'general';
 
 export type RequirementImportance = 'must' | 'should' | 'nice';
-export type RequirementLogic = 'all' | 'any';
+type RequirementLogic = 'all' | 'any';
 
-export interface JobRequirementItem {
+interface JobRequirementItem {
   text: string;
   sourceText: string;
   section: PrimarySection;
@@ -74,7 +74,7 @@ export interface JobRequirementItem {
   parentText: string | null;
 }
 
-export interface JobExperienceRequirement {
+interface JobExperienceRequirement {
   min: number;
   max: number | null;
   unit: 'years' | 'months';
@@ -83,7 +83,7 @@ export interface JobExperienceRequirement {
   confidence: number;
 }
 
-export interface JobEducationRequirement {
+interface JobEducationRequirement {
   level: 'high-school' | 'associate' | 'bachelor' | 'master' | 'doctorate' | 'professional' | 'unspecified';
   field: string | null;
   equivalency: string | null;
@@ -91,7 +91,7 @@ export interface JobEducationRequirement {
   confidence: number;
 }
 
-export interface JobSkill {
+interface JobSkill {
   name: string;
   canonicalKey: string;
   kind: 'hard' | 'soft' | 'tool';
@@ -114,7 +114,7 @@ export interface JobSalary {
   confidence: number;
 }
 
-export interface JobLogistics {
+interface JobLogistics {
   workArrangement: 'remote' | 'hybrid' | 'onsite' | 'unspecified';
   employmentTypes: string[];
   locations: string[];
@@ -125,13 +125,13 @@ export interface JobLogistics {
   shift: string | null;
 }
 
-export interface JobBenefit {
+interface JobBenefit {
   text: string;
   tags: Array<'health' | 'retirement' | 'paid-time-off' | 'equity' | 'leave' | 'development' | 'remote' | 'other'>;
   confidence: number;
 }
 
-export interface JobContentDiagnostic {
+interface JobContentDiagnostic {
   code: string;
   message: string;
   sourceText?: string;

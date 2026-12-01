@@ -284,7 +284,7 @@ function verifyWrappedKey(wrapped: string, wrappingKey: Buffer): Buffer | null {
   }
 }
 
-export function isVaultConfigured(): boolean {
+function isVaultConfigured(): boolean {
   return Boolean(readConfig());
 }
 
@@ -747,7 +747,7 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
   audit('vault_backup_restored');
 }
 
-export async function rotateVaultMasterPassword(masterPassword: string): Promise<void> {
+async function rotateVaultMasterPassword(masterPassword: string): Promise<void> {
   await changeVaultMasterPassword(masterPassword);
 }
 

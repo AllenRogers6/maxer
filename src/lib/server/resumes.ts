@@ -7,8 +7,8 @@ import { enqueueRecommendationTask } from './recommendation-platform.js';
 import { listStructuredResumeEntries, restoreStructuredResumeProfile, syncStructuredResumeProfile } from './structured-resume.js';
 
 export const MAX_RESUME_BYTES = 10 * 1024 * 1024;
-export const MAX_RESUME_STORAGE_BYTES = 50 * 1024 * 1024;
-export const MAX_RESUME_COUNT = 20;
+const MAX_RESUME_STORAGE_BYTES = 50 * 1024 * 1024;
+const MAX_RESUME_COUNT = 20;
 
 const PDF_TYPE = 'application/pdf';
 const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';

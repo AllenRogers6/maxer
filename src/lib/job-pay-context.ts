@@ -1,6 +1,6 @@
 import type { JobSalary } from './job-content.js';
 
-export type JobPayPeriod = 'hour' | 'day' | 'week' | 'month' | 'year' | 'unknown';
+type JobPayPeriod = 'hour' | 'day' | 'week' | 'month' | 'year' | 'unknown';
 
 export interface JobPayBenchmark {
   title: string;
@@ -14,7 +14,7 @@ export interface JobPayBenchmark {
   sourceUrl?: string;
 }
 
-export interface JobPayRangeInput {
+interface JobPayRangeInput {
   min: number | null;
   max: number | null;
   currency: string | null;

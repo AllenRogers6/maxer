@@ -1,6 +1,6 @@
 import type { ParsedJobContent } from './job-content.js';
 
-export interface DecisionRequirementMatch {
+interface DecisionRequirementMatch {
   requirement: string;
   category: string;
   importance: 'must' | 'should' | 'nice';

@@ -5,7 +5,7 @@ import { sourceRequestBudgetLimit } from './discovery-intelligence.js';
 import { SOURCE_JOB_CAPABILITIES, type SourceAccessStatus, type SourceCapability, type SourceJobCapability, type SourcePermissionBasis } from './source-adapter.js';
 import type { SourceKind } from './sources.js';
 
-export interface SourceAccessCapabilityState {
+interface SourceAccessCapabilityState {
   capability: SourceJobCapability;
   allowed: boolean;
   usesDefault: boolean;
@@ -98,7 +98,7 @@ const nowIso = () => new Date().toISOString();
 
 export type SourceAccessDefaults = Record<SourceJobCapability, boolean>;
 
-export const DEFAULT_SOURCE_ACCESS_DEFAULTS: SourceAccessDefaults = {
+const DEFAULT_SOURCE_ACCESS_DEFAULTS: SourceAccessDefaults = {
   'jobs.discover': true,
   'jobs.fetch_details': true,
   'jobs.store': true,

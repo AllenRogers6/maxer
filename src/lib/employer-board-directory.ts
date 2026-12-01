@@ -1,5 +1,5 @@
-export type EmployerBoardProvider = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page';
-export type EmployerBoardStatus = 'live' | 'empty' | 'curated';
+type EmployerBoardProvider = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page';
+type EmployerBoardStatus = 'live' | 'empty' | 'curated';
 
 export interface EmployerBoardDirectoryEntry {
   id: string;

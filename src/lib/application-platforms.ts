@@ -1,5 +1,5 @@
-export type ApplicationPlatformCategory = 'ATS' | 'Job board' | 'Career portal' | 'Other';
-export type ApplicationPlatformGroup = 'common' | 'additional';
+type ApplicationPlatformCategory = 'ATS' | 'Job board' | 'Career portal' | 'Other';
+type ApplicationPlatformGroup = 'common' | 'additional';
 export interface ApplicationPlatform { id: string; label: string; category: ApplicationPlatformCategory; group: ApplicationPlatformGroup; domains: string[]; }
 
 export const APPLICATION_PLATFORM_CATALOG: ApplicationPlatform[] = [
