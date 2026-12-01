@@ -131,11 +131,6 @@ export function updateUserPlugin(id:string,input:{name:string;version:string;des
   }
   return result.changes>0;
 }
-function setUserPluginEnabled(id:string,enabled:boolean):boolean {
-  const result=getDatabase().sqlite.prepare('UPDATE user_plugins SET enabled=?,updated_at=? WHERE id=?').run(enabled?1:0,now(),id);
-  if(result.changes>0)invalidatePluginCache();
-  return result.changes>0;
-}
 function assertPluginStorageAccess(pluginId:string):void {
   const row=getDatabase().sqlite.prepare('SELECT enabled,permissions_json AS permissionsJson FROM user_plugins WHERE id=?').get(pluginId) as {enabled:number;permissionsJson:string}|undefined;
   if(!row)throw new Error('Plugin was not found.');

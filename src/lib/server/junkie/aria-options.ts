@@ -134,45 +134,6 @@ async function readJunkieAriaOptionsSnapshot(
   return createJunkieAriaOptionSnapshot(state);
 }
 
-async function selectJunkieAriaOptionById(
-  page: BrowserPage,
-  control: BrowserLocator,
-  optionId: string,
-  snapshotId: string,
-  repairExisting: boolean,
-  questionId: string
-): Promise<JunkieAriaSelectionResult> {
-  const snapshot = await readJunkieAriaOptionsSnapshot(control, true);
-  if (snapshot.snapshotId !== snapshotId) {
-    return {
-      stage: 'stale_snapshot', selected: snapshot.selected, optionCount: snapshot.optionCount,
-      matchCount: 0, reason: 'The employer option list changed after review. Read the current options again.'
-    };
-  }
-  if (!snapshot.optionsComplete) {
-    return {
-      stage: 'incomplete', selected: snapshot.selected, optionCount: snapshot.optionCount,
-      matchCount: 0, reason: snapshot.reason ?? 'The employer option list is incomplete.'
-    };
-  }
-  const matches = snapshot.options.filter((option) => option.optionId === optionId);
-  const matchedOption = matches[0];
-  if (matches.length !== 1 || !matchedOption || matchedOption.disabled) {
-    return {
-      stage: matches.length > 1 ? 'ambiguous' : 'no_match',
-      selected: snapshot.selected, optionCount: snapshot.optionCount, matchCount: matches.length,
-      reason: 'The option ID does not identify exactly one enabled employer option.'
-    };
-  }
-  const target = matchedOption;
-  const exactValue = JSON.stringify([target.label, target.value]);
-  return selectJunkieAriaOptions(
-    page, control, [exactValue], false, repairExisting,
-    (answer, label, value) => answer === JSON.stringify([label, value]),
-    questionId, snapshotId
-  );
-}
-
 export interface JunkieAriaOptionMatchResolution {
   stage: 'ok' | 'no_options' | 'no_match' | 'ambiguous';
   matches: JunkieAriaOption[][];

@@ -351,6 +351,3 @@ export function saveInterviewPreparation(applicationId: string, input: Interview
   return normalized;
 }
 
-function createInterviewStoryId(): string {
-  return randomUUID();
-}
