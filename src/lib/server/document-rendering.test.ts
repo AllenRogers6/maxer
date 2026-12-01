@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateRawSync } from 'node:zlib';
 import { createDocumentDownload } from './document-export.js';
-import { buildResumeDocumentBlocks, isPdfCjkLocale, renderDocumentDocx, renderDocumentPdf, renderDocumentText, type DocumentBlock } from './document-rendering.js';
+import { buildResumeDocumentBlocks, CV_TEMPLATES, isPdfCjkLocale, renderDocumentDocx, renderDocumentPdf, renderDocumentText, type DocumentBlock } from './document-rendering.js';
 import { extractResumeText } from './resume-parsing.js';
 
 function readDocxEntry(archive: Buffer, wanted: string): string {
@@ -64,6 +64,30 @@ describe('shared document rendering and export', () => {
     const docx = renderDocumentDocx(blocks, 'Icon resume');
     expect(readDocxEntry(docx, 'word/document.xml')).toContain('📈');
     expect(renderDocumentPdf(blocks, 'Icon resume').toString('latin1')).toContain('/Subtype /Type0');
+  });
+
+  it('renders every first-class academic CV template for PDF and DOCX', () => {
+    const blocks: DocumentBlock[] = [
+      { type: 'title', text: 'Jordan Taylor, Ph.D.' },
+      { type: 'subtitle', text: 'Department of History · Example University · ORCID' },
+      { type: 'heading', text: 'Education and Academic Qualifications' },
+      { type: 'paragraph', text: 'Ph.D. in History · Example University · 2025' },
+      { type: 'heading', text: 'Selected Publications' },
+      { type: 'paragraph', text: 'Taylor, J. (2025). A documented research contribution.' }
+    ];
+
+    for (const template of CV_TEMPLATES) {
+      const pdf = renderDocumentPdf(blocks, 'Academic curriculum vitae', template.id).toString('latin1');
+      expect(pdf, template.id).toContain('%PDF-1.7');
+      expect(pdf, template.id).toContain(template.id === 'international'
+        ? '/MediaBox [0 0 595.28 841.89]'
+        : '/MediaBox [0 0 612 792]');
+
+      const docx = renderDocumentDocx(blocks, 'Academic curriculum vitae', template.id);
+      const documentXml = readDocxEntry(docx, 'word/document.xml');
+      expect(documentXml, template.id).toContain('Jordan Taylor');
+      expect(documentXml, template.id).toContain('Selected Publications');
+    }
   });
 
   it('renders TXT from document blocks and omits empty sections', async () => {
