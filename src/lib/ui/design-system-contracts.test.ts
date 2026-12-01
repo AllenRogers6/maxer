@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const styles = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const designSystem = styles('../../routes/design-system.css');
+const motionSystem = styles('../../routes/motion-system.css');
 const themeOverrides = styles('../../routes/theme-overrides.css');
 const shellLayout = styles('../../routes/shell-layout.css');
 const appStyles = styles('../../routes/app.css');
@@ -17,7 +18,7 @@ describe('shared design-system contracts', () => {
 
   it('provides a single reduced-motion safety policy and an explicit motion-off override', () => {
     expect(designSystem).toContain('@media (prefers-reduced-motion: reduce)');
-    expect(designSystem).toContain('html[data-motion="off"] *');
+    expect(motionSystem).toContain('html[data-motion="off"] *');
     expect(designSystem).not.toContain('html[data-motion="on"] *');
   });
 

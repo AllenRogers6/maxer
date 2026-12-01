@@ -26,6 +26,7 @@ import { GET as getSourceHistory } from './sources/[id]/history/+server.js';
 import { GET as getSourcePolicy, PUT as putSourceAccessPolicy } from './sources/[id]/policy/+server.js';
 import { GET as getSourceDefaults, PUT as putSourceDefaults } from './sources/policy-defaults/+server.js';
 import { POST as setupLocalAi } from './local-ai/setup/+server.js';
+import { POST as installCommunityModel } from './local-ai/community/+server.js';
 import { POST as searchLocalAiModels } from './local-ai/search/+server.js';
 import { POST as discoverCareerResources } from './career-learning-resources/discover/+server.js';
 import { POST as setCareerRecommendationPreference } from './career-learning-resources/recommendations/+server.js';
@@ -55,6 +56,7 @@ const boundaries = vi.hoisted(() => ({
   adoptLocalAiFiles: vi.fn<(...args: any[]) => any>(),
   testLocalAi: vi.fn<(...args: any[]) => any>(),
   startLocalAiInstall: vi.fn<(...args: any[]) => any>(),
+  startCommunityModelInstall: vi.fn<(...args: any[]) => any>(),
   collectPublicPageJobs: vi.fn<(...args: any[]) => any>(),
   benchmarkEmbeddings: vi.fn<(...args: any[]) => any>(),
   installRecommendationSemanticAssets: vi.fn<(...args: any[]) => any>(),
@@ -94,6 +96,7 @@ vi.mock('#lib/server/local-ai.js', async (importOriginal) => {
     adoptLocalAiFiles: boundaries.adoptLocalAiFiles,
     testLocalAi: boundaries.testLocalAi,
     startLocalAiInstall: boundaries.startLocalAiInstall,
+    startCommunityModelInstall: boundaries.startCommunityModelInstall,
     removeManagedLocalAiFiles: boundaries.removeManagedLocalAiFiles,
     getLocalAiOverview: boundaries.getLocalAiOverview
   };
@@ -232,6 +235,8 @@ beforeEach(() => {
   boundaries.adoptLocalAiFiles.mockResolvedValue({ ok: true, adopted: ['runtime', 'model'] });
   boundaries.testLocalAi.mockReset();
   boundaries.testLocalAi.mockResolvedValue({ ok: true, model: 'synthetic-local-model', latencyMs: 2 });
+  boundaries.startCommunityModelInstall.mockReset();
+  boundaries.startCommunityModelInstall.mockResolvedValue({ id: 'synthetic-community-install', status: 'running' });
   boundaries.startLocalAiInstall.mockReset();
   boundaries.startLocalAiInstall.mockResolvedValue({
     id: 'synthetic-local-ai-install',
@@ -871,6 +876,24 @@ describe('Local AI and career resource discovery routes', () => {
 });
 
 describe('remaining API route contracts', () => {
+  it('starts a community model install only after exact license acceptance', async () => {
+    const response = await installCommunityModel(event('POST', '/api/local-ai/community', {
+      repository: 'community/synthetic-model',
+      revision: 'a'.repeat(40),
+      filename: 'synthetic-model.Q4_K_M.gguf',
+      sizeBytes: 2 * 1024 * 1024,
+      sha256: 'b'.repeat(64),
+      license: 'Apache-2.0',
+      licenseAccepted: true
+    }));
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ install: { id: 'synthetic-community-install', status: 'running' } });
+    expect(boundaries.startCommunityModelInstall).toHaveBeenCalledWith(expect.objectContaining({
+      repository: 'community/synthetic-model',
+      licenseAccepted: true
+    }));
+  });
+
   it('returns application workflow desktop status without starting a browser', async () => {
     const response = await getWorkflowDesktopStatus(event('GET', '/api/application-workflow/desktop-status'));
     assertSuccessful(response, 'application workflow desktop status GET');

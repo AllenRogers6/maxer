@@ -47,6 +47,7 @@ function event(
   return {
     locals: { ownerId },
     params,
+    url: new URL('http://127.0.0.1' + path),
     request: new Request('http://127.0.0.1' + path, {
       method,
       ...(body === undefined ? {} : {

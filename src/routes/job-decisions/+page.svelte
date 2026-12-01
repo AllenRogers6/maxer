@@ -1,3 +1,5 @@
+<svelte:head><title>Job decisions · Maxer</title></svelte:head>
+
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
   import JobDecisionBrief from '#lib/components/ui/JobDecisionBrief.svelte';

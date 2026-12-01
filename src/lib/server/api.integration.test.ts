@@ -415,7 +415,7 @@ describe('authenticated API contracts and persistence', () => {
 
     const search = await runSearch(requestEvent('POST', '/api/searches').event);
     expect(search.status).toBe(200);
-    expect(await readJson(search)).toMatchObject({ status: 'completed', sourceCount: 0, errorCount: 0 });
+    expect(await readJson(search)).toMatchObject({ status: 'completed', sourceCount: 1, errorCount: 0 });
 
     const now = new Date().toISOString();
     getDatabase().sqlite.prepare(`

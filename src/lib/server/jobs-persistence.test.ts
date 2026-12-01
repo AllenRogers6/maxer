@@ -7,7 +7,7 @@ import { createOwner } from './auth.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 import { addManualJob, addSource, createApplication, getJobMatchSummary, getSourceIngestionStats, getSearchPreferences, getSearchSuggestions, listApplications, listHiddenJobs, listJobs, searchJobs, listSources, listSourceHealthHistory, recordRecommendationEvents, recordRecommendationFeedback, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
-import { addCustomFeed, recordCustomFeedCheck, updateCustomFeed } from './custom-feeds.js';
+import { addCustomFeed, recordCustomFeedCheck, saveCustomFeedPermissions, updateCustomFeed } from './custom-feeds.js';
 import { getAnalyticsSnapshot } from './analytics.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
 import { fetchJsonWithCache } from './source-http-cache.js';
@@ -81,6 +81,7 @@ describe('custom feed search ingestion', () => {
       termsUrl: 'https://feeds.integration.example.net/terms',
       accessConfirmed: true
     });
+    saveCustomFeedPermissions(feed.id, feed.permissions.map((item) => ({ ...item, usesDefault: false, allowed: true })));
     recordCustomFeedCheck(feed.id, {
       checkedAt: new Date().toISOString(),
       jobCount: 1,
@@ -107,7 +108,7 @@ describe('custom feed search ingestion', () => {
       headers: { 'content-type': 'application/feed+json' }
     })));
 
-      const result = await runSearch();
+      const result = await runSearch({ sourceIds: [feed.id] });
       expect(result).toMatchObject({
         status: 'completed',
         sourceCount: 1,

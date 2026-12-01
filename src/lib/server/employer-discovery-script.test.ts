@@ -77,7 +77,7 @@ describe('offline WDC employer discovery scanner', () => {
     expect(workflow).toContain("\"${files[@]}\"");
     expect(workflow).not.toContain("\"\\${files[@]}\"");
     expect(workflow).toContain('const batchSize = 50;');
-    expect(workflow).toContain('actions/cache/restore@v4');
+    expect(workflow).toContain('actions/cache/restore@v6');
     expect(workflow).toContain('steps.shards.outputs.release');
     expect(workflow).toContain('names.length > 256');
     expect(workflow).toContain('github.run_attempt');

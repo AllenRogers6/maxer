@@ -277,7 +277,7 @@ describe('resume and generated-document API lifecycle', () => {
       { id: letter.id }
     ));
     assertSuccessful(exported, 'cover letter text export GET');
-    expect(await exported.text()).toContain('Technical Support Engineer application');
+    expect(await exported.text()).toContain('I investigate software issues, test repeatable fixes, and document clear resolutions');
 
     const restored = await restoreCoverLetter(event(
       'POST',

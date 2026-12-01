@@ -93,7 +93,7 @@ const seed = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/seed-playw
   stdio: 'inherit'
 });
 if (seed.error || seed.status !== 0) {
-  rmSync(temporaryDirectory, { recursive: true, force: true });
+  rmSync(temporaryDirectory, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
   throw seed.error ?? new Error('Could not seed the isolated desktop smoke database.');
 }
 
