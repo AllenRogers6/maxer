@@ -476,7 +476,7 @@ function recommendationScore(
 ): number {
   const included = CAREER_RANKING_FACTORS.flatMap(({ code }) =>
     weights[code] > 0 && factors[code] !== null
-      ? [{ score: factors[code]!, weight: weights[code] }]
+      ? typeof factors[code] === 'number' ? [{ score: factors[code], weight: weights[code] }] : []
       : []
   );
   const totalWeight = included.reduce((sum, item) => sum + item.weight, 0);
@@ -609,7 +609,8 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, ownerId: number): C
     const zoneCounts = new Map<number, number>();
     const selected: CareerMatch[] = [];
     for (const match of rankedMatches) {
-      const zone = match.jobZone!;
+      const zone = match.jobZone;
+    if (zone === undefined) continue;
       const count = zoneCounts.get(zone) ?? 0;
       if (count >= 10) continue;
       selected.push(match);
