@@ -1,10 +1,11 @@
-import { createHash } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homedir, platform } from 'node:os';
 
 const SQLITE_HEADER = Buffer.from('SQLite format 3\0', 'binary');
 const TEST_DATABASE_KEY = createHash('sha256').update('maxer:test-only:database-key:v1').digest();
+let secretEncryptionKey: Buffer | null = null;
 
 function getEncryptionDataDirectory(): string {
   const configured = process.env.MAXER_DATA_DIR?.trim();
@@ -22,20 +23,62 @@ function encryptionExplicitlyDisabled(): boolean {
 }
 
 export function getDatabaseEncryptionKey(): Buffer | null {
-  if (encryptionExplicitlyDisabled()) { delete process.env.MAXER_DATABASE_KEY; return null; }
+  if (encryptionExplicitlyDisabled()) { secretEncryptionKey = null; delete process.env.MAXER_DATABASE_KEY; return null; }
   const value = process.env.MAXER_DATABASE_KEY?.trim();
   if (!value) {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('Production requires MAXER_DATABASE_KEY from Electron OS-backed storage or a deployment secret manager.');
     }
-    return process.env.NODE_ENV === 'test' ? Buffer.from(TEST_DATABASE_KEY) : null;
+    if (process.env.NODE_ENV === 'test') {
+      secretEncryptionKey = Buffer.from(TEST_DATABASE_KEY);
+      return Buffer.from(TEST_DATABASE_KEY);
+    }
+    secretEncryptionKey = null;
+    return null;
   }
   if (!/^[a-f0-9]{64}$/i.test(value)) {
     throw new Error('MAXER_DATABASE_KEY must be a 256-bit hexadecimal key.');
   }
   const key = Buffer.from(value, 'hex');
+  secretEncryptionKey = Buffer.from(key);
   if (process.env.NODE_ENV === 'production') delete process.env.MAXER_DATABASE_KEY;
   return key;
+}
+
+export function encryptDatabaseSecret(value: string): string {
+  if (!secretEncryptionKey || secretEncryptionKey.byteLength !== 32) {
+    throw new Error('Connect an OS-backed database encryption key before saving an external AI API key. Plaintext API-key storage is disabled.');
+  }
+  if (typeof value !== 'string' || !value.length || value.length > 512) {
+    throw new Error('The external AI API key must contain 1 to 512 characters.');
+  }
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', secretEncryptionKey, nonce);
+  const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  const payload = Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]);
+  return 'v1:' + payload.toString('base64');
+}
+
+export function decryptDatabaseSecret(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (!secretEncryptionKey || secretEncryptionKey.byteLength !== 32) {
+    throw new Error('The encrypted external AI API key cannot be opened because the database encryption key is unavailable.');
+  }
+  if (!value.startsWith('v1:')) throw new Error('The stored external AI API key uses an unsupported encryption format.');
+  const payload = Buffer.from(value.slice(3), 'base64');
+  if (payload.byteLength < 29 || payload.byteLength > 1024 || payload.toString('base64') !== value.slice(3)) {
+    throw new Error('The stored external AI API key is malformed.');
+  }
+  const nonce = payload.subarray(0, 12);
+  const tag = payload.subarray(12, 28);
+  const ciphertext = payload.subarray(28);
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', secretEncryptionKey, nonce);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+  } catch {
+    throw new Error('The stored external AI API key failed its integrity check.');
+  }
 }
 
 export function configureDatabaseEncryption(database: {
