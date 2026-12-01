@@ -1647,7 +1647,6 @@ export async function getLocalAiOverview() {
     catch { runtimeVerified = false; }
   }
   const runtimeRepairable = !runtime || runtimeManaged;
-  const runtimeDiskReserveBytes = runtimeVerified ? 0 : MAX_RUNTIME_BYTES * 2 + 256 * 1024 * 1024;
   const retrievalPreferences = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS embeddingDimensions,recommendation_reranker_enabled AS rerankerEnabled FROM preferences WHERE id=1').get() as { embeddingDimensions: number; rerankerEnabled: number } | undefined;
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
