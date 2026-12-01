@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { parseJobContent } from '#lib/job-content.js';
 import { listResumeEvidenceSnippets } from './resume-preparation.js';
 import { getDatabase } from './db/index.js';

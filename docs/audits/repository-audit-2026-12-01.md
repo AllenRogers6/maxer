@@ -2,7 +2,7 @@
 
 ## Status
 
-The repository-wide source inventory and targeted static review described here are complete against `main` commit `a4f320b2eded3cf07ea9f904b1ca0c3658fd450f`.
+The repository-wide source inventory and targeted static review described here were completed on `main` through commit `05abb1eda049a1dca7b404c7a5829cee74981a79`. A local verification run was then performed on that commit; its findings and the follow-up source fix in `28e375c85faa0deb2708916288b44206bf442e13` are recorded below.
 
 **Release acceptance is not complete.** The audit refactors below have not been revalidated with the user's local Node/native toolchain after the latest commits. No GitHub Actions workflows were triggered. Native packaged-app launches, hands-on screen-reader/visual review, and a real employer ATS workflow remain unverified.
 
@@ -126,11 +126,21 @@ Residual gap: no current report proves that every one of the 189 handlers has a 
 
 ## Validation evidence
 
-- The user reported all checks and tests passing on the ATS-selector fixes before this audit cleanup series.
-- The last retrievable Knip/jscpd artifact was from repository-audit workflow run #50 at commit `94537cb109e70331f13b5d11ad50007d13b0d1cc`. Knip reported no findings. jscpd reported 71 groups and 865 duplicated lines (1.11% overall; 1.21% of TypeScript lines) across 413 files.
-- That artifact predates the cleanup commits in this report and is **not evidence that the latest tree passes**.
-- No tests, build, lint, package launch, or workflow were run after the latest edits in this environment. GitHub Actions were not triggered.
+The user ran the following commands locally on `main` commit `05abb1eda049a1dca7b404c7a5829cee74981a79`:
 
+- `git pull --ff-only`: already up to date.
+- `npm ci`: completed successfully, but npm reported **one high-severity dependency vulnerability**. The pasted output did not include the package/advisory details, so the affected dependency and remediation are not yet identified.
+- `npm run lint`: exited successfully with **0 errors and 1,442 warnings** across 707 files. The largest warning classes were 475 non-null assertions, 329 awaits in loops, 176 unused variables/imports, 96 function-scope warnings, 86 mutating sorts, 78 explicit `any` annotations, and 65 map-spread performance warnings. This is a warning backlog, not a clean lint result. The cleanup also removed one now-unused `randomUUID` import introduced by deleting the interview-story wrapper.
+- `npm run docs:check`: passed; 40 Markdown files had no unresolved local links or heading anchors.
+- `npm run check`: failed with one TypeScript error in `enterprise-ats-adapters.test.ts`: an assertion still referenced the removed `mocks.html` property. The stale assertion was corrected to `mocks.htmlPages` in commit `28e375c85faa0deb2708916288b44206bf442e13`; a rerun is still required.
+- `npm run audit:unused`: passed; Knip reported no issues.
+- `npm run audit:duplicates`: passed; jscpd reported 56 clone groups, 665 duplicated lines (0.86% overall, 0.93% TypeScript), and 6,727 duplicated tokens (0.69%), across 414 analyzed files. This is below the 1.3% gate and is an improvement over the earlier 71 groups / 865 lines.
+- Because `npm run verify` is an `&&` chain, the failed `npm run check` stopped verification before CLI tests, repeated tests, component-DOM tests, build, ATS/API/security tests, recovery rehearsals, desktop tests, or E2E tests. The manually invoked Knip and jscpd audits ran afterward and passed.
+
+The 56 remaining clone groups in the pasted jscpd output are a fresh post-cleanup inventory. They still need individual semantic review; the 0.86% score is below the gate, not proof that all duplication is eliminated or justified.
+
+No GitHub Actions workflows were triggered. The full verification chain and current security-advisory details remain outstanding.
+ 
 ## Remaining acceptance work
 
 1. Pull the latest `main`, reinstall from the lockfile, and run the full local validation suite plus current Knip/jscpd audits.
