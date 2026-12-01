@@ -113,9 +113,11 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
         .replace(/[\s,|—–-]+/g, ' ')
         .trim()
       : '';
-    if (dates && !textOutsideDates && role) {
-      role.startDate = dates[1]!;
-      role.endDate = dates[2]!;
+    const startDate = dates?.[1];
+    const endDate = dates?.[2];
+    if (startDate && endDate && !textOutsideDates && role) {
+      role.startDate = startDate;
+      role.endDate = endDate;
       role.source = [role.source, line].filter(Boolean).join('\n');
       continue;
     }
