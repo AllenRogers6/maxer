@@ -3,7 +3,7 @@ import { chmodSync, closeSync, copyFileSync, linkSync, openSync, readSync, statS
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-const SQLITE_HEADER = Buffer.from('SQLite format 3\\0', 'binary');
+const SQLITE_HEADER = Buffer.from('SQLite format 3\0', 'binary');
 
 function hasPlaintextSqliteHeader(path) {
   const descriptor = openSync(path, 'r');
