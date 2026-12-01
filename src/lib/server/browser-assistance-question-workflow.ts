@@ -43,6 +43,8 @@ import {
   selectJunkieAriaOptions
 } from './junkie/index.js';
 
+import { getEmployerApplicationFieldSelectors } from './browser-assistance-field-selectors.js';
+
 export interface BrowserQuestionCache {
   pageUrl: string;
   selector: string;
@@ -900,9 +902,10 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     return visibleQuestions(cachedQuestions.questions);
   }
   const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
-  const nativeControls = await session.page.locator(fieldSelector).evaluateAll((elements, selector) => {
+  const fieldSelectors = getEmployerApplicationFieldSelectors(new URL(pageUrl).hostname);
+  const nativeControls = await session.page.locator(fieldSelector).evaluateAll((elements, scanOptions) => {
     const helper = window.__maxerBrowserPageHelpers;
-    const scannedControls = helper?.scanControls(selector ?? 'input, textarea, select') ?? elements;
+    const scannedControls = helper?.scanControls(scanOptions?.selector ?? 'input, textarea, select') ?? elements;
     return scannedControls.flatMap((element, controlIndex) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const reviewedUid = 'maxer-question-' + controlIndex;
@@ -985,38 +988,9 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const associatedLabel = id
         ? Array.from(document.querySelectorAll('label')).find((label) => label.htmlFor === id)?.textContent ?? ''
         : '';
-      const host = location.hostname.toLowerCase();
-      const providerContainerSelector = host.endsWith('.lever.co')
-        ? '.application-field, .application-question, .application-field__container'
-        : host === 'jobs.ashbyhq.com' || host.endsWith('.ashbyhq.com')
-          ? '[data-testid*="application-form-field"], [data-testid*="application-field"], [data-testid*="question"]'
-          : host.endsWith('.myworkdayjobs.com') || host.endsWith('.myworkdaysite.com')
-            ? '[data-automation-id="formField"]'
-            : host.endsWith('.icims.com')
-              ? '.iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField, #jobapp .form-group, #icims_form .form-group'
-              : host === 'jobs.smartrecruiters.com' || host.endsWith('.smartrecruiters.com')
-                ? '[data-test*="field"], [data-test*="question"]'
-                : host.endsWith('.greenhouse.io')
-                  ? '#application_form .field, #application_form .application-field'
-                  : '';
-      const containerSelector = [
-        providerContainerSelector,
-        '[data-automation-id="formField"]',
-        '[data-testid*="field"]',
-        '[data-testid*="question"]',
-        '[data-test*="field"]',
-        '[data-test*="question"]',
-        '[data-qa*="field"]',
-        '[data-qa*="question"]',
-        '[data-field]',
-        '[data-field-id]',
-        '.field',
-        '.form-field',
-        '.form-group',
-        '.application-field',
-        '.application-question'
-      ].filter(Boolean).join(', ');
-      const container = control.closest(containerSelector);
+      const container = scanOptions?.containerSelector
+        ? control.closest(scanOptions.containerSelector)
+        : null;
       const isChoice = type === 'radio' || type === 'checkbox';
       const containerControls = container
         ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
@@ -1030,13 +1004,13 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           const candidate = item as HTMLInputElement;
           return candidate.type === type && candidate.name === name;
         });
-      const providerLabelSelector = host.endsWith('.lever.co')
-        ? '.application-field__label, .application-question__label'
-        : host.endsWith('.icims.com')
-          ? '.iCIMS_JobAppFormFieldLabel, .iCIMS_JobApplication_FormFieldLabel'
-          : '[data-automation-id="prompt"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"]';
       const containerLabel = container && (containerControls.length === 1 || choiceGroup)
-        ? container.querySelector(providerLabelSelector + ', label, legend, [data-automation-id="label"]')?.textContent ?? ''
+        ? container.querySelector([
+            scanOptions?.providerLabelSelector,
+            'label',
+            'legend',
+            '[data-automation-id="label"]'
+          ].filter(Boolean).join(', '))?.textContent ?? ''
         : '';
       const containerDescription = container?.querySelector(
         '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
@@ -1196,7 +1170,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         repeaterItemStable
       }];
     });
-  }, fieldSelector);
+  }, { selector: fieldSelector, ...fieldSelectors });
   const customControls = await session.page.locator(JUNKIE_CUSTOM_CONTROL_SELECTOR).evaluateAll((elements) =>
     elements.flatMap((element, index) => {
       if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
