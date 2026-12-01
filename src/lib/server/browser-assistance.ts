@@ -495,6 +495,20 @@ async function requireRunningBrowserSession(session: ActiveBrowserSession): Prom
   }
 }
 
+function requireManagedBrowserSession(session: { details: { applicationId: string }; page: BrowserPage }): ActiveBrowserSession {
+  const active = sessionManager.activeSession;
+  if (!active || active.details.applicationId !== session.details.applicationId || active.page !== session.page) {
+    throw new BrowserAssistanceError('The managed browser session is no longer active. Reopen the employer page before continuing.', 409);
+  }
+  return active;
+}
+
+function persistActiveBrowserSession(details: { id: string; applicationId: string }): boolean {
+  const active = sessionManager.activeSession;
+  if (!active || active.details.id !== details.id || active.details.applicationId !== details.applicationId) return false;
+  return persistBrowserSession(active.details);
+}
+
 registerVaultLockHandler(async () => {
   const current = sessionManager.activeSession;
   if (!current?.details.accountId) return;
@@ -855,7 +869,7 @@ export async function resumeApplicationBrowserAssistance(applicationId: string):
 
 const browserReviewWorkflowRuntime: BrowserReviewWorkflowRuntime = {
   getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
-  requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
+  requireRunningBrowserSession: (session) => requireRunningBrowserSession(requireManagedBrowserSession(session)),
   isPermittedBrowserRequestUrl
 };
 
@@ -866,7 +880,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
 const browserQuestionWorkflowRuntime: BrowserQuestionWorkflowRuntime = {
   getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
   requireApplicationCapability: (applicationId, capability) => requireApplicationCapability(applicationId, capability),
-  requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
+  requireRunningBrowserSession: (session) => requireRunningBrowserSession(requireManagedBrowserSession(session)),
   isVaultUnlocked: () => isVaultUnlocked(),
   isPermittedBrowserRequestUrl,
   isBrowserDebugEnabled: () => getSearchPreferences().browserDebugEnabled ?? false
@@ -882,8 +896,8 @@ export async function getApplicationBrowserQuestions(applicationId: string) {
 
 const browserProgressRuntime: BrowserProgressRuntime = {
   getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
-  requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
-  persistBrowserSession: (details) => persistBrowserSession(details as BrowserAssistanceSession),
+  requireRunningBrowserSession: (session) => requireRunningBrowserSession(requireManagedBrowserSession(session)),
+  persistBrowserSession: (details) => persistActiveBrowserSession(details),
   setApplicationBrowserAssistanceUrl: (applicationId, value) => setApplicationBrowserAssistanceUrl(applicationId, value),
   getMappingConfig: (applicationId) => getApplicationAdapterMappingConfig(applicationId)
 };
@@ -903,7 +917,7 @@ export async function advanceApplicationFormStep(applicationId: string) {
 const browserAutofillRuntime: BrowserAutofillRuntime = {
   getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
   requireApplicationCapability: (applicationId, capability) => requireApplicationCapability(applicationId, capability),
-  requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
+  requireRunningBrowserSession: (session) => requireRunningBrowserSession(requireManagedBrowserSession(session)),
   getMappingConfig: (applicationId) => getApplicationAdapterMappingConfig(applicationId),
   isBrowserDebugEnabled: () => getSearchPreferences().browserDebugEnabled ?? false
 };
@@ -911,7 +925,7 @@ const browserAutofillRuntime: BrowserAutofillRuntime = {
 const browserSubmissionRuntime: BrowserSubmissionRuntime = {
   getSession: (applicationId) => sessionManager.activeSession?.details.applicationId === applicationId ? sessionManager.activeSession : null,
   requireApplicationCapability: (applicationId, capability) => requireApplicationCapability(applicationId, capability),
-  requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as ActiveBrowserSession),
+  requireRunningBrowserSession: (session) => requireRunningBrowserSession(requireManagedBrowserSession(session)),
   getBrowserFinalApplicationReview: (applicationId) => getBrowserFinalApplicationReview(applicationId),
   isBrowserDebugEnabled: () => getSearchPreferences().browserDebugEnabled ?? false,
   recordBrowserDebug
@@ -937,7 +951,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string) 
   return attachSelectedApplicationDocumentsForSession(applicationId, {
     getSession: (id) => sessionManager.activeSession?.details.applicationId === id ? sessionManager.activeSession : null,
     requireApplicationCapability: (id, capability) => requireApplicationCapability(id, capability),
-    requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession)
+    requireRunningBrowserSession: (session) => requireRunningBrowserSession(requireManagedBrowserSession(session))
   });
 }
 
@@ -955,7 +969,7 @@ export async function triggerEmployerResumeAutofill(applicationId: string): Prom
 const browserCredentialRuntime: BrowserCredentialRuntime = {
   getSession: () => sessionManager.activeSession,
   getTarget: (applicationId) => getBrowserTarget(applicationId),
-  requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
+  requireRunningBrowserSession: (session) => requireRunningBrowserSession(requireManagedBrowserSession(session)),
   isPermittedBrowserRequestUrl
 };
 
