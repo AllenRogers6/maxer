@@ -39,7 +39,18 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     initialContent = { ...document.content } as unknown as Record<string, string>;
     initialSections = document.sections.map((section) => ({ ...section }));
     initialDesign = { ...document.design } as Record<string, string | number | boolean>;
-    initialTemplate = document.template;
+    const legacyCvTemplates: Record<string, string> = {
+      serif: 'academic',
+      minimal: 'research',
+      executive: 'faculty',
+      ats: 'international',
+      modern: 'scholar',
+      compact: 'comprehensive',
+      custom: 'cv-custom'
+    };
+    initialTemplate = studioMode === 'cv'
+      ? legacyCvTemplates[document.template] ?? document.template
+      : document.template;
     savedDocumentId = document.id;
     savedDocumentVersion = document.version;
     sourceKind = document.sourceKind;
