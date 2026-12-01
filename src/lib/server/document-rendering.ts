@@ -18,9 +18,7 @@ export type DocumentBlock =
 const MAX_DOCUMENT_CHARACTERS = 60000;
 const LETTER_WIDTH = 612;
 const LETTER_HEIGHT = 792;
-export type ResumeTemplate = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'custom' | 'academic' | 'research' | 'faculty' | 'international' | 'scholar' | 'comprehensive' | 'cv-custom';
-
-export const RESUME_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string; description: string }> = [
+export const RESUME_TEMPLATES = [
   { id: 'ats', label: 'ATS Classic', description: 'Clean single-column layout optimized for applicant tracking.' },
   { id: 'modern', label: 'Modern Teal', description: 'Contemporary spacing with a restrained teal accent rail.' },
   { id: 'compact', label: 'Compact', description: 'Dense, space-efficient typography for longer work histories.' },
@@ -31,9 +29,9 @@ export const RESUME_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string
   { id: 'bold', label: 'Bold Impact', description: 'Strong color banner and high-contrast section bands.' },
   { id: 'timeline', label: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' },
   { id: 'custom', label: 'Custom canvas', description: 'A user-built design with independent page and section styling.' }
-];
+] as const satisfies ReadonlyArray<{ id: string; label: string; description: string }>;
 
-export const CV_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string; description: string }> = [
+export const CV_TEMPLATES = [
   { id: 'academic', label: 'Academic Traditional', description: 'Scholarly serif masthead with formal hierarchy and publication-ready section rules.' },
   { id: 'research', label: 'Research Portfolio', description: 'Spacious research-led design for publications, methods, projects, and funding.' },
   { id: 'faculty', label: 'Faculty Dossier', description: 'Formal faculty presentation for appointments, teaching, research, and institutional service.' },
@@ -41,7 +39,9 @@ export const CV_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string; de
   { id: 'scholar', label: 'Contemporary Scholar', description: 'Modern academic design with subtle color and clear scholarly sections.' },
   { id: 'comprehensive', label: 'Comprehensive CV', description: 'Readable long-form layout for extensive appointments, publications, and service.' },
   { id: 'cv-custom', label: 'Academic Custom Canvas', description: 'A distinct scholarly canvas with user-controlled page and section styling.' }
-];
+] as const satisfies ReadonlyArray<{ id: string; label: string; description: string }>;
+
+export type ResumeTemplate = typeof RESUME_TEMPLATES[number]['id'] | typeof CV_TEMPLATES[number]['id'];
 
 export interface ResumeSectionConfig {
   id: string;
