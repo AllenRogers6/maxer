@@ -1031,7 +1031,7 @@ async function fetchSourceRobotsPolicy(
     throw new Error(resourceLabel + ' robots.txt redirected, denied access, or rate-limited the request.');
   }
   if (response.status >= 200 && response.status < 300) {
-    if (!/^text\\/plain(?:;|$)/.test(response.contentType) || isAccessChallengePage(response.body)) {
+    if (!/^text\/plain(?:;|$)/.test(response.contentType) || isAccessChallengePage(response.body)) {
       throw new Error(resourceLabel + ' robots.txt returned an unsupported response.');
     }
     return parseRobots(response.body);
