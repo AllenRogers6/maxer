@@ -315,7 +315,7 @@
 
 <svelte:head>
   <title>Resumes · Maxer</title>
-  <meta name="description" content="Manage your confirmed career profile, imported originals, generated resumes, and job-tailored versions." />
+  <meta name="description" content="Manage your confirmed career profile, imported documents, resumes, CVs, and job-tailored versions." />
 </svelte:head>
 <main class="content standalone resume-library-page">
   <PageHeader
@@ -324,8 +324,9 @@
   >
     <svelte:fragment slot="actions">
 
-    <a  class="secondary" href="/resume-builder">Open Resume Studio</a>
-    <a  class="quiet-button" href="/">Find jobs to tailor for</a>
+    <a class="secondary" href="/resume-builder">Open Resume Studio</a>
+    <a class="secondary" href="/cv-studio">Open CV Studio</a>
+    <a class="quiet-button" href="/">Find jobs to tailor for</a>
     </svelte:fragment>
   </PageHeader>
 
@@ -342,7 +343,12 @@
     </a>
     <a class="resume-workflow-step" href="/resume-builder">
       <span class="resume-workflow-number">03</span>
-      <span><strong>Tailor for a job</strong><small>Start from a saved job and adapt a separate copy.</small></span>
+      <span><strong>Build or tailor a resume</strong><small>Create a reusable resume or adapt a separate copy for a saved job.</small></span>
+      <Icon name="arrow_forward" size={17} />
+    </a>
+    <a class="resume-workflow-step" href="/cv-studio">
+      <span class="resume-workflow-number">04</span>
+      <span><strong>Build a curriculum vitae</strong><small>Create a detailed CV with publications, research, teaching, grants, and service.</small></span>
       <Icon name="arrow_forward" size={17} />
     </a>
   </section>
