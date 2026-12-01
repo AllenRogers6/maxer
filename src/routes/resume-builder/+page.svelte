@@ -1194,10 +1194,10 @@
   <div class="resume-builder-grid">
     <div class="resume-editor">
       <nav class="editor-navigation" aria-label={documentKindLabel + ' editor navigation'}>
-        <button type="button" aria-pressed={activeEditorTab === 'personal'} class:active={activeEditorTab === 'personal'} onclick={() => activeEditorTab = 'personal'}>Personal</button>
-        <button type="button" aria-pressed={activeEditorTab === 'content'} class:active={activeEditorTab === 'content'} onclick={() => activeEditorTab = 'content'}>Content</button>
-        <button type="button" aria-pressed={activeEditorTab === 'ai'} class:active={activeEditorTab === 'ai'} onclick={() => activeEditorTab = 'ai'}>AI help</button>
-        <button type="button" aria-pressed={activeEditorTab === 'design'} class:active={activeEditorTab === 'design'} onclick={() => activeEditorTab = 'design'}>Design</button>
+        <button type="button" aria-pressed={activeEditorTab === 'personal'} class:active={activeEditorTab === 'personal'} onclick={() => activeEditorTab = 'personal'}>{isCvStudio ? 'Academic identity' : 'Personal'}</button>
+        <button type="button" aria-pressed={activeEditorTab === 'content'} class:active={activeEditorTab === 'content'} onclick={() => activeEditorTab = 'content'}>{isCvStudio ? 'Academic record' : 'Content'}</button>
+        <button type="button" aria-pressed={activeEditorTab === 'ai'} class:active={activeEditorTab === 'ai'} onclick={() => activeEditorTab = 'ai'}>{isCvStudio ? 'CV assistant' : 'AI help'}</button>
+        <button type="button" aria-pressed={activeEditorTab === 'design'} class:active={activeEditorTab === 'design'} onclick={() => activeEditorTab = 'design'}>{isCvStudio ? 'CV design' : 'Design'}</button>
       </nav>
       <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'personal'} aria-label={isCvStudio ? 'Academic identity and contact' : 'Personal information'}>
         <div class="panel-heading">
@@ -1310,7 +1310,7 @@
             </article>
           {/each}
         </div>
-        <button class="secondary add-section-button" type="button" onclick={addCustomSection} disabled={sections.length >= 40}>＋ Add custom section</button>
+        <button class="secondary add-section-button" type="button" onclick={addCustomSection} disabled={sections.length >= 40}>{isCvStudio ? '＋ Add academic section' : '＋ Add custom section'}</button>
         {#if sections.length >= 40}<p class="fine-print">This document has reached the 40-section limit.</p>{/if}
       </section>
 
@@ -1383,8 +1383,8 @@
       <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'design'} aria-label={documentKindLabel + ' design'}>
         <div class="panel-heading">
           <div>
-            <p class="eyebrow">04 · DESIGN</p>
-            <h2>Style and layout</h2>
+            <p class="eyebrow">{isCvStudio ? '04 · CV DESIGN' : '04 · DESIGN'}</p>
+            <h2>{isCvStudio ? 'Academic CV design' : 'Style and layout'}</h2>
           </div>
         </div>
 
@@ -1584,11 +1584,11 @@
           </label>
         </div>
         <div class="design-range">
-          <label for="resume-title-size">Name size <strong>{design.titleSize.toFixed(1)} pt</strong></label>
+          <label for="resume-title-size">{isCvStudio ? 'Name and credentials size' : 'Name size'} <strong>{design.titleSize.toFixed(1)} pt</strong></label>
           <input id="resume-title-size" type="range" min="18" max="34" step="0.5" bind:value={design.titleSize} />
         </div>
         <div class="design-range">
-          <label for="resume-subtitle-size">Contact line size <strong>{design.subtitleSize.toFixed(1)} pt</strong></label>
+          <label for="resume-subtitle-size">{isCvStudio ? 'Affiliation and contact line size' : 'Contact line size'} <strong>{design.subtitleSize.toFixed(1)} pt</strong></label>
           <input id="resume-subtitle-size" type="range" min="7" max="13" step="0.5" bind:value={design.subtitleSize} />
         </div>
         <div class="design-range">
