@@ -515,7 +515,7 @@
       <div><p class="eyebrow">DOCUMENT LIBRARY</p><h2>Stored documents</h2><p class="fine-print">Imported originals, saved Resume Studio and CV Studio versions, and job-tailored resumes.</p></div>
       <div class="library-counts"><strong>{libraryItems.length}</strong><span>saved</span><small>{resumes.length} / 20 imported files</small></div>
     </div>
-    <label class="resume-search" for="resume-search">Find a resume
+    <label class="resume-search" for="resume-search">Find a document
       <input id="resume-search" value={resumeSearch} oninput={(event) => updateResumeSearch(event.currentTarget.value)} placeholder="Search names, employers, or job titles…" />
     </label>
     {#if libraryItems.length === 0}
@@ -528,7 +528,7 @@
         </div>
       </div>
     {:else if filteredLibraryItems.length === 0}
-      <div class="empty-state"><h3>No resumes match</h3><p>Try another name, employer, or job title.</p></div>
+      <div class="empty-state"><h3>No documents match</h3><p>Try another name, employer, or job title.</p></div>
     {:else}
       <div class="resume-card-grid library-card-grid">
         {#each pagedLibraryItems as item (item.kind + ':' + item.id)}
@@ -541,7 +541,7 @@
               <div class="library-preview-overlay">
                 <div class="library-resume-copy">
                   <div class="library-preview-topline">
-                    <span class="library-preview-kind"><Icon name="description" size={14} />Resume</span>
+                    <span class="library-preview-kind"><Icon name="description" size={14} />{item.kind === 'builder' && item.name.startsWith('CV · ') ? 'CV' : item.kind === 'uploaded' ? 'Original' : 'Resume'}</span>
                     <span class="library-preview-format">{item.format}</span>
                   </div>
                   <strong class="library-preview-name" title={item.name}>{item.name}</strong>
@@ -573,9 +573,9 @@
         {/each}
       </div>
       {#if libraryPageCount > 1}
-      <nav class="library-pagination" aria-label="Resume library pages">
+      <nav class="library-pagination" aria-label="Document library pages">
         <button class="secondary" type="button" onclick={() => libraryPageNumber = Math.max(1, libraryPageNumber - 1)} disabled={libraryPageNumber <= 1}>Previous</button>
-        <span>Page <strong>{libraryPageNumber}</strong> of {libraryPageCount} <small>· {filteredLibraryItems.length} resumes</small></span>
+        <span>Page <strong>{libraryPageNumber}</strong> of {libraryPageCount} <small>· {filteredLibraryItems.length} documents</small></span>
         <button class="secondary" type="button" onclick={() => libraryPageNumber = Math.min(libraryPageCount, libraryPageNumber + 1)} disabled={libraryPageNumber >= libraryPageCount}>Next</button>
       </nav>
       {/if}
