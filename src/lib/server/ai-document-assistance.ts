@@ -496,7 +496,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
   const settings = getLocalAiSettings();
   const providerInfo = getAiProviderInfo();
   if (!providerInfo.available) {
-    if (providerInfo.provider === 'openai') throw new AiAssistanceError('OpenAI is selected but MAXER_OPENAI_API_KEY is not configured.', 503);
+    if (providerInfo.provider === 'openai') throw new AiAssistanceError('The selected external AI provider is not configured or enabled.', 503);
     throw new AiAssistanceError('Install and enable a local AI model in Settings before using AI assistance.', 503);
   }
   const permissions: Record<string, boolean> = {
@@ -745,7 +745,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   const providerInfo = getAiProviderInfo();
   const settings = getLocalAiSettings();
   if (!providerInfo.available) {
-    if (providerInfo.provider === 'openai') throw new AiAssistanceError('OpenAI is selected but MAXER_OPENAI_API_KEY is not configured.', 503);
+    if (providerInfo.provider === 'openai') throw new AiAssistanceError('The selected external AI provider is not configured or enabled.', 503);
     throw new AiAssistanceError('Install and enable a local AI model in Settings before using AI assistance.', 503);
   }
   const taskPermissions = getAiDocumentPermissions(documentType, settings);
