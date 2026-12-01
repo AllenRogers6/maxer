@@ -7,9 +7,11 @@ import {
   saveResumeBuilderDesign
 } from '#lib/server/resume-builder-designs.js';
 
-export const GET: RequestHandler = ({ locals }) => {
+export const GET: RequestHandler = ({ locals, url }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  return json({ designs: listResumeBuilderDesigns() });
+  const studioKind = url.searchParams.get('studioKind') ?? 'resume';
+  if (studioKind !== 'resume' && studioKind !== 'cv') return json({ error: 'Invalid document studio.' }, { status: 400 });
+  return json({ designs: listResumeBuilderDesigns(studioKind) });
 };
 
 export const POST: RequestHandler = async ({ locals, request }) => {
@@ -25,6 +27,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       ...(value.id && value.expectedVersion !== undefined
         ? { id: value.id, expectedVersion: value.expectedVersion }
         : {}),
+      studioKind: value.studioKind,
       name: value.name,
       description: value.description,
       template: value.template,
