@@ -1,15 +1,15 @@
 # Local AI setup and controls
 
-Maxer includes an **AI Model Setup Wizard** in Settings. The wizard assesses hardware, compares compatible models for resume writing and cover letters, installs the dedicated model for semantic job matching, downloads a matching llama.cpp runtime, verifies downloads, tests inference, and saves the selected local-AI configuration.
+Maxer includes an **AI Model Setup Wizard** in Settings. Model downloads are available independently of hardware fit and runtime approval: available storage is the installation constraint. Hardware assessment and runtime verification determine whether a downloaded model can be launched, not whether its file can be saved. The wizard can also install and activate a recommended model and runtime together when the device is ready.
 
 ## AI Model Setup Wizard
 
 The four steps are:
 
 1. **Hardware assessment** — detects the OS and architecture, CPU, supported instruction flags, core/thread counts, total and available RAM, GPU backends and exposed VRAM, and free model-storage space.
-2. **Model selection** — compares task compatibility, qualitative quality tier, download size, estimated runtime memory, minimum system RAM, quantization, and declared license. Quality tiers are descriptive guidance, not benchmark scores.
-3. **Installation** — downloads the official compatible llama.cpp release when a runtime is not already configured, then downloads the selected model. The optional Nomic embedding model can be installed alongside generation.
-4. **Verification** — checks GGUF headers and SHA-256 values, configures the recommended runtime settings, runs a real local inference test, records a hardware/model benchmark, and enables local generation only after the test succeeds. The job-matching setup separately tests an embedding vector before enabling semantic indexing.
+2. **Model selection** — compares task, qualitative quality tier, download size, estimated runtime memory, minimum system RAM, quantization, and declared license. The download action is gated by storage only; the displayed RAM/CPU fit is a separate run estimate. Quality tiers are descriptive guidance, not benchmark scores.
+3. **Installation** — downloads the selected model after verifying its repository revision, declared license, size, SHA-256, and GGUF header. This step does not install, approve, or launch llama.cpp. Models larger than available memory can still be stored.
+4. **Runtime activation** — separately verifies or installs the official compatible llama.cpp runtime, applies the sandbox, checks model RAM/CPU fit, and runs a real local inference test. Maxer enables local generation only after the test succeeds. An installed model stays disabled when runtime approval, platform support, or hardware requirements are not met. The job-matching setup separately tests an embedding vector before enabling semantic indexing.
 
 The supported generation catalog includes small general-purpose models for constrained devices, larger models for capable workstations, and an experimental resume-focused community fine-tune. The Qwen3.5 writing-specialist entry includes its base model and a separate writing adapter. The job-matching model is Nomic Embed Text v1.5; it produces vectors and does not generate resume text.
 
@@ -23,7 +23,9 @@ Before a model download, Maxer retrieves Hugging Face repository metadata, pins 
 
 Runtime installation selects a compatible asset from official `ggml-org/llama.cpp` GitHub releases. It requires the release asset's SHA-256 digest, enforces the runtime size limit, verifies the archive before extraction, rejects unsafe paths and links/special files, and checks that the extracted archive contains `llama-server`. The runtime is installed into a private versioned directory and hashed again when Maxer adopts and launches it.
 
-Downloads use HTTPS-only pinned public fetching, a bounded redirect allowlist, timeouts, explicit maximum sizes, temporary files, and free-space checks. Model downloads are limited to 24 GiB per artifact; runtime archives are limited to 650 MiB. Temporary partial or invalid downloads are removed. The wizard refuses to start a second installation while one is already running.
+Downloads use HTTPS-only pinned public fetching, a bounded redirect allowlist, timeouts, size metadata checks, temporary files, and free-space checks. GGUF model files have no fixed 24 GiB software ceiling; their supported file size is bounded by safe metadata representation, the target filesystem, and available storage. Runtime archives remain limited to 650 MiB. Temporary partial or invalid downloads are removed. The wizard refuses to start a second installation while one is already running.
+
+**Installation is not execution.** RAM, CPU, OS sandbox support, and runtime SHA-256 approval do not block downloading a model. They are checked before inference. Models installed without a ready runtime remain disabled and are not executed until the user configures a supported runtime and Maxer completes an inference test.
 
 ## Discovering existing files
 
@@ -40,7 +42,7 @@ If a file is not discovered, its absolute path can be entered manually. Custom m
 
 ## Platform and sandbox requirements
 
-Production local inference currently runs only on Linux with a working user systemd session. Before installing or launching local AI in production, Maxer verifies that it can create a transient systemd service with the required protections. If the sandbox probe fails, installation or startup fails closed.
+Production local inference currently runs only on Linux with a working user systemd session. Before installing a runtime as part of an activation flow or launching inference in production, Maxer verifies that it can create a transient systemd service with the required protections. Model-file downloads do not require this sandbox because the model is stored as data and is not executed. If the sandbox probe fails, runtime activation and startup fail closed.
 
 Inference runs with external IP egress denied and loopback allowed, a read-only filesystem, restricted address families, no new privileges, and only the selected runtime/model paths mounted read-only. The local semantic embedding server uses the same sandbox and verifies the configured runtime checksum before launch.
 
