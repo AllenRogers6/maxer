@@ -474,11 +474,12 @@ function recommendationScore(
   weights: ReturnType<typeof normalizeCareerRankingWeights>,
   fallback: number
 ): number {
-  const included = CAREER_RANKING_FACTORS.flatMap(({ code }) =>
-    weights[code] > 0 && factors[code] !== null
-      ? typeof factors[code] === 'number' ? [{ score: factors[code], weight: weights[code] }] : []
-      : []
-  );
+  const included = CAREER_RANKING_FACTORS.flatMap(({ code }) => {
+    const score = factors[code];
+    return weights[code] > 0 && typeof score === 'number'
+      ? [{ score, weight: weights[code] }]
+      : [];
+  });
   const totalWeight = included.reduce((sum, item) => sum + item.weight, 0);
   return totalWeight
     ? Math.round(included.reduce((sum, item) => sum + item.score * item.weight, 0) / totalWeight)
@@ -610,7 +611,7 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, ownerId: number): C
     const selected: CareerMatch[] = [];
     for (const match of rankedMatches) {
       const zone = match.jobZone;
-    if (zone === undefined) continue;
+      if (zone === undefined || zone === null) continue;
       const count = zoneCounts.get(zone) ?? 0;
       if (count >= 10) continue;
       selected.push(match);
