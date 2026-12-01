@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { getDataDirectory, getDatabase } from './db/index.js';
 
 export type DiagnosticLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
-export type DiagnosticScope =
+type DiagnosticScope =
   | 'server' | 'http' | 'browser' | 'auto-apply' | 'browser-worker'
   | 'worker' | 'scheduler' | 'database' | 'security' | 'client' | 'system'
   | 'application' | 'local-ai' | 'plugins';

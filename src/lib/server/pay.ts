@@ -3,7 +3,7 @@ export interface HourlyPayRange {
   maxCents: number;
 }
 
-export type CompensationPeriod = 'hour' | 'day' | 'week' | 'month' | 'year';
+type CompensationPeriod = 'hour' | 'day' | 'week' | 'month' | 'year';
 
 export interface CompensationRange {
   minCents: number;

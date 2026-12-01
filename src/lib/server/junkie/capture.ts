@@ -15,8 +15,8 @@ import type {
   JunkieWidget
 } from './types.js';
 
-export type JunkieCaptureSource = 'dom' | 'schema' | 'adapter' | 'accessibility' | 'autocomplete';
-export type JunkieFieldState =
+type JunkieCaptureSource = 'dom' | 'schema' | 'adapter' | 'accessibility' | 'autocomplete';
+type JunkieFieldState =
   | 'ready'
   | 'review-required'
   | 'answered'
@@ -54,14 +54,14 @@ export interface JunkieCaptureDescriptor extends JunkieControlDescriptor {
   inputMode?: string;
 }
 
-export interface JunkieCapturedOption {
+interface JunkieCapturedOption {
   label: string;
   value: string;
   selected: boolean;
   disabled: boolean;
 }
 
-export interface JunkieCapturedField {
+interface JunkieCapturedField {
   id: string;
   reviewedUid: string;
   fingerprint: string;
@@ -131,7 +131,7 @@ export interface JunkieCapturedField {
   assessment: JunkieControlAssessment;
 }
 
-export interface JunkieCapturedQuestion {
+interface JunkieCapturedQuestion {
   id: string;
   fingerprint: string;
   structuralKey: string;
@@ -161,14 +161,14 @@ export interface JunkieCapturedQuestion {
   assessment: JunkieControlAssessment;
 }
 
-export type JunkieDispositionStatus =
+type JunkieDispositionStatus =
   | 'listed'
   | 'auto-handled'
   | 'blocked'
   | 'unsupported'
   | 'ignored';
 
-export type JunkieDispositionReason =
+type JunkieDispositionReason =
   | 'included-in-question'
   | 'answer-applied-and-verified'
   | 'capture-limit-exceeded'
@@ -179,7 +179,7 @@ export type JunkieDispositionReason =
   | 'unsupported-widget'
   | 'question-not-generated';
 
-export interface JunkieControlDisposition {
+interface JunkieControlDisposition {
   captureIndex: number;
   controlFingerprint: string;
   fieldId: string | null;
@@ -188,13 +188,13 @@ export interface JunkieControlDisposition {
   reason: JunkieDispositionReason;
 }
 
-export interface JunkieCaptureContext {
+interface JunkieCaptureContext {
   pageUrl: string;
   mutationVersion: string | null;
   fingerprint: string;
 }
 
-export interface JunkieCaptureSummary {
+interface JunkieCaptureSummary {
   controls: number;
   detectedControls: number;
   dispositionCounts: {

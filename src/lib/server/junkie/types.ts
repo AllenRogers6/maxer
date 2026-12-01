@@ -31,7 +31,7 @@ export type JunkieQuestionKind =
   | 'telephone'
   | 'unknown';
 
-export type JunkieEvidenceKind =
+type JunkieEvidenceKind =
   | 'schema'
   | 'identifier'
   | 'autocomplete'

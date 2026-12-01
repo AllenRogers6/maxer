@@ -125,7 +125,7 @@ export interface SourceListItem {
   lastErrorCode: string | null;
 }
 
-export interface SourceHealthHistoryItem {
+interface SourceHealthHistoryItem {
   id: number;
   searchRunId: string | null;
   status: 'success' | 'failure';
@@ -160,7 +160,7 @@ export interface JobMatchSummary {
   exclusionReasons: Array<{ reason: string; count: number }>;
 }
 
-export interface JobSourceDetail {
+interface JobSourceDetail {
   sourceId: string;
   name: string;
   url: string | null;
@@ -231,7 +231,7 @@ export interface JobSearchResults {
   pageCount: number;
 }
 
-export interface ApplicationStatusEvent {
+interface ApplicationStatusEvent {
   fromStatus: string | null;
   toStatus: string;
   occurredAt: string;
@@ -2136,7 +2136,7 @@ export function listLocalJobsForFederation(
   }));
 }
 
-export interface SearchSourceResult {
+interface SearchSourceResult {
   sourceId: string;
   sourceName: string;
   status: 'success' | 'failed';

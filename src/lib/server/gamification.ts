@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
 
-export type ProgressPeriod = 'weekly' | 'monthly' | 'yearly';
-export type ProgressMetric = 'applications' | 'saved_jobs' | 'documents_created';
+type ProgressPeriod = 'weekly' | 'monthly' | 'yearly';
+type ProgressMetric = 'applications' | 'saved_jobs' | 'documents_created';
 export type ProgressActivityType =
   | 'job_saved'
   | 'application_created'
@@ -16,7 +16,7 @@ export type ProgressActivityType =
   | 'career_saved'
   | 'career_plan_step_completed';
 
-export interface ProgressGoal {
+interface ProgressGoal {
   period: ProgressPeriod;
   metric: ProgressMetric;
   label: string;
@@ -27,14 +27,14 @@ export interface ProgressGoal {
   periodEnd: string;
 }
 
-export interface ProgressReminderSettings {
+interface ProgressReminderSettings {
   enabled: boolean;
   frequency: 'daily' | 'weekly' | 'monthly';
   time: string;
   timezone: string;
 }
 
-export interface ProgressGoalInput {
+interface ProgressGoalInput {
   period: ProgressPeriod;
   metric: ProgressMetric;
   target: number;
@@ -45,13 +45,13 @@ export interface ProgressConfigurationInput {
   reminders: ProgressReminderSettings;
 }
 
-export type ProgressQuestPeriod = 'daily' | 'weekly';
-export type ProgressQuestMetric = 'saved_jobs' | 'applications' | 'documents_created' | 'career_plan_steps' | 'careers_saved';
-export type ProgressQuestCategory = 'discovery' | 'preparation' | 'applications' | 'career-path';
-export type ProgressAchievementCategory = 'discovery' | 'preparation' | 'applications' | 'outcomes' | 'consistency' | 'quests' | 'career-path';
-export type ProgressAchievementRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+type ProgressQuestPeriod = 'daily' | 'weekly';
+type ProgressQuestMetric = 'saved_jobs' | 'applications' | 'documents_created' | 'career_plan_steps' | 'careers_saved';
+type ProgressQuestCategory = 'discovery' | 'preparation' | 'applications' | 'career-path';
+type ProgressAchievementCategory = 'discovery' | 'preparation' | 'applications' | 'outcomes' | 'consistency' | 'quests' | 'career-path';
+type ProgressAchievementRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
-export interface ProgressQuest {
+interface ProgressQuest {
   id: string;
   title: string;
   description: string;
@@ -67,19 +67,19 @@ export interface ProgressQuest {
   periodEndsAt: string;
 }
 
-export interface ProgressRank {
+interface ProgressRank {
   xp: number;
   title: string;
 }
 
-export interface ProgressJourneyStats {
+interface ProgressJourneyStats {
   discovery: number;
   preparation: number;
   applications: number;
   outcomes: number;
 }
 
-export interface ProgressJourneyMastery {
+interface ProgressJourneyMastery {
   domain: keyof ProgressJourneyStats;
   title: string;
   actions: number;
@@ -88,7 +88,7 @@ export interface ProgressJourneyMastery {
   percent: number;
 }
 
-export interface ProgressCampaignStep {
+interface ProgressCampaignStep {
   id: string;
   label: string;
   progress: number;
@@ -97,7 +97,7 @@ export interface ProgressCampaignStep {
   completed: boolean;
 }
 
-export interface ProgressCampaignChapter {
+interface ProgressCampaignChapter {
   id: string;
   title: string;
   description: string;
@@ -110,7 +110,7 @@ export interface ProgressCampaignChapter {
   completedAt: string | null;
 }
 
-export interface ProgressCareerCampaign {
+interface ProgressCareerCampaign {
   title: string;
   description: string;
   chapters: ProgressCampaignChapter[];
@@ -118,14 +118,14 @@ export interface ProgressCareerCampaign {
   currentChapterId: string | null;
 }
 
-export interface ProgressCosmeticTitle {
+interface ProgressCosmeticTitle {
   id: string;
   label: string;
   description: string;
   unlocked: boolean;
 }
 
-export interface ProgressCosmeticFrame {
+interface ProgressCosmeticFrame {
   id: string;
   label: string;
   description: string;
@@ -133,7 +133,7 @@ export interface ProgressCosmeticFrame {
   unlocked: boolean;
 }
 
-export interface ProgressCosmetics {
+interface ProgressCosmetics {
   equippedTitleId: string | null;
   equippedTitle: string | null;
   equippedFrameId: string;
@@ -173,7 +173,7 @@ export interface ProgressSnapshot {
   reminders: ProgressReminderSettings;
 }
 
-export interface ProgressAchievement {
+interface ProgressAchievement {
   id: string;
   title: string;
   description: string;

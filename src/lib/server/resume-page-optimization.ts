@@ -4,7 +4,7 @@ import { buildResumeDocumentBlocks, renderDocumentPdf, type ResumeTemplate } fro
 import { normalizeMatchingText } from './resume-matching.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
 
-export interface ResumePageSuggestion {
+interface ResumePageSuggestion {
   id: string;
   lineIndex: number;
   text: string;

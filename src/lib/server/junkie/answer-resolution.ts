@@ -5,7 +5,7 @@ import type {
   JunkieProfileField
 } from './types.js';
 
-export type JunkieAnswerSource = 'confirmed_profile' | 'reviewed_answer';
+type JunkieAnswerSource = 'confirmed_profile' | 'reviewed_answer';
 
 export interface JunkieAnswerCandidate {
   value: string;

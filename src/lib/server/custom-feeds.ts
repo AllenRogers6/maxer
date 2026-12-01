@@ -16,7 +16,7 @@ export const CUSTOM_FEED_PERMISSION_BASES = ['api_documentation', 'terms_of_serv
 export type CustomFeedPermissionBasis = (typeof CUSTOM_FEED_PERMISSION_BASES)[number];
 export const CUSTOM_FEED_CAPABILITIES = SOURCE_JOB_CAPABILITIES;
 export type CustomFeedCapability = SourceJobCapability;
-export interface CustomFeedPermission {
+interface CustomFeedPermission {
   capability: CustomFeedCapability;
   usesDefault: boolean;
   allowed: boolean;

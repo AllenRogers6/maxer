@@ -10,7 +10,7 @@ import {
   type ResumeSectionConfig
 } from './document-rendering.js';
 
-export type ExportFormat = 'txt' | 'pdf' | 'docx';
+type ExportFormat = 'txt' | 'pdf' | 'docx';
 
 function safeFilename(value: string): string {
   return value.normalize('NFKD')

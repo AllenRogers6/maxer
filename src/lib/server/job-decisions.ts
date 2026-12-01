@@ -11,7 +11,7 @@ import {
 
 export type JobDecision = 'interested' | 'apply' | 'pass' | 'revisit';
 
-export interface JobDecisionEvent {
+interface JobDecisionEvent {
   id: string;
   jobPostingId: string;
   decision: JobDecision;
