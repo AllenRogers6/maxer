@@ -81,7 +81,7 @@ const preloadSource = readTextFile(new URL('./preload.cjs', import.meta.url), 'u
 
 test('Electron preload emits only canonical theme CSS tokens', () => {
   const tokenBlock = preloadSource.match(/tokens:\s*\{([\s\S]*?)\n\s*\}/)?.[1] ?? '';
-  const tokens = [...tokenBlock.matchAll(/'(--mx-[\\w-]+)'\s*:/g)].map((match) => match[1]);
+  const tokens = [...tokenBlock.matchAll(/'(--mx-[a-z0-9-]+)'\s*:/g)].map((match) => match[1]);
   assert.ok(tokens.length >= 10, 'preload should define its complete theme token set');
   assert.ok(tokenBlock.includes("'--mx-background': selected.background"));
   assert.ok(tokenBlock.includes("'--mx-surface': selected.surface"));
