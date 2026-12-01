@@ -56,7 +56,7 @@ function isAllowedIpv6Address(address: string): boolean {
 
   const first = words[0];
   const second = words[1];
-  if (!first || !second) return null;
+  if (first === undefined || second === undefined) return false;
   if ((first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00) return false;
 
   // Unique-local addresses are valid for explicitly configured private cluster networks.
@@ -133,7 +133,7 @@ export async function resolvePinnedClusterPeerAddress(
     }
 
     const pinned = addresses.find((entry) => entry.family === 4) ?? addresses[0];
-  if (!pinned) throw new Error('The configured cluster peer did not resolve to a public address.');
+    if (!pinned) throw new Error('The configured cluster peer did not resolve to a public address.');
     if (pinnedPeerAddresses.size >= MAX_PINNED_PEER_HOSTS) {
       throw new Error('The cluster peer DNS pin limit has been reached; restart after reviewing configured peers.');
     }
