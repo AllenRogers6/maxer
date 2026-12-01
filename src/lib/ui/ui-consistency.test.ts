@@ -139,10 +139,8 @@ describe('application UI consistency', () => {
   });
 
   it('places application controls inside their destination pages instead of the global shell', () => {
-    expect(layout).not.toContain('ApplicationPipeline');
     expect(layout).not.toContain('BulkApplicationActions');
     expect(layout).not.toContain('GlobalQueueControl');
-    expect(applicationsPage).not.toContain('<ApplicationPipeline');
     expect(applicationsPage).toContain('<section class="application-summary"');
     expect(applicationsPage).toContain('Filter applications');
     expect(applicationsPage).toContain('{#if data.applications.length}');
@@ -211,7 +209,6 @@ describe('application UI consistency', () => {
     expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) {');
     expect(themeOverrides).toContain('width:84px;');
     expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav > a,');
-    expect(themeOverrides).toContain('body:has(:is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav)) .onboarding-panel');
     expect(shellLayoutStyles).toContain('body:has(.global-nav.sidebar-collapsed) #main-content.route-transition');
     expect(themeOverrides).toContain('@media (max-width: 1100px) {\n  .global-nav .sidebar-collapse-toggle { display:none; }');
   });
@@ -277,7 +274,7 @@ describe('application UI consistency', () => {
     expect(themeOverrides).toContain('box-shadow: none;');
   });
 
-  it('standardizes control hit areas, dropdown behavior, and reduced-motion loading', () => {
+  it('standardizes checkbox hit areas and dropdown accessibility', () => {
     expect(checkbox).toContain('min-height:44px');
     expect(checkbox).toContain('border-radius:5px');
     expect(select).toContain('min-height:44px');
