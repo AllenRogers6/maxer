@@ -819,11 +819,27 @@
   let localAiTesting = false;
   let localAiTimer: ReturnType<typeof setInterval> | undefined;
   type LocalAiCatalogResult = { id: string; url: string; description: string; license: string; downloads: number; likes: number; lastModified: string | null; tags: string[]; abliterated: boolean };
-  type LocalAiGgufFile = { filename: string; sizeBytes: number; sha256: string };
+  type LocalAiGgufFile = {
+    filename: string;
+    sizeBytes: number;
+    sha256: string;
+    estimatedRuntimeMemoryBytes: number;
+    minimumMemoryBytes: number;
+    requiredAvailableMemoryBytes: number;
+    compatibility: 'likely' | 'memory-pressure' | 'unlikely';
+    compatibilityReason: string | null;
+    gpuMemoryAvailableBytes: number;
+  };
   type LocalAiRepositoryFiles = { repository: string; revision: string; license: string; files: LocalAiGgufFile[] };
+  type LocalAiCommunityModelOption = LocalAiGgufFile & {
+    id: string;
+    installable: boolean;
+    installabilityReason: 'insufficient_storage' | 'storage_unknown' | null;
+    diskRequirementBytes: number;
+    quantization: string;
+  };
   let modelSearchRepositoryFiles: LocalAiRepositoryFiles | null = null;
   let modelSearchLicenseAccepted = false;
-  let modelInstallBusy = false;
   let modelSearchQuery = '';
   let modelSearchResults: LocalAiCatalogResult[] = [];
   let modelSearchBusy = false;
@@ -846,15 +862,35 @@
       : /cover|writing|general|advanced/i;
     return model.tasks.some((task) => terms.test(task));
   });
+  $: localAiWizardCommunityModels = (modelSearchRepositoryFiles?.files ?? []).map((file): LocalAiCommunityModelOption => {
+    const diskRequirementBytes = Math.ceil(file.sizeBytes + Math.max(512 * 1024 * 1024, file.sizeBytes * 0.08));
+    const availableStorageBytes = localAiOverview.hardware.storage.availableBytes;
+    const diskEnough = availableStorageBytes !== null && availableStorageBytes >= diskRequirementBytes;
+    const quantization = file.filename.match(/(?:IQ\d+_[A-Z0-9_]+|Q\d+_[A-Z0-9_]+|Q\d+|F16|BF16|FP16)/i)?.[0] ?? 'Unknown';
+    return {
+      ...file,
+      id: 'community:' + file.sha256,
+      installable: diskEnough,
+      installabilityReason: diskEnough ? null : availableStorageBytes === null ? 'storage_unknown' : 'insufficient_storage',
+      diskRequirementBytes,
+      quantization
+    };
+  });
+  $: localAiWizardSelectedCommunityModel = localAiWizardCommunityModels.find((model) => model.id === localAiWizardModelId) ?? null;
   $: localAiWizardSelectedModel = localAiOverview.models.find((model) => model.id === localAiWizardModelId);
   $: localAiWizardRuntimeApprovalBlocked = localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && !localAiOverview.runtimeRepairable;
-  $: localAiWizardModelOnly = localAiWizardTask !== 'job-matching' && Boolean(localAiWizardSelectedModel) &&
-    (!localAiWizardSelectedModel.compatible || localAiWizardRuntimeApprovalBlocked || !localAiOverview.inferencePlatform.supported);
+  $: localAiWizardModelOnly = localAiWizardTask !== 'job-matching' && (
+    Boolean(localAiWizardSelectedCommunityModel) ||
+    (Boolean(localAiWizardSelectedModel) &&
+      (!localAiWizardSelectedModel.compatible || localAiWizardRuntimeApprovalBlocked || !localAiOverview.inferencePlatform.supported))
+  );
   $: localAiWizardEmbeddingOnly = localAiWizardTask === 'job-matching' &&
     (!localAiOverview.jobMatchingModel.compatible || localAiWizardRuntimeApprovalBlocked || !localAiOverview.inferencePlatform.supported);
   $: localAiWizardCanInstall = localAiWizardTask === 'job-matching'
     ? localAiOverview.jobMatchingModel.installable
-    : Boolean(localAiWizardSelectedModel?.installable);
+    : localAiWizardSelectedCommunityModel
+      ? localAiWizardSelectedCommunityModel.installable && modelSearchLicenseAccepted
+      : Boolean(localAiWizardSelectedModel?.installable);
 
   function formatLocalAiBytes(value: number | null | undefined): string {
     if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return 'Unknown';
@@ -877,6 +913,7 @@
     modelSearchResults = [];
     modelSearchRepositoryFiles = null;
     modelSearchLicenseAccepted = false;
+    if (localAiWizardModelId.startsWith('community:')) localAiWizardModelId = localAiOverview.recommendation.id;
     try {
       if (localAiSettings.abliteratedSearchEnabled && !await saveLocalAiSettings()) return;
       const response = await fetch('/api/local-ai/search', {
@@ -910,8 +947,12 @@
       const result = await response.json() as { repositoryFiles?: LocalAiRepositoryFiles; error?: string };
       if (!response.ok || !result.repositoryFiles) throw new Error(result.error ?? 'The repository GGUF files could not be verified.');
       modelSearchRepositoryFiles = result.repositoryFiles;
+      modelSearchLicenseAccepted = false;
+      if (result.repositoryFiles.files[0]) {
+        localAiWizardModelId = 'community:' + result.repositoryFiles.files[0].sha256;
+      }
       modelSearchNotice = result.repositoryFiles.files.length
-        ? result.repositoryFiles.files.length + ' checksum-verifiable GGUF file(s) found. Review the license and choose a file that fits your available storage; RAM affects whether it can run, not whether it can download.'
+        ? result.repositoryFiles.files.length + ' checksum-verifiable GGUF file(s) found. Their RAM/CPU estimates are now available in the model picker.'
         : 'No GGUF files with verifiable SHA-256 metadata were found in this repository.';
     } catch (error) {
       modelSearchError = error instanceof Error ? error.message : 'The repository files could not be verified.';
@@ -1092,10 +1133,16 @@
     localAiWizardError = '';
     localAiWizardNotice = '';
     const jobMatchingOnly = localAiWizardTask === 'job-matching';
+    const selectedCommunityModel = localAiWizardSelectedCommunityModel;
+    if (selectedCommunityModel && !modelSearchLicenseAccepted) {
+      localAiWizardError = 'Review and accept the declared license for this Hugging Face model before downloading it.';
+      localAiWizardBusy = false;
+      return;
+    }
     if (!localAiWizardCanInstall) {
       const installabilityReason = jobMatchingOnly
         ? localAiOverview.jobMatchingModel.installabilityReason
-        : localAiWizardSelectedModel?.installabilityReason;
+        : selectedCommunityModel?.installabilityReason ?? localAiWizardSelectedModel?.installabilityReason;
       localAiWizardError = installabilityReason === 'insufficient_storage'
         ? 'Not enough space is available on the Maxer data volume for this model.'
         : installabilityReason === 'storage_unknown'
@@ -1105,21 +1152,32 @@
       return;
     }
     const modelOnly = localAiWizardModelOnly;
+    const communitySelection = selectedCommunityModel && modelSearchRepositoryFiles
+      ? {
+          repository: modelSearchRepositoryFiles.repository,
+          revision: modelSearchRepositoryFiles.revision,
+          filename: selectedCommunityModel.filename,
+          sizeBytes: selectedCommunityModel.sizeBytes,
+          sha256: selectedCommunityModel.sha256,
+          license: modelSearchRepositoryFiles.license,
+          licenseAccepted: true as const
+        }
+      : null;
     const embeddingModelOnly = localAiWizardEmbeddingOnly;
     localAiWizardEnableSemanticAfterInstall = !modelOnly && !embeddingModelOnly &&
       (jobMatchingOnly || (localAiWizardIncludeJobMatching && localAiOverview.jobMatchingModel.compatible && localAiOverview.jobMatchingModel.installable));
     try {
-      const response = await fetch('/api/local-ai', {
+      const response = await fetch(communitySelection ? '/api/local-ai/community' : '/api/local-ai', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(jobMatchingOnly
+        body: JSON.stringify(communitySelection ?? (jobMatchingOnly
           ? { kind: embeddingModelOnly ? 'embedding-model' : 'embedding' }
           : {
               kind: modelOnly ? 'model' : 'recommended',
               modelId: localAiWizardModelId,
               enableJobMatching: !modelOnly && !embeddingModelOnly && localAiWizardIncludeJobMatching &&
                 localAiOverview.jobMatchingModel.compatible && localAiOverview.jobMatchingModel.installable
-            })
+            }))
       });
       const result = await response.json() as { install?: NonNullable<PageData['localAi']['install']>; error?: string };
       if (!response.ok || !result.install) throw new Error(result.error ?? 'The installation could not be started.');
@@ -1952,7 +2010,7 @@
           {#each localAiOverview.models as model (model.id)}
             <option value={model.id}>{model.name}</option>
           {/each}
-          <option value="custom">Custom GGUF model</option>
+          <option value="custom">{localAiSettings.customModelName || 'Custom GGUF model'}</option>
         </select>
       </label>
       {#if selectedLocalAiModel}
