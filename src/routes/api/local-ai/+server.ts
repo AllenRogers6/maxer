@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { detectLocalAiHardware, getLocalAiOverview, startLocalAiInstall, updateLocalAiSettings, type LocalAiSettings } from '#lib/server/local-ai.js';
+import { detectLocalAiHardware, getLocalAiOverview, startLocalAiInstall, updateLocalAiSettings } from '#lib/server/local-ai.js';
 import type { RequestHandler } from './$types.js';
 
 const settingsSchema = z.object({
@@ -84,7 +84,7 @@ export const PATCH: RequestHandler = async ({ locals, request }) => {
   const parsed = settingsSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Check the local AI model, resource, runtime, and search settings.' }, { status: 400 });
   try {
-    const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined)) as Partial<LocalAiSettings>;
+    const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined)) as Parameters<typeof updateLocalAiSettings>[0];
     await updateLocalAiSettings(patch);
     return json({ ok: true, overview: await getLocalAiOverview() });
   } catch (error) {
