@@ -87,6 +87,13 @@ describe('shared document rendering and export', () => {
       const documentXml = readDocxEntry(docx, 'word/document.xml');
       expect(documentXml, template.id).toContain('Jordan Taylor');
       expect(documentXml, template.id).toContain('Selected Publications');
+      if (template.id === 'international') {
+        expect(documentXml).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
+      }
+      if (template.id === 'comprehensive') {
+        expect(documentXml).toContain('01  Education and Academic Qualifications');
+        expect(documentXml).toContain('02  Selected Publications');
+      }
     }
   });
 
