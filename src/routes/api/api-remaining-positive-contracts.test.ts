@@ -202,7 +202,7 @@ describe('remaining positive API handler contracts', () => {
         'GET', '/api/applications/' + application.id + '/answers', undefined, { id: application.id }
       ))]
     ] as Array<[string, Response]>) {
-      if (response.status !== 200) throw new Error(name + ' returned HTTP ' + response.status + '.');
+      expect({ name, status: response.status }).toEqual({ name, status: 200 });
     }
   });
 
@@ -270,7 +270,7 @@ describe('remaining positive API handler contracts', () => {
       ['vault GET', await getVault(event('GET', '/api/vault'))]
     ] as Array<[string, Response]>;
     for (const [name, response] of reads) {
-      if (response.status !== 200) throw new Error(name + ' returned HTTP ' + response.status + '.');
+      expect({ name, status: response.status }).toEqual({ name, status: 200 });
     }
   });
 
