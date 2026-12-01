@@ -2,7 +2,7 @@ import { parseJobContent } from '#lib/job-content.js';
 import { calculateAnnualizedBasePay, calculateOfferPriorityScore } from '#lib/offer-evaluation-math.js';
 import { getDatabase } from './db/index.js';
 
-export const OFFER_DECISION_FACTORS = [
+const OFFER_DECISION_FACTORS = [
   { key: 'compensation', label: 'Compensation' },
   { key: 'benefits', label: 'Health and other benefits' },
   { key: 'schedule', label: 'Schedule and work-life balance' },
@@ -13,20 +13,20 @@ export const OFFER_DECISION_FACTORS = [
   { key: 'team', label: 'Manager and team' }
 ] as const;
 
-export type OfferDecisionFactorKey = (typeof OFFER_DECISION_FACTORS)[number]['key'];
-export type OfferPayPeriod = 'hour' | 'day' | 'week' | 'month' | 'year';
-export type OfferWorkArrangement = 'unspecified' | 'onsite' | 'hybrid' | 'remote';
-export type OfferDecision = 'undecided' | 'negotiating' | 'accepted' | 'declined';
+type OfferDecisionFactorKey = (typeof OFFER_DECISION_FACTORS)[number]['key'];
+type OfferPayPeriod = 'hour' | 'day' | 'week' | 'month' | 'year';
+type OfferWorkArrangement = 'unspecified' | 'onsite' | 'hybrid' | 'remote';
+type OfferDecision = 'undecided' | 'negotiating' | 'accepted' | 'declined';
 
-export interface OfferPriorityRating {
+interface OfferPriorityRating {
   rating: number | null;
   importance: number;
   notes: string;
 }
 
-export type OfferDecisionRatings = Record<OfferDecisionFactorKey, OfferPriorityRating>;
+type OfferDecisionRatings = Record<OfferDecisionFactorKey, OfferPriorityRating>;
 
-export interface OfferNegotiationPlan {
+interface OfferNegotiationPlan {
   targetAnnualBasePay: number | null;
   minimumAnnualBasePay: number | null;
   targetSigningBonus: number | null;
@@ -80,7 +80,7 @@ export interface OfferEvaluationMetrics {
   ratedFactors: number;
 }
 
-export interface OfferComparisonItem {
+interface OfferComparisonItem {
   applicationId: string;
   title: string;
   employerName: string;

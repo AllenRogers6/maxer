@@ -1,4 +1,4 @@
-export const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
+const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
   'customer service': ['customer support', 'client service', 'client support', 'guest services'],
   'microsoft excel': ['excel', 'ms excel', 'spreadsheet', 'spreadsheets', 'spreadsheet software'],
   scheduling: ['appointment scheduling', 'calendar management', 'staff scheduling'],
@@ -79,7 +79,7 @@ export interface RankedRequirementEvidence extends RequirementEvidenceSource {
   matchScore: number;
 }
 
-export function meaningfulMatchingTokens(value: string): string[] {
+function meaningfulMatchingTokens(value: string): string[] {
   return normalizeMatchingText(value).split(' ')
     .filter((token) => token.length > 2 && !MATCH_STOP_WORDS.has(token));
 }

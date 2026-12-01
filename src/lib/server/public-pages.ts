@@ -1063,7 +1063,7 @@ export async function fetchApprovedSourceText(
   return response;
 }
 
-export async function fetchApprovedSourceHtml(
+async function fetchApprovedSourceHtml(
   config: SourceConfig,
   endpointValue: string,
   expectedHost: string

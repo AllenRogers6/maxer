@@ -21,10 +21,10 @@ const MAX_MODEL_BYTES = Number.MAX_SAFE_INTEGER;
 const TRUSTED_MODEL_DOWNLOAD_HOSTS = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co', 'hf.co'];
 
 export type LocalAiProvider = 'local' | 'openai';
-export type LocalAiPerformanceMode = 'low-memory' | 'balanced' | 'full-power';
-export type LocalAiReasoningEffort = 'quick' | 'balanced' | 'deep';
+type LocalAiPerformanceMode = 'low-memory' | 'balanced' | 'full-power';
+type LocalAiReasoningEffort = 'quick' | 'balanced' | 'deep';
 
-export interface LocalAiStorage {
+interface LocalAiStorage {
   path: string;
   totalBytes: number | null;
   availableBytes: number | null;
@@ -123,7 +123,7 @@ export interface LocalAiGgufRepositoryFiles {
   files: LocalAiGgufFileOption[];
 }
 
-export interface LocalAiModelSearchResult {
+interface LocalAiModelSearchResult {
   id: string;
   url: string;
   description: string;
@@ -696,7 +696,7 @@ export function getLocalAiModelDownloadStatus(
   };
 }
 
-export function getLocalAiStorage(path = getDataDirectory()): LocalAiStorage {
+function getLocalAiStorage(path = getDataDirectory()): LocalAiStorage {
   try {
     const stats = statfsSync(path);
     const blockSize = Number(stats.bsize);
@@ -2564,7 +2564,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-export function stopLocalAiServer(): void {
+function stopLocalAiServer(): void {
   if (localIdleTimer) clearTimeout(localIdleTimer);
   localIdleTimer = null;
   const child = localChild;

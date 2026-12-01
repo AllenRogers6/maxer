@@ -490,7 +490,7 @@ export function diversifyRecommendations(
   return selected;
 }
 
-export function buildRecommendationSections(
+function buildRecommendationSections(
   jobs: RecommendationJob[],
   profile: RecommendationProfile,
   now = Date.now()
@@ -550,6 +550,6 @@ export function rankRecommendations(
   return buildRecommendationSections(jobs, profile, now);
 }
 
-export function recommendationTokens(value: string): string[] {
+function recommendationTokens(value: string): string[] {
   return unique(tokens(value));
 }

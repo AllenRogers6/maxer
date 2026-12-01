@@ -369,7 +369,7 @@ export function getSemanticRecommendationCandidates(limit = 160): Array<{ id: st
     .slice(0, Math.max(1, Math.min(400, Math.floor(limit))));
 }
 
-export function getSemanticSimilarityMap(): Map<string, number> {
+function getSemanticSimilarityMap(): Map<string, number> {
   return new Map(getSemanticRecommendationCandidates(240).map((item) => [item.id, item.similarity]));
 }
 

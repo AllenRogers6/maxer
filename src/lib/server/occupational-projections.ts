@@ -7,14 +7,14 @@ export interface OccupationalProjection {
   measure:'fastest-growth'|'largest-job-gains';
 }
 
-export const BLS_PROJECTION_RELEASE_DATE='2026-08-27';
-export const BLS_PROJECTION_BASE_YEAR=2025;
-export const BLS_PROJECTION_END_YEAR=2035;
-export const BLS_FASTEST_GROWING_URL='https://www.bls.gov/emp/tables/fastest-growing-occupations.htm';
-export const BLS_LARGEST_GAINS_URL='https://www.bls.gov/emp/tables/occupations-most-job-growth.htm';
-export const BLS_METHOD_URL='https://www.bls.gov/emp/documentation/data-overview.htm';
+const BLS_PROJECTION_RELEASE_DATE='2026-08-27';
+const BLS_PROJECTION_BASE_YEAR=2025;
+const BLS_PROJECTION_END_YEAR=2035;
+const BLS_FASTEST_GROWING_URL='https://www.bls.gov/emp/tables/fastest-growing-occupations.htm';
+const BLS_LARGEST_GAINS_URL='https://www.bls.gov/emp/tables/occupations-most-job-growth.htm';
+const BLS_METHOD_URL='https://www.bls.gov/emp/documentation/data-overview.htm';
 
-export const OCCUPATIONAL_PROJECTIONS_2025_2035:OccupationalProjection[]=[
+const OCCUPATIONAL_PROJECTIONS_2025_2035:OccupationalProjection[]=[
   {title:'Nurse practitioners',soc:'29-1171',employmentChangeThousands:137.8,growthPercent:41.0,medianAnnualWage:132300,measure:'fastest-growth'},
   {title:'Solar photovoltaic installers',soc:'47-2231',employmentChangeThousands:11.3,growthPercent:36.5,medianAnnualWage:53140,measure:'fastest-growth'},
   {title:'Data scientists',soc:'15-2051',employmentChangeThousands:95.4,growthPercent:34.6,medianAnnualWage:120230,measure:'fastest-growth'},

@@ -132,7 +132,7 @@ export function updateUserPlugin(id:string,input:{name:string;version:string;des
   }
   return result.changes>0;
 }
-export function setUserPluginEnabled(id:string,enabled:boolean):boolean {
+function setUserPluginEnabled(id:string,enabled:boolean):boolean {
   const result=getDatabase().sqlite.prepare('UPDATE user_plugins SET enabled=?,updated_at=? WHERE id=?').run(enabled?1:0,now(),id);
   if(result.changes>0)invalidatePluginCache();
   return result.changes>0;

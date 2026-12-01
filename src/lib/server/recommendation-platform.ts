@@ -319,7 +319,7 @@ export async function syncOnetDatabase(): Promise<{ occupations: number; titles:
   return { occupations: occupations.length, titles: titles.length, related: validRelated.length, interests: validInterests.length, jobZones: validJobZones.length, transferableSkills: validTransferableSkills.length, softwareSkills: validSoftwareSkills.length, tasks: validTasks.length, workValues: validWorkValues.length };
 }
 
-export function getOnetOccupation(title: string): { code: string; title: string } | null {
+function getOnetOccupation(title: string): { code: string; title: string } | null {
   const normalized = normalizeTitle(title); if (!normalized) return null;
   const client = getDatabase().sqlite;
   const exact = client.prepare('SELECT o.code,o.title FROM onet_job_titles t JOIN onet_occupations o ON o.code=t.occupation_code WHERE t.normalized_title=? LIMIT 1').get(normalized) as { code: string; title: string } | undefined;
