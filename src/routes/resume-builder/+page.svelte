@@ -963,17 +963,7 @@
 
 
   function templatePreviewClass(value: Template): string {
-    if (!isCvStudio) return value;
-    const previewClasses: Partial<Record<Template, string>> = {
-      academic: 'serif',
-      research: 'minimal',
-      faculty: 'executive',
-      international: 'ats',
-      scholar: 'modern',
-      comprehensive: 'compact',
-      'cv-custom': 'custom'
-    };
-    return previewClasses[value] ?? 'custom';
+    return value;
   }
 
   function formatIconLabel(value: string): string {
@@ -2029,6 +2019,36 @@
   .template-serif-rule { display: block; width: 100%; height: 3px; margin: 2px 0; border-top: 1px solid #6e3844; border-bottom: 1px solid #6e3844; }
   .template-minimal-gap { display: block; height: 9px; }
   .template-modern-accent { display: block; width: 35%; height: 3px; margin-top: 3px; border-radius: 2px; background: #0a6164; }
+   .template-academic { padding: 13px 12px; border-color: #d8c8bb; background: #fbf8f3; }
+   .template-academic .template-mock-name, .template-academic .template-mock-contact { text-align: center; font-family: Georgia, 'Times New Roman', serif; }
+   .template-academic .template-mock-name { color: #29211f; font-weight: 600; }
+   .template-academic .template-mock-section { color: #6b4a3e; border-bottom: 2px double #6b4a3e; font-family: Georgia, 'Times New Roman', serif; letter-spacing: 0; }
+   .template-academic .template-serif-rule { border-color: #6b4a3e; }
+   .template-research { padding-left: 20px; border-left: 2px solid #d6e0e6; }
+   .template-research::before { position: absolute; top: 10px; bottom: 10px; left: 8px; width: 3px; border-radius: 3px; background: #3a5668; content: ''; }
+   .template-research .template-mock-name { color: #1e2c36; font-weight: 600; }
+   .template-research .template-mock-section { position: relative; color: #3a5668; border: 0; letter-spacing: .02em; }
+   .template-research .template-mock-section::before { position: absolute; top: 1px; left: -12px; width: 5px; height: 5px; border-radius: 50%; background: #3a5668; content: ''; }
+   .template-faculty { padding: 11px 9px; gap: 5px; }
+   .template-faculty .template-mock-banner { padding: 9px 4px; margin: -3px -2px 5px; background: #314b65; border-radius: 0; }
+   .template-faculty .template-mock-name, .template-faculty .template-mock-contact { color: #fff; text-align: center; font-family: Georgia, 'Times New Roman', serif; }
+   .template-faculty .template-mock-section { color: #314b65; border-bottom: 1px solid #9aaec0; letter-spacing: .04em; }
+   .template-international { padding: 10px 13px; border-radius: 0; border-color: #cbd5df; }
+   .template-international .template-mock-name { color: #1e2d3c; font-family: Georgia, 'Times New Roman', serif; font-weight: 600; }
+   .template-international .template-mock-section { color: #4b6175; border-bottom: 1px solid #4b6175; letter-spacing: 0; }
+   .template-scholar { padding-top: 14px; border-top: 4px solid #315f5b; }
+   .template-scholar .template-mock-name { color: #173936; }
+   .template-scholar .template-mock-section { color: #315f5b; border-bottom: 1px solid #9ab7b1; }
+   .template-scholar .template-modern-accent { width: 50%; background: #315f5b; }
+   .template-comprehensive { gap: 2px; padding: 8px; border-color: #cbd5df; counter-reset: cv-section; }
+   .template-comprehensive .template-mock-section { margin-top: 4px; color: #44566c; border-bottom: 1px solid #cbd5df; font-size: clamp(.29rem, .56vw, .4rem); counter-increment: cv-section; }
+   .template-comprehensive .template-mock-section::before { content: counter(cv-section, decimal-leading-zero) '  '; }
+   .template-comprehensive .template-mock-line { height: 2px; }
+   .template-cv-custom { padding-top: 15px; border-color: #b8c9d0; background: #f8fbfc; }
+   .template-cv-custom .template-custom-accent { height: 7px; background: linear-gradient(90deg, #536b77 0 34%, #b9a18b 34% 67%, #d5e1e5 67%); }
+   .template-cv-custom .template-custom-block { background: #d9e5e8; }
+   .template-cv-custom .template-custom-block.alt { background: #e8dfd7; }
+   .template-cv-custom .template-mock-name { color: #1e313a; font-family: Georgia, 'Times New Roman', serif; }
   .custom-canvas-panel { display: grid; gap: 0.8rem; padding: 0.9rem; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface-muted); }
   .custom-canvas-panel h3 { margin: 0; font-size: 1rem; }
   .custom-canvas-panel > p { margin: 0; }
