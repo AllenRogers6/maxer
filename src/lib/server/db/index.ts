@@ -1,25 +1,18 @@
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
-import { homedir, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { APPLICATION_PLATFORM_CATALOG } from '#lib/application-platforms.js';
 import { schema } from './schema.js';
 import { configureDatabaseEncryption, encryptPlaintextDatabase, getDatabaseEncryptionKey, hasPlaintextSqliteHeader, withDatabaseBootstrapLock } from './database-crypto.js';
+import { getDataDirectory } from './data-directory.js';
+export { getDataDirectory } from './data-directory.js';
 
 export type MaxerDatabase = BetterSQLite3Database<typeof schema>;
 
 let sqlite: Database.Database | undefined;
 let orm: MaxerDatabase | undefined;
-
-export function getDataDirectory(): string {
-  const configured = process.env.MAXER_DATA_DIR?.trim();
-  if (configured) return resolve(configured);
-  if (platform() === 'win32') return resolve(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Maxer');
-  if (platform() === 'darwin') return resolve(homedir(), 'Library', 'Application Support', 'Maxer');
-  return resolve(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'maxer');
-}
 
 function assertDatabaseIntegrity(client: Database.Database, stage: string): void {
   const result = client.pragma('integrity_check', { simple: true });

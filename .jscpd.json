@@ -17,6 +17,11 @@
   "ignore": [
     "**/*.test.*",
     "**/*.spec.*",
+    "**/test_*.py",
+    "**/tests/**",
+    "e2e/**",
+    "scripts/rehearse-*.ts",
+    "scripts/test-*.ts",
     "**/fixtures/**",
     "**/__fixtures__/**",
     "**/generated/**",

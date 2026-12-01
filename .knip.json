@@ -1,4 +1,22 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "includeEntryExports": true
+  "entry": [
+    "browser-extension/background.js",
+    "browser-extension/popup.js",
+    "examples/plugins/entry-level-helper/plugin.js",
+    "scripts/desktop.mjs",
+    "scripts/seed-playwright-data.ts",
+    "scripts/set-database-encryption.mjs",
+    "scripts/verify-live-source-adapters.ts"
+  ],
+  "includeEntryExports": true,
+  "ignoreFiles": [
+    "examples/plugins/entry-level-helper/assets/plugin.css"
+  ],
+  "ignoreDependencies": [
+    "electron"
+  ],
+  "ignoreBinaries": [
+    "py"
+  ]
 }

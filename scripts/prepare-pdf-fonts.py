@@ -31,6 +31,19 @@ def instantiate(source, weight=400):
             font = instantiateVariableFont(font, axes, inplace=True, optimize=True)
     return font
 
+def save_subset(font, unicodes, destination):
+    options = Options()
+    options.recommended_glyphs = True
+    options.name_IDs = [0, 1, 2, 3, 4, 5, 6]
+    options.name_legacy = True
+    options.name_languages = [0x0409]
+    subsetter = Subsetter(options=options)
+    subsetter.populate(unicodes=unicodes)
+    subsetter.subset(font)
+    font.flavor = None
+    font.save(destination, reorderTables=True)
+ 
+ 
 def subset_cjk(source, destination, label):
     font = instantiate(source)
     cmap = font.getBestCmap() or {}
@@ -52,16 +65,7 @@ def subset_cjk(source, destination, label):
         raise RuntimeError(label + " is missing required Box Drawing glyphs: " + ", ".join("U+" + format(point, "04X") for point in sorted(missing_box_drawing)))
     if len(unicodes) < 30000:
         raise RuntimeError(label + " has unexpectedly limited CJK coverage: " + str(len(unicodes)))
-    options = Options()
-    options.recommended_glyphs = True
-    options.name_IDs = [0, 1, 2, 3, 4, 5, 6]
-    options.name_legacy = True
-    options.name_languages = [0x0409]
-    subsetter = Subsetter(options=options)
-    subsetter.populate(unicodes=unicodes)
-    subsetter.subset(font)
-    font.flavor = None
-    font.save(destination, reorderTables=True)
+    save_subset(font, unicodes, destination)
     print(label + ": " + str(len(unicodes)) + " Unicode mappings, " + str(Path(destination).stat().st_size) + " bytes")
 
 def subset_mono_emoji(source, destination):
@@ -74,16 +78,7 @@ def subset_mono_emoji(source, destination):
     unicodes = {codepoint for codepoint in cmap if in_ranges(codepoint, ranges)}
     if len(unicodes) < 500:
         raise RuntimeError("The monochrome emoji font has unexpectedly limited Unicode coverage: " + str(len(unicodes)))
-    options = Options()
-    options.recommended_glyphs = True
-    options.name_IDs = [0, 1, 2, 3, 4, 5, 6]
-    options.name_legacy = True
-    options.name_languages = [0x0409]
-    subsetter = Subsetter(options=options)
-    subsetter.populate(unicodes=unicodes)
-    subsetter.subset(font)
-    font.flavor = None
-    font.save(destination, reorderTables=True)
+    save_subset(font, unicodes, destination)
     print("Noto Emoji monochrome fallback: " + str(len(unicodes)) + " Unicode mappings, " + str(Path(destination).stat().st_size) + " bytes")
 
 def parse_emoji_sequences(emoji_test):

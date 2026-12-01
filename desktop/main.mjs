@@ -169,6 +169,42 @@ function databaseMaintenanceRequest() {
   return { command, target: resolve(target) };
 }
 
+function getDatabaseNodePath(message) {
+  const nodePath = app.isPackaged
+    ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
+    : process.env.MAXER_NODE_PATH;
+  if (!nodePath) throw new Error(message);
+  return nodePath;
+}
+
+function runDatabaseNodeScript(nodePath, scriptArgs, key, failureMessage) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(nodePath, scriptArgs, {
+      cwd: APP_ROOT,
+      env: {
+        ...process.env,
+        MAXER_DATA_DIR: getDataDirectory(),
+        ...(key ? { MAXER_DATABASE_KEY: key } : {}),
+        NODE_ENV: 'production'
+      },
+      stdio: 'inherit',
+      windowsHide: true
+    });
+    let settled = false;
+    child.once('error', (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
+    child.once('exit', (code, signal) => {
+      if (settled) return;
+      settled = true;
+      if (code === 0) resolvePromise();
+      else reject(new Error(failureMessage(signal ?? 'exit code ' + code)));
+    });
+  });
+}
+
 async function runDatabaseMaintenance(request) {
   let encryptionDisabled = false;
   try { encryptionDisabled = JSON.parse(readFileSync(join(getDataDirectory(), 'database-encryption.json'), 'utf8')).enabled === false; } catch {}
@@ -187,30 +223,11 @@ async function runDatabaseMaintenance(request) {
     key = encryptionDisabled ? null : process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey();
   }
   delete process.env.MAXER_DATABASE_KEY;
-  const nodePath = app.isPackaged
-    ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
-    : process.env.MAXER_NODE_PATH;
-  if (!nodePath) throw new Error('Set MAXER_NODE_PATH to a Node.js 26.13+ executable for database maintenance.');
+  const nodePath = getDatabaseNodePath('Set MAXER_NODE_PATH to a Node.js 26.13+ executable for database maintenance.');
   const script = join(APP_ROOT, 'scripts', request.command + '.mjs');
   const scriptArgs = [script, request.target, ...(request.replace ? ['--replace'] : [])];
-  await new Promise((resolvePromise, reject) => {
-    const child = spawn(nodePath, scriptArgs, {
-      cwd: APP_ROOT,
-      env: {
-        ...process.env,
-        MAXER_DATA_DIR: getDataDirectory(),
-        ...(key ? { MAXER_DATABASE_KEY: key } : {}),
-        NODE_ENV: 'production'
-      },
-      stdio: 'inherit',
-      windowsHide: true
-    });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolvePromise();
-      else reject(new Error('Database ' + request.command + ' failed (' + (signal ?? 'exit code ' + code) + ').'));
-    });
-  });
+  await runDatabaseNodeScript(nodePath, scriptArgs, key,
+    (status) => 'Database ' + request.command + ' failed (' + status + ').');
 }
 
 function reservePort(preferred = 4173) {
@@ -503,30 +520,11 @@ ipcMain.handle('maxer:configure-database-encryption', async (event, enabled) => 
   if (enabled && !databaseKey) {
     databaseKey = await loadDatabaseEncryptionKey({ force: true });
   }
-  const nodePath = app.isPackaged
-    ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
-    : process.env.MAXER_NODE_PATH;
-  if (!nodePath) throw new Error('A supported Node.js runtime is required to change database encryption.');
+  const nodePath = getDatabaseNodePath('A supported Node.js runtime is required to change database encryption.');
   await stopServerAndWorker();
   const script = join(APP_ROOT, 'scripts', 'set-database-encryption.mjs');
-  await new Promise((resolvePromise, reject) => {
-    const child = spawn(nodePath, [script, enabled ? 'enable' : 'disable'], {
-      cwd: APP_ROOT,
-      env: {
-        ...process.env,
-        MAXER_DATA_DIR: getDataDirectory(),
-        ...(databaseKey ? { MAXER_DATABASE_KEY: databaseKey } : {}),
-        NODE_ENV: 'production'
-      },
-      stdio: 'inherit',
-      windowsHide: true
-    });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolvePromise();
-      else reject(new Error('Database encryption change failed (' + (signal ?? 'exit code ' + code) + '). The previous database state was retained.'));
-    });
-  });
+  await runDatabaseNodeScript(nodePath, [script, enabled ? 'enable' : 'disable'], databaseKey,
+    (status) => 'Database encryption change failed (' + status + '). The previous database state was retained.');
   app.relaunch();
   setTimeout(() => app.exit(0), 500).unref();
   return { restartScheduled: true };
@@ -623,30 +621,11 @@ if (!gotLock) {
               ? process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey({ force: true })
               : null;
             delete process.env.MAXER_DATABASE_KEY;
-            const nodePath = app.isPackaged
-              ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
-              : process.env.MAXER_NODE_PATH;
-            if (!nodePath) throw new Error('A supported Node.js runtime is required to change database encryption.');
+            const nodePath = getDatabaseNodePath('A supported Node.js runtime is required to change database encryption.');
             await stopServerAndWorker();
             const script = join(APP_ROOT, 'scripts', 'set-database-encryption.mjs');
-            await new Promise((resolvePromise, reject) => {
-              const child = spawn(nodePath, [script, enabled ? 'enable' : 'disable'], {
-                cwd: APP_ROOT,
-                env: {
-                  ...process.env,
-                  MAXER_DATA_DIR: getDataDirectory(),
-                  ...(key ? { MAXER_DATABASE_KEY: key } : {}),
-                  NODE_ENV: 'production'
-                },
-                stdio: 'inherit',
-                windowsHide: true
-              });
-              child.once('error', reject);
-              child.once('exit', (code, signal) => {
-                if (code === 0) resolvePromise();
-                else reject(new Error('Database encryption change failed (' + (signal ?? 'exit code ' + code) + ').'));
-              });
-            });
+            await runDatabaseNodeScript(nodePath, [script, enabled ? 'enable' : 'disable'], key,
+              (status) => 'Database encryption change failed (' + status + ').');
           },
           startServer: async () => {
             if (existingOrigin) return existingOrigin;
