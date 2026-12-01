@@ -38,6 +38,32 @@ export class AiAssistanceError extends Error {
   }
 }
 
+function readExternalProviderDocumentResponse(
+  response: Response,
+  draftDescription: 'draft' | 'local draft'
+): string {
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new AiAssistanceError('The external provider rejected its API key.', 503);
+    }
+    if (response.status === 429) {
+      throw new AiAssistanceError('The external provider rate limit was reached. Try again later.', 503);
+    }
+    throw new AiAssistanceError(
+      'The external provider could not complete this request (HTTP ' + response.status + '). Your ' +
+        draftDescription + ' has not been changed.',
+      502
+    );
+  }
+  return response.json().then((payload: { choices?: Array<{ message?: { content?: unknown } }> }) => {
+    const output = payload.choices?.[0]?.message?.content;
+    if (typeof output !== 'string' || !output.trim()) {
+      throw new AiAssistanceError('The external provider returned no document. Retry the request.', 502);
+    }
+    return output;
+  });
+}
+
 export function getAiProviderInfo() {
   const info = localAiProviderInfo();
   return { ...info, requiresConsent: info.provider !== 'local' };
@@ -630,15 +656,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       let response: Response;
       try { response = await requestOpenAiCompatibleResponse(apiKey!, externalCredentials.baseUrl, outbound); }
       catch { throw new AiAssistanceError('The external AI provider could not be reached. Your draft has not been changed.', 502); }
-      if (!response.ok) {
-        if (response.status === 401 || response.status === 403) throw new AiAssistanceError('The external provider rejected its API key.', 503);
-        if (response.status === 429) throw new AiAssistanceError('The external provider rate limit was reached. Try again later.', 503);
-        throw new AiAssistanceError('The external provider could not complete this request (HTTP ' + response.status + '). Your draft has not been changed.', 502);
-      }
-      const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
-      const output = payload.choices?.[0]?.message?.content;
-      if (typeof output !== 'string' || !output.trim()) throw new AiAssistanceError('The external provider returned no document. Retry the request.', 502);
-      return output;
+      return await readExternalProviderDocumentResponse(response, 'draft');
     }
     const outbound = JSON.stringify({
       model,
@@ -919,15 +937,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       let response: Response;
       try { response = await requestOpenAiCompatibleResponse(apiKey!, externalCredentials.baseUrl, outbound); }
       catch { throw new AiAssistanceError('The external AI provider could not be reached. Your local draft has not been changed.', 502); }
-      if (!response.ok) {
-        if (response.status === 401 || response.status === 403) throw new AiAssistanceError('The external provider rejected its API key.', 503);
-        if (response.status === 429) throw new AiAssistanceError('The external provider rate limit was reached. Try again later.', 503);
-        throw new AiAssistanceError('The external provider could not complete this request (HTTP ' + response.status + '). Your local draft has not been changed.', 502);
-      }
-      const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
-      const output = payload.choices?.[0]?.message?.content;
-      if (typeof output !== 'string' || !output.trim()) throw new AiAssistanceError('The external provider returned no document. Retry the request.', 502);
-      return output;
+      return await readExternalProviderDocumentResponse(response, 'local draft');
     }
     const outbound = JSON.stringify({
       model,
