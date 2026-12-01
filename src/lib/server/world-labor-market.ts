@@ -169,7 +169,7 @@ export function buildWorldBankSnapshot(
     insights.push({
       title: 'Unemployment ' + (eased ? 'has eased' : worsened ? 'has increased' : 'has been broadly stable'),
       detail: unemployment.value.toFixed(1) + '% in ' + unemployment.year +
-        (unemployment.previousYear ? ', compared with ' + unemployment.previousValue!.toFixed(1) + '% in ' + unemployment.previousYear : '') +
+        (unemployment.previousYear && typeof unemployment.previousValue === 'number' && Number.isFinite(unemployment.previousValue) ? ', compared with ' + unemployment.previousValue.toFixed(1) + '% in ' + unemployment.previousYear : '') +
         '. This is a labor-market utilization signal, not a count of open jobs.',
       direction: eased ? 'positive' : worsened ? 'negative' : 'neutral'
     });
