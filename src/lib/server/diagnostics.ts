@@ -178,7 +178,8 @@ export function sanitizeDiagnosticStack(stack: string | null | undefined): strin
     if (/^\s*During handling of the above exception, another exception occurred:\s*$/.test(line) ||
         /^\s*The above exception was the direct cause of the following exception:\s*$/.test(line)) output.push('Exception chaining:');
     const summary = /^\s*([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Failure|Interrupt|Exit))(?::.*)?\s*$/.exec(line);
-    if (summary) output.push(summary[1]!.slice(0, 120));
+    const summaryText = summary?.[1];
+    if (summaryText) output.push(summaryText.slice(0, 120));
     if (output.length >= 80) break;
   }
   return output.length ? output.join('\n').slice(0, MAX_STACK_LENGTH) : null;
@@ -435,7 +436,9 @@ export function clearDiagnosticEvents(scope?: string): void {
   }
   if (scope) {
     const normalized = safeEventName(scope);
-    for (let index = memory.length - 1; index >= 0; index -= 1) if (memory[index]!.scope === normalized) memory.splice(index, 1);
+    for (let index = memory.length - 1; index >= 0; index -= 1) {
+      if (memory[index]?.scope === normalized) memory.splice(index, 1);
+    }
   } else {
     memory.length = 0;
   }
