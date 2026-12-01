@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { APPLICATION_CAPABILITIES, saveApplicationAdapter } from '#lib/server/application-automation.js';
+import { saveApplicationAdapter } from '#lib/server/application-automation.js';
 import { ApplicationAdapterInputSchema } from '#lib/application-adapter-config.js';
 import type { RequestHandler } from './$types.js';
 
