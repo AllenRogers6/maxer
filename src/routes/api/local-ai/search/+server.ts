@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { getLocalAiSettings, listHuggingFaceGgufFiles, searchHuggingFaceModels } from '#lib/server/local-ai.js';
+import { detectLocalAiHardware, estimateLocalAiModelResources, getLocalAiSettings, listHuggingFaceGgufFiles, searchHuggingFaceModels } from '#lib/server/local-ai.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
@@ -23,8 +23,19 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
   try {
     if (parsed.data.repository) {
-      const repositoryFiles = await listHuggingFaceGgufFiles(parsed.data.repository);
-      return json({ repositoryFiles });
+      const [repositoryFiles, hardware] = await Promise.all([
+        listHuggingFaceGgufFiles(parsed.data.repository),
+        detectLocalAiHardware()
+      ]);
+      return json({
+        repositoryFiles: {
+          ...repositoryFiles,
+          files: repositoryFiles.files.map((file) => ({
+            ...file,
+            ...estimateLocalAiModelResources(file.sizeBytes, hardware)
+          }))
+        }
+      });
     }
     const models = await searchHuggingFaceModels(parsed.data.query, parsed.data.includeAbliterated);
     return json({ models });
