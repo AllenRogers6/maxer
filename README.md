@@ -58,6 +58,10 @@ Start at the [documentation index](docs/README.md).
 | Use the Chromium extension | [Browser extension](browser-extension/README.md) |
 | Develop a Maxer plugin | [Plugin development](docs/plugins.md) |
 
+## License
+
+Maxer is licensed under the [MIT License](LICENSE).
+
 ## Contributing
 
 Bug reports, focused improvements, documentation fixes, and reviewed integrations are useful contributions. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Please do not put credentials, resumes, database files, browser profiles, or other personal data in issues or pull requests.
