@@ -81,6 +81,7 @@
 
   type SavedResumeDesign = {
     id: string;
+    studioKind: 'resume' | 'cv';
     name: string;
     description: string;
     template: Template;
@@ -98,22 +99,32 @@
     | { kind: 'section-title'; sectionId: string; label: string; start: number; end: number; original: string; context?: string }
     | { kind: 'draft-field'; field: keyof ResumeDraft; label: string; start: number; end: number; original: string; context?: string };
 
-  const templateChoices: Array<{ id: Template; name: string; description: string }> = [
+  const studioMode: 'resume' | 'cv' = data.studioMode ?? 'resume';
+  const isCvStudio = studioMode === 'cv';
+  const documentKindLabel = isCvStudio ? 'CV' : 'Resume';
+
+  const resumeTemplateChoices: Array<{ id: Template; name: string; description: string }> = [
     { id: 'ats', name: 'ATS Classic', description: 'Clean single-column layout optimized for applicant tracking.' },
     { id: 'modern', name: 'Modern Teal', description: 'Contemporary spacing with a restrained teal accent rail.' },
-    { id: 'compact', name: 'Compact', description: 'Dense typography for longer work histories.' },
+    { id: 'compact', name: 'Compact Resume', description: 'Space-efficient typography for concise work histories.' },
     { id: 'executive', name: 'Executive', description: 'Formal navy banner and centered header.' },
     { id: 'sidebar', name: 'Sidebar', description: 'Indigo page rail with an inset content column.' },
     { id: 'minimal', name: 'Minimal', description: 'Monochrome, spacious layout with understated headings.' },
     { id: 'serif', name: 'Classic Serif', description: 'Traditional centered presentation with formal rules.' },
     { id: 'bold', name: 'Bold Impact', description: 'High-contrast color banner and section bands.' },
     { id: 'timeline', name: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' },
-    { id: 'custom', name: 'Custom canvas', description: 'Start from a blank canvas and combine your own page structure, patterns, borders, and section treatments.' }
+    { id: 'custom', name: 'Custom canvas', description: 'Build a new visual design with your own page structure, patterns, borders, and section treatments.' }
   ];
-
-  const studioMode: 'resume' | 'cv' = data.studioMode ?? 'resume';
-  const isCvStudio = studioMode === 'cv';
-  const documentKindLabel = isCvStudio ? 'CV' : 'Resume';
+  const cvTemplateChoices: Array<{ id: Template; name: string; description: string }> = [
+    { id: 'serif', name: 'Academic Traditional', description: 'A formal scholarly CV with a serif masthead, academic section hierarchy, and restrained rules.' },
+    { id: 'minimal', name: 'Research Portfolio', description: 'A spacious research-focused layout for publications, projects, grants, and scholarly work.' },
+    { id: 'executive', name: 'Faculty Dossier', description: 'A polished faculty presentation for appointments, teaching, research, and institutional service.' },
+    { id: 'ats', name: 'International Academic', description: 'A clear A4-friendly academic format with formal headings and a conventional reading order.' },
+    { id: 'modern', name: 'Contemporary Scholar', description: 'A modern academic design with subtle color, clear research sections, and generous readability.' },
+    { id: 'compact', name: 'Comprehensive CV', description: 'A readable long-form layout for extensive publications, presentations, appointments, and funding.' },
+    { id: 'custom', name: 'Academic Custom Canvas', description: 'Create a distinct academic design using your own typography, page treatments, borders, patterns, and section styles.' }
+  ];
+  const templateChoices = isCvStudio ? cvTemplateChoices : resumeTemplateChoices;
   const profile = data.profile;
   let draft: ResumeDraft = {
     fullName: profile.fullName ?? '',
@@ -193,42 +204,32 @@
     languages: 'languages'
   };
 
-  let template: Template = (data.initialTemplate as Template | undefined) ?? 'modern';
-  const defaultDesign: ResumeDesign = {
-    accentColor: '#0A6164',
-    titleColor: '#14292F',
-    bodyColor: '#1F292B',
-    bodySize: 9.4,
-    titleSize: 24,
-    subtitleSize: 9,
-    headingSize: 10.5,
-    margin: 50,
-    spacing: 'normal',
-    lineSpacing: 1.42,
-    paragraphSpacing: 5,
-    pageSize: 'letter',
-    headerStyle: 'rule',
-    headingCase: 'uppercase',
-    titleAlignment: 'left',
-    headingAlignment: 'left',
-    dateAlignment: 'right',
-    bulletStyle: 'disc',
-    bulletIndent: 9,
-    sectionSpacing: 8,
-    headingRule: false,
-    showPageNumbers: true,
-    sectionIcons: {},
-    contactIcons: {},
-    pageBackgroundColor: '#FFFFFF',
-    pagePattern: 'none',
-    patternColor: '#E7ECF2',
-    pageFrame: 'none',
-    frameColor: '#C8D1DC',
-    frameWidth: 1,
-    structure: 'single',
-    sectionStyle: 'plain',
-    sectionBackgroundColor: '#0A6164'
+  let template: Template = (data.initialTemplate as Template | undefined) ?? (isCvStudio ? 'serif' : 'modern');
+  const resumeDefaultDesign: ResumeDesign = {
+    accentColor: '#0A6164', titleColor: '#14292F', bodyColor: '#1F292B',
+    bodySize: 9.4, titleSize: 24, subtitleSize: 9, headingSize: 10.5, margin: 50,
+    spacing: 'normal', lineSpacing: 1.42, paragraphSpacing: 5, pageSize: 'letter',
+    headerStyle: 'rule', headingCase: 'uppercase', titleAlignment: 'left',
+    headingAlignment: 'left', dateAlignment: 'right', bulletStyle: 'disc',
+    bulletIndent: 9, sectionSpacing: 8, headingRule: false, showPageNumbers: true,
+    sectionIcons: {}, contactIcons: {}, pageBackgroundColor: '#FFFFFF',
+    pagePattern: 'none', patternColor: '#E7ECF2', pageFrame: 'none',
+    frameColor: '#C8D1DC', frameWidth: 1, structure: 'single',
+    sectionStyle: 'plain', sectionBackgroundColor: '#0A6164'
   };
+  const cvDefaultDesign: ResumeDesign = {
+    accentColor: '#6B4A3E', titleColor: '#29211F', bodyColor: '#302B28',
+    bodySize: 9.6, titleSize: 25, subtitleSize: 8.8, headingSize: 10.8, margin: 58,
+    spacing: 'relaxed', lineSpacing: 1.5, paragraphSpacing: 5.5, pageSize: 'letter',
+    headerStyle: 'plain', headingCase: 'title', titleAlignment: 'center',
+    headingAlignment: 'left', dateAlignment: 'right', bulletStyle: 'disc',
+    bulletIndent: 11, sectionSpacing: 12, headingRule: true, showPageNumbers: true,
+    sectionIcons: {}, contactIcons: {}, pageBackgroundColor: '#FFFFFF',
+    pagePattern: 'none', patternColor: '#E9E4E0', pageFrame: 'none',
+    frameColor: '#D8CBC5', frameWidth: 1, structure: 'single',
+    sectionStyle: 'underline', sectionBackgroundColor: '#6B4A3E'
+  };
+  const defaultDesign = isCvStudio ? cvDefaultDesign : resumeDefaultDesign;
   let design: ResumeDesign = {
     ...defaultDesign,
     ...(data.initialDesign as Partial<ResumeDesign> | undefined)
@@ -856,10 +857,80 @@
         frameColor: '#A5B4FC'
       }
     };
+    const cvPresets: Partial<Record<Template, Partial<ResumeDesign>>> = {
+      serif: {
+        accentColor: '#6B4A3E', titleColor: '#29211F', bodyColor: '#302B28',
+        bodySize: 9.6, titleSize: 25, subtitleSize: 8.8, headingSize: 10.8, margin: 58,
+        spacing: 'relaxed', lineSpacing: 1.5, paragraphSpacing: 5.5, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'title', titleAlignment: 'center',
+        headingRule: true, headingAlignment: 'left', dateAlignment: 'right',
+        bulletStyle: 'disc', bulletIndent: 11, sectionSpacing: 12, showPageNumbers: true,
+        pagePattern: 'none', structure: 'single', sectionStyle: 'underline',
+        sectionBackgroundColor: '#6B4A3E'
+      },
+      minimal: {
+        accentColor: '#3A5668', titleColor: '#1E2C36', bodyColor: '#303840',
+        bodySize: 9.7, titleSize: 24, subtitleSize: 8.8, headingSize: 10.5, margin: 62,
+        spacing: 'relaxed', lineSpacing: 1.55, paragraphSpacing: 6.5, pageSize: 'letter',
+        headerStyle: 'rule', headingCase: 'title', titleAlignment: 'left',
+        headingRule: true, headingAlignment: 'left', dateAlignment: 'right',
+        bulletStyle: 'dash', bulletIndent: 10, sectionSpacing: 14, showPageNumbers: true,
+        pagePattern: 'none', structure: 'single', sectionStyle: 'underline',
+        sectionBackgroundColor: '#3A5668'
+      },
+      executive: {
+        accentColor: '#314B65', titleColor: '#203246', bodyColor: '#2B3540',
+        bodySize: 9.8, titleSize: 26, subtitleSize: 9, headingSize: 11.2, margin: 60,
+        spacing: 'relaxed', lineSpacing: 1.5, paragraphSpacing: 6, pageSize: 'letter',
+        headerStyle: 'banner', headingCase: 'title', titleAlignment: 'center',
+        headingRule: false, headingAlignment: 'left', dateAlignment: 'right',
+        bulletStyle: 'disc', bulletIndent: 11, sectionSpacing: 13, showPageNumbers: true,
+        pagePattern: 'none', structure: 'top-band', sectionStyle: 'outlined',
+        sectionBackgroundColor: '#314B65'
+      },
+      ats: {
+        accentColor: '#4B6175', titleColor: '#1E2D3C', bodyColor: '#303943',
+        bodySize: 9.5, titleSize: 23, subtitleSize: 8.6, headingSize: 10.5, margin: 54,
+        spacing: 'normal', lineSpacing: 1.46, paragraphSpacing: 5, pageSize: 'a4',
+        headerStyle: 'rule', headingCase: 'title', titleAlignment: 'left',
+        headingRule: true, headingAlignment: 'left', dateAlignment: 'right',
+        bulletStyle: 'dash', bulletIndent: 10, sectionSpacing: 11, showPageNumbers: true,
+        pagePattern: 'none', structure: 'single', sectionStyle: 'underline',
+        sectionBackgroundColor: '#4B6175'
+      },
+      modern: {
+        accentColor: '#315F5B', titleColor: '#173936', bodyColor: '#293A38',
+        bodySize: 9.6, titleSize: 25, subtitleSize: 9, headingSize: 10.8, margin: 54,
+        spacing: 'relaxed', lineSpacing: 1.5, paragraphSpacing: 5.5, pageSize: 'letter',
+        headerStyle: 'rule', headingCase: 'title', titleAlignment: 'left',
+        headingRule: true, headingAlignment: 'left', dateAlignment: 'right',
+        bulletStyle: 'disc', bulletIndent: 11, sectionSpacing: 12, showPageNumbers: true,
+        pagePattern: 'none', structure: 'single', sectionStyle: 'left-accent',
+        sectionBackgroundColor: '#315F5B'
+      },
+      compact: {
+        accentColor: '#44566C', titleColor: '#202C3A', bodyColor: '#303943',
+        bodySize: 9.25, titleSize: 23, subtitleSize: 8.5, headingSize: 10.2, margin: 46,
+        spacing: 'normal', lineSpacing: 1.4, paragraphSpacing: 3.5, pageSize: 'letter',
+        headerStyle: 'plain', headingCase: 'title', titleAlignment: 'left',
+        headingRule: true, headingAlignment: 'left', dateAlignment: 'right',
+        bulletStyle: 'disc', bulletIndent: 10, sectionSpacing: 9, showPageNumbers: true,
+        pagePattern: 'none', structure: 'single', sectionStyle: 'numbered',
+        sectionBackgroundColor: '#44566C'
+      },
+      custom: {
+        ...cvDefaultDesign,
+        accentColor: '#536B77', titleColor: '#1E313A', bodyColor: '#2E3A40',
+        titleSize: 27, headingSize: 11, margin: 52,
+        pagePattern: 'none', structure: 'single', sectionStyle: 'underline',
+        sectionBackgroundColor: '#536B77', pageFrame: 'thin', frameColor: '#D1DCE2'
+      }
+    };
+    const activePreset = isCvStudio ? cvPresets[value] ?? presets[value] : presets[value];
     design = {
       ...defaultDesign,
-      ...presets[value],
-      sectionStyle: presets[value].sectionStyle ?? (value === 'bold' ? 'filled' : value === 'timeline' ? 'left-accent' : 'plain'),
+      ...activePreset,
+      sectionStyle: activePreset.sectionStyle ?? (isCvStudio ? 'underline' : value === 'bold' ? 'filled' : value === 'timeline' ? 'left-accent' : 'plain'),
       sectionIcons: { ...design.sectionIcons },
       contactIcons: { ...design.contactIcons }
     };
@@ -901,8 +972,22 @@
     designDescription = '';
     designError = '';
     template = 'custom';
-    design = {
-      ...defaultDesign,
+    design = isCvStudio ? {
+      ...cvDefaultDesign,
+      accentColor: '#536B77',
+      titleColor: '#1E313A',
+      bodyColor: '#2E3A40',
+      titleSize: 27,
+      headingSize: 11,
+      margin: 52,
+      pagePattern: 'none',
+      structure: 'single',
+      sectionStyle: 'underline',
+      sectionBackgroundColor: '#536B77',
+      pageFrame: 'thin',
+      frameColor: '#D1DCE2'
+    } : {
+      ...resumeDefaultDesign,
       accentColor: '#4F46E5',
       titleColor: '#17172E',
       bodyColor: '#292A3D',
@@ -917,9 +1002,10 @@
       pageFrame: 'corners',
       frameColor: '#A5B4FC'
     };
-    designFeedback = 'Blank custom canvas started. Combine structure, patterns, colors, frames, and section styles, then save it.';
+    designFeedback = isCvStudio
+      ? 'Blank academic CV canvas started. Set the page, typography, section treatments, and colors, then save it to the CV design library.'
+      : 'Blank custom canvas started. Combine structure, patterns, colors, frames, and section styles, then save it.';
   }
-
   async function saveCustomDesign(asNew = false) {
     if (!designName.trim()) {
       designError = 'Enter a name for this design.';
@@ -935,6 +1021,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           ...(updateId ? { id: updateId, expectedVersion: activeDesignVersion } : {}),
+          studioKind: studioMode,
           name: designName.trim(),
           description: designDescription.trim(),
           template,
@@ -970,7 +1057,7 @@
     designError = '';
     designFeedback = '';
     try {
-      const response = await fetch('/api/resume-builder/designs/' + encodeURIComponent(saved.id), { method: 'DELETE' });
+      const response = await fetch('/api/resume-builder/designs/' + encodeURIComponent(saved.id) + '?studioKind=' + studioMode, { method: 'DELETE' });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'The design could not be deleted.');
       savedDesigns = savedDesigns.filter((item) => item.id !== saved.id);
@@ -978,7 +1065,7 @@
         activeDesignId = '';
         activeDesignVersion = 0;
       }
-      designFeedback = 'Deleted “' + saved.name + '”. Existing resumes are unchanged.';
+      designFeedback = 'Deleted “' + saved.name + '”. Existing documents are unchanged.';
       deleteSavedDesignDialogOpen = false;
       pendingDeleteDesign = null;
     } catch (cause) {
@@ -1254,7 +1341,7 @@
         {/if}
       </section>
 
-      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'design'} aria-label="Resume design">
+      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'design'} aria-label={documentKindLabel + ' design'}>
         <div class="panel-heading">
           <div>
             <p class="eyebrow">04 · DESIGN</p>
@@ -1270,7 +1357,7 @@
             </div>
             <span class="fine-print">{savedDesigns.length} saved</span>
           </div>
-          <p class="muted">Save your own combinations of layout, colors, typography, and icons. Load one to edit it or apply it to the current resume.</p>
+          <p class="muted">Save your own combinations of layout, colors, typography, and section treatments. Load one to edit it or apply it to the current {documentKindLabel.toLowerCase()}.</p>
           {#if savedDesigns.length}
             <div class="saved-design-grid">
               {#each savedDesigns as saved (saved.id)}
@@ -1295,7 +1382,7 @@
           <div class="design-save-form">
             <div class="form-grid">
               <label>Design name
-                <input bind:value={designName} maxlength="80" placeholder="e.g. Clean blue technical resume" />
+                <input bind:value={designName} maxlength="80" placeholder={isCvStudio ? 'e.g. Traditional humanities CV' : 'e.g. Clean blue technical resume'} />
               </label>
               <label>Description
                 <input bind:value={designDescription} maxlength="240" placeholder="Optional notes about this design" />
@@ -1312,7 +1399,7 @@
             </div>
           </div>
         </div>
-        <div class="template-grid" aria-label="Resume starting designs">
+        <div class="template-grid" aria-label={documentKindLabel + ' starting designs'}>
           {#each templateChoices as choice (choice.id)}
             <button
               type="button"
@@ -1322,7 +1409,48 @@
               onclick={() => applyTemplate(choice.id)}
             >
               <span class={"template-sheet template-" + choice.id} aria-hidden="true">
-                {#if choice.id === 'sidebar'}
+                {#if isCvStudio}
+                  {#if choice.id === 'serif'}
+                    <span class="template-mock-name">Alex Morgan, Ph.D.</span>
+                    <span class="template-mock-contact">FACULTY · EMAIL · ORCID</span><span class="template-serif-rule"></span>
+                    <span class="template-mock-section">EDUCATION</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">ACADEMIC APPOINTMENTS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">SELECTED PUBLICATIONS</span><span class="template-mock-line long"></span><span class="template-serif-rule"></span>
+                  {:else if choice.id === 'minimal'}
+                    <span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">ORCID · RESEARCH PROFILE</span><span class="template-minimal-gap"></span>
+                    <span class="template-mock-section">RESEARCH INTERESTS</span><span class="template-mock-line long"></span>
+                    <span class="template-mock-section">PUBLICATIONS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">GRANTS &amp; FELLOWSHIPS</span><span class="template-mock-line medium"></span>
+                  {:else if choice.id === 'executive'}
+                    <span class="template-mock-banner"><span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">FACULTY · DEPARTMENT · EMAIL</span></span>
+                    <span class="template-mock-section">ACADEMIC APPOINTMENTS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">TEACHING &amp; MENTORING</span><span class="template-mock-line long"></span>
+                    <span class="template-mock-section">RESEARCH &amp; FUNDING</span><span class="template-mock-line medium"></span>
+                  {:else if choice.id === 'ats'}
+                    <span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">ACADEMIC CV · A4 FORMAT</span><span class="template-serif-rule"></span>
+                    <span class="template-mock-section">EDUCATION &amp; QUALIFICATIONS</span><span class="template-mock-line long"></span>
+                    <span class="template-mock-section">PROFESSIONAL EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">PUBLICATIONS</span><span class="template-mock-line medium"></span>
+                  {:else if choice.id === 'modern'}
+                    <span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">RESEARCHER · EMAIL · ORCID</span><span class="template-modern-accent"></span>
+                    <span class="template-mock-section">RESEARCH PROFILE</span><span class="template-mock-line long"></span>
+                    <span class="template-mock-section">SELECTED PUBLICATIONS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">TEACHING</span><span class="template-mock-line medium"></span>
+                  {:else if choice.id === 'compact'}
+                    <span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">COMPREHENSIVE ACADEMIC CV</span>
+                    <span class="template-mock-section">APPOINTMENTS</span><span class="template-mock-line long"></span>
+                    <span class="template-mock-section">PUBLICATIONS &amp; PRESENTATIONS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
+                    <span class="template-mock-section">GRANTS · AWARDS · SERVICE</span><span class="template-mock-line medium"></span>
+                  {:else}
+                    <span class="template-custom-accent"></span><span class="template-mock-name">Alex Morgan, Ph.D.</span>
+                    <span class="template-mock-contact">YOUR ACADEMIC DESIGN</span>
+                    <span class="template-custom-columns">
+                      <span><span class="template-custom-block"></span><span class="template-mock-line long"></span><span class="template-mock-line short"></span></span>
+                      <span><span class="template-custom-block alt"></span><span class="template-mock-line medium"></span><span class="template-mock-line long"></span></span>
+                    </span>
+                    <span class="template-mock-section">SCHOLARLY SECTIONS</span><span class="template-mock-line long"></span>
+                  {/if}
+                {:else if choice.id === 'sidebar'}
                   <span class="template-mock-rail"></span>
                   <span class="template-sidebar-preview">
                     <span class="template-mock-name">Alex Morgan</span>
@@ -1404,7 +1532,7 @@
             </button>
           {/each}
         </div>
-        <p class="fine-print">Presets are optional starting points. Use Custom canvas or Start from scratch to build a design that is not based on a Maxer preset.</p>
+        <p class="fine-print">{isCvStudio ? 'Academic CV presets are starting points. Use Academic Custom Canvas or Start from scratch to create a new scholarly design.' : 'Resume presets are optional starting points. Use Custom canvas or Start from scratch to build a design that is not based on a Maxer preset.'}</p>
         <div class="design-color-grid">
           <label>Accent color
             <input type="color" bind:value={design.accentColor} />
