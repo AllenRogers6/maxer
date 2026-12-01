@@ -166,7 +166,7 @@ function parseCalendarDateKey(dateKey: string): { year: number; month: number; d
 
 function zonedMidnightUtc(dateKey: string, timezone: string): number {
   const { year, month, day } = parseCalendarDateKey(dateKey);
-  let guess = Date.UTC(year!, month! - 1, day!);
+  let guess = Date.UTC(year, month - 1, day);
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
