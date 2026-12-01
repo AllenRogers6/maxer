@@ -149,8 +149,23 @@ function dateKeyInTimeZone(timestamp: number, timezone: string): string {
   return values.year + '-' + values.month + '-' + values.day;
 }
 
+function parseCalendarDateKey(dateKey: string): { year: number; month: number; day: number } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  const year = Number(match?.[1]);
+  const month = Number(match?.[2]);
+  const day = Number(match?.[3]);
+  const validation = new Date(0);
+  validation.setUTCFullYear(year, month - 1, day);
+  if (!match || !Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day) ||
+      month < 1 || month > 12 || day < 1 ||
+      validation.getUTCFullYear() !== year || validation.getUTCMonth() + 1 !== month || validation.getUTCDate() !== day) {
+    throw new ComingUpError('Provide a valid calendar date.');
+  }
+  return { year, month, day };
+}
+
 function zonedMidnightUtc(dateKey: string, timezone: string): number {
-  const [year, month, day] = dateKey.split('-').map(Number);
+  const { year, month, day } = parseCalendarDateKey(dateKey);
   let guess = Date.UTC(year!, month! - 1, day!);
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -160,7 +175,7 @@ function zonedMidnightUtc(dateKey: string, timezone: string): number {
     const values = Object.fromEntries(formatter.formatToParts(new Date(guess)).map((part) => [part.type, part.value]));
     const displayed = Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day),
       Number(values.hour), Number(values.minute), Number(values.second));
-    const difference = Date.UTC(year!, month! - 1, day!) - displayed;
+    const difference = Date.UTC(year, month - 1, day) - displayed;
     if (difference === 0) break;
     guess += difference;
   }
@@ -168,8 +183,8 @@ function zonedMidnightUtc(dateKey: string, timezone: string): number {
 }
 
 function addCalendarDays(dateKey: string, days: number): string {
-  const [year, month, day] = dateKey.split('-').map(Number);
-  return new Date(Date.UTC(year!, month! - 1, day! + days)).toISOString().slice(0, 10);
+  const { year, month, day } = parseCalendarDateKey(dateKey);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
 function itemFromRow(row: ComingUpRow): ComingUpItem {
