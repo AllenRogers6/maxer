@@ -107,6 +107,12 @@ export interface LocalAiGgufFileOption {
   filename: string;
   sizeBytes: number;
   sha256: string;
+  estimatedRuntimeMemoryBytes?: number;
+  minimumMemoryBytes?: number;
+  requiredAvailableMemoryBytes?: number;
+  compatibility?: 'likely' | 'memory-pressure' | 'unlikely';
+  compatibilityReason?: string | null;
+  gpuMemoryAvailableBytes?: number;
 }
 
 export interface LocalAiGgufRepositoryFiles {
@@ -507,7 +513,7 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
   url.searchParams.set('filter', 'gguf');
   url.searchParams.set('sort', 'downloads');
   url.searchParams.set('direction', '-1');
-  url.searchParams.set('limit', '50');
+  url.searchParams.set('limit', '100');
   url.searchParams.set('full', 'true');
   let response: Response;
   try {
@@ -520,7 +526,7 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
     id?: unknown; tags?: unknown; cardData?: { license?: unknown; description?: unknown };
     downloads?: unknown; likes?: unknown; lastModified?: unknown; pipeline_tag?: unknown;
   }>;
-  return payload.slice(0, 50).flatMap((item) => {
+  return payload.slice(0, 100).flatMap((item) => {
     if (typeof item.id !== 'string' || !/^[A-Za-z0-9._-]{1,96}\/[A-Za-z0-9._-]{1,96}$/.test(item.id)) return [];
     const tags = Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 40) : [];
     if (!tags.some((tag) => /gguf/i.test(tag)) && !/gguf/i.test(item.id)) return [];
@@ -1597,6 +1603,59 @@ export function localModelFitsHardware(model: LocalAiModel, hardware: LocalAiHar
   return hardware.totalMemoryBytes >= model.minimumMemoryBytes &&
     hardware.availableMemoryBytes >= requiredAvailable &&
     hardware.cpuThreads >= (model.minimumCpuThreads ?? 2);
+}
+
+export function estimateLocalAiModelResources(sizeBytes: number, hardware: LocalAiHardware): Pick<
+  LocalAiGgufFileOption,
+  'estimatedRuntimeMemoryBytes' | 'minimumMemoryBytes' | 'requiredAvailableMemoryBytes' |
+  'compatibility' | 'compatibilityReason' | 'gpuMemoryAvailableBytes'
+> {
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1024 * 1024) {
+    throw new Error('A valid GGUF file size is required to estimate model resources.');
+  }
+  // Conservative CPU/system-RAM estimate; actual use depends on architecture, context, and offload.
+  const estimatedRuntimeMemoryBytes = Math.ceil(sizeBytes * 1.3) + GIB;
+  const minimumMemoryBytes = Math.ceil(estimatedRuntimeMemoryBytes * 1.15 + GIB);
+  const requiredAvailableMemoryBytes = Math.ceil(estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024);
+  const gpuMemoryAvailableBytes = Math.max(0, ...hardware.gpu.map((device) =>
+    device.memoryFreeBytes ?? device.memoryBytes ?? 0
+  ));
+  const cpuFits = hardware.cpuThreads >= 2;
+  const totalMemoryFits = hardware.totalMemoryBytes >= minimumMemoryBytes;
+  const availableMemoryFits = hardware.availableMemoryBytes >= requiredAvailableMemoryBytes;
+  const compatibility = !cpuFits || !totalMemoryFits
+    ? 'unlikely' as const
+    : !availableMemoryFits
+      ? 'memory-pressure' as const
+      : 'likely' as const;
+  const compatibilityReason = !cpuFits
+    ? 'The computer reports fewer than two logical CPU threads.'
+    : !totalMemoryFits
+      ? 'Estimated minimum system RAM is ' + formatLocalAiBytesForMessage(minimumMemoryBytes) +
+        ', above the detected ' + formatLocalAiBytesForMessage(hardware.totalMemoryBytes) + ' total.'
+      : !availableMemoryFits
+        ? 'Total RAM meets the estimate, but current free RAM is below the recommended ' +
+          formatLocalAiBytesForMessage(requiredAvailableMemoryBytes) + '. Close other applications and reassess.'
+        : 'Detected CPU threads, total RAM, and currently available RAM meet the conservative estimate.';
+  return {
+    estimatedRuntimeMemoryBytes,
+    minimumMemoryBytes,
+    requiredAvailableMemoryBytes,
+    compatibility,
+    compatibilityReason,
+    gpuMemoryAvailableBytes
+  };
+}
+
+function formatLocalAiBytesForMessage(bytes: number): string {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return value.toFixed(unit === 0 ? 0 : 1) + ' ' + units[unit];
 }
 
 function hardwareFingerprint(hardware: LocalAiHardware): string {
