@@ -9,6 +9,8 @@ import { resumeDesignOptionsSchema } from '#lib/server/resume-builder-designs.js
 const contentSchema = z.object({
   fullName: z.string().trim().min(1).max(90),
   email: z.string().trim().max(254),
+  targetTitle: z.string().trim().max(250),
+  targetEmployer: z.string().trim().max(250),
   ...resumeContentFields
 }).strict().superRefine((content, context) => {
   if (JSON.stringify(content).length > 60000) {
