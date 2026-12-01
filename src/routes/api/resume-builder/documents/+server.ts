@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
-import { saveResumeBuilderDocument, ResumeBuilderDocumentError } from '#lib/server/resume-builder-documents.js';
+import { listResumeBuilderDocuments, saveResumeBuilderDocument, ResumeBuilderDocumentError } from '#lib/server/resume-builder-documents.js';
 import { CV_TEMPLATES } from '#lib/server/document-rendering.js';
 import { resumeDesignOptionsSchema } from '#lib/server/resume-builder-designs.js';
 
@@ -84,6 +84,20 @@ const schema = z.object({
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceId'], message: 'Profile-based resumes cannot reference an imported document or job tailoring.' });
   }
 });
+
+export const GET: RequestHandler = ({ locals, url }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  const studioKind = url.searchParams.get('studioKind') ?? 'resume';
+  if (studioKind !== 'resume' && studioKind !== 'cv') return json({ error: 'Invalid document studio.' }, { status: 400 });
+  try {
+    const documents = listResumeBuilderDocuments().filter((document) =>
+      document.title.startsWith('CV · ') === (studioKind === 'cv')
+    );
+    return json({ documents }, { headers: { 'cache-control': 'private, no-store' } });
+  } catch {
+    return json({ error: 'Saved documents could not be read.' }, { status: 500 });
+  }
+};
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });

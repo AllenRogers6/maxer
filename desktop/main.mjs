@@ -10,6 +10,7 @@ import { getQueueAttentionChanges } from './queue-status.mjs';
 import { getLinuxKeyringBackend } from './linux-keyring.mjs';
 import { stopChildProcesses, waitForHttpServer } from './child-process-lifecycle.mjs';
 import { normalizeDesktopTheme, recolorTrayPng } from './theme.mjs';
+import { isLocalMaxerUrl, runMaxerCli } from '../scripts/maxer-cli-core.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
 const linuxKeyringBackend = getLinuxKeyringBackend();
@@ -37,6 +38,23 @@ function getDataDirectory() {
   if (process.platform === 'win32') return join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Maxer');
   if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Maxer');
   return join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'maxer');
+}
+
+function getCliConfiguredUrl() {
+  const path = join(getDataDirectory(), 'cli-config.json');
+  try {
+    const info = lstatSync(path);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 16384) return null;
+    const value = JSON.parse(readFileSync(path, 'utf8'))?.baseURL;
+    if (typeof value !== 'string') return null;
+    const url = new URL(value);
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname.toLowerCase()) &&
+      ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
+      ? url.origin
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function readDatabaseHeader(path) {
@@ -154,18 +172,29 @@ function databaseMaintenanceRequest() {
 async function runDatabaseMaintenance(request) {
   let encryptionDisabled = false;
   try { encryptionDisabled = JSON.parse(readFileSync(join(getDataDirectory(), 'database-encryption.json'), 'utf8')).enabled === false; } catch {}
-  const key = encryptionDisabled ? null : process.env.MAXER_DATABASE_KEY?.trim() ||
-    await loadDatabaseEncryptionKey(request.command === 'restore'
-      ? { envelopePath: request.target + '.key.enc' }
-      : {});
+  let key = null;
+  if (request.command === 'restore') {
+    const backupEnvelope = request.target + '.key.enc';
+    if (process.env.MAXER_DATABASE_KEY?.trim()) {
+      key = process.env.MAXER_DATABASE_KEY.trim();
+    } else if (existsSync(backupEnvelope)) {
+      key = await loadDatabaseEncryptionKey({ envelopePath: backupEnvelope, force: true });
+    } else if (existsSync(join(getDataDirectory(), 'database-key.enc'))) {
+      key = await loadDatabaseEncryptionKey({ force: true });
+    }
+    if (!key) throw new Error('The encrypted backup key is unavailable. Restore its .key.enc sidecar from the same OS keychain or provide the matching deployment secret.');
+  } else {
+    key = encryptionDisabled ? null : process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey();
+  }
   delete process.env.MAXER_DATABASE_KEY;
   const nodePath = app.isPackaged
     ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
     : process.env.MAXER_NODE_PATH;
   if (!nodePath) throw new Error('Set MAXER_NODE_PATH to a Node.js 26.13+ executable for database maintenance.');
   const script = join(APP_ROOT, 'scripts', request.command + '.mjs');
+  const scriptArgs = [script, request.target, ...(request.replace ? ['--replace'] : [])];
   await new Promise((resolvePromise, reject) => {
-    const child = spawn(nodePath, [script, request.target], {
+    const child = spawn(nodePath, scriptArgs, {
       cwd: APP_ROOT,
       env: {
         ...process.env,
@@ -193,6 +222,24 @@ function reservePort(preferred = 4173) {
       server.close((error) => error ? reject(error) : resolvePort(port));
     });
   });
+}
+
+async function findExistingServer(additionalUrl = null) {
+  const candidates = additionalUrl
+    ? [additionalUrl]
+    : [...new Set([getCliConfiguredUrl(), DEV_URL, 'http://127.0.0.1:4173', 'http://127.0.0.1:5173'].filter(Boolean))];
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate);
+      if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname.toLowerCase())) continue;
+      const response = await fetch(new URL('/desktop-ready.txt', url.origin), {
+        signal: AbortSignal.timeout(1200),
+        redirect: 'error'
+      });
+      if (response.ok) return url.origin;
+    } catch {}
+  }
+  return null;
 }
 
 async function startServer() {
@@ -495,18 +542,23 @@ function stopServerAndWorker() {
   return shutdownPromise;
 }
 
+const cliFlagIndex = process.argv.indexOf('--maxer-cli');
+const cliMode = cliFlagIndex >= 0;
+const cliArgs = cliMode ? process.argv.slice(cliFlagIndex + 1) : [];
 const maintenanceRequest = databaseMaintenanceRequest();
-const gotLock = maintenanceRequest ? true : app.requestSingleInstanceLock();
+const gotLock = maintenanceRequest || cliMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-    }
-  });
+  if (!cliMode) {
+    app.on('second-instance', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
+  }
 
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.maxer.desktop');
@@ -516,6 +568,103 @@ if (!gotLock) {
     try {
       if (maintenanceRequest) {
         await runDatabaseMaintenance(maintenanceRequest);
+        app.quit();
+        return;
+      }
+      if (cliMode) {
+        const commandArgs = [];
+        const valueOptions = new Set(['--url', '--data', '--file', '--field', '--file-field', '--header', '--output', '--timeout']);
+        for (let index = 0; index < cliArgs.length; index++) {
+          const value = cliArgs[index];
+          if (valueOptions.has(value)) { index++; continue; }
+          if (value.startsWith('--') || value === '-y') continue;
+          commandArgs.push(value);
+        }
+        const command = commandArgs[0];
+        const action = commandArgs[1];
+        const serverRequired = !['help', 'version', 'completion', 'routes', 'resources', 'install-shell', 'backup', 'config', 'status', 'server', 'database'].includes(command) &&
+          !(command === 'api' && action === 'routes');
+        let explicitUrl = null;
+        for (let index = 0; index < cliArgs.length; index++) {
+          if (cliArgs[index] === '--url') explicitUrl = cliArgs[index + 1] ?? null;
+          else if (cliArgs[index]?.startsWith('--url=')) explicitUrl = cliArgs[index].slice(6);
+        }
+        if (explicitUrl && !isLocalMaxerUrl(explicitUrl)) {
+          throw new Error('Maxer CLI URL overrides must use HTTP(S) on localhost, 127.0.0.1, or ::1.');
+        }
+        const configuredOrigin = explicitUrl ? new URL(explicitUrl).origin : getCliConfiguredUrl();
+        const existingOrigin = await findExistingServer(configuredOrigin);
+        const runtimeActiveOrigin = existingOrigin ?? await findExistingServer();
+        const origin = existingOrigin ?? configuredOrigin ?? (serverRequired ? await startServer() :
+          (DEV_URL || `http://127.0.0.1:${app.isPackaged ? 4173 : 5173}`));
+        const restoreBlocked = command === 'backup' && action === 'restore' && Boolean(runtimeActiveOrigin);
+        const exitCode = await runMaxerCli(cliArgs, {
+          appRoot: APP_ROOT,
+          dataDirectory: getDataDirectory(),
+          electronExecutable: process.platform === 'linux' && process.env.APPIMAGE ? process.env.APPIMAGE : process.execPath,
+          nodeExecutable: process.env.MAXER_NODE_PATH,
+          packaged: app.isPackaged,
+          fetchImpl: fetch,
+          input: process.stdin,
+          output: process.stdout,
+          error: process.stderr,
+          origin,
+          safeStorage,
+          restoreBlocked,
+          runtimeActive: Boolean(runtimeActiveOrigin),
+          version: app.getVersion(),
+          configureDatabaseEncryption: async (enabled) => {
+            if (runtimeActiveOrigin) throw new Error('Close the Maxer desktop app and stop its server before changing database encryption.');
+            const databasePath = join(getDataDirectory(), 'maxer.sqlite');
+            const sqliteHeader = Buffer.from('SQLite format 3\0', 'binary');
+            const databaseHeader = existsSync(databasePath) ? readDatabaseHeader(databasePath) : null;
+            const needsKey = enabled || (databaseHeader !== null && !databaseHeader.equals(sqliteHeader));
+            const key = needsKey
+              ? process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey({ force: true })
+              : null;
+            delete process.env.MAXER_DATABASE_KEY;
+            const nodePath = app.isPackaged
+              ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
+              : process.env.MAXER_NODE_PATH;
+            if (!nodePath) throw new Error('A supported Node.js runtime is required to change database encryption.');
+            await stopServerAndWorker();
+            const script = join(APP_ROOT, 'scripts', 'set-database-encryption.mjs');
+            await new Promise((resolvePromise, reject) => {
+              const child = spawn(nodePath, [script, enabled ? 'enable' : 'disable'], {
+                cwd: APP_ROOT,
+                env: {
+                  ...process.env,
+                  MAXER_DATA_DIR: getDataDirectory(),
+                  ...(key ? { MAXER_DATABASE_KEY: key } : {}),
+                  NODE_ENV: 'production'
+                },
+                stdio: 'inherit',
+                windowsHide: true
+              });
+              child.once('error', reject);
+              child.once('exit', (code, signal) => {
+                if (code === 0) resolvePromise();
+                else reject(new Error('Database encryption change failed (' + (signal ?? 'exit code ' + code) + ').'));
+              });
+            });
+          },
+          startServer: async () => {
+            if (existingOrigin) return existingOrigin;
+            if (configuredOrigin) throw new Error('Configured Maxer server is not running at ' + configuredOrigin + '.');
+            return startServer();
+          },
+          waitForShutdown: () => new Promise((resolveShutdown) => {
+            const finish = () => {
+              process.removeListener('SIGINT', finish);
+              process.removeListener('SIGTERM', finish);
+              resolveShutdown();
+            };
+            process.once('SIGINT', finish);
+            process.once('SIGTERM', finish);
+          }),
+          runMaintenance: async (command, target) => runDatabaseMaintenance({ command, target, replace: command === 'restore' })
+        });
+        process.exitCode = exitCode;
         app.quit();
         return;
       }

@@ -5,10 +5,10 @@ Maxer is a local-first SvelteKit application with a separate background worker a
 ## Runtime overview
 
 ```text
-Browser / Electron renderer
-          |
-          v
-SvelteKit routes and UI (src/routes)
+Browser / Electron renderer / Maxer CLI
+                    |
+                    v
+       SvelteKit routes and UI (src/routes)
           |
           v
 Domain services and adapters (src/lib)
@@ -39,7 +39,8 @@ The diagram is a boundary map, not a deployment topology. The application, datab
 | `drizzle/` | Ordered SQL schema migrations |
 | `src/lib/server/worker.ts` | Scheduled source ingestion, background jobs, notifications, and maintenance tasks |
 | `python/browser_worker.py` | Optional Python browser worker; communicates through a bounded authenticated IPC protocol |
-| `desktop/` | Electron main process, preload bridge, and desktop packaging configuration |
+| `desktop/` | Electron main process, preload bridge, headless CLI entry point, and desktop packaging configuration |
+| `scripts/maxer-cli-core.mjs` | Authenticated CLI client, resource commands, API route discovery, and shell integration |
 | `browser-extension/` | Chromium extension source and setup instructions |
 | `e2e/` | Playwright browser tests and fixtures |
 | `scripts/` | Operational, verification, backup/restore, and build-preparation scripts |

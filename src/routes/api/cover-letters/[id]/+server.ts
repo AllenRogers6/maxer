@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
-import { CoverLetterError, updateCoverLetter } from '#lib/server/cover-letters.js';
+import { CoverLetterError, getCoverLetter, updateCoverLetter } from '#lib/server/cover-letters.js';
 
 const contentSchema = z.object({
   fullName: z.string().trim().min(1).max(90),
@@ -24,6 +24,16 @@ const updateSchema = z.object({
   reviewed: z.boolean().optional(),
   changeNote: z.string().trim().max(200).optional()
 }).strict();
+
+export const GET: RequestHandler = ({ locals, params }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  try {
+    return json({ coverLetter: getCoverLetter(params.id) }, { headers: { 'cache-control': 'private, no-store' } });
+  } catch (error) {
+    if (error instanceof CoverLetterError) return json({ error: error.message }, { status: error.status });
+    return json({ error: 'Cover letter could not be read.' }, { status: 500 });
+  }
+};
 
 export const PUT: RequestHandler = async ({ locals, params, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });

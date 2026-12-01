@@ -38,6 +38,19 @@ npm run worker
 
 See the [development guide](docs/development.md) for test commands and optional tools. Do not expose the development server or production process to an untrusted network.
 
+## Command-line interface
+
+Maxer can also run headlessly through its CLI. It uses the same local database, encrypted keychain integration, worker, and authenticated API as the desktop application.
+
+```bash
+npm run cli -- help
+npm run cli -- auth setup
+npm run cli -- jobs list
+npm run cli -- api routes
+```
+
+See the [CLI guide](docs/cli.md) for complete command discovery, scripting, uploads, exports, and database maintenance.
+
 ## Documentation
 
 Start at the [documentation index](docs/README.md).
@@ -45,6 +58,7 @@ Start at the [documentation index](docs/README.md).
 | Need | Guide |
 | --- | --- |
 | Set up a development environment | [Development](docs/development.md) |
+| Use Maxer from a terminal | [CLI](docs/cli.md) |
 | Run and extend the automated test suite | [Testing and verification](docs/testing.md) |
 | Configure environment variables and integrations | [Configuration reference](docs/configuration.md) |
 | Use or build the Electron application | [Desktop guide](docs/desktop.md) |

@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from '#lib/server/db/index.js';
-import { POST as saveDocument } from './+server.js';
+import { GET as listDocuments, POST as saveDocument } from './+server.js';
+import { GET as getDocument } from './[id]/+server.js';
 import { GET as previewDocument } from './[id]/preview/+server.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -50,17 +51,19 @@ const sections = [
   { id: 'custom-highlights', title: 'Selected Highlights', visible: true, content: 'Handled customer escalations and documented solutions.' }
 ];
 
-function event(ownerId: number | null, body?: unknown, id = ''): never {
-  return {
-    locals: { ownerId },
-    params: { id },
-    request: new Request('http://127.0.0.1/api/resume-builder/documents' + (id ? '/' + id + '/preview' : ''), {
+function event(ownerId: number | null, body?: unknown, id = '', path?: string): never {
+  const request = new Request('http://127.0.0.1' + (path ?? ('/api/resume-builder/documents' + (id ? '/' + id + '/preview' : ''))), {
       method: body === undefined ? 'GET' : 'POST',
       ...(body === undefined ? {} : {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body)
       })
-    })
+    });
+  return {
+    locals: { ownerId },
+    params: { id },
+    request,
+    url: new URL(request.url)
   } as never;
 }
 
@@ -218,6 +221,27 @@ describe('saved resume document API and preview', () => {
         expect.objectContaining({ id: 'custom-grants' })
       ])
     });
+    const deniedList = await listDocuments(event(null));
+    expect(deniedList.status).toBe(401);
+    const resumeList = await listDocuments(event(1));
+    expect(resumeList.status).toBe(200);
+    expect((await resumeList.json()).documents).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: 'Jordan Taylor - Revised Resume' })
+    ]));
+    const cvList = await listDocuments(event(1, undefined, '', '/api/resume-builder/documents?studioKind=cv'));
+    expect(cvList.status).toBe(200);
+    expect((await cvList.json()).documents).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: 'CV · Jordan Taylor', template: 'academic' })
+    ]));
+    const cvDocument = await getDocument(event(1, undefined, document.id, '/api/resume-builder/documents/' + document.id + '?studioKind=cv'));
+    expect(cvDocument.status).toBe(200);
+    expect((await cvDocument.json()).document).toMatchObject({
+      id: document.id,
+      title: 'CV · Jordan Taylor',
+      template: 'academic'
+    });
+    const wrongStudio = await getDocument(event(1, undefined, document.id, '/api/resume-builder/documents/' + document.id + '?studioKind=resume'));
+    expect(wrongStudio.status).toBe(404);
     const preview = await previewDocument(event(1, undefined, document.id));
     expect(preview.status).toBe(200);
     expect(Buffer.from(await preview.arrayBuffer()).subarray(0, 5).toString('ascii')).toBe('%PDF-');
