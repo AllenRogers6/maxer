@@ -62,6 +62,16 @@ interface FederatedPeerPayload {
   sourceTombstones: FederatedSourceTombstone[];
 }
 
+function hasValidFederatedTombstoneWindow(removedAtValue: string, expiresAtValue: string): boolean {
+  const removedAt = Date.parse(removedAtValue);
+  const expiresAt = Date.parse(expiresAtValue);
+  const now = Date.now();
+  return Number.isFinite(removedAt) && Number.isFinite(expiresAt) &&
+    removedAt <= now + 5 * 60 * 1000 &&
+    expiresAt > removedAt && expiresAt > now &&
+    expiresAt <= removedAt + 30 * 24 * 60 * 60 * 1000 + 5 * 60 * 1000;
+}
+
 export function isFederatedJobTombstone(value: unknown, expectedOriginNodeId: string): value is FederatedJobTombstone {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const item = value as Partial<FederatedJobTombstone>;
@@ -69,13 +79,7 @@ export function isFederatedJobTombstone(value: unknown, expectedOriginNodeId: st
   if (item.originNodeId !== expectedOriginNodeId ||
       typeof item.remoteJobId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(item.remoteJobId) ||
       typeof item.removedAt !== 'string' || typeof item.expiresAt !== 'string') return false;
-  const removedAt = Date.parse(item.removedAt);
-  const expiresAt = Date.parse(item.expiresAt);
-  const now = Date.now();
-  return Number.isFinite(removedAt) && Number.isFinite(expiresAt) &&
-    removedAt <= now + 5 * 60 * 1000 &&
-    expiresAt > removedAt && expiresAt > now &&
-    expiresAt <= removedAt + 30 * 24 * 60 * 60 * 1000 + 5 * 60 * 1000;
+  return hasValidFederatedTombstoneWindow(item.removedAt, item.expiresAt);
 }
 
 export function isFederatedSourceTombstone(value: unknown, expectedOriginNodeId: string): value is FederatedSourceTombstone {
@@ -85,12 +89,7 @@ export function isFederatedSourceTombstone(value: unknown, expectedOriginNodeId:
   if (item.originNodeId !== expectedOriginNodeId || typeof item.sourceKey !== 'string' ||
       !/^[a-f0-9]{64}$/.test(item.sourceKey) || typeof item.removedAt !== 'string' ||
       typeof item.expiresAt !== 'string') return false;
-  const removedAt = Date.parse(item.removedAt);
-  const expiresAt = Date.parse(item.expiresAt);
-  const now = Date.now();
-  return Number.isFinite(removedAt) && Number.isFinite(expiresAt) &&
-    removedAt <= now + 5 * 60 * 1000 && expiresAt > removedAt && expiresAt > now &&
-    expiresAt <= removedAt + 30 * 24 * 60 * 60 * 1000 + 5 * 60 * 1000;
+  return hasValidFederatedTombstoneWindow(item.removedAt, item.expiresAt);
 }
 
 async function fetchPeerJobs(nodeId: string, nodeUrl: string, filters: Partial<JobSearchFilters>): Promise<FederatedPeerPayload> {

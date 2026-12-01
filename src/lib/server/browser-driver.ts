@@ -360,6 +360,18 @@ export function isPermittedDriverHost(hostname: string, provider: BrowserProvide
   return isApplicationAdapterHost(host, provider);
 }
 
+function readBrowserControlValue(element: Element): string {
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+      element instanceof HTMLSelectElement) return element.value;
+  const control = element as HTMLElement;
+  const role = control.getAttribute('role') ?? '';
+  if (control.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role)) {
+    return control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
+      (control.innerText || control.textContent || '');
+  }
+  return '';
+}
+
 class PlaywrightLocator implements BrowserLocator {
   constructor(private readonly locator: Locator, private readonly assertActive: () => void = () => undefined) {}
   count(): Promise<number> { this.assertActive(); return this.locator.count(); }
@@ -378,17 +390,7 @@ class PlaywrightLocator implements BrowserLocator {
     this.assertActive();
     try { return await this.locator.inputValue(options); }
     catch {
-      return this.locator.evaluate((element) => {
-        if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
-            element instanceof HTMLSelectElement) return element.value;
-        const control = element as HTMLElement;
-        const role = control.getAttribute('role') ?? '';
-        if (control.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role)) {
-          return control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
-            (control.innerText || control.textContent || '');
-        }
-        return '';
-      });
+      return this.locator.evaluate(readBrowserControlValue);
     }
   }
   isVisible(): Promise<boolean> { this.assertActive(); return this.locator.isVisible(); }
@@ -2051,17 +2053,7 @@ class NodriverLocator implements BrowserLocator {
     if (!result.clicked) throw new Error('The browser could not click the selected control.');
   }
   inputValue(): Promise<string> {
-    return this.evaluate((element) => {
-      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
-          element instanceof HTMLSelectElement) return element.value;
-      const control = element as HTMLElement;
-      const role = control.getAttribute('role') ?? '';
-      if (control.isContentEditable || ['textbox', 'searchbox', 'spinbutton'].includes(role)) {
-        return control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') ||
-          (control.innerText || control.textContent || '');
-      }
-      return '';
-    });
+    return this.evaluate(readBrowserControlValue);
   }
   async isVisible(): Promise<boolean> {
     try { return await this.evaluate((element) => element.getClientRects().length > 0); } catch { return false; }

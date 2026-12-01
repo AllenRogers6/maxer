@@ -47,6 +47,14 @@ function relationship(value: string | null): string | null {
   if (text.includes('permanent') || text.includes('regular')) return 'permanent';
   return null;
 }
+function buildSourceSearches(options: SourceSearchOptions): Array<{ location: string; query: string }> {
+  const queries = titleQueryVariants(options);
+  const locations = [...new Set([...(options.nearbyPostalCodes ?? []), options.locationLabel.trim()].filter(Boolean))].slice(0, 3);
+  return locations.length
+    ? locations.flatMap((location) => queries.map((query) => ({ location, query })))
+    : queries.map((query) => ({ location: '', query }));
+}
+
 async function fetchJson(url: URL, headers: Record<string, string> = {}, init: Pick<RequestInit, 'method' | 'body'> & { maxAgeMs?: number; maxResponseBytes?: number } = {}): Promise<unknown> {
   return fetchJsonWithCache(url, {
     headers,
@@ -158,11 +166,7 @@ export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOpt
   const appKey = process.env.ADZUNA_APP_KEY?.trim();
   if (!appId || !appKey) throw new Error('Set ADZUNA_APP_ID and ADZUNA_APP_KEY to enable this source.');
   const country = /^[a-z]{2}$/i.test(config.identifier) ? config.identifier.toLowerCase() : 'us';
-  const queries = titleQueryVariants(options);
-  const locations = [...new Set([...(options.nearbyPostalCodes ?? []), options.locationLabel.trim()].filter(Boolean))].slice(0, 3);
-  const searches = locations.length
-    ? locations.flatMap((location) => queries.map((query) => ({ location, query })))
-    : queries.map((query) => ({ location: '', query }));
+  const searches = buildSourceSearches(options);
   const jobs = new Map<string, RemoteJob>();
   const seenIds = new Set<string>();
   let requestBudget = 10;
