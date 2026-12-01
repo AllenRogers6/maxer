@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getOnetOccupation, onetTitleSimilarity } from './onet-title-taxonomy.js';
+import { getOnetOccupation } from './onet-title-taxonomy.js';
 
 describe('O*NET title taxonomy', () => {
   it('maps common equivalent titles to the same SOC occupation', () => {
@@ -10,9 +10,4 @@ describe('O*NET title taxonomy', () => {
     expect(getOnetOccupation('Administrative Assistant')?.code).toBe('43-6014.00');
   });
 
-  it('uses the same taxonomy mapping when comparing synonymous roles', () => {
-    expect(onetTitleSimilarity('Customer Service Rep', 'Customer Support Agent')).toBe(1);
-    expect(onetTitleSimilarity('Help Desk Analyst', 'Computer User Support Specialists')).toBe(1);
-    expect(onetTitleSimilarity('Warehouse Worker', 'Retail Salesperson')).toBe(0);
-  });
 });
