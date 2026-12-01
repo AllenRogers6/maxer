@@ -2,13 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ICON_OPTIONS } from '#lib/ui/icons.js';
 import { getDatabase } from './db/index.js';
-import { CV_TEMPLATES } from './document-rendering.js';
+import { CV_TEMPLATES, RESUME_TEMPLATES } from './document-rendering.js';
 import type { ResumeDesignOptions, ResumeTemplate } from './document-rendering.js';
 
 export type ResumeBuilderStudioKind = 'resume' | 'cv';
 
 const studioKindSchema = z.enum(['resume', 'cv']);
-const templateSchema = z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline', 'custom', 'academic', 'research', 'faculty', 'international', 'scholar', 'comprehensive', 'cv-custom']);
+const templateIds = [
+  ...RESUME_TEMPLATES.map(({ id }) => id),
+  ...CV_TEMPLATES.map(({ id }) => id)
+] as [ResumeTemplate, ...ResumeTemplate[]];
+const templateSchema = z.enum(templateIds);
 const iconSchema = z.union([z.literal('none'), z.enum(ICON_OPTIONS)]);
 const sectionIconSchema = z.record(
   z.string().regex(/^(summary|skills|experience|education|certifications|projects|volunteer|awards|languages|links|custom-[a-z0-9-]{1,40})$/),
