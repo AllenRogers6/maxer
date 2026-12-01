@@ -1,12 +1,10 @@
 import { json } from '@sveltejs/kit';
-import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
 import { createUserPlugin, deleteUserPlugin } from '#lib/server/plugins.js';
 import { consumePluginPackageInspectionTicket, inspectPluginPackage, saveInstalledPluginPackage } from '#lib/server/plugin-packages.js';
-import { PLUGIN_PERMISSION_IDS } from '#lib/plugins/types.js';
+import { pluginPermissionsSchema } from '#lib/plugins/validation.js';
 
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
-const grantsSchema = z.array(z.enum(PLUGIN_PERMISSION_IDS)).max(PLUGIN_PERMISSION_IDS.length);
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
@@ -26,7 +24,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   let grants: unknown;
   try { grants = JSON.parse(String(form.get('permissions') ?? '[]')); }
   catch { return json({ error: 'Plugin permissions are invalid.' }, { status: 400 }); }
-  const parsedGrants = grantsSchema.safeParse(grants);
+  const parsedGrants = pluginPermissionsSchema.safeParse(grants);
   if (!parsedGrants.success) return json({ error: 'Plugin permissions are invalid.' }, { status: 400 });
 
   let inspected: ReturnType<typeof inspectPluginPackage>;
