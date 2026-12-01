@@ -22,7 +22,6 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:all": "npm run lint && npm run docs:check && npm run check && npm run test:cli && npm run test:twice && npm run test:component-dom && npm run build",
     "test": "svelte-kit sync && vitest run",
-    "test:run": "npm run test",
     "test:twice": "svelte-kit sync && vitest run && vitest run",
     "test:watch": "svelte-kit sync && vitest",
     "format": "prettier --write .",
