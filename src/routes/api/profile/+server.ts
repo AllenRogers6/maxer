@@ -34,6 +34,16 @@ const profileSchema = z.object({
   applicationSource: z.string().trim().max(120).default('')
 }).strict();
 
+export const GET: RequestHandler = ({ locals }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  try {
+    const profile = getConfirmedResumeProfile();
+    return json({ profile, persisted: Boolean(profile) });
+  } catch {
+    return json({ error: 'The confirmed local profile could not be read.' }, { status: 500 });
+  }
+};
+
 export const PUT: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   let body: unknown;
@@ -43,7 +53,13 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
     return json({ error: 'Review the complete profile and explicitly confirm it before saving.' }, { status: 400 });
   }
   const parsed = profileSchema.safeParse(Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'reviewed')));
-  if (!parsed.success) return json({ error: 'Correct the profile fields before saving.' }, { status: 400 });
+  if (!parsed.success) {
+    const fields = parsed.error.issues.map((issue) => {
+      const field = issue.path.length ? issue.path.join('.') : 'profile';
+      return field + ': ' + issue.message;
+    });
+    return json({ error: 'Correct these profile fields before saving: ' + fields.join('; ') }, { status: 400 });
+  }
   try {
     updateConfirmedResumeProfile(parsed.data);
     const profile = getConfirmedResumeProfile();
