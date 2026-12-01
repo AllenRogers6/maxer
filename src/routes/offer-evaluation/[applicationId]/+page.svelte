@@ -520,7 +520,7 @@
   .offer-negotiation-preview { display: grid; gap: 10px; padding: 13px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); }
   .offer-negotiation-preview h3 { margin: 0 0 4px; font-size: 14px; }
   .offer-negotiation-preview .section-heading p { margin: 0; color: var(--mx-muted); font-size: 11px; }
-  .offer-negotiation-preview pre { max-height: 360px; overflow: auto; margin: 0; padding: 12px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-panel); color: var(--mx-text); font: inherit; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .offer-negotiation-preview pre { max-height: 360px; overflow: auto; margin: 0; padding: 12px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); color: var(--mx-text); font: inherit; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
   .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .section-heading h2 { margin: 2px 0 5px; font-size: 17px; }
   .section-heading p:not(.eyebrow) { margin: 0; max-width: 760px; color: var(--mx-muted); font-size: 11px; line-height: 1.55; }
