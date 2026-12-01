@@ -79,18 +79,11 @@ const freemiumResource = (
 });
 
 const GENERAL_RESOURCES: CareerGuideResource[] = [
-  freeResource('O*NET occupation profile', 'https://www.onetonline.org/', 'Official occupation data', 'Review the occupation’s tasks, skills, work activities, and related roles.', ['occupation', 'tasks', 'skills', 'duties']),
-  freeResource('CareerOneStop', 'https://www.careeronestop.org/', 'U.S. Department of Labor', 'Compare career pathways, local training, credentials, and workforce services.', ['training', 'workforce', 'career pathway']),
-  freeResource('USAGov free job training guide', 'https://www.usa.gov/job-training', 'Public workforce guidance', 'Find state and federal job-training programs and learn how to check eligibility and costs.', ['free training', 'workforce', 'government']),
-  freeResource('SkillsCommons open training library', 'https://www.skillscommons.org/', 'Community-college open education', 'Search contributed, openly available workforce training materials across technical and professional subjects.', ['open education', 'workforce', 'community college']),
   freeResource('OpenStax open textbooks', 'https://openstax.org/subjects', 'Open textbooks', 'Use free, peer-reviewed textbooks to build foundational knowledge before paying for a program.', ['textbooks', 'foundations', 'open education']),
-  freeResource('Public library learning resources', 'https://www.worldcat.org/libraries', 'Local learning', 'Find nearby libraries that may provide free books, databases, career workshops, and learning support.', ['library', 'local', 'workshops'], 'Library services are no-cost in many communities; cards, residency rules, and access to specific databases vary.')
 ];
 
 const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
   '11': [
-    freeResource('SBA Learning Platform', 'https://www.sba.gov/sba-learning-platform', 'Business and management', 'Free learning materials for business planning, operations, finance, and management.', ['business', 'operations', 'management', 'small business']),
-    freeResource('SCORE free mentoring', 'https://www.score.org/find-mentor', 'Practitioner community', 'Request no-cost mentoring from experienced business professionals; mentor availability and fit vary by location.', ['mentor', 'small business', 'leadership', 'operations']),
     freeResource('OpenStax business textbooks', 'https://openstax.org/subjects/business', 'Open textbooks', 'Free textbooks for business, management, economics, and related foundations.', ['business', 'management', 'economics'])
   ],
   '13': [
@@ -110,24 +103,20 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
   '19': [
     freeResource('OpenStax science textbooks', 'https://openstax.org/subjects/science', 'Open science textbooks', 'Use free, peer-reviewed material for biology, chemistry, physics, and related foundations.', ['science', 'biology', 'chemistry', 'physics']),
     freeResource('MIT OpenCourseWare science', 'https://ocw.mit.edu/', 'Open course materials', 'Browse free science and research course materials, lectures, problem sets, and readings.', ['science', 'research', 'math']),
-    freeResource('Zooniverse citizen science', 'https://www.zooniverse.org/', 'Community research projects', 'Contribute to real research projects with scientists and other volunteers; project prerequisites vary.', ['citizen science', 'research', 'community', 'volunteer'])
   ],
   '21': [
     freeResource('SAMHSA Prevention Training Now', 'https://www.samhsa.gov/technical-assistance/sptac/prevention-training-now', 'Public-service training', 'Complete free, self-paced modules for substance-use prevention practitioners.', ['behavioral health', 'prevention', 'social services']),
     freeResource('SocialWorkersToolbox free practice library', 'https://www.socialworkerstoolbox.com/', 'Free social-work practice library', 'Browse free downloadable worksheets, assessment aids, conversation prompts, therapeutic activities, and practical tools for social workers and related professionals.', ['social work', 'case work', 'assessment', 'practice', 'community']),
     freeResource('NASW Social Work Talks podcast', 'https://www.socialworkers.org/podcast', 'Social-work practitioner podcast', 'Listen to free conversations with social workers and subject-matter experts about current practice, policy, ethics, and professional issues.', ['social work', 'podcast', 'practice', 'professional development']),
-    freeResource('Child Welfare Information Gateway', 'https://www.childwelfare.gov/', 'Public-service reference', 'Find federal child-welfare publications, practice resources, and training information.', ['social work', 'child welfare', 'human services']),
     freeResource('r/socialwork community', 'https://www.reddit.com/r/socialwork/', 'Practitioner community', 'Read peer discussions about social-work practice, education, and career pathways; verify legal and clinical guidance with official sources.', ['social work', 'community', 'practice'])
   ],
   '23': [
     freeResource('Cornell Legal Information Institute', 'https://www.law.cornell.edu/', 'Legal reference', 'Read free legal information and primary-law references for learning and research.', ['law', 'legal research', 'statutes']),
-    freeResource('CourtListener', 'https://www.courtlistener.com/', 'Open legal research', 'Search free opinions, dockets, and legal-research materials to learn how legal sources are organized.', ['law', 'court opinions', 'research']),
     freeResource('Law Stack Exchange', 'https://law.stackexchange.com/', 'Legal community Q&A', 'Explore community discussions about legal concepts; it is educational discussion, not legal advice.', ['law', 'legal', 'community'])
   ],
   '25': [
     freeResource('OER Commons', 'https://www.oercommons.org/', 'Educator community library', 'Search and share free, open lesson plans, classroom activities, and learning materials.', ['teaching', 'lesson plans', 'open education', 'community']),
     freeResource('Khan Academy', 'https://www.khanacademy.org/', 'Teaching and subject foundations', 'Use free practice lessons and exercises to review material or prepare supplementary instruction.', ['teaching', 'math', 'science', 'tutoring']),
-    freeResource('Edutopia', 'https://www.edutopia.org/', 'Educator community resources', 'Explore free classroom strategies, case studies, and practitioner stories from educators.', ['teaching', 'classroom', 'pedagogy', 'community']),
     freeResource('r/Teachers community', 'https://www.reddit.com/r/Teachers/', 'Educator community', 'Read peer discussions about classroom practice and teaching careers; check advice against district and licensing requirements.', ['teachers', 'community', 'classroom'])
   ],
   '27': [
@@ -143,20 +132,13 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
   ],
   '33': [
     freeResource('FEMA Independent Study Program', 'https://training.fema.gov/programs/independent-study/', 'Free emergency management courses', 'Take self-paced FEMA Independent Study courses offered free to the public; some advanced or classroom programs have separate eligibility.', ['emergency management', 'public safety', 'incident command']),
-    freeResource('FEMA NIMS guidance', 'https://www.fema.gov/emergency-managers/nims', 'Incident management reference', 'Learn the National Incident Management System framework and terminology used in coordinated response.', ['NIMS', 'incident command', 'public safety']),
   ],
   '35': [
-    freeResource('FDA Food Code', 'https://www.fda.gov/food/retail-food-protection/fda-food-code', 'Food safety reference', 'Use the FDA model food code as a free reference; local jurisdictions adopt and amend their own rules.', ['food safety', 'restaurant', 'kitchen']),
-    freeResource('ChefTalk community forums', 'https://cheftalk.com/', 'Culinary practitioner community', 'Discuss cooking, kitchen work, equipment, and professional food-service questions with other cooks and chefs.', ['culinary', 'chef', 'kitchen', 'community']),
-    freeResource('USDA Food Safety resources', 'https://www.fsis.usda.gov/food-safety', 'Food safety reference', 'Review free food-safety guidance for safe handling, preparation, and storage.', ['food safety', 'hospitality', 'food service'])
   ],
   '37': [
-    freeResource('EPA Integrated Pest Management', 'https://www.epa.gov/safepestcontrol/integrated-pest-management-ipm-principles', 'Environmental and grounds-care reference', 'Learn prevention-focused pest management principles and safer approaches to pest control.', ['groundskeeping', 'pest management', 'environment']),
     freeResource('USDA Cooperative Extension', 'https://extension.org/', 'Community extension network', 'Find public university extension education and local expertise for land, plants, food systems, and environmental work.', ['extension', 'landscaping', 'horticulture', 'community'])
   ],
   '41': [
-    freeResource('HubSpot Academy', 'https://academy.hubspot.com/', 'Free sales and marketing courses', 'Access free online training and learning paths for marketing, sales, customer service, and business software.', ['marketing', 'sales', 'CRM', 'content']),
-    freeResource('Google Skillshop', 'https://skillshop.withgoogle.com/', 'Digital advertising and analytics', 'Learn Google Ads, Analytics, and related tools through free self-paced training; confirm exam or credential costs before registering.', ['marketing', 'analytics', 'advertising']),
     freeResource('r/sales community', 'https://www.reddit.com/r/sales/', 'Sales practitioner community', 'Read peer discussions about prospecting, account management, sales operations, and professional development.', ['sales', 'account management', 'community'])
   ],
   '43': [
@@ -164,8 +146,6 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
     freemiumResource('Microsoft Learn', 'https://learn.microsoft.com/training/', 'Free productivity and technology training', 'Use free self-paced modules for Excel-related workflows, Microsoft 365, data, and business applications.', 'Learning modules are free; optional Microsoft certification exams have separate fees.', ['office', 'excel', 'productivity', 'microsoft'])
   ],
   '45': [
-    freeResource('USDA Cooperative Extension', 'https://extension.org/', 'Community agriculture education', 'Connect with public university extension resources and local expertise in agriculture, plants, food systems, and natural resources.', ['agriculture', 'farming', 'horticulture', 'community']),
-    freeResource('ATTRA Sustainable Agriculture', 'https://attra.ncat.org/', 'Free agriculture knowledge base', 'Explore practical publications, webinars, and technical assistance for sustainable agriculture; some services may have eligibility limits.', ['agriculture', 'soil', 'livestock', 'sustainable']),
     freeResource('USDA NRCS Conservation Practice Standards', 'https://www.nrcs.usda.gov/resources/guides-and-instructions', 'Official agricultural reference', 'Study conservation planning and land-management standards relevant to agricultural and natural-resource roles.', ['conservation', 'soil', 'land management'])
   ],
   '47': [
@@ -176,7 +156,6 @@ const RESOURCES_BY_GROUP: Record<string, CareerGuideResource[]> = {
     freeResource('SkillsCommons technical training library', 'https://www.skillscommons.org/', 'Open technical training', 'Search free workforce learning materials for installation, maintenance, repair, HVAC, and electrical subjects; verify that an item matches the specific equipment or trade.', ['repair', 'maintenance', 'technical training', 'HVAC', 'electrical'])
   ],
   '51': [
-    freeResource('SkillsCommons manufacturing learning library', 'https://www.skillscommons.org/', 'Open manufacturing training', 'Search free open technical-education materials in industrial technology, manufacturing, and related areas; narrow the collection to the exact production process.', ['manufacturing', 'production', 'industrial', 'quality']),
     freeResource('OSHA safety and health topics', 'https://www.osha.gov/safety-management', 'Workplace safety reference', 'Review free safety guidance; required jobsite training and certifications may have separate costs.', ['manufacturing', 'safety', 'shop'])
   ],
   '53': [
@@ -536,7 +515,7 @@ export function buildCareerLearningGuide(career: Pick<CareerDetail, 'soc' | 'tit
   );
   for (const resource of [
     onetResource,
-    ...GENERAL_RESOURCES.slice(1),
+    ...GENERAL_RESOURCES,
     ...EXPANDED_GENERAL_RESOURCES,
     ...(RESOURCES_BY_GROUP[group] ?? []),
     ...(EXPANDED_GROUP_RESOURCES[group] ?? []),
