@@ -26,6 +26,8 @@ import {
   selectJunkieAriaOptions
 } from './junkie/index.js';
 
+import { getEmployerApplicationFieldSelectors } from './browser-assistance-field-selectors.js';
+
 export interface EmployerResumeAutofillResult {
   triggered: boolean;
   reason: string;
@@ -194,7 +196,8 @@ export async function autofillConfirmedProfileForSession(
   const pageUrl = currentPageUrl.origin + currentPageUrl.pathname;
   const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   session.questionCache = null;
-  const rawControls = await session.page.locator(selector).evaluateAll((elements) =>
+  const fieldSelectors = getEmployerApplicationFieldSelectors(currentPageUrl.hostname);
+  const rawControls = await session.page.locator(selector).evaluateAll((elements, fieldSelectors) =>
     elements.map((element, index) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const uid = 'maxer-control-' + index;
@@ -235,38 +238,7 @@ export async function autofillConfirmedProfileForSession(
       const selectedValue = role === 'combobox' || verifiedInputValue
         ? selectedLabels.join(', ') || selectedHiddenValues.join(', ') || control.getAttribute('aria-valuetext')?.trim() || verifiedInputValue
         : '';
-        const host = location.hostname.toLowerCase();
-        const providerContainerSelector = host.endsWith('.lever.co')
-          ? '.application-field, .application-question, .application-field__container'
-          : host === 'jobs.ashbyhq.com' || host.endsWith('.ashbyhq.com')
-            ? '[data-testid*="application-form-field"], [data-testid*="application-field"], [data-testid*="question"]'
-            : host.endsWith('.myworkdayjobs.com') || host.endsWith('.myworkdaysite.com')
-                ? '[data-automation-id="formField"]'
-                : host.endsWith('.icims.com')
-                  ? '.iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField, #jobapp .form-group, #icims_form .form-group'
-                  : host === 'jobs.smartrecruiters.com' || host.endsWith('.smartrecruiters.com')
-                    ? '[data-test*="field"], [data-test*="question"]'
-                    : host.endsWith('.greenhouse.io')
-                        ? '#application_form .field, #application_form .application-field'
-                        : '';
-        const containerSelector = [
-          providerContainerSelector,
-          '[data-automation-id="formField"]',
-          '[data-testid*="field"]',
-          '[data-testid*="question"]',
-          '[data-test*="field"]',
-          '[data-test*="question"]',
-          '[data-qa*="field"]',
-          '[data-qa*="question"]',
-          '[data-field]',
-          '[data-field-id]',
-          '.field',
-          '.form-field',
-          '.form-group',
-          '.application-field',
-          '.application-question'
-        ].filter(Boolean).join(', ');
-        const container = control.closest(containerSelector);
+      const container = control.closest(fieldSelectors.containerSelector);
       const containerControls = container
         ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
             item.getClientRects().length > 0 &&
@@ -277,13 +249,8 @@ export async function autofillConfirmedProfileForSession(
       const associatedLabel = control.id
         ? Array.from(document.querySelectorAll('label')).find((label) => label.htmlFor === control.id)?.textContent ?? ''
         : '';
-      const providerLabelSelector = host.endsWith('.lever.co')
-        ? '.application-field__label, .application-question__label'
-        : host.endsWith('.icims.com')
-          ? '.iCIMS_JobAppFormFieldLabel, .iCIMS_JobApplication_FormFieldLabel'
-          : '[data-automation-id="prompt"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"]';
       const containerLabel = container?.querySelector(
-        providerLabelSelector + ', label, legend, [data-automation-id="label"]'
+        fieldSelectors.providerLabelSelector + ', label, legend, [data-automation-id="label"]'
       )?.textContent ?? '';
       const containerDescription = container?.querySelector(
         '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
@@ -348,7 +315,8 @@ export async function autofillConfirmedProfileForSession(
         disabled: control.disabled,
         readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false
       };
-    })
+    }),
+    fieldSelectors
   );
 
   const controls = await Promise.all(rawControls.filter((control) => !control.isInternationalPhoneCountrySearch).map(async (control) => {
