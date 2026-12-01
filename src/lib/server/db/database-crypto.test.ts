@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { configureDatabaseEncryption, encryptPlaintextDatabase, getDatabaseEncryptionKey, hasPlaintextSqliteHeader } from './database-crypto.js';
+import { configureDatabaseEncryption, decryptDatabaseSecret, encryptDatabaseSecret, encryptPlaintextDatabase, getDatabaseEncryptionKey, hasPlaintextSqliteHeader } from './database-crypto.js';
 
 const directories: string[] = [];
 
@@ -84,6 +84,16 @@ describe('SQLCipher database encryption', () => {
       if (previousKey === undefined) delete process.env.MAXER_DATABASE_KEY;
       else process.env.MAXER_DATABASE_KEY = previousKey;
     }
+  });
+
+  it('encrypts external provider API keys with authenticated encryption', () => {
+    getDatabaseEncryptionKey();
+    const secret = 'provider-secret-test-value';
+    const encrypted = encryptDatabaseSecret(secret);
+    expect(encrypted).toMatch(/^v1:/);
+    expect(encrypted).not.toContain(secret);
+    expect(decryptDatabaseSecret(encrypted)).toBe(secret);
+    expect(() => decryptDatabaseSecret(encrypted.slice(0, -4) + 'AAAA')).toThrow('integrity check');
   });
 
   it('rejects keys that are not 256 bits', () => {
