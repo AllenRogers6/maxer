@@ -178,6 +178,7 @@ describe('saved resume document API and preview', () => {
     ];
     const created = await saveDocument(event(1, documentInput({
       title: 'CV · Jordan Taylor',
+      template: 'academic',
       content: {
         ...content,
         targetTitle: '',
