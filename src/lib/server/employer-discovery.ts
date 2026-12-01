@@ -17,7 +17,7 @@ export function isDiscoverySampleOnDomain(value: string, domain: string): boolea
 export const employerDiscoveryImportSchema = z.object({
   candidates: z.array(z.object({
     domain: z.string().trim().toLowerCase().min(3).max(253)
-      .regex(/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/),
+      .regex(/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
     jobPostingRecords: z.number().int().min(0).max(10000000),
     samples: z.array(z.string().url().max(2048)).max(5).default([]),
     files: z.array(z.string().trim().max(200)).max(100).default([])

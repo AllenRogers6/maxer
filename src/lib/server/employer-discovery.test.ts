@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { employerDiscoveryImportSchema, isDiscoverySampleOnDomain, resolveEmployerDiscovery } from './employer-discovery.js';
 
+describe('WDC employer discovery import schema', () => {
   it('validates bounded discovery imports through the shared route schema', () => {
     const valid = employerDiscoveryImportSchema.safeParse({
       candidates: [{
@@ -22,6 +23,7 @@ import { employerDiscoveryImportSchema, isDiscoverySampleOnDomain, resolveEmploy
     }).success).toBe(false);
     expect(employerDiscoveryImportSchema.safeParse({ candidates: [] }).success).toBe(false);
   });
+});
 
 describe('WDC employer discovery sample validation', () => {
   it('accepts the canonical domain and its www host', () => {
