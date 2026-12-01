@@ -7,7 +7,7 @@ import { DELETE as deleteResume, GET as downloadResume } from '../../routes/api/
 import { POST as extractResume, PUT as confirmProfile } from '../../routes/api/resumes/[id]/extract/+server.js';
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
-import { PUT as updateManualProfile } from '../../routes/api/profile/+server.js';
+import { GET as getManualProfile, PUT as updateManualProfile } from '../../routes/api/profile/+server.js';
 import { getConfirmedResumeProfile, MAX_RESUME_BYTES } from './resumes.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
@@ -144,6 +144,7 @@ describe('private resume document API', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       confirmed: true,
+      persisted: true,
       profile: {
         phoneCountry: 'US',
         country: 'United States',
@@ -159,6 +160,13 @@ describe('private resume document API', () => {
       phoneCountry: 'US',
       country: 'United States'
     });
+    const readback = await getManualProfile(event('GET', '/api/profile'));
+    expect(readback.status).toBe(200);
+    expect(await readback.json()).toMatchObject({
+      persisted: true,
+      profile: { fullName: 'Jane Doe', phoneCountry: 'US', postalCode: '55420' }
+    });
+    expect((await getManualProfile(event('GET', '/api/profile', { ownerId: null }))).status).toBe(401);
   });
 
   it('requires authentication for listing and upload', async () => {
