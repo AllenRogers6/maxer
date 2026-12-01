@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { createBehaviorProfile } from './job-matching.js';
-import { assessJobQuality, cosineSimilarity } from './recommendation-platform.js';
+import { assessJobQuality, cosineSimilarity, onetSimilarity } from './recommendation-platform.js';
 import {
   diversifyRecommendations,
   rankRecommendations,
@@ -83,6 +83,12 @@ function job(overrides: Partial<RecommendationJob> = {}): RecommendationJob {
 }
 
 describe('recommendation behavior signals', () => {
+  it('preserves exact O*NET aliases through the current similarity lookup', () => {
+    expect(onetSimilarity('Customer Service Rep', 'Customer Support Agent')).toBe(1);
+    expect(onetSimilarity('Help Desk Analyst', 'Computer User Support Specialists')).toBe(1);
+    expect(onetSimilarity('Warehouse Worker', 'Retail Salesperson')).toBe(0);
+  });
+
   it('weights positive application outcomes more strongly and decays older behavior', () => {
     const profile = createBehaviorProfile([
       { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'saved', ageDays: 0 },
