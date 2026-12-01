@@ -1338,7 +1338,7 @@ function validateExternalProviderBaseUrl(value: string): string {
       url.hostname.endsWith('.local') || url.hostname.endsWith('.internal')) {
     throw new Error('External AI providers must use a public HTTPS endpoint on port 443 without embedded credentials, query parameters, or fragments.');
   }
-  const normalizedPath = url.pathname.replace(/\\/+$/, '');
+  const normalizedPath = url.pathname.replace(/\/+$/, '');
   if (normalizedPath.split('/').some((part) => part === '.' || part === '..')) {
     throw new Error('The external API base URL contains an invalid path.');
   }
@@ -1353,15 +1353,13 @@ async function saveSettings(patch: LocalAiSettingsPatch): Promise<LocalAiSetting
   if (clearProviderApiKey) encryptedProviderApiKey = null;
   else if (providerApiKey !== undefined && providerApiKey.length) {
     const key = providerApiKey.trim();
-    if (!key || key.length > 512 || /\\s/.test(key)) throw new Error('The external AI API key must contain 1 to 512 non-whitespace characters.');
+    if (!key || key.length > 512 || /\s/.test(key)) throw new Error('The external AI API key must contain 1 to 512 non-whitespace characters.');
     encryptedProviderApiKey = encryptDatabaseSecret(key);
   }
   next.providerApiBaseUrl = validateExternalProviderBaseUrl(next.providerApiBaseUrl);
   if (next.providerModel && !/^[A-Za-z0-9._:/-]{1,120}$/.test(next.providerModel)) {
     throw new Error('The external AI model identifier contains unsupported characters.');
   }
-  if (next.provider === 'openai' && !(encryptedProviderApiKey === null ? false : encryptedProviderApiKey !== undefined || current.providerApiKeyConfigured || Boolean(process.env.MAXER_OPENAI_API_KEY?.trim()))) {
-    // Saving provider selection without credentials is allowed; availability remains false until a key is supplied.
   }
   next.providerApiKeyConfigured = encryptedProviderApiKey === null ? false :
     encryptedProviderApiKey !== undefined ? true : current.providerApiKeyConfigured;
@@ -1431,13 +1429,14 @@ async function saveSettings(patch: LocalAiSettingsPatch): Promise<LocalAiSetting
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
     'UPDATE local_ai_settings SET provider = ?, provider_api_base_url = ?, provider_model = ?, provider_api_key = COALESCE(?, provider_api_key), enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, custom_model_sha256 = ?, runtime_path = ?, runtime_sha256 = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
-  ).run(next.provider, next.providerApiBaseUrl, next.providerModel || null, encryptedProviderApiKey, Number(next.enabled), next.modelId, next.customModelPath || null, next.customModelName.trim().slice(0, 80) || null,
+  ).run(next.provider, next.providerApiBaseUrl, next.providerModel || null, encryptedProviderApiKey ?? null, Number(next.enabled), next.modelId, next.customModelPath || null, next.customModelName.trim().slice(0, 80) || null,
     next.customModelSha256 || null, next.runtimePath || null, next.runtimeSha256 || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
     next.reasoningEffort, next.maxOutputTokens, next.temperature, next.topP, next.repeatPenalty,
     Number(next.includeJobDescription), Number(next.includeExperience), Number(next.includeSkills), Number(next.includeEducation),
     Number(next.includeCertifications), Number(next.includeProjects), Number(next.includeVolunteerExperience), Number(next.includeAwards),
     Number(next.includeLanguages), Number(next.allowResumeSummaryEditing), Number(next.allowResumeExperienceEditing),
     Number(next.allowResumeSkillsEditing), Number(next.allowCoverLetterEditing), Number(next.abliteratedSearchEnabled), Number(next.searchEnabled), next.searchEndpoint, next.setupCompletedAt, timestamp);
+   if (clearProviderApiKey) getDatabase().sqlite.prepare('UPDATE local_ai_settings SET provider_api_key = NULL WHERE id = 1').run();
   if (!next.enabled || next.provider !== 'local' || next.modelId !== current.modelId || next.customModelPath !== current.customModelPath ||
       next.runtimePath !== current.runtimePath || next.contextTokens !== current.contextTokens || next.performanceMode !== current.performanceMode ||
       next.threads !== current.threads || next.gpuLayers !== current.gpuLayers || next.maxMemoryPercent !== current.maxMemoryPercent) stopLocalAiServer();
@@ -1566,12 +1565,18 @@ export async function getLocalAiOverview() {
       const modelDiskRequirementBytes = installed ? 0 : getModelDiskRequirement(downloadSizeBytes);
       const diskRequirementBytes = modelDiskRequirementBytes + runtimeDiskReserveBytes;
       const diskEnough = hasSufficientDiskSpace(hardware.storage.availableBytes, diskRequirementBytes);
+      const compatible = localModelFitsHardware(model, hardware);
+      const installabilityReason = !compatible ? 'hardware_incompatible' as const
+        : installed && runtimeVerified ? null
+          : !runtimeRepairable ? 'external_runtime_unverified' as const
+            : diskEnough === false ? 'insufficient_storage' as const
+              : diskEnough === null ? 'storage_unknown' as const : null;
       return {
         ...model,
         installed,
-        compatible: localModelFitsHardware(model, hardware),
-        installable: localModelFitsHardware(model, hardware) &&
-          ((installed && runtimeVerified) || (runtimeRepairable && diskEnough === true)),
+        compatible,
+        installable: installabilityReason === null,
+        installabilityReason,
         downloadSizeBytes,
         diskRequirementBytes,
         diskEnough,
@@ -1588,11 +1593,17 @@ export async function getLocalAiOverview() {
     recommendation: {
       ...recommendation,
       compatible: localModelFitsHardware(recommendation, hardware),
+      installabilityReason: !localModelFitsHardware(recommendation, hardware) ? 'hardware_incompatible' as const
+        : runtimeVerified && recommendedModelInstalled ? null
+          : !runtimeRepairable ? 'external_runtime_unverified' as const
+            : hasSufficientDiskSpace(hardware.storage.availableBytes,
+              (recommendedModelInstalled ? 0 : getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))) + runtimeDiskReserveBytes) === null ? 'storage_unknown' as const
+              : hasSufficientDiskSpace(hardware.storage.availableBytes,
+                (recommendedModelInstalled ? 0 : getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))) + runtimeDiskReserveBytes) === false ? 'insufficient_storage' as const : null,
       installable: localModelFitsHardware(recommendation, hardware) &&
-        (runtimeVerified && recommendedModelInstalled) || (runtimeRepairable && hasSufficientDiskSpace(
-          hardware.storage.availableBytes,
-          (recommendedModelInstalled ? 0 : getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))) + runtimeDiskReserveBytes
-        ) === true)
+        ((runtimeVerified && recommendedModelInstalled) ||
+          (runtimeRepairable && hasSufficientDiskSpace(hardware.storage.availableBytes,
+            (recommendedModelInstalled ? 0 : getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))) + runtimeDiskReserveBytes) === true))
     },
     jobMatchingModel: {
       ...RECOMMENDATION_EMBEDDING_MODEL,
