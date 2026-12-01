@@ -21,7 +21,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Career assessment, occupational fit, and learning resources | [Find My Career](find-my-career.md) |
 | Discovery matching and freshness | [Discovery intelligence](discovery-intelligence.md) |
 | Labor-market indicators | [Labor-market insights](labor-market-insights.md) |
-| Resume, cover-letter, and Resume Studio workflows | [Resume and cover-letter workflows](resume-and-cover-letter-workflows.md) |
+| Resume, CV, cover-letter, Resume Studio, and CV Studio workflows | [Resume and cover-letter workflows](resume-and-cover-letter-workflows.md) |
 | Application preparation and browser assistance | [Application automation](application-automation.md) |
 | Upcoming application dates, career tasks, personal events, and calendar export | [Coming Up planner](coming-up.md) |
 | Offer terms, priorities, and negotiation planning | [Offer evaluation and negotiation](offer-evaluation.md) |
