@@ -819,6 +819,11 @@
   let localAiTesting = false;
   let localAiTimer: ReturnType<typeof setInterval> | undefined;
   type LocalAiCatalogResult = { id: string; url: string; description: string; license: string; downloads: number; likes: number; lastModified: string | null; tags: string[]; abliterated: boolean };
+  type LocalAiGgufFile = { filename: string; sizeBytes: number; sha256: string };
+  type LocalAiRepositoryFiles = { repository: string; revision: string; license: string; files: LocalAiGgufFile[] };
+  let modelSearchRepositoryFiles: LocalAiRepositoryFiles | null = null;
+  let modelSearchLicenseAccepted = false;
+  let modelInstallBusy = false;
   let modelSearchQuery = '';
   let modelSearchResults: LocalAiCatalogResult[] = [];
   let modelSearchBusy = false;
@@ -881,6 +886,64 @@
       modelSearchError = error instanceof Error ? error.message : 'Model search could not be completed.';
     } finally {
       modelSearchBusy = false;
+    }
+  }
+
+  async function browseLocalAiModelFiles(repository: string) {
+    modelSearchBusy = true;
+    modelSearchError = '';
+    modelSearchNotice = '';
+    modelSearchRepositoryFiles = null;
+    modelSearchLicenseAccepted = false;
+    try {
+      const response = await fetch('/api/local-ai/search', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ repository })
+      });
+      const result = await response.json() as { repositoryFiles?: LocalAiRepositoryFiles; error?: string };
+      if (!response.ok || !result.repositoryFiles) throw new Error(result.error ?? 'The repository GGUF files could not be verified.');
+      modelSearchRepositoryFiles = result.repositoryFiles;
+      modelSearchNotice = result.repositoryFiles.files.length
+        ? result.repositoryFiles.files.length + ' checksum-verifiable GGUF file(s) found. Review the license and choose a quantization that fits your RAM.'
+        : 'No GGUF files with verifiable SHA-256 metadata were found in this repository.';
+    } catch (error) {
+      modelSearchError = error instanceof Error ? error.message : 'The repository files could not be verified.';
+    } finally {
+      modelSearchBusy = false;
+    }
+  }
+
+  async function installCommunityModelFile(file: LocalAiGgufFile) {
+    if (!modelSearchRepositoryFiles || !modelSearchLicenseAccepted || modelInstallBusy || localAiInstallRunning) return;
+    modelInstallBusy = true;
+    modelSearchError = '';
+    modelSearchNotice = '';
+    try {
+      const repositoryFiles = modelSearchRepositoryFiles;
+      const response = await fetch('/api/local-ai/community', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          repository: repositoryFiles.repository,
+          revision: repositoryFiles.revision,
+          filename: file.filename,
+          sizeBytes: file.sizeBytes,
+          sha256: file.sha256,
+          license: repositoryFiles.license,
+          licenseAccepted: true
+        })
+      });
+      const result = await response.json() as { install?: NonNullable<PageData['localAi']['install']>; error?: string };
+      if (!response.ok || !result.install) throw new Error(result.error ?? 'The community model installation could not start.');
+      localAiOverview = { ...localAiOverview, install: result.install };
+      if (localAiTimer) clearInterval(localAiTimer);
+      localAiTimer = setInterval(() => { void refreshLocalAi(); }, 1000);
+      modelSearchNotice = 'Installing and testing ' + file.filename + '. Maxer will select it only after the verified download completes.';
+    } catch (error) {
+      modelSearchError = error instanceof Error ? error.message : 'The community model installation could not start.';
+    } finally {
+      modelInstallBusy = false;
     }
   }
 
@@ -956,6 +1019,7 @@
       const result = await response.json() as { overview?: PageData['localAi']; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI status could not be loaded.');
       localAiOverview = result.overview;
+      if (result.overview.install?.kind === 'community-model') localAiSettings = { ...result.overview.settings };
       recommendationEmbeddingDimensions = result.overview.retrievalPreferences.embeddingDimensions;
       recommendationRerankerEnabled = result.overview.retrievalPreferences.rerankerEnabled;
       if (localAiOverview.install?.status !== 'running') {
@@ -1186,10 +1250,12 @@
     localAiError = '';
     try {
       const response = await fetch('/api/local-ai/test', { method: 'POST' });
-      const result = await response.json() as { error?: string; response?: string; elapsedMs?:number };
-      if (!response.ok) throw new Error(result.error ?? 'Local AI test failed.');
+      const result = await response.json() as { error?: string; response?: string; elapsedMs?: number; provider?: string; model?: string };
+      if (!response.ok) throw new Error(result.error ?? 'AI provider test failed.');
       await refreshLocalAi();
-      localAiNotice = 'Local model test passed in ' + (result.elapsedMs ?? 0).toFixed(0) + ' ms: ' + (result.response ?? 'No response text.');
+      localAiNotice = result.provider
+        ? result.provider + ' connection passed for ' + (result.model ?? 'the selected model') + ' in ' + (result.elapsedMs ?? 0).toFixed(0) + ' ms: ' + (result.response ?? 'No response text.')
+        : 'Local model test passed in ' + (result.elapsedMs ?? 0).toFixed(0) + ' ms: ' + (result.response ?? 'No response text.');
     } catch (error) {
       localAiError = error instanceof Error ? error.message : 'Local AI test failed.';
     } finally {
@@ -2051,9 +2117,31 @@
               <p class="fine-print">{model.description || 'No repository description provided.'}</p>
               <p class="fine-print">License: {model.license} · Downloads: {model.downloads.toLocaleString()} · Likes: {model.likes.toLocaleString()}</p>
               {#if model.lastModified}<p class="fine-print">Last updated: {new Date(model.lastModified).toLocaleDateString()}</p>{/if}
+              <button class="secondary" type="button" onclick={() => browseLocalAiModelFiles(model.id)} disabled={modelSearchBusy || modelInstallBusy || localAiInstallRunning}>Browse installable GGUF files</button>
             </li>
           {/each}
         </ul>
+      {/if}
+      {#if modelSearchRepositoryFiles}
+        <section class="application-preparation">
+          <h4>{modelSearchRepositoryFiles.repository}</h4>
+          <p class="fine-print">Pinned revision: <code>{modelSearchRepositoryFiles.revision}</code> · Declared license: <strong>{modelSearchRepositoryFiles.license}</strong></p>
+          <p class="fine-print">Review the <a href={'https://huggingface.co/' + modelSearchRepositoryFiles.repository} target="_blank" rel="noreferrer">model card and license</a>. Community model files are third-party artifacts. Maxer checks the repository revision, file size, GGUF header, and SHA-256 before selecting a download; it does not independently audit model behavior.</p>
+          <label class="check-option"><input type="checkbox" bind:checked={modelSearchLicenseAccepted} /> I have reviewed and accept the declared {modelSearchRepositoryFiles.license} license for this model.</label>
+          {#if modelSearchRepositoryFiles.files.length}
+            <ul class="preparation-list">
+              {#each modelSearchRepositoryFiles.files as file (file.sha256)}
+                <li>
+                  <strong>{file.filename}</strong>
+                  <p class="fine-print">{formatLocalAiBytes(file.sizeBytes)} · SHA-256 <code>{file.sha256}</code></p>
+                  <button class="secondary" type="button" onclick={() => installCommunityModelFile(file)} disabled={!modelSearchLicenseAccepted || modelInstallBusy || localAiInstallRunning || !localAiOverview.inferencePlatform.supported}>{modelInstallBusy ? 'Starting…' : 'Install and test this model'}</button>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="fine-print">No public GGUF files with verifiable SHA-256 metadata were found. Maxer will not install an unverifiable download.</p>
+          {/if}
+        </section>
       {/if}
     </section>
     <section class="application-preparation">
@@ -2080,9 +2168,7 @@
     {#if localAiError}<p class="error" role="alert">{localAiError}</p>{/if}
     <div class="job-actions">
       <button class="primary" type="button" onclick={saveLocalAiSettings} disabled={localAiSaving || localAiInstallRunning}>{localAiSaving ? 'Saving…' : 'Save AI settings'}</button>
-      {#if localAiSettings.provider === 'local'}
-        <button class="secondary" type="button" onclick={testLocalAi} disabled={localAiTesting || !localAiOverview.providerInfo.available}>{localAiTesting ? 'Testing…' : 'Test local model'}</button>
-      {/if}
+      <button class="secondary" type="button" onclick={testLocalAi} disabled={localAiTesting || !localAiOverview.providerInfo.available}>{localAiTesting ? 'Testing…' : localAiSettings.provider === 'local' ? 'Test local model' : 'Test external provider'}</button>
       <button class="secondary" type="button" onclick={() => refreshLocalAi()} disabled={localAiInstallRunning}>Refresh hardware and status</button>
       <button class="danger-button" type="button" onclick={removeManagedLocalAi} disabled={localAiInstallRunning}>Remove downloaded AI files</button>
     </div>
