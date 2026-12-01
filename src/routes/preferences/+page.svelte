@@ -833,13 +833,17 @@
   type LocalAiRepositoryFiles = { repository: string; revision: string; license: string; files: LocalAiGgufFile[] };
   type LocalAiCommunityModelOption = LocalAiGgufFile & {
     id: string;
+    repository: string;
+    revision: string;
+    license: string;
     installable: boolean;
     installabilityReason: 'insufficient_storage' | 'storage_unknown' | null;
     diskRequirementBytes: number;
     quantization: string;
   };
   let modelSearchRepositoryFiles: LocalAiRepositoryFiles | null = null;
-  let modelSearchLicenseAccepted = false;
+  let modelSearchRepositories: LocalAiRepositoryFiles[] = [];
+  let modelSearchAcceptedRepositories: string[] = [];
   let modelSearchQuery = '';
   let modelSearchResults: LocalAiCatalogResult[] = [];
   let modelSearchBusy = false;
@@ -862,20 +866,25 @@
       : /cover|writing|general|advanced/i;
     return model.tasks.some((task) => terms.test(task));
   });
-  $: localAiWizardCommunityModels = (modelSearchRepositoryFiles?.files ?? []).map((file): LocalAiCommunityModelOption => {
-    const diskRequirementBytes = Math.ceil(file.sizeBytes + Math.max(512 * 1024 * 1024, file.sizeBytes * 0.08));
-    const availableStorageBytes = localAiOverview.hardware.storage.availableBytes;
-    const diskEnough = availableStorageBytes !== null && availableStorageBytes >= diskRequirementBytes;
-    const quantization = file.filename.match(/(?:IQ\d+_[A-Z0-9_]+|Q\d+_[A-Z0-9_]+|Q\d+|F16|BF16|FP16)/i)?.[0] ?? 'Unknown';
-    return {
-      ...file,
-      id: 'community:' + file.sha256,
-      installable: diskEnough,
-      installabilityReason: diskEnough ? null : availableStorageBytes === null ? 'storage_unknown' : 'insufficient_storage',
-      diskRequirementBytes,
-      quantization
-    };
-  });
+  $: localAiWizardCommunityModels = modelSearchRepositories.flatMap((repository) =>
+    repository.files.map((file): LocalAiCommunityModelOption => {
+      const diskRequirementBytes = Math.ceil(file.sizeBytes + Math.max(512 * 1024 * 1024, file.sizeBytes * 0.08));
+      const availableStorageBytes = localAiOverview.hardware.storage.availableBytes;
+      const diskEnough = availableStorageBytes !== null && availableStorageBytes >= diskRequirementBytes;
+      const quantization = file.filename.match(/(?:IQ\d+_[A-Z0-9_]+|Q\d+_[A-Z0-9_]+|Q\d+|F16|BF16|FP16)/i)?.[0] ?? 'Unknown';
+      return {
+        ...file,
+        id: 'community:' + repository.repository + ':' + file.sha256,
+        repository: repository.repository,
+        revision: repository.revision,
+        license: repository.license,
+        installable: diskEnough,
+        installabilityReason: diskEnough ? null : availableStorageBytes === null ? 'storage_unknown' : 'insufficient_storage',
+        diskRequirementBytes,
+        quantization
+      };
+    })
+  );
   $: localAiWizardSelectedCommunityModel = localAiWizardCommunityModels.find((model) => model.id === localAiWizardModelId) ?? null;
   $: localAiWizardSelectedModel = localAiOverview.models.find((model) => model.id === localAiWizardModelId);
   $: localAiWizardRuntimeApprovalBlocked = localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && !localAiOverview.runtimeRepairable;
@@ -889,7 +898,7 @@
   $: localAiWizardCanInstall = localAiWizardTask === 'job-matching'
     ? localAiOverview.jobMatchingModel.installable
     : localAiWizardSelectedCommunityModel
-      ? localAiWizardSelectedCommunityModel.installable && modelSearchLicenseAccepted
+      ? localAiWizardSelectedCommunityModel.installable && modelSearchAcceptedRepositories.includes(localAiWizardSelectedCommunityModel.repository)
       : Boolean(localAiWizardSelectedModel?.installable);
 
   function formatLocalAiBytes(value: number | null | undefined): string {
@@ -912,8 +921,6 @@
     modelSearchNotice = '';
     modelSearchResults = [];
     modelSearchRepositoryFiles = null;
-    modelSearchLicenseAccepted = false;
-    if (localAiWizardModelId.startsWith('community:')) localAiWizardModelId = localAiOverview.recommendation.id;
     try {
       if (localAiSettings.abliteratedSearchEnabled && !await saveLocalAiSettings()) return;
       const response = await fetch('/api/local-ai/search', {
@@ -947,9 +954,12 @@
       const result = await response.json() as { repositoryFiles?: LocalAiRepositoryFiles; error?: string };
       if (!response.ok || !result.repositoryFiles) throw new Error(result.error ?? 'The repository GGUF files could not be verified.');
       modelSearchRepositoryFiles = result.repositoryFiles;
-      modelSearchLicenseAccepted = false;
+      modelSearchRepositories = [
+        ...modelSearchRepositories.filter((item) => item.repository !== result.repositoryFiles!.repository),
+        result.repositoryFiles
+      ];
       if (result.repositoryFiles.files[0]) {
-        localAiWizardModelId = 'community:' + result.repositoryFiles.files[0].sha256;
+        localAiWizardModelId = 'community:' + result.repositoryFiles.repository + ':' + result.repositoryFiles.files[0].sha256;
       }
       modelSearchNotice = result.repositoryFiles.files.length
         ? result.repositoryFiles.files.length + ' checksum-verifiable GGUF file(s) found. Their RAM/CPU estimates are now available in the model picker.'
@@ -1101,7 +1111,7 @@
     localAiWizardNotice = '';
     const jobMatchingOnly = localAiWizardTask === 'job-matching';
     const selectedCommunityModel = localAiWizardSelectedCommunityModel;
-    if (selectedCommunityModel && !modelSearchLicenseAccepted) {
+    if (selectedCommunityModel && !modelSearchAcceptedRepositories.includes(selectedCommunityModel.repository)) {
       localAiWizardError = 'Review and accept the declared license for this Hugging Face model before downloading it.';
       localAiWizardBusy = false;
       return;
@@ -1119,14 +1129,14 @@
       return;
     }
     const modelOnly = localAiWizardModelOnly;
-    const communitySelection = selectedCommunityModel && modelSearchRepositoryFiles
+    const communitySelection = selectedCommunityModel
       ? {
-          repository: modelSearchRepositoryFiles.repository,
-          revision: modelSearchRepositoryFiles.revision,
+          repository: selectedCommunityModel.repository,
+          revision: selectedCommunityModel.revision,
           filename: selectedCommunityModel.filename,
           sizeBytes: selectedCommunityModel.sizeBytes,
           sha256: selectedCommunityModel.sha256,
-          license: modelSearchRepositoryFiles.license,
+          license: selectedCommunityModel.license,
           licenseAccepted: true as const
         }
       : null;
@@ -1647,7 +1657,7 @@
                 {#if localAiWizardCommunityModels.length}
                   <optgroup label="Hugging Face · verified GGUF files">
                     {#each localAiWizardCommunityModels as model (model.id)}
-                      <option value={model.id} disabled={!model.installable}>{model.filename} · {formatLocalAiBytes(model.sizeBytes)} download · {formatLocalAiBytes(model.estimatedRuntimeMemoryBytes)} runtime RAM · {model.compatibility === 'likely' ? 'likely fit' : model.compatibility === 'memory-pressure' ? 'low free RAM' : 'may not fit'}</option>
+                      <option value={model.id} disabled={!model.installable}>{model.repository} · {model.filename} · {formatLocalAiBytes(model.sizeBytes)} download · {formatLocalAiBytes(model.estimatedRuntimeMemoryBytes)} runtime RAM · {model.compatibility === 'likely' ? 'likely fit' : model.compatibility === 'memory-pressure' ? 'low free RAM' : 'may not fit'}</option>
                     {/each}
                   </optgroup>
                 {/if}
@@ -1656,7 +1666,7 @@
           </div>
           {#if localAiWizardSelectedCommunityModel}
             <div class="ai-model-summary">
-              <h3>{modelSearchRepositoryFiles?.repository} · {localAiWizardSelectedCommunityModel.filename}</h3>
+              <h3>{localAiWizardSelectedCommunityModel.repository} · {localAiWizardSelectedCommunityModel.filename}</h3>
               <p><strong>Download:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.sizeBytes)} · <strong>Quantization:</strong> {localAiWizardSelectedCommunityModel.quantization}</p>
               <p><strong>Estimated runtime memory:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.estimatedRuntimeMemoryBytes)} · <strong>Minimum system RAM:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.minimumMemoryBytes)}</p>
               <p><strong>Recommended currently available RAM:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.requiredAvailableMemoryBytes)} · <strong>Detected GPU memory:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.gpuMemoryAvailableBytes)}</p>
@@ -1713,7 +1723,12 @@
                 <p class="fine-print">Review the <a href={'https://huggingface.co/' + modelSearchRepositoryFiles.repository} target="_blank" rel="noreferrer">model card and license</a>. Maxer verifies the immutable revision, GGUF header, file size, and SHA-256, but does not independently audit third-party model behavior.</p>
                 {#if modelSearchRepositoryFiles.files.length}
                   <p>{modelSearchRepositoryFiles.files.length} checksum-verifiable GGUF file(s) loaded into the model picker. Select a quantization above to see its PC-fit estimate.</p>
-                  <label class="check-option"><input type="checkbox" bind:checked={modelSearchLicenseAccepted} /> I have reviewed and accept the declared {modelSearchRepositoryFiles.license} license for this model.</label>
+                  <label class="check-option"><input type="checkbox" checked={modelSearchAcceptedRepositories.includes(modelSearchRepositoryFiles.repository)} onchange={(event) => {
+                    const accepted = event.currentTarget.checked;
+                    modelSearchAcceptedRepositories = accepted
+                      ? [...new Set([...modelSearchAcceptedRepositories, modelSearchRepositoryFiles!.repository])]
+                      : modelSearchAcceptedRepositories.filter((repository) => repository !== modelSearchRepositoryFiles!.repository);
+                  }} /> I have reviewed and accept the declared {modelSearchRepositoryFiles.license} license for this repository.</label>
                 {:else}
                   <p class="fine-print">No public GGUF files with verifiable SHA-256 metadata were found. Maxer will not install an unverifiable download.</p>
                 {/if}
@@ -1733,8 +1748,8 @@
           <p><strong>Model:</strong> {localAiOverview.jobMatchingModel.name}</p>
           <p><strong>Files:</strong> Nomic GGUF model{#if !localAiWizardEmbeddingOnly} and the official llama.cpp runtime if one is not already configured{/if}.</p>
         {:else if localAiWizardSelectedCommunityModel}
-          <p><strong>Model:</strong> {modelSearchRepositoryFiles?.repository} · {localAiWizardSelectedCommunityModel.filename}</p>
-          <p><strong>Download:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.sizeBytes)} · {modelSearchRepositoryFiles?.license} · {localAiWizardSelectedCommunityModel.quantization}</p>
+          <p><strong>Model:</strong> {localAiWizardSelectedCommunityModel.repository} · {localAiWizardSelectedCommunityModel.filename}</p>
+          <p><strong>Download:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.sizeBytes)} · {localAiWizardSelectedCommunityModel.license} · {localAiWizardSelectedCommunityModel.quantization}</p>
           <p><strong>Estimated memory:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.estimatedRuntimeMemoryBytes)} runtime · {formatLocalAiBytes(localAiWizardSelectedCommunityModel.minimumMemoryBytes)} minimum system RAM</p>
           <p><strong>PC assessment:</strong> {localAiWizardSelectedCommunityModel.compatibility === 'likely' ? 'Likely fit' : localAiWizardSelectedCommunityModel.compatibility === 'memory-pressure' ? 'Potential fit after freeing RAM' : 'Exceeds conservative RAM/CPU estimate'}</p>
           <p class="fine-print">The selected file is downloaded and checksum-verified only. Runtime approval and a successful inference test are required before it can be used.</p>
