@@ -1655,13 +1655,14 @@ export async function getLocalAiOverview() {
   const jobMatchingModelPath = getRecommendationEmbeddingModelPath();
   const jobMatchingModelInstalled = Boolean(jobMatchingModelPath);
   const jobMatchingModelCompatible = localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware);
-  const jobMatchingModelDiskRequirementBytes = (jobMatchingModelInstalled ? 0 : getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes)) + runtimeDiskReserveBytes;
-  const jobMatchingModelDiskEnough = hasSufficientDiskSpace(hardware.storage.availableBytes, jobMatchingModelDiskRequirementBytes);
-  const jobMatchingModelInstallabilityReason = !jobMatchingModelCompatible ? 'hardware_incompatible' as const
-    : jobMatchingModelInstalled && runtimeVerified ? null
-      : !runtimeRepairable ? 'external_runtime_unverified' as const
-        : jobMatchingModelDiskEnough === false ? 'insufficient_storage' as const
-          : jobMatchingModelDiskEnough === null ? 'storage_unknown' as const : null;
+  const jobMatchingModelDownloadStatus = getLocalAiModelDownloadStatus(
+    RECOMMENDATION_EMBEDDING_MODEL.sizeBytes,
+    hardware.storage.availableBytes,
+    jobMatchingModelInstalled
+  );
+  const jobMatchingModelDiskRequirementBytes = jobMatchingModelDownloadStatus.diskRequirementBytes;
+  const jobMatchingModelDiskEnough = jobMatchingModelDownloadStatus.diskEnough;
+  const jobMatchingModelInstallabilityReason = jobMatchingModelDownloadStatus.installabilityReason;
   return {
     settings,
     hardware,
@@ -1701,7 +1702,7 @@ export async function getLocalAiOverview() {
       ...RECOMMENDATION_EMBEDDING_MODEL,
       installed: jobMatchingModelInstalled,
       compatible: jobMatchingModelCompatible,
-      installable: jobMatchingModelInstallabilityReason === null,
+      installable: jobMatchingModelDownloadStatus.installable,
       installabilityReason: jobMatchingModelInstallabilityReason,
       diskEnough: jobMatchingModelDiskEnough,
       diskRequirementBytes: jobMatchingModelDiskRequirementBytes,
@@ -2068,7 +2069,7 @@ async function hasVerifiedManagedModel(model: LocalAiModel): Promise<boolean> {
 }
 
 export async function startLocalAiInstall(
-  kind: 'recommended' | 'runtime' | 'model' | 'embedding',
+  kind: 'recommended' | 'runtime' | 'model' | 'embedding' | 'embedding-model',
   modelId?: string,
   options: { enableJobMatching?: boolean } = {}
 ): Promise<InstallState> {
@@ -2080,7 +2081,7 @@ export async function startLocalAiInstall(
     status: 'running',
     phase: 'assessment',
     message: 'Checking hardware, storage, and runtime requirements…',
-    modelId: kind === 'embedding' ? RECOMMENDATION_EMBEDDING_MODEL.id : modelId ?? null,
+    modelId: kind === 'embedding' || kind === 'embedding-model' ? RECOMMENDATION_EMBEDDING_MODEL.id : modelId ?? null,
     downloadedBytes: 0,
     totalBytes: null,
     error: null,
@@ -2116,7 +2117,7 @@ export async function startLocalAiInstall(
     }
     installState = {
       ...installState,
-      modelId: kind === 'runtime' ? null : kind === 'embedding' ? RECOMMENDATION_EMBEDDING_MODEL.id : chosen || null,
+      modelId: kind === 'runtime' ? null : kind === 'embedding' || kind === 'embedding-model' ? RECOMMENDATION_EMBEDDING_MODEL.id : chosen || null,
       phase: 'starting',
       message: 'Preparing the verified local AI installation…'
     };
@@ -2134,6 +2135,23 @@ export async function startLocalAiInstall(
 
   void (async () => {
     try {
+      if (kind === 'embedding-model') {
+        await installRecommendationEmbeddingModel();
+        const timestamp = new Date().toISOString();
+        await saveSettings({
+          setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? timestamp
+        });
+        setInstallState({
+          status: 'completed',
+          phase: 'complete',
+          message: 'The Nomic job-matching GGUF was downloaded and checksum-verified. It remains inactive until a compatible, approved runtime is configured and an embedding test succeeds.',
+          downloadedBytes: RECOMMENDATION_EMBEDDING_MODEL.sizeBytes,
+          totalBytes: RECOMMENDATION_EMBEDDING_MODEL.sizeBytes,
+          completedAt: timestamp
+        });
+        return;
+      }
+
       if (kind === 'embedding') {
         await ensureLocalAiRuntimeInstalled();
         await installRecommendationEmbeddingModel();
