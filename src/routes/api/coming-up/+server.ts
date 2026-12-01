@@ -7,20 +7,9 @@ import {
   scheduleCareerPlanTask
 } from '#lib/server/coming-up.js';
 import type { RequestHandler } from './$types.js';
+import { readJsonRequestBody } from '#lib/server/request-body.js';
 
 
-async function readBody(request: Request, maximumLength = 8192): Promise<unknown | Response> {
-  const declaredLength = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declaredLength) && declaredLength > maximumLength) {
-    return json({ error: 'Planner request is too large.' }, { status: 413 });
-  }
-  let raw: string;
-  try { raw = await request.text(); }
-  catch { return json({ error: 'Invalid planner request.' }, { status: 400 }); }
-  if (raw.length > maximumLength) return json({ error: 'Planner request is too large.' }, { status: 413 });
-  try { return JSON.parse(raw) as unknown; }
-  catch { return json({ error: 'Invalid planner request.' }, { status: 400 }); }
-}
 
 const dateTime = z.string().min(1).max(80).refine((value) => Number.isFinite(Date.parse(value)));
 const createSchema = z.discriminatedUnion('type', [
@@ -48,7 +37,7 @@ export const GET: RequestHandler = ({ locals }) => {
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  const body = await readBody(request);
+  const body = await readJsonRequestBody(request);
   if (body instanceof Response) return body;
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Provide a valid planner item and date.' }, { status: 400 });
