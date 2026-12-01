@@ -342,7 +342,12 @@ export function confirmResumeProfile(id: string, profile: ExtractedResumeProfile
   })();
   // The confirmed profile is durable before embedding work is scheduled.
   try {
+    // The confirmed profile is durable before embedding work is scheduled.
+  try {
     enqueueRecommendationTask('profile_embedding', 'resume-profile:' + randomUUID(), {}, 8);
+  } catch {
+    // Index refresh is recoverable and must not report the profile save as failed.
+  }
   } catch {
     // Index refresh is recoverable and must not report the profile save as failed.
   }
