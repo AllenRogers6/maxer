@@ -1360,7 +1360,6 @@ async function saveSettings(patch: LocalAiSettingsPatch): Promise<LocalAiSetting
   if (next.providerModel && !/^[A-Za-z0-9._:/-]{1,120}$/.test(next.providerModel)) {
     throw new Error('The external AI model identifier contains unsupported characters.');
   }
-  }
   next.providerApiKeyConfigured = encryptedProviderApiKey === null ? false :
     encryptedProviderApiKey !== undefined ? true : current.providerApiKeyConfigured;
   if (!['local', 'openai'].includes(next.provider)) throw new Error('Choose a supported AI provider.');
