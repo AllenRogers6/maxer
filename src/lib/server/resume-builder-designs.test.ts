@@ -62,6 +62,7 @@ afterAll(() => {
 describe('saved Resume Studio designs', () => {
   it('creates and lists named designs with icon and layout settings', () => {
     const saved = saveResumeBuilderDesign({
+      studioKind: 'resume',
       name: 'Teal Portfolio',
       description: 'A compact teal design with section icons.',
       template: 'modern',
@@ -80,6 +81,7 @@ describe('saved Resume Studio designs', () => {
 
   it('updates with version checks and deletes without leaving stale entries', () => {
     const saved = saveResumeBuilderDesign({
+      studioKind: 'resume',
       name: 'First design',
       description: '',
       template: 'ats',
@@ -87,6 +89,7 @@ describe('saved Resume Studio designs', () => {
     });
     const updated = saveResumeBuilderDesign({
       id: saved.id,
+      studioKind: 'resume',
       expectedVersion: saved.version,
       name: 'Updated design',
       description: 'Reworked layout.',
@@ -98,13 +101,14 @@ describe('saved Resume Studio designs', () => {
     expect(updated.template).toBe('executive');
     expect(() => saveResumeBuilderDesign({
       id: saved.id,
+      studioKind: 'resume',
       expectedVersion: saved.version,
       name: 'Stale update',
       description: '',
       template: 'ats',
       design
     })).toThrowError(ResumeBuilderDesignError);
-    expect(deleteResumeBuilderDesign(saved.id)).toBe(true);
+    expect(deleteResumeBuilderDesign(saved.id, 'resume')).toBe(true);
     expect(getResumeBuilderDesign(saved.id)).toBeNull();
     expect(listResumeBuilderDesigns()).toEqual([]);
   });
@@ -121,6 +125,7 @@ describe('saved Resume Studio designs', () => {
       data: { pagePattern: 'none', structure: 'single', sectionStyle: 'plain' }
     });
     const custom = saveResumeBuilderDesign({
+      studioKind: 'resume',
       name: 'Independent canvas',
       description: 'Not based on a preset.',
       template: 'custom',
