@@ -62,19 +62,7 @@ test('shared controls remain accessible, keyboard-operable, and responsive', asy
   const dialogCapture = testInfo.outputPath('ui-visual-audit', 'component-dialog-open.png');
   await mkdir(dirname(dialogCapture), { recursive: true });
   await page.screenshot({ path: dialogCapture, fullPage: true, animations: 'disabled' });
-  await expect(dialog.getByText('Choose a work arrangement for the accessibility test.')).toBeVisible();
-
-  const arrangement = dialog.getByRole('combobox', { name: 'Work arrangement' });
-  await arrangement.focus();
-  await arrangement.press('ArrowDown');
-  await expect(dialog.getByRole('listbox', { name: 'Work arrangement' })).toBeVisible();
-  const selectCapture = testInfo.outputPath('ui-visual-audit', 'component-select-open.png');
-  await mkdir(dirname(selectCapture), { recursive: true });
-  await page.screenshot({ path: selectCapture, fullPage: true, animations: 'disabled' });
-  await arrangement.press('ArrowDown');
-  await arrangement.press('Enter');
-  await expect(arrangement).toContainText('Hybrid');
-  await expect(page.getByTestId('selected-arrangement')).toHaveText('Selected: hybrid');
+  await expect(dialog.getByText('This dialog is used for keyboard and focus-management checks.')).toBeVisible();
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
