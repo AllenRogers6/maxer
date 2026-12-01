@@ -62,7 +62,7 @@
   onMount(() => {
     const syncVisibility = () => {
       if (document.visibilityState === 'visible') {
-        if (setupPending) void refresh();
+        if (setupPending) void refresh(true);
         if (overview?.install?.status === 'running') startInstallPolling();
       } else {
         stopInstallPolling();
@@ -87,11 +87,11 @@
     return size.toFixed(unit === 0 ? 0 : 1) + ' ' + units[unit];
   }
 
-  function refresh(): Promise<void> {
+  function refresh(forceHardware = false): Promise<void> {
     if (refreshInFlight) return refreshInFlight;
     refreshInFlight = (async () => {
       try {
-        const response = await fetch('/api/local-ai');
+        const response = await fetch('/api/local-ai' + (forceHardware ? '?refreshHardware=1' : ''));
         const result = await response.json() as { overview?: Overview; error?: string };
         if (!response.ok || !result.overview) throw new Error(result.error ?? 'Hardware information is unavailable.');
         overview = result.overview;
