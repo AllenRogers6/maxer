@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ICON_OPTIONS } from '#lib/ui/icons.js';
 import { getDatabase } from './db/index.js';
+import { CV_TEMPLATES } from './document-rendering.js';
 import type { ResumeDesignOptions, ResumeTemplate } from './document-rendering.js';
 
 export type ResumeBuilderStudioKind = 'resume' | 'cv';
@@ -18,9 +19,7 @@ const contactIconSchema = z.object({
   email: iconSchema.optional(),
   phone: iconSchema.optional()
 }).strict();
-const cvTemplateIds = new Set([
-  'academic', 'research', 'faculty', 'international', 'scholar', 'comprehensive', 'cv-custom'
-]);
+const cvTemplateIds = new Set(CV_TEMPLATES.map(({ id }) => id));
 
 export const resumeDesignOptionsSchema = z.object({
   accentColor: z.string().regex(/^#[0-9a-f]{6}$/i),
