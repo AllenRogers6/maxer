@@ -80,9 +80,13 @@ import { readFileSync as readTextFile } from 'node:fs';
 const preloadSource = readTextFile(new URL('./preload.cjs', import.meta.url), 'utf8');
 
 test('Electron preload emits only canonical theme CSS tokens', () => {
-  const tokens = [...preloadSource.matchAll(/['"](--[A-Za-z0-9_-]+)['"]\s*:/g)].map((match) => match[1]);
-  assert.ok(tokens.length > 0);
-  assert.ok(tokens.every((token) => token?.startsWith('--mx-')));
+  const tokenBlock = preloadSource.match(/tokens:\s*\{([\s\S]*?)\n\s*\}/)?.[1] ?? '';
+  const tokens = [...tokenBlock.matchAll(/'(--mx-[\\w-]+)'\s*:/g)].map((match) => match[1]);
+  assert.ok(tokens.length >= 10, 'preload should define its complete theme token set');
+  assert.ok(tokenBlock.includes("'--mx-background': selected.background"));
+  assert.ok(tokenBlock.includes("'--mx-surface': selected.surface"));
+  assert.ok(!tokenBlock.includes("'--panel':"));
+  assert.ok(!tokenBlock.includes("'--surface':"));
 });
 
 
