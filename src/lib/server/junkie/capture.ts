@@ -458,10 +458,10 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
   const questionFields = groupedQuestions.map((question) => fields.filter((field) =>
     question.controlIds.includes(field.id)
   ));
-  const identities = groupedQuestions.map((question, index) => {
+  const identityInputs = groupedQuestions.map((question, index) => {
     const controls = questionFields[index]!;
     const first = controls[0];
-    return buildApplicationQuestionIdentity({
+    return {
       prompt: question.prompt,
       answerKind: question.questionKind,
       options: question.options.map((option) => ({ label: option.label, value: option.value })),
@@ -480,8 +480,9 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
         field.dataQa ? 'qa:' + field.dataQa : ''
       ].filter(Boolean)),
       repeaterItemStable: controls.every((field) => field.repeaterItemStable)
-    });
+    };
   });
+  const identities = identityInputs.map((input) => buildApplicationQuestionIdentity(input));
   const semanticCounts = new Map<string, number>();
   for (const identity of identities) {
     semanticCounts.set(identity.semanticKey, (semanticCounts.get(identity.semanticKey) ?? 0) + 1);
@@ -492,24 +493,7 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
     return {
       ...question,
       ...buildApplicationQuestionIdentity({
-        prompt: question.prompt,
-        answerKind: question.questionKind,
-        options: question.options.map((option) => ({ label: option.label, value: option.value })),
-        scope: [
-          first?.formId ?? '', first?.frameUrl ?? '', first?.stepId || first?.stepLabel || '',
-          first?.sectionLabel ?? '', first?.repeaterId ?? '', first?.repeaterItemId ?? ''
-        ],
-        structuralSignals: controls.flatMap((field) => [
-          field.name ? 'name:' + field.name : '',
-          field.controlId ? 'id:' + field.controlId : '',
-          field.groupName ? 'name:' + field.groupName : '',
-          field.dataFieldId ? 'field:' + field.dataFieldId : '',
-          field.dataAutomationId ? 'automation:' + field.dataAutomationId : '',
-          field.dataTestId ? 'testid:' + field.dataTestId : '',
-          field.dataTest ? 'test:' + field.dataTest : '',
-          field.dataQa ? 'qa:' + field.dataQa : ''
-        ].filter(Boolean)),
-        repeaterItemStable: controls.every((field) => field.repeaterItemStable),
+        ...identityInputs[index]!,
         duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1
       })
     };

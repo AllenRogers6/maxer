@@ -329,6 +329,19 @@ export function buildBrowserApplicationQuestions(
       return result;
     }, []);
 
+    const identitySignals = [
+
+        control.id ? 'id:' + control.id : '',
+        control.name ? 'name:' + control.name : '',
+        control.groupName ? 'name:' + control.groupName : '',
+        control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
+        control.dataTestId ? 'testid:' + control.dataTestId : '',
+        control.dataTest ? 'test:' + control.dataTest : '',
+        control.dataQa ? 'qa:' + control.dataQa : '',
+        control.dataFieldId ? 'field:' + control.dataFieldId : ''
+      
+    ].filter(Boolean);
+
     if (existing) {
       existing.required ||= control.required;
       if (existing.answerFormat !== junkieAssessment.analysis.answerFormat) {
@@ -347,16 +360,7 @@ export function buildBrowserApplicationQuestions(
       existing.controlIndexes.push(controlIndex);
       existing.controlIdentities.push(controlIdentity);
       existing.controlOptionLabels.push(optionLabel);
-      existing.identitySignals.push(...[
-        control.id ? 'id:' + control.id : '',
-        control.name ? 'name:' + control.name : '',
-        control.groupName ? 'name:' + control.groupName : '',
-        control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
-        control.dataTestId ? 'testid:' + control.dataTestId : '',
-        control.dataTest ? 'test:' + control.dataTest : '',
-        control.dataQa ? 'qa:' + control.dataQa : '',
-        control.dataFieldId ? 'field:' + control.dataFieldId : ''
-      ].filter(Boolean));
+      existing.identitySignals.push(...identitySignals);
       existing.identityAmbiguous ||= control.repeaterItemStable === false;
       for (const choice of validChoices) {
         const existingIndex = existing.options.indexOf(choice.label);
@@ -402,16 +406,7 @@ export function buildBrowserApplicationQuestions(
           control.repeaterId || '',
           control.repeaterItemId || ''
         ].filter(Boolean).join('|')),
-        identitySignals: [
-          control.id ? 'id:' + control.id : '',
-          control.name ? 'name:' + control.name : '',
-          control.groupName ? 'name:' + control.groupName : '',
-          control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
-          control.dataTestId ? 'testid:' + control.dataTestId : '',
-          control.dataTest ? 'test:' + control.dataTest : '',
-          control.dataQa ? 'qa:' + control.dataQa : '',
-          control.dataFieldId ? 'field:' + control.dataFieldId : ''
-        ].filter(Boolean),
+        identitySignals,
         identityScope: [
           'form:' + (control.formId ?? ''),
           'frame:' + (control.frameUrl ?? ''),
@@ -431,7 +426,7 @@ export function buildBrowserApplicationQuestions(
 
   const questionGroups = [...grouped.values()];
   const employerScopedFlags = questionGroups.map((question) => Boolean(isEmployerScopedApplicationQuestion(question.prompt)));
-  const identities = questionGroups.map((question, index) => buildApplicationQuestionIdentity({
+  const identityInputs = questionGroups.map((question, index) => ({
     prompt: question.prompt,
     answerKind: question.kind === 'date' ? question.answerFormat : question.kind,
     options: question.options.map((label, optionIndex) => ({
@@ -443,6 +438,7 @@ export function buildBrowserApplicationQuestions(
     employerScoped: employerScopedFlags[index] ?? false,
     employerName
   }));
+  const identities = identityInputs.map((input) => buildApplicationQuestionIdentity(input));
   const semanticCounts = new Map<string, number>();
   const legacySignatureCounts = new Map<string, number>();
   for (let index = 0; index < questionGroups.length; index += 1) {
@@ -469,17 +465,8 @@ export function buildBrowserApplicationQuestions(
     const legacyHashInput = legacyIdentity ? [...signature, legacyIdentity] : signature;
     const hash = createHash('sha256').update(JSON.stringify(legacyHashInput)).digest('hex').slice(0, 20);
     const identity = buildApplicationQuestionIdentity({
-      prompt: question.prompt,
-      answerKind: question.kind === 'date' ? question.answerFormat : question.kind,
-      options: question.options.map((label, optionIndex) => ({
-        label, value: question.optionValues[optionIndex] ?? label
-      })),
-      scope: question.identityScope,
-      structuralSignals: question.identitySignals,
-      repeaterItemStable: !question.identityAmbiguous,
-      duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1,
-      employerScoped: employerScopedFlags[index] ?? false,
-      employerName
+      ...identityInputs[index]!,
+      duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1
     });
     const profileKey = identity.identityTrust === 'stable'
       ? getReusableApplicationQuestionKey(question.prompt, employerName)
