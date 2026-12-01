@@ -67,7 +67,7 @@ test('help is available without a running local server', async () => {
   try {
     const code = await runMaxerCli(['help'], context(directory, io));
     assert.equal(code, 0);
-    assert.match(io.read().output, /api <method> <path>/);
+    assert.match(io.read().output, /api METHOD \/api\/path/);
     assert.match(io.read().output, /backup restore/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
