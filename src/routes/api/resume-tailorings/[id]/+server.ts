@@ -1,32 +1,13 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
+import { resumeContentFields } from '#lib/server/resume-content-schema.js';
 import type { RequestHandler } from './$types.js';
 import { getResumeTailoring, ResumeTailoringError, updateResumeTailoring } from '#lib/server/resume-tailorings.js';
 
 const contentSchema = z.object({
   fullName: z.string().trim().min(1).max(90),
   email: z.string().trim().max(254).refine((value) => value === '' || z.email().safeParse(value).success),
-  phone: z.string().trim().max(40),
-  location: z.string().trim().max(100),
-  targetTitle: z.string().trim().min(1).max(250),
-  targetEmployer: z.string().trim().min(1).max(200),
-  summary: z.string().trim().max(5000),
-  skills: z.string().trim().max(5000),
-  experience: z.string().trim().max(12000),
-  education: z.string().trim().max(8000),
-  certifications: z.string().trim().max(8000),
-  city: z.string().trim().max(100).optional().default(''),
-  state: z.string().trim().max(100).optional().default(''),
-  postalCode: z.string().trim().max(24).optional().default(''),
-  country: z.string().trim().max(100).optional().default(''),
-  linkedinUrl: z.string().trim().max(2048).refine((value) => value === '' || /^https:\/\//i.test(value)).optional().default(''),
-  portfolioUrl: z.string().trim().max(2048).refine((value) => value === '' || /^https:\/\//i.test(value)).optional().default(''),
-  githubUrl: z.string().trim().max(2048).refine((value) => value === '' || /^https:\/\//i.test(value)).optional().default(''),
-  otherLinks: z.string().trim().max(5000).optional().default(''),
-  projects: z.string().trim().max(12000).optional().default(''),
-  volunteerExperience: z.string().trim().max(8000).optional().default(''),
-  awards: z.string().trim().max(5000).optional().default(''),
-  languages: z.string().trim().max(3000).optional().default('')
+  ...resumeContentFields
 }).strict();
 
 const updateSchema = z.object({
