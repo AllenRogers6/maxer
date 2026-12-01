@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiProviderCredentials, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, listHuggingFaceGgufFiles, searchHuggingFaceModels, searchLocalSearxng, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiProviderCredentials, getLocalAiSettings, getModelDiskRequirement, getLocalAiModelDownloadStatus, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, localModelFitsHardware, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, listHuggingFaceGgufFiles, searchHuggingFaceModels, searchLocalSearxng, startCommunityModelInstall, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -378,6 +378,25 @@ describe('local AI hardware recommendations', () => {
     expect(hasSufficientDiskSpace(375.2 * GIB, twoGiBModelAndRuntime)).toBe(true);
   });
 
+  it('separates model download eligibility from RAM, CPU, and runtime readiness', () => {
+    const largeModel = getLocalAiModels().find((model) => model.id === 'qwen35-general-27b')!;
+    const lowMemoryHardware = hardware(4 * GIB, GIB);
+    expect(localModelFitsHardware(largeModel, lowMemoryHardware)).toBe(false);
+    expect(getLocalAiModelDownloadStatus(getLocalAiModelDownloadBytes(largeModel), 375.2 * GIB)).toMatchObject({
+      installable: true,
+      installabilityReason: null,
+      diskEnough: true
+    });
+    expect(getLocalAiModelDownloadStatus(getLocalAiModelDownloadBytes(largeModel), 4 * GIB)).toMatchObject({
+      installable: false,
+      installabilityReason: 'insufficient_storage'
+    });
+    expect(getLocalAiModelDownloadStatus(getLocalAiModelDownloadBytes(largeModel), null)).toMatchObject({
+      installable: false,
+      installabilityReason: 'storage_unknown'
+    });
+  });
+
   it('falls back to smaller models when system memory or CPU capacity is constrained', () => {
     expect(recommendLocalAiModel(hardware(8 * GIB, 4 * GIB)).id).toBe('qwen35-general-2b');
     expect(recommendLocalAiModel(hardware(4 * GIB, 1 * GIB)).id).toBe('qwen35-general-0.8b');
@@ -441,6 +460,39 @@ describe('Hugging Face model discovery', () => {
         files: [{ filename: 'Qwen-2B-Q4_K_M.gguf', sizeBytes: 1024 * 1024, sha256: digest }]
       });
       expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('does not impose the former 24 GiB model-file ceiling', async () => {
+    const revision = 'c'.repeat(40);
+    const digest = 'd'.repeat(64);
+    const sizeBytes = 30 * GIB;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === '/api/models/example/Large-GGUF') {
+        return new Response(JSON.stringify({
+          id: 'example/Large-GGUF',
+          sha: revision,
+          gated: false,
+          cardData: { license: 'apache-2.0' },
+          tags: ['gguf', 'license:apache-2.0']
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname === '/api/models/example/Large-GGUF/tree/' + revision) {
+        return new Response(JSON.stringify([{
+          type: 'file',
+          path: 'Large-Model-Q4_K_M.gguf',
+          size: sizeBytes,
+          lfs: { oid: 'sha256:' + digest, size: sizeBytes }
+        }]), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      throw new Error('Unexpected Hugging Face URL: ' + url.href);
+    });
+    try {
+      const repository = await listHuggingFaceGgufFiles('example/Large-GGUF');
+      expect(repository.files).toMatchObject([{ filename: 'Large-Model-Q4_K_M.gguf', sizeBytes, sha256: digest }]);
     } finally {
       fetchMock.mockRestore();
     }
@@ -746,6 +798,74 @@ describe('Hugging Face GGUF integrity metadata', () => {
     } finally {
       fetchMock.mockRestore();
       removeManagedLocalAiFiles();
+    }
+  });
+
+  it('downloads a community model without RAM or runtime approval and leaves it disabled', async () => {
+    const repository = 'example/Community-Model-GGUF';
+    const filename = 'community-model.Q4_K_M.gguf';
+    const revision = 'e'.repeat(40);
+    const bytes = Buffer.alloc(1024 * 1024);
+    bytes.write('GGUF', 0, 'ascii');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const previousSettings = getLocalAiSettings();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const requestUrl = input instanceof Request ? input.url : String(input);
+      const url = new URL(requestUrl);
+      if (url.pathname === '/api/models/' + repository) {
+        return new Response(JSON.stringify({
+          id: repository,
+          sha: revision,
+          gated: false,
+          cardData: { license: 'apache-2.0' },
+          tags: ['gguf', 'license:apache-2.0']
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname === '/api/models/' + repository + '/tree/' + revision) {
+        return new Response(JSON.stringify([{
+          type: 'file',
+          path: filename,
+          size: bytes.length,
+          lfs: { oid: 'sha256:' + sha256, size: bytes.length }
+        }]), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname.includes('/resolve/' + revision + '/')) {
+        const response = new Response(bytes, {
+          status: 200,
+          headers: { 'content-length': String(bytes.length), 'content-type': 'application/octet-stream' }
+        });
+        Object.defineProperty(response, 'url', { value: requestUrl });
+        return response;
+      }
+      throw new Error('Unexpected Hugging Face request: ' + requestUrl);
+    });
+    try {
+      const install = await startCommunityModelInstall({
+        repository,
+        revision,
+        filename,
+        sizeBytes: bytes.length,
+        sha256,
+        license: 'apache-2.0',
+        licenseAccepted: true
+      });
+      expect(install.kind).toBe('community-model');
+      await vi.waitFor(() => expect(getLocalAiInstallState()?.status).toBe('completed'), { timeout: 5000 });
+      expect(getLocalAiSettings()).toMatchObject({
+        provider: 'local',
+        enabled: false,
+        modelId: 'custom',
+        customModelName: expect.stringContaining('Community-Model-GGUF')
+      });
+      expect(fetchMock.mock.calls.every(([input]) => {
+        const requestUrl = input instanceof Request ? input.url : String(input);
+        return new URL(requestUrl).hostname === 'huggingface.co';
+      })).toBe(true);
+      expect(getLocalAiInstallState()?.message).toMatch(/remains disabled/i);
+    } finally {
+      fetchMock.mockRestore();
+      await updateLocalAiSettings(previousSettings);
+      rmSync(join(getDataDirectory(), 'local-ai', 'models', 'community', 'example-community-model-gguf'), { recursive: true, force: true });
     }
   });
 
