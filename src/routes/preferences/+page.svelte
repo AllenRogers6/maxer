@@ -1721,7 +1721,7 @@
           {/if}
           <section class="application-preparation">
             <h3>Search Hugging Face models</h3>
-            <p class="fine-print">Search up to 100 public GGUF model repositories. Browse a repository to verify its pinned revision, declared license, file sizes, and SHA-256 hashes. Individual quantizations will then appear in the model picker above.</p>
+            <p class="fine-print">Search public GGUF model repositories 100 at a time, then load additional result pages as needed. Browse a repository to verify its pinned revision, declared license, file sizes, and SHA-256 hashes. Individual quantizations will then appear in the model picker above.</p>
             <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.abliteratedSearchEnabled} /> Allow searching for abliterated / uncensored GGUF models</label>
             <p class="fine-print">Abliterated models may have altered refusal behavior. This option is off by default. It does not grant models additional tools or operating-system access, and does not make untrusted models safe.</p>
             <div class="form-grid">
