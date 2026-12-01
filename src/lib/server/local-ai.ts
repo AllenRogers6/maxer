@@ -8,6 +8,7 @@ import { createServer, isIP } from 'node:net';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getDataDirectory, getDatabase } from './db/index.js';
+import { decryptDatabaseSecret, encryptDatabaseSecret } from './db/database-crypto.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
 import { fetchPinnedPublic, fetchPinnedPublicWithRedirects } from './secure-public-fetch.js';
@@ -30,6 +31,9 @@ export interface LocalAiStorage {
 
 export interface LocalAiSettings {
   provider: LocalAiProvider;
+  providerApiBaseUrl: string;
+  providerModel: string;
+  providerApiKeyConfigured: boolean;
   enabled: boolean;
   modelId: string;
   customModelPath: string;
@@ -113,6 +117,9 @@ export interface LocalAiModelSearchResult {
 
 interface LocalAiSettingsRow {
   provider: string;
+  provider_api_base_url: string;
+  provider_model: string | null;
+  provider_api_key: string | null;
   enabled: number;
   model_id: string;
   custom_model_path: string | null;
@@ -425,6 +432,9 @@ export function getLocalAiSettings(): LocalAiSettings {
   const row = ensureSettingsRow();
   return {
     provider: row.provider === 'openai' ? 'openai' : 'local',
+    providerApiBaseUrl: row.provider_api_base_url || 'https://api.openai.com/v1',
+    providerModel: row.provider_model ?? '',
+    providerApiKeyConfigured: Boolean(row.provider_api_key),
     enabled: Boolean(row.enabled),
     modelId: row.model_id,
     customModelPath: row.custom_model_path ?? '',
@@ -1291,9 +1301,70 @@ export function isLocalAiSetupPending(): boolean {
   return getLocalAiSettings().setupCompletedAt === null;
 }
 
-async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSettings> {
+type LocalAiSettingsPatch = Partial<LocalAiSettings> & {
+  providerApiKey?: string;
+  clearProviderApiKey?: boolean;
+};
+
+export interface LocalAiProviderCredentials {
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+  compatibleApi: boolean;
+  label: string;
+}
+
+export function getLocalAiProviderCredentials(): LocalAiProviderCredentials {
+  const row = ensureSettingsRow();
+  const savedKey = decryptDatabaseSecret(row.provider_api_key);
+  const apiKey = savedKey || process.env.MAXER_OPENAI_API_KEY?.trim() || '';
+  const model = row.provider_model?.trim() || process.env.MAXER_OPENAI_MODEL?.trim() || '';
+  const baseUrl = row.provider_api_base_url?.trim() || 'https://api.openai.com/v1';
+  return {
+    apiKey,
+    model,
+    baseUrl,
+    compatibleApi: Boolean(savedKey),
+    label: savedKey ? 'External API' : 'OpenAI'
+  };
+}
+
+function validateExternalProviderBaseUrl(value: string): string {
+  let url: URL;
+  try { url = new URL(value); }
+  catch { throw new Error('Enter a valid external API base URL.'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+      (url.port && url.port !== '443') || !url.hostname || url.hostname === 'localhost' ||
+      url.hostname.endsWith('.local') || url.hostname.endsWith('.internal')) {
+    throw new Error('External AI providers must use a public HTTPS endpoint on port 443 without embedded credentials, query parameters, or fragments.');
+  }
+  const normalizedPath = url.pathname.replace(/\\/+$/, '');
+  if (normalizedPath.split('/').some((part) => part === '.' || part === '..')) {
+    throw new Error('The external API base URL contains an invalid path.');
+  }
+  return url.origin + normalizedPath;
+}
+
+async function saveSettings(patch: LocalAiSettingsPatch): Promise<LocalAiSettings> {
+  const { providerApiKey, clearProviderApiKey, ...settingsPatch } = patch;
   const current = getLocalAiSettings();
-  const next = { ...current, ...patch };
+  const next = { ...current, ...settingsPatch };
+  let encryptedProviderApiKey: string | null | undefined;
+  if (clearProviderApiKey) encryptedProviderApiKey = null;
+  else if (providerApiKey !== undefined && providerApiKey.length) {
+    const key = providerApiKey.trim();
+    if (!key || key.length > 512 || /\\s/.test(key)) throw new Error('The external AI API key must contain 1 to 512 non-whitespace characters.');
+    encryptedProviderApiKey = encryptDatabaseSecret(key);
+  }
+  next.providerApiBaseUrl = validateExternalProviderBaseUrl(next.providerApiBaseUrl);
+  if (next.providerModel && !/^[A-Za-z0-9._:/-]{1,120}$/.test(next.providerModel)) {
+    throw new Error('The external AI model identifier contains unsupported characters.');
+  }
+  if (next.provider === 'openai' && !(encryptedProviderApiKey === null ? false : encryptedProviderApiKey !== undefined || current.providerApiKeyConfigured || Boolean(process.env.MAXER_OPENAI_API_KEY?.trim()))) {
+    // Saving provider selection without credentials is allowed; availability remains false until a key is supplied.
+  }
+  next.providerApiKeyConfigured = encryptedProviderApiKey === null ? false :
+    encryptedProviderApiKey !== undefined ? true : current.providerApiKeyConfigured;
   if (!['local', 'openai'].includes(next.provider)) throw new Error('Choose a supported AI provider.');
   if (!MODELS.some((model) => model.id === next.modelId) && next.modelId !== 'custom') throw new Error('Choose a recommended model or a custom model.');
   if (next.modelId === 'custom') {
@@ -1359,8 +1430,8 @@ async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSet
 
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, custom_model_sha256 = ?, runtime_path = ?, runtime_sha256 = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
-  ).run(next.provider, Number(next.enabled), next.modelId, next.customModelPath || null, next.customModelName.trim().slice(0, 80) || null,
+    'UPDATE local_ai_settings SET provider = ?, provider_api_base_url = ?, provider_model = ?, provider_api_key = COALESCE(?, provider_api_key), enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, custom_model_sha256 = ?, runtime_path = ?, runtime_sha256 = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
+  ).run(next.provider, next.providerApiBaseUrl, next.providerModel || null, encryptedProviderApiKey, Number(next.enabled), next.modelId, next.customModelPath || null, next.customModelName.trim().slice(0, 80) || null,
     next.customModelSha256 || null, next.runtimePath || null, next.runtimeSha256 || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
     next.reasoningEffort, next.maxOutputTokens, next.temperature, next.topP, next.repeatPenalty,
     Number(next.includeJobDescription), Number(next.includeExperience), Number(next.includeSkills), Number(next.includeEducation),
@@ -1373,7 +1444,7 @@ async function saveSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSet
   return getLocalAiSettings();
 }
 
-export async function updateLocalAiSettings(patch: Partial<LocalAiSettings>): Promise<LocalAiSettings> {
+export async function updateLocalAiSettings(patch: LocalAiSettingsPatch): Promise<LocalAiSettings> {
   return saveSettings(patch);
 }
 
@@ -2362,11 +2433,12 @@ export async function testLocalAi(): Promise<{ ok: true; model: string; response
 export function localAiProviderInfo(): { provider: LocalAiProvider; label: string; available: boolean; searchEnabled: boolean } {
   const settings = getLocalAiSettings();
   const localAvailable = isLocalAiReady();
-  const openAiAvailable = Boolean(process.env.MAXER_OPENAI_API_KEY?.trim());
+  const external = getLocalAiProviderCredentials();
+  const openAiAvailable = Boolean(external.apiKey && external.model);
   const provider = settings.provider;
   return {
     provider,
-    label: provider === 'local' ? 'Local AI' : 'OpenAI',
+    label: provider === 'local' ? 'Local AI' : external.label,
     available: settings.enabled && (provider === 'local' ? localAvailable : openAiAvailable),
     searchEnabled: settings.searchEnabled
   };
