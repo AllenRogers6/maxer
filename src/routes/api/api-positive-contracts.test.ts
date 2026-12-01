@@ -10,8 +10,7 @@ import {
 import { getDatabase } from '#lib/server/db/index.js';
 import { addConnectedAccount, listSupportedAccountPlatforms } from '#lib/server/connected-accounts.js';
 import { CUSTOM_FEED_CAPABILITIES } from '#lib/server/custom-feeds.js';
-import { makeClusterAuthHeaders } from '#lib/server/cluster.js';
-import { clusterSourceKey } from '#lib/server/cluster.js';
+import { makeClusterAuthHeaders, clusterSourceKey } from '#lib/server/cluster.js';
 
 import { GET as getAnalytics, POST as postAnalytics } from './analytics/+server.js';
 import { GET as getAiConsentEvents } from './ai/consent-events/+server.js';
@@ -48,19 +47,17 @@ import { POST as postClusterLease } from './cluster/leases/+server.js';
 import { POST as postInboundJobAlert } from './inbound/job-alert/+server.js';
 import { POST as postSearches } from './searches/+server.js';
 import { POST as postExchangeRates, GET as getExchangeRates } from './exchange-rates/+server.js';
-import { PUT as putPreferences } from './preferences/+server.js';
+import { GET as getPreferences, PUT as putPreferences } from './preferences/+server.js';
 import { POST as completeOnboarding } from './onboarding/+server.js';
-import { POST as postSkillConfirmation } from './profile/skill-confirmations/+server.js';
+import { GET as getSkillConfirmations, POST as postSkillConfirmation } from './profile/skill-confirmations/+server.js';
 
 import { GET as getClusterStatus } from './cluster/status/+server.js';
 import { GET as getNotificationsSettings, PUT as putNotificationsSettings } from './notification-settings/+server.js';
 import { POST as skipOnboarding } from './onboarding/skip/+server.js';
-import { GET as getPreferences } from './preferences/+server.js';
 import { GET as getApplicationPreparationPreferences, PUT as putApplicationPreparationPreferences } from './preferences/application-preparation/+server.js';
 import { PUT as putLocalAiRetrievalPreferences } from './preferences/local-ai-retrieval/+server.js';
 import { PUT as putMatchSignals } from './preferences/match-signals/+server.js';
 import { PUT as putProfile } from './profile/+server.js';
-import { GET as getSkillConfirmations } from './profile/skill-confirmations/+server.js';
 import { GET as getBrowserProfiles } from './browser-profiles/+server.js';
 import { DELETE as deleteBrowserProfile, POST as disconnectBrowserProfile } from './browser-profiles/[accountId]/+server.js';
 import { GET as getCredentialProviders } from './credential-providers/+server.js';
@@ -87,13 +84,13 @@ import { GET as exportBrowserDebug, DELETE as clearBrowserDebug } from './debug/
 import { GET as getDebugEvents, DELETE as clearDebugEvents } from './debug/events/+server.js';
 
 const routeBoundaries = vi.hoisted(() => ({
-  feedPreview: vi.fn(),
-  runSearch: vi.fn(),
-  importJobPostingFromUrl: vi.fn(),
-  fetchPinnedPublic: vi.fn(),
-  searchCredentialProviderItems: vi.fn(),
-  getPossibleRequirementEvidence: vi.fn(),
-  extractJobRequirementsWithLocalAi: vi.fn()
+  feedPreview: vi.fn<(...args: any[]) => any>(),
+  runSearch: vi.fn<(...args: any[]) => any>(),
+  importJobPostingFromUrl: vi.fn<(...args: any[]) => any>(),
+  fetchPinnedPublic: vi.fn<(...args: any[]) => any>(),
+  searchCredentialProviderItems: vi.fn<(...args: any[]) => any>(),
+  getPossibleRequirementEvidence: vi.fn<(...args: any[]) => any>(),
+  extractJobRequirementsWithLocalAi: vi.fn<(...args: any[]) => any>()
 }));
 const feedPreview = routeBoundaries.feedPreview;
 vi.mock('#lib/server/custom-feeds.js', async (importOriginal) => {
@@ -165,8 +162,7 @@ function event(
 }
 
 function assertSuccessful(response: Response, description: string): void {
-  expect(response.status, description + ' response status').toBeGreaterThanOrEqual(200);
-  expect(response.status, description + ' response status').toBeLessThan(300);
+  if (!response.ok) throw new Error(description + ' returned HTTP ' + response.status + '.');
 }
 
 beforeAll(() => {
@@ -438,9 +434,11 @@ describe('positive owner API contracts', () => {
     };
     const response = await postCareerAssessment(event('POST', '/api/career-assessments', answers));
     expect([200, 503]).toContain(response.status);
-    if (response.status === 503) {
-      expect((await response.json()).error).toMatch(/career interest data|prepared|sync/i);
-    } else {
+    const unavailableMessage = response.status === 503
+      ? (await response.json() as { error?: string }).error
+      : 'prepared';
+    expect(unavailableMessage).toMatch(/career interest data|prepared|sync/i);
+    if (response.status === 200) {
       const saved = await response.json() as { assessment: { id: string } };
       assertSuccessful(await putCareerAssessment(event('PUT', '/api/career-assessments/' + saved.assessment.id, answers, { id: saved.assessment.id })), 'career assessment PUT');
       assertSuccessful(await deleteCareerAssessment(event('DELETE', '/api/career-assessments/' + saved.assessment.id, undefined, { id: saved.assessment.id })), 'career assessment DELETE');
@@ -712,8 +710,16 @@ describe('positive owner API contracts', () => {
       url: new URL(target),
       request
     } as never);
-    assertSuccessful(jobs, 'cluster jobs POST');
-    assertSuccessful(await getClusterStatus(event('GET', '/api/cluster/status')), 'cluster status GET');
+    expect(jobs.status).toBe(200);
+    const result = await jobs.json() as { jobs: unknown[]; tombstones: unknown[]; sourceTombstones: unknown[] };
+    expect(result).toEqual(expect.objectContaining({
+      jobs: expect.any(Array),
+      tombstones: expect.any(Array),
+      sourceTombstones: expect.any(Array)
+    }));
+    const clusterStatus = await getClusterStatus(event('GET', '/api/cluster/status'));
+    expect(clusterStatus.status).toBe(200);
+    expect(await clusterStatus.json()).toEqual(expect.objectContaining({ enabled: expect.any(Boolean) }));
   });
 
   it('accepts signed cluster heartbeats and performs the complete lease lifecycle', async () => {
@@ -894,7 +900,9 @@ describe('positive owner API contracts', () => {
   });
 
   it('skips onboarding safely for an authenticated owner', async () => {
-    assertSuccessful(await skipOnboarding(event('POST', '/api/onboarding/skip')), 'onboarding skip POST');
+    const skipped = await skipOnboarding(event('POST', '/api/onboarding/skip'));
+    expect(skipped.status).toBe(200);
+    expect(await skipped.json()).toEqual({ ok: true });
   });
 });
 

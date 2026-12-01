@@ -75,9 +75,8 @@ test('uses a dark mark when a custom accent is too light for a white mark', () =
 });
 
 import { runInNewContext } from 'node:vm';
-import { readFileSync as readTextFile } from 'node:fs';
 
-const preloadSource = readTextFile(new URL('./preload.cjs', import.meta.url), 'utf8');
+const preloadSource = readFileSync(new URL('./preload.cjs', import.meta.url), 'utf8');
 
 test('Electron preload emits only canonical theme CSS tokens', () => {
   const tokenBlock = preloadSource.match(/tokens:\s*\{([\s\S]*?)\n\s*\}/)?.[1] ?? '';

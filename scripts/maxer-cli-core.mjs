@@ -346,7 +346,7 @@ function cookieFromResponse(response) {
   const values = typeof response.headers.getSetCookie === 'function'
     ? response.headers.getSetCookie()
     : [response.headers.get('set-cookie') ?? ''];
-  const cookie = values.find((value) => /^maxer_session=/.test(value));
+  const cookie = values.find((value) => value.startsWith('maxer_session='));
   const match = cookie?.match(/^maxer_session=([^;]+)/);
   return match?.[1] ?? null;
 }
@@ -409,7 +409,7 @@ async function requestApi(context, options, path, method = 'GET', body, extra = 
     headers.set(name, value.slice(separator + 1));
   }
 
-  if (!/^\/api\//.test(path)) throw new Error('Only local /api routes can be called.');
+  if (!path.startsWith('/api/')) throw new Error('Only local /api routes can be called.');
   const timeout = AbortSignal.timeout(options.timeout ?? 30000);
   const response = await (context.fetchImpl ?? fetch)(new URL(path, origin), {
     method, headers, body: requestBody, signal: timeout, redirect: 'error'
@@ -497,7 +497,7 @@ async function apiRequest(context, options, positional) {
   if (!['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new Error('Unsupported HTTP method.');
   path = assertApiPath(path);
   if (args.length) throw new Error('Unexpected API arguments: ' + args.join(' '));
-  const body = await readJsonInput(options.data, context);
+  let body = await readJsonInput(options.data, context);
   const normalizedPath = path.split('?')[0].toLowerCase();
   const destructivePath = /(?:^|\/)(?:submit|submission|apply|auto-apply|approve|approval|review|final-review|delete|remove|restore|wipe|reset|revoke|uninstall|install|cancel|withdraw|purge|clear|import|send|handoff|autofill|attachments|fill|rotate-key|finalize|execute)(?:\/|$)/.test(normalizedPath);
   if ((method === 'DELETE' || (!SAFE_METHODS.has(method) && destructivePath)) && !options.yes) {
@@ -549,7 +549,7 @@ async function resourceCommand(context, options, resource, action, id, nestedAct
   if (!routes.some((route) => route.path === collection)) {
     throw new Error('Unknown API resource "' + resource + '". Use "maxer resources" or "maxer api routes".');
   }
-  const body = await readJsonInput(options.data, context);
+  let body = await readJsonInput(options.data, context);
   const studioKind = resource === 'cv-studio' || resource === 'cv-designs' ? 'cv' : 'resume';
   let method;
   let path = collection;

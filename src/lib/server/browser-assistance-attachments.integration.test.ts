@@ -10,11 +10,11 @@ import type {
 import type { BrowserLocator, BrowserPage } from './browser-driver.js';
 
 const dependencies = vi.hoisted(() => ({
-  getApplicationPreparationReview: vi.fn(),
-  getResumeDocument: vi.fn(),
-  getSearchPreferences: vi.fn(),
-  recordApplicationDocumentExport: vi.fn(),
-  recordBrowserDebug: vi.fn()
+  getApplicationPreparationReview: vi.fn<(...args: any[]) => any>(),
+  getResumeDocument: vi.fn<(...args: any[]) => any>(),
+  getSearchPreferences: vi.fn<(...args: any[]) => any>(),
+  recordApplicationDocumentExport: vi.fn<(...args: any[]) => any>(),
+  recordBrowserDebug: vi.fn<(...args: any[]) => any>()
 }));
 
 vi.mock('./application-preparation.js', () => ({
@@ -58,10 +58,10 @@ function createBrowserPage(employerUrl = 'https://jobs.lever.co/acme/software-en
 
   let temporaryFilePath = '';
   let transferredBytes = Buffer.alloc(0);
-  const makeLocator = (selector: string, elements: Element[]): BrowserLocator => ({
+  const makeLocator = (elements: Element[]): BrowserLocator => ({
     count: async () => elements.length,
-    first: () => makeLocator(selector, elements.slice(0, 1)),
-    nth: (index) => makeLocator(selector, elements.slice(index, index + 1)),
+    first: () => makeLocator(elements.slice(0, 1)),
+    nth: (index) => makeLocator(elements.slice(index, index + 1)),
     evaluate: async <R>(callback: (element: Element) => R): Promise<R> => {
       const element = elements[0];
       if (!element) throw new Error('The requested synthetic browser element was not found.');
@@ -88,7 +88,7 @@ function createBrowserPage(employerUrl = 'https://jobs.lever.co/acme/software-en
 
   const page = {
     url: async () => employerUrl,
-    locator: (selector: string) => makeLocator(selector, Array.from(document.querySelectorAll(selector))),
+    locator: (selector: string) => makeLocator(Array.from(document.querySelectorAll(selector))),
     inspect: async () => ({
       url: employerUrl,
       title: 'Synthetic employer application',
@@ -96,7 +96,7 @@ function createBrowserPage(employerUrl = 'https://jobs.lever.co/acme/software-en
       httpStatus: 200,
       applicationFormVisible: true
     }),
-    startUploadDiagnostics: vi.fn(),
+    startUploadDiagnostics: vi.fn<() => void>(),
     stopUploadDiagnostics: vi.fn(() => [])
   } as unknown as BrowserPage;
 

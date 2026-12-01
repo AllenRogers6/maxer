@@ -78,22 +78,22 @@ describe('shared document rendering and export', () => {
 
     for (const template of CV_TEMPLATES) {
       const pdf = renderDocumentPdf(blocks, 'Academic curriculum vitae', template.id).toString('latin1');
-      expect(pdf, template.id).toContain('%PDF-1.7');
-      expect(pdf, template.id).toContain(template.id === 'international'
+      expect(pdf).toContain('%PDF-1.7');
+      expect(pdf).toContain(template.id === 'international'
         ? '/MediaBox [0 0 595.28 841.89]'
         : '/MediaBox [0 0 612 792]');
 
       const docx = renderDocumentDocx(blocks, 'Academic curriculum vitae', template.id);
       const documentXml = readDocxEntry(docx, 'word/document.xml');
-      expect(documentXml, template.id).toContain('Jordan Taylor');
-      expect(documentXml, template.id).toContain('Selected Publications');
-      if (template.id === 'international') {
-        expect(documentXml).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
-      }
-      if (template.id === 'comprehensive') {
-        expect(documentXml).toContain('01  Education and Academic Qualifications');
-        expect(documentXml).toContain('02  Selected Publications');
-      }
+      expect(documentXml).toContain('Jordan Taylor');
+      expect(documentXml).toContain('Selected Publications');
+      const requiredMarkers = ['Jordan Taylor', 'Selected Publications'];
+      if (template.id === 'international') requiredMarkers.push('<w:pgSz w:w="11906" w:h="16838"/>');
+      if (template.id === 'comprehensive') requiredMarkers.push(
+        '01  Education and Academic Qualifications',
+        '02  Selected Publications'
+      );
+      for (const marker of requiredMarkers) expect(documentXml).toContain(marker);
     }
   });
 

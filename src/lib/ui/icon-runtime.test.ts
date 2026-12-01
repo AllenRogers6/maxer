@@ -16,16 +16,17 @@ describe('shared icon preference runtime', () => {
 
   let callbacks = new Map<string, EventListener>();
   let storedValue: string | null = null;
+  type Subscriber = Parameters<typeof subscribeIconPreferences>[0];
   let getItem: ReturnType<typeof vi.fn>;
 
   function installWindow(): void {
     callbacks = new Map();
-    getItem = vi.fn((key: string) => key === ICON_STORAGE_KEY ? storedValue : null);
+    getItem = vi.fn<(key: string) => string | null>((key) => key === ICON_STORAGE_KEY ? storedValue : null);
     const storage = { getItem };
     const windowStub = {
       localStorage: storage,
-      addEventListener: vi.fn((name: string, listener: EventListener) => callbacks.set(name, listener)),
-      removeEventListener: vi.fn((name: string) => callbacks.delete(name))
+      addEventListener: vi.fn<(name: string, listener: EventListener) => void>((name, listener) => { callbacks.set(name, listener); }),
+      removeEventListener: vi.fn<(name: string) => void>((name) => { callbacks.delete(name); })
     } as unknown as Window;
     Object.defineProperty(globalThis, 'window', { configurable: true, value: windowStub });
   }
@@ -33,8 +34,8 @@ describe('shared icon preference runtime', () => {
   it('loads preferences once for multiple icons and notifies all subscribers together', () => {
     installWindow();
     storedValue = JSON.stringify({ style: 'sharp', jobs: 'manage_search' });
-    const first = vi.fn();
-    const second = vi.fn();
+    const first = vi.fn<Subscriber>();
+    const second = vi.fn<Subscriber>();
 
     const unsubscribeFirst = subscribeIconPreferences(first);
     const unsubscribeSecond = subscribeIconPreferences(second);
@@ -59,7 +60,7 @@ describe('shared icon preference runtime', () => {
   it('refreshes the shared preference cache when another tab changes icon settings', () => {
     installWindow();
     storedValue = JSON.stringify({ style: 'rounded' });
-    const subscriber = vi.fn();
+    const subscriber = vi.fn<Subscriber>();
     const unsubscribe = subscribeIconPreferences(subscriber);
 
     storedValue = JSON.stringify({ style: 'outlined' });

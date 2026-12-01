@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { afterUpdate, onDestroy, onMount } from 'svelte';
+  import { afterUpdate, onMount } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import { showToast } from '#lib/ui/toasts.js';
   import { pluginPages, setPluginRuntimeBridge } from '#lib/ui/plugin-runtime.js';
@@ -365,6 +365,15 @@
         pending.resolve([]);
       }
       pendingHooks.clear();
+      for (const waiters of [...readinessWaiters.values()]) {
+        for (const resolve of [...waiters]) resolve(false);
+      }
+      readinessWaiters.clear();
+      pendingEvents.clear();
+      readyPlugins.clear();
+      defaultPageSelections.clear();
+      rpcWindows.clear();
+      pluginPages.set([]);
     };
   });
 
@@ -377,9 +386,6 @@
     }
   });
 
-  onDestroy(() => {
-    for (const pending of pendingHooks.values()) clearTimeout(pending.timer);
-  });
 </script>
 
 <div class="plugin-runtime">

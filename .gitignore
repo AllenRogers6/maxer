@@ -43,3 +43,6 @@ stryker-tmp/
 
 # Generated from src/routes/api for the headless CLI.
 scripts/maxer-cli-routes.json
+
+# Generated local static-audit reports
+reports/

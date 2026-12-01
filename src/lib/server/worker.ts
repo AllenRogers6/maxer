@@ -79,61 +79,68 @@ function enqueuePostSearchTasks(resultCount: number): void {
 async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>>): Promise<void> {
   let distributedLease: DistributedSourceLease | null = null;
   let distributedLeaseValid = true;
-  if (isClusterManaged()) {
-    distributedLease = await claimDistributedSourceLease(task.sourceKind, task.identifier, workerId);
-    if (!distributedLease) {
-      releaseSourceCrawlClaim(task, workerId);
-      activeCrawls = Math.max(0, activeCrawls - 1);
-      return;
+  let leaseHeartbeat: ReturnType<typeof setInterval> | null = null;
+  try {
+    if (isClusterManaged()) {
+      distributedLease = await claimDistributedSourceLease(task.sourceKind, task.identifier, workerId);
+      if (!distributedLease) {
+        releaseSourceCrawlClaim(task, workerId);
+        return;
+      }
     }
-  }
-  const leaseHeartbeat = setInterval(() => {
-    try {
-      heartbeatSourceCrawl(task, workerId);
-    } catch (error) {
-      logWorkerFailure('worker.source_lease.heartbeat_failed', error, { sourceKind: task.sourceKind });
-    }
-    if (distributedLease) {
-      void heartbeatDistributedSourceLease(distributedLease).then((valid) => {
-        if (!valid) {
+
+    leaseHeartbeat = setInterval(() => {
+      try {
+        heartbeatSourceCrawl(task, workerId);
+      } catch (error) {
+        logWorkerFailure('worker.source_lease.heartbeat_failed', error, { sourceKind: task.sourceKind });
+      }
+      if (distributedLease) {
+        void heartbeatDistributedSourceLease(distributedLease).then((valid) => {
+          if (!valid) {
+            distributedLeaseValid = false;
+            logWorkerFailure('worker.distributed_lease.lost', new Error('Distributed source lease ownership was lost.'), { sourceKind: task.sourceKind });
+          }
+        }).catch((error) => {
           distributedLeaseValid = false;
-          logWorkerFailure('worker.distributed_lease.lost', new Error('Distributed source lease ownership was lost.'), { sourceKind: task.sourceKind });
-        }
-      }).catch((error) => {
-        distributedLeaseValid = false;
-        logWorkerFailure('worker.distributed_lease.heartbeat_failed', error, { sourceKind: task.sourceKind });
+          logWorkerFailure('worker.distributed_lease.heartbeat_failed', error, { sourceKind: task.sourceKind });
+        });
+      }
+    }, CRAWL_LEASE_HEARTBEAT_MS);
+
+    try {
+      const result = await runSearch({
+        sourceIds: [task.sourceId],
+        assertSourceLease: distributedLease
+          ? () => heartbeatDistributedSourceLease(distributedLease!)
+          : undefined
+      });
+      if (!distributedLeaseValid) throw new Error('Distributed source lease was lost during the crawl.');
+      const sourceResult = result.sourceResults.find((item) => item.sourceId === task.sourceId);
+      if (!sourceResult || sourceResult.status === 'failed') {
+        throw new Error(sourceResult?.error ?? 'Source was not included in the crawl result.');
+      }
+      completeSourceCrawl(task, workerId, {
+        success: true,
+        jobsReturned: sourceResult.jobsReturned,
+        jobsRelevant: Math.max(0, sourceResult.jobsParsed - sourceResult.jobsExcluded)
+      });
+      enqueuePostSearchTasks(result.resultCount);
+    } catch (error) {
+      logWorkerFailure('worker.source_crawl.failed', error, { sourceKind: task.sourceKind });
+      completeSourceCrawl(task, workerId, {
+        success: false,
+        jobsReturned: 0,
+        error: error instanceof Error ? error.message : 'Source crawl failed.'
       });
     }
-  }, CRAWL_LEASE_HEARTBEAT_MS);
-  try {
-    const result = await runSearch({
-      sourceIds: [task.sourceId],
-      assertSourceLease: distributedLease
-        ? () => heartbeatDistributedSourceLease(distributedLease!)
-        : undefined
-    });
-    if (!distributedLeaseValid) throw new Error('Distributed source lease was lost during the crawl.');
-    const sourceResult = result.sourceResults.find((item) => item.sourceId === task.sourceId);
-    if (!sourceResult || sourceResult.status === 'failed') {
-      throw new Error(sourceResult?.error ?? 'Source was not included in the crawl result.');
-    }
-    completeSourceCrawl(task, workerId, {
-      success: true,
-      jobsReturned: sourceResult.jobsReturned,
-      jobsRelevant: Math.max(0, sourceResult.jobsParsed - sourceResult.jobsExcluded)
-    });
-    enqueuePostSearchTasks(result.resultCount);
-  } catch (error) {
-    logWorkerFailure('worker.source_crawl.failed', error, { sourceKind: task.sourceKind });
-    completeSourceCrawl(task, workerId, {
-      success: false,
-      jobsReturned: 0,
-      error: error instanceof Error ? error.message : 'Source crawl failed.'
-    });
   } finally {
-    clearInterval(leaseHeartbeat);
-    if (distributedLease) await releaseDistributedSourceLease(distributedLease);
-    activeCrawls = Math.max(0, activeCrawls - 1);
+    if (leaseHeartbeat) clearInterval(leaseHeartbeat);
+    try {
+      if (distributedLease) await releaseDistributedSourceLease(distributedLease);
+    } finally {
+      activeCrawls = Math.max(0, activeCrawls - 1);
+    }
   }
 }
 
@@ -232,7 +239,6 @@ async function poll(): Promise<void> {
       activeCrawls++;
       void runCrawl(crawlTask).catch((error) => {
         logWorkerFailure('worker.source_crawl.unhandled', error, { sourceKind: crawlTask.sourceKind });
-        activeCrawls = Math.max(0, activeCrawls - 1);
       });
     }
   }

@@ -47,18 +47,12 @@ describe('theme contrast safeguards', () => {
 
         for (const background of ['--mx-background', '--mx-surface', '--mx-surface-muted'] as const) {
           for (const foreground of ['--mx-text', '--mx-muted'] as const) {
-            expect(
-              contrastRatio(variables[foreground]!, variables[background]!),
-              preset + ' ' + (dark ? 'dark' : 'light') + ' ' + foreground + ' on ' + background
-            ).toBeGreaterThanOrEqual(4.5);
+            expect(contrastRatio(variables[foreground]!, variables[background]!)).toBeGreaterThanOrEqual(4.5);
           }
         }
 
         for (const [foreground, background] of semanticPairs) {
-          expect(
-            contrastRatio(variables[foreground]!, variables[background]!),
-            preset + ' ' + (dark ? 'dark' : 'light') + ' ' + foreground + ' on ' + background
-          ).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(variables[foreground]!, variables[background]!)).toBeGreaterThanOrEqual(4.5);
         }
       }
     }

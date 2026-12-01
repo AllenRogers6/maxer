@@ -243,7 +243,7 @@ describe('autofill regression safety', () => {
       });
 
       const missing = buildApplicationFillPlan(model, []);
-      expect(missing.actions, provider + ' must not invent profile answers').toEqual([]);
+      expect(missing.actions).toEqual([]);
       expect(missing.blockers).toContainEqual(expect.objectContaining({
         code: 'required_field_missing',
         severity: 'blocking',
@@ -258,7 +258,7 @@ describe('autofill regression safety', () => {
         evidence: email.evidence
       };
       const mapped = buildApplicationFillPlan(model, [exactProposal]);
-      expect(mapped.actions, provider + ' exact email mapping').toMatchObject([
+      expect(mapped.actions).toMatchObject([
         { fieldId: email.id, profileField: 'email', mappingRule: 'reviewed_mapping' }
       ]);
       expect(mapped.blockers).toContainEqual(expect.objectContaining({
@@ -267,7 +267,7 @@ describe('autofill regression safety', () => {
       }));
 
       const ambiguous = buildApplicationFillPlan(model, [exactProposal, exactProposal]);
-      expect(ambiguous.actions, provider + ' duplicate mapping must never be applied').toEqual([]);
+      expect(ambiguous.actions).toEqual([]);
       expect(ambiguous.blockers).toContainEqual(expect.objectContaining({
         code: 'field_ambiguous',
         fieldId: email.id
@@ -282,7 +282,7 @@ describe('autofill regression safety', () => {
         fields: [{ ...email, state: 'invalid' }]
       });
       const invalidPlan = buildApplicationFillPlan(invalidEmail, [exactProposal]);
-      expect(invalidPlan.actions, provider + ' invalid populated field').toEqual([]);
+      expect(invalidPlan.actions).toEqual([]);
       expect(invalidPlan.blockers).toContainEqual(expect.objectContaining({
         code: 'field_invalid',
         fieldId: email.id

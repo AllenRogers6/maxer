@@ -1,0 +1,25 @@
+{
+  "minTokens": 80,
+  "minLines": 8,
+  "mode": "mild",
+  "format": [
+    "javascript",
+    "typescript",
+    "python"
+  ],
+  "reporters": [
+    "console",
+    "json",
+    "markdown"
+  ],
+  "output": "reports/duplicates",
+  "threshold": 100,
+  "ignore": [
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/fixtures/**",
+    "**/__fixtures__/**",
+    "**/generated/**",
+    "**/reports/**"
+  ]
+}

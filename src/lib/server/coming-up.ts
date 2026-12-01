@@ -125,10 +125,17 @@ function normalizeOptionalEnd(value: unknown, start: string): string | null {
   return end;
 }
 
+function stripControlCharacters(value: string): string {
+  return Array.from(value).filter((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return code === 0x09 || code === 0x0a ||
+      (code > 0x1f && (code < 0x7f || code > 0x9f));
+  }).join('');
+}
+
 function safeText(value: unknown, limit: number, label: string, required = false): string {
   if (typeof value !== 'string') throw new ComingUpError('Provide a valid ' + label + '.');
-  const normalized = value.replace(/\r\n?/g, '\n')
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
+  const normalized = stripControlCharacters(value.replace(/\r\n?/g, '\n')).trim();
   if (required && !normalized) throw new ComingUpError('Provide a ' + label + '.');
   if (normalized.length > limit) throw new ComingUpError(label + ' cannot exceed ' + limit + ' characters.');
   return normalized;
@@ -538,7 +545,7 @@ export function dispatchComingUpReminders(nowMs = Date.now()): number {
 }
 
 function escapeIcsText(value: string): string {
-  return value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+  return stripControlCharacters(value)
     .replace(/\\/g, '\\\\')
     .replace(/\r\n|\r|\n/g, '\\n')
     .replace(/,/g, '\\,')

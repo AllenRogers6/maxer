@@ -44,6 +44,7 @@ Configuration belongs in the untracked `.env` file. Start from [.env.example](..
 | `npm run lint` | Run Oxlint across JavaScript, TypeScript, and Svelte script blocks |
 | `npm run lint:fix` | Apply safe automatic Oxlint fixes |
 | `npm run docs:check` | Check local Markdown links and heading anchors |
+| `npm run audit:repository` | Inventory unused exports/files/dependencies and duplicate implementation fragments |
 | `npm run check` | Run Svelte and TypeScript checks, including component-template diagnostics |
 | `npm test` | Run the Vitest suite once |
 | `npm run test:twice` | Run the full Vitest suite twice |
@@ -79,6 +80,13 @@ npm run test:e2e
 ```
 
 The document-export test requires LibreOffice and Poppler on the host. CI also installs the font-subsetting Python requirements from `requirements-pdf-fonts.txt`. Run `npm run docs:check` after editing documentation. It checks local Markdown destinations and heading anchors without requiring network access; external links are not fetched. The broad `npm run verify` command runs Oxlint, the local documentation-link check, Svelte/TypeScript checks, the test suite twice, the production build, ATS/browser fixture tests, backup/restore rehearsal, browser-worker tests, and desktop tests. CI adds dependency auditing and end-to-end validation.
+
+Run the repository-wide static inventories while cleaning up or consolidating source:
+
+```bash
+npm run audit:unused
+npm run audit:duplicates
+```
 
 Run dependency review after changing dependencies:
 

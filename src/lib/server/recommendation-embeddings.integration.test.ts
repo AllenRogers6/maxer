@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 const dependencies = vi.hoisted(() => ({
   runtimePath: '',
   modelPath: '',
-  spawn: vi.fn()
+  spawn: vi.fn<typeof import('node:child_process').spawn>()
 }));
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -53,7 +53,7 @@ function spawnFakeRuntime(): ChildProcess {
   return Object.assign(new EventEmitter(), {
     exitCode: null,
     signalCode: null,
-    kill: vi.fn(() => true),
+    kill: vi.fn<() => boolean>(() => true),
     pid: 12345,
     killed: false,
     connected: false

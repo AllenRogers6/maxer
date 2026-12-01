@@ -65,7 +65,7 @@ describe('API route test inventory', () => {
       .map((path) => path.slice(apiRoot.length + 1))
       .sort();
 
-    expect(uncovered, 'Every +server.ts module needs a direct API test import.').toEqual([]);
+    expect(uncovered).toEqual([]);
   });
 
   it('requires every imported HTTP method to be invoked by its route-level test', () => {
@@ -73,10 +73,7 @@ describe('API route test inventory', () => {
     const invokedOperations = new Set(testFiles.flatMap((path) => routeOperations(path, true)));
     const uninvoked = importedOperations.filter((operation) => !invokedOperations.has(operation));
 
-    expect(
-      uninvoked,
-      'An imported API handler is not covered until a route-level test invokes it.'
-    ).toEqual([]);
+    expect(uninvoked).toEqual([]);
   });
 
   it('does not allow the uncovered API method inventory to grow', () => {
@@ -99,10 +96,6 @@ describe('API route test inventory', () => {
       uncovered
     }));
 
-    expect(
-      uncovered.length,
-      'Add a route-level invocation test for every new API method; current uncovered inventory: ' +
-        uncovered.join(', ')
-    ).toBeLessThanOrEqual(MAX_UNTESTED_API_OPERATIONS);
+    expect(uncovered.length).toBeLessThanOrEqual(MAX_UNTESTED_API_OPERATIONS);
   });
 });

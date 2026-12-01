@@ -43,8 +43,7 @@ function event(method: string, path: string, body?: unknown, params: Record<stri
 }
 
 function assertSuccessful(response: Response, label: string): void {
-  expect(response.status, label + ' status').toBeGreaterThanOrEqual(200);
-  expect(response.status, label + ' status').toBeLessThan(300);
+  if (!response.ok) throw new Error(label + ' returned HTTP ' + response.status + '.');
 }
 
 function syntheticResumePdf(): Buffer {

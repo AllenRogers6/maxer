@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, accessSync, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import { open as openFile, readFile } from 'node:fs/promises';
 import { cpus, freemem, platform, totalmem, arch, homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -807,14 +808,13 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
   let cpuFeatures: string[] = [];
   if (platform() === 'linux') {
     try {
-      const fs = await import('node:fs/promises');
       const [memory, memoryLimit, memoryCurrent, cpuQuota, cpuInfo, cpuSet] = await Promise.all([
-        fs.readFile('/proc/meminfo', 'utf8'),
-        fs.readFile('/sys/fs/cgroup/memory.max', 'utf8').catch(() => ''),
-        fs.readFile('/sys/fs/cgroup/memory.current', 'utf8').catch(() => ''),
-        fs.readFile('/sys/fs/cgroup/cpu.max', 'utf8').catch(() => ''),
-        fs.readFile('/proc/cpuinfo', 'utf8').catch(() => ''),
-        fs.readFile('/sys/fs/cgroup/cpuset.cpus.effective', 'utf8').catch(() => '')
+        readFile('/proc/meminfo', 'utf8'),
+        readFile('/sys/fs/cgroup/memory.max', 'utf8').catch(() => ''),
+        readFile('/sys/fs/cgroup/memory.current', 'utf8').catch(() => ''),
+        readFile('/sys/fs/cgroup/cpu.max', 'utf8').catch(() => ''),
+        readFile('/proc/cpuinfo', 'utf8').catch(() => ''),
+        readFile('/sys/fs/cgroup/cpuset.cpus.effective', 'utf8').catch(() => '')
       ]);
       const available = /^MemAvailable:\s+(\d+)\s+kB/m.exec(memory);
       if (available) availableMemoryBytes = Number(available[1]) * 1024;
@@ -2102,7 +2102,7 @@ async function installModel(modelId: string, preResolved?: Array<{ revision: str
     try {
       await downloadVerified(resolved.url, temporary, resolved.sha256, MAX_MODEL_BYTES,
         (downloadedBytes, total) => setInstallState({ downloadedBytes: completedBytes + downloadedBytes, totalBytes }));
-      const header = await import('node:fs/promises').then((fs) => fs.open(temporary, 'r'));
+      const header = await openFile(temporary, 'r');
       try {
         const magic = Buffer.alloc(4);
         await header.read(magic, 0, 4, 0);
@@ -2468,7 +2468,7 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
       if (destinationInfo.size !== selection.sizeBytes) {
         throw new Error('The cached GGUF size did not match Hugging Face metadata. It was left unselected.');
       }
-      const header = await import('node:fs/promises').then((fs) => fs.open(destination, 'r'));
+      const header = await openFile(destination, 'r');
       try {
         const magic = Buffer.alloc(4);
         await header.read(magic, 0, 4, 0);

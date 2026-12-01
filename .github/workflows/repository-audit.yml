@@ -1,0 +1,52 @@
+name: Repository static audit
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-audit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-inventory:
+    name: Unused exports and duplicate implementation inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Prepare report directory
+        run: mkdir -p reports
+
+      - name: Inventory unused files, exports, and dependencies
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run audit:unused 2>&1 | tee reports/knip.txt
+
+      - name: Inventory duplicate implementation fragments
+        run: npm run audit:duplicates
+
+      - name: Upload static audit reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: repository-static-audit
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14

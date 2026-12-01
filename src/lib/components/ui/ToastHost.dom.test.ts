@@ -44,7 +44,7 @@ describe('ToastHost isolated DOM behavior', () => {
     vi.useFakeTimers();
     await renderHost();
 
-    const action = vi.fn().mockRejectedValue(new Error('The action failed safely.'));
+    const action = vi.fn<() => Promise<never>>().mockRejectedValue(new Error('The action failed safely.'));
     sendToast({
       id: 'action-toast',
       message: 'Retry export',

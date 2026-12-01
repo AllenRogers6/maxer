@@ -16,13 +16,19 @@
   onMount(() => {
     if (!data.authenticated) return;
     let active = true;
+    let polling = false;
+    let pollController: AbortController | null = null;
     let cursor = new Date(Date.now() - 30000).toISOString();
     const seen = new Set<string>();
 
     const poll = async () => {
+      if (!active || polling) return;
+      polling = true;
+      const controller = new AbortController();
+      pollController = controller;
       try {
         const desktop = window as Window & { maxerDesktop?: { updateQueueStatus(status: { pausedCount: number; uncertainCount: number; preparedCount: number; submittedCount: number }): void } };
-        const statusResponse = await fetch('/api/application-workflow/desktop-status', { cache: 'no-store' });
+        const statusResponse = await fetch('/api/application-workflow/desktop-status', { cache: 'no-store', signal: controller.signal });
         if (statusResponse.ok) {
           const status = await statusResponse.json() as { pausedCount: number; uncertainCount: number; preparedCount: number; submittedCount: number };
           desktop.maxerDesktop?.updateQueueStatus(status);
@@ -30,15 +36,15 @@
         const browserEnabled = data.browserNotificationsEnabled &&
           'Notification' in window && Notification.permission === 'granted';
         const [systemUnreadResponse, actionUnreadResponse] = await Promise.all([
-          fetch('/api/notifications?unread=1&kind=system', { cache: 'no-store' }),
-          fetch('/api/notifications?unread=1&kind=action_required', { cache: 'no-store' })
+          fetch('/api/notifications?unread=1&kind=system', { cache: 'no-store', signal: controller.signal }),
+          fetch('/api/notifications?unread=1&kind=action_required', { cache: 'no-store', signal: controller.signal })
         ]);
         if (!systemUnreadResponse.ok || !actionUnreadResponse.ok) return;
         const systemUnread = await systemUnreadResponse.json() as { notifications?: UserNotificationItem[] };
         const actionUnread = await actionUnreadResponse.json() as { notifications?: UserNotificationItem[] };
         let recentNotifications: UserNotificationItem[] = [];
         if (browserEnabled) {
-          const recentResponse = await fetch('/api/notifications?after=' + encodeURIComponent(cursor), { cache: 'no-store' });
+          const recentResponse = await fetch('/api/notifications?after=' + encodeURIComponent(cursor), { cache: 'no-store', signal: controller.signal });
           if (!recentResponse.ok) return;
           const recentResult = await recentResponse.json() as { notifications?: UserNotificationItem[] };
           recentNotifications = recentResult.notifications ?? [];
@@ -70,15 +76,23 @@
           }
           if (!delivered) continue;
           seen.add(item.id);
+          if (seen.size > 1000) {
+            const oldest = seen.values().next().value;
+            if (oldest) seen.delete(oldest);
+          }
           if (item.createdAt > cursor) cursor = item.createdAt;
           void fetch('/api/notifications/' + encodeURIComponent(item.id), {
             method: 'PATCH',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ read: true })
+            body: JSON.stringify({ read: true }),
+            signal: controller.signal
           }).catch(() => undefined);
         }
       } catch {
         // Notifications remain unread and are retried on the next poll.
+      } finally {
+        if (pollController === controller) pollController = null;
+        polling = false;
       }
     };
 
@@ -87,6 +101,7 @@
     return () => {
       active = false;
       window.clearInterval(timer);
+      pollController?.abort();
     };
   });
 </script>
