@@ -337,6 +337,11 @@ describe('Find My Career data and API', () => {
       'course', 'official', 'practice', 'community', 'reference', 'other'
     ]));
     expect(guide.resources.every((item) => item.type && item.category && item.accessNote)).toBe(true);
+    expect(guide.resources.map((item) => item.title)).toContain('USAGov job-training guide');
+    expect(guide.resources.map((item) => item.title)).not.toContain('USAGov free job training guide');
+    const managementGuide = buildCareerLearningGuide({ soc: '11-1011', onetCode: '11-1011.00', title: 'Chief Executives', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
+    expect(managementGuide.resources.map((item) => item.title)).toContain('SCORE free small-business mentoring');
+    expect(managementGuide.resources.map((item) => item.title)).not.toContain('SCORE free mentoring');
 
     const cyberGuide = buildCareerLearningGuide({ soc: '15-1212', onetCode: '15-1212.00', title: 'Information Security Analysts', typicalEducation: "Bachelor's degree", relatedWorkExperience: 'None', typicalOnTheJobTraining: 'None' });
     expect(cyberGuide.resources.map((item) => item.title)).toEqual(expect.arrayContaining(['PortSwigger Web Security Academy', 'picoCTF by Carnegie Mellon', 'CyberDefenders community labs']));
