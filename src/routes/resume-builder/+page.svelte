@@ -1321,7 +1321,7 @@
                 ></textarea>
               {/if}
               {#if section.id !== 'links'}
-                <button type="button" class="secondary ai-inline-button" onclick={() => openAiForSection(section.id)}>Ask AI to rewrite</button>
+                <button type="button" class="secondary ai-inline-button" onclick={() => openAiForSection(section.id)}>{isCvStudio ? 'Ask AI to refine' : 'Ask AI to rewrite'}</button>
               {/if}
             </article>
           {/each}
@@ -1334,15 +1334,17 @@
         <div class="panel-heading">
           <div>
             <p class="eyebrow">03 · AI ASSISTANT</p>
-            <h2>Rewrite a selected section</h2>
+            <h2>{isCvStudio ? 'Refine an academic section' : 'Rewrite a selected section'}</h2>
           </div>
           <span class="fine-print">{data.ai.provider}</span>
         </div>
         {#if !data.ai.available}
           <p class="muted">Your configured AI provider is not currently available. Enable a local model or configure OpenAI in AI Settings before using this tool.</p>
         {:else}
-          <p class="muted">Choose a section, describe the result you want, and Maxer will return a suggestion. Nothing changes until you review and apply it.</p>
-          <label>{documentKindLabel} section
+          <p class="muted">{isCvStudio
+            ? 'Choose an academic section and describe the revision you need. Maxer can improve scholarly clarity, organize academic evidence, or help standardize citations. Nothing changes until you review and apply it.'
+            : 'Choose a section, describe the result you want, and Maxer will return a suggestion. Nothing changes until you review and apply it.'}</p>
+          <label>{isCvStudio ? 'Academic CV section' : 'Resume section'}
             <select value={aiSelectedSectionId} disabled={aiLoading} onchange={(event) => selectAiSection((event.currentTarget as HTMLSelectElement).value)}>
               {#each sections.filter((item) => item.id !== 'links') as section (section.id)}
                 <option value={section.id}>{section.title}</option>
@@ -1356,6 +1358,7 @@
               <button type="button" class="secondary" onclick={useFullAiSection}>Use the full section instead</button>
             </div>
           {/if}
+          {#if !isCvStudio}
           <label>Use a saved job or application as context
             <select bind:value={aiJobPostingId} disabled={aiLoading}>
               <option value="">No job context</option>
@@ -1369,8 +1372,11 @@
           {:else}
             <p class="fine-print">Selected job details are shared only when “Include job posting details and requirements” is enabled in AI data-access settings. The posting can guide relevance but cannot prove your qualifications.</p>
           {/if}
+          {/if}
           <label>What should the AI change?
-            <textarea bind:value={aiInstruction} rows="5" maxlength="1500" disabled={aiLoading} placeholder="Example: Rewrite this summary for an entry-level help desk role. Keep it concise and emphasize the customer support experience already in my profile."></textarea>
+            <textarea bind:value={aiInstruction} rows="5" maxlength="1500" disabled={aiLoading} placeholder={isCvStudio
+              ? 'Example: Standardize these publication entries in APA style, preserve every bibliographic detail, and do not invent missing information.'
+              : 'Example: Rewrite this summary for an entry-level help desk role. Keep it concise and emphasize the customer support experience already in my profile.'}></textarea>
           </label>
           <label class="include-section ai-consent">
             <input type="checkbox" bind:checked={aiConsent} disabled={aiLoading} />
@@ -1378,7 +1384,7 @@
           </label>
           {#if aiError}<p class="error" role="alert">{aiError}</p>{/if}
           <button type="button" class="primary" onclick={requestAiRewrite} disabled={aiLoading || !aiInstruction.trim() || !aiConsent}>
-            {aiLoading ? 'Generating suggestion…' : 'Generate rewrite'}
+            {aiLoading ? 'Generating suggestion…' : (isCvStudio ? 'Generate academic revision' : 'Generate rewrite')}
           </button>
           {#if aiSuggestion}
             <div class="ai-suggestion">
