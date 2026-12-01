@@ -1,8 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
-import { updateConfirmedResumeProfile } from '#lib/server/resumes.js';
-import { getSearchPreferences, updateSearchPreferences } from '#lib/server/jobs.js';
+import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 
 const profileSchema = z.object({
   fullName: z.string().trim().min(1).max(90),
@@ -46,10 +45,11 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   const parsed = profileSchema.safeParse(Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'reviewed')));
   if (!parsed.success) return json({ error: 'Correct the profile fields before saving.' }, { status: 400 });
   try {
-    const profile = updateConfirmedResumeProfile(parsed.data);
-    updateSearchPreferences(getSearchPreferences());
-    return json({ ok: true, profile, confirmed: true });
+    updateConfirmedResumeProfile(parsed.data);
+    const profile = getConfirmedResumeProfile();
+    if (!profile) throw new Error('The saved profile could not be read back.');
+    return json({ ok: true, profile, confirmed: true, persisted: true });
   } catch {
-    return json({ error: 'The local profile could not be saved.' }, { status: 500 });
+    return json({ error: 'The local profile could not be saved. Your previous confirmed profile has been preserved.' }, { status: 500 });
   }
 };
