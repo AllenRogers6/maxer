@@ -52,11 +52,11 @@ The entry point must be `plugin.js` at the archive root. Additional files must b
 
 ### Install and authorize
 
-1. Download a `.maxer-plugin` file from a publisher, repository, or another user.
-2. Open **More → Plugins → Install from file**. This unified control accepts `.maxer-plugin` packages and previously exported `.json` rule manifests; new plugins should use packages.
-3. Maxer inspects the package archive without installing it and displays the author, version, description, homepage/repository, compatibility, requested permissions, asset list, SHA-256 digest, and JavaScript source.
-4. Grant only the requested capabilities the plugin needs. Unselected permissions are not saved.
-5. Install the package. It remains disabled until you explicitly enable it from the plugin's Advanced controls.
+1. Download a `.maxer-plugin` package from a publisher, repository, or another user. Previously exported `.json` rule manifests are also accepted for backward compatibility.
+2. Open **More → Plugins → Install from file** and choose the package or JSON manifest.
+3. For a `.maxer-plugin` package, Maxer inspects the archive without installing it and displays the author, version, description, homepage/repository, compatibility, requested permissions, asset list, SHA-256 digest, and JavaScript source.
+4. For a legacy JSON manifest, Maxer validates the existing manifest and installs the plugin disabled. Review its rules, source code, and requested permissions in Plugin Manager before enabling it.
+5. For packages, grant only the requested capabilities the plugin needs. Unselected permissions are not saved. Install the package; it remains disabled until you explicitly enable it from the plugin's Advanced controls.
 
 The author field and repository links are self-reported metadata, not verified identities. The SHA-256 digest identifies the exact archive reviewed; it is not a publisher signature. The installer revalidates the archive and permission selection. It rejects ZIP path traversal, symbolic links, unsupported ZIP features, duplicate paths, corrupt checksums, unrecognized files, incompatible API versions, and oversized archives. Limits are 4 MB compressed and expanded, 32 KB for JavaScript and the manifest, 512 KB per asset, 2 MB total assets, and 64 archive entries.
 
