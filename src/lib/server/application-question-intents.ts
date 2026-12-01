@@ -73,7 +73,8 @@ export function classifyApplicationQuestionIntent(prompt: string): ApplicationQu
   const intents: ApplicationQuestionIntent[] = [];
   if (authorizationPositive) intents.push(authorizationNegative ? 'work_authorization_negated' : 'work_authorized');
   if (sponsorshipPositive) intents.push(sponsorshipNegative ? 'does_not_need_sponsorship' : 'needs_sponsorship');
-  return intents.length === 1 ? intents[0]! : 'unknown';
+  const [intent] = intents;
+  return intents.length === 1 && intent ? intent : 'unknown';
 }
 
 export function isEmployerScopedApplicationQuestion(prompt: string): boolean {
