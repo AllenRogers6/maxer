@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { isDiscoverySampleOnDomain, resolveEmployerDiscovery } from './employer-discovery.js';
+import { employerDiscoveryImportSchema, isDiscoverySampleOnDomain, resolveEmployerDiscovery } from './employer-discovery.js';
+
+  it('validates bounded discovery imports through the shared route schema', () => {
+    const valid = employerDiscoveryImportSchema.safeParse({
+      candidates: [{
+        domain: 'CAREERS.EXAMPLE.COM',
+        jobPostingRecords: 12,
+        samples: ['https://careers.example.com/jobs/1'],
+        files: ['part-0001.gz']
+      }]
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data).toMatchObject({
+        sourceRelease: 'wdc-jobposting',
+        candidates: [{ domain: 'careers.example.com', samples: ['https://careers.example.com/jobs/1'] }]
+      });
+    }
+    expect(employerDiscoveryImportSchema.safeParse({
+      candidates: [{ domain: 'example.com', jobPostingRecords: 1, samples: ['https://evil.example/jobs/1'] }]
+    }).success).toBe(false);
+    expect(employerDiscoveryImportSchema.safeParse({ candidates: [] }).success).toBe(false);
+  });
 
 describe('WDC employer discovery sample validation', () => {
   it('accepts the canonical domain and its www host', () => {

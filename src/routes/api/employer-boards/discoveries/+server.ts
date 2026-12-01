@@ -1,33 +1,10 @@
 import { json } from '@sveltejs/kit';
-import { z } from 'zod';
 import { getDatabase } from '#lib/server/db/index.js';
 import { readBoundedRequestText } from '#lib/server/external-import-auth.js';
-import { isDiscoverySampleOnDomain, resolveEmployerDiscovery } from '#lib/server/employer-discovery.js';
+import { employerDiscoveryImportSchema, resolveEmployerDiscovery } from '#lib/server/employer-discovery.js';
 import type { RequestHandler } from './$types.js';
 
-const candidateSchema = z.object({
-  domain: z.string().trim().toLowerCase().min(3).max(253).regex(/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
-  jobPostingRecords: z.number().int().min(0).max(10000000),
-  samples: z.array(z.string().url().max(2048)).max(5).default([]),
-  files: z.array(z.string().trim().max(200)).max(100).default([])
-}).strict().superRefine((candidate, ctx) => {
-  for (const sample of candidate.samples) {
-    try {
-      if (!isDiscoverySampleOnDomain(sample, candidate.domain)) {
-        ctx.addIssue({ code: 'custom', message: 'Sample URL must be HTTPS on the discovered domain.' });
-        return;
-      }
-    } catch {
-      ctx.addIssue({ code: 'custom', message: 'Sample URL is invalid.' });
-      return;
-    }
-  }
-});
-
-const schema = z.object({
-  candidates: z.array(candidateSchema).min(1).max(1000),
-  sourceRelease: z.string().trim().min(1).max(100).default('wdc-jobposting')
-}).strict();
+const schema = employerDiscoveryImportSchema;
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });

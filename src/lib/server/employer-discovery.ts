@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
 import type { SourceKind } from './sources.js';
 import { getDatabase } from './db/index.js';
@@ -12,6 +13,28 @@ export function isDiscoverySampleOnDomain(value: string, domain: string): boolea
     return false;
   }
 }
+
+export const employerDiscoveryImportSchema = z.object({
+  candidates: z.array(z.object({
+    domain: z.string().trim().toLowerCase().min(3).max(253)
+      .regex(/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/),
+    jobPostingRecords: z.number().int().min(0).max(10000000),
+    samples: z.array(z.string().url().max(2048)).max(5).default([]),
+    files: z.array(z.string().trim().max(200)).max(100).default([])
+  }).strict().superRefine((candidate, context) => {
+    for (const sample of candidate.samples) {
+      if (!isDiscoverySampleOnDomain(sample, candidate.domain)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['samples'],
+          message: 'Sample URL must be HTTPS on the discovered domain.'
+        });
+        return;
+      }
+    }
+  })).min(1).max(1000),
+  sourceRelease: z.string().trim().min(1).max(100).default('wdc-jobposting')
+}).strict();
 
 export interface ResolvedEmployerDiscovery {
   kind: SourceKind | 'career_page';
