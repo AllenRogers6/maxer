@@ -93,7 +93,9 @@ describe('SQLCipher database encryption', () => {
     expect(encrypted).toMatch(/^v1:/);
     expect(encrypted).not.toContain(secret);
     expect(decryptDatabaseSecret(encrypted)).toBe(secret);
-    expect(() => decryptDatabaseSecret(encrypted.slice(0, -4) + 'AAAA')).toThrow('integrity check');
+    const tamperedPayload = Buffer.from(encrypted.slice(3), 'base64');
+    tamperedPayload[tamperedPayload.length - 1] ^= 1;
+    expect(() => decryptDatabaseSecret('v1:' + tamperedPayload.toString('base64'))).toThrow('integrity check');
   });
 
   it('rejects keys that are not 256 bits', () => {
