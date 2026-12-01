@@ -46,7 +46,7 @@ Production local inference currently runs only on Linux with a working user syst
 
 Inference runs with external IP egress denied and loopback allowed, a read-only filesystem, restricted address families, no new privileges, and only the selected runtime/model paths mounted read-only. The local semantic embedding server uses the same sandbox and verifies the configured runtime checksum before launch.
 
-Production local inference and the production installer are disabled on macOS and Windows until equivalent OS-level sandboxing is implemented and tested. This restriction is independent of model metadata or hardware fit. Do not run untrusted custom executables.
+Production local inference and runtime installation are disabled on macOS and Windows until equivalent OS-level sandboxing is implemented and tested. Model files can still be downloaded and verified on those platforms because they are not executed. This restriction is independent of model metadata or hardware fit. Do not run untrusted custom executables.
 
 ## Inference settings
 
