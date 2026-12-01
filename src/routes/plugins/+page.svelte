@@ -57,7 +57,6 @@ Maxer.on('jobs.decorate', (job) => ({
   let busy=false;
   let error='';
   let notice='';
-  let importing=false;
   type PackageInspection = {
     manifest: {
       manifestVersion: 1; id?: string; name: string; version: string; author?: string; description: string;
@@ -184,23 +183,6 @@ Maxer.on('jobs.decorate', (job) => ({
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin package could not be installed.'}
     finally{packageImporting=false}
   }
-  async function importPluginFile(event:Event){
-    const input=event.currentTarget as HTMLInputElement;
-    const file=input.files?.[0];
-    input.value='';
-    if(!file)return;
-    if(file.size>65536){error='Plugin files must be 64 KB or smaller.';return}
-    importing=true;error='';
-    try{
-      const manifest=JSON.parse(await file.text()) as unknown;
-      const response=await fetch('/api/plugins',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(manifest)});
-      const result=await response.json() as {error?:string};
-      if(!response.ok)throw new Error(result.error??'Plugin import was rejected.');
-      await invalidateAll();
-      plugins = [...data.plugins];
-    }catch(reason){error=reason instanceof Error?reason.message:'Plugin file is invalid.'}
-    finally{importing=false}
-  }
     function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];sourceCode='';permissions=[];dialogOpen=true}
   function togglePermission(permission:PluginPermission,checked:boolean){permissions=checked?[...new Set([...permissions,permission])]:permissions.filter((item)=>item!==permission)}
   function loadStarterCode(){
@@ -217,9 +199,6 @@ Maxer.on('jobs.decorate', (job) => ({
   <PageHeader title="User plugins" description="Install rule packs or write JavaScript plugins that add custom pages, extend job cards, react to events, and store plugin-specific settings.">
     <svelte:fragment slot="actions"><label class="secondary import-plugin-control">{packageImporting?'Inspecting…':'Install from file'}<input type="file" accept=".maxer-plugin,application/zip" onchange={inspectPluginFile} disabled={packageImporting}/></label><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
   </PageHeader>
-  <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Install a .maxer-plugin package or import a legacy JSON manifest" tier="advanced" description="Import an existing JSON plugin manifest. New plugins should use Install from file.">
-    <label class="secondary import-plugin-control">{importing?'Importing…':'Import legacy JSON'}<input type="file" accept=".json,application/json" onchange={importPluginFile} disabled={importing}/></label>
-  </DisclosureSection>
   <Card padding="lg" className="plugin-safety">
     <div class="section-heading"><div><h2>Permission-based extensions</h2><p>Code runs in an isolated browser sandbox, not inside the Maxer server process.</p></div><Badge tone="success">Sandboxed runtime</Badge></div>
     <div class="plugin-capability-grid"><span>Register custom plugin pages</span><span>Extend job cards with hooks</span><span>Read limited job/application data</span><span>React to app events</span><span>Use namespaced JSON storage</span><span>Show in-app notifications</span></div>
