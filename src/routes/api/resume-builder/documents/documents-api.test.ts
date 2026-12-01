@@ -192,11 +192,13 @@ describe('saved resume document API and preview', () => {
     const document = (await created.json()).document as {
       id: string;
       title: string;
+      template: string;
       version: number;
       sections: Array<{ id: string; content?: string }>;
     };
     expect(document).toMatchObject({
       title: 'CV · Jordan Taylor',
+      template: 'academic',
       version: 1,
       sections: expect.arrayContaining([
         expect.objectContaining({ id: 'custom-publications', content: 'Taylor, J. (2025). A documented research contribution.' }),
