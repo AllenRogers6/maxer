@@ -3,7 +3,6 @@ import { getDatabase } from './db/index.js';
 import { applyPluginCategories } from './categories.js';
 import { PLUGIN_PERMISSION_IDS, type PluginPermission } from '#lib/plugins/types.js';
 import { loadPluginRuntimeAssets, removeInstalledPluginPackage, syncInstalledPluginPackage } from './plugin-packages.js';
-export { PLUGIN_PERMISSION_IDS } from '#lib/plugins/types.js';
 export type { PluginPermission };
 
 const now=()=>new Date().toISOString();

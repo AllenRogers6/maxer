@@ -3,6 +3,7 @@ import { lookup as lookupAll } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
+import { parseIpv4Address, parseIpv6AddressWords } from './ip-address-parsing.js';
 import { Readable } from 'node:stream';
 
 interface LookupAddress {
@@ -18,44 +19,15 @@ const MAX_PINNED_PEER_HOSTS = 512;
 const pinnedPeerAddresses = new Map<string, LookupAddress>();
 const pendingPeerResolutions = new Map<string, Promise<LookupAddress>>();
 
-function ipv4Parts(address: string): [number, number, number, number] | null {
-  if (isIP(address) !== 4) return null;
-  const parts = address.split('.').map(Number);
-  return parts.length === 4 ? parts as [number, number, number, number] : null;
-}
-
-function ipv6Words(address: string): number[] | null {
-  if (isIP(address) !== 6 || address.includes('%')) return null;
-  let value = address.toLowerCase();
-  if (value.includes('.')) {
-    const separator = value.lastIndexOf(':');
-    const ipv4 = ipv4Parts(value.slice(separator + 1));
-    if (!ipv4) return null;
-    value = value.slice(0, separator) + ':' +
-      ((ipv4[0] << 8) | ipv4[1]).toString(16) + ':' +
-      ((ipv4[2] << 8) | ipv4[3]).toString(16);
-  }
-  const halves = value.split('::');
-  if (halves.length > 2) return null;
-  const left = halves[0] ? halves[0].split(':').map((part) => Number.parseInt(part, 16)) : [];
-  const right = halves.length === 2 && halves[1] ? halves[1].split(':').map((part) => Number.parseInt(part, 16)) : [];
-  const missing = 8 - left.length - right.length;
-  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
-  const words = [...left, ...Array(Math.max(0, missing)).fill(0), ...right];
-  return words.length === 8 && words.every((part) => Number.isInteger(part) && part >= 0 && part <= 0xffff)
-    ? words
-    : null;
-}
-
 function isLoopbackAddress(address: string): boolean {
-  const ipv4 = ipv4Parts(address);
+  const ipv4 = parseIpv4Address(address);
   if (ipv4) return ipv4[0] === 127;
-  const words = ipv6Words(address);
+  const words = parseIpv6AddressWords(address);
   return Boolean(words && words.slice(0, 7).every((part) => part === 0) && words[7] === 1);
 }
 
 function isAllowedIpv4Address(address: string): boolean {
-  const parts = ipv4Parts(address);
+  const parts = parseIpv4Address(address);
   if (!parts) return false;
   const [a, b, c, d] = parts;
 
@@ -74,7 +46,7 @@ function isAllowedIpv4Address(address: string): boolean {
 }
 
 function isAllowedIpv6Address(address: string): boolean {
-  const words = ipv6Words(address);
+  const words = parseIpv6AddressWords(address);
   if (!words) return false;
   if (words.every((part) => part === 0)) return false;
   if (words.slice(0, 7).every((part) => part === 0) && words[7] === 1) return false;

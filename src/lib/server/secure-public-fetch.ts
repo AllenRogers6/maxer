@@ -1,42 +1,17 @@
 import { lookup as lookupCallback } from 'node:dns';
 import { lookup as lookupAll } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { parseIpv4Address, parseIpv6AddressWords } from './ip-address-parsing.js';
 import { request as httpsRequest } from 'node:https';
 import { Readable } from 'node:stream';
 
 const originalFetch = globalThis.fetch;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
-function parseIPv4(address: string): number[] | null {
-  if (isIP(address) !== 4) return null;
-  return address.split('.').map(Number);
-}
-
-function parseIPv6(address: string): number[] | null {
-  if (isIP(address) !== 6 || address.includes('%')) return null;
-  let value = address.toLowerCase();
-  if (value.includes('.')) {
-    const separator = value.lastIndexOf(':');
-    const ipv4 = parseIPv4(value.slice(separator + 1));
-    if (!ipv4) return null;
-    value = value.slice(0, separator) + ':' +
-      ((ipv4[0]! << 8) | ipv4[1]!).toString(16) + ':' +
-      ((ipv4[2]! << 8) | ipv4[3]!).toString(16);
-  }
-  const halves = value.split('::');
-  if (halves.length > 2) return null;
-  const left = halves[0] ? halves[0]!.split(':').map((part) => Number.parseInt(part, 16)) : [];
-  const right = halves.length === 2 && halves[1] ? halves[1]!.split(':').map((part) => Number.parseInt(part, 16)) : [];
-  const missing = 8 - left.length - right.length;
-  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
-  const words = [...left, ...Array(Math.max(0, missing)).fill(0), ...right];
-  return words.length === 8 && words.every((part) => Number.isInteger(part) && part >= 0 && part <= 0xffff) ? words : null;
-}
-
 export function isPublicUnicastAddress(address: string): boolean {
   const family = isIP(address);
   if (family === 4) {
-    const parts = parseIPv4(address);
+    const parts = parseIpv4Address(address);
     if (!parts) return false;
     const [a, b, c] = parts as [number, number, number, number];
     if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
@@ -54,7 +29,7 @@ export function isPublicUnicastAddress(address: string): boolean {
     return true;
   }
   if (family !== 6) return false;
-  const words = parseIPv6(address);
+  const words = parseIpv6AddressWords(address);
   if (!words) return false;
   const [a, b, c] = words;
   if (a! < 0x2000 || a! > 0x3fff) return false;

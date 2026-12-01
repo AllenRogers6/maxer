@@ -1,49 +1,12 @@
 import Database from 'better-sqlite3';
-import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, linkSync, openSync, readSync, statSync, unlinkSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { chmodSync, closeSync, copyFileSync, linkSync, openSync, readSync, statSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { configureDatabase, encryptPlaintextDatabase, readDatabaseKey } from './database-key.mjs';
+import { assertRegularFile, dataDirectory, exists } from './backup-restore-utils.mjs';
 
 process.umask(0o077);
 
-function dataDirectory() {
-  const configured = process.env.MAXER_DATA_DIR?.trim();
-  if (configured) return resolve(configured);
-  if (process.platform === 'win32') {
-    return resolve(process.env.LOCALAPPDATA || resolve(homedir(), 'AppData', 'Local'), 'Maxer');
-  }
-  if (process.platform === 'darwin') {
-    return resolve(homedir(), 'Library', 'Application Support', 'Maxer');
-  }
-  return resolve(process.env.XDG_DATA_HOME || resolve(homedir(), '.local', 'share'), 'maxer');
-}
-
-function exists(path) {
-  try { lstatSync(path); return true; }
-  catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return false;
-    throw error;
-  }
-}
-
-function assertRegularFile(path, label) {
-  const info = lstatSync(path);
-  if (!info.isFile() || info.isSymbolicLink()) throw new Error(label + ' must be a regular file.');
-}
-
-const SQLITE_HEADER = Buffer.from([0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66, 0x6f, 0x72, 0x6d, 0x61, 0x74, 0x20, 0x33, 0x00]);
-
-function hasPlaintextSqliteHeader(path) {
-  const fd = openSync(path, 'r');
-  try {
-    const header = Buffer.alloc(SQLITE_HEADER.length);
-    const bytesRead = readSync(fd, header, 0, header.length, 0);
-    return bytesRead === SQLITE_HEADER.length && header.equals(SQLITE_HEADER);
-  } finally {
-    closeSync(fd);
-  }
-}
 
 function validateDatabase(path, key) {
   const database = new Database(path, { readonly: true, fileMustExist: true });

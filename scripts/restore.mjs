@@ -1,39 +1,15 @@
 import Database from 'better-sqlite3';
 import {
-  chmodSync, copyFileSync, existsSync, lstatSync, linkSync, mkdirSync,
+  chmodSync, copyFileSync, linkSync, mkdirSync,
   openSync, closeSync, renameSync, unlinkSync, writeFileSync
 } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { configureDatabase, readDatabaseKey } from './database-key.mjs';
+import { assertRegularFile, dataDirectory, exists } from './backup-restore-utils.mjs';
 
 process.umask(0o077);
 
-function dataDirectory() {
-  const configured = process.env.MAXER_DATA_DIR?.trim();
-  if (configured) return resolve(configured);
-  if (process.platform === 'win32') {
-    return resolve(process.env.LOCALAPPDATA || resolve(homedir(), 'AppData', 'Local'), 'Maxer');
-  }
-  if (process.platform === 'darwin') {
-    return resolve(homedir(), 'Library', 'Application Support', 'Maxer');
-  }
-  return resolve(process.env.XDG_DATA_HOME || resolve(homedir(), '.local', 'share'), 'maxer');
-}
-
-function exists(path) {
-  try { lstatSync(path); return true; }
-  catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return false;
-    throw error;
-  }
-}
-
-function assertRegularFile(path, label) {
-  const info = lstatSync(path);
-  if (!info.isFile() || info.isSymbolicLink()) throw new Error(label + ' must be a regular file.');
-}
 
 function validateDatabase(path, key) {
   const database = new Database(path, { readonly: true, fileMustExist: true });

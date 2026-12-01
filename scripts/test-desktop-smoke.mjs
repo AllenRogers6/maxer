@@ -256,7 +256,7 @@ try {
 
   await page.goto(new URL('/resume-builder', origin).toString());
   await expect(page.locator('.pdf-page-canvas').first(), 'lazy-loaded PDF.js preview canvas').toBeVisible({ timeout: 45_000 });
-  const editPdfButton = page.getByRole('button', { name: 'Edit PDF' });
+  const editPdfButton = page.getByRole('button', { name: 'Edit PDF', exact: true });
   await editPdfButton.click();
   await expect(editPdfButton).toHaveAttribute('aria-pressed', 'true');
   await editPdfButton.click();

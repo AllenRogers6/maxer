@@ -388,13 +388,17 @@ function recordEmployerUploadNetworkDiagnostics(
   }
 }
 
-function findEmployerFileInput(liveInputs: EmployerFileInput[], expected: EmployerFileInput): EmployerFileInput | undefined {
-  const identityAttributes = [
-    ['id', expected.id],
-    ['name', expected.name],
-    ['data-testid', expected.testId],
-    ['data-automation-id', expected.automationId]
+function employerFileIdentityAttributes(input: EmployerFileInput) {
+  return [
+    ['id', input.id],
+    ['name', input.name],
+    ['data-testid', input.testId],
+    ['data-automation-id', input.automationId]
   ] as const;
+}
+
+function findEmployerFileInput(liveInputs: EmployerFileInput[], expected: EmployerFileInput): EmployerFileInput | undefined {
+  const identityAttributes = employerFileIdentityAttributes(expected);
   for (const [attribute, value] of identityAttributes) {
     if (!value) continue;
     const matches = liveInputs.filter((input) => {
@@ -434,12 +438,7 @@ async function resolveCurrentEmployerFileInput(
       409
     );
   }
-  const identityAttributes = [
-    ['id', match.id],
-    ['name', match.name],
-    ['data-testid', match.testId],
-    ['data-automation-id', match.automationId]
-  ] as const;
+  const identityAttributes = employerFileIdentityAttributes(match);
   for (const [attribute, value] of identityAttributes) {
     if (!value) continue;
     const matches = liveInputs.filter((input) => {

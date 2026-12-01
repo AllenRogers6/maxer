@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
 import { getApplicationPreparationReview } from './application-preparation.js';
-import { getDefaultApplicationFollowUpAt, getApplicationWorkflowPreferences } from './application-workflow-preferences.js';
 import { recordException } from './diagnostics.js';
 
 const REPLY_STATUS = {
@@ -415,4 +414,3 @@ export function dispatchApplicationFollowUpReminders(): number {
   return due.length;
 }
 
-export { getDefaultApplicationFollowUpAt, getApplicationWorkflowPreferences };
