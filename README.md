@@ -60,7 +60,7 @@ Start at the [documentation index](docs/README.md).
 
 ## License
 
-Maxer is licensed under the [MIT License](LICENSE).
+Maxer is licensed under the [GNU Affero General Public License v3 or later](LICENSE).
 
 ## Contributing
 
