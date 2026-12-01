@@ -171,7 +171,7 @@ interface LocalAiSettingsRow {
 
 export interface InstallState {
   id: string;
-  kind: 'recommended' | 'runtime' | 'model' | 'embedding' | 'community-model';
+  kind: 'recommended' | 'runtime' | 'model' | 'embedding' | 'embedding-model' | 'community-model';
   status: 'running' | 'completed' | 'failed';
   phase: string;
   message: string;
