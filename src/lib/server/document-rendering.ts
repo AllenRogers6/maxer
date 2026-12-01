@@ -18,7 +18,7 @@ export type DocumentBlock =
 const MAX_DOCUMENT_CHARACTERS = 60000;
 const LETTER_WIDTH = 612;
 const LETTER_HEIGHT = 792;
-export type ResumeTemplate = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'custom';
+export type ResumeTemplate = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'custom' | 'academic' | 'research' | 'faculty' | 'international' | 'scholar' | 'comprehensive' | 'cv-custom';
 
 export const RESUME_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string; description: string }> = [
   { id: 'ats', label: 'ATS Classic', description: 'Clean single-column layout optimized for applicant tracking.' },
@@ -31,6 +31,16 @@ export const RESUME_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string
   { id: 'bold', label: 'Bold Impact', description: 'Strong color banner and high-contrast section bands.' },
   { id: 'timeline', label: 'Timeline', description: 'Chronological visual guide with a continuous section rail.' },
   { id: 'custom', label: 'Custom canvas', description: 'A user-built design with independent page and section styling.' }
+];
+
+export const CV_TEMPLATES: ReadonlyArray<{ id: ResumeTemplate; label: string; description: string }> = [
+  { id: 'academic', label: 'Academic Traditional', description: 'Scholarly serif masthead with formal hierarchy and publication-ready section rules.' },
+  { id: 'research', label: 'Research Portfolio', description: 'Spacious research-led design for publications, methods, projects, and funding.' },
+  { id: 'faculty', label: 'Faculty Dossier', description: 'Formal faculty presentation for appointments, teaching, research, and institutional service.' },
+  { id: 'international', label: 'International Academic', description: 'Conventional A4 academic CV with clear structure and restrained typography.' },
+  { id: 'scholar', label: 'Contemporary Scholar', description: 'Modern academic design with subtle color and clear scholarly sections.' },
+  { id: 'comprehensive', label: 'Comprehensive CV', description: 'Readable long-form layout for extensive appointments, publications, and service.' },
+  { id: 'cv-custom', label: 'Academic Custom Canvas', description: 'A distinct scholarly canvas with user-controlled page and section styling.' }
 ];
 
 export interface ResumeSectionConfig {
@@ -109,7 +119,14 @@ const TEMPLATE_STYLES: Record<ResumeTemplate, TemplatePreset> = {
   serif: { margin: 56, titleSize: 25, subtitleSize: 9, headingSize: 10.5, bodySize: 9.4, titleColor: '0.22 0.16 0.17', accentColor: '0.43 0.22 0.27', bodyColor: '0.18 0.16 0.16', titleHex: '38292B', accentHex: '6E3844', bodyHex: '2E2829', headingBefore: 10, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.46, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: true, headingRule: true, showPageNumbers: true, layout: 'serif' },
   bold: { margin: 50, titleSize: 25, subtitleSize: 9, headingSize: 10.5, bodySize: 9.3, titleColor: '0.12 0.10 0.22', accentColor: '0.35 0.16 0.61', bodyColor: '0.13 0.13 0.18', titleHex: '1F1938', accentHex: '59299C', bodyHex: '22202C', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 3, lineSpacing: 1.4, headerStyle: 'banner', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'bold' },
   timeline: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.2, bodySize: 9.1, titleColor: '0.08 0.23 0.18', accentColor: '0.09 0.39 0.29', bodyColor: '0.12 0.18 0.16', titleHex: '153B2F', accentHex: '17644A', bodyHex: '202E28', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 2.5, lineSpacing: 1.4, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'timeline' },
-  custom: { margin: 48, titleSize: 27, subtitleSize: 9.2, headingSize: 11, bodySize: 9.4, titleColor: '0.10 0.12 0.20', accentColor: '0.25 0.28 0.65', bodyColor: '0.13 0.15 0.19', titleHex: '191F33', accentHex: '4047A8', bodyHex: '212630', headingBefore: 9, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'ats' }
+  custom: { margin: 48, titleSize: 27, subtitleSize: 9.2, headingSize: 11, bodySize: 9.4, titleColor: '0.10 0.12 0.20', accentColor: '0.25 0.28 0.65', bodyColor: '0.13 0.15 0.19', titleHex: '191F33', accentHex: '4047A8', bodyHex: '212630', headingBefore: 9, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'ats' },
+  academic: { margin: 58, titleSize: 25, subtitleSize: 8.8, headingSize: 10.8, bodySize: 9.6, titleColor: '0.16 0.13 0.12', accentColor: '0.42 0.29 0.24', bodyColor: '0.19 0.17 0.15', titleHex: '29211F', accentHex: '6B4A3E', bodyHex: '302B28', headingBefore: 12, paragraphAfter: 5.5, bulletAfter: 3, lineSpacing: 1.5, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: true, headingRule: true, showPageNumbers: true, layout: 'serif' },
+  research: { margin: 62, titleSize: 24, subtitleSize: 8.8, headingSize: 10.5, bodySize: 9.7, titleColor: '0.12 0.17 0.21', accentColor: '0.23 0.34 0.41', bodyColor: '0.19 0.22 0.25', titleHex: '1E2C36', accentHex: '3A5668', bodyHex: '303840', headingBefore: 14, paragraphAfter: 6.5, bulletAfter: 3, lineSpacing: 1.55, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'minimal' },
+  faculty: { margin: 60, titleSize: 26, subtitleSize: 9, headingSize: 11.2, bodySize: 9.8, titleColor: '0.13 0.20 0.27', accentColor: '0.19 0.29 0.40', bodyColor: '0.17 0.21 0.25', titleHex: '203246', accentHex: '314B65', bodyHex: '2B3540', headingBefore: 13, paragraphAfter: 6, bulletAfter: 4, lineSpacing: 1.5, headerStyle: 'banner', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'executive' },
+  international: { margin: 54, titleSize: 23, subtitleSize: 8.6, headingSize: 10.5, bodySize: 9.5, titleColor: '0.12 0.18 0.24', accentColor: '0.29 0.38 0.46', bodyColor: '0.19 0.22 0.26', titleHex: '1E2D3C', accentHex: '4B6175', bodyHex: '303943', headingBefore: 11, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.46, headerStyle: 'rule', headingCase: 'title', pageWidth: 595.28, pageHeight: 841.89, pageSize: 'a4', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'ats' },
+  scholar: { margin: 54, titleSize: 25, subtitleSize: 9, headingSize: 10.8, bodySize: 9.6, titleColor: '0.09 0.22 0.21', accentColor: '0.19 0.37 0.36', bodyColor: '0.16 0.23 0.22', titleHex: '173936', accentHex: '315F5B', bodyHex: '293A38', headingBefore: 12, paragraphAfter: 5.5, bulletAfter: 3, lineSpacing: 1.5, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'modern' },
+  comprehensive: { margin: 48, titleSize: 23, subtitleSize: 8.5, headingSize: 10.2, bodySize: 9.25, titleColor: '0.13 0.17 0.23', accentColor: '0.27 0.34 0.42', bodyColor: '0.19 0.22 0.26', titleHex: '202C3A', accentHex: '44566C', bodyHex: '303943', headingBefore: 9, paragraphAfter: 3.5, bulletAfter: 2, lineSpacing: 1.4, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'compact' },
+  'cv-custom': { margin: 52, titleSize: 27, subtitleSize: 9, headingSize: 11, bodySize: 9.6, titleColor: '0.12 0.19 0.23', accentColor: '0.33 0.42 0.47', bodyColor: '0.18 0.23 0.25', titleHex: '1E313A', accentHex: '536B77', bodyHex: '2E3A40', headingBefore: 12, paragraphAfter: 5.5, bulletAfter: 3, lineSpacing: 1.5, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'ats' }
 };
 
 function colorStyle(value: string | undefined, fallbackHex: string, fallbackRgb: string): { hex: string; rgb: string } {
@@ -1493,7 +1510,7 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
     ? '<w:shd w:val="' + wordPattern + '" w:color="' + style.patternHex + '" w:fill="' + style.sectionBackgroundHex + '"/>'
     : '';
   const headingColor = style.sectionStyle === 'filled' ? 'FFFFFF' : style.accentHex;
-  const titleFont = template === 'executive' || template === 'serif' ? 'Georgia' : 'Arial';
+  const titleFont = ['executive', 'serif', 'academic', 'research', 'faculty'].includes(template) ? 'Georgia' : 'Arial';
   const stylesXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
