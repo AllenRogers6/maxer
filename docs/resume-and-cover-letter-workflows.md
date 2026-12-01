@@ -20,7 +20,7 @@ The generator normalizes the posting before parsing it, derives missing terms fr
 
 ## AI assistance
 
-OpenAI requires MAXER_OPENAI_API_KEY and an explicit MAXER_OPENAI_MODEL value. There is no assumed model identifier. Provider settings do not themselves authorize a request: the user must consent for the individual action.
+OpenAI can use MAXER_OPENAI_API_KEY and an explicit MAXER_OPENAI_MODEL fallback, or a user-configured OpenAI-compatible Chat Completions endpoint in Preferences. There is no assumed model identifier. Provider settings do not themselves authorize a request: the user must consent for the individual action. Compatible providers must support strict JSON-schema responses for structured edits.
 
 Resume assistance sends summary, skills, experience, education, certifications, projects, volunteer experience, awards, and languages as evidence, and asks the model to edit only summary, skills ordering, and experience wording. Contact details, links, and other protected document fields stay local. Cover-letter assistance asks it to edit only opening, body, and closing. Search context is never sent for resume assistance; optional local SearXNG results can be supplied for cover letters, marked as untrusted context.
 
