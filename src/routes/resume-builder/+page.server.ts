@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   let initialContent: Record<string, string> | undefined;
   let initialSections: Array<{ id: string; title: string; visible: boolean; content?: string }> | undefined;
   let initialDesign: Record<string, string | number | boolean> | undefined;
-  let initialTemplate = 'modern';
+  let initialTemplate: string = studioMode === 'cv' ? 'serif' : 'modern';
   let savedDocumentId = '';
   let savedDocumentVersion = 0;
   let sourceKind: 'profile' | 'uploaded' | 'tailoring' = 'profile';
