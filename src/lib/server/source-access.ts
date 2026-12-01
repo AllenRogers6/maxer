@@ -13,12 +13,7 @@ interface SourceAccessCapabilityState {
   evidenceUrl: string | null;
 }
 
-export interface SourceAccessPolicy {
-  id: string;
-  sourceConfigurationId: string;
-  sourceKind: SourceKind;
-  displayName: string;
-  identifier: string;
+interface SourceAccessMetadata {
   accessType: string;
   host: string;
   status: SourceAccessStatus;
@@ -34,6 +29,14 @@ export interface SourceAccessPolicy {
   robotsCheckedAt: string | null;
   robotsStatus: string | null;
   robotsEvidenceHash: string | null;
+}
+
+export interface SourceAccessPolicy extends SourceAccessMetadata {
+  id: string;
+  sourceConfigurationId: string;
+  sourceKind: SourceKind;
+  displayName: string;
+  identifier: string;
   capabilities: SourceAccessCapabilityState[];
 }
 
@@ -64,26 +67,11 @@ export class SourcePermissionError extends Error {
   }
 }
 
-type SourceRow = {
+type SourceRow = SourceAccessMetadata & {
   id: string;
   kind: SourceKind;
   displayName: string;
   identifier: string;
-  accessType: string;
-  host: string;
-  status: SourceAccessStatus;
-  evidenceUrl: string | null;
-  termsUrl: string | null;
-  attributionText: string | null;
-  retentionDays: number | null;
-  requestsPerMinute: number;
-  maxPages: number;
-  reviewNotes: string | null;
-  reviewedAt: string | null;
-  approvalExpiresAt: string | null;
-  robotsCheckedAt: string | null;
-  robotsStatus: string | null;
-  robotsEvidenceHash: string | null;
 };
 
 type CapabilityRow = {
