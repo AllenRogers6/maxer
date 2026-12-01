@@ -831,10 +831,14 @@ export async function fetchTeamtailor(config: SourceConfig): Promise<RemoteJob[]
 function workdayBoard(value: string): { host: string; tenant: string; site: string } | null {
   const match = /^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/([a-z0-9_-]+)$/i.exec(value);
   if (!match) return null;
+  const tenant = match[1];
+  const workdayNode = match[2];
+  const site = match[3];
+  if (!tenant || !workdayNode || !site) return null;
   return {
-    host: match[1]! + '.' + match[2]! + '.myworkdayjobs.com',
-    tenant: match[1]!,
-    site: match[3]!
+    host: tenant + '.' + workdayNode + '.myworkdayjobs.com',
+    tenant,
+    site
   };
 }
 
@@ -845,7 +849,8 @@ function relativeWorkdayDate(value: unknown): string | null {
   if (Number.isFinite(parsed.getTime())) return parsed.toISOString();
   const match = /^posted\s+(today|yesterday|\d+\+?\s+days?\s+ago)$/i.exec(raw);
   if (!match) return null;
-  const label = match[1]!.toLowerCase();
+  const label = match[1]?.toLowerCase();
+  if (!label) return null;
   const days = label === 'today' ? 0 : label === 'yesterday' ? 1 : Number.parseInt(label, 10);
   return Number.isFinite(days) ? new Date(Date.now() - days * 86_400_000).toISOString() : null;
 }
