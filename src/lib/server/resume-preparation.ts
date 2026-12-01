@@ -341,7 +341,9 @@ export function createResumeEvidenceSnippet(input: { sourceEntryId: string; snip
   getDatabase().sqlite.prepare(
     'INSERT INTO resume_evidence_snippets (id, source_entry_id, source_entry_locator, source_entry_hash, source_text_snapshot, snippet_text, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(id, entry.id, entryLocator(entry), entry.evidenceHash, entry.sourceText, snippetText, timestamp, timestamp, timestamp);
-  return listSnippetRows().find((item) => item.id === id)!;
+  const savedSnippet = listSnippetRows().find((item) => item.id === id);
+  if (!savedSnippet) throw new ResumePreparationError('The reusable snippet was saved but could not be reloaded.', 500);
+  return savedSnippet;
 }
 
 export function refreshResumeEvidenceSnippet(id: string, reviewed: boolean): ResumeEvidenceSnippet {
@@ -357,7 +359,9 @@ export function refreshResumeEvidenceSnippet(id: string, reviewed: boolean): Res
   getDatabase().sqlite.prepare(
     'UPDATE resume_evidence_snippets SET source_entry_id = ?, source_entry_locator = ?, source_entry_hash = ?, source_text_snapshot = ?, reviewed_at = ?, updated_at = ? WHERE id = ?'
   ).run(entry.id, entryLocator(entry), entry.evidenceHash, entry.sourceText, timestamp, timestamp, id);
-  return listSnippetRows().find((item) => item.id === id)!;
+  const savedSnippet = listSnippetRows().find((item) => item.id === id);
+  if (!savedSnippet) throw new ResumePreparationError('The reusable snippet was saved but could not be reloaded.', 500);
+  return savedSnippet;
 }
 
 export function reuseResumeEvidenceSnippet(id: string): { snippetText: string; sourceEntryId: string } {
