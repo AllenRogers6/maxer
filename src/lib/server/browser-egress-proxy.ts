@@ -297,7 +297,10 @@ async function connectThroughTor(
       if (buffer[0] !== 0x05 || buffer[2] !== 0x00) return 5;
       if (buffer[3] === 0x01) return 10;
       if (buffer[3] === 0x04) return 22;
-      if (buffer[3] === 0x03) return buffer.length >= 5 ? 7 + buffer[4]! : null;
+      if (buffer[3] === 0x03) {
+        const domainLength = buffer[4];
+        return domainLength === undefined ? null : 7 + domainLength;
+      }
       return 5;
     });
     if (reply[0] !== 0x05 || reply[1] !== 0x00 || reply[2] !== 0x00) {
