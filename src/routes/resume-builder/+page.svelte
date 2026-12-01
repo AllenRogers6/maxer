@@ -1062,7 +1062,9 @@
       activeDesignVersion = saved.version;
       designName = saved.name;
       designDescription = saved.description;
-      designFeedback = asNew ? 'New design saved to your design library.' : 'Design saved.';
+      designFeedback = asNew
+        ? (isCvStudio ? 'New CV design saved to your CV design library.' : 'New design saved to your design library.')
+        : (isCvStudio ? 'CV design saved.' : 'Design saved.');
     } catch (cause) {
       designError = cause instanceof Error ? cause.message : 'The design could not be saved.';
     } finally {
@@ -1391,8 +1393,8 @@
         <div class="design-library">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">YOUR DESIGN LIBRARY</p>
-              <h3>Saved designs</h3>
+              <p class="eyebrow">{isCvStudio ? 'YOUR CV DESIGN LIBRARY' : 'YOUR DESIGN LIBRARY'}</p>
+              <h3>{isCvStudio ? 'Saved CV designs' : 'Saved designs'}</h3>
             </div>
             <span class="fine-print">{savedDesigns.length} saved</span>
           </div>
@@ -1431,10 +1433,10 @@
             {#if designFeedback}<p class="notice" role="status">{designFeedback}</p>{/if}
             <div class="saved-design-actions">
               <button type="button" class="primary" onclick={() => saveCustomDesign(false)} disabled={designSaving}>
-                {designSaving ? 'Saving…' : activeDesignId ? 'Update saved design' : 'Save current design'}
+                {designSaving ? 'Saving…' : activeDesignId ? (isCvStudio ? 'Update saved CV design' : 'Update saved design') : (isCvStudio ? 'Save current CV design' : 'Save current design')}
               </button>
-              <button type="button" class="secondary" onclick={() => saveCustomDesign(true)} disabled={designSaving}>Save as new</button>
-              <button type="button" class="secondary" onclick={startNewDesign}>Start from scratch</button>
+              <button type="button" class="secondary" onclick={() => saveCustomDesign(true)} disabled={designSaving}>{isCvStudio ? 'Save as new CV design' : 'Save as new}</button>
+              <button type="button" class="secondary" onclick={startNewDesign}>{isCvStudio ? 'Start an academic design from scratch' : 'Start from scratch}</button>
             </div>
           </div>
         </div>
