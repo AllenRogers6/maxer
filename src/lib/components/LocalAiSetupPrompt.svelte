@@ -43,7 +43,7 @@
     if (setupPending) {
       open = true;
       loading = true;
-      void refresh();
+      void refresh(true);
     }
   }
 
