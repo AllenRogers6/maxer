@@ -52,7 +52,7 @@ const MAX_FIELD_NAME_LENGTH = 512;
 const MAX_FIELD_VALUE_BYTES = 8_000_000;
 
 function normalizedContentType(value: string): string {
-  return value.split(';', 1)[0]!.trim().toLowerCase();
+  return value.split(';', 1)[0]?.trim().toLowerCase() ?? '';
 }
 
 function hmac(secret: Buffer, value: string | Buffer): string {
