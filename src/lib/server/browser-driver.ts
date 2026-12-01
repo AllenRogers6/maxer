@@ -480,6 +480,16 @@ type ActiveSubmissionPayloadGate = {
   responseStatus: number | null;
 };
 
+function createSubmissionPayloadGatePromise(): Pick<ActiveSubmissionPayloadGate, 'promise' | 'resolve'> {
+  let settle: ((result: BrowserSubmissionPayloadGateResult) => void) | undefined;
+  const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { settle = finish; });
+  const resolve = (result: BrowserSubmissionPayloadGateResult) => {
+    if (!settle) throw new Error('The browser submission gate could not be resolved.');
+    settle(result);
+  };
+  return { promise, resolve };
+}
+
 export class PlaywrightSubmissionPayloadGate {
   private active: ActiveSubmissionPayloadGate | null = null;
 
@@ -513,12 +523,7 @@ export class PlaywrightSubmissionPayloadGate {
     if (this.active && !(this.active.captureOnly && this.active.status === 'captured' && this.active.capturedSnapshot)) {
       throw new Error('The submission payload gate is already locked for this employer page.');
     }
-    let settle: ((result: BrowserSubmissionPayloadGateResult) => void) | undefined;
-    const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { settle = finish; });
-    const resolve = (result: BrowserSubmissionPayloadGateResult) => {
-      if (!settle) throw new Error('The browser submission gate could not be resolved.');
-      settle(result);
-    };
+    const { promise, resolve } = createSubmissionPayloadGatePromise();
     const normalizedResetUrl = new URL(resetUrl);
     normalizedResetUrl.hash = '';
     this.active = {
