@@ -300,7 +300,7 @@ describe('iCIMS hosted career-site adapter', () => {
       kind: 'icims',
       identifier: 'https://example.com/jobs/search'
     }, { searchQuery: '', targetTitles: [], locationLabel: '' })).rejects.toThrow('iCIMS source must use an HTTPS employer icims.com career host.');
-    expect(mocks.html).not.toHaveBeenCalled();
+    expect(mocks.htmlPages).not.toHaveBeenCalled();
   });
 
   it('parses job cards without requiring detail-page crawling', () => {
