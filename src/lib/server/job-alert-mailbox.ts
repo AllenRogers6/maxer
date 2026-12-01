@@ -231,7 +231,9 @@ export function parseImapSearchUids(lines: string[]): string[] {
 export function parsePop3UidList(lines: string[]): Array<{ messageNumber: number; uid: string }> {
   return lines.flatMap(line => {
     const match = /^(\d{1,10})\s+([^\s]{1,512})$/.exec(line.trim());
-    return match ? [{ messageNumber: Number(match[1]), uid: match[2]! }] : [];
+    const messageNumber = match?.[1];
+    const uid = match?.[2];
+    return messageNumber && uid ? [{ messageNumber: Number(messageNumber), uid }] : [];
   });
 }
 function messageStatus(mailboxKey: string, field: 'message_uid' | 'content_hash', value: string): MessageStatus | null {
@@ -386,7 +388,8 @@ function captureApplicationConfirmationEmail(input: {
     });
   }
 
-  const match = matches[0]!;
+  const [match] = matches;
+  if (!match) return false;
   const messageUrl = safeApplicationEmailUrlFromMessage({ text: input.parsed.text, html: input.parsed.html }, senderDomain);
   client.prepare(
     'INSERT OR IGNORE INTO application_submission_email_evidence (id, submission_run_id, application_id, mailbox_key, message_uid, message_id, content_hash, sender_domain, subject, message_date, matched_signals_json, message_url, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
