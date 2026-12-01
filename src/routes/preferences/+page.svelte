@@ -1093,11 +1093,14 @@
       return;
     }
     if (!localAiWizardCanInstall) {
-      localAiWizardError = localAiWizardSelectedModel?.installabilityReason === 'insufficient_storage'
+      const installabilityReason = localAiWizardTask === 'job-matching'
+        ? localAiOverview.jobMatchingModel.installabilityReason
+        : localAiWizardSelectedModel?.installabilityReason;
+      localAiWizardError = installabilityReason === 'insufficient_storage'
         ? 'Not enough space is available on the Maxer data volume for this model and runtime.'
-        : localAiWizardSelectedModel?.installabilityReason === 'storage_unknown'
+        : installabilityReason === 'storage_unknown'
           ? 'Maxer could not read free space on the Maxer data volume.'
-          : localAiWizardSelectedModel?.installabilityReason === 'external_runtime_unverified'
+          : installabilityReason === 'external_runtime_unverified'
             ? 'The configured external llama.cpp runtime needs its SHA-256 verified or cleared before Maxer can install a replacement.'
             : 'The selected model does not meet this device’s detected RAM or CPU requirements.';
       localAiWizardBusy = false;
