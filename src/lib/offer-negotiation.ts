@@ -65,10 +65,7 @@ export function buildOfferNegotiationDraft(input: OfferNegotiationDraftInput): s
   if (!hasAsk) return '';
 
   const singleLine = (value: string, limit: number) =>
-    Array.from(value).filter((character) => {
-      const code = character.codePointAt(0) ?? 0;
-    }).join('').replace(/\s+/g, ' ').trim().slice(0, limit);
-    }).join('').replace(/\\s+/g, ' ').trim().slice(0, limit);
+    value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
   const role = singleLine(input.title, 160) || 'this role';
   const employer = singleLine(input.employerName, 160);
   const employerLabel = employer ? ' at ' + employer : '';
