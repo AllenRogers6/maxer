@@ -1763,7 +1763,7 @@
 
         <details class="editor-details design-icon-details">
           <summary>Section and contact icons</summary>
-          <p class="fine-print">Choose from Maxer’s installed Material Symbols. Icons are included in the resume preview and document exports.</p>
+          <p class="fine-print">{isCvStudio ? 'Choose icons for academic sections and contact details. They appear in the live CV preview and document exports.' : 'Choose from Maxer’s installed Material Symbols. Icons are included in the resume preview and document exports.'}</p>
           <h3>Section heading icons</h3>
           <div class="design-icon-grid">
             {#each sections as section (section.id)}
