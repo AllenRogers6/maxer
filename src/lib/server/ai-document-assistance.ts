@@ -38,10 +38,10 @@ export class AiAssistanceError extends Error {
   }
 }
 
-function readExternalProviderDocumentResponse(
+async function readExternalProviderDocumentResponse(
   response: Response,
   draftDescription: 'draft' | 'local draft'
-): string {
+): Promise<string> {
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
       throw new AiAssistanceError('The external provider rejected its API key.', 503);
@@ -55,13 +55,12 @@ function readExternalProviderDocumentResponse(
       502
     );
   }
-  return response.json().then((payload: { choices?: Array<{ message?: { content?: unknown } }> }) => {
-    const output = payload.choices?.[0]?.message?.content;
-    if (typeof output !== 'string' || !output.trim()) {
-      throw new AiAssistanceError('The external provider returned no document. Retry the request.', 502);
-    }
-    return output;
-  });
+  const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
+  const output = payload.choices?.[0]?.message?.content;
+  if (typeof output !== 'string' || !output.trim()) {
+    throw new AiAssistanceError('The external provider returned no document. Retry the request.', 502);
+  }
+  return output;
 }
 
 export function getAiProviderInfo() {
