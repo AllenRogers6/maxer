@@ -7,6 +7,8 @@ import { getResumeTailoring, ResumeTailoringError, updateResumeTailoring } from 
 const contentSchema = z.object({
   fullName: z.string().trim().min(1).max(90),
   email: z.string().trim().max(254).refine((value) => value === '' || z.email().safeParse(value).success),
+  targetTitle: z.string().trim().min(1).max(250),
+  targetEmployer: z.string().trim().min(1).max(200),
   ...resumeContentFields
 }).strict();
 
