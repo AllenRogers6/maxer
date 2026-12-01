@@ -91,7 +91,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     sourceId,
     sourceLabel,
     ai: { provider: ai.label, available: ai.available, jobContextEnabled: aiJobContextEnabled },
-    savedDesigns: listResumeBuilderDesigns(),
+    savedDesigns: listResumeBuilderDesigns(studioMode),
     jobOptions
   };
 };
