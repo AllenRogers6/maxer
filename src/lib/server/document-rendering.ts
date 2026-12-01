@@ -189,7 +189,7 @@ function getTemplateStyle(template: ResumeTemplate = 'modern', design?: ResumeDe
     frameHex: colorStyle(design?.frameColor, 'C8D1DC', '0.784 0.82 0.863').hex,
     frameWidth: clampDesignNumber(design?.frameWidth, 0.5, 4, 1),
     structure: design?.structure ?? 'single',
-    sectionStyle: design?.sectionStyle ?? (base.layout === 'bold' ? 'filled' : base.layout === 'timeline' ? 'left-accent' : design?.headingRule ? 'underline' : 'plain'),
+    sectionStyle: design?.sectionStyle ?? (base.layout === 'comprehensive' ? 'numbered' : base.layout === 'bold' ? 'filled' : base.layout === 'timeline' ? 'left-accent' : base.headingRule ? 'underline' : 'plain'),
     sectionBackgroundHex: colorStyle(design?.sectionBackgroundColor, base.accentHex, base.accentColor).hex
   };
 }
@@ -1497,10 +1497,17 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
   const pageBorders = frameSides || structureSides
     ? '<w:pgBorders w:offsetFrom="page">' + frameSides + structureSides + '</w:pgBorders>' : '';
   const pageBackground = style.pageBackgroundHex === 'FFFFFF' ? '' : '<w:background w:color="' + style.pageBackgroundHex + '"/>';
+  let docxSectionNumber = 0;
+  const documentParagraphs = exportBlocks.map((block, index) => {
+    const numberedBlock = block.type === 'heading' && style.sectionStyle === 'numbered'
+      ? { ...block, text: String(++docxSectionNumber).padStart(2, '0') + '  ' + block.text }
+      : block;
+    return docxParagraph(numberedBlock, hyperlinkByIndex.get(index), style.bulletIndent);
+  }).join('\n');
   const documentXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + pageBackground + '<w:body>',
-    exportBlocks.map((block, index) => docxParagraph(block, hyperlinkByIndex.get(index), style.bulletIndent)).join('\n'),
+    documentParagraphs,
     '<w:sectPr><w:pgSz w:w="' + (style.pageSize === 'a4' ? '11906' : '12240') + '" w:h="' + (style.pageSize === 'a4' ? '16838' : '15840') + '"/><w:pgMar w:top="' + Math.round(style.margin * 20) + '" w:right="' + Math.round(style.margin * 20) + '" w:bottom="' + Math.round(style.margin * 20) + '" w:left="' + Math.round(style.margin * 20) + '" w:header="420" w:footer="420" w:gutter="0"/>' + pageBorders + '</w:sectPr>',
     '</w:body></w:document>'
   ].join('\n');
