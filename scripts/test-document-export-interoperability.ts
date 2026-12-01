@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildResumeDocumentBlocks, renderDocumentDocx, renderDocumentPdf } from '../src/lib/server/document-rendering.js';
 
-function run(command: string, args: string[], env: NodeJS.ProcessEnv): string {
+function run(command: string, args: string[], env: NodeJS.ProcessEnv, includeStderr = false): string {
   const result = spawnSync(command, args, { encoding: 'utf8', env, timeout: 120000, maxBuffer: 16 * 1024 * 1024 });
   if (result.error) throw new Error(command + ' is unavailable: ' + result.error.message);
   if (result.status !== 0) throw new Error(command + ' failed (' + result.status + '): ' + (result.stderr || result.stdout).slice(0, 4000));
-  return result.stdout ?? '';
+  return includeStderr ? [result.stdout, result.stderr].filter(Boolean).join('\n') : result.stdout ?? '';
 }
 
 const root = mkdtempSync(join(tmpdir(), 'maxer-document-interop-'));
@@ -47,15 +47,19 @@ try {
   const docxPath = join(root, 'resume.docx');
   writeFileSync(pdfPath, renderDocumentPdf(blocks, 'Resume interoperability', 'ats'));
   writeFileSync(docxPath, renderDocumentDocx(blocks, 'Resume interoperability', 'ats'));
-  run('soffice', [
+  const libreOfficeOutput = run('soffice', [
     '--headless',
     '-env:UserInstallation=' + pathToFileURL(profile).href,
     '--convert-to', 'pdf',
     '--outdir', output,
     docxPath
-  ], env);
+  ], env, true);
   const convertedPdf = join(output, 'resume.pdf');
-  if (!existsSync(convertedPdf)) throw new Error('LibreOffice did not produce a PDF from the generated DOCX.');
+  if (!existsSync(convertedPdf)) {
+    throw new Error('LibreOffice did not produce a PDF from the generated DOCX. Output: ' +
+      (libreOfficeOutput.slice(0, 4000) || 'No stdout or stderr was emitted.'));
+  }
+  if (libreOfficeOutput.trim()) process.stdout.write('LibreOffice: ' + libreOfficeOutput.trim() + '\\n');
   const emojiImages = run('pdfimages', ['-list', pdfPath], env);
   const imageRows = emojiImages.split(/\r?\n/).filter(line => /\bimage\s+128\s+128\s+rgb\b/i.test(line));
   const alphaRows = emojiImages.split(/\r?\n/).filter(line => /\bsmask\s+128\s+128\s+gray\b/i.test(line));
