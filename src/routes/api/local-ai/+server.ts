@@ -55,7 +55,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 
 
 const installSchema = z.object({
-  kind: z.enum(['recommended', 'runtime', 'model', 'embedding']),
+  kind: z.enum(['recommended', 'runtime', 'model', 'embedding', 'embedding-model']),
   modelId: z.string().min(1).max(80).optional(),
   enableJobMatching: z.boolean().optional()
 }).strict().refine((value) => value.kind !== 'model' || Boolean(value.modelId));
