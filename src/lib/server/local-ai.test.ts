@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiProviderCredentials, getLocalAiSettings, getModelDiskRequirement, getLocalAiModelDownloadStatus, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, localModelFitsHardware, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, removeManagedLocalAiFiles, listHuggingFaceGgufFiles, searchHuggingFaceModels, searchLocalSearxng, startCommunityModelInstall, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiProviderCredentials, getLocalAiSettings, getModelDiskRequirement, getLocalAiModelDownloadStatus, estimateLocalAiModelResources, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, localModelFitsHardware, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, removeManagedLocalAiFiles, listHuggingFaceGgufFiles, searchHuggingFaceModels, searchLocalSearxng, startCommunityModelInstall, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -397,6 +397,22 @@ describe('local AI hardware recommendations', () => {
     });
   });
 
+  it('estimates runtime RAM and explains whether searched GGUF models fit the current PC', () => {
+    const likely = estimateLocalAiModelResources(3 * GIB, hardware(32 * GIB, 16 * GIB));
+    expect(likely.compatibility).toBe('likely');
+    expect(likely.estimatedRuntimeMemoryBytes).toBeGreaterThan(3 * GIB);
+    expect(likely.minimumMemoryBytes).toBeGreaterThan(likely.estimatedRuntimeMemoryBytes);
+    expect(likely.compatibilityReason).toMatch(/meet the conservative estimate/i);
+
+    const memoryPressure = estimateLocalAiModelResources(3 * GIB, hardware(16 * GIB, 4 * GIB));
+    expect(memoryPressure.compatibility).toBe('memory-pressure');
+    expect(memoryPressure.compatibilityReason).toMatch(/current free RAM/i);
+
+    const insufficientRam = estimateLocalAiModelResources(3 * GIB, hardware(4 * GIB, 3 * GIB));
+    expect(insufficientRam.compatibility).toBe('unlikely');
+    expect(insufficientRam.compatibilityReason).toMatch(/minimum system RAM/i);
+  });
+
   it('falls back to smaller models when system memory or CPU capacity is constrained', () => {
     expect(recommendLocalAiModel(hardware(8 * GIB, 4 * GIB)).id).toBe('qwen35-general-2b');
     expect(recommendLocalAiModel(hardware(4 * GIB, 1 * GIB)).id).toBe('qwen35-general-0.8b');
@@ -422,6 +438,7 @@ describe('Hugging Face model discovery', () => {
       const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
       expect(url.hostname).toBe('huggingface.co');
       expect(url.searchParams.get('filter')).toBe('gguf');
+      expect(url.searchParams.get('limit')).toBe('100');
     } finally {
       fetchMock.mockRestore();
     }
