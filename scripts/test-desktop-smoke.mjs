@@ -293,11 +293,25 @@ try {
           .filter((element) => element.width > 0 && element.right > viewport + 1 && element.left < viewport)
           .sort((left, right) => right.right - left.right)
           .slice(0, 12);
-        return { viewport, document: document.documentElement.scrollWidth, elements };
+        const navigation = document.querySelector('.global-nav nav');
+        const navigationStyle = navigation ? getComputedStyle(navigation) : null;
+        return {
+          viewport,
+          document: document.documentElement.scrollWidth,
+          navigation: navigation && navigationStyle ? {
+            display: navigationStyle.display,
+            width: Math.round(navigation.getBoundingClientRect().width),
+            scrollWidth: navigation.scrollWidth,
+            flexBasis: navigationStyle.flexBasis,
+            gridTemplateColumns: navigationStyle.gridTemplateColumns,
+            overflowX: navigationStyle.overflowX
+          } : null,
+          elements
+        };
       });
       expect(
         dimensions.document,
-        route + ' horizontal overflow at ' + viewport.width + 'px; offenders=' + JSON.stringify(dimensions.elements)
+        route + ' horizontal overflow at ' + viewport.width + 'px; layout=' + JSON.stringify({ navigation: dimensions.navigation, offenders: dimensions.elements })
       ).toBeLessThanOrEqual(dimensions.viewport + 1);
     }
   }
