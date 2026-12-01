@@ -965,3 +965,26 @@ html[data-theme] .job-safety-severity--warning { color: var(--mx-warning); }
 @media (max-width: 1100px) {
   .nav-more-menu .nav-menu-section-label { margin-left: 8px; }
 }
+
+
+/* Keep the responsive navigation's grid/flex children inside the viewport. */
+@media (max-width: 600px) {
+  .global-nav,
+  .global-nav nav,
+  .global-nav nav > a,
+  .global-nav nav .nav-more,
+  .global-nav nav .nav-more > summary,
+  .global-nav nav .nav-more-menu,
+  .global-nav nav .nav-more-menu > a {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .global-nav nav.open {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .global-nav nav.open > a,
+  .global-nav nav.open .nav-more-menu > a {
+    overflow-wrap: anywhere;
+  }
+}

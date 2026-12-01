@@ -316,7 +316,7 @@ try {
       await waitForChildExit(appProcess, 3_000);
     }
   }
-  rmSync(temporaryDirectory, { recursive: true, force: true });
+  rmSync(temporaryDirectory, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
   if (failed && appProcess.exitCode !== null && appProcess.exitCode !== 0) {
     process.stderr.write('Electron smoke process exited with code ' + appProcess.exitCode + '.\n');
   }

@@ -156,7 +156,7 @@ describe('custom feed search ingestion', () => {
 
       expect(updateCustomFeed(feed.id, { enabled: false })).toBe(true);
       vi.mocked(fetch).mockClear();
-      const disabledRun = await runSearch();
+      const disabledRun = await runSearch({ sourceIds: [feed.id] });
       expect(disabledRun).toMatchObject({ status: 'completed', sourceCount: 0, resultCount: 0 });
       expect(fetch).not.toHaveBeenCalled();
     } finally {
