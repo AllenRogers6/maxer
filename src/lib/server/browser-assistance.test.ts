@@ -2863,9 +2863,16 @@ describe('Auto Apply browser and form progression', () => {
     expect(resolver).toContain('allowPendingSelection = false');
     expect(resolver).toContain('!allowPendingSelection && (match.hasFiles || match.hasRemoveAction)');
     expect(resolver).toContain("page.locator(selector).first()");
-    expect(resolver).toContain("['id', match.id]");
-    expect(resolver).toContain("['name', match.name]");
-    expect(resolver).toContain("['data-testid', match.testId]");
+    const identityHelper = source.slice(
+      source.indexOf('function employerFileIdentityAttributes'),
+      source.indexOf('function findEmployerFileInput')
+    );
+    expect(identityHelper).toContain("['id', input.id]");
+    expect(identityHelper).toContain("['name', input.name]");
+    expect(identityHelper).toContain("['data-testid', input.testId]");
+    expect(identityHelper).toContain("['data-automation-id', input.automationId]");
+    expect(source).toContain('const identityAttributes = employerFileIdentityAttributes(expected)');
+    expect(resolver).toContain('const identityAttributes = employerFileIdentityAttributes(match)');
     expect(attachment).toContain('current.page, expectedInput, resumingPendingSelection');
     expect(attachment).toContain('canReplaceEmployerFileInputSelection(liveFiles, resumingPendingSelection ? pendingSelection?.files : undefined)');
     expect(attachment).toContain('const liveInputs = await inspectEmployerFileInputs(current.page)');
