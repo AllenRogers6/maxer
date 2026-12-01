@@ -981,11 +981,20 @@ html[data-theme] .job-safety-severity--warning { color: var(--mx-warning); }
     box-sizing: border-box;
   }
   .global-nav nav.open {
-    display: grid;
+    display: grid !important;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 0 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .global-nav nav.open > a,
+  .global-nav nav.open .nav-more,
+  .global-nav nav.open .nav-more-menu,
   .global-nav nav.open .nav-more-menu > a {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     overflow-wrap: anywhere;
   }
 }
