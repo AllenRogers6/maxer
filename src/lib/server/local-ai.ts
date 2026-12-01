@@ -2184,10 +2184,16 @@ export async function startLocalAiInstall(
       recommendedHardware = await detectLocalAiHardware(true);
     }
     if (kind === 'recommended' || kind === 'model') {
-      chosen = chosen || (kind === 'recommended' ? recommendLocalAiModel(recommendedHardware!).id : '');
+      if (kind === 'recommended') {
+        const hardware = recommendedHardware;
+        if (!hardware) throw new Error('Hardware detection did not return a usable recommendation profile.');
+        chosen = chosen || recommendLocalAiModel(hardware).id;
+      }
       const selected = MODELS.find((item) => item.id === chosen);
       if (!selected) throw new Error('Choose a supported model from Maxer’s verified model catalogue.');
-      if (kind === 'recommended') generationModelFits = localModelFitsHardware(selected, recommendedHardware!);
+      if (kind === 'recommended' && recommendedHardware) {
+        generationModelFits = localModelFitsHardware(selected, recommendedHardware);
+      }
     }
     if (recommendedHardware) embeddingModelFits = localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, recommendedHardware);
     if (kind === 'embedding' && !embeddingModelFits) {
@@ -2281,9 +2287,11 @@ export async function startLocalAiInstall(
       if (kind === 'recommended' && !deterministicOnly) await ensureLocalAiRuntimeInstalled();
 
       if (deterministicOnly) {
+        const hardware = recommendedHardware;
+        if (!hardware) throw new Error('Hardware detection did not return a usable recommendation profile.');
         const timestamp = new Date().toISOString();
         await saveSettings({
-          ...recommendLocalAiSettings(recommendedHardware!),
+          ...recommendLocalAiSettings(hardware),
           provider: 'local',
           enabled: false,
           modelId: chosen,
@@ -2300,11 +2308,13 @@ export async function startLocalAiInstall(
       }
 
       if (embeddingsOnly) {
+        const hardware = recommendedHardware;
+        if (!hardware) throw new Error('Hardware detection did not return a usable recommendation profile.');
         setInstallState({ phase: 'embedding', message: 'Installing the compatible Nomic embedding model for semantic job matching…' });
         await installRecommendationEmbeddingModel();
         const timestamp = new Date().toISOString();
         await saveSettings({
-          ...recommendLocalAiSettings(recommendedHardware!),
+          ...recommendLocalAiSettings(hardware),
           provider: 'local',
           enabled: false,
           modelId: chosen,
