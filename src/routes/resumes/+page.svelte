@@ -319,8 +319,8 @@
 </svelte:head>
 <main class="content standalone resume-library-page">
   <PageHeader
-    title="Resumes & profile"
-    description="Keep your career details accurate, maintain reusable resume versions, and tailor a copy for each application."
+    title="Documents & profile"
+    description="Keep your confirmed career details, build resumes and CVs, and maintain separate versions for each opportunity."
   >
     <svelte:fragment slot="actions">
 
@@ -338,7 +338,7 @@
     </a>
     <a class="resume-workflow-step" href="#import-resume">
       <span class="resume-workflow-number">02</span>
-      <span><strong>Import or create a resume</strong><small>{libraryItems.length} saved {libraryItems.length === 1 ? 'version' : 'versions'} in your library.</small></span>
+      <span><strong>Import or create a document</strong><small>{libraryItems.length} saved {libraryItems.length === 1 ? 'version' : 'versions'} in your library.</small></span>
       <Icon name="arrow_forward" size={17} />
     </a>
     <a class="resume-workflow-step" href="/resume-builder">
@@ -512,7 +512,7 @@
 
   <section class="section stored-resume-library" id="library">
     <div class="section-heading">
-      <div><p class="eyebrow">RESUME LIBRARY</p><h2>Stored resumes</h2><p class="fine-print">Imported originals, saved Resume Studio versions, and job-tailored resumes.</p></div>
+      <div><p class="eyebrow">DOCUMENT LIBRARY</p><h2>Stored documents</h2><p class="fine-print">Imported originals, saved Resume Studio and CV Studio versions, and job-tailored resumes.</p></div>
       <div class="library-counts"><strong>{libraryItems.length}</strong><span>saved</span><small>{resumes.length} / 20 imported files</small></div>
     </div>
     <label class="resume-search" for="resume-search">Find a resume
@@ -520,9 +520,12 @@
     </label>
     {#if libraryItems.length === 0}
       <div class="empty-state">
-        <h3>No saved resumes yet</h3>
-        <p>Upload a PDF or DOCX, generate a resume in Resume Studio and save it, or create a job-tailored resume.</p>
-        <a class="secondary" href="/resume-builder">Open Resume Studio</a>
+        <h3>No saved documents yet</h3>
+        <p>Upload a PDF or DOCX, build a resume or CV, or create a job-tailored resume.</p>
+        <div class="job-actions">
+          <a class="secondary" href="/resume-builder">Open Resume Studio</a>
+          <a class="secondary" href="/cv-studio">Open CV Studio</a>
+        </div>
       </div>
     {:else if filteredLibraryItems.length === 0}
       <div class="empty-state"><h3>No resumes match</h3><p>Try another name, employer, or job title.</p></div>
@@ -546,7 +549,7 @@
                   <div class="library-preview-updated"><Icon name="schedule" size={13} /><span>Updated {new Date(item.updatedAt).toLocaleDateString()}</span></div>
                   <div class="library-preview-actions">
                     <button class="library-preview-primary" type="button" onclick={() => previewResume(item)} disabled={previewBusy}><Icon name="visibility" size={16} />Preview</button>
-                    <a class="library-preview-edit" href={item.editUrl}><Icon name="edit" size={16} />{item.kind === 'builder' ? 'Edit resume' : 'Edit copy'}</a>
+                    <a class="library-preview-edit" href={item.editUrl}><Icon name="edit" size={16} />{item.kind === 'builder' ? (item.name.startsWith('CV · ') ? 'Edit CV' : 'Edit resume') : 'Edit copy'}</a>
                   </div>
                   {#if item.kind === 'uploaded'}
                     <details class="library-preview-more">
@@ -597,7 +600,7 @@
     {/if}
     {#if previewItem}
       <div class="job-actions library-preview-actions">
-        <a class="secondary" href={previewItem.editUrl}>{previewItem.kind === 'builder' ? 'Edit resume' : 'Create editable copy'}</a>
+        <a class="secondary" href={previewItem.editUrl}>{previewItem.kind === 'builder' ? (previewItem.name.startsWith('CV · ') ? 'Edit CV' : 'Edit resume') : 'Create editable copy'}</a>
         {#if previewItem.kind === 'uploaded'}<a href={'/api/resumes/' + previewItem.id}>Download original</a>{/if}
       </div>
     {/if}
