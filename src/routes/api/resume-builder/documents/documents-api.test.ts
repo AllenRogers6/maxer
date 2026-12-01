@@ -108,6 +108,16 @@ describe('saved resume document API and preview', () => {
     })));
     expect(builtInContent.status).toBe(400);
 
+    const tooManySections = await saveDocument(event(1, documentInput({
+      sections: Array.from({ length: 41 }, (_, index) => ({
+        id: 'custom-section-' + index,
+        title: 'Section ' + index,
+        visible: true,
+        content: 'Section content'
+      }))
+    })));
+    expect(tooManySections.status).toBe(400);
+
     const missingVersion = await saveDocument(event(1, documentInput({
       id: '00000000-0000-4000-8000-000000000099'
     })));
