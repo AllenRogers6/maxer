@@ -36,7 +36,7 @@ The worker tracks active crawls, scheduled refreshes, and distributed-lease hear
 
 The API route inventory logs its current module/method counts and the exact exported methods lacking direct invocation coverage. A direct invocation is only a lower-level guard: high-risk endpoints still need valid request payloads, response assertions, and persisted-state checks.
 
-The packaged desktop smoke suite checks the authenticated route pages, PDF.js preview/edit interaction, renderer exceptions, and horizontal overflow at 768px, 390px, and 320px. It includes page headings and main landmarks, but it does not replace manual review of keyboard navigation, assistive technology, focus states, visual hierarchy, and content quality.
+The packaged desktop smoke suite checks the authenticated route pages, PDF.js preview/edit interaction, renderer exceptions, and horizontal overflow at 768px, 390px, and 320px. It also verifies keyboard activation of the mobile navigation, Escape-to-close focus restoration, and the navigation's accessible name/expanded state. These automated checks do not replace manual screen-reader testing, platform-specific focus review, visual hierarchy, and content-quality acceptance.
 
 ## Local commands
 
