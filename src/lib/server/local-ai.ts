@@ -134,6 +134,11 @@ export interface LocalAiModelSearchResult {
   abliterated: boolean;
 }
 
+export interface LocalAiModelSearchPage {
+  models: LocalAiModelSearchResult[];
+  nextCursor: string | null;
+}
+
 interface LocalAiSettingsRow {
   provider: string;
   provider_api_base_url: string;
@@ -502,14 +507,18 @@ export function getLocalAiModels(): LocalAiModel[] {
   return MODELS.map((model) => ({ ...model }));
 }
 
-export async function searchHuggingFaceModels(query: string, includeAbliterated = false): Promise<LocalAiModelSearchResult[]> {
+export async function searchHuggingFaceModels(query: string, includeAbliterated = false, cursor?: string): Promise<LocalAiModelSearchPage> {
   const cleanQuery = query.trim().replace(/\s+/g, ' ');
   if (cleanQuery.length > 80 || (cleanQuery.length < 2 && !includeAbliterated)) {
     throw new Error('Enter at least two search characters, or enable abliterated model discovery.');
   }
   const search = [cleanQuery, includeAbliterated ? 'abliterated' : ''].filter(Boolean).join(' ');
+  if (cursor !== undefined && (!cursor.trim() || cursor.length > 4096 || /[\r\n\0]/.test(cursor))) {
+    throw new Error('The Hugging Face search cursor is invalid. Start a new search.');
+  }
   const url = new URL('https://huggingface.co/api/models');
   url.searchParams.set('search', search);
+  if (cursor) url.searchParams.set('cursor', cursor);
   url.searchParams.set('filter', 'gguf');
   url.searchParams.set('sort', 'downloads');
   url.searchParams.set('direction', '-1');
@@ -526,7 +535,7 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
     id?: unknown; tags?: unknown; cardData?: { license?: unknown; description?: unknown };
     downloads?: unknown; likes?: unknown; lastModified?: unknown; pipeline_tag?: unknown;
   }>;
-  return payload.slice(0, 100).flatMap((item) => {
+  const models = payload.slice(0, 100).flatMap((item) => {
     if (typeof item.id !== 'string' || !/^[A-Za-z0-9._-]{1,96}\/[A-Za-z0-9._-]{1,96}$/.test(item.id)) return [];
     const tags = Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 40) : [];
     if (!tags.some((tag) => /gguf/i.test(tag)) && !/gguf/i.test(item.id)) return [];
@@ -547,6 +556,20 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
       abliterated
     }];
   });
+  let nextCursor: string | null = null;
+  const nextLink = response.headers.get('link')?.split(',').find((entry) => /rel\s*=\s*["']?next["']?/i.test(entry));
+  const nextUrlMatch = nextLink?.match(/<([^>]+)>/);
+  if (nextUrlMatch?.[1]) {
+    try {
+      const candidate = new URL(nextUrlMatch[1], url);
+      if (candidate.origin === url.origin && candidate.pathname === url.pathname &&
+          candidate.searchParams.get('search') === search &&
+          candidate.searchParams.get('filter') === 'gguf') {
+        nextCursor = candidate.searchParams.get('cursor');
+      }
+    } catch { /* Ignore malformed or untrusted pagination links. */ }
+  }
+  return { models, nextCursor };
 }
 
 export async function listHuggingFaceGgufFiles(repository: string): Promise<LocalAiGgufRepositoryFiles> {
