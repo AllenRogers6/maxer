@@ -81,12 +81,18 @@ The new API routes are:
 Workspace export format version 26 includes the tailoring cache, reusable snippets, and saved Resume Studio documents. Workspace deletion removes both tables.
 
 
-## Resume Studio library
+## Resume Studio and CV Studio
 
-The Resumes page combines imported PDF/DOCX originals, saved Resume Studio documents, and saved job-tailored resumes in one searchable library. The list is paginated and provides a first-page PDF thumbnail plus a full PDF preview. Imported files remain unchanged; editing an imported or tailored resume opens an editable Resume Studio copy. Resume Studio saves content, section ordering and visibility, template, design settings, source reference, and an optimistic-concurrency version to the local database.
+The Resumes page combines imported PDF/DOCX originals, saved Resume Studio documents, saved CV Studio documents, and job-tailored resumes in one searchable library. The list is paginated and provides a first-page PDF thumbnail plus a full PDF preview. Imported files remain unchanged; editing an imported or tailored resume opens an editable copy in Resume Studio. Both studios save content, section ordering and visibility, template, design settings, source reference, and an optimistic-concurrency version to the same local document library.
 
-Resume Studio offers nine distinct layouts: ATS Classic, Modern Teal, Compact, Executive, Sidebar, Minimal, Classic Serif, Bold Impact, and Timeline. The PDF and DOCX renderers apply the corresponding layout treatments.
+**Resume Studio** is designed for concise, job-targeted resumes. It starts with common sections such as a professional summary, work experience, skills, education, and certifications.
 
-PDF, DOCX, and TXT exports from Resume Studio are automatically saved to the library before download. The explicit Save action is also available for drafts that are not being exported. Older Resume Studio downloads created before this persistence feature were not stored by Maxer and cannot be reconstructed from the database.
+**CV Studio** opens at `/cv-studio` and uses the same live editor, PDF preview, AI assistance consent and validation, design controls, and PDF/DOCX/TXT export pipeline. Its starting structure is intended for longer academic and professional histories, with sections for academic appointments, research interests, publications, presentations and conferences, teaching and mentoring, grants and fellowships, research projects, professional service, and other evidence. These are editable sections, not claims about the user's background; blank sections can be removed or left hidden, and additional sections can be added.
 
-The saved Resume Studio document API is `POST /api/resume-builder/documents`. A new document is created without an `id`; updates must include the saved `id` and its latest `expectedVersion`. Previews are provided by `GET /api/resume-builder/documents/:id/preview`, `GET /api/resumes/:id/preview`, and `GET /api/resume-tailorings/:id/preview`.
+CV documents are stored in the same versioned document table with a `CV · ` title prefix, which lets the library identify and reopen them in CV Studio. Resume and CV drafts remain separate saved documents and do not overwrite the confirmed profile. The two studios share the nine design layouts: ATS Classic, Modern Teal, Compact, Executive, Sidebar, Minimal, Classic Serif, Bold Impact, and Timeline. The PDF and DOCX renderers apply the corresponding layout treatments.
+
+PDF, DOCX, and TXT exports from either studio are saved to the library before download. The explicit Save action is also available for drafts that are not being exported. Older Resume Studio downloads created before this persistence feature were not stored by Maxer and cannot be reconstructed from the database.
+
+Both studios use `POST /api/resume-builder/documents`. A new document is created without an `id`; updates must include the saved `id` and its latest `expectedVersion`. Previews are provided by `GET /api/resume-builder/documents/:id/preview`, `GET /api/resumes/:id/preview`, and `GET /api/resume-tailorings/:id/preview`.
+
+Manual profile confirmation uses `PUT /api/profile`; the API reads the committed profile back before reporting that it persisted. `GET /api/profile` returns the current confirmed profile for verification.
