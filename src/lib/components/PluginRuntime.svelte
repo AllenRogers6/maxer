@@ -365,8 +365,8 @@
         pending.resolve([]);
       }
       pendingHooks.clear();
-      for (const waiters of [...readinessWaiters.values()]) {
-        for (const resolve of [...waiters]) resolve(false);
+      for (const waiters of readinessWaiters.values()) {
+        for (const resolve of waiters) resolve(false);
       }
       readinessWaiters.clear();
       pendingEvents.clear();

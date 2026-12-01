@@ -97,7 +97,7 @@ function createBrowserPage(employerUrl = 'https://jobs.lever.co/acme/software-en
       applicationFormVisible: true
     }),
     startUploadDiagnostics: vi.fn<() => void>(),
-    stopUploadDiagnostics: vi.fn(() => [])
+    stopUploadDiagnostics: vi.fn<() => unknown[]>(() => [])
   } as unknown as BrowserPage;
 
   return {
