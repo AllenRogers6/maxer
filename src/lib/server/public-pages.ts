@@ -1063,15 +1063,6 @@ export async function fetchApprovedSourceText(
   return response;
 }
 
-async function fetchApprovedSourceHtml(
-  config: SourceConfig,
-  endpointValue: string,
-  expectedHost: string
-): Promise<{ body: string; contentType: string; status: number }> {
-  return fetchApprovedSourceText(config, endpointValue, expectedHost, 'html');
-}
-
-
 async function fetchApprovedSourcePages(
   config: SourceConfig,
   endpointValue: string,

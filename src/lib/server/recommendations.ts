@@ -549,7 +549,3 @@ export function rankRecommendations(
 ): RecommendationSection[] {
   return buildRecommendationSections(jobs, profile, now);
 }
-
-function recommendationTokens(value: string): string[] {
-  return unique(tokens(value));
-}

@@ -43,10 +43,6 @@ export function getAiProviderInfo() {
   return { ...info, requiresConsent: info.provider !== 'local' };
 }
 
-function isAiProviderConfigured(): boolean {
-  return getAiProviderInfo().available;
-}
-
 export function isValidOpenAiApiKey(value: string | undefined): boolean {
   return Boolean(value && value.length <= 512 && !/\s/.test(value));
 }

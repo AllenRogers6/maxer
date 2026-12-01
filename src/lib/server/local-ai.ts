@@ -2510,10 +2510,6 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
   return installState;
 }
 
-async function recommendLocalAiModelForCurrentHardware(): Promise<LocalAiModel> {
-  return recommendLocalAiModel(await detectLocalAiHardware());
-}
-
 function getRuntimeArguments(modelPath: string, port: number, apiKey: string, settings: LocalAiSettings, hardware: LocalAiHardware, adapterPath?: string | null): string[] {
   const cpuThreads = hardware.cpuThreads;
   const threads = settings.threads ?? (settings.performanceMode === 'low-memory' ? Math.max(1, Math.floor(cpuThreads / 2)) : settings.performanceMode === 'balanced' ? Math.max(1, cpuThreads - 1) : cpuThreads);

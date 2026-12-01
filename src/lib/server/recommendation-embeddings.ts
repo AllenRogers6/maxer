@@ -369,11 +369,6 @@ export function getSemanticRecommendationCandidates(limit = 160): Array<{ id: st
     .slice(0, Math.max(1, Math.min(400, Math.floor(limit))));
 }
 
-function getSemanticSimilarityMap(): Map<string, number> {
-  return new Map(getSemanticRecommendationCandidates(240).map((item) => [item.id, item.similarity]));
-}
-
-
 export function getRecommendationVectorBenchmark() {
   const row = getDatabase().sqlite.prepare('SELECT model_id AS modelId,sample_size AS sampleSize,float32_elapsed_ms AS float32ElapsedMs,int8_elapsed_ms AS int8ElapsedMs,int8_top50_overlap AS int8Top50Overlap,dimensions_768_elapsed_ms AS dimensions768ElapsedMs,dimensions_256_elapsed_ms AS dimensions256ElapsedMs,matryoshka_top50_overlap AS matryoshkaTop50Overlap,measured_at AS measuredAt FROM recommendation_vector_benchmarks WHERE id=1').get() as {
     modelId: string; sampleSize: number; float32ElapsedMs: number; int8ElapsedMs: number; int8Top50Overlap: number;

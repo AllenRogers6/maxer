@@ -3,7 +3,6 @@ import type { SourceConfig } from './sources.js';
 
 const mocks = vi.hoisted(() => ({
   json: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
-  html: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   crawler: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   htmlPages: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   jsonPages: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
@@ -14,7 +13,6 @@ vi.mock('./public-pages.js', () => ({
   fetchApprovedSourceJson: mocks.json,
   extractJobPostingStructuredData: mocks.structured,
   fetchApprovedSourceJsonPages: mocks.jsonPages,
-  fetchApprovedSourceHtml: mocks.html,
   fetchApprovedSourceHtmlPages: mocks.htmlPages,
   fetchApprovedSourceText: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   fetchPublicPageJobs: mocks.crawler
@@ -46,7 +44,6 @@ function diagnostics() {
 
 afterEach(() => {
   mocks.json.mockReset();
-  mocks.html.mockReset();
   mocks.crawler.mockReset();
   mocks.htmlPages.mockReset();
   mocks.jsonPages.mockReset();

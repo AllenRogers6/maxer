@@ -747,10 +747,6 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
   audit('vault_backup_restored');
 }
 
-async function rotateVaultMasterPassword(masterPassword: string): Promise<void> {
-  await changeVaultMasterPassword(masterPassword);
-}
-
 export async function rotateVaultDataKey(masterPassword: string, recoveryKey: string): Promise<void> {
   if (masterPassword.length < 12 || masterPassword.length > 1024 || !isRecoveryKey(recoveryKey)) {
     checkAttemptLimit();
