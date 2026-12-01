@@ -89,8 +89,8 @@ The historical jscpd report identified 71 clone groups and 865 duplicated lines.
 - Serialized page callbacks must be self-contained; they cannot freely depend on module-scope helpers after serialization into an employer page. Provider selectors and DOM contexts also differ.
 - API routes have different authentication scopes, request schemas, limits, response status/messages, and side effects. Replacing those contracts with a generic route framework would increase coupling and reduce clarity.
 - Database tables with similar columns represent different entities and ownership/lifecycle semantics.
-- XML text decoding and career-page HTML decoding have different entity, CDATA, trimming, and whitespace semantics.
-- JSON and text HTTP cache readers have different parsing, validator, TTL, response, and error contracts.
+- XML text decoding and career-page HTML decoding share named/numeric entity decoding; CDATA removal, non-breaking-space handling, trimming, and whitespace normalization intentionally remain wrapper-specific.
+- JSON and text HTTP cache readers share conditional-request validators and 304 metadata refresh; JSON parsing, max-age caching, raw-text content type, and error contracts remain distinct.
 - External and extension bulk imports differ in permissions, disposition/analytics, token handling, and side effects.
 - Plugin inspection is intentionally side-effect-free; plugin installation consumes an inspection grant and changes persisted state.
 - Vault unlock and reauthentication use overlapping input shapes but intentionally trigger different authorization transitions.
