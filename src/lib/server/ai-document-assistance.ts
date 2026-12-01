@@ -928,6 +928,10 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
         { role: 'user', content: requestInput }
       ], activeSchema, { writingTask: true });
     }
+    const requestApiKey = apiKey;
+    if (!isValidOpenAiApiKey(requestApiKey)) {
+      throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
+    }
     if (externalCredentials?.compatibleApi) {
       const outbound = JSON.stringify({
         model,
