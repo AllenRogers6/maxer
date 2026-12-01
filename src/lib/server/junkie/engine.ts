@@ -67,16 +67,14 @@ export function detectJunkieQuestions(
       control.value ?? optionLabel).trim();
     const signature = normalizeJunkieText(optionLabel);
     const structuralSignals = [
-
-        control.name ? 'name:' + control.name : '',
-        control.id ? 'id:' + control.id : '',
-        control.groupName ? 'name:' + control.groupName : '',
-        control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
-        control.dataTestId ? 'testid:' + control.dataTestId : '',
-        control.dataTest ? 'test:' + control.dataTest : '',
-        control.dataQa ? 'qa:' + control.dataQa : '',
-        control.dataFieldId ? 'field:' + control.dataFieldId : ''
-      
+      control.name ? 'name:' + control.name : '',
+      control.id ? 'id:' + control.id : '',
+      control.groupName ? 'name:' + control.groupName : '',
+      control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
+      control.dataTestId ? 'testid:' + control.dataTestId : '',
+      control.dataTest ? 'test:' + control.dataTest : '',
+      control.dataQa ? 'qa:' + control.dataQa : '',
+      control.dataFieldId ? 'field:' + control.dataFieldId : ''
     ].filter(Boolean);
     if (group) {
       group.indexes.push(control.index ?? index);

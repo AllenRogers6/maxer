@@ -330,16 +330,14 @@ export function buildBrowserApplicationQuestions(
     }, []);
 
     const identitySignals = [
-
-        control.id ? 'id:' + control.id : '',
-        control.name ? 'name:' + control.name : '',
-        control.groupName ? 'name:' + control.groupName : '',
-        control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
-        control.dataTestId ? 'testid:' + control.dataTestId : '',
-        control.dataTest ? 'test:' + control.dataTest : '',
-        control.dataQa ? 'qa:' + control.dataQa : '',
-        control.dataFieldId ? 'field:' + control.dataFieldId : ''
-      
+      control.id ? 'id:' + control.id : '',
+      control.name ? 'name:' + control.name : '',
+      control.groupName ? 'name:' + control.groupName : '',
+      control.dataAutomationId ? 'automation:' + control.dataAutomationId : '',
+      control.dataTestId ? 'testid:' + control.dataTestId : '',
+      control.dataTest ? 'test:' + control.dataTest : '',
+      control.dataQa ? 'qa:' + control.dataQa : '',
+      control.dataFieldId ? 'field:' + control.dataFieldId : ''
     ].filter(Boolean);
 
     if (existing) {

@@ -488,8 +488,6 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
     semanticCounts.set(identity.semanticKey, (semanticCounts.get(identity.semanticKey) ?? 0) + 1);
   }
   return groupedQuestions.map((question, index) => {
-    const controls = questionFields[index]!;
-    const first = controls[0];
     return {
       ...question,
       ...buildApplicationQuestionIdentity({
