@@ -6,16 +6,12 @@ import { authenticateBrowserExtension } from '#lib/server/browser-extension-conn
 import { getDatabase } from '#lib/server/db/index.js';
 import { isSafeJobUrl } from '#lib/server/sources.js';
 import { readBoundedRequestText } from '#lib/server/external-import-auth.js';
+import { extensionJobImportItemSchema } from '#lib/server/extension-job-import-schema.js';
+import { buildBulkJobImportSummary } from '#lib/server/bulk-job-import-summary.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
-  jobs: z.array(z.object({
-    url: z.string().trim().url().max(2048),
-    title: z.string().trim().min(1).max(500),
-    employerName: z.string().trim().min(1).max(200),
-    locationText: z.string().trim().max(500).nullable().optional(),
-    descriptionText: z.string().max(40000).nullable().optional()
-  }).strict()).min(1).max(50)
+  jobs: z.array(extensionJobImportItemSchema).min(1).max(50)
 }).strict();
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -59,6 +55,6 @@ export const POST: RequestHandler = async ({ request }) => {
       });
     }
   }
-  const imported = results.filter((item) => item.imported).length;
-  return json({ ok: imported > 0, imported, rejected: results.length - imported, results }, { status: imported > 0 ? 201 : 422 });
+  const summary = buildBulkJobImportSummary(results);
+  return json(summary.body, { status: summary.status });
 };

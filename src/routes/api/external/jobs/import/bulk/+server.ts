@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { addManualJob } from '#lib/server/jobs.js';
 import { isSafeJobUrl } from '#lib/server/sources.js';
 import { hasValidBearerToken, readBoundedRequestText } from '#lib/server/external-import-auth.js';
+import { buildBulkJobImportSummary } from '#lib/server/bulk-job-import-summary.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
@@ -51,6 +52,6 @@ export const POST: RequestHandler = async ({ request }) => {
       });
     }
   }
-  const imported = results.filter((item) => item.imported).length;
-  return json({ ok: imported > 0, imported, rejected: results.length - imported, results }, { status: imported > 0 ? 201 : 422 });
+  const summary = buildBulkJobImportSummary(results);
+  return json(summary.body, { status: summary.status });
 };

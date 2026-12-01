@@ -179,6 +179,23 @@ function refreshCachedResponseMetadata(key: string, response: Response): void {
     response.headers.get('content-type'), new Date().toISOString(), key);
 }
 
+async function sendCachedRequestWithValidators(
+  input: string | URL,
+  method: string,
+  body: string | null,
+  headers: Headers,
+  key: string,
+  cached: CachedResponse | null
+): Promise<{ response: Response; notModified: CachedResponse | null }> {
+  if (cached?.etag) headers.set('If-None-Match', cached.etag);
+  if (cached?.lastModified) headers.set('If-Modified-Since', cached.lastModified);
+  const response = await sendCachedRequest(input, method, body, headers);
+  if (response.status !== 304) return { response, notModified: null };
+  if (!cached) throw new Error('Provider returned HTTP 304 without a cached response.');
+  refreshCachedResponseMetadata(key, response);
+  return { response, notModified: cached };
+}
+
 export async function fetchJsonWithCache(
   input: string | URL,
   options: CacheOptions = {}
@@ -203,15 +220,12 @@ export async function fetchJsonWithCache(
       catch { throw new Error('Cached provider response contained invalid JSON.'); }
     }
   }
-  if (cached?.etag) headers.set('If-None-Match', cached.etag);
-  if (cached?.lastModified) headers.set('If-Modified-Since', cached.lastModified);
+  const { response, notModified } = await sendCachedRequestWithValidators(
+    input, method, options.body ?? null, headers, key, cached
+  );
 
-  const response = await sendCachedRequest(input, method, options.body ?? null, headers);
-
-  if (response.status === 304) {
-    if (!cached) throw new Error('Provider returned HTTP 304 without a cached response.');
-    refreshCachedResponseMetadata(key, response);
-    try { return JSON.parse(cached.body) as unknown; }
+  if (notModified) {
+    try { return JSON.parse(notModified.body) as unknown; }
     catch { throw new Error('Cached provider response contained invalid JSON.'); }
   }
 
@@ -259,14 +273,10 @@ export async function fetchTextWithCache(
   });
   const key = cacheKey(url, method, options.body ?? null, headers);
   const cached = useValidators ? readCachedResponse(key) : null;
-  if (cached?.etag) headers.set('If-None-Match', cached.etag);
-  if (cached?.lastModified) headers.set('If-Modified-Since', cached.lastModified);
-  const response = await sendCachedRequest(input, method, options.body ?? null, headers);
-  if (response.status === 304) {
-    if (!cached) throw new Error('Provider returned HTTP 304 without a cached response.');
-    refreshCachedResponseMetadata(key, response);
-    return { body: cached.body, contentType: cached.contentType };
-  }
+  const { response, notModified } = await sendCachedRequestWithValidators(
+    input, method, options.body ?? null, headers, key, cached
+  );
+  if (notModified) return { body: notModified.body, contentType: notModified.contentType };
   const label = options.errorLabel === 'source' ? 'Source' : 'Job provider';
   if (!response.ok) throw new Error(label + ' returned HTTP ' + response.status + '.');
   const body = await readResponseBody(response, options.maxResponseBytes ?? 5 * 1024 * 1024);

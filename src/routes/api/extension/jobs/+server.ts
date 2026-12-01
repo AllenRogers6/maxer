@@ -5,16 +5,11 @@ import { trackAnalyticsEvent } from '#lib/server/analytics.js';
 import { authenticateBrowserExtension } from '#lib/server/browser-extension-connections.js';
 import { getDatabase } from '#lib/server/db/index.js';
 import { isSafeJobUrl } from '#lib/server/sources.js';
+import { extensionJobImportItemSchema } from '#lib/server/extension-job-import-schema.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
-  job: z.object({
-    url: z.string().trim().url().max(2048),
-    title: z.string().trim().min(1).max(500),
-    employerName: z.string().trim().min(1).max(200),
-    locationText: z.string().trim().max(500).nullable().optional(),
-    descriptionText: z.string().max(40000).nullable().optional()
-  }).strict()
+  job: extensionJobImportItemSchema
 }).strict();
 
 export const POST: RequestHandler = async ({ request }) => {

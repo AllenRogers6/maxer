@@ -158,10 +158,77 @@ The seven Vitest failures were traced to concrete test or contract defects and c
 
 This commit is a source-level correction only; **none of these fixes has yet been validated by a post-commit local run**. The supplied log stops at the first Vitest failure, so component-DOM, build, ATS, API/security, recovery, worker, desktop, E2E, and the second Vitest pass are still unverified.
 
-The 56 remaining clone groups in the pasted jscpd output are a fresh post-cleanup inventory. They still need individual semantic review; the 0.86% score is below the gate, not proof that all duplication is eliminated or justified.
+### Semantic disposition of the 56-group jscpd inventory
 
-No GitHub Actions workflows were triggered. The post-fix clean install, full verification chain, updated audit result, and remaining manual/platform acceptance are outstanding.
+The user-supplied jscpd report contained 56 clone groups and 665 duplicated lines (0.86%). Each reported pair was reviewed against the current source. Seven groups were consolidated through narrow shared helpers (9, 12, 13, 40, 47, 49, and 54); one additional group (42) benefits from the same schema consolidation already counted in group 40. The other groups remain intentionally separate because they are page-serialized callbacks, route-local security/validation boundaries, distinct entity schemas, or workflows with different side effects. The table preserves every original group number.
+
+| Group | Disposition | Semantic finding |
+| ---: | --- | --- |
+| 1 | Retained | Selected combobox values are extracted in separate serialized employer-page callbacks; module-scope helpers are not available inside those callbacks. |
+| 2 | Retained | Native/custom control discovery runs in separate serialized page callbacks with callback-local DOM context. |
+| 3 | Retained | Field container and accessible-label extraction is repeated in different page-evaluation contexts. |
+| 4 | Retained | Progress and review callbacks inspect related controls but build different state and field descriptors. |
+| 5 | Retained | The calls intentionally differ between single-choice and multi-select mode, including their route-specific fallback messages. |
+| 6 | Retained | Step and repeater identity detection is duplicated inside two separately serialized DOM scans. |
+| 7 | Retained | Descriptor fields are populated from different control representations; keeping the page callback self-contained avoids serialization hazards. |
+| 8 | Retained | Native and custom-control scans use different selectors and descriptor contracts despite sharing repeater metadata logic. |
+| 9 | Consolidated | Browser question grouping and Junkie discovery now use one pure helper to build structural identity signals. |
+| 10 | Retained | Visible validation-message discovery sits in separate serialized DOM callbacks with different control/container state. |
+| 11 | Retained | Resume tailorings and cover letters are distinct tables with separate constraints, indexes, revision relationships, and lifecycle identity. |
+| 12 | Consolidated | XML and career HTML now share named/numeric entity decoding; CDATA stripping, non-breaking-space handling, and trimming remain wrapper-specific. |
+| 13 | Consolidated | JSON and text fetches now share ETag/Last-Modified setup and 304 metadata refresh; JSON parsing/TTL and raw-text content-type behavior remain distinct. |
+| 14 | Retained | Accounts and applications share route scaffolding, but their payloads, list models, and creation semantics are different. |
+| 15 | Retained | Account creation and custom-board registration have separate validation and persistence contracts. |
+| 16 | Retained | Manual job creation and connected-account creation have different asynchronous and domain side effects. |
+| 17 | Retained | Source registration includes source-kind detection and source policy semantics absent from account creation. |
+| 18 | Retained | Account PATCH and custom-board PATCH share the request envelope but update different entities and return different not-found contracts. |
+| 19 | Retained | Account PATCH and custom-feed PATCH have different schemas and persistence behavior. |
+| 20 | Retained | Document improvement and resume-builder rewriting have different AI inputs, confirmed-profile requirements, and consent boundaries. |
+| 21 | Retained | AI document consent and explicit credential-handoff confirmation authorize unrelated external-data operations. |
+| 22 | Retained | Credential-provider link creation has vault/account/URL validation and persistence distinct from document improvement. |
+| 23 | Retained | Custom-feed testing performs public-feed URL and format validation; the AI route handles document data and explicit consent. |
+| 24 | Retained | Source-snapshot purge is a destructive retention operation with a fixed 30/90/365-day schema; it must remain visibly separate from AI consent. |
+| 25 | Retained | Recommendation event batches have event-count, feature-vector, and dwell-time constraints plus analytics writes. |
+| 26 | Retained | Recommendation feedback records a constrained reason and changes preference suggestions; its contract differs from document improvement. |
+| 27 | Retained | Bulk source-policy approval requires owner-review confirmation and per-source HTTPS evidence and permission bounds. |
+| 28 | Retained | Master-password changes enforce a stronger minimum length and invoke vault credential rotation, not AI processing. |
+| 29 | Retained | Vault data-key rotation additionally requires a recovery key; its encryption lifecycle must remain separate. |
+| 30 | Retained | Adapter create and update are separate POST/PATCH operations; update adds path-ID validation and mapping configuration. |
+| 31 | Retained | Workflow preferences and search preferences have different schemas, consumers, and cache behavior. |
+| 32 | Retained | Application PATCH and browser-assistance URL registration validate different entities; the latter enforces a public HTTPS page URL. |
+| 33 | Retained | Application lifecycle updates and interview-preparation persistence use separate contracts. |
+| 34 | Retained | Job disposition accepts a fixed state and may emit analytics; application PATCH supports a different partial update model. |
+| 35 | Retained | Browser URL registration and resume page planning validate unrelated URL versus page-count/template contracts. |
+| 36 | Retained | Interview preparation data and custom-feed permission overrides have different schemas and security meaning. |
+| 37 | Retained | Interview preparation and offer evaluation are different workflows; offer evaluation includes compensation and negotiation constraints. |
+| 38 | Retained | Interview notes and versioned cover-letter saves have different persistence/version and final-review requirements. |
+| 39 | Retained | Plugin storage is key/value data scoped to a plugin; interview preparation uses a fixed structured document. |
+| 40 | Consolidated | Cover-letter and resume-tailoring updates now share a strict version envelope; their supplied content schemas remain separate. |
+| 41 | Retained | Cover-letter saves require version/review handling, while plugin storage writes a plugin-scoped key/value pair. |
+| 42 | Partially consolidated | The shared update envelope is now a single schema factory; route-specific validation messages, confirmation gates, and document persistence remain local. |
+| 43 | Retained | Versioned cover-letter confirmation and source access-policy mutation have different authorization and persistence semantics. |
+| 44 | Retained | Custom-feed permissions require a full capability set; source permissions permit a bounded non-empty subset. |
+| 45 | Retained | Saved-feed preview loads persisted configuration and records a check result; feed testing validates an unsaved request and does not mutate a saved feed. |
+| 46 | Retained | Source-snapshot purge and recommendation-signal reset have distinct inputs and destructive effects. |
+| 47 | Consolidated | The single and bulk browser-extension endpoints now reuse one identical per-job Zod schema; their single/batch envelopes and 50-item limit remain route-specific. |
+| 48 | Retained | Extension and external imports use different authentication (scoped revocable extension connection versus bearer token) and intentionally different post-import side effects. |
+| 49 | Consolidated | Extension and external bulk imports now share the pure imported/rejected summary and 201/422 status calculation; item-level writes remain distinct. |
+| 50 | Retained | External single and bulk imports have different body-size limits, payload envelopes, and result contracts. |
+| 51 | Retained | Plugin inspection is side-effect-free; installation consumes an inspection ticket and persists plugin state. Combining the routes would blur this security boundary. |
+| 52 | Retained | Search preferences and scheduler configuration have unrelated schemas and mutations despite identical request scaffolding. |
+| 53 | Retained | Search preferences and source-access defaults affect separate subsystems and retain independent validation. |
+| 54 | Consolidated | Profile save and extraction confirmation now share the explicit reviewed:true payload gate and marker removal; their profile schemas and persistence operations remain distinct. |
+| 55 | Retained | Repeated skill confirmation and resume evidence-snippet creation have different data models and side effects. |
+| 56 | Retained | Vault unlock changes the vault's unlocked state; reauthentication grants a short-lived authorization window. Shared input shape does not imply shared behavior. |
+
+The 56/665 figure is the pre-consolidation measurement, not the expected result after these changes. Re-run `npm run audit:duplicates` locally to record the new count. A lower clone percentage is not a requirement to abstract route boundaries or serialized page callbacks.
+
+No GitHub Actions workflows were triggered. The latest semantic-review refactors require local re-verification; platform and manual acceptance items remain outstanding.
  
+### User-reported validation boundary
+
+The user subsequently reported that all checks, including `npm run test:backup-restore`, passed after the backup-header fix on commit `a3a82920853a2b848d042f62ced772a1ef369ea5`. That result predates the semantic-review commits, so the new helper/schema changes and the refreshed Knip/jscpd measurements still require a local run before being called verified.
+
 ## Remaining acceptance work
 
 1. Pull the latest `main`, reinstall from the lockfile, and run the full local validation suite plus current Knip/jscpd audits.

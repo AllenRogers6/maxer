@@ -2,6 +2,7 @@ import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptio
 import { normalizeJobDescription } from '#lib/job-content.js';
 import { fetchApprovedSourceHtmlPages, fetchApprovedSourceJson, fetchApprovedSourceJsonPages } from './public-pages.js';
 import { fetchJazzHrJobs, fetchNeogovJobs } from './enterprise-feed-adapters.js';
+import { decodeTextEntities } from './text-entities.js';
 
 type RecordValue = Record<string, unknown>;
 
@@ -139,17 +140,7 @@ export async function fetchRippling(config: SourceConfig, _options: SourceSearch
 
 
 function decodeCareerHtml(value: string): string {
-  return value.replace(/&nbsp;|&#160;/gi, ' ')
-    .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'")
-    .replace(/&#(\d+);/g, (_match, digits: string) => {
-      const code = Number(digits);
-      return Number.isSafeInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
-    })
-    .replace(/&#x([\da-f]+);/gi, (_match, digits: string) => {
-      const code = Number.parseInt(digits, 16);
-      return Number.isSafeInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
-    });
+  return decodeTextEntities(value.replace(/&nbsp;|&#160;/gi, ' '));
 }
 
 function careerHtmlText(value: string): string {
