@@ -844,7 +844,7 @@
         headerStyle: 'rule', headingCase: 'uppercase', titleAlignment: 'left',
         headingRule: false, showPageNumbers: true
       },
-      research: {
+      minimal: {
         accentColor: '#575D63', titleColor: '#202124', bodyColor: '#2E3033',
         bodySize: 9.2, titleSize: 23, subtitleSize: 8.5, headingSize: 9.8, margin: 62,
         spacing: 'relaxed', lineSpacing: 1.52, paragraphSpacing: 6, pageSize: 'letter',
@@ -893,7 +893,7 @@
         pagePattern: 'none', structure: 'single', sectionStyle: 'underline',
         sectionBackgroundColor: '#6B4A3E'
       },
-      minimal: {
+      research: {
         accentColor: '#3A5668', titleColor: '#1E2C36', bodyColor: '#303840',
         bodySize: 9.7, titleSize: 24, subtitleSize: 8.8, headingSize: 10.5, margin: 62,
         spacing: 'relaxed', lineSpacing: 1.55, paragraphSpacing: 6.5, pageSize: 'letter',
