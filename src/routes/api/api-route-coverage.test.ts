@@ -63,7 +63,7 @@ describe('API route test inventory', () => {
     const testedModules = new Set(testFiles.flatMap(importedRouteModules));
     const uncovered = routeModules.filter((path) => !testedModules.has(path))
       .map((path) => path.slice(apiRoot.length + 1))
-      .sort();
+      .toSorted();
 
     expect(uncovered).toEqual([]);
   });
@@ -82,7 +82,7 @@ describe('API route test inventory', () => {
       exportedRouteMethods(path)
         .filter((method) => !coveredOperations.has(path + '#' + method))
         .map((method) => path.slice(apiRoot.length + 1) + ' [' + method + ']')
-    ).sort();
+    ).toSorted();
 
     const exportedOperations = routeModules.flatMap((path) =>
       exportedRouteMethods(path).map((method) => path + '#' + method)
