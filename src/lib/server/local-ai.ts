@@ -2313,7 +2313,6 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
   };
 
   void (async () => {
-    let selectedPath = '';
     let selectedModelSaved = false;
     try {
       if (process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
@@ -2370,7 +2369,6 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
       const directory = privateDirectory('models', 'community', repositorySlug);
       const destination = join(directory, selection.sha256.toLowerCase() + '.gguf');
       const temporary = join(directory, randomUUID() + '.download');
-      selectedPath = destination;
       try {
         if (existsSync(destination)) {
           if (await hashCustomModel(destination) !== selection.sha256.toLowerCase()) {
@@ -2397,6 +2395,7 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
       } finally {
         rmSync(temporary, { force: true });
       }
+      writeManagedModelSha256(destination, selection.sha256);
 
       const displayName = (selection.repository + ' · ' + basename(selection.filename)).slice(0, 80);
       await saveSettings({
@@ -2436,9 +2435,6 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
         error: error instanceof Error ? error.message : 'Community model installation failed.',
         completedAt: new Date().toISOString()
       });
-      if (!selectedModelSaved && selectedPath && existsSync(selectedPath)) {
-        // A verified download remains in the managed cache; it is not selected until the next successful setup.
-      }
     }
   })();
 
