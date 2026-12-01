@@ -16,7 +16,7 @@ import { fetchPinnedPublic, fetchPinnedPublicWithRedirects } from './secure-publ
 const execFileAsync = promisify(execFile);
 const GIB = 1024 ** 3;
 const MAX_RUNTIME_BYTES = 650 * 1024 * 1024;
-const MAX_MODEL_BYTES = 24 * 1024 * 1024 * 1024;
+const MAX_MODEL_BYTES = Number.MAX_SAFE_INTEGER;
 const TRUSTED_MODEL_DOWNLOAD_HOSTS = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co', 'hf.co'];
 
 export type LocalAiProvider = 'local' | 'openai';
@@ -636,13 +636,34 @@ export function getLocalAiModelDownloadBytes(model: LocalAiModel): number {
 }
 
 export function getModelDiskRequirement(sizeBytes: number): number {
-  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return Number.POSITIVE_INFINITY;
-  return Math.ceil(sizeBytes + Math.max(512 * 1024 * 1024, sizeBytes * 0.08));
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0) return Number.POSITIVE_INFINITY;
+  const requiredBytes = Math.ceil(sizeBytes + Math.max(512 * 1024 * 1024, sizeBytes * 0.08));
+  return Number.isSafeInteger(requiredBytes) ? requiredBytes : Number.POSITIVE_INFINITY;
 }
 
 export function hasSufficientDiskSpace(availableBytes: number | null, requiredBytes: number): boolean | null {
   if (availableBytes === null || !Number.isFinite(availableBytes) || availableBytes < 0) return null;
   return availableBytes >= requiredBytes;
+}
+
+export function getLocalAiModelDownloadStatus(
+  downloadBytes: number,
+  availableStorageBytes: number | null,
+  installed = false
+): {
+  installable: boolean;
+  installabilityReason: 'insufficient_storage' | 'storage_unknown' | null;
+  diskRequirementBytes: number;
+  diskEnough: boolean | null;
+} {
+  const diskRequirementBytes = installed ? 0 : getModelDiskRequirement(downloadBytes);
+  const diskEnough = installed ? true : hasSufficientDiskSpace(availableStorageBytes, diskRequirementBytes);
+  return {
+    installable: diskEnough === true,
+    installabilityReason: diskEnough === false ? 'insufficient_storage' : diskEnough === null ? 'storage_unknown' : null,
+    diskRequirementBytes,
+    diskEnough
+  };
 }
 
 export function getLocalAiStorage(path = getDataDirectory()): LocalAiStorage {
@@ -1015,7 +1036,7 @@ export async function adoptLocalAiFiles(input: { modelPath?: string; runtimePath
     const info = lstatSync(file);
     if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf') ||
         info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) {
-      throw new Error('Choose a regular GGUF file between 1 MiB and 24 GiB. Symbolic links are not accepted.');
+      throw new Error('Choose a regular GGUF file of at least 1 MiB. Symbolic links are not accepted.');
     }
     const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
     try {
@@ -1247,7 +1268,7 @@ function isWithinManagedModelDirectory(file: string): boolean {
 function assertLocalRecommendationEmbeddingFile(file: string): void {
   const info = lstatSync(file);
   if (!info.isFile() || info.isSymbolicLink() || info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) {
-    throw new Error('The Nomic embedding model must be a regular GGUF file between 1 MB and 24 GB.');
+    throw new Error('The Nomic embedding model must be a regular GGUF file of at least 1 MB.');
   }
   const descriptor = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
   try {
@@ -1447,7 +1468,7 @@ async function saveSettings(patch: LocalAiSettingsPatch): Promise<LocalAiSetting
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The custom model file could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf')) throw new Error('Custom models must be regular GGUF files, not symlinks or folders.');
-    if (info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) throw new Error('The custom GGUF must be between 1 MB and 24 GB.');
+    if (info.size < 1024 * 1024 || !Number.isSafeInteger(info.size)) throw new Error('The custom GGUF must be at least 1 MB and within supported filesystem size limits.');
     const approvedHash = next.customModelSha256.trim().toLowerCase();
     if (!/^[a-f0-9]{64}$/.test(approvedHash)) {
       throw new Error('Enter the GGUF SHA-256 checksum to explicitly approve this custom model.');
@@ -1571,7 +1592,7 @@ export async function searchLocalSearxng(query: string): Promise<Array<{ title: 
   });
 }
 
-function localModelFitsHardware(model: LocalAiModel, hardware: LocalAiHardware): boolean {
+export function localModelFitsHardware(model: LocalAiModel, hardware: LocalAiHardware): boolean {
   const requiredAvailable = model.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024;
   return hardware.totalMemoryBytes >= model.minimumMemoryBytes &&
     hardware.availableMemoryBytes >= requiredAvailable &&
@@ -1609,14 +1630,15 @@ export async function getLocalAiOverview() {
     requiredMemoryBytes: executionModel?.estimatedRuntimeMemoryBytes ?? 0,
     minimumSystemMemoryBytes: executionModel?.minimumMemoryBytes ?? 0
   };
-  const recommendedSetupDiskRequiredBytes = generativeModelFits
-    ? getModelDiskRequirement(getLocalAiModelDownloadBytes(generationModel)) + 1024 * 1024 * 1024
-    : embeddingModelFits
-      ? getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes) + 1024 * 1024 * 1024
-      : 0;
-  const recommendedSetupDiskEnough = recommendedSetupDiskRequiredBytes === 0
-    ? true
-    : hasSufficientDiskSpace(hardware.storage.availableBytes,recommendedSetupDiskRequiredBytes);
+  const recommendedModelInstalled = Boolean(modelFilePath(recommendation.id)) &&
+    (!recommendation.adapterFilename || Boolean(modelAdapterFilePath(recommendation.id)));
+  const recommendationDownloadStatus = getLocalAiModelDownloadStatus(
+    getLocalAiModelDownloadBytes(recommendation),
+    hardware.storage.availableBytes,
+    recommendedModelInstalled
+  );
+  const recommendedSetupDiskRequiredBytes = recommendationDownloadStatus.diskRequirementBytes;
+  const recommendedSetupDiskEnough = recommendationDownloadStatus.diskEnough;
   const runtime = runtimeFilePath(settings);
   const runtimeManaged = Boolean(runtime && isManagedRuntimePath(runtime));
   let runtimeVerified = false;
@@ -1628,8 +1650,6 @@ export async function getLocalAiOverview() {
   const runtimeDiskReserveBytes = runtimeVerified ? 0 : MAX_RUNTIME_BYTES * 2 + 256 * 1024 * 1024;
   const retrievalPreferences = getDatabase().sqlite.prepare('SELECT recommendation_embedding_dimensions AS embeddingDimensions,recommendation_reranker_enabled AS rerankerEnabled FROM preferences WHERE id=1').get() as { embeddingDimensions: number; rerankerEnabled: number } | undefined;
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
-  const recommendedModelInstalled = Boolean(modelFilePath(recommendation.id)) &&
-    (!recommendation.adapterFilename || Boolean(modelAdapterFilePath(recommendation.id)));
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
   const selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null ? null : getModelDiskRequirement(selectedModelDownloadBytes);
   const jobMatchingModelPath = getRecommendationEmbeddingModelPath();
@@ -1648,24 +1668,17 @@ export async function getLocalAiOverview() {
     models: getLocalAiModels().map((model) => {
       const installed = Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id)));
       const downloadSizeBytes = getLocalAiModelDownloadBytes(model);
-      const modelDiskRequirementBytes = installed ? 0 : getModelDiskRequirement(downloadSizeBytes);
-      const diskRequirementBytes = modelDiskRequirementBytes + runtimeDiskReserveBytes;
-      const diskEnough = hasSufficientDiskSpace(hardware.storage.availableBytes, diskRequirementBytes);
+      const downloadStatus = getLocalAiModelDownloadStatus(downloadSizeBytes, hardware.storage.availableBytes, installed);
       const compatible = localModelFitsHardware(model, hardware);
-      const installabilityReason = !compatible ? 'hardware_incompatible' as const
-        : installed && runtimeVerified ? null
-          : !runtimeRepairable ? 'external_runtime_unverified' as const
-            : diskEnough === false ? 'insufficient_storage' as const
-              : diskEnough === null ? 'storage_unknown' as const : null;
       return {
         ...model,
         installed,
         compatible,
-        installable: installabilityReason === null,
-        installabilityReason,
+        installable: downloadStatus.installable,
+        installabilityReason: downloadStatus.installabilityReason,
         downloadSizeBytes,
-        diskRequirementBytes,
-        diskEnough,
+        diskRequirementBytes: downloadStatus.diskRequirementBytes,
+        diskEnough: downloadStatus.diskEnough,
         qualityTier: model.id === 'apex-resume-qwen25-3b' ? 'Experimental specialist' :
           model.id === 'qwen35-general-0.8b' ? 'Basic' :
             model.id === 'qwen35-general-2b' ? 'Entry-level' :
@@ -1679,17 +1692,10 @@ export async function getLocalAiOverview() {
     recommendation: {
       ...recommendation,
       compatible: localModelFitsHardware(recommendation, hardware),
-      installabilityReason: !localModelFitsHardware(recommendation, hardware) ? 'hardware_incompatible' as const
-        : runtimeVerified && recommendedModelInstalled ? null
-          : !runtimeRepairable ? 'external_runtime_unverified' as const
-            : hasSufficientDiskSpace(hardware.storage.availableBytes,
-              (recommendedModelInstalled ? 0 : getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))) + runtimeDiskReserveBytes) === null ? 'storage_unknown' as const
-              : hasSufficientDiskSpace(hardware.storage.availableBytes,
-                (recommendedModelInstalled ? 0 : getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))) + runtimeDiskReserveBytes) === false ? 'insufficient_storage' as const : null,
-      installable: localModelFitsHardware(recommendation, hardware) &&
-        ((runtimeVerified && recommendedModelInstalled) ||
-          (runtimeRepairable && hasSufficientDiskSpace(hardware.storage.availableBytes,
-            (recommendedModelInstalled ? 0 : getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))) + runtimeDiskReserveBytes) === true))
+      installabilityReason: recommendationDownloadStatus.installabilityReason,
+      installable: recommendationDownloadStatus.installable,
+      diskRequirementBytes: recommendationDownloadStatus.diskRequirementBytes,
+      diskEnough: recommendationDownloadStatus.diskEnough
     },
     jobMatchingModel: {
       ...RECOMMENDATION_EMBEDDING_MODEL,
@@ -2089,7 +2095,7 @@ export async function startLocalAiInstall(
   let embeddingsOnly = false;
   let deterministicOnly = false;
   try {
-    if (process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
+    if (kind === 'recommended' && process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
     if (kind === 'recommended' || kind === 'model' || kind === 'embedding') {
       recommendedHardware = await detectLocalAiHardware(true);
     }
@@ -2098,9 +2104,6 @@ export async function startLocalAiInstall(
       const selected = MODELS.find((item) => item.id === chosen);
       if (!selected) throw new Error('Choose a supported model from Maxer’s verified model catalogue.');
       generationModelFits = localModelFitsHardware(selected, recommendedHardware!);
-      if (kind === 'model' && !generationModelFits) {
-        throw new Error('This model exceeds the current RAM or CPU compatibility budget. Choose a smaller compatible model or free system memory.');
-      }
     }
     if (recommendedHardware) embeddingModelFits = localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, recommendedHardware);
     if (kind === 'embedding' && !embeddingModelFits) {
@@ -2169,7 +2172,7 @@ export async function startLocalAiInstall(
         setInstallState({ phase: 'metadata', message: 'Verifying the model repository, Apache-2.0 license, revision, file size, and SHA-256…' });
         resolvedModelFiles = await resolveModelArtifacts(model);
         const totalBytes = resolvedModelFiles.reduce((total, item) => total + item.size, 0);
-        assertDiskSpace(getModelDiskRequirement(totalBytes) + 1024 * 1024 * 1024, model.name);
+        assertDiskSpace(getModelDiskRequirement(totalBytes) + (kind === 'recommended' ? 1024 * 1024 * 1024 : 0), model.name);
       } else if (modelAlreadyVerified) {
         setInstallState({ phase: 'model', message: model?.name + ' is already installed. Rechecking its saved SHA-256 before reuse…' });
       }
@@ -2322,10 +2325,7 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
   };
 
   void (async () => {
-    let selectedModelSaved = false;
     try {
-      if (process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
-      const hardware = await detectLocalAiHardware(true);
       setInstallState({ phase: 'metadata', message: 'Revalidating the immutable Hugging Face revision, license, file size, and SHA-256…' });
       const repositoryFiles = await listHuggingFaceGgufFiles(selection.repository);
       const verifiedFile = repositoryFiles.files.find((file) => file.filename === selection.filename);
@@ -2337,42 +2337,7 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
         throw new Error('The selected repository file changed after discovery. Search again and review the updated model details.');
       }
 
-      const estimatedRuntimeMemoryBytes = Math.ceil(selection.sizeBytes * 1.3) + 1024 * 1024 * 1024;
-      const minimumMemoryBytes = Math.ceil(estimatedRuntimeMemoryBytes * 1.15 + 1024 * 1024 * 1024);
-      const hardwareModel: LocalAiModel = {
-        id: 'community-model',
-        name: selection.repository + ' · ' + basename(selection.filename),
-        description: 'Community GGUF model selected from Hugging Face. Review its model card and license before use.',
-        repository: selection.repository,
-        filename: basename(selection.filename),
-        sizeBytes: selection.sizeBytes,
-        estimatedRuntimeMemoryBytes,
-        minimumMemoryBytes,
-        license: selection.license,
-        tasks: ['General assistance', 'User-selected GGUF model'],
-        specialist: false,
-        minimumCpuThreads: 2
-      };
-      if (!localModelFitsHardware(hardwareModel, hardware)) {
-        throw new Error('This model exceeds Maxer’s conservative RAM or CPU estimate for the current device. Choose a smaller quantization or free system memory.');
-      }
-
-      const existingRuntime = getLocalAiRuntimePath();
-      let runtimeVerified = false;
-      if (existingRuntime) {
-        try {
-          await assertLocalAiRuntimeIntegrity(existingRuntime);
-          runtimeVerified = true;
-        } catch (error) {
-          if (!isManagedRuntimePath(existingRuntime)) throw error;
-        }
-      }
-      assertDiskSpace(
-        getModelDiskRequirement(selection.sizeBytes) + (runtimeVerified ? 0 : MAX_RUNTIME_BYTES * 2 + 256 * 1024 * 1024),
-        selection.repository + '/' + selection.filename
-      );
-
-      await ensureLocalAiRuntimeInstalled();
+      assertDiskSpace(getModelDiskRequirement(selection.sizeBytes), selection.repository + '/' + selection.filename);
       setInstallState({ phase: 'model', message: 'Downloading the selected GGUF file from its pinned repository revision…' });
       const repositorySlug = selection.repository.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
       const directory = privateDirectory('models', 'community', repositorySlug);
@@ -2388,7 +2353,7 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
             selection.filename.split('/').map((part) => encodeURIComponent(part)).join('/');
           await downloadVerified(url, temporary, selection.sha256, MAX_MODEL_BYTES,
             (downloadedBytes, totalBytes) => setInstallState({ downloadedBytes, totalBytes: totalBytes ?? selection.sizeBytes }));
-          const downloadedSize = statSync(temporary).size;
+          const downloadedSize = lstatSync(temporary).size;
           if (downloadedSize !== selection.sizeBytes) throw new Error('The downloaded GGUF size did not match Hugging Face metadata.');
           renameSync(temporary, destination);
         }
@@ -2415,34 +2380,22 @@ export async function startCommunityModelInstall(selection: LocalAiCommunityMode
       const displayName = (selection.repository + ' · ' + basename(selection.filename)).slice(0, 80);
       await saveSettings({
         provider: 'local',
-        enabled: true,
+        enabled: false,
         modelId: 'custom',
         customModelPath: destination,
         customModelName: displayName,
         customModelSha256: selection.sha256.toLowerCase(),
         setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString()
       });
-      selectedModelSaved = true;
-      setInstallState({ phase: 'test', message: 'Running a local inference test before enabling the selected model…' });
-      try {
-        await testLocalAi();
-      } catch (error) {
-        await saveSettings({ enabled: false });
-        throw new Error('The GGUF file was downloaded and verified, but llama.cpp could not run this model. Maxer disabled local generation. ' +
-          (error instanceof Error ? error.message : 'Unknown inference error.'));
-      }
       setInstallState({
         status: 'completed',
         phase: 'complete',
-        message: 'The community GGUF model was downloaded, checksum-verified, selected, and passed a local inference test.',
+        message: 'The community GGUF model was downloaded and checksum-verified. It is installed but remains disabled until a compatible, approved runtime is configured and the model passes an inference test.',
         downloadedBytes: selection.sizeBytes,
         totalBytes: selection.sizeBytes,
         completedAt: new Date().toISOString()
       });
     } catch (error) {
-      if (selectedModelSaved) {
-        try { await saveSettings({ enabled: false }); } catch { /* Preserve the original installation failure. */ }
-      }
       setInstallState({
         status: 'failed',
         phase: 'failed',
@@ -2552,6 +2505,28 @@ async function startLocalAiServer(): Promise<string> {
   }
   const networkIsolated = await verifyLocalAiLinuxSandbox();
   const hardware = await detectLocalAiHardware();
+  const selectedModel = MODELS.find((item) => item.id === settings.modelId);
+  const modelInfo: LocalAiModel = selectedModel ?? (() => {
+    const modelBytes = lstatSync(modelPath).size;
+    const estimatedRuntimeMemoryBytes = Math.ceil(modelBytes * 1.3) + GIB;
+    return {
+      id: 'custom',
+      name: settings.customModelName || basename(modelPath),
+      description: 'User-selected GGUF model.',
+      repository: '',
+      filename: basename(modelPath),
+      sizeBytes: modelBytes,
+      estimatedRuntimeMemoryBytes,
+      minimumMemoryBytes: Math.ceil(estimatedRuntimeMemoryBytes * 1.15 + GIB),
+      license: 'user-selected',
+      tasks: ['General assistance'],
+      specialist: false,
+      minimumCpuThreads: 2
+    };
+  })();
+  if (!localModelFitsHardware(modelInfo, hardware)) {
+    throw new Error('The model is installed, but its estimated RAM or CPU requirements exceed the resources currently available. The file remains installed; use a smaller quantization or free system resources before running it.');
+  }
   const port = await freePort();
   const key = randomUUID().replace(/-/g, '');
   const args = getRuntimeArguments(modelPath, port, key, settings, hardware, adapterPath);
