@@ -7,7 +7,7 @@ import type { ResumeDesignOptions, ResumeTemplate } from './document-rendering.j
 export type ResumeBuilderStudioKind = 'resume' | 'cv';
 
 const studioKindSchema = z.enum(['resume', 'cv']);
-const templateSchema = z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline', 'custom']);
+const templateSchema = z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline', 'custom', 'academic', 'research', 'faculty', 'international', 'scholar', 'comprehensive', 'cv-custom']);
 const iconSchema = z.union([z.literal('none'), z.enum(ICON_OPTIONS)]);
 const sectionIconSchema = z.record(
   z.string().regex(/^(summary|skills|experience|education|certifications|projects|volunteer|awards|languages|links|custom-[a-z0-9-]{1,40})$/),
