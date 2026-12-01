@@ -430,15 +430,25 @@ describe('Hugging Face model discovery', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([
       result('example/Qwen-GGUF', ['gguf', 'text-generation']),
       result('example/Qwen-Abliterated-GGUF', ['gguf', 'abliterated'])
-    ]), { status: 200, headers: { 'content-type': 'application/json' } }));
+    ]), {
+      status: 200,
+      headers: {
+        'content-type': 'application/json',
+        link: '<https://huggingface.co/api/models?search=qwen&filter=gguf&cursor=next-cursor-token>; rel="next"'
+      }
+    }));
     try {
-      const models = await searchHuggingFaceModels('qwen');
-      expect(models.map((model) => model.id)).toEqual(['example/Qwen-GGUF']);
-      expect(models[0]).toMatchObject({ license: 'apache-2.0', downloads: 120, abliterated: false });
+      const page = await searchHuggingFaceModels('qwen');
+      expect(page.models.map((model) => model.id)).toEqual(['example/Qwen-GGUF']);
+      expect(page.models[0]).toMatchObject({ license: 'apache-2.0', downloads: 120, abliterated: false });
+      expect(page.nextCursor).toBe('next-cursor-token');
       const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
       expect(url.hostname).toBe('huggingface.co');
       expect(url.searchParams.get('filter')).toBe('gguf');
       expect(url.searchParams.get('limit')).toBe('100');
+      await searchHuggingFaceModels('qwen', false, page.nextCursor!);
+      const nextUrl = new URL(String(fetchMock.mock.calls[1]?.[0]));
+      expect(nextUrl.searchParams.get('cursor')).toBe('next-cursor-token');
     } finally {
       fetchMock.mockRestore();
     }
@@ -584,9 +594,9 @@ describe('Hugging Face model discovery', () => {
       result('example/Qwen-Unfiltered-GGUF', ['gguf'], 'A community unfiltered model')
     ]), { status: 200, headers: { 'content-type': 'application/json' } }));
     try {
-      const models = await searchHuggingFaceModels('', true);
-      expect(models.map((model) => model.id)).toEqual(['example/Qwen-Unfiltered-GGUF']);
-      expect(models[0]?.abliterated).toBe(true);
+      const page = await searchHuggingFaceModels('', true);
+      expect(page.models.map((model) => model.id)).toEqual(['example/Qwen-Unfiltered-GGUF']);
+      expect(page.models[0]?.abliterated).toBe(true);
     } finally {
       fetchMock.mockRestore();
     }
