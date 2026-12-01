@@ -6,7 +6,7 @@ import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { addSource } from './jobs.js';
 import { listEmployerBoardDirectory, searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
-import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
+import { importEmployerDiscoveries, recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -91,6 +91,60 @@ describe('searchable employer board directory', () => {
       verificationStatus: null
     });
   });
+
+  it('keeps the newest WDC snapshot within a release and resets counts for a new release', () => {
+    const client = getDatabase().sqlite;
+    const domain = 'careers.audit-merge.example';
+    expect(importEmployerDiscoveries({
+      sourceRelease: 'release-a',
+      candidates: [{
+        domain,
+        jobPostingRecords: 100,
+        samples: ['https://' + domain + '/jobs/new'],
+        files: ['new-snapshot.json']
+      }]
+    })).toBe(1);
+
+    importEmployerDiscoveries({
+      sourceRelease: 'release-a',
+      candidates: [{
+        domain,
+        jobPostingRecords: 20,
+        samples: ['https://' + domain + '/jobs/old'],
+        files: ['old-snapshot.json']
+      }]
+    });
+    let row = client.prepare(
+      'SELECT sample_url AS sampleUrl, job_posting_records AS jobPostingRecords, samples_json AS samplesJson, files_json AS filesJson FROM employer_board_discoveries WHERE domain = ?'
+    ).get(domain) as { sampleUrl: string; jobPostingRecords: number; samplesJson: string; filesJson: string } | undefined;
+    expect(row).toMatchObject({
+      sampleUrl: 'https://' + domain + '/jobs/new',
+      jobPostingRecords: 100,
+      samplesJson: JSON.stringify(['https://' + domain + '/jobs/new']),
+      filesJson: JSON.stringify(['new-snapshot.json'])
+    });
+
+    importEmployerDiscoveries({
+      sourceRelease: 'release-b',
+      candidates: [{
+        domain,
+        jobPostingRecords: 3,
+        samples: ['https://' + domain + '/jobs/released'],
+        files: ['release-b.json']
+      }]
+    });
+    row = client.prepare(
+      'SELECT sample_url AS sampleUrl, job_posting_records AS jobPostingRecords, samples_json AS samplesJson, files_json AS filesJson, source_release AS sourceRelease FROM employer_board_discoveries WHERE domain = ?'
+    ).get(domain) as { sampleUrl: string; jobPostingRecords: number; samplesJson: string; filesJson: string; sourceRelease: string } | undefined;
+    expect(row).toMatchObject({
+      sampleUrl: 'https://' + domain + '/jobs/released',
+      jobPostingRecords: 3,
+      samplesJson: JSON.stringify(['https://' + domain + '/jobs/released']),
+      filesJson: JSON.stringify(['release-b.json']),
+      sourceRelease: 'release-b'
+    });
+  });
+
   it('enriches new employer-directory entries from current ingested job postings', () => {
     const domain = recordEmployerDiscoveryFromJobPosting(
       'https://careers.retailco.example/jobs/store-associate-123',
