@@ -33,9 +33,9 @@ export const load: PageServerLoad = ({ locals }) => {
       sizeBytes: 0,
       createdAt: document.createdAt,
       updatedAt: document.updatedAt,
-      details: 'Resume Studio · v' + document.version + ' · ' + document.template,
+      details: (document.title.startsWith('CV · ') ? 'CV Studio' : 'Resume Studio') + ' · v' + document.version + ' · ' + document.template,
       previewName: document.content.fullName,
-      previewHeading: document.content.targetTitle || document.content.targetEmployer || 'Resume',
+      previewHeading: document.title.startsWith('CV · ') ? 'Curriculum Vitae' : document.content.targetTitle || document.content.targetEmployer || 'Resume',
       previewUrl: '/api/resume-builder/documents/' + document.id + '/preview',
       editUrl: '/resume-builder?document=' + document.id,
       version: document.version
