@@ -190,17 +190,20 @@ beforeEach(() => {
     source: 'local-model'
   });
   boundaries.searchModels.mockReset();
-  boundaries.searchModels.mockResolvedValue([{
-    id: 'synthetic-org/nomic-embed-text-gguf',
-    url: 'https://huggingface.co/synthetic-org/nomic-embed-text-gguf',
-    description: 'Synthetic model discovery fixture.',
-    license: 'apache-2.0',
-    downloads: 1000,
-    likes: 10,
-    lastModified: '2026-11-29T00:00:00.000Z',
-    pipelineTag: 'feature-extraction',
-    quantizations: ['Q4_K_M']
-  }]);
+  boundaries.searchModels.mockResolvedValue({
+    models: [{
+      id: 'synthetic-org/nomic-embed-text-gguf',
+      url: 'https://huggingface.co/synthetic-org/nomic-embed-text-gguf',
+      description: 'Synthetic model discovery fixture.',
+      license: 'apache-2.0',
+      downloads: 1000,
+      likes: 10,
+      lastModified: '2026-11-29T00:00:00.000Z',
+      tags: ['gguf', 'feature-extraction'],
+      abliterated: false
+    }],
+    nextCursor: null
+  });
   boundaries.discoverResources.mockReset();
   boundaries.discoverResources.mockResolvedValue({
     careerTitle: 'Software Developers',
@@ -755,7 +758,7 @@ describe('Local AI and career resource discovery routes', () => {
     assertSuccessful(response, 'Local AI model search POST');
     expect((await response.json() as { models: Array<{ id: string }> }).models)
       .toEqual(expect.arrayContaining([expect.objectContaining({ id: 'synthetic-org/nomic-embed-text-gguf' })]));
-    expect(boundaries.searchModels).toHaveBeenCalledWith('nomic embedding', false);
+    expect(boundaries.searchModels).toHaveBeenCalledWith('nomic embedding', false, undefined);
 
     const discovered = await getLocalAiDiscovery(event('GET', '/api/local-ai/discover'));
     assertSuccessful(discovered, 'Local AI discovery GET');
