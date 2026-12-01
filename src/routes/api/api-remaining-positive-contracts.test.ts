@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from '#lib/server/db/index.js';
+import { createVault, lockVault } from '#lib/server/vault.js';
 import { addManualJob, addSource, createApplication } from '#lib/server/jobs.js';
 import { createUserPlugin } from '#lib/server/plugins.js';
 import { createPluginPackage } from '#lib/server/plugin-packages.js';
@@ -144,7 +145,7 @@ function makePdf(): Buffer {
   return Buffer.from(output, 'binary');
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-api-remaining-contracts-'));
   process.env.MAXER_DATA_DIR = testDirectory;
   const database = getDatabase().sqlite;
@@ -153,6 +154,7 @@ beforeAll(() => {
   database.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
   database.prepare('INSERT OR IGNORE INTO onet_occupations (code, title, description) VALUES (?, ?, ?)')
     .run('15-1252.00', 'Software Developers', 'Develop, test, and maintain software applications.');
+  await createVault('Maxer isolated API contract vault password');
 });
 
 beforeEach(() => {
@@ -173,7 +175,8 @@ beforeEach(() => {
   });
 });
 
-afterAll(() => {
+afterAll(async () => {
+  await lockVault();
   getDatabase().sqlite.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;

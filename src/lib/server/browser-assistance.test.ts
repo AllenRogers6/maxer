@@ -2867,15 +2867,14 @@ describe('Auto Apply browser and form progression', () => {
     expect(resolver).toContain('!allowPendingSelection && (match.hasFiles || match.hasRemoveAction)');
     expect(resolver).toContain("page.locator(selector).first()");
     const identityHelper = source.slice(
-      source.indexOf('function employerFileIdentityAttributes'),
-      source.indexOf('function findEmployerFileInput')
+      source.indexOf('export function employerFileInputIdentity'),
+      source.indexOf('export function isEmployerPendingFileSelectionMatch')
     );
     expect(identityHelper).toContain("['id', input.id]");
+    expect(identityHelper).toContain("['automationId', input.automationId]");
+    expect(identityHelper).toContain("['testId', input.testId]");
     expect(identityHelper).toContain("['name', input.name]");
-    expect(identityHelper).toContain("['data-testid', input.testId]");
-    expect(identityHelper).toContain("['data-automation-id', input.automationId]");
-    expect(source).toContain('const identityAttributes = employerFileIdentityAttributes(expected)');
-    expect(resolver).toContain('const identityAttributes = employerFileIdentityAttributes(match)');
+    expect(source).toContain('employerFileInputIdentity(expectedInput)');
     expect(attachment).toContain('current.page, expectedInput, resumingPendingSelection');
     expect(attachment).toContain('canReplaceEmployerFileInputSelection(liveFiles, resumingPendingSelection ? pendingSelection?.files : undefined)');
     expect(attachment).toContain('const liveInputs = await inspectEmployerFileInputs(current.page)');

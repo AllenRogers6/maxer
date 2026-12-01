@@ -3,6 +3,12 @@ import { resumeContentFields } from './resume-content-schema.js';
 
 export const resumeProfileSchema = z.object({
   fullName: z.string().trim().max(90),
+  firstName: z.string().trim().max(90).default(''),
+  middleName: z.string().trim().max(90).default(''),
+  middleInitial: z.string().trim().max(5).default(''),
+  lastName: z.string().trim().max(90).default(''),
+  nameSuffix: z.string().trim().max(40).default(''),
+  phoneCountry: z.string().trim().max(3).default(''),
   email: z.string().trim().max(254).refine((value) => value === '' || z.email().safeParse(value).success),
   ...resumeContentFields,
   applicationSource: z.string().trim().max(120).default('')

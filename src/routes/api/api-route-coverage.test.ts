@@ -27,7 +27,7 @@ function importedRouteModules(testPath: string): string[] {
 function routeOperations(testPath: string, requireInvocation: boolean): string[] {
   const source = readFileSync(testPath, 'utf8');
   const operations: string[] = [];
-  const pattern = /\bimport\s*\{([\s\S]*?)\}\s*from\s*['"]([^'"]*\+server\.js)['"]/g;
+  const pattern = /\bimport\s*\{([^}]*)\}\s*from\s*['"]([^'"]*\+server\.js)['"]/g;
   for (const match of source.matchAll(pattern)) {
     const namedImports = match[1];
     const specifier = match[2];

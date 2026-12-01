@@ -19,6 +19,27 @@ export class VersionedDocumentError extends Error {
   }
 }
 
+function normalizeJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizeJsonValue);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+        .map(([key, entry]) => [key, normalizeJsonValue(entry)])
+    );
+  }
+  return value;
+}
+
+function hasEquivalentJsonContent(left: string, right: string): boolean {
+  try {
+    return JSON.stringify(normalizeJsonValue(JSON.parse(left) as unknown)) ===
+      JSON.stringify(normalizeJsonValue(JSON.parse(right) as unknown));
+  } catch {
+    return left === right;
+  }
+}
+
 export function appendVersionedDocumentRevision(
   sqlite: Database.Database,
   input: {
@@ -45,7 +66,7 @@ export function appendVersionedDocumentRevision(
   if (latest.version !== input.expectedVersion) {
     throw new VersionedDocumentError('This document changed in another tab. Reload the latest version before saving.', 409);
   }
-  if (current.contentJson === input.contentJson && current.status === input.status) {
+  if (hasEquivalentJsonContent(current.contentJson, input.contentJson) && current.status === input.status) {
     return { version: latest.version, changed: false };
   }
   const note = input.changeNote?.trim().slice(0, 200) ||

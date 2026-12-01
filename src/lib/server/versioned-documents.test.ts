@@ -106,6 +106,16 @@ describe('shared versioned-document revisions', () => {
       .toThrow(VersionedDocumentError);
   });
 
+  it('treats equivalent JSON content with different formatting as a no-op', () => {
+    const db = setup();
+    expect(appendVersionedDocumentRevision(db, {
+      kind: 'resume_tailoring', documentId: 'r1', contentJson: '{ "summary": "old" }',
+      status: 'draft', expectedVersion: 1
+    })).toEqual({ version: 1, changed: false });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM resume_tailoring_revisions WHERE resume_tailoring_id = ?').get('r1'))
+      .toMatchObject({ count: 1 });
+  });
+
   it('rolls back the appended revision when the current document update fails', () => {
     const db = setup();
     db.exec(`
