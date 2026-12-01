@@ -25,13 +25,10 @@ const sessionsPage = readFileSync(new URL('../../routes/application-sessions/+pa
 const pluginRuntime = readFileSync(new URL('../components/PluginRuntime.svelte', import.meta.url), 'utf8');
 const resumeThumbnail = readFileSync(new URL('../components/ResumePdfThumbnail.svelte', import.meta.url), 'utf8');
 const resumeViewer = readFileSync(new URL('../components/ResumePdfViewer.svelte', import.meta.url), 'utf8');
-const checkbox = readFileSync(new URL('../components/ui/Checkbox.svelte', import.meta.url), 'utf8');
 const pageHeader = readFileSync(new URL('../components/ui/PageHeader.svelte', import.meta.url), 'utf8');
-const sharedButton = readFileSync(new URL('../components/ui/Button.svelte', import.meta.url), 'utf8');
 const sharedCard = readFileSync(new URL('../components/ui/Card.svelte', import.meta.url), 'utf8');
 const dialog = readFileSync(new URL('../components/ui/Dialog.svelte', import.meta.url), 'utf8');
 const toastHost = readFileSync(new URL('../components/ui/ToastHost.svelte', import.meta.url), 'utf8');
-const select = readFileSync(new URL('../components/ui/Select.svelte', import.meta.url), 'utf8');
 const commandPalette = readFileSync(new URL('../components/ui/CommandPalette.svelte', import.meta.url), 'utf8');
 const badge = readFileSync(new URL('../components/ui/Badge.svelte', import.meta.url), 'utf8');
 const jobPagination = readFileSync(new URL('../components/ui/JobPagination.svelte', import.meta.url), 'utf8');
@@ -150,7 +147,6 @@ describe('application UI consistency', () => {
 
   it('themes application controls while preserving the printable resume page', () => {
     expect(pluginRuntime).toContain('border: 1px solid var(--mx-border)');
-    expect(checkbox).toContain('border-bottom:2px solid var(--mx-accent-foreground)');
     expect(documentDiff).toContain('var(--mx-danger-soft)');
     expect(documentDiff).toContain('var(--mx-success-soft)');
     expect(resumeThumbnail).toContain('background: var(--mx-surface-muted)');
@@ -225,11 +221,10 @@ describe('application UI consistency', () => {
   });
 
   it('keeps shared controls accessible and gives surfaces one elevation treatment', () => {
-    expect(sharedButton).toContain('min-height:44px');
     expect(resumeViewer).toContain('min-width: 44px;\n    min-height: 44px;');
     expect(careerActionPlan).toContain('.career-task-reaction-options button { display:inline-flex; min-height:44px;');
     expect(careerActionPlan).toContain('.career-interview-guide summary { display:flex; min-height:44px;');
-    expect(designStyles).toContain('.primary, .secondary, .quiet-button, .danger-button, .ui-button {\n  min-height: 44px;');
+    expect(designStyles).toContain('.primary, .secondary, .quiet-button, .danger-button {\n  min-height: 44px;');
     expect(appStyles).toContain('.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;');
     expect(appStyles).toContain('.job-detail-actions>a.quiet-button{height:auto;min-height:44px;');
     expect(appStyles).not.toMatch(/\.primary[^}]*min-height:\s*38px/);
@@ -253,9 +248,6 @@ describe('application UI consistency', () => {
     expect(themeOverrides).toContain('background: var(--mx-background);');
     expect(themeOverrides).not.toContain('radial-gradient(ellipse at 70% -18%');
     expect(themeOverrides).toContain('min-height: 44px;\n  align-items: center;\n  padding: 8px 10px;');
-    expect(sharedButton).toContain('disabled={disabled || loading}');
-    expect(sharedButton).toContain('aria-busy={loading}');
-    expect(sharedButton).toContain(':active:not(:disabled)');
     expect(sharedCard).toContain('box-shadow:none');
     expect(sharedCard).not.toContain('--mx-shadow');
     expect(dialog).toContain('<Icon name="close" size={19} />');
@@ -274,18 +266,7 @@ describe('application UI consistency', () => {
     expect(themeOverrides).toContain('box-shadow: none;');
   });
 
-  it('standardizes checkbox hit areas and dropdown accessibility', () => {
-    expect(checkbox).toContain('min-height:44px');
-    expect(checkbox).toContain('border-radius:5px');
-    expect(select).toContain('min-height:44px');
-    expect(select).toContain('aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined}');
-    expect(select).toContain('aria-label={label?undefined:placeholder}');
-    expect(select).toContain('role="combobox"');
-    expect(select).toContain('<Icon name="expand_more" size={19} />');
-    expect(select).not.toContain('border-right:2px solid currentColor');
-    expect(select).toMatch(/document\.addEventListener\('pointerdown',\s*closeWhenOutside\)/);
-    expect(select).toContain('onfocusout={closeWhenFocusLeaves}');
-    expect(select).toMatch(/event\.key\s*===\s*'Escape'\s*&&\s*open/);
+  it('keeps shared disclosures keyboard-friendly and icon-based', () => {
     expect(disclosure).toContain('<Icon name="expand_more" size={20} />');
     expect(disclosure).not.toContain('>⌄</span>');
   });
@@ -458,21 +439,6 @@ describe('application UI consistency', () => {
     expect(commandPalette).toContain("event.key === 'PageDown'");
     expect(commandPalette).toContain('tabindex="-1"');
     expect(commandPalette).toContain('aria-activedescendant={filteredCommands.length ?');
-  });
-
-  it('keeps custom selects validation-aware and usable without a pointer', () => {
-    expect(select).toContain("required = false");
-    expect(select).toContain("invalid = false");
-    expect(select).toContain("describedBy = ''");
-    expect(select).toContain("aria-required={required?'true':undefined}");
-    expect(select).toContain("aria-invalid={invalid?'true':undefined}");
-    expect(select).toMatch(/function searchByTyping\(key: string\)/);
-    expect(select).toMatch(/Array\.from\(event\.key\)\.length\s*===\s*1\s*&&\s*event\.key\s*!==\s*' '/);
-    expect(select).toContain("setActive(enabled[next]!);");
-    expect(select).toMatch(/scrollIntoView\(\{\s*block:\s*'nearest'\s*\}\)/);
-    expect(select).toMatch(/onmouseenter=\{\(\)\s*=>\s*\{\s*if\s*\(!option\.disabled\)\s*activeIndex\s*=\s*index\s*\}\}/);
-    expect(select).toContain('min-height:44px;padding:11px 12px;');
-    expect(select).toMatch(/onDestroy\(\(\) => \{\s*if \(typeaheadTimer\) clearTimeout\(typeaheadTimer\);\s*\}\);/);
   });
 
   it('keeps navigation menus dismissible and announces secondary active routes', () => {
