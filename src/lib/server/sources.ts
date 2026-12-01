@@ -107,26 +107,6 @@ function normalizeWorkArrangement(value: string | null | undefined): string | nu
   return null;
 }
 
-async function readBoundedBody(response: Response, limit = 5 * 1024 * 1024): Promise<string> {
-  if (!response.body) throw new Error('Source returned an empty response.');
-  if (Number(response.headers.get('content-length') ?? 0) > limit) throw new Error('Source response exceeded the size limit.');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let size = 0;
-  let result = '';
-  while (true) {
-    const part = await reader.read();
-    if (part.done) break;
-    size += part.value.byteLength;
-    if (size > limit) {
-      await reader.cancel();
-      throw new Error('Source response exceeded the size limit.');
-    }
-    result += decoder.decode(part.value, { stream: true });
-  }
-  return result + decoder.decode();
-}
-
 async function requestJson(url: string): Promise<unknown> {
   return fetchJsonWithCache(url, { errorLabel: 'source' });
 }
