@@ -618,6 +618,29 @@
     return limits[id] ?? 10000;
   }
 
+  function sectionPlaceholder(section: ResumeSection): string {
+    if (!isCvStudio) return 'Add the information you want readers to see…';
+    const academicPrompts: Record<string, string> = {
+      summary: 'Summarize your academic profile, research focus, disciplinary expertise, and current scholarly interests.',
+      education: 'Degree · Field · Institution · Location · Completion date. Include dissertation or thesis title and advisor when relevant.',
+      experience: 'Appointment or academic role · Department / institution · Location · Dates. Describe research, teaching, clinical, or institutional responsibilities.',
+      'custom-research-interests': 'List research areas, methods, populations, regions, or theoretical approaches. Be specific about your actual expertise.',
+      'custom-publications': 'Add complete citations in a consistent style. Separate books, peer-reviewed articles, chapters, reports, working papers, and works in progress as appropriate.',
+      'custom-presentations': 'Talk or paper title · Conference / institution · City · Date. Identify invited talks, panels, posters, and conference presentations.',
+      'custom-teaching': 'Course or program · Institution · Role · Term / dates. Include curriculum development, supervision, advising, and mentoring.',
+      'custom-grants': 'Funding body · Grant / fellowship title · Role · Amount (if public) · Award period. Distinguish awarded, pending, and declined applications.',
+      projects: 'Research project · Institution / collaborators · Dates · Your role · Methods and outcomes. Do not imply funding or results that were not achieved.',
+      awards: 'Award or honor · Awarding organization · Date. Include the selection basis when useful.',
+      certifications: 'Credential · Issuing organization · Date awarded · Expiration date, if applicable.',
+      skills: 'Research methods, software, laboratory or clinical techniques, languages, archival skills, and other discipline-relevant capabilities.',
+      languages: 'Language · Reading / writing / speaking proficiency. Use accurate, defensible proficiency descriptions.',
+      volunteer: 'Academic outreach, community scholarship, public engagement, and relevant service · Organization · Role · Dates.',
+      'custom-service': 'Editorial boards, peer review, committee work, professional memberships, conference organization, and disciplinary service.',
+      links: 'Add ORCID, Google Scholar, institutional profile, research group, publications repository, and professional website links.'
+    };
+    return academicPrompts[section.id] ?? 'Add relevant academic and professional evidence. Use one entry per line and include dates or sources where appropriate.';
+  }
+
   function requestBody(format: ExportFormat) {
     return {
       format,
@@ -1134,7 +1157,9 @@
 
 <svelte:head>
   <title>{documentKindLabel} Studio · Maxer</title>
-  <meta name="description" content="Build, customize, preview, and export a resume in Maxer." />
+  <meta name="description" content={isCvStudio
+    ? 'Build, customize, preview, and export an academic curriculum vitae in Maxer.'
+    : 'Build, customize, preview, and export a resume in Maxer.'} />
 </svelte:head>
 
 <main class="content resume-builder-page">
@@ -1175,8 +1200,8 @@
       <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'personal'} aria-label="Personal information">
         <div class="panel-heading">
           <div>
-            <p class="eyebrow">01 · CONTACT</p>
-            <h2>Personal information</h2>
+            <p class="eyebrow">{isCvStudio ? '01 · ACADEMIC IDENTITY' : '01 · CONTACT'}</p>
+            <h2>{isCvStudio ? 'Academic identity and contact' : 'Personal information'}</h2>
           </div>
           <span class="fine-print">Shown at the top</span>
         </div>
@@ -1190,12 +1215,22 @@
           <label>Phone
             <input bind:value={draft.phone} maxlength="40" autocomplete="tel" />
           </label>
-          <label>Location
-            <input bind:value={draft.location} maxlength="100" placeholder="City, State" />
+          <label>{isCvStudio ? 'Institution / location' : 'Location'}
+            <input bind:value={draft.location} maxlength="100" placeholder={isCvStudio ? 'Department, institution, city, country' : 'City, State'} />
           </label>
         </div>
+        {#if isCvStudio}
+          <div class="form-grid academic-identity-fields">
+            <label>Academic title / credentials
+              <input bind:value={draft.targetTitle} maxlength="250" placeholder="e.g. Ph.D. Candidate · Assistant Professor" />
+            </label>
+            <label>Institution / department
+              <input bind:value={draft.targetEmployer} maxlength="250" placeholder="e.g. Department of History, Example University" />
+            </label>
+          </div>
+        {/if}
         <details class="editor-details">
-          <summary>More contact details and links</summary>
+          <summary>{isCvStudio ? 'Academic profiles and additional contact details' : 'More contact details and links'}</summary>
           <div class="form-grid">
             <label>City<input bind:value={draft.city} maxlength="100" /></label>
             <label>State / province<input bind:value={draft.state} maxlength="100" /></label>
@@ -1205,8 +1240,10 @@
             <label>Portfolio URL<input type="url" bind:value={draft.portfolioUrl} maxlength="2048" placeholder="https://" /></label>
             <label>GitHub URL<input type="url" bind:value={draft.githubUrl} maxlength="2048" placeholder="https://" /></label>
           </div>
-          <label>Other links
-            <textarea bind:value={draft.otherLinks} rows="3" maxlength="5000" placeholder="Project name — https://example.com"></textarea>
+          <label>{isCvStudio ? 'Scholarly profiles and identifiers' : 'Other links'}
+            <textarea bind:value={draft.otherLinks} rows="3" maxlength="5000" placeholder={isCvStudio
+              ? 'ORCID — https://orcid.org/...\nGoogle Scholar — https://scholar.google.com/...\nInstitutional profile — https://...'
+              : 'Project name — https://example.com'}></textarea>
           </label>
         </details>
         {#if !isCvStudio}
@@ -1262,7 +1299,7 @@
                   value={section.content}
                   oninput={(event) => updateSectionContent(section, event.currentTarget.value)}
                   disabled={!section.visible}
-                  placeholder="Add the information you want readers to see…"
+                  placeholder={sectionPlaceholder(section)}
                 ></textarea>
               {/if}
               {#if section.id !== 'links'}
@@ -1832,7 +1869,9 @@
       <p class="fine-print preview-footnote">Select Edit PDF, then click text to edit or delete it. Changes also update DOCX and TXT exports.</p>
     </aside>
   </div>
-  <Dialog bind:open={deleteSavedDesignDialogOpen} title="Delete saved design preset?" description="This removes the preset from your design library. It does not change any existing resume or saved document that already uses it.">
+  <Dialog bind:open={deleteSavedDesignDialogOpen} title={isCvStudio ? 'Delete saved CV design?' : 'Delete saved resume design?'} description={isCvStudio
+    ? 'This removes the design from your CV design library. Existing CV documents that already use it are unchanged.'
+    : 'This removes the design from your Resume design library. Existing resume documents that already use it are unchanged.'}>
     {#if pendingDeleteDesign}
       <p>Delete <strong>{pendingDeleteDesign.name}</strong> from your saved designs?</p>
     {/if}
