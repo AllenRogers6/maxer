@@ -92,7 +92,7 @@
   };
 
   type ExportFormat = 'pdf' | 'docx' | 'txt';
-  type Template = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'custom';
+  type Template = 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'custom' | 'academic' | 'research' | 'faculty' | 'international' | 'scholar' | 'comprehensive' | 'cv-custom';
   type EditorTab = 'personal' | 'content' | 'ai' | 'design';
   type PdfEditTarget =
     | { kind: 'section-content'; sectionId: string; label: string; start: number; end: number; original: string; context?: string }
@@ -116,13 +116,13 @@
     { id: 'custom', name: 'Custom canvas', description: 'Build a new visual design with your own page structure, patterns, borders, and section treatments.' }
   ];
   const cvTemplateChoices: Array<{ id: Template; name: string; description: string }> = [
-    { id: 'serif', name: 'Academic Traditional', description: 'A formal scholarly CV with a serif masthead, academic section hierarchy, and restrained rules.' },
-    { id: 'minimal', name: 'Research Portfolio', description: 'A spacious research-focused layout for publications, projects, grants, and scholarly work.' },
-    { id: 'executive', name: 'Faculty Dossier', description: 'A polished faculty presentation for appointments, teaching, research, and institutional service.' },
-    { id: 'ats', name: 'International Academic', description: 'A clear A4-friendly academic format with formal headings and a conventional reading order.' },
-    { id: 'modern', name: 'Contemporary Scholar', description: 'A modern academic design with subtle color, clear research sections, and generous readability.' },
-    { id: 'compact', name: 'Comprehensive CV', description: 'A readable long-form layout for extensive publications, presentations, appointments, and funding.' },
-    { id: 'custom', name: 'Academic Custom Canvas', description: 'Create a distinct academic design using your own typography, page treatments, borders, patterns, and section styles.' }
+    { id: 'academic', name: 'Academic Traditional', description: 'A formal scholarly CV with a serif masthead, academic section hierarchy, and restrained rules.' },
+    { id: 'research', name: 'Research Portfolio', description: 'A spacious research-focused layout for publications, projects, grants, and scholarly work.' },
+    { id: 'faculty', name: 'Faculty Dossier', description: 'A polished faculty presentation for appointments, teaching, research, and institutional service.' },
+    { id: 'international', name: 'International Academic', description: 'A clear A4-friendly academic format with formal headings and a conventional reading order.' },
+    { id: 'scholar', name: 'Contemporary Scholar', description: 'A modern academic design with subtle color, clear research sections, and generous readability.' },
+    { id: 'comprehensive', name: 'Comprehensive CV', description: 'A readable long-form layout for extensive publications, presentations, appointments, and funding.' },
+    { id: 'cv-custom', name: 'Academic Custom Canvas', description: 'Create a distinct academic design using your own typography, page treatments, borders, patterns, and section styles.' }
   ];
   const templateChoices = isCvStudio ? cvTemplateChoices : resumeTemplateChoices;
   const profile = data.profile;
@@ -205,7 +205,7 @@
     languages: 'languages'
   };
 
-  let template: Template = (data.initialTemplate as Template | undefined) ?? (isCvStudio ? 'serif' : 'modern');
+  let template: Template = (data.initialTemplate as Template | undefined) ?? (isCvStudio ? 'academic' : 'modern');
   const resumeDefaultDesign: ResumeDesign = {
     accentColor: '#0A6164', titleColor: '#14292F', bodyColor: '#1F292B',
     bodySize: 9.4, titleSize: 24, subtitleSize: 9, headingSize: 10.5, margin: 50,
@@ -808,7 +808,7 @@
 
   function applyTemplate(value: Template) {
     template = value;
-    const presets: Record<Template, Partial<ResumeDesign>> = {
+    const presets: Partial<Record<Template, Partial<ResumeDesign>>> = {
       ats: {
         accentColor: '#29405E', titleColor: '#141A22', bodyColor: '#191F26',
         bodySize: 9.2, titleSize: 22, subtitleSize: 9, headingSize: 10, margin: 52,
@@ -844,7 +844,7 @@
         headerStyle: 'rule', headingCase: 'uppercase', titleAlignment: 'left',
         headingRule: false, showPageNumbers: true
       },
-      minimal: {
+      research: {
         accentColor: '#575D63', titleColor: '#202124', bodyColor: '#2E3033',
         bodySize: 9.2, titleSize: 23, subtitleSize: 8.5, headingSize: 9.8, margin: 62,
         spacing: 'relaxed', lineSpacing: 1.52, paragraphSpacing: 6, pageSize: 'letter',
@@ -883,7 +883,7 @@
       }
     };
     const cvPresets: Partial<Record<Template, Partial<ResumeDesign>>> = {
-      serif: {
+      academic: {
         accentColor: '#6B4A3E', titleColor: '#29211F', bodyColor: '#302B28',
         bodySize: 9.6, titleSize: 25, subtitleSize: 8.8, headingSize: 10.8, margin: 58,
         spacing: 'relaxed', lineSpacing: 1.5, paragraphSpacing: 5.5, pageSize: 'letter',
@@ -903,7 +903,7 @@
         pagePattern: 'none', structure: 'single', sectionStyle: 'underline',
         sectionBackgroundColor: '#3A5668'
       },
-      executive: {
+      faculty: {
         accentColor: '#314B65', titleColor: '#203246', bodyColor: '#2B3540',
         bodySize: 9.8, titleSize: 26, subtitleSize: 9, headingSize: 11.2, margin: 60,
         spacing: 'relaxed', lineSpacing: 1.5, paragraphSpacing: 6, pageSize: 'letter',
@@ -913,7 +913,7 @@
         pagePattern: 'none', structure: 'top-band', sectionStyle: 'outlined',
         sectionBackgroundColor: '#314B65'
       },
-      ats: {
+      international: {
         accentColor: '#4B6175', titleColor: '#1E2D3C', bodyColor: '#303943',
         bodySize: 9.5, titleSize: 23, subtitleSize: 8.6, headingSize: 10.5, margin: 54,
         spacing: 'normal', lineSpacing: 1.46, paragraphSpacing: 5, pageSize: 'a4',
@@ -923,7 +923,7 @@
         pagePattern: 'none', structure: 'single', sectionStyle: 'underline',
         sectionBackgroundColor: '#4B6175'
       },
-      modern: {
+      scholar: {
         accentColor: '#315F5B', titleColor: '#173936', bodyColor: '#293A38',
         bodySize: 9.6, titleSize: 25, subtitleSize: 9, headingSize: 10.8, margin: 54,
         spacing: 'relaxed', lineSpacing: 1.5, paragraphSpacing: 5.5, pageSize: 'letter',
@@ -933,7 +933,7 @@
         pagePattern: 'none', structure: 'single', sectionStyle: 'left-accent',
         sectionBackgroundColor: '#315F5B'
       },
-      compact: {
+      comprehensive: {
         accentColor: '#44566C', titleColor: '#202C3A', bodyColor: '#303943',
         bodySize: 9.25, titleSize: 23, subtitleSize: 8.5, headingSize: 10.2, margin: 46,
         spacing: 'normal', lineSpacing: 1.4, paragraphSpacing: 3.5, pageSize: 'letter',
@@ -943,7 +943,7 @@
         pagePattern: 'none', structure: 'single', sectionStyle: 'numbered',
         sectionBackgroundColor: '#44566C'
       },
-      custom: {
+      'cv-custom': {
         ...cvDefaultDesign,
         accentColor: '#536B77', titleColor: '#1E313A', bodyColor: '#2E3A40',
         titleSize: 27, headingSize: 11, margin: 52,
@@ -951,7 +951,7 @@
         sectionBackgroundColor: '#536B77', pageFrame: 'thin', frameColor: '#D1DCE2'
       }
     };
-    const activePreset = isCvStudio ? cvPresets[value] ?? presets[value] : presets[value];
+    const activePreset = isCvStudio ? cvPresets[value] ?? {} : presets[value] ?? {};
     design = {
       ...defaultDesign,
       ...activePreset,
@@ -961,6 +961,20 @@
     };
   }
 
+
+  function templatePreviewClass(value: Template): string {
+    if (!isCvStudio) return value;
+    const previewClasses: Partial<Record<Template, string>> = {
+      academic: 'serif',
+      research: 'minimal',
+      faculty: 'executive',
+      international: 'ats',
+      scholar: 'modern',
+      comprehensive: 'compact',
+      'cv-custom': 'custom'
+    };
+    return previewClasses[value] ?? 'custom';
+  }
 
   function formatIconLabel(value: string): string {
     return value.split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
@@ -996,7 +1010,7 @@
     designName = '';
     designDescription = '';
     designError = '';
-    template = 'custom';
+    template = isCvStudio ? 'cv-custom' : 'custom';
     design = isCvStudio ? {
       ...cvDefaultDesign,
       accentColor: '#536B77',
@@ -1449,35 +1463,35 @@
               aria-pressed={template === choice.id}
               onclick={() => applyTemplate(choice.id)}
             >
-              <span class={"template-sheet template-" + choice.id} aria-hidden="true">
+              <span class={"template-sheet template-" + templatePreviewClass(choice.id)} aria-hidden="true">
                 {#if isCvStudio}
-                  {#if choice.id === 'serif'}
+                  {#if choice.id === 'academic'}
                     <span class="template-mock-name">Alex Morgan, Ph.D.</span>
                     <span class="template-mock-contact">FACULTY · EMAIL · ORCID</span><span class="template-serif-rule"></span>
                     <span class="template-mock-section">EDUCATION</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
                     <span class="template-mock-section">ACADEMIC APPOINTMENTS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
                     <span class="template-mock-section">SELECTED PUBLICATIONS</span><span class="template-mock-line long"></span><span class="template-serif-rule"></span>
-                  {:else if choice.id === 'minimal'}
+                  {:else if choice.id === 'research'}
                     <span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">ORCID · RESEARCH PROFILE</span><span class="template-minimal-gap"></span>
                     <span class="template-mock-section">RESEARCH INTERESTS</span><span class="template-mock-line long"></span>
                     <span class="template-mock-section">PUBLICATIONS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
                     <span class="template-mock-section">GRANTS &amp; FELLOWSHIPS</span><span class="template-mock-line medium"></span>
-                  {:else if choice.id === 'executive'}
+                  {:else if choice.id === 'faculty'}
                     <span class="template-mock-banner"><span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">FACULTY · DEPARTMENT · EMAIL</span></span>
                     <span class="template-mock-section">ACADEMIC APPOINTMENTS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
                     <span class="template-mock-section">TEACHING &amp; MENTORING</span><span class="template-mock-line long"></span>
                     <span class="template-mock-section">RESEARCH &amp; FUNDING</span><span class="template-mock-line medium"></span>
-                  {:else if choice.id === 'ats'}
+                  {:else if choice.id === 'international'}
                     <span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">ACADEMIC CV · A4 FORMAT</span><span class="template-serif-rule"></span>
                     <span class="template-mock-section">EDUCATION &amp; QUALIFICATIONS</span><span class="template-mock-line long"></span>
                     <span class="template-mock-section">PROFESSIONAL EXPERIENCE</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
                     <span class="template-mock-section">PUBLICATIONS</span><span class="template-mock-line medium"></span>
-                  {:else if choice.id === 'modern'}
+                  {:else if choice.id === 'scholar'}
                     <span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">RESEARCHER · EMAIL · ORCID</span><span class="template-modern-accent"></span>
                     <span class="template-mock-section">RESEARCH PROFILE</span><span class="template-mock-line long"></span>
                     <span class="template-mock-section">SELECTED PUBLICATIONS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
                     <span class="template-mock-section">TEACHING</span><span class="template-mock-line medium"></span>
-                  {:else if choice.id === 'compact'}
+                  {:else if choice.id === 'comprehensive'}
                     <span class="template-mock-name">Alex Morgan, Ph.D.</span><span class="template-mock-contact">COMPREHENSIVE ACADEMIC CV</span>
                     <span class="template-mock-section">APPOINTMENTS</span><span class="template-mock-line long"></span>
                     <span class="template-mock-section">PUBLICATIONS &amp; PRESENTATIONS</span><span class="template-mock-line long"></span><span class="template-mock-line medium"></span>
