@@ -397,18 +397,28 @@ function employerFileIdentityAttributes(input: EmployerFileInput) {
   ] as const;
 }
 
-function findEmployerFileInput(liveInputs: EmployerFileInput[], expected: EmployerFileInput): EmployerFileInput | undefined {
-  const identityAttributes = employerFileIdentityAttributes(expected);
-  for (const [attribute, value] of identityAttributes) {
+function findUniqueEmployerFileInputIdentities(
+  liveInputs: EmployerFileInput[],
+  expected: EmployerFileInput
+): Array<{ attribute: string; value: string; input: EmployerFileInput }> {
+  const readValue = (input: EmployerFileInput, attribute: string): string => {
+    if (attribute === 'id') return input.id;
+    if (attribute === 'name') return input.name;
+    if (attribute === 'data-testid') return input.testId;
+    return input.automationId;
+  };
+  const matches: Array<{ attribute: string; value: string; input: EmployerFileInput }> = [];
+  for (const [attribute, value] of employerFileIdentityAttributes(expected)) {
     if (!value) continue;
-    const matches = liveInputs.filter((input) => {
-      if (attribute === 'id') return input.id === value;
-      if (attribute === 'name') return input.name === value;
-      if (attribute === 'data-testid') return input.testId === value;
-      return input.automationId === value;
-    });
-    if (matches.length === 1) return matches[0];
+    const candidates = liveInputs.filter((input) => readValue(input, attribute) === value);
+    if (candidates.length === 1) matches.push({ attribute, value, input: candidates[0]! });
   }
+  return matches;
+}
+
+function findEmployerFileInput(liveInputs: EmployerFileInput[], expected: EmployerFileInput): EmployerFileInput | undefined {
+  const identityMatch = findUniqueEmployerFileInputIdentities(liveInputs, expected)[0];
+  if (identityMatch) return identityMatch.input;
   const accessibleMatches = liveInputs.filter((input) =>
     input.accessibleLabel === expected.accessibleLabel && input.accept === expected.accept && input.multiple === expected.multiple
   );
@@ -438,16 +448,7 @@ async function resolveCurrentEmployerFileInput(
       409
     );
   }
-  const identityAttributes = employerFileIdentityAttributes(match);
-  for (const [attribute, value] of identityAttributes) {
-    if (!value) continue;
-    const matches = liveInputs.filter((input) => {
-      if (attribute === 'id') return input.id === value;
-      if (attribute === 'name') return input.name === value;
-      if (attribute === 'data-testid') return input.testId === value;
-      return input.automationId === value;
-    });
-    if (matches.length !== 1) continue;
+  for (const { attribute, value } of findUniqueEmployerFileInputIdentities(liveInputs, match)) {
     const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
       .replace(/\n/g, '\\a ').replace(/\r/g, '\\d ').replace(/\f/g, '\\c ');
     const selector = 'input[type="file"][' + attribute + '="' + escaped + '"]';
