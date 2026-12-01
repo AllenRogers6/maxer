@@ -75,18 +75,15 @@ describe('theme contrast safeguards', () => {
     expect(contrastRatio(variables['--mx-muted']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(ensureContrast('#FFFFFF', '#FFFFFF')).not.toBe('#FFFFFF');
   });
-  it('exposes the extended palettes and compatibility tokens for legacy page styles', () => {
+  it('exposes only the canonical theme token namespace', () => {
     expect(Object.keys(THEME_PRESETS)).toEqual(expect.arrayContaining([
       'teal', 'ocean', 'forest', 'violet', 'rose', 'cobalt',
       'mint', 'amber', 'coral', 'plum', 'graphite', 'ruby'
     ]));
     const variables = buildThemeVariables(defaultThemePreferences(), false);
-    expect(variables['--surface']).toBe(variables['--mx-surface']);
-    expect(variables['--panel']).toBe(variables['--mx-surface']);
-    expect(variables['--surface-muted']).toBe(variables['--mx-surface-muted']);
-    expect(variables['--text']).toBe(variables['--mx-text']);
-    expect(variables['--muted']).toBe(variables['--mx-muted']);
-    expect(variables['--border']).toBe(variables['--mx-border']);
-    expect(variables['--border-color']).toBe(variables['--mx-border']);
+    expect(Object.keys(variables).every((key) => key.startsWith('--mx-'))).toBe(true);
+    expect(variables).toHaveProperty('--mx-background');
+    expect(variables).toHaveProperty('--mx-surface');
+    expect(variables).toHaveProperty('--mx-border');
   });
 });
