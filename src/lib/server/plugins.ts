@@ -154,15 +154,16 @@ export function setUserPluginStorage(pluginId:string,key:string,value:unknown):v
   let serialized:string|undefined;
   try{serialized=JSON.stringify(value);}catch{throw new Error('Plugin storage accepts JSON values only.');}
   if(serialized===undefined||Buffer.byteLength(serialized,'utf8')>16384)throw new Error('A stored value must be JSON data of 16 KB or less.');
+  const serializedValue = serialized;
   const client=getDatabase().sqlite;
   const save=client.transaction(()=>{
     const rows=client.prepare('SELECT value_json AS valueJson FROM user_plugin_storage WHERE plugin_id=? AND storage_key<>?')
       .all(pluginId,storageKey) as Array<{valueJson:string}>;
     const totalBytes=rows.reduce((total,row)=>total+Buffer.byteLength(row.valueJson,'utf8'),0);
-    if(totalBytes+Buffer.byteLength(serialized!,'utf8')>65536)throw new Error('A plugin may store up to 64 KB in total.');
+    if(totalBytes+Buffer.byteLength(serializedValue,'utf8')>65536)throw new Error('A plugin may store up to 64 KB in total.');
     client.prepare(`INSERT INTO user_plugin_storage(plugin_id,storage_key,value_json,updated_at) VALUES(?,?,?,?)
       ON CONFLICT(plugin_id,storage_key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at`)
-      .run(pluginId,storageKey,serialized,now());
+      .run(pluginId,storageKey,serializedValue,now());
   });
   save.immediate();
 }
