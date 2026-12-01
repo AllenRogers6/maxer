@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiProviderCredentials, getLocalAiSettings, getModelDiskRequirement, getLocalAiModelDownloadStatus, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, localModelFitsHardware, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, installRecommendationEmbeddingModel, removeManagedLocalAiFiles, listHuggingFaceGgufFiles, searchHuggingFaceModels, searchLocalSearxng, startCommunityModelInstall, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
+import { adoptLocalAiFiles, assertLocalAiManagedModelIntegrity, discoverLocalAiFiles, getLocalAiInstallState, getLocalAiModels, getLocalAiProviderCredentials, getLocalAiSettings, getModelDiskRequirement, getLocalAiModelDownloadStatus, hasSufficientDiskSpace, getLocalAiModelDownloadBytes, getRecommendationEmbeddingModelPath, assertRecommendationEmbeddingModelIntegrity, isLocalAiReady, localModelFitsHardware, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, isLocalAiProductionPlatformSupported, removeManagedLocalAiFiles, listHuggingFaceGgufFiles, searchHuggingFaceModels, searchLocalSearxng, startCommunityModelInstall, startLocalAiInstall, updateLocalAiSettings, createLocalAiLaunchSpec } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -869,13 +869,14 @@ describe('Hugging Face GGUF integrity metadata', () => {
     }
   });
 
-  it('downloads the Nomic job-matching model into managed storage and verifies it before reuse', async () => {
+  it('downloads the Nomic job-matching model without hardware or runtime approval', async () => {
     const repository = 'nomic-ai/nomic-embed-text-v1.5-GGUF';
     const filename = 'nomic-embed-text-v1.5.Q4_K_M.gguf';
     const revision = 'c'.repeat(40);
     const bytes = Buffer.alloc(1024 * 1024);
     bytes.write('GGUF', 0, 'ascii');
     const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const previousSettings = getLocalAiSettings();
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const requestUrl = input instanceof Request ? input.url : String(input);
       const url = new URL(requestUrl);
@@ -904,20 +905,27 @@ describe('Hugging Face GGUF integrity metadata', () => {
       throw new Error('Unexpected Nomic repository request: ' + requestUrl);
     });
     try {
-      const installedPath = await installRecommendationEmbeddingModel();
+      await startLocalAiInstall('embedding-model');
+      await vi.waitFor(() => expect(getLocalAiInstallState()?.status).toBe('completed'), { timeout: 5000 });
+      const installedPath = getRecommendationEmbeddingModelPath();
       expect(installedPath).toContain('/local-ai/models/recommendation-embeddings/');
       expect(existsSync(installedPath)).toBe(true);
       const sidecar = await import('node:fs/promises').then((fs) => fs.readFile(installedPath + '.sha256', 'utf8'));
       expect(sidecar.trim()).toBe(sha256);
       await expect(assertLocalAiManagedModelIntegrity(installedPath)).resolves.toBeUndefined();
+      expect(getLocalAiInstallState()?.message).toMatch(/remains inactive/i);
+      expect(fetchMock.mock.calls.every(([input]) => {
+        const requestUrl = input instanceof Request ? input.url : String(input);
+        return new URL(requestUrl).hostname === 'huggingface.co';
+      })).toBe(true);
       writeFileSync(installedPath, Buffer.alloc(bytes.length, 0x41));
       await expect(assertLocalAiManagedModelIntegrity(installedPath)).rejects.toThrow(/approved SHA-256/);
     } finally {
       fetchMock.mockRestore();
+      await updateLocalAiSettings(previousSettings);
       removeManagedLocalAiFiles();
     }
   });
-
   it('rejects malformed Xet checksum metadata instead of skipping verification', async () => {
     const model = getLocalAiModels().find((item) => item.id === 'qwen35-general-0.8b')!;
     const revision = 'b'.repeat(40);
