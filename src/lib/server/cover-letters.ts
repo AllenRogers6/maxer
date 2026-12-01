@@ -170,13 +170,17 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
     return text ? [{ id: entry.id, text, source }] : [];
   });
   const mappedEvidence = rankRequirementEvidence(weightedRequirements, evidenceSources);
-  const availableEvidence = mappedEvidence.filter((item) => item.id && includesPhrase(item.text, item.requirement))
-    .filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
-    .slice(0, 12)
-    .map((item) => ({ id: item.id!, requirement: item.requirement, evidence: item.text, source: item.source }));
-  let selectedEvidence = availableEvidence.slice(0, 2)
-    .map((card) => mappedEvidence.find((item) => item.id === card.id && includesPhrase(item.text, item.requirement))!)
-    .filter(Boolean);
+  const availableEvidence = mappedEvidence.flatMap((item) => {
+    const id = item.id;
+    return id && includesPhrase(item.text, item.requirement)
+      ? [{ id, requirement: item.requirement, evidence: item.text, source: item.source }]
+      : [];
+  }).filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
+    .slice(0, 12);
+  let selectedEvidence = availableEvidence.slice(0, 2).flatMap((card) => {
+    const evidence = mappedEvidence.find((item) => item.id === card.id && includesPhrase(item.text, item.requirement));
+    return evidence ? [evidence] : [];
+  });
   if (options.evidenceEntryIds !== undefined) {
     const ids = options.evidenceEntryIds;
     if (ids.length < 2 || ids.length > 3 || new Set(ids).size !== ids.length) {
@@ -313,8 +317,7 @@ const COVER_PROFILE_FIELDS = [
 ] as const;
 
 function coverProfileFingerprint(profile: ExtractedResumeProfile): string {
-  const value = profile as unknown as Record<string, unknown>;
-  return JSON.stringify(COVER_PROFILE_FIELDS.map((field) => [field, String(value[field] ?? '')]));
+  return JSON.stringify(COVER_PROFILE_FIELDS.map((field) => [field, String(profile[field] ?? '')]));
 }
 
 function attachCoverLetterStaleness(letter: CoverLetterRecord, row: CoverLetterRow): CoverLetterRecord {
