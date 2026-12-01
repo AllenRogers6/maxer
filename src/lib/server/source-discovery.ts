@@ -88,7 +88,8 @@ export function detectEmployerBoardFromUrl(value: string | null | undefined): De
     if (workday) {
       kind = 'workday';
       const site = /^[a-z]{2}-[a-z]{2}$/i.test(parts[0] ?? '') ? parts[1] : parts[0];
-      if (validSlug(site)) identifier = workday[1]!.toLowerCase() + '.myworkdayjobs.com/' + site.toLowerCase();
+      const workdayHost = workday[1];
+      if (validSlug(site) && workdayHost) identifier = workdayHost.toLowerCase() + '.myworkdayjobs.com/' + site.toLowerCase();
     }
   }
 
