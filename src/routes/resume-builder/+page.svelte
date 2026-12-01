@@ -1377,7 +1377,7 @@
               {/each}
             </div>
           {:else}
-            <p class="empty-designs">No custom designs saved yet. Customize the settings below and save your first design.</p>
+            <p class="empty-designs">{isCvStudio ? 'No custom CV designs saved yet. Customize the academic settings below and save your first CV design.' : 'No custom resume designs saved yet. Customize the settings below and save your first resume design.'}</p>
           {/if}
           <div class="design-save-form">
             <div class="form-grid">
@@ -1584,11 +1584,11 @@
           <div class="panel-heading">
             <div>
               <p class="eyebrow">CUSTOM CANVAS</p>
-              <h3>Build a different visual identity</h3>
+              <h3>{isCvStudio ? 'Build a distinct academic design' : 'Build a different visual identity'}</h3>
             </div>
             <span class="fine-print">Independent of presets</span>
           </div>
-          <p class="muted">Combine page structure, decorative patterns, borders, and section treatments. The live PDF preview updates as you work, and saved designs retain every setting.</p>
+          <p class="muted">{isCvStudio ? 'Create a scholarly layout with your choice of typography, page structure, subtle patterns, borders, and academic section treatments. The live PDF preview updates as you work.' : 'Combine page structure, decorative patterns, borders, and section treatments. The live PDF preview updates as you work, and saved designs retain every setting.'}</p>
           <div class="form-grid">
             <label>Page structure
               <select bind:value={design.structure}>
