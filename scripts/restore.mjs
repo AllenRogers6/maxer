@@ -127,15 +127,15 @@ function main() {
     validateDatabase(temporary, key);
     chmodSync(temporary, 0o600);
     linkSync(temporary, databasePath);
-    unlinkSync(temporary);
     created.push(databasePath);
+    unlinkSync(temporary);
 
     if (exists(wrappedKeyBackup)) {
       copyFileSync(wrappedKeyBackup, temporaryKey);
       chmodSync(temporaryKey, 0o600);
       linkSync(temporaryKey, wrappedKeyPath);
-      unlinkSync(temporaryKey);
       created.push(wrappedKeyPath);
+      unlinkSync(temporaryKey);
     } else {
       const previousKey = archived.find((entry) => entry.original === wrappedKeyPath)?.recovery;
       if (previousKey && exists(previousKey)) {
