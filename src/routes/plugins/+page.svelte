@@ -201,7 +201,7 @@ Maxer.on('jobs.decorate', (job) => ({
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin package could not be installed.'}
     finally{fileBusy=false;fileBusyLabel=''}
   }
-    function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];sourceCode='';permissions=[];dialogOpen=true}
+  function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];sourceCode='';permissions=[];dialogOpen=true}
   function togglePermission(permission:PluginPermission,checked:boolean){permissions=checked?[...new Set([...permissions,permission])]:permissions.filter((item)=>item!==permission)}
   function loadStarterCode(){
     if (!sourceCode.trim()) sourceCode = starterCode;
