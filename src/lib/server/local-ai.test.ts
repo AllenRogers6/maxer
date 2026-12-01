@@ -427,7 +427,7 @@ describe('Hugging Face model discovery', () => {
   });
 
   it('returns ordinary GGUF models without exposing abliterated models by default', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify([
       result('example/Qwen-GGUF', ['gguf', 'text-generation']),
       result('example/Qwen-Abliterated-GGUF', ['gguf', 'abliterated'])
     ]), {
