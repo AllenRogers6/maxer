@@ -48,7 +48,9 @@ npx vitest run \
   src/lib/server/browser-assistance.test.ts \
   src/lib/server/browser-assistance-attachments.integration.test.ts \
   src/lib/server/local-ai-intelligence.test.ts \
-  src/lib/server/recommendation-platform.test.ts \
+  src/lib/server/recommendation-platform.ranking.test.ts \
+  src/lib/server/recommendation-platform.career.test.ts \
+  src/lib/server/recommendation-platform.quality.test.ts \
   src/lib/server/resume-preparation.test.ts
 npm run audit:unused
 npm run audit:duplicates
