@@ -22,12 +22,12 @@ interface ClusterConfig {
   capacity: number;
 }
 
-export interface ClusterSourceAdvertisement {
+interface ClusterSourceAdvertisement {
   sourceKey: string;
   sourceKind: string;
 }
 
-export interface ClusterHeartbeatPayload {
+interface ClusterHeartbeatPayload {
   nodeId: string;
   nodeUrl: string;
   capacity: number;
@@ -58,7 +58,7 @@ export interface DistributedSourceLease {
   expiresAt: string;
 }
 
-export type ClusterLeaseAction = 'claim' | 'heartbeat' | 'release';
+type ClusterLeaseAction = 'claim' | 'heartbeat' | 'release';
 
 interface ClusterLeaseRequest {
   action: ClusterLeaseAction;

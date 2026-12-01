@@ -17,7 +17,7 @@ import { parseInterviewPreparation } from './interview-preparation.js';
 import { createUserNotification } from './notifications.js';
 import { parseOfferEvaluation } from './offer-evaluation.js';
 
-export type ComingUpItemKind =
+type ComingUpItemKind =
   | 'application_follow_up'
   | 'interview'
   | 'offer_deadline'
@@ -41,7 +41,7 @@ export interface ComingUpItem {
   careerTaskId: CareerPlanTaskId | null;
 }
 
-export interface UnscheduledCareerTask {
+interface UnscheduledCareerTask {
   key: string;
   occupationCode: string;
   careerTitle: string;

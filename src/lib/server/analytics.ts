@@ -17,28 +17,28 @@ export function trackAnalyticsEvent(type:AnalyticsEventType,jobPostingId:string|
     .run(iso(Date.now()-365*DAY));
 }
 
-export interface AnalyticsDay {
+interface AnalyticsDay {
   date:string;
   jobsAdded:number;
   applicationsCreated:number;
   applicationsApplied:number;
 }
-export interface AnalyticsCount { label:string;count:number; }
-export interface AnalyticsJob {
+interface AnalyticsCount { label:string;count:number; }
+interface AnalyticsJob {
   id:string;title:string;employerName:string;score:number;locationText:string|null;count:number;
   discoveryScore:number;ageDays:number;sourceCount:number;signals:string[];
 }
-export interface RisingCategory {
+interface RisingCategory {
   label:string;currentCount:number;previousCount:number;changePercent:number|null;trend:'emerging'|'rising'|'falling'|'steady';
 }
-export interface NewEmployerSignal {
+interface NewEmployerSignal {
   employerName:string;postingCount:number;roleCount:number;latestSeenAt:string;roles:string[];
 }
-export interface SkillSignal {
+interface SkillSignal {
   label:string;jobsMentioning:number;sharePercent:number;previousSharePercent:number|null;
   changePercentagePoints:number|null;highMatchSharePercent:number|null;fitLiftPercentagePoints:number|null;trend:'rising'|'falling'|'steady'|'new';
 }
-export interface CalibrationAtK {
+interface CalibrationAtK {
   k: number;
   positive: number;
   negative: number;
@@ -46,7 +46,7 @@ export interface CalibrationAtK {
   precisionAtK: number | null;
   labelCoverage: number;
 }
-export interface MatchingCalibration {
+interface MatchingCalibration {
   positiveLabels: number;
   negativeLabels: number;
   totalLabels: number;
@@ -54,14 +54,14 @@ export interface MatchingCalibration {
   note: string;
   atK: CalibrationAtK[];
 }
-export interface RecommendationSectionEngagement {
+interface RecommendationSectionEngagement {
   section: string;
   impressions: number;
   clicks: number;
   feedback: number;
   clickThroughRate: number | null;
 }
-export interface RecommendationEngagement {
+interface RecommendationEngagement {
   impressions30: number;
   clicks30: number;
   feedback30: number;

@@ -8,7 +8,7 @@ import {
 } from './career-learning-catalog.js';
 
 export type CareerLearningResourceCategory = 'course' | 'official' | 'practice' | 'community' | 'reference' | 'other';
-export type CareerLearningResourceAccess = 'free' | 'freemium' | 'paid' | 'unknown';
+type CareerLearningResourceAccess = 'free' | 'freemium' | 'paid' | 'unknown';
 export interface CareerLearningResource {
   id: string;
   title: string;

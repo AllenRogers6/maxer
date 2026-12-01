@@ -6,7 +6,7 @@ import { fetchPinnedPublic, isPublicUnicastAddress } from './secure-public-fetch
 
 export type CareerResourceSearchProvider = 'searxng' | 'tavily' | 'brave';
 
-export interface CareerResourceSearchOption {
+interface CareerResourceSearchOption {
   id: CareerResourceSearchProvider;
   label: string;
   available: boolean;

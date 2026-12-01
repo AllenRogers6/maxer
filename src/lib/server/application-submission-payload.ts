@@ -1,7 +1,7 @@
 import { isApplicationAdapterApiSubmissionPath, type ApplicationAdapterId } from '../application-adapters.js';
 import { createHash, createHmac } from 'node:crypto';
 
-export interface SubmissionPayloadEntry {
+interface SubmissionPayloadEntry {
   name: string;
   kind: 'text' | 'file';
   fingerprint: string;
@@ -31,7 +31,7 @@ export interface SubmissionPayloadComparison {
   reason: string | null;
 }
 
-export type CapturedSubmissionPayloadEntry =
+type CapturedSubmissionPayloadEntry =
   | { name: string; kind: 'text'; value: string }
   | { name: string; kind: 'file'; sha256: string; filename: string; sizeBytes: number; contentType: string };
 

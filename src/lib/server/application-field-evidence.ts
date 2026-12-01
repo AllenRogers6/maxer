@@ -1,4 +1,4 @@
-export type BrowserFieldSignalKind =
+type BrowserFieldSignalKind =
   | 'ats_schema'
   | 'control_identifier'
   | 'autocomplete'
@@ -32,7 +32,7 @@ export interface BrowserFieldEvidenceSignal {
 
 export type BrowserFieldValueSource = 'confirmed_profile' | 'reviewed_answer';
 export type BrowserFieldMappingRule = 'profile_field' | 'exact_option' | 'closed_alias' | 'reviewed_mapping';
-export type BrowserFieldVerificationResult = 'passed' | 'failed';
+type BrowserFieldVerificationResult = 'passed' | 'failed';
 
 export interface BrowserFieldEvidenceRecord {
   fieldId: string;

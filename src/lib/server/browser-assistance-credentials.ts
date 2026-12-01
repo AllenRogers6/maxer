@@ -1,7 +1,7 @@
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import type { BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
 
-export interface BrowserCredentialSession {
+interface BrowserCredentialSession {
   details: { applicationId: string; provider: BrowserProvider; host: string };
   page: BrowserPage;
   driverSession: Pick<BrowserDriverSession, 'isConnected'>;

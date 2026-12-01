@@ -22,7 +22,7 @@ export interface CoverLetterContent {
   signOff: string;
 }
 
-export interface CoverLetterAnalysis {
+interface CoverLetterAnalysis {
   matchedSkills: string[];
   jobTermsNotFoundInProfile: string[];
   hasJobDescription: boolean;

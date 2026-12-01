@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { getDatabase } from './db/index.js';
 
-export type SubmissionDocumentType = 'resume_tailoring' | 'cover_letter' | 'uploaded_resume';
-export type SubmissionDocumentFormat = 'txt' | 'pdf' | 'docx';
+type SubmissionDocumentType = 'resume_tailoring' | 'cover_letter' | 'uploaded_resume';
+type SubmissionDocumentFormat = 'txt' | 'pdf' | 'docx';
 
-export interface SubmissionDocumentFileEvidence {
+interface SubmissionDocumentFileEvidence {
   name: string;
   sizeBytes: number;
   contentType: string;
