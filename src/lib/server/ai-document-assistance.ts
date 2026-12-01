@@ -611,7 +611,17 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       ? modelInput + '\n\nVALIDATION FEEDBACK: ' + feedback + ' Return a corrected JSON object.'
       : modelInput;
     if (providerInfo.provider === 'local') {
-      if (externalCredentials?.compatibleApi) {
+      const outbound = JSON.stringify({
+        messages: [{ role: 'system', content: systemMessage }, { role: 'user', content: activeInput }],
+        schema
+      });
+      requestHashes.push(createHash('sha256').update(outbound).digest('hex'));
+      return completeLocalAi([
+        { role: 'system', content: systemMessage },
+        { role: 'user', content: activeInput }
+      ], schema, { writingTask: true });
+    }
+    if (externalCredentials?.compatibleApi) {
       const outbound = JSON.stringify({
         model,
         messages: [{ role: 'system', content: systemMessage }, { role: 'user', content: activeInput }],
@@ -633,16 +643,6 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       const output = payload.choices?.[0]?.message?.content;
       if (typeof output !== 'string' || !output.trim()) throw new AiAssistanceError('The external provider returned no document. Retry the request.', 502);
       return output;
-    }
-    const outbound = JSON.stringify({
-        messages: [{ role: 'system', content: systemMessage }, { role: 'user', content: activeInput }],
-        schema
-      });
-      requestHashes.push(createHash('sha256').update(outbound).digest('hex'));
-      return completeLocalAi([
-        { role: 'system', content: systemMessage },
-        { role: 'user', content: activeInput }
-      ], schema, { writingTask: true });
     }
     const outbound = JSON.stringify({
       model,
@@ -897,7 +897,20 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     const activeInstructions = requestOptions.instructions ?? systemMessage;
     const activeSchema = requestOptions.schema ?? jsonSchema;
     if (providerInfo.provider === 'local') {
-      if (externalCredentials?.compatibleApi) {
+      const outbound = JSON.stringify({
+        messages: [
+          { role: 'system', content: activeInstructions },
+          { role: 'user', content: requestInput }
+        ],
+        schema: activeSchema
+      });
+      requestPayloadHashes.push(createHash('sha256').update(outbound).digest('hex'));
+      return completeLocalAi([
+        { role: 'system', content: activeInstructions },
+        { role: 'user', content: requestInput }
+      ], activeSchema, { writingTask: true });
+    }
+    if (externalCredentials?.compatibleApi) {
       const outbound = JSON.stringify({
         model,
         messages: [{ role: 'system', content: activeInstructions }, { role: 'user', content: requestInput }],
@@ -920,20 +933,6 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       if (typeof output !== 'string' || !output.trim()) throw new AiAssistanceError('The external provider returned no document. Retry the request.', 502);
       return output;
     }
-    const outbound = JSON.stringify({
-        messages: [
-          { role: 'system', content: activeInstructions },
-          { role: 'user', content: requestInput }
-        ],
-        schema: activeSchema
-      });
-      requestPayloadHashes.push(createHash('sha256').update(outbound).digest('hex'));
-      return completeLocalAi([
-        { role: 'system', content: activeInstructions },
-        { role: 'user', content: requestInput }
-      ], activeSchema, { writingTask: true });
-    }
-
     const outbound = JSON.stringify({
       model,
       store: false,
@@ -959,7 +958,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       incomplete_details?: { reason?: string } | null;
       output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
     };
-    const output = payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === 'output_text')?.text ?? '';
+    const output = payload.output?.flatMap((part) => part.content ?? []).find((part) => part.type === 'output_text')?.text ?? '';
     if (!output && payload.status === 'incomplete') {
       const reason = payload.incomplete_details?.reason === 'max_output_tokens'
         ? 'The response exceeded the configured output limit. Reduce the document length and retry.'
