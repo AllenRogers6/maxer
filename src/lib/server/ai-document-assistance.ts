@@ -68,7 +68,7 @@ export function getAiProviderInfo() {
   return { ...info, requiresConsent: info.provider !== 'local' };
 }
 
-export function isValidOpenAiApiKey(value: string | undefined): boolean {
+export function isValidOpenAiApiKey(value: string | undefined): value is string {
   return Boolean(value && value.length <= 512 && !/\s/.test(value));
 }
 
@@ -324,7 +324,7 @@ export function sanitizeUntrustedSourceText(value: string): string {
     }
     const decoded = decodePromptText(line);
     const encodedPayload = [...line.matchAll(/(?:^|[^A-Za-z0-9+/])([A-Za-z0-9+/]{32,}={0,2})(?=$|[^A-Za-z0-9+/])/g)]
-      .map((match) => match[1]!)
+      .flatMap((match) => match[1] ? [match[1]] : [])
       .some((candidate) => {
         try {
           const decodedPayload = Buffer.from(candidate, 'base64').toString('utf8');
@@ -368,8 +368,8 @@ export function validateIndependentClaimVerification(
   if (!parsed.success || parsed.data.claims.length !== claims.length) return false;
   const evidenceText = normalizeAiText(profileEvidence);
   return claims.every((claim, index) => {
-    const result = parsed.data.claims[index]!;
-    if (!result.supported || normalizeAiText(result.claim) !== normalizeAiText(claim)) return false;
+    const result = parsed.data.claims[index];
+    if (!result || !result.supported || normalizeAiText(result.claim) !== normalizeAiText(claim)) return false;
     const quote = normalizeAiText(result.evidence);
     if (quote.length < 10 || !evidenceText.includes(quote)) return false;
     const claimWords = normalizedWords(claim);
@@ -563,8 +563,8 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
   if (original.length > outputLimit) throw new AiAssistanceError('This section exceeds the AI rewrite size limit.', 413);
 
   const externalCredentials = providerInfo.provider === 'openai' ? getLocalAiProviderCredentials() : null;
-  const apiKey = externalCredentials?.apiKey ?? null;
-  if (providerInfo.provider === 'openai' && !isValidOpenAiApiKey(apiKey ?? undefined)) {
+  const apiKey = externalCredentials?.apiKey;
+  if (providerInfo.provider === 'openai' && !isValidOpenAiApiKey(apiKey)) {
     throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
   }
   const model = providerInfo.provider === 'local' ? settings.modelId : externalCredentials?.model;
@@ -642,6 +642,10 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
         { role: 'user', content: activeInput }
       ], schema, { writingTask: true });
     }
+    const requestApiKey = apiKey;
+    if (!isValidOpenAiApiKey(requestApiKey)) {
+      throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
+    }
     if (externalCredentials?.compatibleApi) {
       const outbound = JSON.stringify({
         model,
@@ -653,7 +657,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       });
       requestHashes.push(createHash('sha256').update(outbound).digest('hex'));
       let response: Response;
-      try { response = await requestOpenAiCompatibleResponse(apiKey!, externalCredentials.baseUrl, outbound); }
+      try { response = await requestOpenAiCompatibleResponse(requestApiKey, externalCredentials.baseUrl, outbound); }
       catch { throw new AiAssistanceError('The external AI provider could not be reached. Your draft has not been changed.', 502); }
       return await readExternalProviderDocumentResponse(response, 'draft');
     }
@@ -667,7 +671,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
     });
     requestHashes.push(createHash('sha256').update(outbound).digest('hex'));
     let response: Response;
-    try { response = await requestOpenAiResponse(apiKey!, outbound); }
+    try { response = await requestOpenAiResponse(requestApiKey, outbound); }
     catch { throw new AiAssistanceError('The configured AI provider could not be reached after retrying. Your draft has not been changed.', 502); }
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) throw new AiAssistanceError('The AI provider rejected the configured API key.', 503);
@@ -934,7 +938,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       });
       requestPayloadHashes.push(createHash('sha256').update(outbound).digest('hex'));
       let response: Response;
-      try { response = await requestOpenAiCompatibleResponse(apiKey!, externalCredentials.baseUrl, outbound); }
+      try { response = await requestOpenAiCompatibleResponse(requestApiKey, externalCredentials.baseUrl, outbound); }
       catch { throw new AiAssistanceError('The external AI provider could not be reached. Your local draft has not been changed.', 502); }
       return await readExternalProviderDocumentResponse(response, 'local draft');
     }
@@ -949,7 +953,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     requestPayloadHashes.push(createHash('sha256').update(outbound).digest('hex'));
     let response: Response;
     try {
-      response = await requestOpenAiResponse(apiKey!, outbound);
+      response = await requestOpenAiResponse(requestApiKey, outbound);
     } catch {
       throw new AiAssistanceError('The AI provider could not be reached after retrying. Your local draft has not been changed.', 502);
     }
