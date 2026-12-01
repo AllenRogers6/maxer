@@ -1392,15 +1392,17 @@ export interface LocalAiProviderCredentials {
 export function getLocalAiProviderCredentials(): LocalAiProviderCredentials {
   const row = ensureSettingsRow();
   const savedKey = decryptDatabaseSecret(row.provider_api_key);
-  const apiKey = savedKey || process.env.MAXER_OPENAI_API_KEY?.trim() || '';
-  const model = row.provider_model?.trim() || process.env.MAXER_OPENAI_MODEL?.trim() || '';
   const baseUrl = row.provider_api_base_url?.trim() || 'https://api.openai.com/v1';
+  const isOfficialOpenAiEndpoint = baseUrl === 'https://api.openai.com/v1';
+  const environmentKey = isOfficialOpenAiEndpoint ? process.env.MAXER_OPENAI_API_KEY?.trim() || '' : '';
+  const apiKey = savedKey || environmentKey;
+  const model = row.provider_model?.trim() || (isOfficialOpenAiEndpoint ? process.env.MAXER_OPENAI_MODEL?.trim() : '') || '';
   return {
     apiKey,
     model,
     baseUrl,
     compatibleApi: Boolean(savedKey),
-    label: savedKey ? 'External API' : 'OpenAI'
+    label: savedKey || !isOfficialOpenAiEndpoint ? 'External API' : 'OpenAI'
   };
 }
 
