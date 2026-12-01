@@ -2270,6 +2270,181 @@ export async function startLocalAiInstall(
   return installState;
 }
 
+export interface LocalAiCommunityModelSelection {
+  repository: string;
+  revision: string;
+  filename: string;
+  sizeBytes: number;
+  sha256: string;
+  license: string;
+  licenseAccepted: boolean;
+}
+
+export async function startCommunityModelInstall(selection: LocalAiCommunityModelSelection): Promise<InstallState> {
+  if (installState?.status === 'running') throw new Error('A local AI installation is already running.');
+  if (!selection.licenseAccepted) throw new Error('Review and accept the repository’s declared model license before installing.');
+  if (!/^[A-Za-z0-9._-]{1,96}\/[A-Za-z0-9._-]{1,96}$/.test(selection.repository) ||
+      !/^[a-f0-9]{7,64}$/i.test(selection.revision) ||
+      !/^[a-f0-9]{64}$/i.test(selection.sha256) ||
+      !Number.isSafeInteger(selection.sizeBytes) || selection.sizeBytes < 1024 * 1024 ||
+      selection.sizeBytes > MAX_MODEL_BYTES ||
+      typeof selection.filename !== 'string' || selection.filename.length > 240 ||
+      selection.filename.startsWith('/') || selection.filename.includes('\\') ||
+      selection.filename.includes('\0') ||
+      selection.filename.split('/').some((part) => !part || part === '.' || part === '..') ||
+      !selection.filename.toLowerCase().endsWith('.gguf') ||
+      typeof selection.license !== 'string' || !selection.license.trim() || selection.license.length > 80) {
+    throw new Error('The selected GGUF file metadata is invalid. Search the repository again and select a verified file.');
+  }
+
+  const operationId = randomUUID();
+  installState = {
+    id: operationId,
+    kind: 'community-model',
+    status: 'running',
+    phase: 'assessment',
+    message: 'Rechecking model repository, license, hardware, and storage requirements…',
+    modelId: selection.repository + '/' + selection.filename,
+    downloadedBytes: 0,
+    totalBytes: selection.sizeBytes,
+    error: null,
+    startedAt: new Date().toISOString(),
+    completedAt: null
+  };
+
+  void (async () => {
+    let selectedPath = '';
+    let selectedModelSaved = false;
+    try {
+      if (process.env.NODE_ENV === 'production') await verifyLocalAiLinuxSandbox();
+      const hardware = await detectLocalAiHardware(true);
+      setInstallState({ phase: 'metadata', message: 'Revalidating the immutable Hugging Face revision, license, file size, and SHA-256…' });
+      const repositoryFiles = await listHuggingFaceGgufFiles(selection.repository);
+      const verifiedFile = repositoryFiles.files.find((file) => file.filename === selection.filename);
+      if (repositoryFiles.revision !== selection.revision ||
+          repositoryFiles.license !== selection.license ||
+          !verifiedFile ||
+          verifiedFile.sizeBytes !== selection.sizeBytes ||
+          verifiedFile.sha256 !== selection.sha256.toLowerCase()) {
+        throw new Error('The selected repository file changed after discovery. Search again and review the updated model details.');
+      }
+
+      const estimatedRuntimeMemoryBytes = Math.ceil(selection.sizeBytes * 1.3) + 1024 * 1024 * 1024;
+      const minimumMemoryBytes = Math.ceil(estimatedRuntimeMemoryBytes * 1.15 + 1024 * 1024 * 1024);
+      const hardwareModel: LocalAiModel = {
+        id: 'community-model',
+        name: selection.repository + ' · ' + basename(selection.filename),
+        description: 'Community GGUF model selected from Hugging Face. Review its model card and license before use.',
+        repository: selection.repository,
+        filename: basename(selection.filename),
+        sizeBytes: selection.sizeBytes,
+        estimatedRuntimeMemoryBytes,
+        minimumMemoryBytes,
+        license: selection.license,
+        tasks: ['General assistance', 'User-selected GGUF model'],
+        specialist: false,
+        minimumCpuThreads: 2
+      };
+      if (!localModelFitsHardware(hardwareModel, hardware)) {
+        throw new Error('This model exceeds Maxer’s conservative RAM or CPU estimate for the current device. Choose a smaller quantization or free system memory.');
+      }
+
+      const existingRuntime = getLocalAiRuntimePath();
+      let runtimeVerified = false;
+      if (existingRuntime) {
+        try {
+          await assertLocalAiRuntimeIntegrity(existingRuntime);
+          runtimeVerified = true;
+        } catch (error) {
+          if (!isManagedRuntimePath(existingRuntime)) throw error;
+        }
+      }
+      assertDiskSpace(
+        getModelDiskRequirement(selection.sizeBytes) + (runtimeVerified ? 0 : MAX_RUNTIME_BYTES * 2 + 256 * 1024 * 1024),
+        selection.repository + '/' + selection.filename
+      );
+
+      await ensureLocalAiRuntimeInstalled();
+      setInstallState({ phase: 'model', message: 'Downloading the selected GGUF file from its pinned repository revision…' });
+      const repositorySlug = selection.repository.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+      const directory = privateDirectory('models', 'community', repositorySlug);
+      const destination = join(directory, selection.sha256.toLowerCase() + '.gguf');
+      const temporary = join(directory, randomUUID() + '.download');
+      selectedPath = destination;
+      try {
+        if (existsSync(destination)) {
+          if (await hashCustomModel(destination) !== selection.sha256.toLowerCase()) {
+            throw new Error('A file already exists at the selected model path but does not match its SHA-256. It was left untouched.');
+          }
+        } else {
+          const url = 'https://huggingface.co/' + selection.repository + '/resolve/' + selection.revision + '/' +
+            selection.filename.split('/').map((part) => encodeURIComponent(part)).join('/');
+          await downloadVerified(url, temporary, selection.sha256, MAX_MODEL_BYTES,
+            (downloadedBytes, totalBytes) => setInstallState({ downloadedBytes, totalBytes: totalBytes ?? selection.sizeBytes }));
+          const downloadedSize = statSync(temporary).size;
+          if (downloadedSize !== selection.sizeBytes) throw new Error('The downloaded GGUF size did not match Hugging Face metadata.');
+          const header = await import('node:fs/promises').then((fs) => fs.open(temporary, 'r'));
+          try {
+            const magic = Buffer.alloc(4);
+            await header.read(magic, 0, 4, 0);
+            if (magic.toString('ascii') !== 'GGUF') throw new Error('The selected file is not a valid GGUF model.');
+          } finally {
+            await header.close();
+          }
+          renameSync(temporary, destination);
+          writeManagedModelSha256(destination, selection.sha256);
+        }
+      } finally {
+        rmSync(temporary, { force: true });
+      }
+
+      const displayName = (selection.repository + ' · ' + basename(selection.filename)).slice(0, 80);
+      await saveSettings({
+        provider: 'local',
+        enabled: true,
+        modelId: 'custom',
+        customModelPath: destination,
+        customModelName: displayName,
+        customModelSha256: selection.sha256.toLowerCase(),
+        setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString()
+      });
+      selectedModelSaved = true;
+      setInstallState({ phase: 'test', message: 'Running a local inference test before enabling the selected model…' });
+      try {
+        await testLocalAi();
+      } catch (error) {
+        await saveSettings({ enabled: false });
+        throw new Error('The GGUF file was downloaded and verified, but llama.cpp could not run this model. Maxer disabled local generation. ' +
+          (error instanceof Error ? error.message : 'Unknown inference error.'));
+      }
+      setInstallState({
+        status: 'completed',
+        phase: 'complete',
+        message: 'The community GGUF model was downloaded, checksum-verified, selected, and passed a local inference test.',
+        downloadedBytes: selection.sizeBytes,
+        totalBytes: selection.sizeBytes,
+        completedAt: new Date().toISOString()
+      });
+    } catch (error) {
+      if (selectedModelSaved) {
+        try { await saveSettings({ enabled: false }); } catch { /* Preserve the original installation failure. */ }
+      }
+      setInstallState({
+        status: 'failed',
+        phase: 'failed',
+        message: error instanceof Error ? error.message : 'Community model installation failed.',
+        error: error instanceof Error ? error.message : 'Community model installation failed.',
+        completedAt: new Date().toISOString()
+      });
+      if (!selectedModelSaved && selectedPath && existsSync(selectedPath)) {
+        // A verified download remains in the managed cache; it is not selected until the next successful setup.
+      }
+    }
+  })();
+
+  return installState;
+}
+
 async function recommendLocalAiModelForCurrentHardware(): Promise<LocalAiModel> {
   return recommendLocalAiModel(await detectLocalAiHardware());
 }
