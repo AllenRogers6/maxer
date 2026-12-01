@@ -110,7 +110,7 @@ describe('local appearance preferences', () => {
     saveInterfacePreferences(preferences, storage);
     expect(loadInterfacePreferences(storage)).toEqual(preferences);
     expect(loadInterfacePreferences(storage, true)).toEqual(preferences);
-    expect(storage.getItem('maxer-animations')).toBe('on');
+    expect(storage.getItem('maxer-animations')).toBeNull();
     expect(storage.getItem(INTERFACE_STORAGE_KEY)).not.toBeNull();
   });
 
