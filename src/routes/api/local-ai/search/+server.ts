@@ -1,11 +1,12 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { getLocalAiSettings, searchHuggingFaceModels } from '#lib/server/local-ai.js';
+import { getLocalAiSettings, listHuggingFaceGgufFiles, searchHuggingFaceModels } from '#lib/server/local-ai.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
   query: z.string().max(80).default(''),
-  includeAbliterated: z.boolean().default(false)
+  includeAbliterated: z.boolean().default(false),
+  repository: z.string().max(200).optional()
 }).strict();
 
 export const POST: RequestHandler = async ({ locals, request }) => {
@@ -21,6 +22,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   }
 
   try {
+    if (parsed.data.repository) {
+      const repositoryFiles = await listHuggingFaceGgufFiles(parsed.data.repository);
+      return json({ repositoryFiles });
+    }
     const models = await searchHuggingFaceModels(parsed.data.query, parsed.data.includeAbliterated);
     return json({ models });
   } catch (error) {
