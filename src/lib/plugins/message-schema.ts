@@ -7,7 +7,7 @@ const envelope = {
 
 const requestId = z.string().min(1).max(100);
 
-export const pluginInboundMessageSchema = z.discriminatedUnion('type', [
+const pluginInboundMessageSchema = z.discriminatedUnion('type', [
   z.object({
     ...envelope,
     type: z.literal('diagnostic'),

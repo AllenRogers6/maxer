@@ -23,13 +23,13 @@ export function ownerExists(): boolean {
   return Boolean(getDatabase().sqlite.prepare('SELECT 1 FROM owners WHERE id = 1').get());
 }
 
-export async function hashPassword(password: string): Promise<string> {
+async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   const key = await deriveKey(password, salt, 64);
   return ['scrypt', PASSWORD_PARAMS.N, PASSWORD_PARAMS.r, PASSWORD_PARAMS.p, salt.toString('base64url'), key.toString('base64url')].join('$');
 }
 
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const parts = stored.split('$');
   if (parts.length !== 6 || parts[0] !== 'scrypt' || parts[1] !== String(PASSWORD_PARAMS.N) || parts[2] !== String(PASSWORD_PARAMS.r) || parts[3] !== String(PASSWORD_PARAMS.p)) return false;
 

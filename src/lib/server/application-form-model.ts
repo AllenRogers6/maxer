@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { BrowserFieldEvidenceSignal } from './application-field-evidence.js';
 import { buildApplicationQuestionIdentity } from './application-question-identity.js';
 
-export const APPLICATION_FORM_MODEL_VERSION = 1 as const;
+const APPLICATION_FORM_MODEL_VERSION = 1 as const;
 export const ApplicationFormWidgetSchema = z.enum([
   'native', 'aria-combobox', 'custom-select', 'international-phone', 'checkbox', 'radio', 'date-picker'
 ]);
@@ -16,7 +16,7 @@ export function classifyApplicationFormWidget(input: {
   if (input.role === 'combobox') return input.tagName === 'input' ? 'aria-combobox' : 'custom-select';
   return 'native';
 }
-export const ApplicationFormModelSchema = z.object({
+const ApplicationFormModelSchema = z.object({
   version: z.literal(APPLICATION_FORM_MODEL_VERSION),
   provider: z.string().min(1).max(40),
   pageUrl: z.string().url().max(2048),
@@ -48,7 +48,7 @@ export const ApplicationFormModelSchema = z.object({
   if (new Set(ids).size !== ids.length) context.addIssue({ code: 'custom', path: ['fields'], message: 'Form field IDs must be unique.' });
 });
 export type ApplicationFormModel = z.infer<typeof ApplicationFormModelSchema>;
-export type ApplicationFormFieldEvidence = BrowserFieldEvidenceSignal;
+type ApplicationFormFieldEvidence = BrowserFieldEvidenceSignal;
 export function buildApplicationFormModel(value: unknown): ApplicationFormModel {
   const result = ApplicationFormModelSchema.safeParse(value);
   if (!result.success) throw new Error('The live application form model failed validation.');

@@ -7,7 +7,7 @@ export const CAREER_INTERESTS = [
   { code: 'C', label: 'Conventional', description: 'Organizing information, working with details, and improving processes.' }
 ] as const;
 
-export type CareerInterestCode = typeof CAREER_INTERESTS[number]['code'];
+type CareerInterestCode = typeof CAREER_INTERESTS[number]['code'];
 export const CAREER_WORK_VALUES = [
   { code: 'achievement', label: 'Achievement', description: 'Doing meaningful work and seeing the results of your effort.' },
   { code: 'independence', label: 'Independence', description: 'Having autonomy, responsibility, and room to make decisions.' },
@@ -377,7 +377,7 @@ export const CAREER_TRAINING_OPTIONS: Array<{ value: CareerTrainingCommitment; l
   { value: 'graduate', label: 'Graduate or professional study is possible' },
   { value: 'open', label: 'I am open to different paths' }
 ];
-export const CAREER_PRIORITY_OPTIONS: Array<{ value: CareerPriority; label: string }> = [
+const CAREER_PRIORITY_OPTIONS: Array<{ value: CareerPriority; label: string }> = [
   { value: 'interest', label: 'Enjoying the day-to-day work' },
   { value: 'pay', label: 'Higher earning potential' },
   { value: 'growth', label: 'Strong projected growth' },

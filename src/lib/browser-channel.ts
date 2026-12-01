@@ -1,4 +1,4 @@
-export const BROWSER_CHANNELS = ['chromium', 'chrome', 'msedge'] as const;
+const BROWSER_CHANNELS = ['chromium', 'chrome', 'msedge'] as const;
 
 export type BrowserChannel = (typeof BROWSER_CHANNELS)[number];
 

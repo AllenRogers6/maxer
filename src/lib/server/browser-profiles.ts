@@ -28,7 +28,7 @@ export function listBrowserProfiles(): BrowserProfile[] {
   ).all() as BrowserProfile[];
 }
 
-export function getBrowserProfileDriver(accountId: string): 'playwright' | 'nodriver' | null {
+function getBrowserProfileDriver(accountId: string): 'playwright' | 'nodriver' | null {
   const row = getDatabase().sqlite.prepare('SELECT driver FROM browser_profiles WHERE account_id = ?').get(accountId) as { driver: string } | undefined;
   if (!row) return null;
   if (row.driver !== 'playwright' && row.driver !== 'nodriver') throw new Error('Stored browser profile metadata is invalid.');
@@ -74,7 +74,7 @@ export function deleteBrowserProfile(accountId: string): boolean {
   return result.changes > 0;
 }
 
-export function clearBrowserProfileForAccount(accountId: string): void {
+function clearBrowserProfileForAccount(accountId: string): void {
   getDatabase().sqlite.prepare('DELETE FROM browser_profiles WHERE account_id = ?').run(accountId);
 }
 

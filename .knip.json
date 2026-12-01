@@ -18,5 +18,10 @@
   ],
   "ignoreBinaries": [
     "py"
-  ]
+  ],
+  "paths": {
+    "#lib/*": [
+      "./src/lib/*"
+    ]
+  }
 }

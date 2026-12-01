@@ -9,9 +9,9 @@ import {
   type SubmissionPayloadSnapshot
 } from './application-submission-payload.js';
 
-export const APPLICATION_ADAPTER_CONTRACT_VERSION = 1 as const;
-export type SubmissionContractState = 'capture-validated' | 'rejected';
-export type SubmissionResponseState = 'possible-success' | 'rejected' | 'unknown';
+const APPLICATION_ADAPTER_CONTRACT_VERSION = 1 as const;
+type SubmissionContractState = 'capture-validated' | 'rejected';
+type SubmissionResponseState = 'possible-success' | 'rejected' | 'unknown';
 
 export interface AdapterSubmissionContract {
   adapterId: ApplicationAdapterId;
@@ -115,14 +115,14 @@ export function getAdapterSubmissionContract(adapterId: ApplicationAdapterId): A
   return contract ? { ...contract, evidence: SYNTHETIC_ONLY_EVIDENCE } : null;
 }
 
-export interface SerializeAdapterSubmissionInput {
+interface SerializeAdapterSubmissionInput {
   adapterId: ApplicationAdapterId;
   documentUrl: string;
   request: SubmissionPayloadRequest;
   secretHex: string;
 }
 
-export interface SerializedAdapterSubmission {
+interface SerializedAdapterSubmission {
   state: 'capture-validated';
   adapterId: ApplicationAdapterId;
   contractVersion: typeof APPLICATION_ADAPTER_CONTRACT_VERSION;
@@ -131,7 +131,7 @@ export interface SerializedAdapterSubmission {
   snapshot: SubmissionPayloadSnapshot;
 }
 
-export interface RejectedAdapterSubmission {
+interface RejectedAdapterSubmission {
   state: 'rejected';
   adapterId: ApplicationAdapterId;
   reason: string;
@@ -139,7 +139,7 @@ export interface RejectedAdapterSubmission {
 
 export type AdapterSubmissionSerializationResult = SerializedAdapterSubmission | RejectedAdapterSubmission;
 
-export function serializeCapturedAdapterSubmission(input: SerializeAdapterSubmissionInput): AdapterSubmissionSerializationResult {
+function serializeCapturedAdapterSubmission(input: SerializeAdapterSubmissionInput): AdapterSubmissionSerializationResult {
   const reject = (reason: string): RejectedAdapterSubmission => ({
     state: 'rejected',
     adapterId: input.adapterId,

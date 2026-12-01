@@ -3,13 +3,13 @@ import { APPLICATION_PROFILE_FIELDS, type ApplicationProfileField } from '../app
 import { scoreBrowserFieldIdentitySignals, type BrowserFieldEvidenceSignal } from './application-field-evidence.js';
 import type { ApplicationFormModel } from './application-form-model.js';
 
-export const APPLICATION_FILL_CONFIDENCE_THRESHOLD = 65;
-export const ApplicationBlockerCodeSchema = z.enum([
+const APPLICATION_FILL_CONFIDENCE_THRESHOLD = 65;
+const ApplicationBlockerCodeSchema = z.enum([
   'adapter_unsupported','permission_missing','destination_mismatch','verification_required',
   'required_field_missing','field_invalid','field_ambiguous','field_unmapped','attachment_missing',
   'submission_duplicate','submission_uncertain','payload_unverified','review_stale','unsupported_transport','user_input_required'
 ]);
-export const ApplicationBlockerSchema = z.object({
+const ApplicationBlockerSchema = z.object({
   code: ApplicationBlockerCodeSchema, severity: z.enum(['blocking','warning']),
   fieldId: z.string().max(100).nullable(), message: z.string().min(1).max(500)
 }).strict();

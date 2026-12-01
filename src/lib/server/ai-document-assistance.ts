@@ -43,7 +43,7 @@ export function getAiProviderInfo() {
   return { ...info, requiresConsent: info.provider !== 'local' };
 }
 
-export function isAiProviderConfigured(): boolean {
+function isAiProviderConfigured(): boolean {
   return getAiProviderInfo().available;
 }
 
