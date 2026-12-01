@@ -136,8 +136,3 @@ export function getOnetOccupation(title: string): OnetOccupation | null {
   return null;
 }
 
-export function onetTitleSimilarity(left: string, right: string): number {
-  const leftOccupation = getOnetOccupation(left);
-  const rightOccupation = getOnetOccupation(right);
-  return leftOccupation && rightOccupation && leftOccupation.code === rightOccupation.code ? 1 : 0;
-}
