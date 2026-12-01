@@ -961,39 +961,6 @@
     }
   }
 
-  async function installCommunityModelFile(file: LocalAiGgufFile) {
-    if (!modelSearchRepositoryFiles || !modelSearchLicenseAccepted || modelInstallBusy || localAiInstallRunning) return;
-    modelInstallBusy = true;
-    modelSearchError = '';
-    modelSearchNotice = '';
-    try {
-      const repositoryFiles = modelSearchRepositoryFiles;
-      const response = await fetch('/api/local-ai/community', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          repository: repositoryFiles.repository,
-          revision: repositoryFiles.revision,
-          filename: file.filename,
-          sizeBytes: file.sizeBytes,
-          sha256: file.sha256,
-          license: repositoryFiles.license,
-          licenseAccepted: true
-        })
-      });
-      const result = await response.json() as { install?: NonNullable<PageData['localAi']['install']>; error?: string };
-      if (!response.ok || !result.install) throw new Error(result.error ?? 'The community model installation could not start.');
-      localAiOverview = { ...localAiOverview, install: result.install };
-      if (localAiTimer) clearInterval(localAiTimer);
-      localAiTimer = setInterval(() => { void refreshLocalAi(); }, 1000);
-      modelSearchNotice = 'Downloading and verifying ' + file.filename + '. RAM and runtime approval do not block installation; the model stays disabled until a separate inference test succeeds.';
-    } catch (error) {
-      modelSearchError = error instanceof Error ? error.message : 'The community model installation could not start.';
-    } finally {
-      modelInstallBusy = false;
-    }
-  }
-
   type AiConsentEvent = {
     id: string; documentType: 'resume' | 'cover_letter'; documentId: string;
     provider: string; model: string; dataCategories: string[]; payloadHash: string;
@@ -1668,34 +1635,91 @@
             {#if localAiOverview.jobMatchingModel.installed}<p class="fine-print">This model is already installed.</p>{/if}
           </div>
         {:else}
-          <p class="fine-print">Download eligibility is based on available storage, not RAM or CPU. Runtime memory and minimum system RAM are shown so you can judge whether a model is likely to run. An unapproved runtime does not block downloading.</p>
-          <div class="ai-model-table-wrap">
-            <table class="ai-model-table">
-              <thead><tr><th>Model</th><th>Quality</th><th>Download</th><th>Runtime memory</th><th>Minimum RAM</th><th>License</th><th>Download status</th><th>Run estimate</th></tr></thead>
-              <tbody>
-                {#each localAiWizardModels as model (model.id)}
-                  <tr class:selected={localAiWizardModelId === model.id}>
-                    <td>
-                      <label class="ai-model-select">
-                        <input type="radio" name="ai-wizard-model" value={model.id} bind:group={localAiWizardModelId} disabled={!model.installable} />
-                        <span><strong>{model.name}</strong><small>{model.tasks.join(' · ')}</small><small>{model.description}</small></span>
-                      </label>
-                    </td>
-                    <td>{model.qualityTier}</td>
-                    <td>{formatLocalAiBytes(model.downloadSizeBytes)}</td>
-                    <td>{formatLocalAiBytes(model.estimatedRuntimeMemoryBytes)}</td>
-                    <td>{formatLocalAiBytes(model.minimumMemoryBytes)}</td>
-                    <td>{model.license}</td>
-                    <td>{#if model.installable}<span class="status-good">Ready to download</span>{:else if model.installabilityReason === 'insufficient_storage'}<span class="status-bad">Not enough storage</span>{:else}<span class="status-bad">Storage unavailable</span>{/if}</td>
-                    <td>{model.compatible ? 'Estimated fit' : 'Exceeds detected RAM/CPU'}</td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
+          <p class="fine-print">Choose a model from Maxer’s catalog or search Hugging Face for public GGUF repositories. Each verified GGUF quantization is added to this picker with its download size and estimated runtime RAM. Storage controls downloads; RAM/CPU estimates predict whether it is likely to run.</p>
+          <div class="ai-model-summary">
+            <label>Generation model
+              <select bind:value={localAiWizardModelId}>
+                <optgroup label="Maxer model catalog">
+                  {#each localAiWizardModels as model (model.id)}
+                    <option value={model.id} disabled={!model.installable}>{model.name} · {formatLocalAiBytes(model.downloadSizeBytes)} download · {formatLocalAiBytes(model.estimatedRuntimeMemoryBytes)} runtime RAM · {model.compatible ? 'estimated fit' : 'may exceed PC RAM/CPU'}</option>
+                  {/each}
+                </optgroup>
+                {#if localAiWizardCommunityModels.length}
+                  <optgroup label="Hugging Face · verified GGUF files">
+                    {#each localAiWizardCommunityModels as model (model.id)}
+                      <option value={model.id} disabled={!model.installable}>{model.filename} · {formatLocalAiBytes(model.sizeBytes)} download · {formatLocalAiBytes(model.estimatedRuntimeMemoryBytes)} runtime RAM · {model.compatibility === 'likely' ? 'likely fit' : model.compatibility === 'memory-pressure' ? 'low free RAM' : 'may not fit'}</option>
+                    {/each}
+                  </optgroup>
+                {/if}
+              </select>
+            </label>
           </div>
-          {#if localAiWizardSelectedModel}
-            <p class="fine-print">Selected: {localAiWizardSelectedModel.name}. {localAiWizardSelectedModel.qualityNote}</p>
+          {#if localAiWizardSelectedCommunityModel}
+            <div class="ai-model-summary">
+              <h3>{modelSearchRepositoryFiles?.repository} · {localAiWizardSelectedCommunityModel.filename}</h3>
+              <p><strong>Download:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.sizeBytes)} · <strong>Quantization:</strong> {localAiWizardSelectedCommunityModel.quantization}</p>
+              <p><strong>Estimated runtime memory:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.estimatedRuntimeMemoryBytes)} · <strong>Minimum system RAM:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.minimumMemoryBytes)}</p>
+              <p><strong>Recommended currently available RAM:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.requiredAvailableMemoryBytes)} · <strong>Detected GPU memory:</strong> {formatLocalAiAiBytes(localAiWizardSelectedCommunityModel.gpuMemoryAvailableBytes)}</p>
+              {#if localAiWizardSelectedCommunityModel.compatibility === 'likely'}
+                <p class="status-good">Likely to fit the detected CPU and system-memory budget.</p>
+              {:else if localAiWizardSelectedCommunityModel.compatibility === 'memory-pressure'}
+                <p class="notice" role="status">Potentially compatible, but current free RAM is below the estimate. Close other applications and reassess before running this model.</p>
+              {:else}
+                <p class="notice" role="status">This model exceeds the conservative system RAM/CPU estimate for this computer. It can still be downloaded, but Maxer will not launch it while the estimate fails.</p>
+              {/if}
+              <p class="fine-print">{localAiWizardSelectedCommunityModel.compatibilityReason} GPU offload, context length, and runtime settings can change actual memory use. This is an estimate, not a guarantee; the inference test is the final compatibility check.</p>
+              <p><strong>Download status:</strong> {#if localAiWizardSelectedCommunityModel.installable}<span class="status-good">Enough storage available</span>{:else if localAiWizardSelectedCommunityModel.installabilityReason === 'insufficient_storage'}<span class="status-bad">Not enough storage</span>{:else}<span class="status-bad">Storage unavailable</span>{/if}</p>
+              <p class="fine-print">Third-party model capabilities and behavior are not independently verified by Maxer. Review the model card and repository license before installation.</p>
+            </div>
+          {:else if localAiWizardSelectedModel}
+            <div class="ai-model-summary">
+              <h3>{localAiWizardSelectedModel.name}</h3>
+              <p>{localAiWizardSelectedModel.description}</p>
+              <p class="fine-print">{localAiWizardSelectedModel.qualityTier} · {formatLocalAiBytes(localAiWizardSelectedModel.downloadSizeBytes)} download · {formatLocalAiBytes(localAiWizardSelectedModel.estimatedRuntimeMemoryBytes)} runtime memory · {formatLocalAiBytes(localAiWizardSelectedModel.minimumMemoryBytes)} minimum system RAM · {localAiWizardSelectedModel.quantization ?? 'model-specific quantization'} · {localAiWizardSelectedModel.license}</p>
+              <p class="fine-print">{localAiWizardSelectedModel.qualityNote}</p>
+              {#if localAiWizardSelectedModel.compatible}<p class="status-good">Estimated to fit this computer’s detected RAM/CPU budget.</p>{:else}<p class="notice" role="status">This model can still be downloaded, but it exceeds the current RAM/CPU estimate for running it.</p>{/if}
+            </div>
           {/if}
+          <section class="application-preparation">
+            <h3>Search Hugging Face models</h3>
+            <p class="fine-print">Search up to 100 public GGUF model repositories. Browse a repository to verify its pinned revision, declared license, file sizes, and SHA-256 hashes. Individual quantizations will then appear in the model picker above.</p>
+            <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.abliteratedSearchEnabled} /> Allow searching for abliterated / uncensored GGUF models</label>
+            <p class="fine-print">Abliterated models may have altered refusal behavior. This option is off by default. It does not grant models additional tools or operating-system access, and does not make untrusted models safe.</p>
+            <div class="form-grid">
+              <label>Model search query
+                <input bind:value={modelSearchQuery} maxlength="80" placeholder="e.g. Qwen 8B instruct, Llama 3.1, Mistral" />
+              </label>
+              <div><button class="secondary" type="button" onclick={searchLocalAiModels} disabled={modelSearchBusy || modelSearchQuery.trim().length < 2}>{modelSearchBusy ? 'Searching…' : 'Search Hugging Face'}</button></div>
+            </div>
+            {#if modelSearchNotice}<p class="notice" role="status">{modelSearchNotice}</p>{/if}
+            {#if modelSearchError}<p class="error" role="alert">{modelSearchError}</p>{/if}
+            {#if modelSearchResults.length}
+              <ul class="preparation-list">
+                {#each modelSearchResults as model (model.id)}
+                  <li>
+                    <strong><a href={model.url} target="_blank" rel="noreferrer">{model.id}</a>{#if model.abliterated} · Abliterated{/if}</strong>
+                    <p class="fine-print">{model.description || 'No repository description provided.'}</p>
+                    <p class="fine-print">License: {model.license} · Downloads: {model.downloads.toLocaleString()} · Likes: {model.likes.toLocaleString()}</p>
+                    {#if model.lastModified}<p class="fine-print">Last updated: {new Date(model.lastModified).toLocaleDateString()}</p>{/if}
+                    <button class="secondary" type="button" onclick={() => browseLocalAiModelFiles(model.id)} disabled={modelSearchBusy || localAiInstallRunning}>Load verified GGUF files into picker</button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if modelSearchRepositoryFiles}
+              <div class="ai-model-summary">
+                <h3>{modelSearchRepositoryFiles.repository}</h3>
+                <p class="fine-print">Pinned revision: <code>{modelSearchRepositoryFiles.revision}</code> · Declared license: <strong>{modelSearchRepositoryFiles.license}</strong></p>
+                <p class="fine-print">Review the <a href={'https://huggingface.co/' + modelSearchRepositoryFiles.repository} target="_blank" rel="noreferrer">model card and license</a>. Maxer verifies the immutable revision, GGUF header, file size, and SHA-256, but does not independently audit third-party model behavior.</p>
+                {#if modelSearchRepositoryFiles.files.length}
+                  <p>{modelSearchRepositoryFiles.files.length} checksum-verifiable GGUF file(s) loaded into the model picker. Select a quantization above to see its PC-fit estimate.</p>
+                  <label class="check-option"><input type="checkbox" bind:checked={modelSearchLicenseAccepted} /> I have reviewed and accept the declared {modelSearchRepositoryFiles.license} license for this model.</label>
+                {:else}
+                  <p class="fine-print">No public GGUF files with verifiable SHA-256 metadata were found. Maxer will not install an unverifiable download.</p>
+                {/if}
+              </div>
+            {/if}
+          </section>
         {/if}
         <div class="job-actions">
           <button class="secondary" type="button" onclick={() => localAiWizardStep = 1}>Back</button>
@@ -1708,6 +1732,12 @@
         {#if localAiWizardTask === 'job-matching'}
           <p><strong>Model:</strong> {localAiOverview.jobMatchingModel.name}</p>
           <p><strong>Files:</strong> Nomic GGUF model{#if !localAiWizardEmbeddingOnly} and the official llama.cpp runtime if one is not already configured{/if}.</p>
+        {:else if localAiWizardSelectedCommunityModel}
+          <p><strong>Model:</strong> {modelSearchRepositoryFiles?.repository} · {localAiWizardSelectedCommunityModel.filename}</p>
+          <p><strong>Download:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.sizeBytes)} · {modelSearchRepositoryFiles?.license} · {localAiWizardSelectedCommunityModel.quantization}</p>
+          <p><strong>Estimated memory:</strong> {formatLocalAiBytes(localAiWizardSelectedCommunityModel.estimatedRuntimeMemoryBytes)} runtime · {formatLocalAiAiBytes(localAiWizardSelectedCommunityModel.minimumMemoryBytes)} minimum system RAM</p>
+          <p><strong>PC assessment:</strong> {localAiWizardSelectedCommunityModel.compatibility === 'likely' ? 'Likely fit' : localAiWizardSelectedCommunityModel.compatibility === 'memory-pressure' ? 'Potential fit after freeing RAM' : 'Exceeds conservative RAM/CPU estimate'}</p>
+          <p class="fine-print">The selected file is downloaded and checksum-verified only. Runtime approval and a successful inference test are required before it can be used.</p>
         {:else if localAiWizardSelectedModel}
           <p><strong>Model:</strong> {localAiWizardSelectedModel.name}</p>
           <p><strong>Model file:</strong> {formatLocalAiBytes(localAiWizardSelectedModel.sizeBytes)} · {localAiWizardSelectedModel.license} · {localAiWizardSelectedModel.quantization ?? 'model-specific quantization'}</p>
@@ -2167,54 +2197,6 @@
         </ul>
       {:else}
         <p class="fine-print">No AI document requests have been recorded in this workspace, or load the history to check.</p>
-      {/if}
-    </section>
-    <section class="application-preparation">
-      <h3>Discover additional GGUF models</h3>
-      <p class="fine-print">Search up to 50 Hugging Face GGUF repositories, browse their individual files, and install public models whose declared license and SHA-256 metadata can be verified. Maxer checks the pinned revision and downloaded file, but does not independently audit third-party model behavior.</p>
-      <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.abliteratedSearchEnabled} /> Allow searching for abliterated / uncensored GGUF models</label>
-      <p class="fine-print">Abliterated models may have altered refusal behavior. This option is off by default. It does not grant the model additional tools or operating-system access, and does not make untrusted models safe.</p>
-      <div class="form-grid">
-        <label>Model search query
-          <input bind:value={modelSearchQuery} maxlength="80" placeholder="e.g. Qwen 8B instruct" />
-        </label>
-        <div><button class="secondary" type="button" onclick={searchLocalAiModels} disabled={modelSearchBusy || (!modelSearchQuery.trim() && !localAiSettings.abliteratedSearchEnabled)}>{modelSearchBusy ? 'Searching…' : 'Search Hugging Face models'}</button></div>
-      </div>
-      {#if modelSearchNotice}<p class="notice" role="status">{modelSearchNotice}</p>{/if}
-      {#if modelSearchError}<p class="error" role="alert">{modelSearchError}</p>{/if}
-      {#if modelSearchResults.length}
-        <ul class="preparation-list">
-          {#each modelSearchResults as model (model.id)}
-            <li>
-              <strong><a href={model.url} target="_blank" rel="noreferrer">{model.id}</a>{#if model.abliterated} · Abliterated{/if}</strong>
-              <p class="fine-print">{model.description || 'No repository description provided.'}</p>
-              <p class="fine-print">License: {model.license} · Downloads: {model.downloads.toLocaleString()} · Likes: {model.likes.toLocaleString()}</p>
-              {#if model.lastModified}<p class="fine-print">Last updated: {new Date(model.lastModified).toLocaleDateString()}</p>{/if}
-              <button class="secondary" type="button" onclick={() => browseLocalAiModelFiles(model.id)} disabled={modelSearchBusy || modelInstallBusy || localAiInstallRunning}>Browse installable GGUF files</button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      {#if modelSearchRepositoryFiles}
-        <section class="application-preparation">
-          <h4>{modelSearchRepositoryFiles.repository}</h4>
-          <p class="fine-print">Pinned revision: <code>{modelSearchRepositoryFiles.revision}</code> · Declared license: <strong>{modelSearchRepositoryFiles.license}</strong></p>
-          <p class="fine-print">Review the <a href={'https://huggingface.co/' + modelSearchRepositoryFiles.repository} target="_blank" rel="noreferrer">model card and license</a>. Community model files are third-party artifacts. Maxer checks the repository revision, file size, GGUF header, and SHA-256 before selecting a download; it does not independently audit model behavior.</p>
-          <label class="check-option"><input type="checkbox" bind:checked={modelSearchLicenseAccepted} /> I have reviewed and accept the declared {modelSearchRepositoryFiles.license} license for this model.</label>
-          {#if modelSearchRepositoryFiles.files.length}
-            <ul class="preparation-list">
-              {#each modelSearchRepositoryFiles.files as file (file.sha256)}
-                <li>
-                  <strong>{file.filename}</strong>
-                  <p class="fine-print">{formatLocalAiBytes(file.sizeBytes)} · SHA-256 <code>{file.sha256}</code></p>
-                  <button class="secondary" type="button" onclick={() => installCommunityModelFile(file)} disabled={!modelSearchLicenseAccepted || modelInstallBusy || localAiInstallRunning}>{modelInstallBusy ? 'Starting…' : 'Download and verify model'}</button>
-                </li>
-              {/each}
-            </ul>
-          {:else}
-            <p class="fine-print">No public GGUF files with verifiable SHA-256 metadata were found. Maxer will not install an unverifiable download.</p>
-          {/if}
-        </section>
       {/if}
     </section>
     <section class="application-preparation">
