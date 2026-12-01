@@ -74,16 +74,19 @@ export function buildResumePagePlan(
   const bulletPattern = /^\s*[•●▪◦*-]\s+(.+)$/;
   const datePattern = /^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+)?(?:19|20)\d{2}\s*(?:-|–|—|to)\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+)?(?:(?:19|20)\d{2}|present|current|now)$/i;
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-    const line = lines[lineIndex]!.trim();
-    const bullet = bulletPattern.exec(line);
-    if (bullet) {
+    const line = lines[lineIndex];
+    if (line === undefined) continue;
+    const normalizedLine = line.trim();
+    const bullet = bulletPattern.exec(normalizedLine);
+    const bulletText = bullet?.[1];
+    if (bulletText) {
       const indexes = groups.get(group) ?? [];
       indexes.push(lineIndex);
       groups.set(group, indexes);
-      bulletLines.push({ lineIndex, text: bullet[1]!, group, role: roleLabels.get(group) ?? 'Experience' });
-    } else if (line && !datePattern.test(line)) {
+      bulletLines.push({ lineIndex, text: bulletText, group, role: roleLabels.get(group) ?? 'Experience' });
+    } else if (normalizedLine && !datePattern.test(normalizedLine)) {
       group += 1;
-      roleLabels.set(group, line.slice(0, 180));
+      roleLabels.set(group, normalizedLine.slice(0, 180));
     }
   }
 
