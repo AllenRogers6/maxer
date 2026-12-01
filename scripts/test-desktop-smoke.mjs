@@ -121,6 +121,8 @@ try {
   const context = browser.contexts()[0];
   if (!context) throw new Error('Packaged Maxer did not expose a browser context.');
   const page = context.pages()[0] ?? await context.newPage();
+  const rendererErrors = [];
+  page.on('pageerror', (error) => rendererErrors.push(error.message));
   page.setDefaultTimeout(20_000);
   await page.waitForURL((url) => url.protocol === 'http:' && url.hostname === '127.0.0.1', { timeout: 90_000 });
   const origin = new URL(page.url()).origin;
@@ -212,9 +214,12 @@ try {
     '/career-finder',
     '/career-finder/10-1000',
     '/categories',
+    '/coming-up',
+    '/cv-studio',
     '/diagnostics',
     '/extension',
     '/insights',
+    '/job-decisions',
     '/needs-you',
     '/needs-you/receipt/' + application.id,
     '/plugins',
@@ -235,14 +240,29 @@ try {
     await expect(page.locator('body'), route + ' rendered content').not.toContainText('Internal Error');
   }
 
-  for (const route of ['/plugins/' + plugin.id, '/tailor/' + job.id, '/cover-letters/' + job.id]) {
+  const dynamicRoutes = [
+    '/plugins/' + plugin.id,
+    '/tailor/' + job.id,
+    '/cover-letters/' + job.id,
+    '/interview-prep/' + application.id,
+    '/offer-evaluation/' + application.id
+  ];
+  for (const route of dynamicRoutes) {
     const response = await page.goto(new URL(route, origin).toString());
     expect(response?.status() ?? 0, 'packaged dynamic route ' + route).toBe(200);
     await expect(page.getByRole('main'), route + ' main landmark').toHaveCount(1);
     await expect(page.locator('h1').first(), route + ' page heading').toBeVisible();
   }
 
-  const responsiveRoutes = ['/', '/applications', '/insights', '/preferences', '/resume-builder', '/sources', '/vault'];
+  await page.goto(new URL('/resume-builder', origin).toString());
+  await expect(page.locator('.pdf-page-canvas').first(), 'lazy-loaded PDF.js preview canvas').toBeVisible({ timeout: 45_000 });
+  const editPdfButton = page.getByRole('button', { name: 'Edit PDF' });
+  await editPdfButton.click();
+  await expect(editPdfButton).toHaveAttribute('aria-pressed', 'true');
+  await editPdfButton.click();
+  await expect(editPdfButton).toHaveAttribute('aria-pressed', 'false');
+
+  const responsiveRoutes = [...routes, ...dynamicRoutes];
   for (const viewport of [
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
@@ -252,18 +272,38 @@ try {
     for (const route of responsiveRoutes) {
       const response = await page.goto(new URL(route, origin).toString());
       expect(response?.status() ?? 0, route + ' at ' + viewport.width + 'px').toBe(200);
-      const dimensions = await page.evaluate(() => ({
-        viewport: document.documentElement.clientWidth,
-        document: document.documentElement.scrollWidth
-      }));
+      const dimensions = await page.evaluate(() => {
+        const viewport = document.documentElement.clientWidth;
+        const elements = [...document.querySelectorAll('body *')]
+          .map((element) => {
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return {
+              tag: element.tagName.toLowerCase(),
+              className: String(element.className ?? '').slice(0, 120),
+              left: Math.round(rect.left),
+              right: Math.round(rect.right),
+              width: Math.round(rect.width),
+              clientWidth: element.clientWidth,
+              scrollWidth: element.scrollWidth,
+              overflowX: style.overflowX,
+              text: (element.textContent ?? '').replace(/\\s+/g, ' ').trim().slice(0, 72)
+            };
+          })
+          .filter((element) => element.width > 0 && element.right > viewport + 1 && element.left < viewport)
+          .sort((left, right) => right.right - left.right)
+          .slice(0, 12);
+        return { viewport, document: document.documentElement.scrollWidth, elements };
+      });
       expect(
         dimensions.document,
-        route + ' horizontal overflow at ' + viewport.width + 'px'
+        route + ' horizontal overflow at ' + viewport.width + 'px; offenders=' + JSON.stringify(dimensions.elements)
       ).toBeLessThanOrEqual(dimensions.viewport + 1);
     }
   }
 
-  process.stdout.write('Packaged Electron smoke test passed: account setup, 24 routes, and 21 responsive route/viewport combinations.\n');
+  expect(rendererErrors, 'uncaught renderer errors during packaged route and interaction smoke').toEqual([]);
+  process.stdout.write('Packaged Electron smoke test passed: account setup, all 31 route pages, the PDF.js preview/edit toggle, and 87 responsive route/viewport combinations.\n');
 } catch (error) {
   failed = true;
   throw error;

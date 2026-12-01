@@ -33,30 +33,53 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js 26
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 26
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Install PDF font tooling
-        run: python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
-
       - name: Install Linux desktop and browser dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11
+          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11 libfribidi0 libharfbuzz0b libraqm0
           npx playwright install --with-deps chromium
+
+      - name: Install macOS text-shaping libraries
+        if: runner.os == 'macOS'
+        run: brew install fribidi harfbuzz libraqm
+
+      - name: Install Windows FriBidi runtime
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-fribidi
+
+      - name: Expose Windows FriBidi DLL to Pillow
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $fribidiDirectory = 'C:\msys64\mingw64\bin'
+          Add-Content -Path $env:GITHUB_PATH -Value $fribidiDirectory
+          Add-Content -Path $env:GITHUB_ENV -Value "FRIBIDI_DLL_DIR=$fribidiDirectory"
+
+      - name: Install PDF font tooling
+        run: python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
+
+      - name: Verify Pillow RAQM support
+        run: python -c "from PIL import features; enabled = features.check_feature('raqm'); print('Pillow RAQM support:', enabled); assert enabled"
 
       - name: Install browser dependencies
         if: runner.os != 'Linux'
@@ -100,7 +123,7 @@ jobs:
 
       - name: Upload native smoke logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: desktop-smoke-logs-${{ matrix.platform }}
           path: desktop-smoke-logs/

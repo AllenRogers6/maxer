@@ -27,8 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
       - name: Discover the newest official WDC JobPosting release
@@ -95,7 +95,7 @@ jobs:
           NODE
       - name: Restore processed-release marker
         id: release-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/wdc-release-marker
           key: maxer-wdc-jobposting-${{ steps.shards.outputs.release }}
@@ -114,7 +114,7 @@ jobs:
       - name: Prepare WDC checkpoint directory
         run: mkdir -p "$RUNNER_TEMP/wdc-checkpoint"
       - name: Restore per-shard discovery checkpoint
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/wdc-checkpoint
           key: maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -151,7 +151,7 @@ jobs:
           NODE
       - name: Save resumable discovery checkpoint
         if: always() && steps.shards.outputs.release != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/wdc-checkpoint
           key: maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -192,14 +192,14 @@ jobs:
           NODE
       - name: Store discovery output for local import
         if: steps.cache.outputs.skip != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wdc-employer-discoveries-${{ steps.shards.outputs.release }}
           path: ${{ runner.temp }}/wdc/employers.json
           retention-days: 14
       - name: Mark release as processed
         if: success() && steps.cache.outputs.skip != 'true' && steps.release-cache.outputs.cache-hit != 'true' && steps.import.outputs.imported == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/wdc-release-marker
           key: maxer-wdc-jobposting-${{ steps.shards.outputs.release }}

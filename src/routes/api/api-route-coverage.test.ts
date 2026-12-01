@@ -87,6 +87,18 @@ describe('API route test inventory', () => {
         .map((method) => path.slice(apiRoot.length + 1) + ' [' + method + ']')
     ).sort();
 
+    const exportedOperations = routeModules.flatMap((path) =>
+      exportedRouteMethods(path).map((method) => path + '#' + method)
+    );
+    const directlyInvokedCount = exportedOperations.filter((operation) => coveredOperations.has(operation)).length;
+    console.info('[api-route-coverage] ' + JSON.stringify({
+      routeModules: routeModules.length,
+      exportedMethods: exportedOperations.length,
+      directlyInvokedMethods: directlyInvokedCount,
+      uncoveredMethods: uncovered.length,
+      uncovered
+    }));
+
     expect(
       uncovered.length,
       'Add a route-level invocation test for every new API method; current uncovered inventory: ' +
