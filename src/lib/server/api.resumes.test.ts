@@ -162,6 +162,7 @@ describe('private resume document API', () => {
     });
     const readback = await getManualProfile(event('GET', '/api/profile'));
     expect(readback.status).toBe(200);
+    expect(readback.headers.get('cache-control')).toBe('private, no-store');
     expect(await readback.json()).toMatchObject({
       persisted: true,
       profile: { fullName: 'Jane Doe', phoneCountry: 'US', postalCode: '55420' }
