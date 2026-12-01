@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getDatabase } from './db/index.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
-import { completeLocalAi, getLocalAiSettings, localAiProviderInfo, searchLocalSearxng, type LocalAiSettings } from './local-ai.js';
+import { completeLocalAi, getLocalAiProviderCredentials, getLocalAiSettings, localAiProviderInfo, searchLocalSearxng, type LocalAiSettings } from './local-ai.js';
 import { fetchPinnedPublic } from './secure-public-fetch.js';
 
 const resumeSchema = z.object({
@@ -40,7 +40,7 @@ export class AiAssistanceError extends Error {
 
 export function getAiProviderInfo() {
   const info = localAiProviderInfo();
-  return { ...info, requiresConsent: info.provider === 'openai' };
+  return { ...info, requiresConsent: info.provider !== 'local' };
 }
 
 export function isAiProviderConfigured(): boolean {
@@ -245,6 +245,17 @@ async function requestOpenAiResponse(apiKey: string, body: string): Promise<Resp
     }
   }
   throw lastError instanceof Error ? lastError : new Error('The OpenAI provider could not be reached.');
+}
+
+async function requestOpenAiCompatibleResponse(apiKey: string, baseUrl: string, body: string): Promise<Response> {
+  const endpoint = baseUrl.replace(/\/+$/, '') + '/chat/completions';
+  return fetchPinnedPublic(endpoint, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
+    signal: AbortSignal.timeout(45_000),
+    redirect: 'error',
+    body
+  });
 }
 
 function decodePromptText(value: string): string {
@@ -530,12 +541,13 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
   const outputLimit = limits[input.sectionId] ?? 10000;
   if (original.length > outputLimit) throw new AiAssistanceError('This section exceeds the AI rewrite size limit.', 413);
 
-  const apiKey = providerInfo.provider === 'openai' ? process.env.MAXER_OPENAI_API_KEY?.trim() : null;
+  const externalCredentials = providerInfo.provider === 'openai' ? getLocalAiProviderCredentials() : null;
+  const apiKey = externalCredentials?.apiKey ?? null;
   if (providerInfo.provider === 'openai' && !isValidOpenAiApiKey(apiKey ?? undefined)) {
-    throw new AiAssistanceError('The configured AI API key is invalid.', 503);
+    throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
   }
-  const model = providerInfo.provider === 'local' ? settings.modelId : process.env.MAXER_OPENAI_MODEL?.trim();
-  if (!model || !/^[a-zA-Z0-9._-]{1,80}$/.test(model)) {
+  const model = providerInfo.provider === 'local' ? settings.modelId : externalCredentials?.model;
+  if (!model || !/^[A-Za-z0-9._:/-]{1,120}$/.test(model)) {
     throw new AiAssistanceError('The configured AI model name is missing or invalid.', 503);
   }
 
@@ -599,7 +611,30 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       ? modelInput + '\n\nVALIDATION FEEDBACK: ' + feedback + ' Return a corrected JSON object.'
       : modelInput;
     if (providerInfo.provider === 'local') {
+      if (externalCredentials?.compatibleApi) {
       const outbound = JSON.stringify({
+        model,
+        messages: [{ role: 'system', content: systemMessage }, { role: 'user', content: activeInput }],
+        temperature: settings.temperature,
+        top_p: settings.topP,
+        max_tokens: settings.maxOutputTokens,
+        response_format: { type: 'json_schema', json_schema: { name: 'resume_section_rewrite', strict: true, schema } }
+      });
+      requestHashes.push(createHash('sha256').update(outbound).digest('hex'));
+      let response: Response;
+      try { response = await requestOpenAiCompatibleResponse(apiKey!, externalCredentials.baseUrl, outbound); }
+      catch { throw new AiAssistanceError('The external AI provider could not be reached. Your draft has not been changed.', 502); }
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) throw new AiAssistanceError('The external provider rejected its API key.', 503);
+        if (response.status === 429) throw new AiAssistanceError('The external provider rate limit was reached. Try again later.', 503);
+        throw new AiAssistanceError('The external provider could not complete this request (HTTP ' + response.status + '). Your draft has not been changed.', 502);
+      }
+      const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
+      const output = payload.choices?.[0]?.message?.content;
+      if (typeof output !== 'string' || !output.trim()) throw new AiAssistanceError('The external provider returned no document. Retry the request.', 502);
+      return output;
+    }
+    const outbound = JSON.stringify({
         messages: [{ role: 'system', content: systemMessage }, { role: 'user', content: activeInput }],
         schema
       });
@@ -720,13 +755,14 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   if (documentType === 'cover_letter' && !taskPermissions.coverLetter) {
     throw new AiAssistanceError('Cover-letter editing is disabled in AI Settings.', 403);
   }
-  const apiKey = providerInfo.provider === 'openai' ? process.env.MAXER_OPENAI_API_KEY?.trim() : null;
+  const externalCredentials = providerInfo.provider === 'openai' ? getLocalAiProviderCredentials() : null;
+  const apiKey = externalCredentials?.apiKey ?? null;
   if (providerInfo.provider === 'openai' && !isValidOpenAiApiKey(apiKey ?? undefined)) {
-    throw new AiAssistanceError('The configured AI API key is invalid.', 503);
+    throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
   }
-  const model = providerInfo.provider === 'local' ? settings.modelId : process.env.MAXER_OPENAI_MODEL?.trim();
-  if (!model) throw new AiAssistanceError('Set MAXER_OPENAI_MODEL to an actual model identifier before enabling OpenAI document assistance.', 503);
-  if (!/^[a-zA-Z0-9._-]{1,80}$/.test(model)) throw new AiAssistanceError('The configured AI model name is invalid.', 503);
+  const model = providerInfo.provider === 'local' ? settings.modelId : externalCredentials?.model;
+  if (!model) throw new AiAssistanceError('Set an external AI model identifier in Preferences before enabling document assistance.', 503);
+  if (!/^[A-Za-z0-9._:/-]{1,120}$/.test(model)) throw new AiAssistanceError('The configured AI model name is invalid.', 503);
 
   const client = getDatabase().sqlite;
   const table = documentType === 'resume' ? 'resume_tailorings' : 'cover_letters';
@@ -861,7 +897,30 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     const activeInstructions = requestOptions.instructions ?? systemMessage;
     const activeSchema = requestOptions.schema ?? jsonSchema;
     if (providerInfo.provider === 'local') {
+      if (externalCredentials?.compatibleApi) {
       const outbound = JSON.stringify({
+        model,
+        messages: [{ role: 'system', content: activeInstructions }, { role: 'user', content: requestInput }],
+        temperature: settings.temperature,
+        top_p: settings.topP,
+        max_tokens: settings.maxOutputTokens,
+        response_format: { type: 'json_schema', json_schema: { name: requestOptions.schemaName ?? 'job_document', strict: true, schema: activeSchema } }
+      });
+      requestPayloadHashes.push(createHash('sha256').update(outbound).digest('hex'));
+      let response: Response;
+      try { response = await requestOpenAiCompatibleResponse(apiKey!, externalCredentials.baseUrl, outbound); }
+      catch { throw new AiAssistanceError('The external AI provider could not be reached. Your local draft has not been changed.', 502); }
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) throw new AiAssistanceError('The external provider rejected its API key.', 503);
+        if (response.status === 429) throw new AiAssistanceError('The external provider rate limit was reached. Try again later.', 503);
+        throw new AiAssistanceError('The external provider could not complete this request (HTTP ' + response.status + '). Your local draft has not been changed.', 502);
+      }
+      const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
+      const output = payload.choices?.[0]?.message?.content;
+      if (typeof output !== 'string' || !output.trim()) throw new AiAssistanceError('The external provider returned no document. Retry the request.', 502);
+      return output;
+    }
+    const outbound = JSON.stringify({
         messages: [
           { role: 'system', content: activeInstructions },
           { role: 'user', content: requestInput }
