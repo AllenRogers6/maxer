@@ -248,10 +248,6 @@ small, .fine-print { font-size: 11px; }
 .ui-dialog-header { border-color: var(--mx-border); background: var(--mx-surface); }
 .ui-dialog-header p { color: var(--mx-muted); }
 .ui-dialog-close { min-width: 44px; min-height: 44px; border-color: var(--mx-border); background: var(--mx-surface-muted); color: var(--mx-text); }
-.ui-button--primary { background: var(--mx-accent); color: var(--mx-accent-foreground); }
-.ui-button--secondary { border-color: var(--mx-border); background: var(--mx-accent-soft); color: var(--mx-text); }
-.ui-button--quiet { border-color: var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
-.ui-button--danger { background: var(--mx-danger); color: var(--mx-danger-foreground); }
 .back-to-top {
   position: fixed;
   z-index: 90;
