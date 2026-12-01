@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HELP } from './maxer-cli-core.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -20,77 +21,7 @@ if (existsSync(join(root, 'src', 'routes', 'api'))) {
   }
 }
 
-const localHelp = () => {
-  process.stdout.write(`Maxer CLI
-
-Usage:
-  maxer [--json] [--url URL] <command>
-
-Core:
-  help [topic]             Show command help
-  status                   Show local server and authentication status
-  server status            Check the local Maxer runtime
-  server start             Run the local server and scheduler until Ctrl+C
-  auth setup|login|logout|status
-  config show|set-url URL
-  resources                List API resource groups
-  routes [search]          List every discovered API endpoint
-  api routes [search]      List every discovered API endpoint
-  api <method> <path>      Call any local Maxer API endpoint
-  api <path>               GET an API endpoint
-  backup create <file>     Create an encrypted database backup
-  backup restore <file>    Restore a verified database backup
-  database encryption status|enable|disable
-  install-shell            Install a 'maxer' command in your user bin directory
-  completion bash|zsh|fish Print shell completion definitions
-
-Resources:
-  jobs applications profile sources searches resumes resume-tailorings
-  cover-letters accounts career-workspace career-assessments local-ai plugins
-  resume-builder cv-studio
-  vault analytics notifications coming-up preferences diagnostics data
-
-Examples:
-  maxer auth login
-  maxer jobs list
-  maxer jobs search --data '{"searchQuery":"software developer"}'
-  maxer resume-builder designs list
-  maxer cv-studio designs list
-  maxer resume-tailorings list
-  maxer cover-letters list
-  maxer resume-builder list
-  maxer cv-studio list
-  maxer data delete --yes --data @delete-confirmation.json
-  maxer data export --output workspace.json
-  maxer jobs create --data '{"title":"Developer","employerName":"Example","url":"https://example.com/jobs/1"}'
-  maxer searches create --data '{"searchQuery":"software developer"}'
-  maxer applications list --json
-  maxer api GET /api/diagnostics/client/client
-  maxer api PUT /api/profile --data @profile.json --confirm
-  maxer api POST /api/resumes --file ./resume.pdf
-  maxer api GET /api/data/export --output workspace-export.json
-  maxer backup create ./maxer-backup.sqlite
-  maxer database encryption status
-
-Global options:
-  --json                   Emit machine-readable JSON
-  --raw                    Print text responses without JSON formatting
-  --url URL                Override the loopback server URL
-  --data JSON|@FILE|-      JSON request body (stdin with '-')
-  --file PATH              Upload one file (repeatable)
-  --field NAME=VALUE       Add a multipart field (repeatable)
-  --header NAME=VALUE      Add an Authorization or X-* header
-  --file-field NAME        Set multipart file field (repeatable)
-  --output PATH            Write the response body to a file
-  --yes                    Confirm a destructive operation
-  --confirm                Confirm a profile or sensitive change
-  --timeout MS             Set request timeout (100–300000 ms)
-  --password-stdin         Read an authentication password from stdin
-
-The CLI runs the existing local Maxer runtime headlessly. It does not expose
-the server to the network, bypass application review, or weaken database
-encryption.\n`);
-};
+const localHelp = () => process.stdout.write(HELP);
 
 if (args.length === 0 || args[0] === 'help' || args.includes('--help') || args.includes('-h')) {
   localHelp();
