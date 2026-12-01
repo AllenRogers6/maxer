@@ -1010,6 +1010,38 @@ export function acknowledgePublicPageCrawl(sourceId: string): boolean {
   })();
 }
 
+async function fetchSourceRobotsPolicy(
+  sourceId: string,
+  requestsPerMinute: number,
+  target: Awaited<ReturnType<typeof validatePageUrl>>,
+  resourceLabel: 'Employer feed' | 'Employer career'
+): Promise<RobotsPolicy> {
+  if (!consumeSourceRequestBudget(sourceId, requestsPerMinute)) {
+    throw new Error('Source request budget reached before robots.txt verification.');
+  }
+  let response: PageResponse;
+  try {
+    response = await requestPinnedHttps(target.url, target.addresses);
+  } catch (error) {
+    recordSourceRobotsEvidence(sourceId, 'not_checked');
+    throw error;
+  }
+  recordSourceRobotsEvidence(sourceId, response.status, response.body);
+  if ([301, 302, 303, 307, 308, 401, 403, 429].includes(response.status)) {
+    throw new Error(resourceLabel + ' robots.txt redirected, denied access, or rate-limited the request.');
+  }
+  if (response.status >= 200 && response.status < 300) {
+    if (!/^text\\/plain(?:;|$)/.test(response.contentType) || isAccessChallengePage(response.body)) {
+      throw new Error(resourceLabel + ' robots.txt returned an unsupported response.');
+    }
+    return parseRobots(response.body);
+  }
+  if (response.status !== 404 && response.status !== 410) {
+    throw new Error(resourceLabel + ' robots.txt returned HTTP ' + response.status + '.');
+  }
+  return { agents: [], sitemaps: [], rules: [] };
+}
+
 export async function fetchApprovedSourceText(
   config: SourceConfig,
   endpointValue: string,
@@ -1025,27 +1057,7 @@ export async function fetchApprovedSourceText(
   if (endpoint.hostname !== expectedHost.toLowerCase()) throw new Error('The employer feed endpoint is outside this source adapter’s host scope.');
   const validated = await validatePageUrl(normalized, expectedHost.toLowerCase());
   const robotsTarget = await validatePageUrl(new URL('/robots.txt', validated.url.origin).toString(), expectedHost.toLowerCase());
-  if (!consumeSourceRequestBudget(config.id, policy.requestsPerMinute)) throw new Error('Source request budget reached before robots.txt verification.');
-  let robotsResponse: PageResponse;
-  try {
-    robotsResponse = await requestPinnedHttps(robotsTarget.url, robotsTarget.addresses);
-  } catch (error) {
-    recordSourceRobotsEvidence(config.id, 'not_checked');
-    throw error;
-  }
-  recordSourceRobotsEvidence(config.id, robotsResponse.status, robotsResponse.body);
-  let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
-  if ([301, 302, 303, 307, 308, 401, 403, 429].includes(robotsResponse.status)) {
-    throw new Error('Employer feed robots.txt redirected, denied access, or rate-limited the request.');
-  }
-  if (robotsResponse.status >= 200 && robotsResponse.status < 300) {
-    if (!/^text\/plain(?:;|$)/.test(robotsResponse.contentType) || isAccessChallengePage(robotsResponse.body)) {
-      throw new Error('Employer feed robots.txt returned an unsupported response.');
-    }
-    robots = parseRobots(robotsResponse.body);
-  } else if (robotsResponse.status !== 404 && robotsResponse.status !== 410) {
-    throw new Error('Employer feed robots.txt returned HTTP ' + robotsResponse.status + '.');
-  }
+  const robots = await fetchSourceRobotsPolicy(config.id, policy.requestsPerMinute, robotsTarget, 'Employer feed');
   if (!isRobotsAllowed(validated.url, robots)) throw new Error('robots.txt disallows the employer feed endpoint.');
   if (!consumeSourceRequestBudget(config.id, policy.requestsPerMinute)) throw new Error('Source request budget reached before the employer feed request.');
   const response = await requestPinnedHttps(validated.url, validated.addresses);
@@ -1079,27 +1091,7 @@ async function fetchApprovedSourcePages(
   if (endpoint.hostname !== expectedHost.toLowerCase()) throw new Error('The employer career endpoint is outside this source adapter’s host scope.');
   const firstPage = await validatePageUrl(normalized, expectedHost.toLowerCase());
   const robotsTarget = await validatePageUrl(new URL('/robots.txt', firstPage.url.origin).toString(), expectedHost.toLowerCase());
-  if (!consumeSourceRequestBudget(config.id, policy.requestsPerMinute)) throw new Error('Source request budget reached before robots.txt verification.');
-  let robotsResponse: PageResponse;
-  try {
-    robotsResponse = await requestPinnedHttps(robotsTarget.url, robotsTarget.addresses);
-  } catch (error) {
-    recordSourceRobotsEvidence(config.id, 'not_checked');
-    throw error;
-  }
-  recordSourceRobotsEvidence(config.id, robotsResponse.status, robotsResponse.body);
-  let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
-  if ([301, 302, 303, 307, 308, 401, 403, 429].includes(robotsResponse.status)) {
-    throw new Error('Employer career robots.txt redirected, denied access, or rate-limited the request.');
-  }
-  if (robotsResponse.status >= 200 && robotsResponse.status < 300) {
-    if (!/^text\/plain(?:;|$)/.test(robotsResponse.contentType) || isAccessChallengePage(robotsResponse.body)) {
-      throw new Error('Employer career robots.txt returned an unsupported response.');
-    }
-    robots = parseRobots(robotsResponse.body);
-  } else if (robotsResponse.status !== 404 && robotsResponse.status !== 410) {
-    throw new Error('Employer career robots.txt returned HTTP ' + robotsResponse.status + '.');
-  }
+  const robots = await fetchSourceRobotsPolicy(config.id, policy.requestsPerMinute, robotsTarget, 'Employer career');
 
   const results: string[] = [];
   const seen = new Set<string>([normalized]);
