@@ -340,7 +340,12 @@ export function confirmResumeProfile(id: string, profile: ExtractedResumeProfile
     syncStructuredResumeProfile(client, profile, id);
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   })();
-  enqueueRecommendationTask('profile_embedding', 'resume-profile:' + randomUUID(), {}, 8);
+  // The confirmed profile is durable before embedding work is scheduled.
+  try {
+    enqueueRecommendationTask('profile_embedding', 'resume-profile:' + randomUUID(), {}, 8);
+  } catch {
+    // Index refresh is recoverable and must not report the profile save as failed.
+  }
   return profile;
 }
 
