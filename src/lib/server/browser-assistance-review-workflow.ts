@@ -136,7 +136,8 @@ export async function getBrowserFinalApplicationReviewForSession(applicationId: 
     const matches = greenhouseSchema?.fields.filter((field) =>
       field.name === control.name || field.name === control.id
     ) ?? [];
-    if (matches.length === 1) control.required ||= matches[0]!.required;
+    const [match] = matches;
+    if (matches.length === 1 && match) control.required ||= match.required;
   }
   const missingRequiredSchemaFields = findMissingRequiredGreenhouseSchemaFields(greenhouseSchema, controls);
   const populatedStandardFields = new Set<number>();
@@ -193,8 +194,9 @@ export async function getBrowserFinalApplicationReviewForSession(applicationId: 
     })
   );
   const visibleSubmitControls = submitControls.filter((control) => control.visible);
-  const submitControlIndex = visibleSubmitControls.length === 1 && visibleSubmitControls[0]!.enabled
-    ? visibleSubmitControls[0]!.index
+  const [singleVisibleSubmitControl] = visibleSubmitControls;
+  const submitControlIndex = visibleSubmitControls.length === 1 && singleVisibleSubmitControl?.enabled
+    ? singleVisibleSubmitControl.index
     : null;
   const gateStatus = session.page.getSubmissionPayloadGateStatus();
   const capturedApiSnapshot = session.page.getCapturedSubmissionPayloadSnapshot();
@@ -302,7 +304,7 @@ export async function getBrowserFinalApplicationReviewForSession(applicationId: 
     attachments,
     submitControlCount: visibleSubmitControls.length,
     submitControlIndex,
-    submitControlLabel: visibleSubmitControls.length === 1 ? visibleSubmitControls[0]!.label : null,
+    submitControlLabel: visibleSubmitControls.length === 1 ? visibleSubmitControls[0]?.label ?? null : null,
     submissionPayloadGate
   };
 }
