@@ -94,10 +94,10 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          brew install pkgconf
+          brew install freetype pkgconf
+          export PKG_CONFIG_PATH="$(brew --prefix libraqm)/lib/pkgconfig:$(brew --prefix harfbuzz)/lib/pkgconfig:$(brew --prefix fribidi)/lib/pkgconfig:$(brew --prefix freetype)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          pkg-config --modversion raqm
           python -m pip install --disable-pip-version-check --force-reinstall --no-binary=Pillow Pillow==13.0.0
-        env:
-          PKG_CONFIG_PATH: /opt/homebrew/lib/pkgconfig:/opt/homebrew/opt/libraqm/lib/pkgconfig:/opt/homebrew/opt/harfbuzz/lib/pkgconfig:/opt/homebrew/opt/fribidi/lib/pkgconfig
 
       - name: Verify Pillow RAQM support
         if: runner.os != 'Windows'
