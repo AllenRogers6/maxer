@@ -432,8 +432,9 @@ export function buildBrowserApplicationQuestions(
   const semanticCounts = new Map<string, number>();
   const legacySignatureCounts = new Map<string, number>();
   for (let index = 0; index < questionGroups.length; index += 1) {
-    const question = questionGroups[index]!;
-    const identity = identities[index]!;
+    const question = questionGroups[index];
+    const identity = identities[index];
+    if (!question || !identity) throw new Error('Application question identity alignment failed.');
     semanticCounts.set(identity.semanticKey, (semanticCounts.get(identity.semanticKey) ?? 0) + 1);
     const legacySignature = JSON.stringify([
       normalizeApplicationAnswerOption(question.prompt),
@@ -454,9 +455,12 @@ export function buildBrowserApplicationQuestions(
       : '';
     const legacyHashInput = legacyIdentity ? [...signature, legacyIdentity] : signature;
     const hash = createHash('sha256').update(JSON.stringify(legacyHashInput)).digest('hex').slice(0, 20);
+    const identityInput = identityInputs[index];
+    const baseIdentity = identities[index];
+    if (!identityInput || !baseIdentity) throw new Error('Application question identity alignment failed.');
     const identity = buildApplicationQuestionIdentity({
-      ...identityInputs[index]!,
-      duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1
+      ...identityInput,
+      duplicateSemanticIdentity: (semanticCounts.get(baseIdentity.semanticKey) ?? 0) > 1
     });
     const profileKey = identity.identityTrust === 'stable'
       ? getReusableApplicationQuestionKey(question.prompt, employerName)
@@ -615,8 +619,10 @@ export function normalizeApplicationCountryOption(value: string): string {
     korearepublicof: 'southkorea',
     democraticpeoplesrepublicofkorea: 'northkorea'
   };
-  if (aliases[normalized]) return aliases[normalized]!;
-  if (COUNTRY_ALPHA3_ALIASES[normalized]) return COUNTRY_ALPHA3_ALIASES[normalized]!;
+  const alias = aliases[normalized];
+  if (alias) return alias;
+  const alpha3Alias = COUNTRY_ALPHA3_ALIASES[normalized];
+  if (alpha3Alias) return alpha3Alias;
   if (/^[a-z]{2}$/.test(normalized)) {
     const displayName = new Intl.DisplayNames(['en'], { type: 'region' }).of(normalized.toUpperCase());
     if (displayName && displayName.toLowerCase() !== normalized) {
@@ -686,7 +692,8 @@ export function confirmedProfileValueForMaxLength(
 ): string {
   if (field === 'postalCode' && maxLength === 5) {
     const zipPlusFour = /^(\d{5})-\d{4}$/.exec(value.trim());
-    if (zipPlusFour) return zipPlusFour[1]!;
+    const zip = zipPlusFour?.[1];
+    if (zip) return zip;
   }
   return value;
 }
