@@ -11,7 +11,7 @@ export class WorkerTaskDrain {
 
   async drain(): Promise<void> {
     while (this.tasks.size > 0) {
-      await Promise.all([...this.tasks]);
+      await Promise.all(this.tasks);
     }
   }
 }

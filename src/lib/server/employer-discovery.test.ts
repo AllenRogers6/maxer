@@ -11,13 +11,13 @@ describe('WDC employer discovery import schema', () => {
         files: ['part-0001.gz']
       }]
     });
-    expect(valid.success).toBe(true);
-    if (valid.success) {
-      expect(valid.data).toMatchObject({
+    expect(valid).toMatchObject({
+      success: true,
+      data: {
         sourceRelease: 'wdc-jobposting',
         candidates: [{ domain: 'careers.example.com', samples: ['https://careers.example.com/jobs/1'] }]
-      });
-    }
+      }
+    });
     expect(employerDiscoveryImportSchema.safeParse({
       candidates: [{ domain: 'example.com', jobPostingRecords: 1, samples: ['https://evil.example/jobs/1'] }]
     }).success).toBe(false);
