@@ -73,7 +73,7 @@
     "test:managed-browser-recovery": "tsx scripts/rehearse-managed-browser-recovery.ts",
     "cli": "node scripts/maxer-cli.mjs",
     "test:cli": "node --test scripts/maxer-cli-core.test.mjs",
-    "audit:unused": "npx --yes knip@6.49.0 --reporter compact --no-exit-code",
+    "audit:unused": "npx --yes knip@6.49.0 --reporter compact",
     "audit:duplicates": "npx --yes jscpd@5.4.3 src scripts desktop browser-extension python e2e --no-colors",
     "audit:repository": "npm run audit:unused && npm run audit:duplicates"
   },
