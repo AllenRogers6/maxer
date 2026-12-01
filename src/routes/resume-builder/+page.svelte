@@ -111,6 +111,9 @@
     { id: 'custom', name: 'Custom canvas', description: 'Start from a blank canvas and combine your own page structure, patterns, borders, and section treatments.' }
   ];
 
+  const studioMode: 'resume' | 'cv' = data.studioMode ?? 'resume';
+  const isCvStudio = studioMode === 'cv';
+  const documentKindLabel = isCvStudio ? 'CV' : 'Resume';
   const profile = data.profile;
   let draft: ResumeDraft = {
     fullName: profile.fullName ?? '',
@@ -142,7 +145,24 @@
   let sections: ResumeSection[] = data.initialSections?.map((section) => ({
     ...section,
     content: section.content ?? ''
-  })) ?? [
+  })) ?? (isCvStudio ? [
+    { id: 'summary', title: 'Professional Profile', visible: true, content: draft.summary },
+    { id: 'education', title: 'Education and Academic Qualifications', visible: true, content: draft.education },
+    { id: 'experience', title: 'Academic and Professional Appointments', visible: true, content: draft.experience },
+    { id: 'custom-research-interests', title: 'Research Interests and Expertise', visible: true, content: '' },
+    { id: 'custom-publications', title: 'Publications', visible: true, content: '' },
+    { id: 'custom-presentations', title: 'Presentations and Conferences', visible: true, content: '' },
+    { id: 'custom-teaching', title: 'Teaching and Mentoring Experience', visible: true, content: '' },
+    { id: 'custom-grants', title: 'Grants, Fellowships and Funding', visible: true, content: '' },
+    { id: 'projects', title: 'Research and Selected Projects', visible: Boolean(draft.projects), content: draft.projects },
+    { id: 'awards', title: 'Awards and Honors', visible: Boolean(draft.awards), content: draft.awards },
+    { id: 'certifications', title: 'Certifications and Licenses', visible: Boolean(draft.certifications), content: draft.certifications },
+    { id: 'skills', title: 'Technical and Professional Skills', visible: true, content: draft.skills },
+    { id: 'languages', title: 'Languages', visible: Boolean(draft.languages), content: draft.languages },
+    { id: 'volunteer', title: 'Community and Volunteer Service', visible: Boolean(draft.volunteerExperience), content: draft.volunteerExperience },
+    { id: 'custom-service', title: 'Professional Memberships and Service', visible: true, content: '' },
+    { id: 'links', title: 'Professional Links', visible: true, content: '' }
+  ] : [
     { id: 'summary', title: 'Professional Summary', visible: true, content: draft.summary },
     { id: 'experience', title: 'Work Experience', visible: true, content: draft.experience },
     { id: 'skills', title: 'Skills', visible: true, content: draft.skills },
@@ -151,9 +171,9 @@
     { id: 'projects', title: 'Projects and Selected Work', visible: Boolean(draft.projects), content: draft.projects },
     { id: 'volunteer', title: 'Volunteer Experience', visible: Boolean(draft.volunteerExperience), content: draft.volunteerExperience },
     { id: 'awards', title: 'Awards and Honors', visible: Boolean(draft.awards), content: draft.awards },
-    { id: 'languages', title: 'Languages', visible: Boolean(draft.languages), content: draft.languages },
+    { id: 'languages', title: 'Languages', visible: Boolean(draft.languages), content: Boolean(draft.languages), content: draft.languages },
     { id: 'links', title: 'Professional Links', visible: true, content: '' }
-  ];
+  ]);
 
   const contactIconFields: Array<{ id: 'location' | 'email' | 'phone'; label: string }> = [
     { id: 'location', label: 'Location' },
@@ -608,9 +628,15 @@
     };
   }
 
+  function savedDocumentTitle(): string {
+    return isCvStudio
+      ? ['CV', draft.fullName].filter(Boolean).join(' · ').slice(0, 180)
+      : [draft.fullName, draft.targetTitle || 'Resume'].filter(Boolean).join(' — ').slice(0, 180);
+  }
+
   function currentSaveSignature() {
     return JSON.stringify({
-      title: [draft.fullName, draft.targetTitle || 'Resume'].filter(Boolean).join(' — ').slice(0, 180),
+      title: savedDocumentTitle(),
       content: requestContent(),
       sections: requestSections(),
       template,
@@ -631,7 +657,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           ...(savedDocumentId ? { id: savedDocumentId, expectedVersion: savedDocumentVersion } : {}),
-          title: [draft.fullName, draft.targetTitle || 'Resume'].filter(Boolean).join(' — ').slice(0, 180),
+          title: savedDocumentTitle(),
           content: requestContent(),
           sections: requestSections(),
           template,
@@ -648,7 +674,7 @@
       savedDocumentId = result.document.id;
       savedDocumentVersion = result.document.version;
       lastSavedSignature = signature;
-      notice = 'Resume saved to Stored resumes.';
+      notice = documentKindLabel + ' saved to your document library.';
       return true;
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be saved.';
@@ -720,7 +746,7 @@
       const saved = await saveResume();
       if (!saved) return;
       if (currentSaveSignature() !== lastSavedSignature) {
-        errorMessage = 'Resume content changed while saving. Save again before exporting.';
+        errorMessage = documentKindLabel + ' content changed while saving. Save again before exporting.';
         return;
       }
     }
@@ -741,12 +767,12 @@
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = (draft.fullName || 'resume').trim().replace(/[^a-z0-9]+/gi, '-') + '-resume.' + format;
+      anchor.download = (draft.fullName || documentKindLabel.toLowerCase()).trim().replace(/[^a-z0-9]+/gi, '-') + '-' + documentKindLabel.toLowerCase() + '.' + format;
       document.body.append(anchor);
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notice = format.toUpperCase() + ' generated and saved to Stored resumes.';
+      notice = format.toUpperCase() + ' generated and saved to your document library.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume export failed.';
     } finally {
@@ -1019,21 +1045,24 @@
 </script>
 
 <svelte:head>
-  <title>Resume builder · Maxer</title>
+  <title>{documentKindLabel} Studio · Maxer</title>
   <meta name="description" content="Build, customize, preview, and export a resume in Maxer." />
 </svelte:head>
 
 <main class="content resume-builder-page">
   <PageHeader
-    title="Build your resume"
-    description="Edit every section, rearrange the layout, customize the design, and see the PDF update as you work. Saved versions remain separate from your confirmed profile."
+    title={isCvStudio ? 'CV Studio' : 'Resume Studio'}
+    description={isCvStudio
+      ? 'Build a detailed, multi-page curriculum vitae with academic appointments, research, publications, teaching, grants, presentations, and professional service. Edit the document while the PDF preview updates.'
+      : 'Edit every section, rearrange the layout, customize the design, and see the PDF update as you work. Saved versions remain separate from your confirmed profile.'}
   >
     <svelte:fragment slot="actions">
-
-    <a  class="quiet-button" href="/resumes">Resume library</a>
-    <Badge  tone={savedDocumentId ? 'success' : 'warning'}>{savedDocumentId ? 'Saved version' : 'New draft'}</Badge>
-    <button  class="secondary" type="button" onclick={saveResume} disabled={busy}>
-      <Icon name="save" size={16} />{savedDocumentId ? 'Save changes' : 'Save to resumes'}
+    <a class={isCvStudio ? 'quiet-button' : 'secondary'} href="/resume-builder" aria-current={isCvStudio ? undefined : 'page'}>Resume Studio</a>
+    <a class={isCvStudio ? 'secondary' : 'quiet-button'} href="/cv-studio" aria-current={isCvStudio ? 'page' : undefined}>CV Studio</a>
+    <a class="quiet-button" href="/resumes">Document library</a>
+    <Badge tone={savedDocumentId ? 'success' : 'warning'}>{savedDocumentId ? 'Saved version' : 'New draft'}</Badge>
+    <button class="secondary" type="button" onclick={saveResume} disabled={busy}>
+      <Icon name="save" size={16} />{savedDocumentId ? 'Save changes' : 'Save ' + documentKindLabel}
     </button>
     <button  class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>
       <Icon name="description" size={16} />Export DOCX
@@ -1105,7 +1134,7 @@
         <div class="panel-heading">
           <div>
             <p class="eyebrow">02 · CONTENT</p>
-            <h2>Resume sections</h2>
+            <h2>{isCvStudio ? 'CV sections' : 'Resume sections'}</h2>
           </div>
           <span class="fine-print">{sections.filter((section) => section.visible).length} included</span>
         </div>
@@ -1611,7 +1640,7 @@
       <div class="preview-toolbar">
         <div>
           <p class="eyebrow">LIVE PREVIEW</p>
-          <h2>PDF document</h2>
+          <h2>{documentKindLabel} PDF</h2>
         </div>
         <div class="preview-status" role="status" aria-live="polite">
           {#if previewLoading}<span class="preview-dot updating"></span> Updating
