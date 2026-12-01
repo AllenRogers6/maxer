@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS } from './application-adapters.js';
 
 export const APPLICATION_PROFILE_FIELDS = [
   'fullName','firstName','middleName','middleInitial','lastName','nameSuffix','email','phone','phoneCountry','phoneExtension',
@@ -49,6 +50,21 @@ export const ApplicationAdapterMappingConfigSchema = z.object({
 });
 
 export type ApplicationAdapterMappingConfig = z.infer<typeof ApplicationAdapterMappingConfigSchema>;
+
+export const ApplicationAdapterInputSchema = z.object({
+  platformId: z.enum(APPLICATION_ADAPTER_IDS),
+  employerName: z.string().trim().min(1).max(160),
+  host: z.string().trim().min(1).max(253),
+  evidenceUrl: z.string().url().max(2048).nullable().optional(),
+  permissionNotes: z.string().max(2000).nullable().optional(),
+  mappingConfig: ApplicationAdapterMappingConfigSchema.optional(),
+  capabilities: z.array(z.enum(APPLICATION_ADAPTER_CAPABILITIES)).max(APPLICATION_ADAPTER_CAPABILITIES.length),
+  inheritPermissionDefaults: z.boolean().optional(),
+  permissionConfirmed: z.boolean(),
+  maxDailySubmissions: z.number().int().min(1).max(25).optional(),
+  maxConcurrency: z.number().int().min(1).max(2).optional()
+}).strict();
+
 export const DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG: ApplicationAdapterMappingConfig = {
   version: 1,
   landingPage: {
