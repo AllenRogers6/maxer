@@ -1606,7 +1606,7 @@
             <p class="fine-print">{localAiOverview.jobMatchingModel.qualityNote}</p>
             <span class:status-good={localAiOverview.jobMatchingModel.installable} class:status-bad={!localAiOverview.jobMatchingModel.installable}>{localAiOverview.jobMatchingModel.installed ? 'Already installed' : localAiOverview.jobMatchingModel.installable ? 'Ready to download' : localAiOverview.jobMatchingModel.installabilityReason === 'insufficient_storage' ? 'Not enough storage' : 'Storage unavailable'}</span>
             {#if !localAiOverview.jobMatchingModel.compatible}<p class="fine-print">This model can still be downloaded; the detected RAM/CPU budget may prevent it from running.</p>{/if}
-            {#if !localAiOverview.runtimeRepairable || !localAiOverview.inferencePlatform.supported}<p class="fine-print">Runtime approval or platform support is required separately before semantic matching can run.</p>{/if}
+            {#if (localAiOverview.runtimeInstalled && !localAiOverview.runtimeVerified && !localAiOverview.runtimeRepairable) || !localAiOverview.inferencePlatform.supported}<p class="fine-print">Runtime approval or platform support is required separately before semantic matching can run.</p>{/if}
             {#if localAiOverview.jobMatchingModel.installed}<p class="fine-print">This model is already installed.</p>{/if}
           </div>
         {:else}
