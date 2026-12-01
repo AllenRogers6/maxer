@@ -15,6 +15,8 @@ The supported generation catalog includes small general-purpose models for const
 
 The model comparison uses public model descriptions and static resource estimates. Maxer does not claim independent comparative writing-quality benchmarks for these catalog entries. Community fine-tunes are labeled experimental and their model cards should be reviewed before use.
 
+The guided model picker also searches the public Hugging Face Hub directly. Search results are loaded 100 repositories at a time with cursor-based pagination; browsing a repository loads up to 1,000 verifiable GGUF quantization files into the same picker. Each file shows its download size, estimated runtime RAM, minimum system RAM, available GPU memory, and a conservative fit assessment based on detected CPU threads and system RAM. This is a planning estimate derived from the GGUF file size, not a benchmark or guarantee: actual use depends on model architecture, context length, runtime settings, and GPU offload. Search results are public GGUF repositories only; gated repositories, files without declared licenses, and files without verifiable SHA-256 metadata cannot be installed through this flow.
+
 ## Downloads and integrity verification
 
 Model and runtime downloads are stored under the private Maxer data directory in the `local-ai/models` and `local-ai/runtime` folders. The wizard does not install files globally or replace system packages.
