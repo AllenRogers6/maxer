@@ -807,6 +807,8 @@
   let localRetrievalError = '';
   let localRetrievalNotice = '';
   let localAiSettings = { ...data.localAi.settings };
+  let localAiProviderApiKey = '';
+  let localAiClearProviderApiKey = false;
   let discoveredModelPath = data.localAi.discoveredFiles.models[0]?.path ?? '';
   let discoveredRuntimePath = data.localAi.discoveredFiles.runtimes[0]?.path ?? '';
   $: selectedLocalAiModel = localAiOverview.models.find((model) => model.id === localAiSettings.modelId);
@@ -1025,7 +1027,13 @@
       return;
     }
     if (!localAiWizardCanInstall) {
-      localAiWizardError = 'The selected model does not fit this device’s current memory or storage assessment.';
+      localAiWizardError = localAiWizardSelectedModel?.installabilityReason === 'insufficient_storage'
+        ? 'Not enough space is available on the Maxer data volume for this model and runtime.'
+        : localAiWizardSelectedModel?.installabilityReason === 'storage_unknown'
+          ? 'Maxer could not read free space on the Maxer data volume.'
+          : localAiWizardSelectedModel?.installabilityReason === 'external_runtime_unverified'
+            ? 'The configured external llama.cpp runtime needs its SHA-256 verified or cleared before Maxer can install a replacement.'
+            : 'The selected model does not meet this device’s detected RAM or CPU requirements.';
       localAiWizardBusy = false;
       return;
     }
@@ -1131,7 +1139,12 @@
       const response = await fetch('/api/local-ai', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...localAiSettings, setupCompletedAt: undefined })
+        body: JSON.stringify({
+          ...localAiSettings,
+          setupCompletedAt: undefined,
+          ...(localAiProviderApiKey.trim() ? { providerApiKey: localAiProviderApiKey.trim() } : {}),
+          ...(localAiClearProviderApiKey ? { clearProviderApiKey: true } : {})
+        })
       });
       const result = await response.json() as { overview?: PageData['localAi']; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI settings could not be saved.');
@@ -1139,7 +1152,9 @@
       recommendationEmbeddingDimensions = result.overview.retrievalPreferences.embeddingDimensions;
       recommendationRerankerEnabled = result.overview.retrievalPreferences.rerankerEnabled;
       localAiSettings = { ...result.overview.settings };
-      localAiNotice = 'Local AI settings saved.';
+      localAiProviderApiKey = '';
+      localAiClearProviderApiKey = false;
+      localAiNotice = 'AI provider settings saved.';
       return true;
     } catch (error) {
       localAiError = error instanceof Error ? error.message : 'Local AI settings could not be saved.';
@@ -1477,7 +1492,7 @@
             <p>{localAiOverview.recommendation.description}</p>
             <p class="fine-print">{formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} base model · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime RAM · {localAiOverview.recommendation.quantization ?? 'model quantization'} · {localAiOverview.recommendation.license}</p>
           </div>
-          <span class:status-good={localAiOverview.recommendation.installable} class:status-bad={!localAiOverview.recommendation.installable}>{localAiOverview.recommendation.installable ? 'Ready to install' : localAiOverview.recommendation.compatible ? 'Not enough free storage' : 'Not compatible'}</span>
+          <span class:status-good={localAiOverview.recommendation.installable} class:status-bad={!localAiOverview.recommendation.installable}>{localAiOverview.recommendation.installable ? 'Ready to install' : localAiOverview.recommendation.installabilityReason === 'insufficient_storage' ? 'Not enough storage' : localAiOverview.recommendation.installabilityReason === 'storage_unknown' ? 'Storage unavailable' : localAiOverview.recommendation.installabilityReason === 'external_runtime_unverified' ? 'Runtime approval needed' : 'Not compatible'}</span>
         </div>
         {#if !localAiOverview.inferencePlatform.supported}
           <p class="notice" role="status">{localAiOverview.inferencePlatform.reason} The wizard can still show recommendations, but local runtime installation and inference are disabled on this platform.</p>
@@ -1514,7 +1529,7 @@
             <p>{localAiOverview.jobMatchingModel.description}</p>
             <p class="fine-print">{localAiOverview.jobMatchingModel.qualityTier} · {formatLocalAiBytes(localAiOverview.jobMatchingModel.sizeBytes)} · {formatLocalAiBytes(localAiOverview.jobMatchingModel.estimatedRuntimeMemoryBytes)} estimated runtime memory · minimum RAM {formatLocalAiBytes(localAiOverview.jobMatchingModel.minimumMemoryBytes)} · {localAiOverview.jobMatchingModel.license}</p>
             <p class="fine-print">{localAiOverview.jobMatchingModel.qualityNote}</p>
-            <span class:status-good={localAiOverview.jobMatchingModel.installable} class:status-bad={!localAiOverview.jobMatchingModel.installable}>{localAiOverview.jobMatchingModel.installed ? 'Already installed' : localAiOverview.jobMatchingModel.installable ? 'Ready to install' : localAiOverview.jobMatchingModel.compatible ? 'Not enough free storage' : 'Insufficient RAM or CPU'}</span>
+            <span class:status-good={localAiOverview.jobMatchingModel.installable} class:status-bad={!localAiOverview.jobMatchingModel.installable}>{localAiOverview.jobMatchingModel.installed ? 'Already installed' : localAiOverview.jobMatchingModel.installable ? 'Ready to install' : localAiOverview.jobMatchingModel.diskEnough === false ? 'Not enough storage' : localAiOverview.jobMatchingModel.diskEnough === null ? 'Storage unavailable' : !localAiOverview.runtimeRepairable ? 'Runtime approval needed' : 'Insufficient RAM or CPU'}</span>
             {#if localAiOverview.jobMatchingModel.installed}<p class="fine-print">This model is already installed.</p>{/if}
           </div>
         {:else}
@@ -1536,7 +1551,7 @@
                     <td>{formatLocalAiBytes(model.estimatedRuntimeMemoryBytes)}</td>
                     <td>{formatLocalAiBytes(model.minimumMemoryBytes)}</td>
                     <td>{model.license}</td>
-                    <td>{#if model.compatible && model.installable}<span class="status-good">Ready to install</span>{:else if model.compatible}<span class="status-bad">Not enough storage</span>{:else}<span class="status-bad">Insufficient RAM/CPU</span>{/if}</td>
+                    <td>{#if model.installable}<span class="status-good">Ready to install</span>{:else if model.installabilityReason === 'insufficient_storage'}<span class="status-bad">Not enough storage</span>{:else if model.installabilityReason === 'storage_unknown'}<span class="status-bad">Storage unavailable</span>{:else if model.installabilityReason === 'external_runtime_unverified'}<span class="status-bad">Runtime approval needed</span>{:else}<span class="status-bad">Insufficient RAM/CPU</span>{/if}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -1826,11 +1841,24 @@
       <label>AI provider
         <select bind:value={localAiSettings.provider}>
           <option value="local">Local AI (private, no network required after setup)</option>
-          <option value="openai">OpenAI API (external processing)</option>
+          <option value="openai">External API (OpenAI-compatible)</option>
         </select>
       </label>
       {#if localAiSettings.provider === 'openai'}
-        <p class="fine-print">OpenAI receives only the relevant resume evidence and editable document sections described in the per-request consent prompt. Set <code>MAXER_OPENAI_API_KEY</code> and <code>MAXER_OPENAI_MODEL</code> in your local environment. The model identifier is required; Maxer does not assume a default model.</p>
+        <p class="fine-print">Connect OpenAI, OpenRouter, Groq, Together AI, Fireworks, DeepSeek, Mistral, or another OpenAI-compatible endpoint. Requests are sent only after the relevant per-action consent. Provider usage limits, retention, and charges are controlled by that provider.</p>
+        <label>API base URL
+          <input bind:value={localAiSettings.providerApiBaseUrl} maxlength="300" placeholder="https://openrouter.ai/api/v1" autocomplete="url" />
+        </label>
+        <label>Model identifier
+          <input bind:value={localAiSettings.providerModel} maxlength="120" placeholder="provider/model-name" autocomplete="off" />
+        </label>
+        <label>API key
+          <input type="password" bind:value={localAiProviderApiKey} maxlength="512" autocomplete="new-password" placeholder={localAiSettings.providerApiKeyConfigured ? 'Saved securely · leave blank to keep current key' : 'Paste provider API key'} />
+        </label>
+        {#if localAiSettings.providerApiKeyConfigured}
+          <label class="check-option"><input type="checkbox" bind:checked={localAiClearProviderApiKey} /> Clear the saved external API key</label>
+        {/if}
+        <p class="fine-print">Maxer saves the key encrypted with the database encryption key and never returns it to the browser. The endpoint must be public HTTPS on port 443. Leave the API key blank to keep the saved key. Existing <code>MAXER_OPENAI_API_KEY</code> / <code>MAXER_OPENAI_MODEL</code> environment settings remain supported when no saved key is used.</p>
       {/if}
       <label>Provider enabled
         <select bind:value={localAiSettings.enabled}>
