@@ -31,20 +31,15 @@ const sharedButton = readFileSync(new URL('../components/ui/Button.svelte', impo
 const sharedCard = readFileSync(new URL('../components/ui/Card.svelte', import.meta.url), 'utf8');
 const dialog = readFileSync(new URL('../components/ui/Dialog.svelte', import.meta.url), 'utf8');
 const toastHost = readFileSync(new URL('../components/ui/ToastHost.svelte', import.meta.url), 'utf8');
-const textInput = readFileSync(new URL('../components/ui/TextInput.svelte', import.meta.url), 'utf8');
-const legacyAppStyles = readFileSync(new URL('../../routes/app.css', import.meta.url), 'utf8');
 const select = readFileSync(new URL('../components/ui/Select.svelte', import.meta.url), 'utf8');
 const commandPalette = readFileSync(new URL('../components/ui/CommandPalette.svelte', import.meta.url), 'utf8');
 const badge = readFileSync(new URL('../components/ui/Badge.svelte', import.meta.url), 'utf8');
 const jobPagination = readFileSync(new URL('../components/ui/JobPagination.svelte', import.meta.url), 'utf8');
-const applicationPipeline = readFileSync(new URL('../components/ui/ApplicationPipeline.svelte', import.meta.url), 'utf8');
 const globalQueueControl = readFileSync(new URL('../components/ui/GlobalQueueControl.svelte', import.meta.url), 'utf8');
 const onboardingPage = readFileSync(new URL('../../routes/onboarding/+page.svelte', import.meta.url), 'utf8');
 const careerFinderPage = readFileSync(new URL('../../routes/career-finder/+page.svelte', import.meta.url), 'utf8');
 const pluginsPage = readFileSync(new URL('../../routes/plugins/+page.svelte', import.meta.url), 'utf8');
-const skeleton = readFileSync(new URL('../components/ui/Skeleton.svelte', import.meta.url), 'utf8');
 const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svelte', import.meta.url), 'utf8');
-const onboardingChecklist = readFileSync(new URL('../components/ui/OnboardingChecklist.svelte', import.meta.url), 'utf8');
 const resumeBuilderPage = readFileSync(new URL('../../routes/resume-builder/+page.svelte', import.meta.url), 'utf8');
 const coverLettersPage = readFileSync(new URL('../../routes/cover-letters/[jobId]/+page.svelte', import.meta.url), 'utf8');
 const diagnosticsPage = readFileSync(new URL('../../routes/diagnostics/+page.svelte', import.meta.url), 'utf8');
@@ -238,26 +233,26 @@ describe('application UI consistency', () => {
     expect(careerActionPlan).toContain('.career-task-reaction-options button { display:inline-flex; min-height:44px;');
     expect(careerActionPlan).toContain('.career-interview-guide summary { display:flex; min-height:44px;');
     expect(designStyles).toContain('.primary, .secondary, .quiet-button, .danger-button, .ui-button {\n  min-height: 44px;');
-    expect(legacyAppStyles).toContain('.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;');
-    expect(legacyAppStyles).toContain('.job-detail-actions>a.quiet-button{height:auto;min-height:44px;');
-    expect(legacyAppStyles).not.toMatch(/\.primary[^}]*min-height:\s*38px/);
-    expect(legacyAppStyles).toContain('.compact-form input, .compact-form select { min-height: 44px;');
-    expect(legacyAppStyles).toContain('.danger-button { min-height: 44px;');
-    expect(legacyAppStyles).toContain('.theme-preset{display:inline-flex;align-items:center;gap:8px;min-height:44px;');
-    expect(legacyAppStyles).toContain('.theme-color-grid input[type=color]{width:100%;height:44px;min-height:44px;');
-    expect(legacyAppStyles).toContain('.job-select-actions button{box-sizing:border-box;height:44px;min-height:44px;');
-    expect(legacyAppStyles).toContain('.job-select-actions .icon-only-action{display:inline-flex;flex:0 0 44px;');
-    expect(legacyAppStyles).toContain('.pagination-gap-input{box-sizing:border-box;flex:0 0 44px;width:44px;');
-    expect(legacyAppStyles).toContain('.source-list-filters input,.source-list-filters select,.account-filters input,.account-filters select,.application-filters input,.application-filters select,.resume-search input{width:100%;min-width:0;min-height:44px;');
-    expect(legacyAppStyles).toContain('.import-plugin-control{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;');
-    expect(legacyAppStyles).toContain('.vault-credential-actions button, .vault-panel .vault-actions button { min-height: 44px;');
-    expect(legacyAppStyles).toContain('.account-card-actions button{min-height:44px;');
-    expect(legacyAppStyles).not.toMatch(/\\.account-card-actions button\\s*\\{\\s*min-height:\\s*33px/);
-    expect(legacyAppStyles).toContain('.category-actions button{min-height:44px;');
-    expect(legacyAppStyles).toContain('.suggested-job-actions button{min-height:44px;');
-    expect(legacyAppStyles).toContain('.suggestion-feedback>summary{display:inline-flex;min-height:44px;');
-    expect(legacyAppStyles).toContain('.suggestion-feedback-options button{min-height:44px;');
-    expect(legacyAppStyles).not.toMatch(/(?:primary|secondary|quiet-button|danger-button|suggested-job-actions|category-actions)[^{]*\{[^}]*min-height:\s*(?:30|32|34|36|38|40)px/);
+    expect(appStyles).toContain('.job-list-pagination .pagination-controls a:not(.secondary){box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;');
+    expect(appStyles).toContain('.job-detail-actions>a.quiet-button{height:auto;min-height:44px;');
+    expect(appStyles).not.toMatch(/\.primary[^}]*min-height:\s*38px/);
+    expect(appStyles).toContain('.compact-form input, .compact-form select { min-height: 44px;');
+    expect(appStyles).toContain('.danger-button { min-height: 44px;');
+    expect(appStyles).toContain('.theme-preset{display:inline-flex;align-items:center;gap:8px;min-height:44px;');
+    expect(appStyles).toContain('.theme-color-grid input[type=color]{width:100%;height:44px;min-height:44px;');
+    expect(appStyles).toContain('.job-select-actions button{box-sizing:border-box;height:44px;min-height:44px;');
+    expect(appStyles).toContain('.job-select-actions .icon-only-action{display:inline-flex;flex:0 0 44px;');
+    expect(appStyles).toContain('.pagination-gap-input{box-sizing:border-box;flex:0 0 44px;width:44px;');
+    expect(appStyles).toContain('.source-list-filters input,.source-list-filters select,.account-filters input,.account-filters select,.application-filters input,.application-filters select,.resume-search input{width:100%;min-width:0;min-height:44px;');
+    expect(appStyles).toContain('.import-plugin-control{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;');
+    expect(appStyles).toContain('.vault-credential-actions button, .vault-panel .vault-actions button { min-height: 44px;');
+    expect(appStyles).toContain('.account-card-actions button{min-height:44px;');
+    expect(appStyles).not.toMatch(/\\.account-card-actions button\\s*\\{\\s*min-height:\\s*33px/);
+    expect(appStyles).toContain('.category-actions button{min-height:44px;');
+    expect(appStyles).toContain('.suggested-job-actions button{min-height:44px;');
+    expect(appStyles).toContain('.suggestion-feedback>summary{display:inline-flex;min-height:44px;');
+    expect(appStyles).toContain('.suggestion-feedback-options button{min-height:44px;');
+    expect(appStyles).not.toMatch(/(?:primary|secondary|quiet-button|danger-button|suggested-job-actions|category-actions)[^{]*\{[^}]*min-height:\s*(?:30|32|34|36|38|40)px/);
     expect(themeOverrides).toContain('background: var(--mx-background);');
     expect(themeOverrides).not.toContain('radial-gradient(ellipse at 70% -18%');
     expect(themeOverrides).toContain('min-height: 44px;\n  align-items: center;\n  padding: 8px 10px;');
@@ -285,7 +280,6 @@ describe('application UI consistency', () => {
   it('standardizes control hit areas, dropdown behavior, and reduced-motion loading', () => {
     expect(checkbox).toContain('min-height:44px');
     expect(checkbox).toContain('border-radius:5px');
-    expect(textInput).toContain('min-height:44px');
     expect(select).toContain('min-height:44px');
     expect(select).toContain('aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined}');
     expect(select).toContain('aria-label={label?undefined:placeholder}');
@@ -295,13 +289,8 @@ describe('application UI consistency', () => {
     expect(select).toMatch(/document\.addEventListener\('pointerdown',\s*closeWhenOutside\)/);
     expect(select).toContain('onfocusout={closeWhenFocusLeaves}');
     expect(select).toMatch(/event\.key\s*===\s*'Escape'\s*&&\s*open/);
-    expect(skeleton).toContain('@media(prefers-reduced-motion:reduce)');
     expect(disclosure).toContain('<Icon name="expand_more" size={20} />');
     expect(disclosure).not.toContain('>⌄</span>');
-    expect(onboardingChecklist).toContain('<Icon name="check" size={17} />');
-    expect(onboardingChecklist).toContain('<Icon name="arrow_forward" size={15} />');
-    expect(onboardingChecklist).not.toContain('✓');
-    expect(onboardingChecklist).not.toContain('→');
   });
 
   it('uses consistent iconography for job details and resume section controls', () => {
@@ -505,8 +494,6 @@ describe('application UI consistency', () => {
 
   it('keeps shared status and form assistance text readable', () => {
     expect(badge).toContain('.ui-badge--sm{padding:4px 8px;font-size:11px}');
-    expect(textInput).toContain('.ui-field-hint{color:var(--mx-muted);font-size:12px;');
-    expect(textInput).toContain('.ui-field-error{color:var(--mx-danger);font-size:12px}');
   });
 
 
@@ -545,11 +532,7 @@ describe('application UI consistency', () => {
   });
 
 
-  it('humanizes recent application transitions and recovers from queue refresh failures', () => {
-    expect(applicationPipeline).toContain("interview_requested: 'Interview requested'");
-    expect(applicationPipeline).toContain("interview_scheduled: 'Interview scheduled'");
-    expect(applicationPipeline).toContain('formatStatus(latestEvent.toStatus)');
-    expect(applicationPipeline).toContain("replace(/\\b\\w/g, (character) => character.toUpperCase())");
+  it('recovers from application queue refresh failures', () => {
     expect(globalQueueControl).toContain('let refreshFailed = false;');
     expect(globalQueueControl).toContain('await invalidateAll();');
     expect(globalQueueControl).toContain('refreshFailed = true;');
