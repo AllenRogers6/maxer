@@ -69,21 +69,24 @@ jobs:
 
       - name: Install Windows Python with Pillow RAQM
         if: runner.os == 'Windows'
+        id: msys2
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-python
-            mingw-w64-x86_64-python-pip
-            mingw-w64-x86_64-python-pillow
-            mingw-w64-x86_64-python-fonttools
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-pip
+            mingw-w64-ucrt-x86_64-python-pillow
+            mingw-w64-ucrt-x86_64-python-fonttools
 
       - name: Configure the MSYS2 Python font toolchain
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          $msysPath = 'C:\msys64\mingw64\bin'
+          $msysPath = Join-Path $env:MSYS2_LOCATION 'ucrt64\bin'
           $python = Join-Path $msysPath 'python.exe'
           if (-not (Test-Path $python)) { throw 'MSYS2 Python was not installed.' }
           Add-Content -Path $env:GITHUB_PATH -Value $msysPath
