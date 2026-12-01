@@ -3,9 +3,9 @@ import { parseJobContent } from '#lib/job-content.js';
 import { listResumeEvidenceSnippets } from './resume-preparation.js';
 import { getDatabase } from './db/index.js';
 
-export type InterviewFormat = 'unspecified' | 'phone' | 'video' | 'onsite' | 'panel' | 'technical' | 'other';
+type InterviewFormat = 'unspecified' | 'phone' | 'video' | 'onsite' | 'panel' | 'technical' | 'other';
 
-export interface InterviewRound {
+interface InterviewRound {
   id: string;
   name: string;
   scheduledAt: string | null;
@@ -15,7 +15,7 @@ export interface InterviewRound {
   notes: string;
 }
 
-export interface InterviewStarStory {
+interface InterviewStarStory {
   id: string;
   title: string;
   situation: string;
@@ -25,12 +25,12 @@ export interface InterviewStarStory {
   relatedRequirement: string;
 }
 
-export interface InterviewQuestionAnswer {
+interface InterviewQuestionAnswer {
   answer: string;
   practiced: boolean;
 }
 
-export interface InterviewPreparationChecklist {
+interface InterviewPreparationChecklist {
   researchedEmployer: boolean;
   reviewedJobDescription: boolean;
   preparedExamples: boolean;
@@ -83,7 +83,7 @@ export class InterviewPreparationError extends Error {
   }
 }
 
-export const EMPTY_INTERVIEW_CHECKLIST: InterviewPreparationChecklist = {
+const EMPTY_INTERVIEW_CHECKLIST: InterviewPreparationChecklist = {
   researchedEmployer: false,
   reviewedJobDescription: false,
   preparedExamples: false,
@@ -93,7 +93,7 @@ export const EMPTY_INTERVIEW_CHECKLIST: InterviewPreparationChecklist = {
   testedTravelOrTechnology: false
 };
 
-export function createEmptyInterviewPreparation(): InterviewPreparation {
+function createEmptyInterviewPreparation(): InterviewPreparation {
   return {
     rounds: [{
       id: 'round-default',
@@ -351,6 +351,6 @@ export function saveInterviewPreparation(applicationId: string, input: Interview
   return normalized;
 }
 
-export function createInterviewStoryId(): string {
+function createInterviewStoryId(): string {
   return randomUUID();
 }

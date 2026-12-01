@@ -54,7 +54,7 @@ interface OccupationProfile {
   transferableSkills: Array<{ name: string; importanceScore: number; levelScore: number }>;
   softwareSkills: Array<{ name: string; hotTechnology: boolean; inDemand: boolean }>;
 }
-export interface CareerMatch {
+interface CareerMatch {
   soc: string;
   onetCode: string;
   title: string;
@@ -678,7 +678,7 @@ export function getCareerAssessmentHistory(limit = 100): SavedCareerAssessment[]
   });
 }
 
-export function getCareerAssessment(id: string): SavedCareerAssessment | null {
+function getCareerAssessment(id: string): SavedCareerAssessment | null {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const row = getDatabase().sqlite.prepare(CAREER_ASSESSMENT_SELECT + ' WHERE id=? LIMIT 1')
     .get(id) as CareerAssessmentRow | undefined;
@@ -757,7 +757,7 @@ export interface CareerCatalogFilters {
   page: number;
   pageSize: number;
 }
-export interface CareerCatalogItem extends CareerMatch {
+interface CareerCatalogItem extends CareerMatch {
   description: string;
   category: string;
   sampleTask: string | null;
@@ -967,7 +967,7 @@ export function findCareersFromDescription(description: string, limit = 12): Car
     .slice(0, Math.max(1, Math.min(20, Math.floor(limit))));
 }
 
-export interface RelatedCareer {
+interface RelatedCareer {
   soc: string;
   onetCode: string;
   title: string;

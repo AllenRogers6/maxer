@@ -2,7 +2,7 @@ import { getDatabase } from './db/index.js';
 
 export type HideFeedbackReason = 'not_interested' | 'pay_too_low' | 'too_far' | 'too_senior' | 'wrong_industry' | 'wrong_company' | 'low_quality';
 
-export interface SourceQualityMetrics {
+interface SourceQualityMetrics {
   duplicateRate: number;
   staleRate: number;
   descriptionRate: number;
@@ -46,7 +46,7 @@ export function isLikelyStale(input: {
 
 const sourceQualityCache = new Map<string, { expiresAt: number; value: SourceQualityMetrics }>();
 
-export function sourceQualityMetrics(sourceId: string, periodDays = 30): SourceQualityMetrics {
+function sourceQualityMetrics(sourceId: string, periodDays = 30): SourceQualityMetrics {
   const normalizedPeriod = Math.max(7, Math.min(180, periodDays));
   const cacheKey = sourceId + ':' + normalizedPeriod;
   const cached = sourceQualityCache.get(cacheKey);

@@ -5,7 +5,7 @@ import { getDatabase } from './db/index.js';
 
 const execFileAsync = promisify(execFile);
 const PROVIDERS = ['keepassxc', 'bitwarden', '1password', 'protonpass'] as const;
-export type CredentialProvider = typeof PROVIDERS[number];
+type CredentialProvider = typeof PROVIDERS[number];
 const SUPPORTED_HOSTS = new Set(['boards.greenhouse.io', 'job-boards.greenhouse.io', 'jobs.lever.co']);
 
 export interface ProviderStatus {
@@ -299,7 +299,7 @@ export async function searchCredentialProviderItems(
     .slice(0, 50);
 }
 
-export async function getExternalCredential(
+async function getExternalCredential(
   providerValue: string,
   itemRef: string,
   itemTitle: string,

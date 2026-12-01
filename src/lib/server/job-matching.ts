@@ -1,7 +1,7 @@
 import { parseJobContent, type ParsedJobContent, type RequirementImportance } from '../job-content.js';
 import { onetTitleSimilarity } from './onet-title-taxonomy.js';
 
-export interface CandidateExperienceEntry {
+interface CandidateExperienceEntry {
   title: string | null;
   organization: string | null;
   startDate: string | null;
@@ -175,7 +175,7 @@ const MAX_POINTS = {
   behavior: 6
 } as const;
 
-export type BehaviorState =
+type BehaviorState =
   | 'saved' | 'applied' | 'hidden' | 'assessment' | 'interview_requested'
   | 'interview_scheduled' | 'offer' | 'rejected' | 'withdrawn';
 
@@ -250,8 +250,8 @@ const INDUSTRY_TERMS: Record<string, string[]> = {
   cleaning_facilities: ['janitorial', 'commercial cleaning', 'custodial', 'facilities maintenance', 'building services']
 };
 
-export const INDUSTRY_OPTIONS = Object.keys(INDUSTRY_TERMS);
-export const SHIFT_OPTIONS = ['day', 'evening', 'overnight', 'weekend', 'flexible'] as const;
+const INDUSTRY_OPTIONS = Object.keys(INDUSTRY_TERMS);
+const SHIFT_OPTIONS = ['day', 'evening', 'overnight', 'weekend', 'flexible'] as const;
 
 const TITLE_SYNONYMS = [
   ['customer service representative', 'customer service rep', 'customer support representative', 'customer support rep', 'customer support agent', 'customer service agent'],

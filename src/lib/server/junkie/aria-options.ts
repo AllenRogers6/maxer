@@ -121,7 +121,7 @@ export function createJunkieAriaOptionSnapshot(
   };
 }
 
-export async function readJunkieAriaOptionsSnapshot(
+async function readJunkieAriaOptionsSnapshot(
   control: BrowserLocator,
   openControl = true
 ): Promise<JunkieAriaOptionSnapshot> {
@@ -134,7 +134,7 @@ export async function readJunkieAriaOptionsSnapshot(
   return createJunkieAriaOptionSnapshot(state);
 }
 
-export async function selectJunkieAriaOptionById(
+async function selectJunkieAriaOptionById(
   page: BrowserPage,
   control: BrowserLocator,
   optionId: string,

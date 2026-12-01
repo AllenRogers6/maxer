@@ -7,7 +7,7 @@ import { fetchPinnedPublic } from './secure-public-fetch.js';
 import { recordDiagnostic } from './diagnostics.js';
 
 export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://data.bls.gov/projections/occupationProj';
-export const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
+const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
 const MAX_RESPONSE_BYTES=3*1024*1024;
 const REFRESH_LEASE_MS=15*60*1000;
 const FAILURE_RETRY_MS=60*60*1000;
@@ -86,7 +86,7 @@ export function buildBlsRequestHeaders(contactEmail = process.env.MAXER_BLS_CONT
   };
 }
 
-export function classifyBlsRefreshError(error:unknown):string{
+function classifyBlsRefreshError(error:unknown):string{
   const message=error instanceof Error?error.message:String(error??'');
   const code=error&&typeof error==='object'&&'code' in error?String((error as {code?:unknown}).code??''):'';
   const status=/BLS returned HTTP (\d{3})/i.exec(message);

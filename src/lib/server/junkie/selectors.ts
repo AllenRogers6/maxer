@@ -18,4 +18,4 @@ export const JUNKIE_CUSTOM_CONTROL_SELECTOR = [
   'button[aria-haspopup="listbox"]'
 ].join(', ');
 
-export const JUNKIE_FILE_CONTROL_SELECTOR = 'input[type="file"]';
+const JUNKIE_FILE_CONTROL_SELECTOR = 'input[type="file"]';

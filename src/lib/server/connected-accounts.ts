@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { removeVaultCredentialForAccount, requireRecentVaultAuthentication } from './vault.js';
 
-export const CONNECTED_ACCOUNT_STATUSES = ['not_connected', 'connected', 'needs_attention', 'disabled'] as const;
+const CONNECTED_ACCOUNT_STATUSES = ['not_connected', 'connected', 'needs_attention', 'disabled'] as const;
 export type ConnectedAccountStatus = typeof CONNECTED_ACCOUNT_STATUSES[number];
 
 export interface SupportedAccountPlatform {

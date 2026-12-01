@@ -112,7 +112,7 @@ function normalizedHostname(hostname: string): string {
   return hostname.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
 }
 
-export function createPinnedClusterPeerLookup(pinned: LookupAddress): typeof lookupCallback {
+function createPinnedClusterPeerLookup(pinned: LookupAddress): typeof lookupCallback {
   return (( _hostname: string, options: { all?: boolean } | number, callback: (...args: unknown[]) => void ) => {
     const answer = { address: pinned.address, family: pinned.family };
     if (typeof options === 'object' && options.all) callback(null, [answer]);
