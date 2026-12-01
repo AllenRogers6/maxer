@@ -2,6 +2,19 @@ import Database from 'better-sqlite3';
 import { chmodSync, closeSync, copyFileSync, linkSync, openSync, readSync, statSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
+
+const SQLITE_HEADER = Buffer.from('SQLite format 3\\0', 'binary');
+
+function hasPlaintextSqliteHeader(path) {
+  const descriptor = openSync(path, 'r');
+  try {
+    const header = Buffer.alloc(SQLITE_HEADER.length);
+    const bytesRead = readSync(descriptor, header, 0, header.length, 0);
+    return bytesRead === header.length && header.equals(SQLITE_HEADER);
+  } finally {
+    closeSync(descriptor);
+  }
+}
 import { configureDatabase, encryptPlaintextDatabase, readDatabaseKey } from './database-key.mjs';
 import { assertRegularFile, dataDirectory, exists } from './backup-restore-utils.mjs';
 
