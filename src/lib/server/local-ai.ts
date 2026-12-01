@@ -1630,6 +1630,16 @@ export async function getLocalAiOverview() {
     (!recommendation.adapterFilename || Boolean(modelAdapterFilePath(recommendation.id)));
   const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
   const selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null ? null : getModelDiskRequirement(selectedModelDownloadBytes);
+  const jobMatchingModelPath = getRecommendationEmbeddingModelPath();
+  const jobMatchingModelInstalled = Boolean(jobMatchingModelPath);
+  const jobMatchingModelCompatible = localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware);
+  const jobMatchingModelDiskRequirementBytes = (jobMatchingModelInstalled ? 0 : getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes)) + runtimeDiskReserveBytes;
+  const jobMatchingModelDiskEnough = hasSufficientDiskSpace(hardware.storage.availableBytes, jobMatchingModelDiskRequirementBytes);
+  const jobMatchingModelInstallabilityReason = !jobMatchingModelCompatible ? 'hardware_incompatible' as const
+    : jobMatchingModelInstalled && runtimeVerified ? null
+      : !runtimeRepairable ? 'external_runtime_unverified' as const
+        : jobMatchingModelDiskEnough === false ? 'insufficient_storage' as const
+          : jobMatchingModelDiskEnough === null ? 'storage_unknown' as const : null;
   return {
     settings,
     hardware,
@@ -1681,15 +1691,12 @@ export async function getLocalAiOverview() {
     },
     jobMatchingModel: {
       ...RECOMMENDATION_EMBEDDING_MODEL,
-      installed: Boolean(getRecommendationEmbeddingModelPath()),
-      compatible: localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware),
-      installable: (Boolean(getRecommendationEmbeddingModelPath()) && runtimeVerified) ||
-        (runtimeRepairable && localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, hardware) &&
-          hasSufficientDiskSpace(
-            hardware.storage.availableBytes,
-            (getRecommendationEmbeddingModelPath() ? 0 : getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes)) + runtimeDiskReserveBytes
-          ) === true),
-      diskRequirementBytes: (getRecommendationEmbeddingModelPath() ? 0 : getModelDiskRequirement(RECOMMENDATION_EMBEDDING_MODEL.sizeBytes)) + runtimeDiskReserveBytes,
+      installed: jobMatchingModelInstalled,
+      compatible: jobMatchingModelCompatible,
+      installable: jobMatchingModelInstallabilityReason === null,
+      installabilityReason: jobMatchingModelInstallabilityReason,
+      diskEnough: jobMatchingModelDiskEnough,
+      diskRequirementBytes: jobMatchingModelDiskRequirementBytes,
       qualityTier: 'Embedding specialist',
       qualityNote: 'Produces semantic vectors for job and career matching; it does not write resumes or cover letters.'
     },
