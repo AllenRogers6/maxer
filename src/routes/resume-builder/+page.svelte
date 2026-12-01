@@ -171,7 +171,7 @@
     { id: 'projects', title: 'Projects and Selected Work', visible: Boolean(draft.projects), content: draft.projects },
     { id: 'volunteer', title: 'Volunteer Experience', visible: Boolean(draft.volunteerExperience), content: draft.volunteerExperience },
     { id: 'awards', title: 'Awards and Honors', visible: Boolean(draft.awards), content: draft.awards },
-    { id: 'languages', title: 'Languages', visible: Boolean(draft.languages), content: Boolean(draft.languages), content: draft.languages },
+    { id: 'languages', title: 'Languages', visible: Boolean(draft.languages), content: draft.languages },
     { id: 'links', title: 'Professional Links', visible: true, content: '' }
   ]);
 
