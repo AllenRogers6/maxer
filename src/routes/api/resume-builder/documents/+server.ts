@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
 import { saveResumeBuilderDocument, ResumeBuilderDocumentError } from '#lib/server/resume-builder-documents.js';
+import { CV_TEMPLATES } from '#lib/server/document-rendering.js';
 import { resumeDesignOptionsSchema } from '#lib/server/resume-builder-designs.js';
 
 const contentSchema = z.object({
@@ -53,6 +54,8 @@ const sectionsSchema = z.array(z.object({
   }
 });
 
+const cvTemplateIds = new Set(CV_TEMPLATES.map(({ id }) => id));
+
 const schema = z.object({
   id: z.string().uuid().optional(),
   expectedVersion: z.number().int().min(1).optional(),
@@ -64,6 +67,16 @@ const schema = z.object({
   sourceKind: z.enum(['profile', 'uploaded', 'tailoring']).default('profile'),
   sourceId: z.string().uuid().nullable().default(null)
 }).strict().superRefine((value, context) => {
+  const isCvDocument = value.title.startsWith('CV · ');
+  if (isCvDocument !== cvTemplateIds.has(value.template)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['template'],
+      message: isCvDocument
+        ? 'Choose an academic CV template for CV Studio.'
+        : 'Choose a Resume Studio template for a resume document.'
+    });
+  }
   if (value.id && value.expectedVersion === undefined) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['expectedVersion'], message: 'A version is required when updating a saved resume.' });
   }
