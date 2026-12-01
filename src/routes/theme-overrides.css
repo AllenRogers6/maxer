@@ -981,20 +981,24 @@ html[data-theme] .job-safety-severity--warning { color: var(--mx-warning); }
     box-sizing: border-box;
   }
   .global-nav nav.open {
-    display: grid !important;
+    display: flex !important;
     width: 100%;
     min-width: 0;
     max-width: 100%;
     flex: 0 0 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch;
   }
   .global-nav nav.open > a,
   .global-nav nav.open .nav-more,
+  .global-nav nav.open .nav-more > summary,
   .global-nav nav.open .nav-more-menu,
   .global-nav nav.open .nav-more-menu > a {
     width: 100%;
     min-width: 0;
     max-width: 100%;
+    box-sizing: border-box;
     overflow-wrap: anywhere;
   }
 }
