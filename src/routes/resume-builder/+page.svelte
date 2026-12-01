@@ -172,7 +172,8 @@
     { id: 'languages', title: 'Languages', visible: Boolean(draft.languages), content: draft.languages },
     { id: 'volunteer', title: 'Community and Volunteer Service', visible: Boolean(draft.volunteerExperience), content: draft.volunteerExperience },
     { id: 'custom-service', title: 'Professional Memberships and Service', visible: true, content: '' },
-    { id: 'links', title: 'Professional Links', visible: true, content: '' }
+    { id: 'custom-references', title: 'Academic References', visible: false, content: '' },
+    { id: 'links', title: 'Academic Profiles and Identifiers', visible: true, content: '' }
   ] : [
     { id: 'summary', title: 'Professional Summary', visible: true, content: draft.summary },
     { id: 'experience', title: 'Work Experience', visible: true, content: draft.experience },
@@ -187,7 +188,7 @@
   ]);
 
   const contactIconFields: Array<{ id: 'location' | 'email' | 'phone'; label: string }> = [
-    { id: 'location', label: 'Location' },
+    { id: 'location', label: isCvStudio ? 'Institution / location' : 'Location' },
     { id: 'email', label: 'Email' },
     { id: 'phone', label: 'Phone' }
   ];
@@ -636,6 +637,7 @@
       languages: 'Language · Reading / writing / speaking proficiency. Use accurate, defensible proficiency descriptions.',
       volunteer: 'Academic outreach, community scholarship, public engagement, and relevant service · Organization · Role · Dates.',
       'custom-service': 'Editorial boards, peer review, committee work, professional memberships, conference organization, and disciplinary service.',
+      'custom-references': 'Name · Academic title · Institution · Relationship · Professional email. Share references only with their permission.',
       links: 'Add ORCID, Google Scholar, institutional profile, research group, publications repository, and professional website links.'
     };
     return academicPrompts[section.id] ?? 'Add relevant academic and professional evidence. Use one entry per line and include dates or sources where appropriate.';
@@ -1197,7 +1199,7 @@
         <button type="button" aria-pressed={activeEditorTab === 'ai'} class:active={activeEditorTab === 'ai'} onclick={() => activeEditorTab = 'ai'}>AI help</button>
         <button type="button" aria-pressed={activeEditorTab === 'design'} class:active={activeEditorTab === 'design'} onclick={() => activeEditorTab = 'design'}>Design</button>
       </nav>
-      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'personal'} aria-label="Personal information">
+      <section class="panel editor-panel" class:tab-hidden={activeEditorTab !== 'personal'} aria-label={isCvStudio ? 'Academic identity and contact' : 'Personal information'}>
         <div class="panel-heading">
           <div>
             <p class="eyebrow">{isCvStudio ? '01 · ACADEMIC IDENTITY' : '01 · CONTACT'}</p>
@@ -1236,8 +1238,8 @@
             <label>State / province<input bind:value={draft.state} maxlength="100" /></label>
             <label>Postal code<input bind:value={draft.postalCode} maxlength="24" /></label>
             <label>Country<input bind:value={draft.country} maxlength="100" /></label>
-            <label>LinkedIn URL<input type="url" bind:value={draft.linkedinUrl} maxlength="2048" placeholder="https://" /></label>
-            <label>Portfolio URL<input type="url" bind:value={draft.portfolioUrl} maxlength="2048" placeholder="https://" /></label>
+            <label>{isCvStudio ? 'LinkedIn / professional network URL' : 'LinkedIn URL'}<input type="url" bind:value={draft.linkedinUrl} maxlength="2048" placeholder="https://" /></label>
+            <label>{isCvStudio ? 'Academic / professional website URL' : 'Portfolio URL'}<input type="url" bind:value={draft.portfolioUrl} maxlength="2048" placeholder="https://" /></label>
             <label>GitHub URL<input type="url" bind:value={draft.githubUrl} maxlength="2048" placeholder="https://" /></label>
           </div>
           <label>{isCvStudio ? 'Scholarly profiles and identifiers' : 'Other links'}
