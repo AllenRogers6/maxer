@@ -594,9 +594,10 @@ if (!gotLock) {
         }
         const configuredOrigin = explicitUrl ? new URL(explicitUrl).origin : getCliConfiguredUrl();
         const existingOrigin = await findExistingServer(configuredOrigin);
+        const runtimeActiveOrigin = existingOrigin ?? await findExistingServer();
         const origin = existingOrigin ?? configuredOrigin ?? (serverRequired ? await startServer() :
           (DEV_URL || `http://127.0.0.1:${app.isPackaged ? 4173 : 5173}`));
-        const restoreBlocked = command === 'backup' && action === 'restore' && Boolean(existingOrigin);
+        const restoreBlocked = command === 'backup' && action === 'restore' && Boolean(runtimeActiveOrigin);
         const exitCode = await runMaxerCli(cliArgs, {
           appRoot: APP_ROOT,
           dataDirectory: getDataDirectory(),
@@ -610,10 +611,10 @@ if (!gotLock) {
           origin,
           safeStorage,
           restoreBlocked,
-          runtimeActive: Boolean(existingOrigin),
+          runtimeActive: Boolean(runtimeActiveOrigin),
           version: app.getVersion(),
           configureDatabaseEncryption: async (enabled) => {
-            if (existingOrigin) throw new Error('Close the Maxer desktop app and stop its server before changing database encryption.');
+            if (runtimeActiveOrigin) throw new Error('Close the Maxer desktop app and stop its server before changing database encryption.');
             const databasePath = join(getDataDirectory(), 'maxer.sqlite');
             const sqliteHeader = Buffer.from('SQLite format 3\0', 'binary');
             const databaseHeader = existsSync(databasePath) ? readDatabaseHeader(databasePath) : null;
