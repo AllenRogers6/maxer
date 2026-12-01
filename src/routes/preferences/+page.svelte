@@ -847,6 +847,8 @@
     return model.tasks.some((task) => terms.test(task));
   });
   $: localAiWizardSelectedModel = localAiOverview.models.find((model) => model.id === localAiWizardModelId);
+  $: localAiWizardModelOnly = localAiWizardTask !== 'job-matching' && Boolean(localAiWizardSelectedModel) &&
+    (!localAiWizardSelectedModel.compatible || !localAiOverview.runtimeRepairable || !localAiOverview.inferencePlatform.supported);
   $: localAiWizardCanInstall = localAiWizardTask === 'job-matching'
     ? localAiOverview.inferencePlatform.supported && localAiOverview.jobMatchingModel.installable
     : Boolean(localAiWizardSelectedModel?.installable);
@@ -1104,8 +1106,7 @@
       localAiWizardBusy = false;
       return;
     }
-    const modelOnly = !jobMatchingOnly && Boolean(localAiWizardSelectedModel) &&
-      (!localAiWizardSelectedModel.compatible || !localAiOverview.runtimeRepairable || !localAiOverview.inferencePlatform.supported);
+    const modelOnly = localAiWizardModelOnly;
     localAiWizardEnableSemanticAfterInstall = jobMatchingOnly ||
       (!modelOnly && localAiWizardIncludeJobMatching && localAiOverview.jobMatchingModel.installable);
     try {
@@ -1654,7 +1655,9 @@
           {#if !localAiWizardSelectedModel.compatible}<p class="notice" role="status">This model will still be downloaded and verified. Maxer will not launch it while detected RAM or CPU resources are insufficient.</p>{/if}
         {/if}
         <p><strong>Runtime:</strong>
-          {#if localAiOverview.runtimeVerified}
+          {#if localAiWizardModelOnly}
+            Runtime installation and approval are not part of this download. Configure and verify a supported runtime separately before running the model.
+          {:else if localAiOverview.runtimeVerified}
             The configured llama.cpp executable passed its SHA-256 check and will be reused.
           {:else if localAiOverview.runtimeInstalled && localAiOverview.runtimeRepairable}
             The managed executable failed its SHA-256 check and will be replaced with a fresh official build.
@@ -1675,8 +1678,8 @@
         <p class="fine-print">Model downloads are independent of runtime installation and RAM estimates. Maxer verifies pinned revisions, declared licenses, SHA-256 digests, and GGUF headers, then stores files in its private data directory. Runtime approval and inference tests are required separately before a downloaded model can run.</p>
         <div class="job-actions">
           <button class="secondary" type="button" onclick={() => localAiWizardStep = 2} disabled={localAiWizardBusy}>Back</button>
-          <button class="primary" type="button" onclick={startLocalAiWizardInstall} disabled={localAiWizardBusy || !localAiWizardCanInstall || (localAiWizardIncludeJobMatching && !localAiOverview.jobMatchingModel.installable)}>
-            {localAiWizardBusy ? 'Starting…' : localAiWizardSelectedModel && (!localAiWizardSelectedModel.compatible || !localAiOverview.runtimeRepairable || !localAiOverview.inferencePlatform.supported) ? 'Download model' : 'Install and configure Maxer'}
+          <button class="primary" type="button" onclick={startLocalAiWizardInstall} disabled={localAiWizardBusy || !localAiWizardCanInstall || (!localAiWizardModelOnly && localAiWizardIncludeJobMatching && !localAiOverview.jobMatchingModel.installable)}>
+            {localAiWizardBusy ? 'Starting…' : localAiWizardModelOnly ? 'Download model' : 'Install and configure Maxer'}
           </button>
         </div>
       </div>
