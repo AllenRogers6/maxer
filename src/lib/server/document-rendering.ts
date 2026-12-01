@@ -96,7 +96,7 @@ type TemplateStyle = {
   titleAlignment: 'left' | 'center'; headingAlignment: 'left' | 'center' | 'right';
   dateAlignment: 'left' | 'center' | 'right'; bulletStyle: 'disc' | 'square' | 'dash' | 'arrow' | 'numbered';
   bulletIndent: number; subtitleRule: boolean; headingRule: boolean;
-  layout: 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline';
+  layout: 'ats' | 'modern' | 'compact' | 'executive' | 'sidebar' | 'minimal' | 'serif' | 'bold' | 'timeline' | 'academic' | 'research' | 'faculty' | 'international' | 'scholar' | 'comprehensive' | 'cv-custom';
   pageBackgroundHex: string; pattern: 'none' | 'dots' | 'grid' | 'diagonal' | 'crosshatch' | 'waves';
   patternHex: string; frame: 'none' | 'thin' | 'double' | 'corners'; frameHex: string; frameWidth: number;
   structure: 'single' | 'left-rail' | 'right-rail' | 'top-band';
@@ -120,13 +120,13 @@ const TEMPLATE_STYLES: Record<ResumeTemplate, TemplatePreset> = {
   bold: { margin: 50, titleSize: 25, subtitleSize: 9, headingSize: 10.5, bodySize: 9.3, titleColor: '0.12 0.10 0.22', accentColor: '0.35 0.16 0.61', bodyColor: '0.13 0.13 0.18', titleHex: '1F1938', accentHex: '59299C', bodyHex: '22202C', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 3, lineSpacing: 1.4, headerStyle: 'banner', headingCase: 'uppercase', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'bold' },
   timeline: { margin: 50, titleSize: 24, subtitleSize: 9, headingSize: 10.2, bodySize: 9.1, titleColor: '0.08 0.23 0.18', accentColor: '0.09 0.39 0.29', bodyColor: '0.12 0.18 0.16', titleHex: '153B2F', accentHex: '17644A', bodyHex: '202E28', headingBefore: 9, paragraphAfter: 4.5, bulletAfter: 2.5, lineSpacing: 1.4, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'timeline' },
   custom: { margin: 48, titleSize: 27, subtitleSize: 9.2, headingSize: 11, bodySize: 9.4, titleColor: '0.10 0.12 0.20', accentColor: '0.25 0.28 0.65', bodyColor: '0.13 0.15 0.19', titleHex: '191F33', accentHex: '4047A8', bodyHex: '212630', headingBefore: 9, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.42, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'ats' },
-  academic: { margin: 58, titleSize: 25, subtitleSize: 8.8, headingSize: 10.8, bodySize: 9.6, titleColor: '0.16 0.13 0.12', accentColor: '0.42 0.29 0.24', bodyColor: '0.19 0.17 0.15', titleHex: '29211F', accentHex: '6B4A3E', bodyHex: '302B28', headingBefore: 12, paragraphAfter: 5.5, bulletAfter: 3, lineSpacing: 1.5, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: true, headingRule: true, showPageNumbers: true, layout: 'serif' },
-  research: { margin: 62, titleSize: 24, subtitleSize: 8.8, headingSize: 10.5, bodySize: 9.7, titleColor: '0.12 0.17 0.21', accentColor: '0.23 0.34 0.41', bodyColor: '0.19 0.22 0.25', titleHex: '1E2C36', accentHex: '3A5668', bodyHex: '303840', headingBefore: 14, paragraphAfter: 6.5, bulletAfter: 3, lineSpacing: 1.55, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'minimal' },
-  faculty: { margin: 60, titleSize: 26, subtitleSize: 9, headingSize: 11.2, bodySize: 9.8, titleColor: '0.13 0.20 0.27', accentColor: '0.19 0.29 0.40', bodyColor: '0.17 0.21 0.25', titleHex: '203246', accentHex: '314B65', bodyHex: '2B3540', headingBefore: 13, paragraphAfter: 6, bulletAfter: 4, lineSpacing: 1.5, headerStyle: 'banner', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'executive' },
-  international: { margin: 54, titleSize: 23, subtitleSize: 8.6, headingSize: 10.5, bodySize: 9.5, titleColor: '0.12 0.18 0.24', accentColor: '0.29 0.38 0.46', bodyColor: '0.19 0.22 0.26', titleHex: '1E2D3C', accentHex: '4B6175', bodyHex: '303943', headingBefore: 11, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.46, headerStyle: 'rule', headingCase: 'title', pageWidth: 595.28, pageHeight: 841.89, pageSize: 'a4', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'ats' },
-  scholar: { margin: 54, titleSize: 25, subtitleSize: 9, headingSize: 10.8, bodySize: 9.6, titleColor: '0.09 0.22 0.21', accentColor: '0.19 0.37 0.36', bodyColor: '0.16 0.23 0.22', titleHex: '173936', accentHex: '315F5B', bodyHex: '293A38', headingBefore: 12, paragraphAfter: 5.5, bulletAfter: 3, lineSpacing: 1.5, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'modern' },
-  comprehensive: { margin: 48, titleSize: 23, subtitleSize: 8.5, headingSize: 10.2, bodySize: 9.25, titleColor: '0.13 0.17 0.23', accentColor: '0.27 0.34 0.42', bodyColor: '0.19 0.22 0.26', titleHex: '202C3A', accentHex: '44566C', bodyHex: '303943', headingBefore: 9, paragraphAfter: 3.5, bulletAfter: 2, lineSpacing: 1.4, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'compact' },
-  'cv-custom': { margin: 52, titleSize: 27, subtitleSize: 9, headingSize: 11, bodySize: 9.6, titleColor: '0.12 0.19 0.23', accentColor: '0.33 0.42 0.47', bodyColor: '0.18 0.23 0.25', titleHex: '1E313A', accentHex: '536B77', bodyHex: '2E3A40', headingBefore: 12, paragraphAfter: 5.5, bulletAfter: 3, lineSpacing: 1.5, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'ats' }
+  academic: { margin: 58, titleSize: 25, subtitleSize: 8.8, headingSize: 10.8, bodySize: 9.6, titleColor: '0.16 0.13 0.12', accentColor: '0.42 0.29 0.24', bodyColor: '0.19 0.17 0.15', titleHex: '29211F', accentHex: '6B4A3E', bodyHex: '302B28', headingBefore: 12, paragraphAfter: 5.5, bulletAfter: 3, lineSpacing: 1.5, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: true, headingRule: true, showPageNumbers: true, layout: 'academic' },
+  research: { margin: 62, titleSize: 24, subtitleSize: 8.8, headingSize: 10.5, bodySize: 9.7, titleColor: '0.12 0.17 0.21', accentColor: '0.23 0.34 0.41', bodyColor: '0.19 0.22 0.25', titleHex: '1E2C36', accentHex: '3A5668', bodyHex: '303840', headingBefore: 14, paragraphAfter: 6.5, bulletAfter: 3, lineSpacing: 1.55, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'research' },
+  faculty: { margin: 60, titleSize: 26, subtitleSize: 9, headingSize: 11.2, bodySize: 9.8, titleColor: '0.13 0.20 0.27', accentColor: '0.19 0.29 0.40', bodyColor: '0.17 0.21 0.25', titleHex: '203246', accentHex: '314B65', bodyHex: '2B3540', headingBefore: 13, paragraphAfter: 6, bulletAfter: 4, lineSpacing: 1.5, headerStyle: 'banner', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: false, showPageNumbers: true, layout: 'faculty' },
+  international: { margin: 54, titleSize: 23, subtitleSize: 8.6, headingSize: 10.5, bodySize: 9.5, titleColor: '0.12 0.18 0.24', accentColor: '0.29 0.38 0.46', bodyColor: '0.19 0.22 0.26', titleHex: '1E2D3C', accentHex: '4B6175', bodyHex: '303943', headingBefore: 11, paragraphAfter: 5, bulletAfter: 3, lineSpacing: 1.46, headerStyle: 'rule', headingCase: 'title', pageWidth: 595.28, pageHeight: 841.89, pageSize: 'a4', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'international' },
+  scholar: { margin: 54, titleSize: 25, subtitleSize: 9, headingSize: 10.8, bodySize: 9.6, titleColor: '0.09 0.22 0.21', accentColor: '0.19 0.37 0.36', bodyColor: '0.16 0.23 0.22', titleHex: '173936', accentHex: '315F5B', bodyHex: '293A38', headingBefore: 12, paragraphAfter: 5.5, bulletAfter: 3, lineSpacing: 1.5, headerStyle: 'rule', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'scholar' },
+  comprehensive: { margin: 48, titleSize: 23, subtitleSize: 8.5, headingSize: 10.2, bodySize: 9.25, titleColor: '0.13 0.17 0.23', accentColor: '0.27 0.34 0.42', bodyColor: '0.19 0.22 0.26', titleHex: '202C3A', accentHex: '44566C', bodyHex: '303943', headingBefore: 9, paragraphAfter: 3.5, bulletAfter: 2, lineSpacing: 1.4, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'left', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'comprehensive' },
+  'cv-custom': { margin: 52, titleSize: 27, subtitleSize: 9, headingSize: 11, bodySize: 9.6, titleColor: '0.12 0.19 0.23', accentColor: '0.33 0.42 0.47', bodyColor: '0.18 0.23 0.25', titleHex: '1E313A', accentHex: '536B77', bodyHex: '2E3A40', headingBefore: 12, paragraphAfter: 5.5, bulletAfter: 3, lineSpacing: 1.5, headerStyle: 'plain', headingCase: 'title', pageWidth: LETTER_WIDTH, pageHeight: LETTER_HEIGHT, pageSize: 'letter', titleAlignment: 'center', subtitleRule: false, headingRule: true, showPageNumbers: true, layout: 'cv-custom' }
 };
 
 function colorStyle(value: string | undefined, fallbackHex: string, fallbackRgb: string): { hex: string; rgb: string } {
@@ -1030,7 +1030,7 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
   let y = style.pageHeight - style.margin;
   const leftRail = style.structure === 'left-rail' ? 18 : 0;
   const rightRail = style.structure === 'right-rail' ? 18 : 0;
-  const contentLeft = style.margin + (style.layout === 'sidebar' ? 22 : style.layout === 'timeline' ? 15 : 0) + leftRail;
+  const contentLeft = style.margin + (style.layout === 'sidebar' ? 22 : style.layout === 'timeline' || style.layout === 'research' ? 15 : 0) + leftRail;
   const contentWidth = style.pageWidth - contentLeft - style.margin - rightRail;
   const patternRgb = colorStyle('#' + style.patternHex, style.patternHex, '0.906 0.925 0.949').rgb;
   const backgroundRgb = colorStyle('#' + style.pageBackgroundHex, style.pageBackgroundHex, '1 1 1').rgb;
@@ -1088,6 +1088,19 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     if (style.layout === 'sidebar') commands.push(style.accentColor + ' rg 0 0 14 ' + height.toFixed(2) + ' re f');
     if (style.layout === 'bold') commands.push(style.accentColor + ' rg 0 ' + (height - 9).toFixed(2) + ' ' + width.toFixed(2) + ' 9 re f');
     if (style.layout === 'timeline') commands.push(style.accentColor + ' RG 1 w ' + (style.margin + 3) + ' ' + (style.margin - 12) + ' m ' + (style.margin + 3) + ' ' + (height - style.margin + 8) + ' l S');
+    if (style.layout === 'academic') {
+      commands.push(style.accentColor + ' RG 0.75 w ' + (style.margin + 34) + ' ' + (height - style.margin + 10) + ' m ' + (width - style.margin - 34) + ' ' + (height - style.margin + 10) + ' l S');
+      commands.push(style.accentColor + ' RG 0.35 w ' + (style.margin + 48) + ' ' + (height - style.margin + 6) + ' m ' + (width - style.margin - 48) + ' ' + (height - style.margin + 6) + ' l S');
+    }
+    if (style.layout === 'research') {
+      commands.push(style.accentColor + ' RG 0.85 w ' + (style.margin + 3) + ' ' + style.margin + ' m ' + (style.margin + 3) + ' ' + (height - style.margin) + ' l S');
+    }
+    if (style.layout === 'scholar') {
+      commands.push(style.accentColor + ' rg ' + style.margin + ' ' + (height - style.margin + 12) + ' 72 3 re f');
+    }
+    if (style.layout === 'comprehensive') {
+      commands.push(style.accentColor + ' RG 0.5 w ' + (width - style.margin + 7) + ' ' + (style.margin - 4) + ' m ' + (width - style.margin + 7) + ' ' + (height - style.margin + 4) + ' l S');
+    }
   };
   addPageDecoration();
   const lineHeight = (size: number) => size * style.lineSpacing;
@@ -1220,10 +1233,12 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
         commands.push(sectionRgb + ' rg ' + (contentLeft - 3) + ' ' + (y - bandHeight + 1).toFixed(2) + ' ' + (contentWidth + 6).toFixed(2) + ' ' + bandHeight.toFixed(2) + ' re f');
       } else if (style.sectionStyle === 'outlined') {
         commands.push(style.accentColor + ' RG 0.75 w ' + (contentLeft - 3) + ' ' + (y - bandHeight + 1).toFixed(2) + ' ' + (contentWidth + 6).toFixed(2) + ' ' + bandHeight.toFixed(2) + ' re S');
-      } else if (style.sectionStyle === 'left-accent' || style.layout === 'timeline') {
+      } else if (style.sectionStyle === 'left-accent' || style.layout === 'timeline' || style.layout === 'research') {
         commands.push(style.accentColor + ' rg ' + (contentLeft - 4) + ' ' + (y - bandHeight + 1).toFixed(2) + ' 3 ' + bandHeight.toFixed(2) + ' re f');
       }
       if (style.layout === 'timeline') commands.push(style.accentColor + ' rg ' + (style.margin + 0.5) + ' ' + (y - 3).toFixed(2) + ' 5 5 re f');
+      if (style.layout === 'research') commands.push(style.accentColor + ' rg ' + (style.margin + 0.7) + ' ' + (y - 3).toFixed(2) + ' 4.5 4.5 re f');
+      if (style.layout === 'academic') commands.push(style.accentColor + ' RG 0.4 w ' + (contentLeft + 4) + ' ' + (y - bandHeight - 2).toFixed(2) + ' ' + (contentWidth - 8).toFixed(2) + ' 0 re S');
     }
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
@@ -1498,10 +1513,16 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
   const headingSides = '<w:top w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/><w:left w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/><w:right w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/>';
   const headingBorder = style.sectionStyle === 'outlined'
     ? '<w:pBdr>' + headingSides + '</w:pBdr>'
-    : style.sectionStyle === 'left-accent' || style.layout === 'timeline'
-      ? '<w:pBdr><w:left w:val="single" w:sz="18" w:space="7" w:color="' + style.accentHex + '"/></w:pBdr>'
-      : style.sectionStyle === 'underline' || style.headingRule
-        ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
+    : style.layout === 'research'
+      ? '<w:pBdr><w:left w:val="single" w:sz="18" w:space="7" w:color="' + style.accentHex + '"/><w:bottom w:val="single" w:sz="4" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>'
+      : style.layout === 'academic'
+        ? '<w:pBdr><w:bottom w:val="double" w:sz="5" w:space="4" w:color="' + style.accentHex + '"/></w:pBdr>'
+        : style.layout === 'scholar'
+          ? '<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="4" w:color="' + style.accentHex + '"/></w:pBdr>'
+          : style.sectionStyle === 'left-accent' || style.layout === 'timeline'
+            ? '<w:pBdr><w:left w:val="single" w:sz="18" w:space="7" w:color="' + style.accentHex + '"/></w:pBdr>'
+            : style.sectionStyle === 'underline' || style.headingRule
+              ? '<w:pBdr><w:bottom w:val="single" w:sz="5" w:space="3" w:color="' + style.accentHex + '"/></w:pBdr>' : '';
   const wordPattern = style.pattern === 'dots' ? 'pct10'
     : style.pattern === 'grid' || style.pattern === 'crosshatch' ? 'cross'
     : style.pattern === 'diagonal' ? 'diagStripe'
