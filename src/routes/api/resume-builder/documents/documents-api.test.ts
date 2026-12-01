@@ -157,6 +157,47 @@ describe('saved resume document API and preview', () => {
     expect(missing.status).toBe(404);
   });
 
+  it('saves a CV with academic sections as a separate versioned document', async () => {
+    const cvSections = [
+      { id: 'summary', title: 'Professional Profile', visible: true },
+      { id: 'education', title: 'Education and Academic Qualifications', visible: true },
+      { id: 'experience', title: 'Academic and Professional Appointments', visible: true },
+      { id: 'custom-publications', title: 'Publications', visible: true, content: 'Taylor, J. (2025). A documented research contribution.' },
+      { id: 'custom-teaching', title: 'Teaching and Mentoring', visible: true, content: 'Peer tutoring and introductory workshop facilitation.' },
+      { id: 'custom-grants', title: 'Grants and Fellowships', visible: true, content: 'Departmental research fellowship.' }
+    ];
+    const created = await saveDocument(event(1, documentInput({
+      title: 'CV · Jordan Taylor',
+      content: {
+        ...content,
+        targetTitle: '',
+        targetEmployer: '',
+        summary: 'Research and academic profile.',
+        experience: 'Research Assistant | Example University | 2023-2025\\nSupported literature review and data collection.'
+      },
+      sections: cvSections
+    })));
+    expect(created.status).toBe(201);
+    const document = (await created.json()).document as {
+      id: string;
+      title: string;
+      version: number;
+      sections: Array<{ id: string; content?: string }>;
+    };
+    expect(document).toMatchObject({
+      title: 'CV · Jordan Taylor',
+      version: 1,
+      sections: expect.arrayContaining([
+        expect.objectContaining({ id: 'custom-publications', content: 'Taylor, J. (2025). A documented research contribution.' }),
+        expect.objectContaining({ id: 'custom-teaching' }),
+        expect.objectContaining({ id: 'custom-grants' })
+      ])
+    });
+    const preview = await previewDocument(event(1, undefined, document.id));
+    expect(preview.status).toBe(200);
+    expect(Buffer.from(await preview.arrayBuffer()).subarray(0, 5).toString('ascii')).toBe('%PDF-');
+  });
+
   it('renders a private PDF preview and returns a safe error for a corrupted saved snapshot', async () => {
     const created = await saveDocument(event(1, documentInput()));
     expect(created.status).toBe(201);
