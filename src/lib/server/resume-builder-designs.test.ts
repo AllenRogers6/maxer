@@ -118,6 +118,37 @@ describe('saved Resume Studio designs', () => {
     expect(deleteResumeBuilderDesign('00000000-0000-4000-8000-000000000000')).toBe(false);
   });
 
+  it('keeps CV and Resume design libraries isolated', () => {
+    const resumeDesign = saveResumeBuilderDesign({
+      studioKind: 'resume',
+      name: 'Resume layout',
+      description: '',
+      template: 'modern',
+      design
+    });
+    const cvDesign = saveResumeBuilderDesign({
+      studioKind: 'cv',
+      name: 'Academic CV layout',
+      description: '',
+      template: 'serif',
+      design
+    });
+
+    expect(listResumeBuilderDesigns('resume')).toEqual([resumeDesign]);
+    expect(listResumeBuilderDesigns('cv')).toEqual([cvDesign]);
+    expect(deleteResumeBuilderDesign(resumeDesign.id, 'cv')).toBe(false);
+    expect(() => saveResumeBuilderDesign({
+      id: resumeDesign.id,
+      studioKind: 'cv',
+      expectedVersion: resumeDesign.version,
+      name: 'Cross-studio overwrite',
+      description: '',
+      template: 'serif',
+      design
+    })).toThrowError(ResumeBuilderDesignError);
+    expect(getResumeBuilderDesign(resumeDesign.id)).toEqual(resumeDesign);
+  });
+
   it('accepts a blank custom canvas and defaults missing new options for older designs', () => {
     const parsed = resumeDesignOptionsSchema.safeParse(design);
     expect(parsed).toMatchObject({
