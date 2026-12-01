@@ -7,7 +7,7 @@ const schema = z.object({
   repository: z.string().min(3).max(200),
   revision: z.string().regex(/^[a-fA-F0-9]{7,64}$/),
   filename: z.string().min(5).max(240),
-  sizeBytes: z.number().int().min(1024 * 1024).max(24 * 1024 * 1024 * 1024),
+  sizeBytes: z.number().int().min(1024 * 1024).max(Number.MAX_SAFE_INTEGER),
   sha256: z.string().regex(/^[a-fA-F0-9]{64}$/),
   license: z.string().min(1).max(80),
   licenseAccepted: z.literal(true)
