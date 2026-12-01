@@ -18,6 +18,9 @@ const contactIconSchema = z.object({
   email: iconSchema.optional(),
   phone: iconSchema.optional()
 }).strict();
+const cvTemplateIds = new Set([
+  'academic', 'research', 'faculty', 'international', 'scholar', 'comprehensive', 'cv-custom'
+]);
 
 export const resumeDesignOptionsSchema = z.object({
   accentColor: z.string().regex(/^#[0-9a-f]{6}$/i),
@@ -64,6 +67,16 @@ export const resumeBuilderDesignSchema = z.object({
   studioKind: studioKindSchema.default('resume'),
   design: resumeDesignOptionsSchema
 }).strict().superRefine((value, context) => {
+  const isCvTemplate = cvTemplateIds.has(value.template);
+  if ((value.studioKind === 'cv') !== isCvTemplate) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['template'],
+      message: value.studioKind === 'cv'
+        ? 'Choose an academic CV template for CV Studio.'
+        : 'Choose a Resume Studio template for Resume Studio.'
+    });
+  }
   if (value.id && value.expectedVersion === undefined) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
