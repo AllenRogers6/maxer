@@ -907,7 +907,7 @@ describe('Hugging Face GGUF integrity metadata', () => {
     try {
       await startLocalAiInstall('embedding-model');
       await vi.waitFor(() => expect(getLocalAiInstallState()?.status).toBe('completed'), { timeout: 5000 });
-      const installedPath = getRecommendationEmbeddingModelPath();
+      const installedPath = getRecommendationEmbeddingModelPath()!;
       expect(installedPath).toContain('/local-ai/models/recommendation-embeddings/');
       expect(existsSync(installedPath)).toBe(true);
       const sidecar = await import('node:fs/promises').then((fs) => fs.readFile(installedPath + '.sha256', 'utf8'));
