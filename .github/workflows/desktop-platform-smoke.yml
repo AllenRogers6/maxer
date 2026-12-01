@@ -90,6 +90,15 @@ jobs:
         if: runner.os != 'Windows'
         run: python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
 
+      - name: Build macOS Pillow with RAQM support
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          brew install pkgconf
+          python -m pip install --disable-pip-version-check --force-reinstall --no-binary=Pillow Pillow==13.0.0
+        env:
+          PKG_CONFIG_PATH: /opt/homebrew/lib/pkgconfig:/opt/homebrew/opt/libraqm/lib/pkgconfig:/opt/homebrew/opt/harfbuzz/lib/pkgconfig:/opt/homebrew/opt/fribidi/lib/pkgconfig
+
       - name: Verify Pillow RAQM support
         if: runner.os != 'Windows'
         run: python -c "from PIL import features; enabled = features.check_feature('raqm'); print('Pillow RAQM support:', enabled); assert enabled"
