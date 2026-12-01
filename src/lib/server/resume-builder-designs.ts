@@ -4,6 +4,9 @@ import { ICON_OPTIONS } from '#lib/ui/icons.js';
 import { getDatabase } from './db/index.js';
 import type { ResumeDesignOptions, ResumeTemplate } from './document-rendering.js';
 
+export type ResumeBuilderStudioKind = 'resume' | 'cv';
+
+const studioKindSchema = z.enum(['resume', 'cv']);
 const templateSchema = z.enum(['ats', 'modern', 'compact', 'executive', 'sidebar', 'minimal', 'serif', 'bold', 'timeline', 'custom']);
 const iconSchema = z.union([z.literal('none'), z.enum(ICON_OPTIONS)]);
 const sectionIconSchema = z.record(
@@ -58,6 +61,7 @@ export const resumeBuilderDesignSchema = z.object({
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(240).default(''),
   template: templateSchema,
+  studioKind: studioKindSchema.default('resume'),
   design: resumeDesignOptionsSchema
 }).strict().superRefine((value, context) => {
   if (value.id && value.expectedVersion === undefined) {
@@ -71,6 +75,7 @@ export const resumeBuilderDesignSchema = z.object({
 
 export interface ResumeBuilderDesign {
   id: string;
+  studioKind: ResumeBuilderStudioKind;
   name: string;
   description: string;
   template: ResumeTemplate;
@@ -82,6 +87,7 @@ export interface ResumeBuilderDesign {
 
 export interface SaveResumeBuilderDesignInput {
   id?: string;
+  studioKind?: ResumeBuilderStudioKind;
   expectedVersion?: number;
   name: string;
   description: string;
@@ -98,6 +104,7 @@ export class ResumeBuilderDesignError extends Error {
 
 interface ResumeBuilderDesignRow {
   id: string;
+  studio_kind: ResumeBuilderStudioKind;
   name: string;
   description: string;
   template: ResumeTemplate;
@@ -110,6 +117,7 @@ interface ResumeBuilderDesignRow {
 function parseDesign(row: ResumeBuilderDesignRow): ResumeBuilderDesign {
   return {
     id: row.id,
+    studioKind: row.studio_kind,
     name: row.name,
     description: row.description,
     template: row.template,
@@ -123,16 +131,16 @@ function parseDesign(row: ResumeBuilderDesignRow): ResumeBuilderDesign {
 function findDesign(id: string): ResumeBuilderDesignRow | undefined {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
   return getDatabase().sqlite.prepare(
-    'SELECT id, name, description, template, design_json, version, created_at, updated_at ' +
+    'SELECT id, studio_kind, name, description, template, design_json, version, created_at, updated_at ' +
     'FROM resume_builder_designs WHERE id = ?'
   ).get(id) as ResumeBuilderDesignRow | undefined;
 }
 
-export function listResumeBuilderDesigns(): ResumeBuilderDesign[] {
+export function listResumeBuilderDesigns(studioKind: ResumeBuilderStudioKind = 'resume'): ResumeBuilderDesign[] {
   const rows = getDatabase().sqlite.prepare(
-    'SELECT id, name, description, template, design_json, version, created_at, updated_at ' +
-    'FROM resume_builder_designs ORDER BY updated_at DESC, name COLLATE NOCASE, id'
-  ).all() as ResumeBuilderDesignRow[];
+    'SELECT id, studio_kind, name, description, template, design_json, version, created_at, updated_at ' +
+    'FROM resume_builder_designs WHERE studio_kind = ? ORDER BY updated_at DESC, name COLLATE NOCASE, id'
+  ).all(studioKind) as ResumeBuilderDesignRow[];
   return rows.map(parseDesign);
 }
 
@@ -152,8 +160,8 @@ export function saveResumeBuilderDesign(input: SaveResumeBuilderDesignInput): Re
     }
     const updated = sqlite.prepare(
       'UPDATE resume_builder_designs SET name = ?, description = ?, template = ?, design_json = ?, ' +
-      'version = version + 1, updated_at = ? WHERE id = ? AND version = ?'
-    ).run(name, description, input.template, designJson, timestamp, input.id, input.expectedVersion);
+      'version = version + 1, updated_at = ? WHERE id = ? AND studio_kind = ? AND version = ?'
+    ).run(name, description, input.template, designJson, timestamp, input.id, input.studioKind ?? 'resume', input.expectedVersion);
     if (updated.changes !== 1) {
       throw new ResumeBuilderDesignError('This design changed in another editor or was deleted. Reload it before saving.', 409);
     }
@@ -164,9 +172,9 @@ export function saveResumeBuilderDesign(input: SaveResumeBuilderDesignInput): Re
 
   const id = randomUUID();
   sqlite.prepare(
-    'INSERT INTO resume_builder_designs (id, name, description, template, design_json, version, created_at, updated_at) ' +
-    'VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
-  ).run(id, name, description, input.template, designJson, timestamp, timestamp);
+    'INSERT INTO resume_builder_designs (id, studio_kind, name, description, template, design_json, version, created_at, updated_at) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)'
+  ).run(id, input.studioKind ?? 'resume', name, description, input.template, designJson, timestamp, timestamp);
   const saved = getResumeBuilderDesign(id);
   if (!saved) throw new ResumeBuilderDesignError('The saved design could not be reopened.', 500);
   return saved;
@@ -177,7 +185,7 @@ export function getResumeBuilderDesign(id: string): ResumeBuilderDesign | null {
   return row ? parseDesign(row) : null;
 }
 
-export function deleteResumeBuilderDesign(id: string): boolean {
+export function deleteResumeBuilderDesign(id: string, studioKind: ResumeBuilderStudioKind = 'resume'): boolean {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
-  return getDatabase().sqlite.prepare('DELETE FROM resume_builder_designs WHERE id = ?').run(id).changes === 1;
+  return getDatabase().sqlite.prepare('DELETE FROM resume_builder_designs WHERE id = ? AND studio_kind = ?').run(id, studioKind).changes === 1;
 }
