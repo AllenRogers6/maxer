@@ -1010,6 +1010,7 @@
   }
 
   function addCustomSection() {
+    if (sections.length >= 40) return;
     customSectionCount += 1;
     sections = [...sections, {
       id: 'custom-' + customSectionCount,
@@ -1183,7 +1184,8 @@
             </article>
           {/each}
         </div>
-        <button class="secondary add-section-button" type="button" onclick={addCustomSection}>＋ Add custom section</button>
+        <button class="secondary add-section-button" type="button" onclick={addCustomSection} disabled={sections.length >= 40}>＋ Add custom section</button>
+        {#if sections.length >= 40}<p class="fine-print">This document has reached the 40-section limit.</p>{/if}
       </section>
 
       <section class="panel editor-panel ai-editor-panel" class:tab-hidden={activeEditorTab !== 'ai'} aria-label={'AI ' + documentKindLabel.toLowerCase() + ' assistant'}>
