@@ -11,6 +11,7 @@ const appStyles = readFileSync(new URL('../../routes/app.css', import.meta.url),
 const shellLayoutStyles = readFileSync(new URL('../../routes/shell-layout.css', import.meta.url), 'utf8');
 const designStyles = readFileSync(new URL('../../routes/design-system.css', import.meta.url), 'utf8');
 const themeOverrides = readFileSync(new URL('../../routes/theme-overrides.css', import.meta.url), 'utf8');
+const motionStyles = readFileSync(new URL('../../routes/motion-system.css', import.meta.url), 'utf8');
 const homePage = readFileSync(new URL('../../routes/+page.svelte', import.meta.url), 'utf8');
 const preferencesPage = readFileSync(new URL('../../routes/preferences/+page.svelte', import.meta.url), 'utf8');
 const resumesPage = readFileSync(new URL('../../routes/resumes/+page.svelte', import.meta.url), 'utf8');
@@ -516,6 +517,16 @@ describe('application UI consistency', () => {
     expect(designStyles).not.toMatch(deprecatedVariables);
     expect(themeOverrides).not.toMatch(deprecatedVariables);
     expect(appStyles).not.toMatch(deprecatedVariables);
+  });
+
+  it('keeps shared button, panel, navigation, and motion rules single-owned', () => {
+    expect(themeOverrides).not.toContain('.danger-button { border-color: var(--mx-danger);');
+    expect(themeOverrides).not.toContain('.panel { padding: clamp(');
+    expect(themeOverrides).not.toContain('.mobile-bottom-nav { display: none; }');
+    expect(themeOverrides).not.toContain('.global-nav nav .nav-more > summary::-webkit-details-marker');
+    expect(themeOverrides).not.toContain('.mobile-bottom-nav a.active {');
+    expect(designStyles).not.toContain('html[data-motion="off"]');
+    expect(motionStyles).toContain('html[data-motion="off"]');
   });
 
   it('keeps retired shell selectors out of all active global stylesheets', () => {
