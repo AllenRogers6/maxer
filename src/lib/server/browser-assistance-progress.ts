@@ -558,6 +558,7 @@ export async function advanceApplicationFormStepForSession(applicationId: string
       const containerLabel = container && (containerControls.length === 1 || choiceGroup)
         ? container.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
         : '';
+      // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
       const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
       const role = control.getAttribute('role') ?? '';
       const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
