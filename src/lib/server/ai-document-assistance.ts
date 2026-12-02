@@ -797,7 +797,13 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       updateOutcome('succeeded');
       return { content: result.data.revised, provider: providerInfo.label };
     }
-    throw new AiAssistanceError('The AI response could not pass Maxer’s resume accuracy checks. Your original section has not been changed.', 422, validationFailureCode);
+    throw new AiAssistanceError(
+      validationFailureCode === 'unchanged_section'
+        ? 'The AI model returned no meaningful change for this section. Your original content is unchanged.'
+        : 'The AI response could not pass Maxer’s resume accuracy checks. Your original section has not been changed.',
+      422,
+      validationFailureCode
+    );
   } catch (error) {
     updateOutcome('failed', error instanceof AiAssistanceError ? error.code ?? (error.status >= 500 ? 'provider_or_validation' : 'request') : 'unexpected_error');
     if (error instanceof AiAssistanceError) throw error;
