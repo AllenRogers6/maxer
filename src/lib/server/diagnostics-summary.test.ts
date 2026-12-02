@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { clearDiagnosticEvents, getDiagnosticSummary, recordDiagnostic } from './diagnostics.js';
@@ -45,6 +45,32 @@ describe('diagnostic summary filters', () => {
     const combinedSummary = getDiagnosticSummary({ level: 'warn', scope: 'source' });
     expect(combinedSummary.total).toBe(1);
     expect(combinedSummary.byScope).toEqual({ source: 1 });
+  });
+
+  it('removes scoped fallback events from durable NDJSON without deleting other scopes', () => {
+    const fallbackPath = join(testDirectory!, 'diagnostics-fallback.ndjson');
+    const event = (id: number, scope: string) => ({
+      id,
+      occurredAt: '2026-12-02T10:00:00.000Z',
+      level: 'error',
+      scope,
+      event: scope + '.failed',
+      message: 'Sanitized diagnostic message',
+      stack: null,
+      details: {},
+      traceId: null,
+      requestId: null,
+      durationMs: null
+    });
+    writeFileSync(fallbackPath, [
+      JSON.stringify(event(1_000_000_001, 'source')),
+      JSON.stringify(event(1_000_000_002, 'worker'))
+    ].join('\n') + '\n', { mode: 0o600 });
+
+    clearDiagnosticEvents('source');
+
+    const remaining = readFileSync(fallbackPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { scope: string });
+    expect(remaining.map((item) => item.scope)).toEqual(['worker']);
   });
 
   it('returns an empty filtered summary when no events match', () => {
