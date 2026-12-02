@@ -119,7 +119,7 @@
     <div class="diagnostic-toolbar-heading">
       <div><p class="eyebrow">EVENT LOG</p><h2>Filter activity</h2></div>
       <div class="diagnostic-toolbar-status">
-        <Badge tone={busy ? 'warning' : 'success'}>{busy ? 'Updating' : 'Live · 8s refresh'}</Badge>
+        <Badge tone={busy ? 'warning' : 'success'}>{busy ? 'Updating' : 'Live · 15s refresh'}</Badge>
         {#if hasFilters}<button class="quiet-button" type="button" onclick={clearFilters} disabled={busy}>Clear filters</button>{/if}
       </div>
     </div>
@@ -140,7 +140,7 @@
   {#if notice}<p class="notice diagnostic-feedback" role="status"><Icon name="check_circle" size={17} />{notice}</p>{/if}
   {#if errorMessage}<p class="error diagnostic-feedback" role="alert"><Icon name="error" size={17} />{errorMessage}</p>{/if}
 
-  <section class="diagnostic-events" aria-label="Diagnostic events" aria-live="polite">
+  <section class="diagnostic-events" aria-label="Diagnostic events">
     {#if events.length}
       {#each [...events].reverse() as event (event.id)}
         <article class="diagnostic-event">
