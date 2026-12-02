@@ -443,7 +443,7 @@ export function listDiagnosticEvents(options: {
       'SELECT id,occurred_at AS occurredAt,level,scope,event,message,stack,details_json AS detailsJson,trace_id AS traceId,request_id AS requestId,duration_ms AS durationMs FROM diagnostic_events WHERE ' +
       clauses.join(' AND ') + ' ORDER BY id DESC LIMIT ?'
     ).all(...values, limit) as Array<Record<string, unknown>>;
-    const persisted = rows.reverse().map((row) => {
+    const persisted = rows.toReversed().map((row) => {
       let details: Record<string, unknown> = {};
       try {
         const parsed: unknown = JSON.parse(String(row.detailsJson ?? '{}'));
@@ -689,7 +689,7 @@ export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErro
   }
 
   if (!candidate) {
-    for (const line of [...lines].reverse()) {
+    for (const line of lines.toReversed()) {
       const stripped = line.replace(/^.*(?:Internal server error|Error when evaluating SSR module)\s*:\s*/i, '');
       if (SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(stripped))) {
         candidate = stripped;
