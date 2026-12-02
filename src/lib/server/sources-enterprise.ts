@@ -169,11 +169,11 @@ function careerCardContext(html: string, index: number): string {
       stack.push({ tag, start: match.index ?? 0, attributes: match[2] ?? '' });
     }
   }
-  const selected = [...stack].reverse().find((item) =>
+  const selected = stack.toReversed().find((item) =>
     item.tag === 'li' || item.tag === 'tr' || item.tag === 'article'
-  ) ?? [...stack].reverse().find((item) =>
+  ) ?? stack.toReversed().find((item) =>
     item.tag === 'div' && /class\s*=\s*["'][^"']*(?:job|result|card|listing)[^"']*["']/i.test(item.attributes)
-  ) ?? [...stack].reverse().find((item) => item.tag === 'div');
+  ) ?? stack.toReversed().find((item) => item.tag === 'div');
   if (!selected) return html.slice(Math.max(0, index - 1200), Math.min(html.length, index + 1600));
   const elementPattern = new RegExp('</?' + selected.tag + '\\b[^>]*>', 'gi');
   elementPattern.lastIndex = 0;
