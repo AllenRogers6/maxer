@@ -75,6 +75,11 @@ describe('diagnostic summary filters', () => {
       expect(recovered.map((event) => event.scope)).toEqual(['source', 'worker']);
       expect(recovered[0]?.message).not.toContain('Alex Morgan');
       expect(JSON.stringify(recovered)).not.toContain('Alex Morgan');
+      expect(getDiagnosticSummary({ scope: 'worker' })).toMatchObject({
+        total: 1,
+        byLevel: { error: 1 },
+        byScope: { worker: 1 }
+      });
 
     } finally {
       if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
