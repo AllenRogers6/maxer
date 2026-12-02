@@ -447,6 +447,11 @@ export interface RankingTrainingResult {
   reason: string;
 }
 
+function averageFiniteMetric(values: readonly (number | null)[]): number | null {
+  const valid = values.filter((value): value is number => value !== null && Number.isFinite(value));
+  return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
+}
+
 export function trainRecommendationRankingModel(): RankingTrainingResult {
   const client = getDatabase().sqlite;
   const signalState = getRecommendationSignalState();
@@ -609,17 +614,13 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
       mrr: firstRelevant >= 0 ? 1 / (firstRelevant + 1) : 0
     };
   });
-  const average = (values: Array<number | null>) => {
-    const valid = values.filter((value): value is number => value !== null && Number.isFinite(value));
-    return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
-  };
   const brierScore = null;
   const expectedCalibrationError = null;
   const metrics = {
-    precisionAtK: average(sessionMetrics.map((item) => item.precisionAtK)),
-    recallAtK: average(sessionMetrics.map((item) => item.recallAtK)),
-    ndcgAtK: average(sessionMetrics.map((item) => item.ndcgAtK)),
-    mrr: average(sessionMetrics.map((item) => item.mrr)),
+    precisionAtK: averageFiniteMetric(sessionMetrics.map((item) => item.precisionAtK)),
+    recallAtK: averageFiniteMetric(sessionMetrics.map((item) => item.recallAtK)),
+    ndcgAtK: averageFiniteMetric(sessionMetrics.map((item) => item.ndcgAtK)),
+    mrr: averageFiniteMetric(sessionMetrics.map((item) => item.mrr)),
     brierScore,
     expectedCalibrationError
   };
