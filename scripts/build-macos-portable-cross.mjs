@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { chmod, cp, copyFile, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { chmod, cp, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
@@ -72,14 +72,11 @@ try {
     run('tar', ['-czf', archivePath, '-C', bundleDir, '.']);
     const digest = await sha256(archivePath);
     checksums.push(`${digest}  ${target.archive}`);
-    process.stdout.write(`Built ${target.archive} (${(await readdir(bundleDir)).length} top-level entries).\\n`);
+    process.stdout.write(`Built ${target.archive}.\\n`);
   }
 
   const checksumPath = join(outputDir, 'SHA256SUMS-macos-portable');
-  await copyFile(join(root, 'package.json'), join(stagingRoot, 'package.json.snapshot'));
-  await import('node:fs/promises').then(({ writeFile }) =>
-    writeFile(checksumPath, checksums.join('\\n') + '\\n', 'utf8')
-  );
+  await writeFile(checksumPath, checksums.join('\\n') + '\\n', 'utf8');
   process.stdout.write('macOS portable SHA-256 manifest written.\\n');
 } finally {
   await rm(stagingRoot, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
