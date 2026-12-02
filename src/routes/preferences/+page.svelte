@@ -538,6 +538,7 @@
         browserTorPort = result.preferences.browserTorPort ?? 9050;
         applicationPreparationNotice = 'Application preparation settings saved.';
       }
+      return result.preferences;
     }).catch((error: unknown) => {
       if (version === applicationPreparationSaveVersion) {
         applicationPreparationError = error instanceof Error ? error.message : 'Application preparation settings could not be saved.';
