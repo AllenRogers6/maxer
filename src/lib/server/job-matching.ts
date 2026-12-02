@@ -762,20 +762,26 @@ function requirementMatches(
   }
   return matches;
 } 
+function requirementImportanceWeight(importance: RequirementImportance): number {
+  return importance === 'must' ? 3 : importance === 'should' ? 2 : 1;
+}
+
+function uniqueNonemptyTerms(values: readonly string[]): string[] {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+}
+
 function qualificationCoverage(matches: RequirementMatch[]): { score: number; confidence: number } | null {
   const relevant = matches.filter((item) =>
     ['required', 'skills', 'certifications', 'education', 'experience', 'languages', 'clearance', 'visaSponsorship', 'physicalRequirements'].includes(item.category)
   );
   if (!relevant.length) return null;
-  const importanceWeight = (importance: RequirementImportance) =>
-    importance === 'must' ? 3 : importance === 'should' ? 2 : 1;
-  const total = relevant.reduce((sum, item) => sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence), 0);
+  const total = relevant.reduce((sum, item) => sum + requirementImportanceWeight(item.importance) * Math.max(0.5, item.confidence), 0);
   const known = relevant.filter((item) => item.status !== 'unknown');
-  const knownWeight = known.reduce((sum, item) => sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence), 0);
+  const knownWeight = known.reduce((sum, item) => sum + requirementImportanceWeight(item.importance) * Math.max(0.5, item.confidence), 0);
   if (!total) return null;
   const earned = relevant.reduce((sum, item) => {
     const evidence = item.status === 'matched' ? 1 : item.status === 'unknown' ? 0.2 : 0;
-    return sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence) * evidence;
+    return sum + requirementImportanceWeight(item.importance) * Math.max(0.5, item.confidence) * evidence;
   }, 0);
   return { score: earned / total, confidence: knownWeight / total };
 }
@@ -825,16 +831,15 @@ export function scoreStructuredJobMatch(input: {
   const title = job.title;
   const description = parsed.normalizedText;
   const searchableText = [title, description].filter(Boolean).join('\n');
-  const terms = (values: string[]) => [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 
-  const requiredKeywords = terms(preferences.requiredKeywords);
-  const excludedKeywords = terms(preferences.excludedKeywords);
+  const requiredKeywords = uniqueNonemptyTerms(preferences.requiredKeywords);
+  const excludedKeywords = uniqueNonemptyTerms(preferences.excludedKeywords);
   const missingRequired = requiredKeywords.filter((term) => !containsPhrase(searchableText, term));
   const matchedExcluded = excludedKeywords.filter((term) => containsPhrase(searchableText, term));
 
-  const allowedCompanies = terms(preferences.allowedCompanies ?? []);
-  const blockedCompanies = terms(preferences.blockedCompanies ?? []);
-  const preferredCompanies = terms(preferences.preferredCompanies ?? []);
+  const allowedCompanies = uniqueNonemptyTerms(preferences.allowedCompanies ?? []);
+  const blockedCompanies = uniqueNonemptyTerms(preferences.blockedCompanies ?? []);
+  const preferredCompanies = uniqueNonemptyTerms(preferences.preferredCompanies ?? []);
   const companyAllowed = !allowedCompanies.length || allowedCompanies.some((company) => containsPhrase(job.employerName, company));
   const blockedCompany = blockedCompanies.some((company) => containsPhrase(job.employerName, company));
 
@@ -851,7 +856,7 @@ export function scoreStructuredJobMatch(input: {
   const inferredIndustries = Object.entries(INDUSTRY_TERMS)
     .filter(([, keywords]) => keywords.some((keyword) => containsPhrase(title, keyword) || containsPhrase(description, keyword)))
     .map(([industry]) => industry);
-  const preferredIndustries = terms(preferences.preferredIndustries ?? []);
+  const preferredIndustries = uniqueNonemptyTerms(preferences.preferredIndustries ?? []);
   const hardIndustryMismatch = preferredIndustries.length > 0 &&
     preferences.preferredIndustriesHard === true &&
     !preferredIndustries.some((industry) => inferredIndustries.includes(industry));
@@ -863,7 +868,7 @@ export function scoreStructuredJobMatch(input: {
   if (/\b(?:overnight|night shift|third shift|3rd shift|graveyard)\b/i.test(shiftText)) detectedShifts.add('overnight');
   if (/\b(?:weekend|saturday|sunday)\b/i.test(shiftText)) detectedShifts.add('weekend');
   if (/\b(?:flexible schedule|flexible hours|rotating shift|multiple shifts)\b/i.test(shiftText)) detectedShifts.add('flexible');
-  const preferredShifts = terms(preferences.preferredShifts ?? []);
+  const preferredShifts = uniqueNonemptyTerms(preferences.preferredShifts ?? []);
   const hardShiftMismatch = preferredShifts.length > 0 &&
     preferences.preferredShiftsHard === true &&
     detectedShifts.size > 0 &&
@@ -1015,7 +1020,7 @@ export function scoreStructuredJobMatch(input: {
     reasons.push('Listing is stale and may no longer be active');
   }
 
-  const targets = terms(preferences.targetTitles.length
+  const targets = uniqueNonemptyTerms(preferences.targetTitles.length
     ? preferences.targetTitles
     : preferences.searchQuery ? [preferences.searchQuery] : []);
   if (targets.length) {
@@ -1048,7 +1053,7 @@ export function scoreStructuredJobMatch(input: {
     reasons.push('Add confirmed work history, skills, education, and certifications to evaluate qualifications');
   }
 
-  const preferred = terms(preferences.preferredKeywords);
+  const preferred = uniqueNonemptyTerms(preferences.preferredKeywords);
   if (preferred.length) {
     const quality = preferred.map((term) => keywordMatchWeight(title, parsed, term));
     addFactor(breakdown, 'preferredKeywords', quality.reduce((sum, value) => sum + value, 0) / quality.length * 6);
@@ -1056,8 +1061,8 @@ export function scoreStructuredJobMatch(input: {
     if (matched.length) reasons.push('Preferred keywords found: ' + matched.join(', '));
   }
 
-  const softRequired = terms(preferences.softRequiredKeywords ?? []);
-  const softExcluded = terms(preferences.softExcludedKeywords ?? []);
+  const softRequired = uniqueNonemptyTerms(preferences.softRequiredKeywords ?? []);
+  const softExcluded = uniqueNonemptyTerms(preferences.softExcludedKeywords ?? []);
   if (softRequired.length || softExcluded.length) {
     const requiredCoverage = softRequired.length
       ? softRequired.filter((term) => keywordMatchWeight(title, parsed, term) > 0).length / softRequired.length
