@@ -75,7 +75,8 @@
     "test:cli": "node --test scripts/maxer-cli-core.test.mjs",
     "audit:unused": "npx --yes knip@6.49.0 --reporter compact",
     "audit:duplicates": "npx --yes jscpd@5.4.3 src scripts desktop browser-extension python e2e --no-colors",
-    "audit:repository": "npm run audit:unused && npm run audit:duplicates"
+    "audit:repository": "npm run audit:unused && npm run audit:duplicates",
+    "desktop:dist:win-cross": "node scripts/build-windows-cross.mjs"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
