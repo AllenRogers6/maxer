@@ -517,7 +517,7 @@ describe('Resume Studio section rewrite guardrails', () => {
   });
 
   it('matches transferable skills through equivalent job-description wording', async () => {
-    const { prioritizeResumeSkillsForJob, validateSkillListRewrite } = await import('./ai-document-assistance.js');
+    const { prioritizeResumeSkillsForJob } = await import('./ai-document-assistance.js');
     const original = [
       'Organization',
       'Teamwork & Collaboration',
@@ -564,7 +564,7 @@ describe('Resume Studio section rewrite guardrails', () => {
   });
 
   it('allows fact-checked rewrites of paragraph-style experience without bullet markers', async () => {
-    const validateExperienceRewrite = validateResumeExperienceRewrite;
+
     const original = 'Assisted customers with product questions and processed transactions at a retail store.';
     const revised = 'Helped shoppers with product questions and handled retail transactions.';
     expect(validateResumeExperienceRewrite(original, revised, original)).toBe(true);
