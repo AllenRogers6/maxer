@@ -65,7 +65,11 @@ function boundedText(value: unknown, label: string, maximum: number, required = 
   if (typeof value !== 'string') {
     throw new AchievementLibraryError('Provide a valid ' + label + '.');
   }
-  const normalized = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+  const normalized = [...value].filter((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d ||
+      (codePoint >= 0x20 && codePoint !== 0x7f);
+  }).join('').trim();
   if (required && !normalized) throw new AchievementLibraryError('Provide ' + label + '.');
   if (normalized.length > maximum) {
     throw new AchievementLibraryError(label + ' cannot exceed ' + maximum + ' characters.');
