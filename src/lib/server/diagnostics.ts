@@ -528,12 +528,12 @@ export function getDiagnosticSummary(options: {
   level?: DiagnosticLevel;
   scope?: string;
 } = {}): {
-  ensureFallbackDiagnosticsLoaded();
   total: number;
   byLevel: Record<DiagnosticLevel, number>;
   byScope: Record<string, number>;
   latestAt: string | null;
 } {
+  ensureFallbackDiagnosticsLoaded();
   const byLevel: Record<DiagnosticLevel, number> = { debug: 0, info: 0, warn: 0, error: 0, fatal: 0 };
   const byScope: Record<string, number> = {};
   const matches = (event: DiagnosticEvent) =>
