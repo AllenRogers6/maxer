@@ -880,7 +880,7 @@
     questionDrafts = {
       ...questionDrafts,
       [applicationId]: {
-        ...(questionDrafts[applicationId] ?? {}),
+        ...questionDrafts[applicationId],
         [questionId]: { ...current, reviewed }
       }
     };
