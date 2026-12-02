@@ -4,7 +4,7 @@ import { decodeTextEntities } from './text-entities.js';
 describe('text entity decoding', () => {
   it('decodes the named, decimal, and hexadecimal entities used by source adapters', () => {
     expect(decodeTextEntities('&amp; &lt; &gt; &quot; &apos; &#39; &#65; &#x1F600;'))
-      .toBe('& < > " ' + "'" + ' ' + "'" + ' A 😀');
+      .toBe("& < > \" ' ' A 😀");
   });
 
   it('drops invalid numeric code points without changing undecodable text', () => {
