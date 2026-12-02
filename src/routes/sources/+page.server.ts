@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { listEnabledPublicPageSourceIds, listSourcesPage, listSourceHealthHistory, getSourceIngestionStats } from '#lib/server/jobs.js';
 import { listCustomBoards } from '#lib/server/custom-boards.js';
-import { listCustomFeeds, listCustomFeedHealthHistory } from '#lib/server/custom-feeds.js';
+import { listCustomFeeds, listCustomFeedHealthHistories } from '#lib/server/custom-feeds.js';
 import { getSourceAccessDefaults, getSourceAccessPolicy, listPendingSourceAccessPolicyCandidates, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
 import { searchEmployerBoardDirectory } from '#lib/server/employer-boards.js';
 import { EMPLOYER_BOARD_DIRECTORY_AS_OF, EMPLOYER_BOARD_DIRECTORY_NAMES_URL, EMPLOYER_BOARD_DIRECTORY_SOURCE_URL, EMPLOYER_BOARD_DIRECTORY_LICENSE_URL, EMPLOYER_BOARD_DIRECTORY_LIVE_COUNT, EMPLOYER_BOARD_DIRECTORY_EMPTY_COUNT, EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT } from '#lib/employer-board-directory.js';
@@ -22,6 +22,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
     pageSize: sourcePageSize
   });
   const employerBoardDirectory = searchEmployerBoardDirectory({ page: 1, pageSize: 30 });
+  const customFeeds = listCustomFeeds();
+  const customFeedHealthHistories = listCustomFeedHealthHistories(customFeeds.map((feed) => feed.id), 5);
   return {
     sources: sourcePageResult.sources.map((source) => ({
       ...source,
@@ -54,6 +56,6 @@ export const load: PageServerLoad = ({ locals, url }) => {
     employerBoardLicenseUrl: EMPLOYER_BOARD_DIRECTORY_LICENSE_URL,
     employerBoardAttributionUrl: 'https://lastroundai.com/blog/salary-transparency-study-2026',
     customBoards: listCustomBoards(),
-    customFeeds: listCustomFeeds().map((feed) => ({ ...feed, healthHistory: listCustomFeedHealthHistory(feed.id, 5) }))
+    customFeeds: customFeeds.map((feed) => ({ ...feed, healthHistory: customFeedHealthHistories[feed.id] ?? { events: [], hasMore: false } }))
   };
 };
