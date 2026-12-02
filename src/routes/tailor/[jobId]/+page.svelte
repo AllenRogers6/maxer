@@ -256,13 +256,17 @@ async function enhanceWithAI() {
       suggestions?: AiSuggestion[];
       error?: string;
       completedSections?: AiSectionId[];
-      failures?: Array<{ section: AiSectionId; error: string }>;
+      failures?: Array<{ section: AiSectionId; error: string; code?: string }>;
     };
     if (!response.ok && !result.suggestions?.length) {
       const completed = result.completedSections?.length
         ? ' Completed before the failure: ' + result.completedSections.join(', ') + '.'
         : '';
-      throw new Error((result.error ?? 'AI enhancement could not be completed.') + completed);
+      const failures = result.failures?.map((failure) => {
+        const title = aiSectionOptions.find((section) => section.id === failure.section)?.title ?? failure.section;
+        return title + (failure.code ? ' (' + failure.code.replaceAll('_', ' ') + ')' : '') + ': ' + failure.error;
+      }).join(' ');
+      throw new Error((failures || result.error || 'AI enhancement could not be completed.') + completed);
     }
     aiSuggestions = result.suggestions ?? [];
     aiSectionErrors = result.failures ?? [];
@@ -813,7 +817,7 @@ async function confirmVersion() {
               <div class="ai-section-errors" role="status">
                 <strong>Some sections could not be enhanced</strong>
                 {#each aiSectionErrors as failure}
-                  <p>{aiSectionOptions.find((section) => section.id === failure.section)?.title ?? failure.section}: {failure.error}</p>
+                  <p>{aiSectionOptions.find((section) => section.id === failure.section)?.title ?? failure.section}{failure.code ? ' (' + failure.code.replaceAll('_', ' ') + ')' : ''}: {failure.error}</p>
                 {/each}
               </div>
             {/if}
