@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
@@ -423,5 +423,56 @@ describe('custom feed configuration', () => {
     });
     getDatabase().sqlite.prepare('UPDATE custom_feeds SET access_confirmed = 0 WHERE id = ?').run(feed.id);
     expect(() => updateCustomFeed(feed.id, { enabled: true })).toThrow(/confirm/i);
+  });
+
+  it('backfills existing custom feed check results during schema migration', () => {
+    const successful = addCustomFeed({
+      displayName: 'Legacy successful feed',
+      feedUrl: 'https://feeds.example.net/legacy-success.xml',
+      feedFormat: 'auto',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const failed = addCustomFeed({
+      displayName: 'Legacy failed feed',
+      feedUrl: 'https://feeds.example.net/legacy-failure.xml',
+      feedFormat: 'auto',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const client = getDatabase().sqlite;
+    client.prepare(
+      'UPDATE custom_feeds SET last_checked_at = ?, last_job_count = ?, last_error = ? WHERE id = ?'
+    ).run('2026-11-30T10:00:00.000Z', 13, null, successful.id);
+    client.prepare(
+      'UPDATE custom_feeds SET last_checked_at = ?, last_job_count = ?, last_error = ? WHERE id = ?'
+    ).run('2026-11-30T11:00:00.000Z', 0, 'Legacy feed unavailable', failed.id);
+
+    client.exec('DROP TABLE custom_feed_health_events');
+    const migration = readFileSync(
+      join(process.cwd(), 'drizzle/0141_custom_feed_health_history.sql'),
+      'utf8'
+    );
+    client.exec(migration);
+
+    expect(listCustomFeedHealthHistory(successful.id).events).toMatchObject([{
+      status: 'success',
+      checkedAt: '2026-11-30T10:00:00.000Z',
+      durationMs: 0,
+      jobCount: 13,
+      errorMessage: null
+    }]);
+    expect(listCustomFeedHealthHistory(failed.id).events).toMatchObject([{
+      status: 'failure',
+      checkedAt: '2026-11-30T11:00:00.000Z',
+      jobCount: 0,
+      errorMessage: 'Legacy feed unavailable'
+    }]);
+    const retained = client.prepare(
+      'SELECT COUNT(*) AS count FROM custom_feed_health_events'
+    ).get() as { count: number };
+    expect(retained.count).toBeLessThanOrEqual(MAX_CUSTOM_FEED_HEALTH_EVENTS);
   });
 });
