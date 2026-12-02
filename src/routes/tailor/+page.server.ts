@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types.js';
 import { getDatabase } from '#lib/server/db/index.js';
