@@ -234,7 +234,7 @@ describe('custom feed configuration', () => {
       jobCount: 7,
       detectedFormat: 'atom',
       errorMessage: null
-    }]);
+    });
   });
 
   it('keeps bounded, paginated custom feed health history and cascades it on deletion', () => {
