@@ -106,12 +106,22 @@ function indexAnalyticsCounts(rows: readonly { date: string; count: number }[]):
 
 function median(values: number[]): number | null {
   if (!values.length) return null;
-  const sorted = [...values].sort((left, right) => left - right);
+  const sorted = values.toSorted((left, right) => left - right);
   const middle = Math.floor(sorted.length / 2);
   const value = sorted.length % 2
     ? sorted[middle]
     : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
   return Number(value.toFixed(1));
+}
+
+function elapsedDays(start: string | null, end: string | null): number | null {
+  if (!start || !end) return null;
+  const difference = Date.parse(end) - Date.parse(start);
+  return Number.isFinite(difference) && difference >= 0 ? difference / DAY : null;
+}
+
+function outcomeRate(numerator: number, denominator: number): number | null {
+  return denominator ? Number((numerator / denominator).toFixed(3)) : null;
 }
 
 function applicationOutcomeAnalytics(): ApplicationOutcomeAnalytics {
@@ -148,11 +158,6 @@ function applicationOutcomeAnalytics(): ApplicationOutcomeAnalytics {
   const offers = submittedRows.filter((row) => Number(row.offerHistory) === 1 || row.status === 'offer');
   const rejections = submittedRows.filter((row) => Number(row.rejectionHistory) === 1 || row.status === 'rejected');
   const withdrawals = submittedRows.filter((row) => Number(row.withdrawalHistory) === 1 || row.status === 'withdrawn');
-  const elapsedDays = (start: string | null, end: string | null): number | null => {
-    if (!start || !end) return null;
-    const difference = Date.parse(end) - Date.parse(start);
-    return Number.isFinite(difference) && difference >= 0 ? difference / DAY : null;
-  };
   const responseDays = submittedRows.flatMap((row) => {
     const days = elapsedDays(row.appliedAt, row.firstResponseAt);
     return days === null ? [] : [days];
@@ -161,9 +166,6 @@ function applicationOutcomeAnalytics(): ApplicationOutcomeAnalytics {
     const days = elapsedDays(row.appliedAt, row.firstInterviewAt);
     return days === null ? [] : [days];
   });
-  const rate = (numerator: number, denominator: number): number | null =>
-    denominator ? Number((numerator / denominator).toFixed(3)) : null;
-
   return {
     submitted: submittedRows.length,
     responses: responses.length,
@@ -171,9 +173,9 @@ function applicationOutcomeAnalytics(): ApplicationOutcomeAnalytics {
     offers: offers.length,
     rejections: rejections.length,
     withdrawals: withdrawals.length,
-    responseRate: rate(responses.length, submittedRows.length),
-    interviewRate: rate(interviews.length, submittedRows.length),
-    offerRate: rate(offers.length, submittedRows.length),
+    responseRate: outcomeRate(responses.length, submittedRows.length),
+    interviewRate: outcomeRate(interviews.length, submittedRows.length),
+    offerRate: outcomeRate(offers.length, submittedRows.length),
     medianDaysToResponse: median(responseDays),
     medianDaysToInterview: median(interviewDays)
   };
