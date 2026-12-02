@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { z } from 'zod';
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
