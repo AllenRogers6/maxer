@@ -38,6 +38,21 @@ npm run worker
 
 See the [development guide](docs/development.md) for test commands and optional tools. Do not expose the development server or production process to an untrusted network.
 
+## Install a release
+
+Download the release artifact for your operating system and CPU architecture from the [GitHub Releases](https://github.com/AllenRogers6/maxer/releases) page. Verify the release notes and published checksums before installing.
+
+- **Windows x64:** download the Windows ZIP, extract it to a user-writable folder, and run `Start-Maxer.cmd`.
+- **Linux x64:** download the Linux tarball, extract it, and run `./start-maxer.sh`. A supported Secret Service keyring or KWallet is required for desktop database-key storage.
+- **macOS Apple silicon:** download the macOS ARM64 tarball, extract it, and open `Start-Maxer.command`. macOS may require approving the downloaded application in Privacy & Security.
+- **macOS Intel:** download the macOS x64 tarball, extract it, and open `Start-Maxer.command`.
+
+The portable release bundles include their Node.js runtime and Playwright Chromium. Keep the extracted application directory together; do not move or delete files inside it. Maxer stores its workspace separately in the operating system's application-data directory. Back up that data before upgrading or moving to another computer.
+
+If your release provides a native desktop installer instead, use the platform-specific installer and follow its prompts. Do not install artifacts built for a different operating system or CPU architecture.
+
+See [release notes and changes](CHANGELOG.md), [desktop requirements](docs/desktop.md), and [backup and restore](docs/backup-restore.md) before upgrading.
+
 ## Command-line interface
 
 Maxer can also run headlessly through its CLI. It uses the same local database, encrypted keychain integration, worker, and authenticated API as the desktop application.
