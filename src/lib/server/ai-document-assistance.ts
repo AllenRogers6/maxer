@@ -200,23 +200,32 @@ export function validateBulletRewrite(original: string, revised: string, factEvi
   return validateFactPreservingRewrite(source, candidate, 0.25, factEvidence);
 }
 
+function splitDocumentLines(value: string): string[] {
+  return value.replace(/\r\n?/g, '\n').split('\n');
+}
+
+function isResumeBullet(line: string): boolean {
+  return /^\s*[•●▪◦*-]\s+/.test(line);
+}
+
+function getResumeBulletMarker(line: string): string {
+  return /^\s*[•●▪◦*-]\s+/.exec(line)?.[0] ?? '';
+}
+
 export function validateResumeExperienceRewrite(original: string, revised: string, factEvidence = original): boolean {
-  const lines = (value: string) => value.replace(/\r\n?/g, '\n').split('\n');
-  const before = lines(original);
-  const after = lines(revised);
+  const before = splitDocumentLines(original);
+  const after = splitDocumentLines(revised);
   if (before.length !== after.length) return false;
-  const bullet = (line: string) => /^\s*[•●▪◦*-]\s+/.test(line);
-  const marker = (line: string) => /^\s*[•●▪◦*-]\s+/.exec(line)?.[0] ?? '';
   for (let index = 0; index < before.length; index += 1) {
     const source = before[index];
     const candidate = after[index];
     if (source === undefined || candidate === undefined) return false;
-    if (bullet(source) !== bullet(candidate)) return false;
-    if (!bullet(source)) {
+    if (isResumeBullet(source) !== isResumeBullet(candidate)) return false;
+    if (!isResumeBullet(source)) {
       if (source !== candidate) return false;
       continue;
     }
-    if (marker(source) !== marker(candidate) ||
+    if (getResumeBulletMarker(source) !== getResumeBulletMarker(candidate) ||
       !validateBulletRewrite(source, candidate, factEvidence)) return false;
   }
   return true;
@@ -383,21 +392,20 @@ export function buildAiAccessContext(
   requirements: string[],
   settings: LocalAiSettings
 ): { profileEvidence: Record<string, string>; targetJob: { title: string; employerName: string; description: string; requirements: string[] }; dataCategories: string[] } {
-  const field = (value: unknown) => sanitizeUntrustedSourceText(String(value ?? ''));
   const profileEvidence = {
-    summary: settings.includeExperience ? field(profile.summary) : '',
-    experience: settings.includeExperience ? field(profile.experience) : '',
-    skills: settings.includeSkills ? field(profile.skills) : '',
-    education: settings.includeEducation ? field(profile.education) : '',
-    certifications: settings.includeCertifications ? field(profile.certifications) : '',
-    projects: settings.includeProjects ? field(profile.projects) : '',
-    volunteerExperience: settings.includeVolunteerExperience ? field(profile.volunteerExperience) : '',
-    awards: settings.includeAwards ? field(profile.awards) : '',
-    languages: settings.includeLanguages ? field(profile.languages) : ''
+    summary: settings.includeExperience ? sanitizeUntrustedSourceText(String(profile.summary ?? '')) : '',
+    experience: settings.includeExperience ? sanitizeUntrustedSourceText(String(profile.experience ?? '')) : '',
+    skills: settings.includeSkills ? sanitizeUntrustedSourceText(String(profile.skills ?? '')) : '',
+    education: settings.includeEducation ? sanitizeUntrustedSourceText(String(profile.education ?? '')) : '',
+    certifications: settings.includeCertifications ? sanitizeUntrustedSourceText(String(profile.certifications ?? '')) : '',
+    projects: settings.includeProjects ? sanitizeUntrustedSourceText(String(profile.projects ?? '')) : '',
+    volunteerExperience: settings.includeVolunteerExperience ? sanitizeUntrustedSourceText(String(profile.volunteerExperience ?? '')) : '',
+    awards: settings.includeAwards ? sanitizeUntrustedSourceText(String(profile.awards ?? '')) : '',
+    languages: settings.includeLanguages ? sanitizeUntrustedSourceText(String(profile.languages ?? '')) : ''
   };
   const targetJob = settings.includeJobDescription ? {
-    title: field(job.title),
-    employerName: field(job.employerName),
+    title: sanitizeUntrustedSourceText(String(job.title ?? '')),
+    employerName: sanitizeUntrustedSourceText(String(job.employerName ?? '')),
     description,
     requirements
   } : { title: '', employerName: '', description: '', requirements: [] };
