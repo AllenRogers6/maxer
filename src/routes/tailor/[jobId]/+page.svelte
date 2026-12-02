@@ -18,6 +18,7 @@ type Analysis = {
   experienceEvidence?: Array<{text:string; sourceEntryId?:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
   requirementCoverage?: Array<{requirement:string; category:string; supported:boolean; status?:'supported'|'not_supported'|'unknown'; evidence:string[]}>;
   hasJobDescription:boolean;
+  skillMatchBasis?:'job_description'|'onet_occupation_profile'|'title_only';
   requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
   intensity?:'standard'|'extreme'
 };
@@ -481,7 +482,13 @@ async function confirmVersion() {
 <section class="panel section">
         <h2>Profile match analysis</h2>
         <p class="fine-print">Tailoring mode: {(analysis.intensity ?? 'standard') === 'extreme' ? 'Extreme' : 'Standard'}</p>
-        <h3>Confirmed skills found in posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact matches found.'}</p>
+        <h3>{analysis.skillMatchBasis === 'onet_occupation_profile' ? 'Skills aligned with occupational profile' : 'Confirmed skills found in posting'}</h3>
+        <p>{analysis.matchedSkills.join(' · ') || 'No matches found.'}</p>
+        {#if analysis.skillMatchBasis === 'onet_occupation_profile'}
+          <p class="fine-print">This posting has no job description. These skills are prioritized using a local O*NET occupational profile, not employer-stated requirements. Verify them against the actual posting.</p>
+        {:else if !analysis.hasJobDescription}
+          <p class="fine-print">This posting has no job description or available occupational skill profile. Matching is based on its title and available metadata only.</p>
+        {/if}
         <h3>Other confirmed skills</h3><p>{analysis.otherProfileSkills.join(' · ') || 'None'}</p>
         <h3>Posting terms not found in profile</h3>
         <p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked gaps found.'}</p>
