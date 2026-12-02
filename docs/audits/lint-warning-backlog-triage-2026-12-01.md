@@ -56,6 +56,18 @@ The user supplied a local `npm run lint` output against the audit branch before 
 - **Shadowing (49):** Renamed the reported nested names in cover-letter weighting, interview-answer parsing, browser question capture, autofill configuration/helpers, plugin rules, PDF CID encoding, analytics date ranges, path resolvers, and desktop CLI handling. Some names in separate serialized/browser/test scopes remain by design.
 - **Verification is pending:** No post-remediation `npm run lint`, `npm run check`, focused Vitest, build, Knip, or jscpd result is claimed. The repository requires Node 26.13 or newer; this environment did not execute that toolchain.
 
+## Lint rule dispositions added during the 1.1 follow-up
+
+The repository lint configuration now records two narrow policy decisions from the warning review:
+
+- `eslint/no-await-in-loop` is disabled only for known sequential workflow modules. These loops preserve browser form state and action order, stream backpressure and cancellation, PDF page cleanup/order, provider pagination and rate limits, AI retry/backoff, worker lifecycle, or child-process/resource sequencing. The test-only override also disables this rule because test scenarios deliberately await each interaction in order. Do not use this exception as permission to parallelize these operations; any genuinely independent work should use bounded concurrency with explicit limits.
+- `oxc/no-map-spread` is disabled because the flagged `.map()` callbacks intentionally create immutable copies of database rows, API DTOs, and UI state. The suggested in-place mutation can change caller-visible values and is not a safe mechanical optimization. Revisit only with ownership analysis and before/after measurements.
+- `unicorn/consistent-function-scoping` is disabled for tests, where helpers intentionally capture test-local fixtures and mock state. Production findings remain visible.
+
+The adapter registry no longer imports provider fetch implementations at module load. Provider fetchers are dynamically loaded only when an adapter is invoked; this keeps the synchronous metadata/permission registry separate from provider modules and breaks the source-adapter/public-page/source-access import cycle without changing request ordering or policy checks.
+
+These are explicit lint-policy dispositions, not evidence of a zero-warning run. The local lint and full verification commands below remain required before closing the audit.
+
 ## Required local verification
 
 Run from this branch with the repository's supported Node version:
