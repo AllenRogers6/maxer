@@ -48,10 +48,11 @@ The user supplied a local `npm run lint` output against the audit branch before 
 
 ### Remaining review and verification
 
-- **Await inside loops (329):** Do not apply Oxlint's generic `Promise.all()` suggestion mechanically. Streaming request bodies require sequential reads for backpressure and size enforcement; browser workflows depend on ordered inspect/click/validate transitions; mail protocols are request-response state machines; and bounded PDF/model processing can depend on sequential resource use. These are valid reasons to retain serial awaits. The remaining diagnostics still need a fresh post-cleanup location-by-location review to distinguish those cases from independent work that can safely run concurrently.
-- **Function-scope warnings (96):** Some helpers can move to module scope, but others intentionally remain local to serialized browser callbacks, tests, or routines that share state. The full set has not yet been dispositioned.
-- **Map-spread warnings (65):** Most represent intentional copy-on-write transformations. Replacing them with `Object.assign` would mutate the source object and may change reactive-state or snapshot behavior. Keep these unless a pure explicit mapping or a demonstrably safe mutation can be justified.
-- **Remaining shadowing/sort/miscellaneous warnings:** The source edits above cover the specific reported cases inspected, but only a new lint run can establish the residual count and reveal any missed locations.
+- **Await inside loops (329):** Reviewed the report's location inventory and the highest-volume groups. The dominant sites are ordered browser inspect/fill/readback flows, serialized page-evaluation callbacks, bounded stream readers with byte caps/cancellation, PDF page extraction with per-page cleanup, sequential redirect traversal, mail request/response handling, polling and task-drain loops, and crawler pagination/rate-limited fetches. These are intentionally sequential: replacing them with unbounded `Promise.all()` could violate backpressure, byte limits, provider pacing, page state, or cleanup order. The job-availability checker already uses batches of three rather than an unbounded fan-out. This is a reasoned triage, not a claim that all 329 locations were individually eliminated; retain valid sequential awaits and use the next lint report to isolate any independent loop still worth parallelizing.
+- **Function-scope warnings (96):** Hoisted pure helpers for normalization, salary/date parsing, recommendation score averaging/overlap, model lookup, GPU memory conversion, profile matching, application label normalization, and document text/bullet handling. Kept helpers local where they capture UI state, are test fixtures, or execute inside serialized browser/page callbacks. The rule is not a blanket mandate to hoist every closure.
+- **Map-spread warnings (65):** No blanket rewrite was applied. Many are copy-on-write transformations; changing them to mutation can alter reactive-state, snapshot, or nested object behavior. Remaining locations need data-flow review before any rewrite.
+- **Array sort warnings (87):** Replaced the inspected non-mutating sorts with `toSorted()` across recommendation, career, labor-market, analytics, resume, UI, source-discovery, and script paths. Kept intentional in-place sorts; the exact post-change residual must come from a fresh lint run.
+- **Shadowing (49):** Renamed the reported nested names in cover-letter weighting, interview-answer parsing, browser question capture, autofill configuration/helpers, plugin rules, PDF CID encoding, analytics date ranges, path resolvers, and desktop CLI handling. Some names in separate serialized/browser/test scopes remain by design.
 - **Verification is pending:** No post-remediation `npm run lint`, `npm run check`, focused Vitest, build, Knip, or jscpd result is claimed. The repository requires Node 26.13 or newer; this environment did not execute that toolchain.
 
 ## Required local verification
@@ -81,31 +82,3 @@ npm run audit:duplicates
 ```
 
 After the fresh run, use the new warning locations to finish any remaining production assertions and unused declarations, then record dispositions for each remaining warning class. Do not close this audit item until lint, typecheck, focused tests, and repository unused/duplicate audits have been run successfully on the final branch head.
-
-## Required local verification
-
-Run from this branch with the repository's supported Node version:
-
-```bash
-npm run lint
-npm run check
-npx vitest run \
-  src/lib/career-assessment.test.ts \
-  src/lib/application-adapter-config.test.ts \
-  src/lib/server/application-field-evidence.test.ts \
-  src/lib/server/application-form-model.test.ts \
-  src/lib/server/application-workflow.test.ts \
-  src/lib/server/application-submission-approval.test.ts \
-  src/lib/server/ai-document-assistance.test.ts \
-  src/lib/server/browser-assistance.test.ts \
-  src/lib/server/browser-assistance-attachments.integration.test.ts \
-  src/lib/server/local-ai-intelligence.test.ts \
-  src/lib/server/recommendation-platform.ranking.test.ts \
-  src/lib/server/recommendation-platform.career.test.ts \
-  src/lib/server/recommendation-platform.quality.test.ts \
-  src/lib/server/resume-preparation.test.ts
-npm run audit:unused
-npm run audit:duplicates
-```
-
-Use the fresh Oxlint output to finish the unused-variable/import triage first, then review any newly reported unsafe assertions. Do not close this audit item until the fresh lint run, typecheck, and focused tests pass and the remaining warnings have documented dispositions.
