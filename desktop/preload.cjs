@@ -1,3 +1,4 @@
+// oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
 const { contextBridge, ipcRenderer } = require('electron');
 
 const countKeys = ['pausedCount', 'uncertainCount', 'preparedCount', 'submittedCount'];
