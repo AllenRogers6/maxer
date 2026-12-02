@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { createHash } from 'node:crypto';
 import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationAdapterMappingConfig, type ApplicationProfileField } from '../application-adapter-config.js';
 import type { ConfirmedProfileField } from './application-profile-fields.js';
