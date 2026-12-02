@@ -43,13 +43,17 @@
       "files": [
         "**/*.test.ts",
         "**/*.spec.ts",
-        "e2e/**/*.ts"
+        "e2e/**/*.ts",
+        "scripts/test-*.mjs",
+        "scripts/rehearse-*.ts",
+        "desktop/*.test.mjs"
       ],
       "env": {
         "vitest": true
       },
       "rules": {
-        "typescript/no-non-null-assertion": "off"
+        "typescript/no-non-null-assertion": "off",
+        "eslint/no-await-in-loop": "off"
       }
     },
     {
