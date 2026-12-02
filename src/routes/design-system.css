@@ -78,8 +78,8 @@
   --mx-font-weight-normal: 450;
 }
 * { box-sizing: border-box; }
-html { min-width: 320px; scroll-behavior: smooth; background: var(--mx-background); }
-body { min-width: 320px; overflow-x: hidden; background: var(--mx-background); color: var(--mx-text); font-family: var(--mx-font-body); font-size: 14px; line-height: 1.55; }
+html { min-width: 300px; scroll-behavior: smooth; background: var(--mx-background); }
+body { min-width: 300px; overflow-x: hidden; background: var(--mx-background); color: var(--mx-text); font-family: var(--mx-font-body); font-size: 14px; line-height: 1.55; }
 :root { scrollbar-color: var(--mx-border-strong) var(--mx-surface-muted); scrollbar-width: thin; }
 ::selection { background: var(--mx-accent-soft); color: var(--mx-text); }
 input, textarea { caret-color: var(--mx-accent); }
