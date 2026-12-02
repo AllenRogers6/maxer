@@ -294,6 +294,20 @@ export function getSourceAccessPolicies(sourceConfigurationIds: string[]): Recor
   `).all(...uniqueIds) as SourceRow[];
   if (!rows.length) return Object.fromEntries(uniqueIds.map((id) => [id, null]));
 
+  const ensureCapability = client.prepare(`
+    INSERT OR IGNORE INTO source_access_capabilities (
+      policy_id, capability, allowed, uses_default, created_at, updated_at
+    ) VALUES (?, ?, 0, 1, ?, ?)
+  `);
+  const checkedAt = nowIso();
+  client.transaction(() => {
+    for (const row of rows) {
+      for (const capability of getSourceAdapter(row.kind).capabilities) {
+        ensureCapability.run(row.id, capability, checkedAt, checkedAt);
+      }
+    }
+  })();
+
   const policyIds = rows.map((row) => row.id);
   const capabilityPlaceholders = policyIds.map(() => '?').join(', ');
   const stored = client.prepare(`
