@@ -153,6 +153,12 @@ try {
   await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
   await page.waitForURL((url) => url.pathname === '/');
 
+  // Dismiss the first-run Local AI prompt before testing navigation interactions.
+  const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
+  await expect(localAiSetup).toBeVisible();
+  await localAiSetup.getByRole('button', { name: 'Not now' }).click();
+  await expect(localAiSetup).toBeHidden();
+
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileMenu = page.locator('.mobile-menu-toggle');
   const primaryNavigation = page.getByRole('navigation', { name: 'Main navigation' });
@@ -172,9 +178,6 @@ try {
   await page.keyboard.press('Escape');
   await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
   await page.setViewportSize({ width: 1280, height: 900 });
-
-  const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
-  if (await localAiSetup.isVisible()) await localAiSetup.getByRole('button', { name: 'Not now' }).click();
 
   const jobResponse = await page.request.post(new URL('/api/jobs', origin).toString(), {
     headers: { origin },
