@@ -71,7 +71,9 @@ export function contrastRatio(foreground: string, background: string): number {
   const luminance = (value: string): number => {
     const channels = hexChannels(value);
     if (!channels) return 0;
-    const [red, green, blue] = channels.map(linearChannel);
+    const red = linearChannel(channels[0] ?? 0);
+    const green = linearChannel(channels[1] ?? 0);
+    const blue = linearChannel(channels[2] ?? 0);
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   };
   const first = luminance(foreground);
