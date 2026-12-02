@@ -80,6 +80,7 @@ export function recordApplicationReplyFromEmail(input: {
   const date = new Date(input.parsed.date);
   if (Number.isNaN(date.getTime())) return false;
   const messageDate = date.toISOString();
+  // oxlint-disable-next-line unicorn/prefer-set-has -- substring matching against email content is intentional.
   const text = (input.parsed.subject + '\n' + input.parsed.text).toLowerCase().slice(0, 500000);
   const domainParts = words(senderDomain.replace(/\.[a-z]{2,}$/i, '').replace(/\.[a-z]{2}$/i, '').replaceAll('.', ' '));
   const client = getDatabase().sqlite;
