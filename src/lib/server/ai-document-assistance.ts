@@ -942,7 +942,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
         { role: 'user', content: requestInput }
       ], activeSchema, { writingTask: true });
     }
-    const requestApiKey = apiKey;
+    const requestApiKey = apiKey ?? undefined;
     if (!isValidOpenAiApiKey(requestApiKey)) {
       throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
     }
