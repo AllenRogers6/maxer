@@ -314,6 +314,7 @@ export async function syncOnetDatabase(): Promise<{ occupations: number; titles:
     const addWorkValue = client.prepare('INSERT INTO onet_work_values(occupation_code,value_code,value_score) VALUES(?,?,?)');
     for (const item of validWorkValues) addWorkValue.run(item.code, item.value, item.score);
   })();
+  onetOccupationSkillProfileCache.clear();
   client.prepare('DELETE FROM recommendation_cache').run();
   enqueueRecommendationTask('recommendation_precompute','recommendation-precompute:onet-sync:' + randomUUID(),{},6);
   return { occupations: occupations.length, titles: titles.length, related: validRelated.length, interests: validInterests.length, jobZones: validJobZones.length, transferableSkills: validTransferableSkills.length, softwareSkills: validSoftwareSkills.length, tasks: validTasks.length, workValues: validWorkValues.length };
@@ -339,14 +340,30 @@ export function getOnetRelatedOccupations(title: string, limit = 12) {
     .all(occupation.code, clamp(Math.floor(limit), 1, 20)) as Array<{ code: string; title: string; tier: string; position: number }>;
 }
 
-export function getOnetOccupationSkillProfile(title: string, limit = 24): {
+type OnetOccupationSkillProfile = {
   occupationCode: string;
   occupationTitle: string;
   skills: Array<{ name: string; importanceScore: number; levelScore: number; kind: 'transferable' | 'software' }>;
-} | null {
-  const occupation = getOnetOccupation(title);
-  if (!occupation) return null;
+};
+const onetOccupationSkillProfileCache = new Map<string, OnetOccupationSkillProfile | null>();
+
+export function getOnetOccupationSkillProfile(title: string, limit = 24): OnetOccupationSkillProfile | null {
+  const titleKey = normalizeTitle(title);
+  if (!titleKey) return null;
   const safeLimit = clamp(Number.isFinite(limit) ? Math.floor(limit) : 24, 1, 40);
+  const cacheKey = titleKey + ':' + safeLimit;
+  if (onetOccupationSkillProfileCache.has(cacheKey)) return onetOccupationSkillProfileCache.get(cacheKey) ?? null;
+  const occupation = getOnetOccupation(title);
+  if (!occupation) {
+    onetOccupationSkillProfileCache.set(cacheKey, null);
+    return null;
+  }
+  const occupationCacheKey = 'code:' + occupation.code + ':' + safeLimit;
+  const cachedOccupation = onetOccupationSkillProfileCache.get(occupationCacheKey);
+  if (cachedOccupation) {
+    onetOccupationSkillProfileCache.set(cacheKey, cachedOccupation);
+    return cachedOccupation;
+  }
   const client = getDatabase().sqlite;
   const transferable = client.prepare(
     'SELECT skill_name AS name, importance_score AS importanceScore, level_score AS levelScore ' +
@@ -371,7 +388,11 @@ export function getOnetOccupationSkillProfile(title: string, limit = 24): {
     .toSorted((left, right) => right.importanceScore - left.importanceScore ||
       right.levelScore - left.levelScore || left.name.localeCompare(right.name))
     .slice(0, safeLimit);
-  return { occupationCode: occupation.code, occupationTitle: occupation.title, skills };
+  const profile = { occupationCode: occupation.code, occupationTitle: occupation.title, skills };
+  if (onetOccupationSkillProfileCache.size >= 512) onetOccupationSkillProfileCache.clear();
+  onetOccupationSkillProfileCache.set(cacheKey, profile);
+  onetOccupationSkillProfileCache.set(occupationCacheKey, profile);
+  return profile;
 }
 export function onetSimilarity(left: string, right: string): number {
   const a = getOnetOccupation(left), b = getOnetOccupation(right); if (!a || !b) return 0; if (a.code === b.code) return 1;
