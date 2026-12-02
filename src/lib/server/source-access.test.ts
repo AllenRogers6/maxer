@@ -118,14 +118,14 @@ describe('source access policy registry', () => {
     const first = addSource({
       kind: 'public_page',
       displayName: 'Bulk policy source one',
-      identifier: 'https://bulk-one.example.test/careers'
+      identifier: 'https://bulk-one.example.org/careers'
     });
     const second = addSource({
       kind: 'public_page',
       displayName: 'Bulk policy source two',
-      identifier: 'https://bulk-two.example.test/careers'
+      identifier: 'https://bulk-two.example.org/careers'
     });
-    const evidenceUrl = 'https://example.test/owner-confirmed-authorization';
+    const evidenceUrl = 'https://example.org/owner-confirmed-authorization';
 
     const result = approveSourcePoliciesInBulk([
       { sourceId: first.id, evidenceUrl, permissionBasis: 'written_authorization' },
