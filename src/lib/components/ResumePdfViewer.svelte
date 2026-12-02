@@ -67,7 +67,7 @@
 
   function destroyTasks(tasks:LoadingTask[]):Promise<void>{
     const unique=[...new Set(tasks)];
-    const next=taskTeardownQueue.then(async()=>Promise.all(unique.map(destroyTask)));
+    const next=taskTeardownQueue.then(async()=>{await Promise.all(unique.map(destroyTask));return undefined;});
     taskTeardownQueue=next.catch(()=>undefined);
     return taskTeardownQueue;
   }
