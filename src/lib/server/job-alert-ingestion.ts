@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { addManualJob } from './jobs.js';
 import { importJobPostingFromUrl } from './public-pages.js';
 import { extractJobAlertUrls, isAllowedEmailSender, normalizeEmailSender } from './job-alert-import.js';
