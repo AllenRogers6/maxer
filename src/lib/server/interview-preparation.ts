@@ -390,8 +390,8 @@ export function getInterviewPreparationStudio(applicationId: string): InterviewP
   };
 }
 
-export function saveInterviewPreparation(applicationId: string, input: InterviewPreparation): InterviewPreparation {
-  const normalized = parseInterviewPreparation(JSON.stringify(input));
+export function saveInterviewPreparation(applicationId: string, input: unknown): InterviewPreparation {
+  const normalized = parseInterviewPreparation(JSON.stringify(input ?? {}));
   const changed = getDatabase().sqlite.prepare(
     'UPDATE applications SET interview_preparation_json = ?, updated_at = ? WHERE id = ?'
   ).run(JSON.stringify(normalized), new Date().toISOString(), applicationId).changes;
