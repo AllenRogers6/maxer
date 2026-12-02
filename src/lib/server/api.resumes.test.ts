@@ -354,6 +354,26 @@ describe('private resume document API', () => {
     }))).status).toBe(413);
   });
 
+
+  it('rejects DOCX archives that exceed the supported entry count', async () => {
+    const entries: Array<[string, string]> = [
+      ['[Content_Types].xml', '<Types/>'],
+      ['word/document.xml', '<w:document><w:body><w:p><w:r><w:t>Valid resume text</w:t></w:r></w:p></w:body></w:document>'],
+      ...Array.from({ length: 511 }, (_, index) => ['custom/metadata-' + index + '.xml', '<metadata/>'] as [string, string])
+    ];
+    const uploaded = await uploadResume(event('POST', '/api/resumes', {
+      body: multipart(new File([makeDocx(entries)], 'oversized-archive.docx', {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      }))
+    }));
+    expect(uploaded.status).toBe(201);
+    const body = await uploaded.json() as { resume: { id: string } };
+    const extraction = await extractResume(event('POST', '/api/resumes/' + body.resume.id + '/extract'));
+    expect(extraction.status).toBe(422);
+    expect(await extraction.json()).toMatchObject({ error: 'The DOCX archive structure is invalid.' });
+  });
+
+
   it('blocks unauthenticated download, deletion, and parsing', async () => {
     const uploaded = await uploadResume(event('POST', '/api/resumes', {
       body: multipart(new File([makePdf(['Private resume'])], 'private.pdf', { type: 'application/pdf' }))
