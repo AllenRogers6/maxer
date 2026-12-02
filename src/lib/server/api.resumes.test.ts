@@ -56,20 +56,20 @@ function makeMultiPagePdf(pageCount: number): ArrayBuffer {
     const stream = 'BT /F1 12 Tf 72 740 Td (Resume page ' + (index + 1) + ') Tj ET';
     objects.push(
       '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ' + fontId + ' 0 R >> >> /Contents ' + contentId + ' 0 R >>',
-      '<< /Length ' + Buffer.byteLength(stream) + ' >>\\nstream\\n' + stream + '\\nendstream'
+      '<< /Length ' + Buffer.byteLength(stream) + ' >>\nstream\n' + stream + '\nendstream'
     );
   }
   objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
-  let output = '%PDF-1.7\\n';
+  let output = '%PDF-1.7\n';
   const offsets = [0];
   for (let index = 0; index < objects.length; index += 1) {
     offsets.push(Buffer.byteLength(output, 'binary'));
-    output += (index + 1) + ' 0 obj\\n' + objects[index] + '\\nendobj\\n';
+    output += (index + 1) + ' 0 obj\n' + objects[index] + '\nendobj\n';
   }
   const xrefOffset = Buffer.byteLength(output, 'binary');
-  output += 'xref\\n0 ' + (objects.length + 1) + '\\n0000000000 65535 f \\n';
-  for (const offset of offsets.slice(1)) output += String(offset).padStart(10, '0') + ' 00000 n \\n';
-  output += 'trailer\\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\\nstartxref\\n' + xrefOffset + '\\n%%EOF\\n';
+  output += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+  for (const offset of offsets.slice(1)) output += String(offset).padStart(10, '0') + ' 00000 n \n';
+  output += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
   return toArrayBuffer(Buffer.from(output, 'binary'));
 }
 
