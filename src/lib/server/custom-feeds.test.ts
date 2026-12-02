@@ -12,6 +12,7 @@ import {
   fetchCustomFeedJobs,
   listCustomFeeds,
   listCustomFeedHealthHistory,
+  listCustomFeedHealthHistories,
   parseCustomFeedContent,
   removeCustomFeed,
   recordCustomFeedCheck,
@@ -202,6 +203,47 @@ describe('custom feed configuration', () => {
     expect(getDatabase().sqlite.prepare(
       'SELECT 1 FROM custom_feed_health_events WHERE feed_id = ? LIMIT 1'
     ).get(feed.id)).toBeUndefined();
+  });
+
+  it('loads recent health histories for many feeds in one grouped result', () => {
+    const first = addCustomFeed({
+      displayName: 'First History Feed',
+      feedUrl: 'https://feeds.example.net/first-history.xml',
+      feedFormat: 'rss',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const second = addCustomFeed({
+      displayName: 'Second History Feed',
+      feedUrl: 'https://feeds.example.net/second-history.xml',
+      feedFormat: 'rss',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    recordCustomFeedCheck(first.id, {
+      checkedAt: '2026-01-01T00:00:00.000Z',
+      jobCount: 2,
+      error: null
+    });
+    recordCustomFeedCheck(second.id, {
+      checkedAt: '2026-01-01T00:01:00.000Z',
+      jobCount: 1,
+      error: 'Feed timed out'
+    });
+
+    expect(listCustomFeedHealthHistories([first.id, second.id, first.id], 5)).toEqual({
+      [first.id]: {
+        events: [expect.objectContaining({ status: 'success', jobCount: 2 })],
+        hasMore: false
+      },
+      [second.id]: {
+        events: [expect.objectContaining({ status: 'failure', errorMessage: 'Feed timed out' })],
+        hasMore: false
+      }
+    });
+    expect(listCustomFeedHealthHistories([], 5)).toEqual({});
   });
 
   it('publishes a source tombstone and removes orphaned postings when a custom feed is deleted', () => {
