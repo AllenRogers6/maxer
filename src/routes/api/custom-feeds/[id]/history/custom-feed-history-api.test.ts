@@ -32,12 +32,12 @@ function event(ownerId: number | null, feedId: string, query = ''): never {
 
 describe('custom feed health history API', () => {
   it('requires authentication', async () => {
-    const response = GET(event(null, 'missing'));
+    const response = await GET(event(null, 'missing'));
     expect(response.status).toBe(401);
   });
 
   it('validates feed existence, cursor and page size', async () => {
-    expect(GET(event(1, 'missing')).status).toBe(404);
+    expect((await GET(event(1, 'missing'))).status).toBe(404);
 
     const feed = addCustomFeed({
       displayName: 'History API Feed',
@@ -48,8 +48,8 @@ describe('custom feed health history API', () => {
       accessConfirmed: true
     });
 
-    expect(GET(event(1, feed.id, '?before=0')).status).toBe(400);
-    expect(GET(event(1, feed.id, '?limit=51')).status).toBe(400);
+    expect((await GET(event(1, feed.id, '?before=0'))).status).toBe(400);
+    expect((await GET(event(1, feed.id, '?limit=51'))).status).toBe(400);
   });
 
   it('returns paginated history in descending order', async () => {
@@ -71,14 +71,14 @@ describe('custom feed health history API', () => {
       });
     }
 
-    const firstResponse = GET(event(1, feed.id, '?limit=2'));
+    const firstResponse = await GET(event(1, feed.id, '?limit=2'));
     const first = await firstResponse.json();
     expect(firstResponse.status).toBe(200);
     expect(first.events).toHaveLength(2);
     expect(first.events[0].id).toBeGreaterThan(first.events[1].id);
     expect(first.hasMore).toBe(true);
 
-    const nextResponse = GET(event(1, feed.id, '?limit=2&before=' + first.events[1].id));
+    const nextResponse = await GET(event(1, feed.id, '?limit=2&before=' + first.events[1].id));
     const next = await nextResponse.json();
     expect(nextResponse.status).toBe(200);
     expect(next.events).toHaveLength(1);
