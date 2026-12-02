@@ -49,7 +49,9 @@
         "desktop/*.test.mjs",
         "src/lib/server/ai-document-assistance.ts",
         "scripts/prepare-pdf-fonts.mjs",
-        "scripts/verify-live-source-adapters.ts"
+        "scripts/verify-live-source-adapters.ts",
+        "desktop/preload.cjs",
+        "desktop/theme.mjs"
       ],
       "env": {
         "vitest": true
