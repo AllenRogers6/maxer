@@ -85,6 +85,10 @@ export interface AnalyticsSnapshot {
   outlookNote:string;
 }
 
+function indexAnalyticsCounts(rows: readonly { date: string; count: number }[]): Map<string, number> {
+  return new Map(rows.map((row) => [row.date, Number(row.count)]));
+}
+
 export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const client=getDatabase().sqlite;
   ensureBuiltinCategories();
@@ -109,8 +113,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const jobsByDay=client.prepare('SELECT substr(first_seen_at,1,10) AS date,COUNT(*) AS count FROM job_postings WHERE first_seen_at>=? GROUP BY substr(first_seen_at,1,10)').all(startIso) as Array<{date:string;count:number}>;
   const createdByDay=client.prepare('SELECT substr(created_at,1,10) AS date,COUNT(*) AS count FROM applications WHERE created_at>=? GROUP BY substr(created_at,1,10)').all(startIso) as Array<{date:string;count:number}>;
   const appliedByDay=client.prepare(`SELECT substr(applied_at,1,10) AS date,COUNT(*) AS count FROM applications WHERE applied_at>=? GROUP BY substr(applied_at,1,10)`).all(startIso) as Array<{date:string;count:number}>;
-  const index=(rows:Array<{date:string;count:number}>)=>new Map(rows.map(row=>[row.date,Number(row.count)]));
-  const jobsMap=index(jobsByDay),createdMap=index(createdByDay),appliedMap=index(appliedByDay);
+  const jobsMap=indexAnalyticsCounts(jobsByDay),createdMap=indexAnalyticsCounts(createdByDay),appliedMap=indexAnalyticsCounts(appliedByDay);
   for(let offset=29;offset>=0;offset--){
     const date=iso(now-offset*DAY).slice(0,10);
     daily.push({date,jobsAdded:jobsMap.get(date)??0,applicationsCreated:createdMap.get(date)??0,applicationsApplied:appliedMap.get(date)??0});
