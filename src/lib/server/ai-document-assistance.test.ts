@@ -361,13 +361,13 @@ describe('Resume Studio section rewrite guardrails', () => {
       'positive attitude while working independently or as part of a team.',
       'Seeking an opportunity to contribute to a company while gaining',
       'valuable professional experience.'
-    ].join('\\n');
+    ].join('\n');
     const revised = 'Dependable, customer-focused candidate with strong communication and teamwork skills. Adapts to fast-paced environments, stays organized, and applies time-management skills while providing friendly service.';
     expect(validateResumeBuilderSectionRewrite(
       'summary',
       original,
       revised,
-      original + '\\nTime Management',
+      original + '\nTime Management',
       false,
       [],
       true
