@@ -43,6 +43,9 @@ describe('first-paint theme bootstrap', () => {
     expect(bootstrap).toContain("text: dark ? '#E7EDF2' : '#1B252E'");
     expect(bootstrap).toContain("muted: dark ? '#ABB8C3' : '#5D6974'");
     expect(bootstrap).toContain("border: dark ? '#34424D' : '#DCE2E7'");
+    expect(bootstrap).toContain('const border = ensureContrastOnAll(selected.border, surfaces, 3)');
+    expect(bootstrap).toContain("'--mx-border': border");
+    expect(bootstrap).toContain('const ensureContrastOnAll = (foreground, backgrounds, minimum = 4.5)');
     expect(bootstrap).toContain("'--mx-gradient-surface': selected.surfaceMuted");
     expect(bootstrap).not.toContain('linear-gradient(120deg');
   });
