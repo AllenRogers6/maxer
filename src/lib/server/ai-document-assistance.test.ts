@@ -351,6 +351,29 @@ describe('Resume Studio section rewrite guardrails', () => {
     expect(validateResumeBuilderSectionRewrite('summary', original, revised, original, false, [], true)).toBe(true);
   });
 
+  it('allows a concise summary to use a confirmed time-management skill without triggering a seniority rejection', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = [
+      'Motivated and dependable individual with strong communication,',
+      'customer service, and teamwork skills. Quick to learn new tasks,',
+      'adapt to fast-paced environments, and provide friendly, professional',
+      'service. Known for being reliable, organized, and maintaining a',
+      'positive attitude while working independently or as part of a team.',
+      'Seeking an opportunity to contribute to a company while gaining',
+      'valuable professional experience.'
+    ].join('\\n');
+    const revised = 'Dependable, customer-focused candidate with strong communication and teamwork skills. Adapts to fast-paced environments, stays organized, and applies time-management skills while providing friendly service.';
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      original,
+      revised,
+      original + '\\nTime Management',
+      false,
+      [],
+      true
+    )).toBe(true);
+  });
+
   it('allows evidence-backed hyphenated summary descriptors without treating them as names', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     const original = 'Motivated and dependable individual with strong communication, customer service, and teamwork skills. Quick to learn new tasks, adapt to fast-paced environments, and provide friendly, professional service. Known for being reliable, organized, and maintaining a positive attitude while working independently or as part of a team.';
