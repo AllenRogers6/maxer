@@ -516,6 +516,31 @@ describe('Resume Studio section rewrite guardrails', () => {
     expect(validateSkillListRewrite(original, reordered ?? '')).toBe(true);
   });
 
+  it('matches transferable skills through equivalent job-description wording', async () => {
+    const { prioritizeResumeSkillsForJob, validateSkillListRewrite } = await import('./ai-document-assistance.js');
+    const original = [
+      'Organization',
+      'Teamwork & Collaboration',
+      'Problem Solving',
+      'Fast Learner',
+      'Customer Service'
+    ].join('\n');
+    const reordered = prioritizeResumeSkillsForJob(
+      original,
+      'Customer Support Associate',
+      'Assist customers with inquiries, collaborate with coworkers, troubleshoot issues, learn new procedures quickly, and keep work areas organized.'
+    );
+
+    expect(reordered).toBe([
+      'Teamwork & Collaboration',
+      'Customer Service',
+      'Organization',
+      'Problem Solving',
+      'Fast Learner'
+    ].join('\n'));
+    expect(validateSkillListRewrite(original, reordered ?? '')).toBe(true);
+  });
+
   it('does not create a skills suggestion when there is no role match or no reordering needed', async () => {
     const { prioritizeResumeSkillsForJob } = await import('./ai-document-assistance.js');
     expect(prioritizeResumeSkillsForJob('Cooking\nGardening', 'Software Engineer', 'Build distributed systems with Rust.')).toBeNull();
