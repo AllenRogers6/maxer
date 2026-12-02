@@ -163,7 +163,7 @@ beforeEach(() => {
   routeMocks.autofillProfile.mockReset().mockResolvedValue({ filled: 0, skipped: 0 });
   routeMocks.browserQuestions.mockReset().mockResolvedValue([]);
   routeMocks.browserReview.mockReset().mockResolvedValue({ fields: [], attachments: [], submitControlCount: 0 });
-  routeMocks.saveBrowserUrl.mockReset().mockImplementation((_id: string, url: string) => url);
+  routeMocks.saveBrowserUrl.mockReset().mockImplementation((_id, url) => String(url));
   routeMocks.submissionPreview.mockReset().mockResolvedValue({ canSubmit: false, reasons: ['Manual submission is required.'] });
   routeMocks.authenticateExtension.mockReset().mockReturnValue({ permissions: ['jobs:write'] });
   routeMocks.importJobPosting.mockReset().mockResolvedValue({

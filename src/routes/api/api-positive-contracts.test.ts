@@ -214,12 +214,12 @@ beforeEach(() => {
     jobs: [{ id: 'synthetic-search-result', title: 'Synthetic search result' }]
   });
   routeBoundaries.importJobPostingFromUrl.mockReset();
-  routeBoundaries.importJobPostingFromUrl.mockImplementation(async (url: string) => ({
+  routeBoundaries.importJobPostingFromUrl.mockImplementation(async (url) => ({
     title: 'Synthetic inbound job alert',
     employerName: 'Synthetic Job Alert Employer',
     locationText: 'Remote · US',
     descriptionText: 'Synthetic application route fixture.',
-    sourceUrl: url
+    sourceUrl: String(url)
   }));
   routeBoundaries.searchCredentialProviderItems.mockReset();
   routeBoundaries.searchCredentialProviderItems.mockResolvedValue([{
