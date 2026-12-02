@@ -137,6 +137,12 @@ const LEADERSHIP_CLAIMS = [
   'transformed', 'launched', 'built', 'designed', 'coordinated'
 ] as const;
 
+const GENERIC_CAPITALIZED_PHRASES = new Set([
+  'customer service', 'time management', 'problem solving', 'quick learner',
+  'fast learner', 'attention to detail', 'positive attitude', 'communication skills',
+  'teamwork skills', 'teamwork collaboration', 'interpersonal skills'
+]);
+
 const STOP_WORDS = new Set([
   'about', 'above', 'after', 'again', 'against', 'along', 'also', 'among', 'and', 'are',
   'because', 'been', 'being', 'below', 'between', 'both', 'but', 'can', 'could', 'did',
@@ -199,8 +205,13 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
     const sentenceStart = Math.max(prefix.lastIndexOf('.'), prefix.lastIndexOf('!'), prefix.lastIndexOf('?'), prefix.lastIndexOf('\n'));
     const sentencePrefix = prefix.slice(sentenceStart + 1).replace(/^\s*[•●▪◦*-]\s*/, '').trim();
     const followingText = candidate.slice(matchIndex + name.length);
-    const startsMultiWordName = /^\s+[A-Z][A-Za-z0-9+#.-]{2,}\b/.test(followingText);
+    const nextCapitalizedWord = /^\s+([A-Z][A-Za-z0-9+#.-]{2,})\b/.exec(followingText)?.[1];
+    const startsMultiWordName = Boolean(nextCapitalizedWord);
+    const genericPhrase = nextCapitalizedWord
+      ? GENERIC_CAPITALIZED_PHRASES.has(normalizeAiText(name + ' ' + nextCapitalizedWord))
+      : false;
     const identifierLike = /[a-z][A-Z0-9]|[A-Z]{2,}/.test(name);
+    if (genericPhrase) continue;
     // A single capitalized word at the start of a sentence is normal prose, not sufficient
     // evidence of a proper name. Multi-word names, acronyms, and CamelCase identifiers remain checked.
     if (!sentencePrefix && !startsMultiWordName && !identifierLike) continue;
@@ -233,6 +244,34 @@ function splitSkillItems(value: string): string[] {
 
 export function validateSkillListRewrite(original: string, revised: string): boolean {
   return JSON.stringify(splitSkillItems(original)) === JSON.stringify(splitSkillItems(revised));
+}
+
+export function prioritizeResumeSkillsForJob(
+  original: string,
+  jobTitle: string,
+  jobDescription: string
+): string | null {
+  const entries = original.split(/\r?\n|[,;|]/).map((value) => value.trim()).filter(Boolean);
+  if (entries.length < 2) return null;
+
+  const jobText = [jobTitle, jobDescription].filter(Boolean).join('\n');
+  if (!jobText.trim()) return null;
+  const jobTokens = normalizedWords(jobText);
+  if (!jobTokens.size) return null;
+
+  const ranked = entries.map((value, index) => {
+    const skill = value.replace(/^\s*[•●▪◦*-]\s+/, '').trim();
+    const tokens = normalizedWords(skill);
+    const matched = [...tokens].filter((token) => jobTokens.has(token)).length;
+    const exactMatch = includesAiPhrase(jobText, skill);
+    const score = exactMatch ? 4 : matched > 0 && matched === tokens.size ? 3 : 0;
+    return { value, index, score };
+  });
+
+  if (!ranked.some((entry) => entry.score > 0)) return null;
+  const reordered = ranked.toSorted((left, right) => right.score - left.score || left.index - right.index);
+  if (reordered.every((entry, index) => entry.index === index)) return null;
+  return reordered.map((entry) => entry.value).join('\n');
 }
 
 export function validateBulletRewrite(original: string, revised: string, factEvidence = original): boolean {
@@ -559,11 +598,6 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
     throw new AiAssistanceError('Choose a supported resume section.', 400);
   }
   const settings = getLocalAiSettings();
-  const providerInfo = getAiProviderInfo();
-  if (!providerInfo.available) {
-    if (providerInfo.provider === 'openai') throw new AiAssistanceError('The selected external AI provider is not configured or enabled.', 503);
-    throw new AiAssistanceError('Install and enable a local AI model in Settings before using AI assistance.', 503);
-  }
   const permissions: Record<string, boolean> = {
     summary: settings.includeExperience && settings.allowResumeSummaryEditing,
     experience: settings.includeExperience && settings.allowResumeExperienceEditing,
@@ -606,6 +640,27 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
   const outputLimit = limits[input.sectionId] ?? 10000;
   if (original.length > outputLimit) throw new AiAssistanceError('This section exceeds the AI rewrite size limit.', 413);
 
+  if (input.sectionId === 'skills') {
+    const reordered = prioritizeResumeSkillsForJob(
+      original,
+      access.targetJob.title,
+      access.targetJob.description
+    );
+    if (!reordered) {
+      throw new AiAssistanceError(
+        'No existing skills matched the target role strongly enough to change their order. Maxer did not add, remove, or rename any skills.',
+        422,
+        'skills_no_relevant_reordering'
+      );
+    }
+    return { content: reordered, provider: 'Maxer role-match ranking' };
+  }
+
+  const providerInfo = getAiProviderInfo();
+  if (!providerInfo.available) {
+    if (providerInfo.provider === 'openai') throw new AiAssistanceError('The selected external AI provider is not configured or enabled.', 503);
+    throw new AiAssistanceError('Install and enable a local AI model in Settings before using AI assistance.', 503);
+  }
   const externalCredentials = providerInfo.provider === 'openai' ? getLocalAiProviderCredentials() : null;
   const apiKey = externalCredentials?.apiKey;
   if (providerInfo.provider === 'openai' && !isValidOpenAiApiKey(apiKey)) {
@@ -628,7 +683,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
     'Use plain, natural business language that sounds like an individual candidate. Prefer active verbs and concrete details already supported by the evidence. Remove empty adjectives, repetition, keyword stuffing, and generic AI resume clichés such as results-driven, dynamic, passionate, proven track record, leveraged, spearheaded, and team player unless the source itself makes that wording meaningful.',
     'Do not copy sentences from the job posting. Use its terminology only where it accurately describes confirmed candidate experience.',
     ...(input.sectionId === 'summary' ? [
-      'For a professional summary, return only a concise role-targeted professional summary of two to four sentences. Do not append a work-history entry, job schedule, shift label, or a second section. Treat time management as an ordinary transferable skill, not as evidence of managing people or holding a management role.'
+      'For a professional summary, return only a concise role-targeted professional summary of two to four sentences. Use normal sentence case for ordinary skills and descriptors; do not format phrases such as customer service or quick learner as proper names. Do not append a work-history entry, job schedule, shift label, or a second section. Treat time management as an ordinary transferable skill, not as evidence of managing people or holding a management role.'
     ] : []),
     input.selectionOnly
       ? 'Rewrite only the selected text excerpt. Do not add surrounding section content or commentary.'
