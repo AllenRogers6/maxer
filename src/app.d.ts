@@ -12,4 +12,5 @@ declare global {
   }
 }
 
+// oxlint-disable-next-line unicorn/require-module-specifiers -- this export marks global App augmentation as a module.
 export {};
