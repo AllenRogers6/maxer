@@ -46,7 +46,10 @@
         "e2e/**/*.ts",
         "scripts/test-*.mjs",
         "scripts/rehearse-*.ts",
-        "desktop/*.test.mjs"
+        "desktop/*.test.mjs",
+        "src/lib/server/ai-document-assistance.ts",
+        "scripts/prepare-pdf-fonts.mjs",
+        "scripts/verify-live-source-adapters.ts"
       ],
       "env": {
         "vitest": true
