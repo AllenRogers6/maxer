@@ -23,7 +23,8 @@ declare global {
 }
 
 function installPageHelpers(): void {
-  if (typeof window.__name !== 'function') {
+  // oxlint-disable-next-line eslint/no-underscore-dangle -- required external runtime or provider field name.
+if (typeof window.__name !== 'function') {
     Object.defineProperty(window, '__name', {
       // esbuild can emit calls to its `__name` helper inside this serialized function.
       // Object(target) is an identity operation for functions and avoids referencing
