@@ -283,6 +283,58 @@ export function validateSkillListRewrite(original: string, revised: string): boo
   return JSON.stringify(splitSkillItems(original)) === JSON.stringify(splitSkillItems(revised));
 }
 
+const RESUME_SKILL_MATCH_PHRASES: Record<string, readonly string[]> = {
+  'customer service': [
+    'customer support', 'guest service', 'guest relations', 'assist customers', 'help customers',
+    'serve customers', 'support customers', 'customer inquiries', 'customer-facing', 'client service',
+    'client support', 'assist guests', 'guest satisfaction'
+  ],
+  'teamwork collaboration': [
+    'teamwork', 'collaborate', 'collaboratively', 'collaboration', 'team player', 'work with a team',
+    'part of a team', 'work with others', 'coworkers', 'colleagues', 'cross-functional'
+  ],
+  communication: [
+    'communicate', 'verbal communication', 'written communication', 'interpersonal communication',
+    'respond to inquiries', 'convey information', 'share information', 'active listening'
+  ],
+  'time management': [
+    'prioritize', 'prioritization', 'meet deadlines', 'manage time', 'time-sensitive',
+    'multiple priorities', 'multitask', 'schedule tasks'
+  ],
+  organization: [
+    'organized', 'organizational', 'organize tasks', 'keep organized', 'maintain an organized',
+    'organized workspace', 'organized work area', 'maintain records'
+  ],
+  'problem solving': [
+    'problem-solving', 'resolve issues', 'troubleshoot', 'resolve problems', 'address issues',
+    'correct problems'
+  ],
+  adaptability: [
+    'adaptable', 'adapt', 'flexible', 'flexibility', 'fast-paced', 'changing priorities',
+    'adjust to change'
+  ],
+  'attention to detail': [
+    'detail-oriented', 'detail oriented', 'accuracy', 'accurate', 'accurately', 'precise',
+    'precision', 'thorough', 'quality checks', 'inspect work'
+  ],
+  'fast learner': [
+    'quick learner', 'learn quickly', 'learn new tasks', 'learn new procedures', 'quickly learn',
+    'willingness to learn', 'able to learn'
+  ],
+  dependability: [
+    'dependable', 'reliable', 'reliability', 'punctual', 'punctuality', 'reliable attendance',
+    'consistent attendance'
+  ],
+  'computer literacy': [
+    'computer skills', 'computer literate', 'computer proficiency', 'basic computer',
+    'computer systems', 'digital tools', 'technology skills'
+  ],
+  'microsoft office': [
+    'ms office', 'microsoft 365', 'microsoft word', 'microsoft excel', 'microsoft outlook',
+    'microsoft powerpoint', 'office suite', 'excel', 'word', 'outlook', 'powerpoint'
+  ]
+};
+
 export function prioritizeResumeSkillsForJob(
   original: string,
   jobTitle: string,
@@ -303,7 +355,15 @@ export function prioritizeResumeSkillsForJob(
     const matched = [...tokens].filter((token) => jobTokens.has(token)).length;
     const normalizedSkill = normalizeAiText(skill).replace(/\./g, ' ');
     const exactMatch = normalizedJobText.includes(' ' + normalizedSkill + ' ');
-    const score = exactMatch ? 5 : matched > 0 && matched === tokens.size ? 4 : matched > 0 ? 1 : 0;
+    const skillKey = normalizedSkill.replace(/\b(?:skills?|abilities)\b/g, '').trim();
+    const aliasMatches = (RESUME_SKILL_MATCH_PHRASES[skillKey] ?? [])
+      .filter((phrase) => includesAiPhrase(jobText, phrase)).length;
+    const score = exactMatch ? 6
+      : aliasMatches >= 2 ? 5
+      : aliasMatches === 1 ? 4
+      : matched > 0 && matched === tokens.size ? 3
+      : matched > 0 ? 1
+      : 0;
     return { value, index, score };
   });
 
