@@ -285,7 +285,7 @@ export function prioritizeResumeSkillsForJob(
   jobDescription: string
 ): string | null {
   const entries = original.split(/\r?\n|[,;|]/).map((value) => value.trim()).filter(Boolean);
-  if (entries.length < 2) return null;
+  if (!entries.length) return null;
 
   const jobText = [jobTitle, jobDescription].filter(Boolean).join('\n');
   if (!jobText.trim()) return null;
@@ -303,7 +303,7 @@ export function prioritizeResumeSkillsForJob(
 
   if (!ranked.some((entry) => entry.score > 0)) return null;
   const reordered = ranked.toSorted((left, right) => right.score - left.score || left.index - right.index);
-  if (reordered.every((entry, index) => entry.index === index)) return null;
+  if (reordered.every((entry, index) => entry.index === index)) return original;
   return reordered.map((entry) => entry.value).join('\n');
 }
 
