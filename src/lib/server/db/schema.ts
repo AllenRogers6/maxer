@@ -390,7 +390,7 @@ export const customFeedHealthEvents = sqliteTable('custom_feed_health_events', {
   check('custom_feed_health_duration_check', sql`${table.durationMs} >= 0`),
   check('custom_feed_health_jobs_check', sql`${table.jobCount} >= 0`),
   check('custom_feed_health_format_check', sql`${table.detectedFormat} is null or ${table.detectedFormat} in ('rss','atom','json')`),
-  index('custom_feed_health_history_feed_idx').on(table.feedId, table.id)
+  index('custom_feed_health_history_feed_idx').on(table.feedId, desc(table.id))
 ]);
 
 export const jobPostings = sqliteTable('job_postings', {
@@ -627,9 +627,9 @@ export const sourceHealthEvents = sqliteTable('source_health_events', {
   check('source_health_status_check', sql`${table.status} in ('success','failure')`),
   check('source_health_duration_check', sql`${table.durationMs} >= 0`),
   check('source_health_jobs_check', sql`${table.jobsReturned} >= 0 AND ${table.jobsDiscovered} >= 0 AND ${table.jobsFetched} >= 0`),
-  index('source_health_history_source_idx').on(table.sourceConfigurationId, table.id),
+  index('source_health_history_source_idx').on(table.sourceConfigurationId, desc(table.id)),
   index('source_health_history_run_idx').on(table.searchRunId),
-  index('source_health_stats_source_date_idx').on(table.sourceConfigurationId, table.completedAt)
+  index('source_health_stats_source_date_idx').on(table.sourceConfigurationId, desc(table.completedAt))
 ]);
 
 export const sourceCrawlState = sqliteTable('source_crawl_state', {
