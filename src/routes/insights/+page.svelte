@@ -129,7 +129,7 @@
       <div>
         <p class="eyebrow">02 · APPLICATION OUTCOMES</p>
         <h2 id="insights-applications-title">Your application pipeline</h2>
-        <p>Track what happens after submission, not just how many applications you send. Rates use submitted applications as the denominator unless noted.</p>
+        <p>Track lifetime outcomes after submission, not just how many applications you send. Rates use submitted applications as the denominator.</p>
       </div>
       <a class="text-link" href="/applications">Review applications</a>
     </div>
@@ -175,7 +175,7 @@
 
   <section class="insights-section" id="insights-fit" aria-labelledby="insights-fit-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">02 · PERSONAL FIT</p><h2 id="insights-fit-title">Profile signals and data quality</h2><p>Use repeated job requirements and listing similarities as review cues—not automatic judgments or changes to your profile.</p></div>
+      <div><p class="eyebrow">03 · PERSONAL FIT</p><h2 id="insights-fit-title">Profile signals and data quality</h2><p>Use repeated job requirements and listing similarities as review cues—not automatic judgments or changes to your profile.</p></div>
       <a class="text-link" href="/resumes">Review resume profile</a>
     </div>
     <div class="insights-card-grid insights-card-grid--two">
@@ -218,7 +218,7 @@
 
   <section class="insights-section" id="insights-recommendations" aria-labelledby="insights-recommendations-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">03 · RECOMMENDATIONS</p><h2 id="insights-recommendations-title">How recommendations perform</h2><p>Review engagement, downstream outcomes, and how well ranking aligns with the feedback you have recorded.</p></div>
+      <div><p class="eyebrow">04 · RECOMMENDATIONS</p><h2 id="insights-recommendations-title">How recommendations perform</h2><p>Review engagement, downstream outcomes, and how well ranking aligns with the feedback you have recorded.</p></div>
       <Badge tone="info">Locally recorded signals</Badge>
     </div>
     <div class="insights-card-grid insights-card-grid--two">
@@ -302,7 +302,7 @@
 
   <section class="insights-section" id="insights-market" aria-labelledby="insights-market-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">04 · DISCOVERY</p><h2 id="insights-market-title">Career market and opportunity signals</h2><p>Compare locally collected postings with broader employment projections and emerging patterns.</p></div>
+      <div><p class="eyebrow">05 · DISCOVERY</p><h2 id="insights-market-title">Career market and opportunity signals</h2><p>Compare locally collected postings with broader employment projections and emerging patterns.</p></div>
       {#if data.marketData?.kind === 'bls'}<Badge tone="info">U.S. projections</Badge>{:else if data.marketData?.kind === 'world-bank'}<Badge tone="info">International indicators</Badge>{:else}<Badge>Market data not configured</Badge>{/if}
     </div>
     {#if data.marketData?.kind === 'world-bank'}
@@ -450,7 +450,7 @@
 
   <section class="insights-section" id="insights-search" aria-labelledby="insights-search-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">05 · SEARCH PATTERNS</p><h2 id="insights-search-title">What you have been exploring</h2><p>Review retained search terms and the categories represented in collected postings.</p></div>
+      <div><p class="eyebrow">06 · SEARCH PATTERNS</p><h2 id="insights-search-title">What you have been exploring</h2><p>Review retained search terms and the categories represented in collected postings.</p></div>
     </div>
     <DisclosureSection id="insights-search-history" title="Search and category activity" summary="Explore detailed search and category activity" tier="more">
 <section class="insight-two-column">
@@ -484,7 +484,7 @@
 
   <section class="insights-section" id="insights-system" aria-labelledby="insights-system-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">06 · ADVANCED</p><h2 id="insights-system-title">Local intelligence tools</h2><p>Optional reranking, model evaluation, and background-worker diagnostics. These controls do not change saved job evidence or submit applications.</p></div>
+      <div><p class="eyebrow">07 · ADVANCED</p><h2 id="insights-system-title">Local intelligence tools</h2><p>Optional reranking, model evaluation, and background-worker diagnostics. These controls do not change saved job evidence or submit applications.</p></div>
     </div>
     <Card padding="lg">
     <div class="insight-card-heading">
