@@ -46,7 +46,7 @@ describe('O*NET-assisted resume skill ranking', () => {
       'Customer Service',
       'Time Management',
       'Communication'
-    ].join('\\n');
+    ].join('\n');
     const reordered = prioritizeResumeSkillsForJob(original, 'Customer Care Representative', '');
 
     expect(reordered).toBe([
@@ -56,7 +56,7 @@ describe('O*NET-assisted resume skill ranking', () => {
       'Communication',
       'Organization',
       'Microsoft Office'
-    ].join('\\n'));
+    ].join('\n'));
     expect(validateSkillListRewrite(original, reordered ?? '')).toBe(true);
   });
 });
