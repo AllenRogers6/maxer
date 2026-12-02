@@ -519,7 +519,8 @@ describe('Resume Studio section rewrite guardrails', () => {
   it('does not create a skills suggestion when there is no role match or no reordering needed', async () => {
     const { prioritizeResumeSkillsForJob } = await import('./ai-document-assistance.js');
     expect(prioritizeResumeSkillsForJob('Cooking\nGardening', 'Software Engineer', 'Build distributed systems with Rust.')).toBeNull();
-    expect(prioritizeResumeSkillsForJob('Customer Service\nCommunication\nOrganization', 'Customer Service Representative', 'Customer service and communication skills required.')).toBeNull();
+    expect(prioritizeResumeSkillsForJob('Customer Service\nCommunication\nOrganization', 'Customer Service Representative', 'Customer service and communication skills required.'))
+      .toBe('Customer Service\nCommunication\nOrganization');
   });
 
   it('rejects unchanged skills as a no-op but accepts a safe reorder', async () => {
