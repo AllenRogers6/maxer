@@ -1318,6 +1318,90 @@ describe('cross-source near-duplicate ingestion', () => {
     expect(distinct.count).toBe(5);
   });
 
+  it('removes empty identity clusters when an existing source posting changes identity', async () => {
+    const feed = addCustomFeed({
+      displayName: 'Identity Cluster Lifecycle Feed',
+      feedUrl: 'https://feeds.identity-lifecycle.integration.net/jobs.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.identity-lifecycle.integration.net/terms',
+      accessConfirmed: true
+    });
+    saveCustomFeedPermissions(feed.id, feed.permissions.map((item) => ({ ...item, usesDefault: false, allowed: true })));
+
+    let posting = {
+      title: 'Customer Support Associate',
+      employer: 'Identity Lifecycle Employer',
+      location: 'Bloomington, MN'
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const key = input instanceof Request ? input.url : String(input);
+      const payload = key.startsWith(feed.feedUrl) ? {
+        items: [{
+          id: 'identity-lifecycle-posting-1',
+          title: posting.title,
+          employer: posting.employer,
+          location: posting.location,
+          content_text: 'Assist customers, resolve service issues, and maintain accurate records.',
+          url: 'https://jobs.identity-lifecycle.example/jobs/posting-1'
+        }]
+      } : { items: [] };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/feed+json' } });
+    }));
+
+    recordCustomFeedCheck(feed.id, { checkedAt: new Date().toISOString(), jobCount: 1, error: null });
+    expect(updateCustomFeed(feed.id, { enabled: true })).toBe(true);
+    try {
+      const first = await runSearch({ sourceIds: [feed.id] });
+      expect(first.status).toBe('completed');
+
+      const client = getDatabase().sqlite;
+      const record = client.prepare(`
+        SELECT job_posting_id AS jobPostingId
+        FROM custom_feed_job_records
+        WHERE feed_id = ? AND source_job_id = ?
+      `).get(feed.id, 'identity-lifecycle-posting-1') as { jobPostingId: string } | undefined;
+      expect(record).toBeDefined();
+      const originalCluster = client.prepare(`
+        SELECT cluster.cluster_key AS clusterKey, cluster.member_count AS memberCount
+        FROM job_identity_cluster_members member
+        JOIN job_identity_clusters cluster ON cluster.cluster_key = member.cluster_key
+        WHERE member.job_posting_id = ?
+      `).get(record!.jobPostingId) as { clusterKey: string; memberCount: number } | undefined;
+      expect(originalCluster).toMatchObject({ memberCount: 1 });
+
+      posting = {
+        title: 'Operations Coordinator',
+        employer: 'Identity Lifecycle Services',
+        location: 'Eden Prairie, MN'
+      };
+      const second = await runSearch({ sourceIds: [feed.id] });
+      expect(second.status).toBe('completed');
+
+      const movedCluster = client.prepare(`
+        SELECT cluster.cluster_key AS clusterKey,
+          cluster.member_count AS memberCount,
+          cluster.canonical_job_posting_id AS canonicalJobPostingId
+        FROM job_identity_cluster_members member
+        JOIN job_identity_clusters cluster ON cluster.cluster_key = member.cluster_key
+        WHERE member.job_posting_id = ?
+      `).get(record!.jobPostingId) as {
+        clusterKey: string;
+        memberCount: number;
+        canonicalJobPostingId: string;
+      } | undefined;
+      expect(movedCluster).toMatchObject({
+        memberCount: 1,
+        canonicalJobPostingId: record!.jobPostingId
+      });
+      expect(movedCluster?.clusterKey).not.toBe(originalCluster?.clusterKey);
+      expect(client.prepare('SELECT 1 FROM job_identity_clusters WHERE cluster_key = ?')
+        .get(originalCluster!.clusterKey)).toBeUndefined();
+    } finally {
+      updateCustomFeed(feed.id, { enabled: false });
+    }
+  });
+
   it('uses the indexed employer/location lookup for a 50,000-posting deduplication fixture', () => {
     const client = getDatabase().sqlite;
     const timestamp = new Date().toISOString();
