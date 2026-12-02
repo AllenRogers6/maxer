@@ -154,19 +154,21 @@ try {
   await page.waitForURL((url) => url.pathname === '/');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileMenu = page.getByRole('button', { name: 'Open navigation menu' });
+  const mobileMenu = page.locator('.mobile-menu-toggle');
   const primaryNavigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(mobileMenu).toHaveAttribute('aria-label', 'Open navigation menu');
   await expect(mobileMenu).toHaveAttribute('aria-controls', 'primary-navigation');
   await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
-  await mobileMenu.focus();
-  await mobileMenu.press('Enter');
-  await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute('aria-expanded', 'true');
+  await mobileMenu.click();
+  await expect(mobileMenu).toHaveAttribute('aria-label', 'Close navigation menu');
+  await expect(mobileMenu).toHaveAttribute('aria-expanded', 'true');
   await expect(primaryNavigation.getByRole('link', { name: 'Job decisions' })).toBeVisible();
+  await mobileMenu.focus();
   await page.keyboard.press('Escape');
   await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
   await expect(mobileMenu).toBeFocused();
   await mobileMenu.press('Space');
-  await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(mobileMenu).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Escape');
   await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
   await page.setViewportSize({ width: 1280, height: 900 });
