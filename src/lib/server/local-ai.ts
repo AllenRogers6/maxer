@@ -738,11 +738,6 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     .filter((gpu) => gpu.vendor === 'apple' && gpu.memoryKind === 'unified')
     .map((gpu) => gpu.memoryBytes ?? gpu.memoryFreeBytes ?? 0));
   const storageAvailable = hardware.storage?.availableBytes ?? null;
-  const model = (id: string) => {
-    const candidate = MODELS.find((item) => item.id === id);
-    if (!candidate) throw new Error('The configured local AI model is not available.');
-    return candidate;
-  };
   const canRun = (candidate: LocalAiModel, minimumThreads = candidate.minimumCpuThreads ?? 2): boolean => {
     const memoryFits = totalRam >= candidate.minimumMemoryBytes &&
       availableRam >= candidate.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024;
@@ -751,30 +746,30 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     return memoryFits && cpuFits && diskFits;
   };
 
-  const workstation = model('qwen35-general-27b');
+  const workstation = getLocalAiModelDefinition('qwen35-general-27b');
   if (canRun(workstation, 12) &&
     ((availableDedicatedGpuMemory >= 20 * GIB && totalRam >= 48 * GIB) ||
       (totalRam >= 64 * GIB && availableRam >= 28 * GIB))) return workstation;
 
-  const highCapability = model('qwen35-general-9b');
+  const highCapability = getLocalAiModelDefinition('qwen35-general-9b');
   if (canRun(highCapability, 8) &&
     ((totalRam >= 32 * GIB && availableRam >= 12 * GIB &&
       (availableDedicatedGpuMemory >= 8 * GIB || unifiedGpuMemory >= 24 * GIB)) ||
       (totalRam >= 64 * GIB && availableRam >= 20 * GIB))) return highCapability;
 
-  const acceleratorWriting = model('qwen35-writing-4b');
+  const acceleratorWriting = getLocalAiModelDefinition('qwen35-writing-4b');
   if (availableDedicatedGpuMemory >= 6 * GIB && canRun(acceleratorWriting, 4)) return acceleratorWriting;
 
-  const resumeSpecialist = model('apex-resume-qwen25-3b');
+  const resumeSpecialist = getLocalAiModelDefinition('apex-resume-qwen25-3b');
   if (canRun(resumeSpecialist, 4)) return resumeSpecialist;
 
-  const general4b = model('qwen35-general-4b');
+  const general4b = getLocalAiModelDefinition('qwen35-general-4b');
   if (canRun(general4b, 4)) return general4b;
 
-  const balanced = model('qwen35-general-2b');
+  const balanced = getLocalAiModelDefinition('qwen35-general-2b');
   if (canRun(balanced, 2)) return balanced;
 
-  return model('qwen35-general-0.8b');
+  return getLocalAiModelDefinition('qwen35-general-0.8b');
 }
 
 async function commandOutput(command: string, args: string[], timeout = 1800): Promise<string> {
