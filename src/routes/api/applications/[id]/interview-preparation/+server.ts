@@ -20,7 +20,8 @@ const storySchema = z.object({
   task: z.string().max(2000),
   action: z.string().max(4000),
   result: z.string().max(3000),
-  relatedRequirement: z.string().max(240)
+  relatedRequirement: z.string().max(240),
+  achievementId: z.string().uuid().nullable().optional()
 }).strict();
 
 const checklistSchema = z.object({
@@ -33,15 +34,33 @@ const checklistSchema = z.object({
   testedTravelOrTechnology: z.boolean()
 }).strict();
 
+const selfReviewSchema = z.object({
+  roleRelevance: z.number().int().min(1).max(5).nullable(),
+  specificity: z.number().int().min(1).max(5).nullable(),
+  clarity: z.number().int().min(1).max(5).nullable(),
+  confidence: z.number().int().min(1).max(5).nullable(),
+  notes: z.string().max(1000)
+}).strict();
+
+const debriefSchema = z.object({
+  overallImpression: z.string().max(1500),
+  strongestMoment: z.string().max(1500),
+  challengingQuestions: z.string().max(1500),
+  improvements: z.string().max(1500),
+  followUpActions: z.string().max(1500)
+}).strict();
+
 const inputSchema = z.object({
   rounds: z.array(roundSchema).max(8),
   answers: z.record(z.string().regex(/^[a-f0-9]{16}$/), z.object({
     answer: z.string().max(5000),
-    practiced: z.boolean()
+    practiced: z.boolean(),
+    selfReview: selfReviewSchema.optional()
   }).strict()).refine((value) => Object.keys(value).length <= 24),
   questionsToAsk: z.array(z.string().trim().min(1).max(500)).max(12),
   starStories: z.array(storySchema).max(8),
   checklist: checklistSchema,
+  debrief: debriefSchema.optional(),
   notes: z.string().max(5000)
 }).strict();
 
