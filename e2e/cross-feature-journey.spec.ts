@@ -477,12 +477,17 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
 
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('Tab');
-    const keyboardFocus = await page.evaluate(() => ({
-      atDocumentRoot: document.activeElement === document.body || document.activeElement === document.documentElement,
-      tabIndex: (document.activeElement as HTMLElement | null)?.tabIndex ?? -1
-    }));
+    const keyboardFocus = await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null;
+      return {
+        atDocumentRoot: active === document.body || active === document.documentElement,
+        tabIndex: active?.tabIndex ?? -1,
+        outlineWidth: Number.parseFloat(active ? getComputedStyle(active).outlineWidth : '0')
+      };
+    });
     expect(keyboardFocus.atDocumentRoot, route + ' must expose a keyboard tab stop').toBe(false);
     expect(keyboardFocus.tabIndex, route + ' first tab stop must be keyboard reachable').toBeGreaterThanOrEqual(0);
+    expect(keyboardFocus.outlineWidth, route + ' must show a visible keyboard focus indicator').toBeGreaterThanOrEqual(2);
 
     for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, route);
 
