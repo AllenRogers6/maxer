@@ -55,6 +55,13 @@ function formatCurrency(amount: number, currency: string): string {
  * Builds a discussion draft only from details the user entered.
  * The private minimum and private notes are intentionally never included.
  */
+function singleLine(value: string, limit: number): string {
+  return Array.from(value).filter((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return code > 0x1f || code === 0x09 || code === 0x0a || code === 0x0d;
+  }).join('').replace(/\s+/g, ' ').trim().slice(0, limit);
+}
+
 export function buildOfferNegotiationDraft(input: OfferNegotiationDraftInput): string {
   const plan = input.plan;
   const priorities = plan.priorities.map((item) => item.trim()).filter(Boolean).slice(0, 8);
@@ -64,11 +71,6 @@ export function buildOfferNegotiationDraft(input: OfferNegotiationDraftInput): s
     priorities.length > 0 || evidence.length > 0 || fallback.length > 0;
   if (!hasAsk) return '';
 
-  const singleLine = (value: string, limit: number) =>
-    Array.from(value).filter((character) => {
-      const code = character.codePointAt(0) ?? 0;
-      return code > 0x1f || code === 0x09 || code === 0x0a || code === 0x0d;
-    }).join('').replace(/\s+/g, ' ').trim().slice(0, limit);
   const role = singleLine(input.title, 160) || 'this role';
   const employer = singleLine(input.employerName, 160);
   const employerLabel = employer ? ' at ' + employer : '';
