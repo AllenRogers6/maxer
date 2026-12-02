@@ -26,7 +26,9 @@ export function parseProfileCollection(value: string, kind: ProfileCollectionKin
   return blocks.map((block, index) => {
     const lines = block.split('\n').map((line) => line.trim()).filter(Boolean);
     const titleIndex = lines.findIndex((line) => !BULLET.test(line) && !/^(?:role \/ context|organization|issuing organization|date|link):/i.test(line));
-    const title = titleIndex >= 0 ? lines.splice(titleIndex, 1)[0] ?? '' : '';
+    const title = titleIndex >= 0
+      ? lines.splice(titleIndex, 1)[0] ?? ''
+      : 'Unlabeled ' + config.title.toLowerCase() + ' ' + (index + 1);
     let subtitle = '';
     let date = '';
     let url = '';
