@@ -177,25 +177,35 @@ function normalizedWords(value: string): Set<string> {
     .filter((word) => !STOP_WORDS.has(word)));
 }
 
-function containsNewClaims(candidate: string, allowedEvidence: string, contextEvidence = ''): boolean {
+type UnsupportedResumeClaimCode =
+  | 'unsupported_quantitative_fact'
+  | 'unsupported_tool'
+  | 'unsupported_action'
+  | 'unsupported_seniority'
+  | 'unsupported_proper_name';
+
+function getUnsupportedClaimCode(
+  candidate: string,
+  allowedEvidence: string,
+  contextEvidence = ''
+): UnsupportedResumeClaimCode | null {
   const candidateNumbers = quantitativeFacts(candidate);
   const evidenceNumbers = quantitativeFacts(allowedEvidence);
-  if (candidateNumbers.some((item) => !evidenceNumbers.includes(item))) return true;
+  if (candidateNumbers.some((item) => !evidenceNumbers.includes(item))) return 'unsupported_quantitative_fact';
 
-    const normalizedEvidence = normalizeAiText(allowedEvidence);
+  const normalizedEvidence = normalizeAiText(allowedEvidence);
   for (const term of AI_TOOL_TERMS) {
-    if (includesAiPhrase(candidate, term) && !includesAiPhrase(allowedEvidence, term)) return true;
+    if (includesAiPhrase(candidate, term) && !includesAiPhrase(allowedEvidence, term)) return 'unsupported_tool';
   }
   for (const claim of LEADERSHIP_CLAIMS) {
-    if (new RegExp('\\b' + claim + '\\b', 'i').test(candidate) && !new RegExp('\\b' + claim + '\\b', 'i').test(allowedEvidence)) return true;
+    if (new RegExp('\\b' + claim + '\\b', 'i').test(candidate) &&
+      !new RegExp('\\b' + claim + '\\b', 'i').test(allowedEvidence)) return 'unsupported_action';
   }
-
   for (const claim of SENIORITY_CLAIMS) {
-    if (includesAiPhrase(candidate, claim) && !includesAiPhrase(allowedEvidence, claim)) return true;
+    if (includesAiPhrase(candidate, claim) && !includesAiPhrase(allowedEvidence, claim)) return 'unsupported_seniority';
   }
 
   const genericCapitalized = new Set(['I', 'The', 'A', 'An', 'My', 'Our', 'This', 'That', 'When', 'While', 'By', 'From', 'For', 'With', 'At', 'As', 'In', 'On', 'We', 'It', 'One', 'Thank', 'Hello', 'Dear', 'Sincerely', 'Regards', 'Best', 'There', 'These']);
-
   const capitalizedWords = [...candidate.matchAll(/\b[A-Z][A-Za-z0-9+#.-]{2,}\b/g)];
   for (const match of capitalizedWords) {
     const name = match[0];
@@ -215,31 +225,52 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
     // A single capitalized word at the start of a sentence is normal prose, not sufficient
     // evidence of a proper name. Multi-word names, acronyms, and CamelCase identifiers remain checked.
     if (!sentencePrefix && !startsMultiWordName && !identifierLike) continue;
-    if (!(normalizedEvidence + ' ' + normalizeAiText(contextEvidence)).includes(normalizeAiText(name))) return true;
+    if (!(normalizedEvidence + ' ' + normalizeAiText(contextEvidence)).includes(normalizeAiText(name))) {
+      return 'unsupported_proper_name';
+    }
   }
-  return false;
+  return null;
 }
 
-export function validateFactPreservingRewrite(original: string, revised: string, minimumOverlap = 0.32, factEvidence = original, contextEvidence = ''): boolean {
-  if (!original.trim()) return revised.trim() === '';
-  if (!revised.trim() || revised.length > Math.ceil(original.length * 1.5) + 120) return false;
+function containsNewClaims(candidate: string, allowedEvidence: string, contextEvidence = ''): boolean {
+  return getUnsupportedClaimCode(candidate, allowedEvidence, contextEvidence) !== null;
+}
+
+function getFactPreservingRewriteFailureCode(
+  original: string,
+  revised: string,
+  minimumOverlap: number,
+  factEvidence: string,
+  contextEvidence: string
+): string | null {
+  if (!original.trim()) return revised.trim() ? 'source_section_empty' : null;
+  if (!revised.trim()) return 'empty_output';
+  if (revised.length > Math.ceil(original.length * 1.5) + 120) return 'output_too_long';
+
   const originalNumbers = quantitativeFacts(original);
   const revisedNumbers = quantitativeFacts(revised);
   const evidenceNumbers = quantitativeFacts(factEvidence);
-  if (originalNumbers.some((item) => !revisedNumbers.includes(item)) || revisedNumbers.some((item) => !evidenceNumbers.includes(item))) return false;
-  if (containsNewClaims(revised, factEvidence, contextEvidence)) return false;
+  if (originalNumbers.some((item) => !revisedNumbers.includes(item))) return 'source_quantity_removed';
+  if (revisedNumbers.some((item) => !evidenceNumbers.includes(item))) return 'unsupported_quantitative_fact';
+
+  const unsupportedClaim = getUnsupportedClaimCode(revised, factEvidence, contextEvidence);
+  if (unsupportedClaim) return unsupportedClaim;
 
   const sourceTokens = normalizedWords(original);
   const candidateTokens = normalizedWords(revised);
-  if (!sourceTokens.size || !candidateTokens.size) return original.trim() === revised.trim();
+  if (!sourceTokens.size || !candidateTokens.size) {
+    return original.trim() === revised.trim() ? null : 'insufficient_source_overlap';
+  }
   const overlap = [...candidateTokens].filter((token) => sourceTokens.has(token)).length;
   const similarity = overlap / Math.max(1, Math.min(sourceTokens.size, candidateTokens.size));
+  if (similarity < minimumOverlap) return 'insufficient_source_overlap';
   const added = [...candidateTokens].filter((token) => !sourceTokens.has(token)).length;
-  return similarity >= minimumOverlap && added <= Math.max(5, Math.ceil(sourceTokens.size * 0.55));
+  if (added > Math.max(5, Math.ceil(sourceTokens.size * 0.55))) return 'too_many_new_terms';
+  return null;
 }
 
-function splitSkillItems(value: string): string[] {
-  return value.split(/\r?\n|[,;|]/).map((item) => normalizeAiText(item)).filter(Boolean).toSorted();
+export function validateFactPreservingRewrite(original: string, revised: string, minimumOverlap = 0.32, factEvidence = original, contextEvidence = ''): boolean {
+  return getFactPreservingRewriteFailureCode(original, revised, minimumOverlap, factEvidence, contextEvidence) === null;
 }
 
 export function validateSkillListRewrite(original: string, revised: string): boolean {
@@ -817,6 +848,15 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       const requiresMeaningfulChange = /\b(?:change|rewrite|tailor|match|adapt|align|target|improve|revise|update)\b/i.test(instruction);
       const copiedOtherSectionContent = hasCopiedOtherSectionContent(original, result.data.revised, otherSectionEvidence);
       const unchanged = normalizeAiText(original) === normalizeAiText(result.data.revised);
+      const summaryFactFailure = input.sectionId === 'summary'
+        ? getFactPreservingRewriteFailureCode(
+          original,
+          result.data.revised,
+          input.selectionOnly ? 0.25 : 0.18,
+          profileEvidence + '\n' + original,
+          [access.targetJob.title, access.targetJob.employerName].filter(Boolean).join('\n')
+        )
+        : null;
       if (!validateResumeBuilderSectionRewrite(
         input.sectionId,
         original,
@@ -836,7 +876,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
               : input.sectionId === 'experience'
                 ? 'experience_structure_or_fact_check_failed'
                 : input.sectionId === 'summary'
-                  ? 'summary_fact_check_failed'
+                  ? summaryFactFailure ? 'summary_' + summaryFactFailure : 'summary_fact_check_failed'
                   : 'section_fact_check_failed';
         feedback = copiedOtherSectionContent
           ? 'The previous response copied a line from another resume section. Return only the selected section. Do not append shift labels, role lines, dates, job schedules, or any other section content.'
@@ -846,19 +886,30 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
               ? 'Keep exactly the existing skills. Only reorder them; do not add, remove, or rename any skill.'
               : input.sectionId === 'experience'
                 ? 'Preserve each role header, date, line position, bullet count, and bullet marker. Rewrite bullets in place and keep all facts supported.'
-                : 'Rewrite only this section. Preserve supported facts, metrics, tools, dates, credentials, and names. Do not copy content from another section. Keep it relevant to the request and target job.';
+                : input.sectionId === 'summary'
+                  ? summaryFactFailure === 'unsupported_quantitative_fact' || summaryFactFailure === 'source_quantity_removed'
+                    ? 'Preserve all source quantities exactly. Do not add, remove, or change numbers, durations, percentages, or counts.'
+                    : summaryFactFailure === 'unsupported_tool'
+                      ? 'Remove tools and software that are not explicitly named in the confirmed profile.'
+                      : summaryFactFailure === 'unsupported_action'
+                        ? 'Remove leadership, management, achievement, or responsibility claims not directly supported by the confirmed profile.'
+                        : summaryFactFailure === 'unsupported_seniority'
+                          ? 'Do not claim a seniority level or management role that is not explicitly supported by the confirmed profile.'
+                          : summaryFactFailure === 'unsupported_proper_name'
+                            ? 'Remove organization, product, school, and other proper names that do not appear in confirmed profile evidence or the target job title.'
+                            : 'Stay closer to the source meaning. Use conservative wording, retain the candidate facts, and avoid adding more than a few new descriptive terms.'
+                  : 'Rewrite only this section. Preserve supported facts, metrics, tools, dates, credentials, and names. Do not copy content from another section. Keep it relevant to the request and target job.';
         continue;
       }
       updateOutcome('succeeded');
       return { content: result.data.revised, provider: providerInfo.label };
     }
-    throw new AiAssistanceError(
-      validationFailureCode === 'unchanged_section'
-        ? 'The AI model returned no meaningful change for this section. Your original content is unchanged.'
-        : 'The AI response could not pass Maxer’s resume accuracy checks. Your original section has not been changed.',
-      422,
-      validationFailureCode
-    );
+    const failureMessage = validationFailureCode === 'unchanged_section'
+      ? 'The AI model returned no meaningful change for this section. Your original content is unchanged.'
+      : validationFailureCode.startsWith('summary_')
+        ? 'The suggested summary could not be verified against your confirmed profile. Review the profile evidence or use a narrower instruction. Your original summary has not been changed.'
+        : 'The AI response could not pass Maxer’s resume accuracy checks. Your original section has not been changed.';
+    throw new AiAssistanceError(failureMessage, 422, validationFailureCode);
   } catch (error) {
     updateOutcome('failed', error instanceof AiAssistanceError ? error.code ?? (error.status >= 500 ? 'provider_or_validation' : 'request') : 'unexpected_error');
     if (error instanceof AiAssistanceError) throw error;
