@@ -488,7 +488,7 @@ export function recordCustomFeedCheck(id: string, result: {
   error: string | null;
 }): void {
   const client = getDatabase().sqlite;
-  const error = result.error?.trim().slice(0, 250) || null;
+  const error = result.error === null ? null : result.error.trim().slice(0, 250) || 'Feed check failed.';
   const jobCount = Number.isSafeInteger(result.jobCount) ? Math.max(0, result.jobCount) : 0;
   const durationMs = Number.isSafeInteger(result.durationMs) ? Math.max(0, result.durationMs ?? 0) : 0;
   const detectedFormat = result.detectedFormat && (['rss', 'atom', 'json'] as const).includes(result.detectedFormat)
