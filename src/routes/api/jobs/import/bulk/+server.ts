@@ -9,6 +9,7 @@ import type { RequestHandler } from './$types.js';
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_IMPORT_REQUEST_BYTES = MAX_IMPORT_BYTES * 6 + 64 * 1024;
 const MAX_IMPORT_ROWS = 500;
+const MAX_IMPORT_COLUMNS = 64;
 const inputSchema = z.object({
   format: z.enum(['csv', 'bookmarks']),
   content: z.string().min(1).max(MAX_IMPORT_BYTES + 1)
@@ -37,8 +38,12 @@ function parseCsv(content: string): string[][] {
   let quoted = false;
   let closedQuote = false;
   const input = content.replace(/^\uFEFF/, '');
-  const finishRow = () => {
+  const pushField = () => {
+    if (row.length >= MAX_IMPORT_COLUMNS) throw new Error('A CSV import can contain at most 64 columns.');
     row.push(field);
+  };
+  const finishRow = () => {
+    pushField();
     field = '';
     if (row.some((value) => value.trim())) rows.push(row);
     row = [];
@@ -60,7 +65,7 @@ function parseCsv(content: string): string[][] {
       }
     } else if (closedQuote) {
       if (char === ',') {
-        row.push(field);
+        pushField();
         field = '';
         closedQuote = false;
       } else if (char === '\n' || char === '\r') {
@@ -74,7 +79,7 @@ function parseCsv(content: string): string[][] {
       if (field.length > 0) throw new Error('CSV contains a quote inside an unquoted field.');
       quoted = true;
     } else if (char === ',') {
-      row.push(field);
+      pushField();
       field = '';
     } else if (char === '\n' || char === '\r') {
       if (char === '\r' && input[index + 1] === '\n') index++;
@@ -85,7 +90,7 @@ function parseCsv(content: string): string[][] {
     }
   }
   if (quoted) throw new Error('CSV contains an unterminated quoted field.');
-  row.push(field);
+  pushField();
   if (row.some((value) => value.trim())) rows.push(row);
   return rows;
 }
