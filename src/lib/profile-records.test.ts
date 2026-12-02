@@ -45,6 +45,14 @@ describe('structured profile collections', () => {
     expect(parsed[0]?.title).toBe('Personal project');
   });
 
+  it('keeps legacy bullet-only entries editable without dropping their text', () => {
+    const parsed = parseProfileCollection('• Built a small scheduling tool.\\n• Maintained the source repository.', 'projects');
+    expect(parsed[0]?.title).toBe('Unlabeled project 1');
+    expect(parsed[0]?.details).toBe('• Built a small scheduling tool.\\n• Maintained the source repository.');
+    expect(validateProfileCollection(parsed, 'projects')).toBe(true);
+    expect(serializeProfileCollection(parsed, 'projects')).toContain('Maintained the source repository.');
+  });
+
   it('moves records without mutating their source entries', () => {
     const entries: ProfileCollectionEntry[] = [
       { id: 'a', title: 'First', subtitle: '', date: '', url: '', details: '' },
