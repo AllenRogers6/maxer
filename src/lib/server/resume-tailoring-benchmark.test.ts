@@ -209,6 +209,55 @@ describe('resume tailoring quality benchmark', () => {
     });
   }
 
+  it('prioritizes complete project, volunteer, and award records without rewriting their contents', () => {
+    const profile = {
+      ...cases[0]!.profile,
+      skills: ['Excel', 'Scheduling', 'Data entry', 'Customer service', 'Typing', 'Filing', 'Documentation', 'Time management'].join('\\n'),
+      experience: [
+        'Administrative Assistant — Northstar Services',
+        '2021 - 2024',
+        '• Prepared daily materials and maintained records.',
+        '• Assisted visitors at the front desk.',
+        '• Updated internal files and sorted supplies.',
+        '• Maintained organized work areas.',
+        '• Completed routine administrative tasks.'
+      ].join('\\n'),
+      projects: [
+        'Personal blog\\nRole / context: Creator\\n• Wrote travel posts.',
+        'Project coordination dashboard\\nRole / context: Independent developer\\n• Organized project coordination tasks.'
+      ].join('\\n\\n'),
+      volunteerExperience: [
+        'Library Helper\\nOrganization: City Library\\nDate: 2022\\n• Shelved books.',
+        'Community Outreach Volunteer\\nOrganization: Local Pantry\\nDate: 2023\\n• Coordinated community outreach events.'
+      ].join('\\n\\n'),
+      awards: [
+        'Perfect attendance\\nIssuing organization: Northstar High School\\nDate: 2022',
+        'Academic research award\\nIssuing organization: Northstar High School\\nDate: 2024\\n• Recognized for academic research.'
+      ].join('\\n\\n')
+    };
+    updateConfirmedResumeProfile(profile);
+    const jobId = insertJob('Program Coordinator', [
+      'Required:',
+      '• Project coordination',
+      '• Community outreach',
+      '• Academic research'
+    ].join('\\n'));
+
+    const tailoring = createResumeTailoring(jobId, 'standard', 'draft', 'ats');
+
+    expect(tailoring.content.projects?.startsWith('Project coordination dashboard')).toBe(true);
+    expect(tailoring.content.volunteerExperience?.startsWith('Community Outreach Volunteer')).toBe(true);
+    expect(tailoring.content.awards?.startsWith('Academic research award')).toBe(true);
+    expect(tailoring.content.projects?.split('\\n\\n').toSorted()).toEqual(profile.projects!.split('\\n\\n').toSorted());
+    expect(tailoring.content.volunteerExperience?.split('\\n\\n').toSorted()).toEqual(profile.volunteerExperience!.split('\\n\\n').toSorted());
+    expect(tailoring.content.awards?.split('\\n\\n').toSorted()).toEqual(profile.awards!.split('\\n\\n').toSorted());
+    expect(tailoring.analysis.profileRecordEvidence?.filter((item) => item.matchedRequirements.length).map((item) => item.section))
+      .toEqual(['projects', 'volunteer', 'awards']);
+    expect(tailoring.analysis.changeDiff?.map((item) => item.section)).toEqual(['projects', 'volunteer', 'awards']);
+    expect(tailoring.analysis.changeBudget?.changedUnits).toBe(3);
+    expect(tailoring.analysis.changeBudget?.changedUnits).toBeLessThanOrEqual(tailoring.analysis.changeBudget?.maximumChangedUnits ?? 0);
+  });
+
   it('keeps eligibility requirements in the unknown state until the user supplies an answer', () => {
     const benchmark = cases[0]!;
     updateConfirmedResumeProfile(benchmark.profile);
