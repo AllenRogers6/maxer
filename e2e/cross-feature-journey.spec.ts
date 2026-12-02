@@ -69,7 +69,7 @@ async function auditAccessibleNames(page: Page, route: string): Promise<void> {
         if (element.getClientRects().length === 0) continue;
         const clone = element.cloneNode(true) as HTMLElement;
         clone.querySelectorAll('[aria-hidden="true"]').forEach((child) => child.remove());
-        const labelledBy = element.getAttribute('aria-labelledby')?.split(/\\s+/).filter(Boolean) ?? [];
+        const labelledBy = element.getAttribute('aria-labelledby')?.split(/\s+/).filter(Boolean) ?? [];
         const referencedName = labelledBy.map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
         const labels = (element as HTMLInputElement).labels;
         const associatedName = labels ? Array.from(labels).map((label) => label.textContent?.trim() ?? '').join(' ').trim() : '';
@@ -77,13 +77,13 @@ async function auditAccessibleNames(page: Page, route: string): Promise<void> {
           element.getAttribute('aria-label')?.trim(),
           referencedName,
           associatedName,
-          clone.textContent?.replace(/\\s+/g, ' ').trim(),
+          clone.textContent?.replace(/\s+/g, ' ').trim(),
           element.getAttribute('title')?.trim(),
           (element as HTMLInputElement).value?.trim()
         ].find((value) => Boolean(value));
         if (!name) failures.push('Interactive element has no accessible name: ' + element.outerHTML.slice(0, 180));
         for (const attribute of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns']) {
-          const ids = element.getAttribute(attribute)?.split(/\\s+/).filter(Boolean) ?? [];
+          const ids = element.getAttribute(attribute)?.split(/\s+/).filter(Boolean) ?? [];
           for (const id of ids) if (!document.getElementById(id)) failures.push('Missing ' + attribute + ' target #' + id);
         }
       }
