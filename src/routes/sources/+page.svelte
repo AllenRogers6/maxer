@@ -65,6 +65,12 @@
   let feedPermissionDrafts = Object.fromEntries(data.customFeeds.map((feed) => [
     feed.id, feed.permissions.map((item) => ({ ...item }))
   ])) as Record<string, FeedPermission[]>;
+  type FeedHealthEvent = PageData['customFeeds'][number]['healthHistory']['events'][number];
+  type FeedHistoryState = { events: FeedHealthEvent[]; hasMore: boolean; loading: boolean; error: string };
+  let feedHistories: Record<string, FeedHistoryState> = {};
+  $: feedHistories = Object.fromEntries(data.customFeeds.map((feed) => [
+    feed.id, { ...feed.healthHistory, loading: false, error: '' }
+  ])) as Record<string, FeedHistoryState>;
   let feedPermissionSavingId = '';
   let feedPermissionNotice = '';
 
@@ -680,7 +686,53 @@
       feedNotice = error instanceof Error ? error.message : 'Feed preview failed.';
       savedFeedPreview = null;
     } finally {
+      await refreshFeedHistory(id);
       previewingFeedId = '';
+    }
+  }
+
+  async function refreshFeedHistory(id: string) {
+    const current = feedHistories[id] ?? { events: [], hasMore: false, loading: false, error: '' };
+    feedHistories = { ...feedHistories, [id]: { ...current, loading: true, error: '' } };
+    try {
+      const response = await fetch('/api/custom-feeds/' + encodeURIComponent(id) + '/history?limit=5');
+      const result = await response.json() as { events?: FeedHealthEvent[]; hasMore?: boolean; error?: string };
+      if (!response.ok || !result.events) throw new Error(result.error ?? 'Feed history could not be loaded.');
+      feedHistories = {
+        ...feedHistories,
+        [id]: { events: result.events, hasMore: Boolean(result.hasMore), loading: false, error: '' }
+      };
+    } catch (error) {
+      feedHistories = {
+        ...feedHistories,
+        [id]: { ...current, loading: false, error: error instanceof Error ? error.message : 'Feed history could not be loaded.' }
+      };
+    }
+  }
+
+  async function loadMoreFeedHistory(id: string) {
+    const current = feedHistories[id];
+    const before = current?.events.at(-1)?.id;
+    if (!current || !current.hasMore || before === undefined || current.loading) return;
+    feedHistories = { ...feedHistories, [id]: { ...current, loading: true, error: '' } };
+    try {
+      const response = await fetch('/api/custom-feeds/' + encodeURIComponent(id) + '/history?before=' + before);
+      const result = await response.json() as { events?: FeedHealthEvent[]; hasMore?: boolean; error?: string };
+      if (!response.ok || !result.events) throw new Error(result.error ?? 'Older feed history could not be loaded.');
+      feedHistories = {
+        ...feedHistories,
+        [id]: {
+          events: [...current.events, ...result.events],
+          hasMore: Boolean(result.hasMore),
+          loading: false,
+          error: ''
+        }
+      };
+    } catch (error) {
+      feedHistories = {
+        ...feedHistories,
+        [id]: { ...current, loading: false, error: error instanceof Error ? error.message : 'Older feed history could not be loaded.' }
+      };
     }
   }
 
@@ -1434,6 +1486,24 @@
                       <button class="quiet-button" type="button" disabled={feedBusy} onclick={() => requestDelete('feed', feed.id, feed.displayName)}>Remove</button>
                     </div>
                   </div>
+                  <details class="source-permission-details">
+                    <summary>Check history ({feedHistories[feed.id]?.events.length ?? 0} recent)</summary>
+                    {#if (feedHistories[feed.id]?.events.length ?? 0) > 0}
+                      {#each feedHistories[feed.id]?.events ?? [] as event}
+                        <div>
+                          <p class="fine-print"><strong>{event.status === 'success' ? 'Successful check' : 'Failed check'}</strong> · {new Date(event.checkedAt).toLocaleString()} · {event.jobCount} jobs · {formatDuration(event.durationMs)}</p>
+                          {#if event.detectedFormat}<small>Detected format: {event.detectedFormat.toUpperCase()}</small>{/if}
+                          {#if event.errorMessage}<small class="error">{event.errorMessage}</small>{/if}
+                        </div>
+                      {/each}
+                    {:else}
+                      <p class="fine-print">No check history yet. Use Preview to test this feed.</p>
+                    {/if}
+                    {#if feedHistories[feed.id]?.error}<p class="error" role="alert">{feedHistories[feed.id].error}</p>{/if}
+                    {#if feedHistories[feed.id]?.hasMore}
+                      <button class="secondary" type="button" disabled={feedHistories[feed.id]?.loading} onclick={() => loadMoreFeedHistory(feed.id)}>{feedHistories[feed.id]?.loading ? 'Loading…' : 'Load older checks'}</button>
+                    {/if}
+                  </details>
                   <details class="source-permission-details">
                     <summary>Source permissions</summary>
                     <p class="fine-print">Each operation inherits the workspace default from Settings unless you set a custom choice for this feed. Feed terms and access confirmation remain required.</p>
