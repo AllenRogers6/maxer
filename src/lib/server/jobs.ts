@@ -28,7 +28,7 @@ import {
   type RecommendationSection,
   type RecommendationFeedbackReason
 } from './recommendations.js';
-import { assessStoredJobQuality, enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, getSemanticWeightEstimate, setRecommendationCache, getOnetRelatedOccupations, type JobQualityAssessment } from './recommendation-platform.js';
+import { assessStoredJobQuality, enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, getSemanticWeightEstimate, setRecommendationCache, getOnetRelatedOccupations, getOnetOccupationSkillProfile, type JobQualityAssessment } from './recommendation-platform.js';
 import { getSemanticRecommendationCandidates } from './recommendation-embeddings.js';
 import { reciprocalRankFusion } from './local-ai-intelligence.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
@@ -680,6 +680,7 @@ export function scoreJob(
     preferences,
     candidate: scoringContext.candidate,
     parsed,
+    roleSkillProfile: parsed.normalizedText.trim() ? null : getOnetOccupationSkillProfile(job.title),
     remote,
     distanceMiles: distance,
     originAvailable: origin !== null,
