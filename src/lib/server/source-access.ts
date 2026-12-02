@@ -359,10 +359,12 @@ export function listPendingSourceAccessPolicyCandidates(): PendingSourceAccessPo
 }
 
 export function listSourceAccessPolicies(): SourceAccessPolicy[] {
-  const rows = getDatabase().sqlite.prepare("SELECT id, kind FROM source_configurations WHERE kind NOT IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas') ORDER BY display_name")
-    .all() as Array<{ id: string; kind: SourceKind }>;
-  return rows.flatMap((row) => {
-    const policy = getSourceAccessPolicy(row.id);
+  const sourceIds = (getDatabase().sqlite.prepare(
+    "SELECT id FROM source_configurations WHERE kind NOT IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas') ORDER BY display_name"
+  ).all() as Array<{ id: string }>).map((row) => row.id);
+  const policies = getSourceAccessPolicies(sourceIds);
+  return sourceIds.flatMap((id) => {
+    const policy = policies[id];
     return policy ? [policy] : [];
   });
 }
