@@ -377,6 +377,21 @@ describe('private resume document API', () => {
     expect(overflow.status).toBe(409);
   });
 
+
+  it('rejects multipart uploads containing extra fields or multiple files', async () => {
+    const withExtraField = new FormData();
+    withExtraField.set('file', new File([makePdf(['Resume'])], 'resume.pdf', { type: 'application/pdf' }));
+    withExtraField.set('unexpected', 'extra');
+
+    const withMultipleFiles = new FormData();
+    withMultipleFiles.append('file', new File([makePdf(['Resume one'])], 'one.pdf', { type: 'application/pdf' }));
+    withMultipleFiles.append('file', new File([makePdf(['Resume two'])], 'two.pdf', { type: 'application/pdf' }));
+
+    expect((await uploadResume(event('POST', '/api/resumes', { body: withExtraField }))).status).toBe(400);
+    expect((await uploadResume(event('POST', '/api/resumes', { body: withMultipleFiles }))).status).toBe(400);
+    expect((await listResumes(event('GET', '/api/resumes')).json() as { resumes: unknown[] }).resumes).toHaveLength(0);
+  });
+
   it('bounds multipart request streams without relying on Content-Length', async () => {
     const requestLimit = MAX_RESUME_BYTES + 1024 * 1024;
     const declared = streamedUpload(1, [], { 'content-length': String(requestLimit + 1) });
