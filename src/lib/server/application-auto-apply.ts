@@ -844,7 +844,7 @@ async function executeApplicationAutoApply(input: {
                 assertApplicationRunActive(activeRun);
                 const fillResult = await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
                 assertApplicationRunActive(activeRun);
-                reviewedAnswerSkips = [...reviewedAnswerSkips, ...fillResult.skipped];
+                reviewedAnswerSkips.push(...fillResult.skipped);
                 recordBrowserDebug(debugEnabled, 'auto-apply', 'reviewed answers applied', {
                   filledCount: fillResult.filledCount,
                   skippedCount: fillResult.skipped.length
