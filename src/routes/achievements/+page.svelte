@@ -221,13 +221,13 @@
         </label>
       </div>
       <label>Context · What was happening?
-        <textarea bind:value={form.context} rows="2" maxlength="500" required placeholder="Describe the situation, project, responsibility, or problem." />
+        <textarea bind:value={form.context} rows="2" maxlength="500" required placeholder="Describe the situation, project, responsibility, or problem."></textarea>
       </label>
       <label>Action · What did you personally do?
-        <textarea bind:value={form.action} rows="3" maxlength="1600" required placeholder="Explain your contribution, decisions, tools, and process. Distinguish your work from the team's work." />
+        <textarea bind:value={form.action} rows="3" maxlength="1600" required placeholder="Explain your contribution, decisions, tools, and process. Distinguish your work from the team's work."></textarea>
       </label>
       <label>Result · What changed?
-        <textarea bind:value={form.result} rows="3" maxlength="1200" required placeholder="Describe the outcome. Include what improved, shipped, resolved, or was learned." />
+        <textarea bind:value={form.result} rows="3" maxlength="1200" required placeholder="Describe the outcome. Include what improved, shipped, resolved, or was learned."></textarea>
       </label>
       <div class="achievement-field-grid">
         <label>Measurable impact <span class="field-hint">Optional · support the number</span>
@@ -249,7 +249,7 @@
         </label>
       </div>
       <label>Evidence notes
-        <textarea bind:value={form.evidenceNotes} rows="2" maxlength="1500" placeholder="Where could you substantiate this? Note a report, repository, work sample, supervisor, or other source." />
+        <textarea bind:value={form.evidenceNotes} rows="2" maxlength="1500" placeholder="Where could you substantiate this? Note a report, repository, work sample, supervisor, or other source."></textarea>
       </label>
       <div class="achievement-form-actions">
         <span class="fine-print">Saved locally in your Maxer workspace. Records are private to this owner account.</span>
