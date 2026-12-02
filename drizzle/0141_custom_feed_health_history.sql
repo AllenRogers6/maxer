@@ -21,3 +21,8 @@ SELECT id,
   CASE WHEN last_error IS NOT NULL AND length(trim(last_error)) > 0 THEN substr(last_error, 1, 250) ELSE NULL END
 FROM custom_feeds
 WHERE last_checked_at IS NOT NULL;
+
+DELETE FROM custom_feed_health_events
+WHERE id NOT IN (
+  SELECT id FROM custom_feed_health_events ORDER BY id DESC LIMIT 12000
+);
