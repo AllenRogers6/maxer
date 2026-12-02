@@ -36,6 +36,7 @@ extraResources:
       - browsers/**/*
 linux:
   executableName: maxer
+  description: Local-first job search and application workspace.
   category: Office
   maintainer: Maxer Project
   target:
