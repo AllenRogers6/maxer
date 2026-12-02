@@ -1373,9 +1373,9 @@ export function listSourceHealthHistories(sourceIds: string[], limit = 5): Recor
   }>;
   const grouped = new Map<string, SourceHealthHistoryPage>();
   for (const row of rows) {
-    const { sourceId, exclusionReasonsJson, rowNumber: _rowNumber, ...event } = row;
+    const { sourceId, exclusionReasonsJson, rowNumber, ...event } = row;
     const page = grouped.get(sourceId) ?? { events: [], hasMore: false };
-    if (page.events.length < safeLimit) {
+    if (rowNumber <= safeLimit) {
       page.events.push({
         ...event,
         exclusionReasons: parseSourceHealthExclusionReasons(exclusionReasonsJson)
