@@ -48,6 +48,20 @@ describe('SQLite runtime and hot query plans', () => {
     expect(plan.map((row) => row.detail).join('\\n')).toContain('application_events_app_idx');
   });
 
+  it('uses the custom feed history index for batched per-feed reads', () => {
+    const plan = getDatabase().sqlite.prepare(`
+      EXPLAIN QUERY PLAN
+      WITH ranked AS (
+        SELECT id, feed_id,
+          ROW_NUMBER() OVER (PARTITION BY feed_id ORDER BY id DESC) AS row_number
+        FROM custom_feed_health_events
+        WHERE feed_id IN (?, ?)
+      )
+      SELECT id, feed_id FROM ranked WHERE row_number <= ? ORDER BY feed_id, id DESC
+    `).all('feed-a', 'feed-b', 6) as Array<{ detail: string }>;
+    expect(plan.some((row) => row.detail.includes('custom_feed_health_history_feed_idx'))).toBe(true);
+  });
+
   it.each([
     [
       'job_source_records',
