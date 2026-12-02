@@ -68,6 +68,34 @@ export function getAiProviderInfo() {
   return { ...info, requiresConsent: info.provider !== 'local' };
 }
 
+async function completeLocalResumeDocument(
+  messages: Array<{ role: 'system' | 'user'; content: string }>,
+  schema: Record<string, unknown>
+): Promise<string> {
+  try {
+    return await completeLocalAi(messages, schema, { writingTask: true });
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : '';
+    if (/hardware safety check/i.test(message)) {
+      throw new AiAssistanceError(message, 503, 'local_ai_hardware_limit');
+    }
+    if (/local inference session is no longer available/i.test(message)) {
+      throw new AiAssistanceError('The local AI session expired. Reopen Local AI in Preferences and retry.', 503, 'local_ai_session_expired');
+    }
+    const httpStatus = /local model returned HTTP (\d+)/i.exec(message)?.[1];
+    if (httpStatus) {
+      throw new AiAssistanceError('The local model rejected this request (HTTP ' + httpStatus + '). Check that the selected model supports structured JSON output and retry.', 502, 'local_ai_request_rejected');
+    }
+    if (/local model returned no document/i.test(message)) {
+      throw new AiAssistanceError('The local model returned an empty response. Try a smaller selection or a model with a larger context window.', 502, 'local_ai_empty_response');
+    }
+    if (/local model could not be reached/i.test(message)) {
+      throw new AiAssistanceError('The local model could not be reached. Check that the inference server is running and the selected model is loaded.', 502, 'local_ai_unreachable');
+    }
+    throw new AiAssistanceError('Local AI generation failed. Check the local model status in Preferences and retry. Your draft has not been changed.', 502, 'local_ai_failure');
+  }
+}
+
 export function isValidOpenAiApiKey(value: string | undefined): value is string {
   return Boolean(value && value.length <= 512 && !/\s/.test(value));
 }
@@ -639,10 +667,10 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
         schema
       });
       requestHashes.push(createHash('sha256').update(outbound).digest('hex'));
-      return completeLocalAi([
+      return completeLocalResumeDocument([
         { role: 'system', content: systemMessage },
         { role: 'user', content: activeInput }
-      ], schema, { writingTask: true });
+      ], schema);
     }
     const requestApiKey = apiKey ?? undefined;
     if (!isValidOpenAiApiKey(requestApiKey)) {
@@ -937,10 +965,10 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
         schema: activeSchema
       });
       requestPayloadHashes.push(createHash('sha256').update(outbound).digest('hex'));
-      return completeLocalAi([
+      return completeLocalResumeDocument([
         { role: 'system', content: activeInstructions },
         { role: 'user', content: requestInput }
-      ], activeSchema, { writingTask: true });
+      ], activeSchema);
     }
     const requestApiKey = apiKey ?? undefined;
     if (!isValidOpenAiApiKey(requestApiKey)) {
