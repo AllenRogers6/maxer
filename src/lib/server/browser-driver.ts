@@ -1067,6 +1067,7 @@ class PlaywrightPage implements BrowserPage {
     if (!frames.length || frames.length > 6) return null;
     const versions = await Promise.all(frames.map(async (frame) => {
       try {
+        // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
         const version = await frame.evaluate(() => window.__maxerBrowserPageHelpers?.getMutationVersion() ?? null);
         return version === null ? null : [frame.url(), version] as [string, string];
       } catch { return null; }
@@ -1147,6 +1148,7 @@ class PlaywrightPage implements BrowserPage {
       this.page.waitForFunction(({ url, text }) => {
         const currentUrl = new URL(location.href);
         currentUrl.hash = '';
+        // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
         const helpers = window.__maxerBrowserPageHelpers;
         return currentUrl.href !== url || (helpers?.textSnapshot(8000) ?? '') !== text ||
           (helpers ? !helpers.hasApplicationForm() : false);
@@ -1185,6 +1187,7 @@ class PlaywrightPage implements BrowserPage {
     const frameData = await Promise.all(permittedFrames.map(async (frame) => {
       try {
         return await frame.evaluate(() => {
+          // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
           const helpers = window.__maxerBrowserPageHelpers;
           if (!helpers) return null;
           const captchaChallengeVisible = Array.from(document.querySelectorAll('iframe')).some((element) => {
