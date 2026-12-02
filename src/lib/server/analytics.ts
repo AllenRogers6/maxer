@@ -119,7 +119,7 @@ function applicationOutcomeAnalytics(): ApplicationOutcomeAnalytics {
     'SELECT a.status,a.applied_at AS appliedAt,' +
     'MIN(CASE WHEN e.to_status IN (\'assessment\',\'interview_requested\',\'interview_scheduled\',\'offer\',\'rejected\') THEN e.occurred_at END) AS firstResponseAt,' +
     'MIN(CASE WHEN e.to_status IN (\'interview_requested\',\'interview_scheduled\') THEN e.occurred_at END) AS firstInterviewAt,' +
-    'MAX(CASE WHEN e.to_status IN (\'applied\',\'assessment\',\'interview_requested\',\'interview_scheduled\',\'offer\',\'rejected\',\'withdrawn\',\'closed\') THEN 1 ELSE 0 END) AS submittedHistory,' +
+    'MAX(CASE WHEN e.to_status IN (\'applied\',\'assessment\',\'interview_requested\',\'interview_scheduled\',\'offer\',\'rejected\',\'withdrawn\') THEN 1 ELSE 0 END) AS submittedHistory,' +
     'MAX(CASE WHEN e.to_status IN (\'assessment\',\'interview_requested\',\'interview_scheduled\',\'offer\',\'rejected\') THEN 1 ELSE 0 END) AS responseHistory,' +
     'MAX(CASE WHEN e.to_status IN (\'interview_requested\',\'interview_scheduled\') THEN 1 ELSE 0 END) AS interviewHistory,' +
     'MAX(CASE WHEN e.to_status=\'offer\' THEN 1 ELSE 0 END) AS offerHistory,' +
