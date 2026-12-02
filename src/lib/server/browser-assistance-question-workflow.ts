@@ -1410,7 +1410,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       }
       schemaMatches += 1;
     }
-    recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'Greenhouse schema matched DOM questionControls', {
+    recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'Greenhouse schema matched DOM controls', {
       matchedControls: schemaMatches,
       scannedControls: questionControls.length
     });
@@ -1439,9 +1439,9 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     const scanned = helper?.scanControls('input, textarea, select') ?? [];
     const controls = [...new Set([...elements, ...scanned])];
     return controls.flatMap((capturedElement, index) => {
-      if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
-          element instanceof HTMLSelectElement)) return [];
-      const control = element;
+      if (!(capturedElement instanceof HTMLInputElement || capturedElement instanceof HTMLTextAreaElement ||
+          capturedElement instanceof HTMLSelectElement)) return [];
+      const control = capturedElement;
       const tagName = control.tagName.toLowerCase();
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
       const controlRoot = control.getRootNode() as Document | ShadowRoot;
