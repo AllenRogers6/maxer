@@ -19,6 +19,16 @@ function request(ownerId: number | null, body: unknown): never {
   } as never;
 }
 
+function streamedRequest(ownerId: number | null, chunks: Uint8Array[], headers: HeadersInit = {}): never {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
+    }
+  });
+  return { locals: { ownerId }, request: { headers: new Headers(headers), body } } as never;
+
+
 beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-bulk-import-'));
   process.env.MAXER_DATA_DIR = testDirectory;
@@ -76,5 +86,19 @@ describe('bulk user job imports', () => {
   it('rejects oversized imports and malformed CSV headers', async () => {
     expect((await POST(request(1, { format: 'csv', content: 'name,link\nSupport,https://jobs.example.test/1' }))).status).toBe(400);
     expect((await POST(request(1, { format: 'csv', content: 'x'.repeat(2 * 1024 * 1024 + 1) }))).status).toBe(413);
+  });
+
+  it('bounds streamed request bodies even without a Content-Length header', async () => {
+    const requestLimit = 2 * 1024 * 1024 * 6 + 64 * 1024;
+    const declared = streamedRequest(1, [], { 'content-length': String(requestLimit + 1) });
+    expect((await POST(declared)).status).toBe(413);
+
+    const streamed = streamedRequest(1, [new Uint8Array(requestLimit + 1)]);
+    expect((await POST(streamed)).status).toBe(413);
+  });
+
+  it('returns a client error for a truncated JSON request body', async () => {
+    const malformed = streamedRequest(1, [new TextEncoder().encode('{"format":"csv",')]);
+    expect((await POST(malformed)).status).toBe(400);
   });
 });
