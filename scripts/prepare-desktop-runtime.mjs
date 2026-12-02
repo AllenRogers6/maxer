@@ -55,5 +55,5 @@ if (browserInstall.error) throw browserInstall.error;
 if (browserInstall.status !== 0) throw new Error('Playwright Chromium installation failed.');
 
 process.stdout.write(windowsCrossBuild
-  ? `Prepared verified Node.js 26.13.0 win-x64 and Chromium for Windows under ${runtimeDir}\\n`
-  : `Prepared Node.js ${process.versions.node} and Chromium under ${runtimeDir}\\n`);
+  ? `Prepared verified Node.js 26.13.0 win-x64 and Chromium for Windows under ${runtimeDir}\n`
+  : `Prepared Node.js ${process.versions.node} and Chromium under ${runtimeDir}\n`);
