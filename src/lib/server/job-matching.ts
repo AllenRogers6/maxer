@@ -1,5 +1,6 @@
 import { parseJobContent, type ParsedJobContent, type RequirementImportance } from '../job-content.js';
 import { onetTitleSimilarity } from './onet-title-taxonomy.js';
+import { matchesRequirementPhrase } from './resume-matching.js';
 
 interface CandidateExperienceEntry {
   title: string | null;
@@ -166,6 +167,7 @@ const MAX_POINTS = {
   pay: 10,
   freshness: 6,
   targetRole: 14,
+  occupationalSkills: 8,
   resumeSkills: 14,
   preferredKeywords: 6,
   softPreferences: 10,
@@ -826,6 +828,7 @@ export function scoreStructuredJobMatch(input: {
   pluginAdjustment?: number;
   behaviorProfile?: BehaviorProfile;
   exchangeRatesToUsd?: Record<string, number>;
+  roleSkillProfile?: { occupationTitle: string; skills: Array<{ name: string; importanceScore: number }> } | null;
 }): MatchScore {
   const { job, preferences, candidate, parsed, remote, distanceMiles, originAvailable } = input;
   const title = job.title;
@@ -1020,6 +1023,22 @@ export function scoreStructuredJobMatch(input: {
     reasons.push('Listing is stale and may no longer be active');
   }
 
+  const roleSkillProfile = !description.trim() ? input.roleSkillProfile : null;
+  if (roleSkillProfile?.skills.length && candidate.skills.length) {
+    const matchedOccupationSkills = roleSkillProfile.skills.flatMap((roleSkill) => {
+      const matchedCandidateSkill = candidate.skills.find((skill) => matchesRequirementPhrase(roleSkill.name, skill));
+      return matchedCandidateSkill ? [{ ...roleSkill, candidateSkill: matchedCandidateSkill }] : [];
+    });
+    const totalImportance = roleSkillProfile.skills.reduce((sum, skill) => sum + Math.max(0, skill.importanceScore), 0);
+    const matchedImportance = matchedOccupationSkills.reduce((sum, skill) => sum + Math.max(0, skill.importanceScore), 0);
+    const alignment = totalImportance > 0 ? matchedImportance / totalImportance : 0;
+    addFactor(breakdown, 'occupationalSkills', alignment * 8);
+    reasons.push(
+      'Estimated occupational skill alignment for ' + roleSkillProfile.occupationTitle + ': ' +
+      matchedOccupationSkills.length + ' of ' + roleSkillProfile.skills.length +
+      ' occupational skills align. This is an O*NET-based estimate, not an employer-confirmed requirement.'
+    );
+  }
   const targets = uniqueNonemptyTerms(preferences.targetTitles.length
     ? preferences.targetTitles
     : preferences.searchQuery ? [preferences.searchQuery] : []);
@@ -1128,7 +1147,10 @@ export function scoreStructuredJobMatch(input: {
     ['education', categoryScore('education')],
     ['skills', categoryScore('skills')],
     ['certifications', categoryScore('certifications')],
-    ['role', normalizedFactor(breakdown, 'targetRole', 14)],
+    ['role', averageAvailable([
+      normalizedFactor(breakdown, 'targetRole', 14),
+      normalizedFactor(breakdown, 'occupationalSkills', 8)
+    ])],
     ['location', normalizedFactor(breakdown, 'location', 10)],
     ['compensation', normalizedFactor(breakdown, 'pay', 10)],
     ['employment', averageAvailable([
@@ -1163,7 +1185,8 @@ export function scoreStructuredJobMatch(input: {
       : signalScores.get(signal.id) ?? null;
     if (signalScore === null) continue;
     signalScore = Math.max(0, Math.min(100, signalScore));
-    const evidenceConfidence = signal.id === 'qualification' ? coverage?.confidence ?? 0 : 1;
+    const evidenceConfidence = signal.id === 'qualification' ? coverage?.confidence ?? 0
+      : signal.id === 'role' && roleSkillProfile?.skills.length && candidate.skills.length ? 0.65 : 1;
     scoredWeight += signal.weight;
     evidenceWeight += signal.weight * evidenceConfidence;
     weightedScore += signalScore * signal.weight;
