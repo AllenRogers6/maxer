@@ -47,7 +47,10 @@ export function pruneCustomFeedHealthEvents(maxEvents = MAX_CUSTOM_FEED_HEALTH_E
   const retain = Number.isSafeInteger(maxEvents)
     ? Math.max(1, Math.min(MAX_CUSTOM_FEED_HEALTH_EVENTS, maxEvents))
     : MAX_CUSTOM_FEED_HEALTH_EVENTS;
-  getDatabase().sqlite.prepare(
+  const client = getDatabase().sqlite;
+  const total = (client.prepare('SELECT COUNT(*) AS count FROM custom_feed_health_events').get() as { count: number }).count;
+  if (total <= retain) return;
+  client.prepare(
     'DELETE FROM custom_feed_health_events WHERE id NOT IN (SELECT id FROM custom_feed_health_events ORDER BY id DESC LIMIT ?)'
   ).run(retain);
 }
