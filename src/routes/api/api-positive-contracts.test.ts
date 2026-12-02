@@ -84,13 +84,13 @@ import { GET as exportBrowserDebug, DELETE as clearBrowserDebug } from './debug/
 import { GET as getDebugEvents, DELETE as clearDebugEvents } from './debug/events/+server.js';
 
 const routeBoundaries = vi.hoisted(() => ({
-  feedPreview: vi.fn(),
-  runSearch: vi.fn(),
-  importJobPostingFromUrl: vi.fn(),
-  fetchPinnedPublic: vi.fn(),
-  searchCredentialProviderItems: vi.fn(),
-  getPossibleRequirementEvidence: vi.fn(),
-  extractJobRequirementsWithLocalAi: vi.fn()
+  feedPreview: vi.fn<(...args: any[]) => any>(),
+  runSearch: vi.fn<(...args: any[]) => any>(),
+  importJobPostingFromUrl: vi.fn<(...args: any[]) => any>(),
+  fetchPinnedPublic: vi.fn<(...args: any[]) => any>(),
+  searchCredentialProviderItems: vi.fn<(...args: any[]) => any>(),
+  getPossibleRequirementEvidence: vi.fn<(...args: any[]) => any>(),
+  extractJobRequirementsWithLocalAi: vi.fn<(...args: any[]) => any>()
 }));
 const feedPreview = routeBoundaries.feedPreview;
 vi.mock('#lib/server/custom-feeds.js', async (importOriginal) => {
