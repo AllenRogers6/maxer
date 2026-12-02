@@ -236,7 +236,7 @@ export async function fetchJsonWithCache(
     body = await readResponseBody(response, options.maxResponseBytes ?? 5 * 1024 * 1024);
   } catch (error) {
     if (error instanceof Error && error.message.includes('size limit')) {
-      throw new Error(label + ' response exceeded the size limit.');
+      throw new Error(label + ' response exceeded the size limit.', { cause: error });
     }
     throw error;
   }
