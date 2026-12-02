@@ -405,7 +405,7 @@ export function aggregateCrossJobRequirementGaps(
     groups.set(key, group);
   }
   return [...groups.values()]
-    .sort((left, right) => right.savedJobCount - left.savedJobCount || left.requirement.localeCompare(right.requirement))
+    .toSorted((left, right) => right.savedJobCount - left.savedJobCount || left.requirement.localeCompare(right.requirement))
     .slice(0, Math.max(1, Math.min(50, limit)))
     .map((item) => ({ ...item, jobs: item.jobs.slice(0, 5) }));
 }
@@ -435,7 +435,7 @@ export function buildPossibleEvidenceSuggestions(
     if (isEligibilityOrScreeningRequirement(requirement.requirement, requirement.category)) continue;
     const matches = entries.map((entry) => ({ entry, similarity: cosineSimilarity(requirement.embedding, entry.embedding) }))
       .filter((item) => item.similarity >= minimumSimilarity)
-      .sort((left, right) => right.similarity - left.similarity)
+      .toSorted((left, right) => right.similarity - left.similarity)
       .slice(0, 3);
     for (const match of matches) result.push({
       requirement: requirement.requirement,
