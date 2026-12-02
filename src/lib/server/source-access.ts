@@ -262,7 +262,10 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
   return mapSourceAccessPolicy(row, stored, getSourceAccessDefaults());
 }
 
-export function getSourceAccessPolicies(sourceConfigurationIds: string[]): Record<string, SourceAccessPolicy | null> {
+export function getSourceAccessPolicies(
+  sourceConfigurationIds: string[],
+  defaults: SourceAccessDefaults = getSourceAccessDefaults()
+): Record<string, SourceAccessPolicy | null> {
   if (!sourceConfigurationIds.length) return {};
   const uniqueIds = [...new Set(sourceConfigurationIds)];
   const placeholders = uniqueIds.map(() => '?').join(', ');
@@ -322,7 +325,6 @@ export function getSourceAccessPolicies(sourceConfigurationIds: string[]): Recor
     capabilities.push(item);
     capabilitiesByPolicy.set(item.policyId, capabilities);
   }
-  const defaults = getSourceAccessDefaults();
   const bySourceId = new Map(rows.map((row) => [
     row.sourceConfigurationId,
     mapSourceAccessPolicy(row, capabilitiesByPolicy.get(row.id) ?? [], defaults)
