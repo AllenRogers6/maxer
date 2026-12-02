@@ -87,6 +87,7 @@ export async function getBrowserPageControlSignals(page: BrowserPage, provider: 
         applicationContainer?.id, applicationContainer?.getAttribute('data-automation-id'),
         applicationContainer?.getAttribute('data-testid'), applicationContainer?.getAttribute('class')
       ].filter(Boolean).join(' ');
+      // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
       const metadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
       const label = metadata?.label || [
         ...Array.from(control.labels ?? []).map((item) => item.textContent ?? ''),
