@@ -644,7 +644,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
         { role: 'user', content: activeInput }
       ], schema, { writingTask: true });
     }
-    const requestApiKey = apiKey;
+    const requestApiKey = apiKey ?? undefined;
     if (!isValidOpenAiApiKey(requestApiKey)) {
       throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
     }
