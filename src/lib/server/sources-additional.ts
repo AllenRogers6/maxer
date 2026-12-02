@@ -800,7 +800,8 @@ export async function fetchTeamtailor(config: SourceConfig): Promise<RemoteJob[]
     const id = job?.id === undefined || job?.id === null ? null : String(job.id);
     const title = stringValue(job?.title);
     if (!id || !title) return [];
-    const jobPosting = record(job?._jobposting);
+    // oxlint-disable-next-line eslint/no-underscore-dangle -- required external runtime or provider field name.
+const jobPosting = record(job?._jobposting);
     const jobLocations = Array.isArray(jobPosting?.jobLocation) ? jobPosting.jobLocation : [];
     const firstLocation = record(jobLocations[0]);
     const address = record(firstLocation?.address);
