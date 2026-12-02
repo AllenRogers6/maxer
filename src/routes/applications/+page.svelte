@@ -469,6 +469,16 @@
     }
   }
 
+  function updatePreparationItem(applicationId: string, itemKey: string, checked: boolean): void {
+    const current = preparationInputs[applicationId];
+    if (!current) return;
+    preparationInputs = {
+      ...preparationInputs,
+      [applicationId]: { ...current, [itemKey]: checked }
+    };
+    void savePreparation(applicationId);
+  }
+
   async function savePreparation(id: string): Promise<boolean> {
     errorMessage = '';
     savingPreparationId = id;
@@ -1449,9 +1459,9 @@
                   <label class="check-option">
                     <input
                       type="checkbox"
-                      bind:checked={preparationInputs[application.id]![item.key]}
+                      checked={preparationInputs[application.id]?.[item.key] ?? false}
                       disabled={savingPreparationId === application.id}
-                      onchange={() => savePreparation(application.id)}
+                      onchange={(event) => updatePreparationItem(application.id, item.key, event.currentTarget.checked)}
                     />
                     <span><strong>{item.label}</strong><small class="fine-print">{item.help}</small></span>
                   </label>
