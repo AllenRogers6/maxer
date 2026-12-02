@@ -2375,7 +2375,7 @@ export async function startLocalAiInstall(
       } catch (error) {
         await saveSettings({ enabled: false });
         throw new Error('The model and runtime were installed, but the inference test failed. Maxer disabled local generation until the model is repaired or replaced. ' +
-          (error instanceof Error ? error.message : 'Unknown inference error.'));
+          (error instanceof Error ? error.message : 'Unknown inference error.'), { cause: error });
       }
       setInstallState({
         status: 'completed',
@@ -2765,7 +2765,7 @@ export async function completeLocalAi(
     return content;
   } catch (error) {
     if (error instanceof Error && /local model returned HTTP|returned no document|hardware safety check/.test(error.message)) throw error;
-    throw new Error('The local model could not be reached. Your draft has not been changed.');
+    throw new Error('The local model could not be reached. Your draft has not been changed.', { cause: error });
   } finally {
     activeLocalAiRequests = Math.max(0, activeLocalAiRequests - 1);
     if (activeLocalAiRequests === 0) refreshLocalAiIdleTimer();
