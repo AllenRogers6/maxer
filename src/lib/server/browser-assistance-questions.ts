@@ -757,7 +757,6 @@ export function resolveBrowserQuestionControlIndices(
   live: readonly (BrowserQuestionControlIdentity & { index: number })[]
 ): number[] | null {
   if (!expected.length || expected.length > 2000 || live.length > 2000) return null;
-  const normalize = (value: string) => normalizeApplicationAnswerOption(value);
   const compatible = (candidate: BrowserQuestionControlIdentity, target: BrowserQuestionControlIdentity) => {
     if (candidate.tagName !== target.tagName || candidate.type !== target.type) return false;
     if (target.role && candidate.role !== target.role) return false;
@@ -765,8 +764,8 @@ export function resolveBrowserQuestionControlIndices(
     return true;
   };
   const labelsCompatible = (candidate: BrowserQuestionControlIdentity, target: BrowserQuestionControlIdentity) => {
-    const expectedLabel = normalize(target.optionLabel || target.label);
-    const actualLabel = normalize(candidate.optionLabel || candidate.label);
+    const expectedLabel = normalizeApplicationAnswerOption(target.optionLabel || target.label);
+    const actualLabel = normalizeApplicationAnswerOption(candidate.optionLabel || candidate.label);
     return !expectedLabel || !actualLabel || expectedLabel === actualLabel ||
       (expectedLabel.length >= 8 && actualLabel.includes(expectedLabel)) ||
       (actualLabel.length >= 8 && expectedLabel.includes(actualLabel));
