@@ -1,5 +1,51 @@
 const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
-  'customer service': ['customer support', 'client service', 'client support', 'guest services'],
+  'customer service': [
+    'customer support', 'client service', 'client support', 'guest services',
+    'service orientation', 'social perceptiveness', 'active listening', 'customer relations'
+  ],
+  'teamwork collaboration': [
+    'teamwork', 'team collaboration', 'collaboration', 'cooperation', 'coordination',
+    'working with others', 'team player'
+  ],
+  communication: [
+    'written communication', 'verbal communication', 'customer communication',
+    'active listening', 'speaking', 'writing', 'reading comprehension'
+  ],
+  'time management': [
+    'prioritization', 'prioritizing work', 'planning and prioritizing work',
+    'scheduling', 'time management skills', 'managing time'
+  ],
+  organization: [
+    'organizational skills', 'planning and organizing', 'organizing work',
+    'record keeping', 'recordkeeping', 'maintaining records', 'documentation'
+  ],
+  'problem solving': [
+    'problem-solving', 'complex problem solving', 'critical thinking',
+    'judgment and decision making', 'troubleshooting', 'issue resolution'
+  ],
+  adaptability: [
+    'flexibility', 'adapting to change', 'adjusting to change', 'resilience'
+  ],
+  'attention to detail': [
+    'detail oriented', 'accuracy', 'precision', 'monitoring', 'quality control',
+    'checking for errors', 'inspecting work'
+  ],
+  'fast learner': [
+    'quick learner', 'active learning', 'learning strategies', 'rapid learning',
+    'learning new procedures'
+  ],
+  dependability: [
+    'reliability', 'dependable', 'punctuality', 'consistent attendance', 'work ethic'
+  ],
+  'computer literacy': [
+    'computer skills', 'computer and electronics', 'computer literacy',
+    'software use', 'digital tools', 'office productivity software'
+  ],
+  'microsoft office': [
+    'microsoft 365', 'office suite', 'microsoft word', 'microsoft excel',
+    'microsoft outlook', 'microsoft powerpoint', 'spreadsheet software',
+    'word processing', 'presentation software', 'excel', 'outlook', 'powerpoint'
+  ],
   'microsoft excel': ['excel', 'ms excel', 'spreadsheet', 'spreadsheets', 'spreadsheet software'],
   scheduling: ['appointment scheduling', 'calendar management', 'staff scheduling'],
   'point of sale': ['pos', 'point-of-sale', 'cash register', 'payment processing'],
