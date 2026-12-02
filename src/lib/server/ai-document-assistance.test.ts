@@ -374,6 +374,13 @@ describe('Resume Studio section rewrite guardrails', () => {
     )).toBe(true);
   });
 
+  it('does not mistake title-case skill phrases for unsupported proper names', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = 'Quick to learn new tasks and provide friendly customer service while maintaining a positive attitude.';
+    const revised = 'Quick Learner with strong Customer Service skills and a positive attitude.';
+    expect(validateResumeBuilderSectionRewrite('summary', original, revised, original, false, [], true)).toBe(true);
+  });
+
   it('allows evidence-backed hyphenated summary descriptors without treating them as names', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     const original = 'Motivated and dependable individual with strong communication, customer service, and teamwork skills. Quick to learn new tasks, adapt to fast-paced environments, and provide friendly, professional service. Known for being reliable, organized, and maintaining a positive attitude while working independently or as part of a team.';
@@ -485,6 +492,34 @@ describe('Resume Studio section rewrite guardrails', () => {
       true,
       jobContext
     )).toBe(false);
+  });
+
+  it('prioritizes only existing skills that match the saved job', async () => {
+    const { prioritizeResumeSkillsForJob, validateSkillListRewrite } = await import('./ai-document-assistance.js');
+    const original = [
+      'Organization',
+      'Teamwork & Collaboration',
+      'Microsoft Office',
+      'Customer Service',
+      'Time Management'
+    ].join('\\n');
+    const jobDescription = 'Customer service representative. Strong communication and time management. Teamwork and collaboration. Proficient with Microsoft Office.';
+    const reordered = prioritizeResumeSkillsForJob(original, 'Customer Service Representative', jobDescription);
+
+    expect(reordered).toBe([
+      'Microsoft Office',
+      'Customer Service',
+      'Time Management',
+      'Teamwork & Collaboration',
+      'Organization'
+    ].join('\\n'));
+    expect(validateSkillListRewrite(original, reordered ?? '')).toBe(true);
+  });
+
+  it('does not create a skills suggestion when there is no role match or no reordering needed', async () => {
+    const { prioritizeResumeSkillsForJob } = await import('./ai-document-assistance.js');
+    expect(prioritizeResumeSkillsForJob('Cooking\\nGardening', 'Software Engineer', 'Build distributed systems with Rust.')).toBeNull();
+    expect(prioritizeResumeSkillsForJob('Customer Service\\nCommunication\\nOrganization', 'Customer Service Representative', 'Customer service and communication skills required.')).toBeNull();
   });
 
   it('rejects unchanged skills as a no-op but accepts a safe reorder', async () => {
