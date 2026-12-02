@@ -1184,9 +1184,18 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         'menuitemcheckbox', 'switch', 'spinbutton', 'slider'
       ].includes(role)) return [];
       const style = getComputedStyle(control);
+      const rect = control.getBoundingClientRect();
       const visible = control.getClientRects().length > 0 && style.visibility !== 'hidden' &&
         style.display !== 'none' && control.getAttribute('aria-hidden') !== 'true' &&
         !control.closest('[aria-hidden="true"]');
+      const inViewport = rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth;
+      const shadowHostPath: string[] = [];
+      let shadowTree: Node = control.getRootNode();
+      while (shadowTree instanceof ShadowRoot) {
+        const host = shadowTree.host;
+        shadowHostPath.unshift(host.tagName.toLowerCase() + (host.id ? '#' + host.id : ''));
+        shadowTree = host.getRootNode();
+      }
       const disabled = control.getAttribute('aria-disabled') === 'true' ||
         ('disabled' in control && Boolean((control as HTMLButtonElement).disabled));
       const readOnly = control.getAttribute('aria-readonly') === 'true' ||
@@ -1369,6 +1378,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         contentEditable,
         multiline: contentEditable || control.getAttribute('aria-multiline') === 'true',
         visible,
+        inViewport,
+        shadowHostPath,
         disabled,
         readOnly,
         frameUrl: location.href,
