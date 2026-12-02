@@ -367,7 +367,7 @@ export function prioritizeResumeSkillsForJob(
     const score = exactMatch ? 6
       : aliasMatches >= 2 ? 5
       : aliasMatches === 1 ? 4
-      : occupationalScore > 0 ? Math.min(5, Math.max(2, Math.round(occupationalScore)))
+      : occupationalScore > 0 ? Math.min(5, Math.max(2, occupationalScore))
       : matched > 0 && matched === tokens.size ? 3
       : matched > 0 ? 1
       : 0;
