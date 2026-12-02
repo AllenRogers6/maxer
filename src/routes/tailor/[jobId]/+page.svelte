@@ -521,7 +521,7 @@ async function confirmVersion() {
         <ol>
           {#each analysis.profileRecordEvidence as item}
             <li>
-              <strong>{item.section === 'projects' ? 'Project' : item.section === 'volunteer' ? 'Volunteer experience' : 'Award'} · {item.text.split('\\n')[0]}</strong>
+              <strong>{item.section === 'projects' ? 'Project' : item.section === 'volunteer' ? 'Volunteer experience' : 'Award'} · {item.text.split('\n')[0]}</strong>
               {#if item.matchedRequirements.length}
                 <p class="fine-print">Relevant to: {item.matchedRequirements.join(' · ')} · relevance {item.relevanceScore.toFixed(2)}</p>
               {:else}
