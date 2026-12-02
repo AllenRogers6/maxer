@@ -624,7 +624,7 @@ export function createResumeTailoring(
   const job = getJob(jobId);
   const profile = getConfirmedResumeProfile();
   if (!profile) throw new ResumeTailoringError('Confirm a resume profile before tailoring it to a job.', 409);
-  const profileHash = createHash('sha256').update(JSON.stringify(profile) + '\0profile-records-v1').digest('hex');
+  const profileHash = createHash('sha256').update(JSON.stringify(profile) + '\0profile-records-v2-onet-skills').digest('hex');
   const postingHash = createHash('sha256').update(JSON.stringify([
     job.title, job.employerName, job.locationText ?? '', job.descriptionText ?? '', job.manualUrl ?? ''
   ])).digest('hex');
