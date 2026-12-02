@@ -431,6 +431,45 @@ describe('Resume Studio section rewrite guardrails', () => {
     )).toBe(true);
   });
 
+  it('allows target-job names without treating job context as candidate qualification evidence', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = 'Customer service professional with retail experience and strong communication skills.';
+    const revised = 'Customer service professional targeting the Customer Support Specialist role at Northstar Labs, with retail experience and strong communication skills.';
+    const profileEvidence = original;
+    const jobContext = 'Customer Support Specialist\nNorthstar Labs';
+
+    expect(validateResumeBuilderSectionRewrite('summary', original, revised, profileEvidence, false, [], true)).toBe(false);
+    expect(validateResumeBuilderSectionRewrite('summary', original, revised, profileEvidence, false, [], true, jobContext)).toBe(true);
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      original,
+      revised.replace('Northstar Labs', 'Acme Systems'),
+      profileEvidence,
+      false,
+      [],
+      true,
+      jobContext
+    )).toBe(false);
+  });
+
+  it('accepts unchanged skills when safe editing is limited to reordering', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const skills = 'Customer service\nMicrosoft Excel\nScheduling';
+    expect(validateResumeBuilderSectionRewrite('skills', skills, skills, skills, false, [], true)).toBe(true);
+  });
+
+  it('allows fact-checked rewrites of paragraph-style experience without bullet markers', async () => {
+    const { validateResumeExperienceRewrite } = await import('./ai-document-assistance.js');
+    const original = 'Assisted customers with product questions and processed transactions at a retail store.';
+    const revised = 'Helped shoppers with product questions and handled retail transactions.';
+    expect(validateResumeExperienceRewrite(original, revised, original)).toBe(true);
+    expect(validateResumeExperienceRewrite(
+      'Processed 12 customer orders per shift.',
+      'Processed 20 customer orders per shift.',
+      'Processed 12 customer orders per shift.'
+    )).toBe(false);
+  });
+
   it('rejects empty or unsupported section rewrites', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     expect(validateResumeBuilderSectionRewrite('summary', '', 'New summary', 'Profile evidence')).toBe(false);
