@@ -1288,7 +1288,10 @@ export function pruneSourceHealthEvents(maxEvents = MAX_SOURCE_HEALTH_EVENTS): v
   const retain = Number.isSafeInteger(maxEvents)
     ? Math.max(1, Math.min(MAX_SOURCE_HEALTH_EVENTS, maxEvents))
     : MAX_SOURCE_HEALTH_EVENTS;
-  getDatabase().sqlite.prepare(`
+  const client = getDatabase().sqlite;
+  const total = (client.prepare('SELECT COUNT(*) AS count FROM source_health_events').get() as { count: number }).count;
+  if (total <= retain) return;
+  client.prepare(`
     DELETE FROM source_health_events
     WHERE id NOT IN (SELECT id FROM source_health_events ORDER BY id DESC LIMIT ?)
   `).run(retain);
