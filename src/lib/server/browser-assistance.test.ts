@@ -994,7 +994,7 @@ describe('confirmed-profile autofill field selection', () => {
     const autofill = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
     const combobox = widgets.slice(
       widgets.indexOf('async function readBrowserComboboxOptions'),
-      widgets.indexOf('export interface BrowserControlValidity')
+      widgets.indexOf('async function readBrowserDatalistOptions')
     );
     const datalist = widgets.slice(
       widgets.indexOf('async function readBrowserDatalistOptions'),
@@ -1008,7 +1008,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(combobox).toContain('keyboardOpenRetried');
     expect(combobox).not.toContain("if (!state.expanded) await locator.press('Escape'");
     expect(combobox).toContain("document.querySelectorAll('.pac-container')");
-    expect(combobox).toContain("scopeMode = 'google-places'");
+    expect(combobox).toContain("candidateScopeMode = 'google-places'");
     expect(widgets).toContain("page.locator('.pac-container .pac-item').nth");
     expect(widgets).toContain('sourceIndex: allGooglePlacesOptions.indexOf(item)');
     expect(widgets).toContain('data-maxer-option-selection-verified');
@@ -1074,7 +1074,7 @@ describe('confirmed-profile autofill field selection', () => {
     }))).toBe(false);
 
     const autofill = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
-    expect(autofill).toContain('if (isExplicitManualEmploymentQuestion(control)) return null;');
+    expect(autofill).toContain('if (isExplicitManualEmploymentQuestion(browserControl)) return null;');
   });
 
   it('recognizes Greenhouse question_* profile controls without treating their IDs as screening questions', () => {
@@ -2942,7 +2942,7 @@ describe('Auto Apply browser and form progression', () => {
     const attachment = source.slice(source.indexOf('export async function attachSelectedApplicationDocumentsForSession'));
     const validation = attachment.slice(
       attachment.indexOf('const uploadDocuments = [...assigned]'),
-      attachment.indexOf('tempDirectory = mkdtempSync')
+      attachment.indexOf('const applicationFilesDirectory = mkdtempSync')
     );
     expect(source).toContain('const uploadSpec = getApplicationAdapterUploadSpec(current.details.provider)');
     expect(validation).toContain('const maxFileBytes = uploadSpec.maxFileBytes');
@@ -2951,9 +2951,9 @@ describe('Auto Apply browser and form progression', () => {
     expect(validation).toContain('uploadConfirmationMode: uploadSpec.confirmation');
     expect(validation).toContain('document.bytes.length > maxFileBytes');
     expect(validation).toContain('total > maxTotalBytes');
-    expect(validation).toContain('Files over the \' + formatSize(maxFileBytes) + \' per-file limit:');
+    expect(validation).toContain('formatUploadSizeMiB(maxFileBytes)');
     expect(validation).toContain('Combined upload size:');
-    expect(validation).toContain('document.filename + \' (\' + formatSize(document.bytes.length) + \')\'');
+    expect(validation).toContain('formatUploadSizeMiB(document.bytes.length)');
   });
 
   it('reopens the live employer URL and restores non-password form state for visible review', () => {
@@ -3331,7 +3331,7 @@ describe('employer-advertised upload limit preflight', () => {
   it('enforces the employer file-size and file-count limits before writing temporary files', () => {
     const source = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
     const start = source.indexOf('const uploadDocuments = [...assigned]');
-    const end = source.indexOf('tempDirectory = mkdtempSync', start);
+    const end = source.indexOf('const applicationFilesDirectory = mkdtempSync', start);
     const preflight = source.slice(start, end);
     expect(preflight).toContain('input.advertisedMaxBytes !== null');
     expect(preflight).toContain('input.advertisedMaxCount !== null');
@@ -3339,7 +3339,7 @@ describe('employer-advertised upload limit preflight', () => {
     expect(preflight).toContain('max_file_size');
     expect(preflight).toContain('max_file_count');
     expect(source.indexOf('advertisedLimitViolations', start))
-      .toBeLessThan(source.indexOf('tempDirectory = mkdtempSync', start));
+      .toBeLessThan(source.indexOf('const applicationFilesDirectory = mkdtempSync', start));
   });
 });
 
