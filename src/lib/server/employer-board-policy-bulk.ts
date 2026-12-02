@@ -1,4 +1,3 @@
-import { getDatabase } from './db/index.js';
 import { getSourceAccessPolicies, saveSourceAccessPolicy } from './source-access.js';
 import { getSourceAdapter } from './source-adapters.js';
 import type { SourcePermissionBasis } from './source-adapter.js';
