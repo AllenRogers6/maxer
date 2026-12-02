@@ -442,6 +442,33 @@ describe('persisted job dispositions', () => {
     expect(stored?.history).toHaveLength(1);
   });
 
+  it('keeps status histories scoped to each application when listing multiple applications', () => {
+    const firstJob = addManualJob({
+      title: 'First Application History',
+      employerName: 'History Employer One',
+      locationText: 'Minneapolis, MN',
+      url: 'https://example.com/jobs/history-one'
+    });
+    const secondJob = addManualJob({
+      title: 'Second Application History',
+      employerName: 'History Employer Two',
+      locationText: 'Saint Paul, MN',
+      url: 'https://example.com/jobs/history-two'
+    });
+    const firstApplication = createApplication(firstJob.id);
+    const secondApplication = createApplication(secondJob.id);
+
+    expect(updateApplication(firstApplication.id, { status: 'applied' })).toBe(true);
+
+    const listed = listApplications();
+    const first = listed.find((application) => application.id === firstApplication.id);
+    const second = listed.find((application) => application.id === secondApplication.id);
+    expect(first?.history).toHaveLength(2);
+    expect(first?.history.at(-1)).toMatchObject({ fromStatus: 'saved', toStatus: 'applied' });
+    expect(second?.history).toHaveLength(1);
+    expect(second?.history[0]?.toStatus).toBe('saved');
+  });
+
 });
 
   it('updates an application to applied and records positive job feedback', () => {
