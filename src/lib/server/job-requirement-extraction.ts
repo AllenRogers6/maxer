@@ -22,8 +22,10 @@ const categoryValues = [
 export async function extractJobRequirementsWithLocalAi(jobId: string): Promise<LocalRequirementExtraction> {
   const job = getDatabase().sqlite.prepare('SELECT description_text AS descriptionText,title FROM job_postings WHERE id=?')
     .get(jobId) as { descriptionText: string | null; title: string } | undefined;
-  const descriptionText = job?.descriptionText;
-  if (!descriptionText?.trim()) throw new Error('This job does not have a usable description.');
+  if (!job || !job.descriptionText?.trim()) {
+    throw new Error('This job does not have a usable description.');
+  }
+  const descriptionText = job.descriptionText;
 
   const deterministic = parseJobContent(descriptionText,{title:job.title});
   const fallback = (source: LocalRequirementExtraction['source']): LocalRequirementExtraction => ({
