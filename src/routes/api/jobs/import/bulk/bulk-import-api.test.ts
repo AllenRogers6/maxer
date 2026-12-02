@@ -27,7 +27,7 @@ function streamedRequest(ownerId: number | null, chunks: Uint8Array[], headers: 
     }
   });
   return { locals: { ownerId }, request: { headers: new Headers(headers), body } } as never;
-
+}
 
 beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-bulk-import-'));
