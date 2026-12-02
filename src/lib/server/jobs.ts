@@ -261,6 +261,10 @@ function isGovernmentUrl(value: string | null | undefined): boolean {
   if (!value) return false;
   try { return new URL(value).hostname.toLowerCase().endsWith('.gov'); } catch { return false; }
 }
+function normalizeJobDeduplicationText(value: string): string {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
 function isGovernmentPosting(job: RemoteJob): boolean {
   return job.isGovernment === true || isGovernmentEmployer(job.employerName) || isGovernmentUrl(job.sourceUrl) || isGovernmentUrl(job.applyUrl);
 }
@@ -295,11 +299,10 @@ export function canonicalJobKey(
   unknownLocationDisambiguator: string | null = null,
   sourceIdentity: string | null = null
 ): string {
-  const normalize = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const normalizedLocation = normalize(location ?? '');
-  const locationKey = normalizedLocation || 'unknown:' + normalize(unknownLocationDisambiguator ?? '');
-  const parts = [normalize(employer), normalize(title), locationKey];
-  if (sourceIdentity) parts.push('source:' + normalize(sourceIdentity));
+  const normalizedLocation = normalizeJobDeduplicationText(location ?? '');
+  const locationKey = normalizedLocation || 'unknown:' + normalizeJobDeduplicationText(unknownLocationDisambiguator ?? '');
+  const parts = [normalizeJobDeduplicationText(employer), normalizeJobDeduplicationText(title), locationKey];
+  if (sourceIdentity) parts.push('source:' + normalizeJobDeduplicationText(sourceIdentity));
   return parts.join('|');
 }
 
