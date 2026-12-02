@@ -285,6 +285,7 @@ export async function autofillConfirmedProfileForSession(
         '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
       )?.textContent ?? '';
       const ariaDescription = control.getAttribute('aria-description') ?? '';
+      // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
       const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
       const fieldLabel = [
         ...Array.from(control.labels ?? []).map((label) => label.textContent ?? ''),
