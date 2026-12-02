@@ -905,8 +905,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
     const helper = window.__maxerBrowserPageHelpers;
     const scannedControls = helper?.scanControls(scanOptions?.selector ?? 'input, textarea, select') ?? elements;
-    return scannedControls.flatMap((scannedElement, controlIndex) => {
-      const control = scannedElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    return scannedControls.flatMap((nativeElement, controlIndex) => {
+      const control = nativeElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const reviewedUid = 'maxer-question-' + controlIndex;
       control.setAttribute('data-maxer-question-uid', reviewedUid);
       const tagName = control.tagName.toLowerCase();
@@ -1053,7 +1053,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
               .filter(Boolean)
               .flatMap((value) => (value ?? '').split(/\s+/))
               .map((id) => findControlById(id))
-              .filter((scannedElement): scannedElement is HTMLElement => scannedElement instanceof HTMLElement),
+              .filter((nativeElement): nativeElement is HTMLElement => nativeElement instanceof HTMLElement),
             ...(comboboxContainer ? [comboboxContainer] : [])
           ]
         : [];
