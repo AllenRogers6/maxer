@@ -22,6 +22,7 @@ export function profileCollectionConfig(kind: ProfileCollectionKind) {
 }
 
 export function parseProfileCollection(value: string, kind: ProfileCollectionKind): ProfileCollectionEntry[] {
+  const config = META_PREFIXES[kind];
   const blocks = value.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean);
   return blocks.map((block, index) => {
     const lines = block.split('\n').map((line) => line.trim()).filter(Boolean);
