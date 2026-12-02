@@ -333,7 +333,7 @@ export function parseConfirmedProfileName(fullName: string): {
   }
   surnameStart = Math.max(1, Math.min(tokens.length - 1, surnameStart));
   const middleName = tokens.slice(1, surnameStart).join(' ');
-  const middleToken = middleName.split(/\s+/).filter(Boolean)[0] ?? '';
+  const middleToken = middleName.split(/\s+/).find(Boolean) ?? '';
   return {
     firstName: tokens[0] ?? '',
     middleName,
