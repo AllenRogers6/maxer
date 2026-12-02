@@ -328,9 +328,8 @@ const SELECT_FEEDS = `SELECT id, display_name AS displayName, feed_url AS feedUr
   last_error AS lastError, last_job_count AS lastJobCount, created_at AS createdAt,
   updated_at AS updatedAt FROM custom_feeds`;
 
-export function listCustomFeeds(): CustomFeed[] {
+export function listCustomFeeds(defaults: SourceAccessDefaults = getSourceAccessDefaults()): CustomFeed[] {
   const rows = getDatabase().sqlite.prepare(SELECT_FEEDS + ' ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[];
-  const defaults = getSourceAccessDefaults();
   return rows.map((row) => mapFeed(row, defaults));
 }
 
