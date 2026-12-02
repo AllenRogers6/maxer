@@ -44,15 +44,15 @@ import { POST as approveSourcePolicies } from './sources/policies/bulk/+server.j
 import { GET as getVault } from './vault/+server.js';
 
 const routeMocks = vi.hoisted(() => ({
-  autofillReviewedAnswers: vi.fn(),
-  stopBrowser: vi.fn(),
-  autofillProfile: vi.fn(),
-  browserQuestions: vi.fn(),
-  browserReview: vi.fn(),
-  saveBrowserUrl: vi.fn(),
-  submissionPreview: vi.fn(),
-  authenticateExtension: vi.fn(),
-  importJobPosting: vi.fn()
+  autofillReviewedAnswers: vi.fn<(...args: any[]) => any>(),
+  stopBrowser: vi.fn<(...args: any[]) => any>(),
+  autofillProfile: vi.fn<(...args: any[]) => any>(),
+  browserQuestions: vi.fn<(...args: any[]) => any>(),
+  browserReview: vi.fn<(...args: any[]) => any>(),
+  saveBrowserUrl: vi.fn<(...args: any[]) => any>(),
+  submissionPreview: vi.fn<(...args: any[]) => any>(),
+  authenticateExtension: vi.fn<(...args: any[]) => any>(),
+  importJobPosting: vi.fn<(...args: any[]) => any>()
 }));
 
 vi.mock('#lib/server/browser-assistance.js', async (importOriginal) => {
