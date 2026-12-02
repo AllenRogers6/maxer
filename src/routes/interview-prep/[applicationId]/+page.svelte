@@ -248,25 +248,25 @@
               </div>
               <div class="interview-review-grid">
                 <label>Role relevance
-                  <select value={draft.answers[question.id]!.selfReview.roleRelevance ?? ''} onchange={(event) => updateAnswerReview(question.id, 'roleRelevance', event.currentTarget.value)}>
+                  <select value={draft.answers[question.id]!.selfReview.roleRelevance?.toString() ?? ''} onchange={(event) => updateAnswerReview(question.id, 'roleRelevance', event.currentTarget.value)}>
                     <option value="">Not rated</option>
                     {#each [1,2,3,4,5] as score}<option value={score}>{score}</option>{/each}
                   </select>
                 </label>
                 <label>Specificity
-                  <select value={draft.answers[question.id]!.selfReview.specificity ?? ''} onchange={(event) => updateAnswerReview(question.id, 'specificity', event.currentTarget.value)}>
+                  <select value={draft.answers[question.id]!.selfReview.specificity?.toString() ?? ''} onchange={(event) => updateAnswerReview(question.id, 'specificity', event.currentTarget.value)}>
                     <option value="">Not rated</option>
                     {#each [1,2,3,4,5] as score}<option value={score}>{score}</option>{/each}
                   </select>
                 </label>
                 <label>Clarity
-                  <select value={draft.answers[question.id]!.selfReview.clarity ?? ''} onchange={(event) => updateAnswerReview(question.id, 'clarity', event.currentTarget.value)}>
+                  <select value={draft.answers[question.id]!.selfReview.clarity?.toString() ?? ''} onchange={(event) => updateAnswerReview(question.id, 'clarity', event.currentTarget.value)}>
                     <option value="">Not rated</option>
                     {#each [1,2,3,4,5] as score}<option value={score}>{score}</option>{/each}
                   </select>
                 </label>
                 <label>Confidence
-                  <select value={draft.answers[question.id]!.selfReview.confidence ?? ''} onchange={(event) => updateAnswerReview(question.id, 'confidence', event.currentTarget.value)}>
+                  <select value={draft.answers[question.id]!.selfReview.confidence?.toString() ?? ''} onchange={(event) => updateAnswerReview(question.id, 'confidence', event.currentTarget.value)}>
                     <option value="">Not rated</option>
                     {#each [1,2,3,4,5] as score}<option value={score}>{score}</option>{/each}
                   </select>
