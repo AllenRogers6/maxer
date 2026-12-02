@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { POST as createTailoring } from '../../routes/api/jobs/[id]/tailor/+server.js';
+import { POST as enhanceTailoring } from '../../routes/api/resume-tailorings/[id]/enhance/+server.js';
 import { PUT as saveTailoring } from '../../routes/api/resume-tailorings/[id]/+server.js';
 import { GET as exportTailoring } from '../../routes/api/resume-tailorings/[id]/export/+server.js';
 import { POST as restoreTailoring } from '../../routes/api/resume-tailorings/[id]/revisions/[version]/restore/+server.js';
@@ -93,6 +94,17 @@ describe('job-specific resume tailoring', () => {
 
     expect((await createTailoring(event('POST', '/api/jobs/' + jobId + '/tailor', { ownerId: null }))).status).toBe(401);
     expect((await createTailoring(event('POST', '/api/jobs/' + jobId + '/tailor'))).status).toBe(409);
+
+    const enhancePath = '/api/resume-tailorings/' + randomUUID() + '/enhance';
+    expect((await enhanceTailoring(event('POST', enhancePath, { ownerId: null }))).status).toBe(401);
+    const invalidEnhancement = await enhanceTailoring(event('POST', enhancePath, {
+      body: JSON.stringify({ sections: [], instruction: 'Improve the wording', consent: true })
+    }));
+    expect(invalidEnhancement.status).toBe(400);
+    const missingEnhancement = await enhanceTailoring(event('POST', enhancePath, {
+      body: JSON.stringify({ sections: ['summary'], instruction: 'Improve the wording', consent: true })
+    }));
+    expect(missingEnhancement.status).toBe(404);
   });
 
   it('ranks only confirmed skills, flags unsupported terms, requires review, and exports confirmed text', async () => {
