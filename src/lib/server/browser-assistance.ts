@@ -697,8 +697,9 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
         }
         void current.driverSession.isConnected().then(async (connected) => {
           if (!connected || await current.page.isClosed().catch(() => true)) {
-            await markBrowserSessionInterrupted(current);
+            return markBrowserSessionInterrupted(current);
           }
+          return undefined;
         }).catch(() => markBrowserSessionInterrupted(current));
       }, BROWSER_SESSION_HEARTBEAT_MS);
       current.leaseHeartbeat.unref?.();
