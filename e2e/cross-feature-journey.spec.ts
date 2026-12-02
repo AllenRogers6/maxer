@@ -73,13 +73,29 @@ async function auditAccessibleNames(page: Page, route: string): Promise<void> {
         const referencedName = labelledBy.map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
         const labels = (element as HTMLInputElement).labels;
         const associatedName = labels ? Array.from(labels).map((label) => label.textContent?.trim() ?? '').join(' ').trim() : '';
+        const input = element instanceof HTMLInputElement ? element : null;
+        const inputActionName = input && ['button', 'submit', 'reset'].includes(input.type)
+          ? input.value.trim()
+          : '';
+        const inputAlternative = input?.alt.trim() ?? '';
+        const imageAlternatives = [
+          ...(element instanceof HTMLImageElement ? [element.alt] : []),
+          ...Array.from(clone.querySelectorAll('img')).map((image) => image.alt)
+        ].filter(Boolean).join(' ');
+        const svgAlternatives = Array.from(clone.querySelectorAll('svg title'))
+          .map((title) => title.textContent?.trim() ?? '')
+          .filter(Boolean)
+          .join(' ');
         const name = [
           element.getAttribute('aria-label')?.trim(),
           referencedName,
           associatedName,
           clone.textContent?.replace(/\s+/g, ' ').trim(),
+          imageAlternatives,
+          svgAlternatives,
+          inputAlternative,
           element.getAttribute('title')?.trim(),
-          (element as HTMLInputElement).value?.trim()
+          inputActionName
         ].find((value) => Boolean(value));
         if (!name) failures.push('Interactive element has no accessible name: ' + element.outerHTML.slice(0, 180));
         for (const attribute of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns']) {
