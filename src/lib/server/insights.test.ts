@@ -121,6 +121,19 @@ describe('personal job-search analytics',()=>{
     expect(report.metrics.saved30).toBe(1);
     expect(report.metrics.applicationsCreated30).toBe(1);
     expect(report.metrics.applied30).toBe(1);
+    expect(report.applicationOutcomes).toMatchObject({
+      submitted: 1,
+      responses: 1,
+      interviews: 1,
+      offers: 0,
+      rejections: 0,
+      withdrawals: 0,
+      responseRate: 1,
+      interviewRate: 1,
+      offerRate: 0,
+      medianDaysToResponse: 0,
+      medianDaysToInterview: 0
+    });
     expect(report.topSearches[0]).toMatchObject({label:'junior IT support',count:1});
     expect(report.topSearchCategories).toContainEqual({label:'IT & Technical Support',count:1});
     expect(report.nicheJobs).toEqual(expect.arrayContaining([
