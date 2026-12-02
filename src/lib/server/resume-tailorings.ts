@@ -44,6 +44,7 @@ interface TailoringExperienceEvidence {
 
 interface TailoringProfileRecordEvidence {
   section: 'projects' | 'volunteer' | 'awards';
+  sourceEntryId?: string;
   text: string;
   relevanceScore: number;
   matchedRequirements: string[];
@@ -164,7 +165,8 @@ function prioritizeProfileRecords(
   section: TailoringProfileRecordEvidence['section'],
   value: string,
   requirements: ParsedJobRequirements,
-  maxChangedUnits: number
+  maxChangedUnits: number,
+  sourceIds: Map<string, string>
 ): { text: string; evidence: TailoringProfileRecordEvidence[]; changedUnits: number } {
   const blocks = splitProfileRecords(value);
   const signals = buildRequirementSignals(requirements);
@@ -193,6 +195,7 @@ function prioritizeProfileRecords(
   const text = changedUnits ? arranged.map((item) => item.text).join('\n\n') : value;
   const evidence = arranged.slice(0, 80).map((item, index) => ({
     section,
+    ...(sourceIds.get(section + ':' + item.originalIndex) ? { sourceEntryId: sourceIds.get(section + ':' + item.originalIndex) } : {}),
     text: item.text,
     relevanceScore: Math.round(item.score * 100) / 100,
     matchedRequirements: item.matched,
@@ -459,6 +462,9 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
   const structuredEntries = buildStructuredResumeEntries(profile);
   const sourceIds = new Map(structuredEntries.filter((entry) => entry.entryType === 'experience_bullet')
     .map((entry) => [normalizeSearchText(entry.sourceText.replace(/^\s*[•●▪◦*-]\s+/, '')), entry.id]));
+  const profileRecordSourceIds = new Map(structuredEntries
+    .filter((entry) => entry.entryType === 'project' || entry.entryType === 'volunteer' || entry.entryType === 'award')
+    .map((entry) => [entry.section + ':' + entry.sortOrder, entry.id]));
   const jobText = [job.title, job.descriptionText ?? ''].join('\n');
   const parsedJob = parseJobContent(job.descriptionText, { title: job.title });
   const requirements: ParsedJobRequirements = parsedJob;
@@ -503,11 +509,11 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
   }
   const tailoredExperience = tailorExperienceOrder(profile.experience, requirements, sourceIds, maximumChangedUnits - changedSkillUnits);
   let remainingBudget = maximumChangedUnits - changedSkillUnits - tailoredExperience.changedUnits;
-  const tailoredProjects = prioritizeProfileRecords('projects', sourceProfile.projects ?? '', requirements, remainingBudget);
+  const tailoredProjects = prioritizeProfileRecords('projects', sourceProfile.projects ?? '', requirements, remainingBudget, profileRecordSourceIds);
   remainingBudget -= tailoredProjects.changedUnits;
-  const tailoredVolunteer = prioritizeProfileRecords('volunteer', sourceProfile.volunteerExperience ?? '', requirements, remainingBudget);
+  const tailoredVolunteer = prioritizeProfileRecords('volunteer', sourceProfile.volunteerExperience ?? '', requirements, remainingBudget, profileRecordSourceIds);
   remainingBudget -= tailoredVolunteer.changedUnits;
-  const tailoredAwards = prioritizeProfileRecords('awards', sourceProfile.awards ?? '', requirements, remainingBudget);
+  const tailoredAwards = prioritizeProfileRecords('awards', sourceProfile.awards ?? '', requirements, remainingBudget, profileRecordSourceIds);
   const changedUnits = changedSkillUnits + tailoredExperience.changedUnits +
     tailoredProjects.changedUnits + tailoredVolunteer.changedUnits + tailoredAwards.changedUnits;
   const profileRecordEvidence = [
