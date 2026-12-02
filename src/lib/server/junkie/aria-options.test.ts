@@ -34,7 +34,7 @@ describe('Junkie ARIA option snapshots', () => {
   });
   it('changes the snapshot when option identity, disabled state, order, or scope changes', () => {
     const first = createJunkieAriaOptionSnapshot(base);
-    expect(createJunkieAriaOptionSnapshot({ ...base, options: [...base.options].reverse() }).snapshotId).not.toBe(first.snapshotId);
+    expect(createJunkieAriaOptionSnapshot({ ...base, options: base.options.toReversed() }).snapshotId).not.toBe(first.snapshotId);
     expect(createJunkieAriaOptionSnapshot({
       ...base, options: base.options.map((option, index) => index ? option : { ...option, disabled: true })
     }).snapshotId).not.toBe(first.snapshotId);
