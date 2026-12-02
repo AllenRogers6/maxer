@@ -270,7 +270,7 @@ async function readJsonInput(value, context) {
   try {
     return JSON.parse(source);
   } catch (error) {
-    throw new Error('Request data must be valid JSON or a readable @file. ' + error.message);
+    throw new Error('Request data must be valid JSON or a readable @file. ' + (error instanceof Error ? error.message : String(error)), { cause: error });
   }
 }
 
