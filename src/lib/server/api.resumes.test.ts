@@ -471,7 +471,7 @@ describe('private resume document API', () => {
 
     expect((await uploadResume(event('POST', '/api/resumes', { body: withExtraField }))).status).toBe(400);
     expect((await uploadResume(event('POST', '/api/resumes', { body: withMultipleFiles }))).status).toBe(400);
-    expect((await listResumes(event('GET', '/api/resumes')).json() as { resumes: unknown[] }).resumes).toHaveLength(0);
+    expect((await (await listResumes(event('GET', '/api/resumes'))).json() as { resumes: unknown[] }).resumes).toHaveLength(0);
   });
 
   it('bounds multipart request streams without relying on Content-Length', async () => {
@@ -487,6 +487,6 @@ describe('private resume document API', () => {
     const response = await uploadResume(event('POST', '/api/resumes', { body: 'not a multipart form' }));
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: 'Upload must be a valid multipart form.' });
-    expect((await listResumes(event('GET', '/api/resumes')).json() as { resumes: unknown[] }).resumes).toHaveLength(0);
+    expect((await (await listResumes(event('GET', '/api/resumes'))).json() as { resumes: unknown[] }).resumes).toHaveLength(0);
   });
 });
