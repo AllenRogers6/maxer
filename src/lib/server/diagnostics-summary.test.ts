@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clearDiagnosticEvents, getDiagnosticSummary, recordDiagnostic } from './diagnostics.js';
+import { clearDiagnosticEvents, getDiagnosticSummary, listDiagnosticEvents, recordDiagnostic } from './diagnostics.js';
 import { getDatabase } from './db/index.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -45,6 +45,44 @@ describe('diagnostic summary filters', () => {
     const combinedSummary = getDiagnosticSummary({ level: 'warn', scope: 'source' });
     expect(combinedSummary.total).toBe(1);
     expect(combinedSummary.byScope).toEqual({ source: 1 });
+  });
+
+  it('recovers sanitized fallback events from a prior process and advances event IDs', () => {
+    const originalDataDirectory = process.env.MAXER_DATA_DIR;
+    const fallbackDirectory = mkdtempSync(join(testDirectory!, 'fallback-recovery-'));
+    process.env.MAXER_DATA_DIR = fallbackDirectory;
+    try {
+      const fallbackPath = join(fallbackDirectory, 'diagnostics-fallback.ndjson');
+      const fallbackEvent = (id: number, scope: string) => ({
+        id,
+        occurredAt: '2026-12-02T10:00:00.000Z',
+        level: 'error',
+        scope,
+        event: scope + '.failed',
+        message: 'Failure for applicant Alex Morgan',
+        stack: null,
+        details: { provider: 'test', candidateName: 'Alex Morgan' },
+        traceId: null,
+        requestId: null,
+        durationMs: null
+      });
+      writeFileSync(fallbackPath, [
+        JSON.stringify(fallbackEvent(1_000_000_450, 'source')),
+        JSON.stringify(fallbackEvent(1_000_000_451, 'worker'))
+      ].join('\n') + '\n', { mode: 0o600 });
+
+      const recovered = listDiagnosticEvents({ limit: 10 });
+      expect(recovered.map((event) => event.scope)).toEqual(['source', 'worker']);
+      expect(recovered[0]?.message).not.toContain('Alex Morgan');
+      expect(JSON.stringify(recovered)).not.toContain('Alex Morgan');
+
+      const next = recordDiagnostic({ level: 'info', scope: 'system', event: 'system.recovered' });
+      expect(next.id).toBeGreaterThan(1_000_000_451);
+    } finally {
+      if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+      else process.env.MAXER_DATA_DIR = originalDataDirectory;
+      rmSync(fallbackDirectory, { recursive: true, force: true });
+    }
   });
 
   it('removes scoped fallback events from durable NDJSON without deleting other scopes', () => {
