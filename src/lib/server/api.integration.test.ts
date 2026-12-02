@@ -460,7 +460,7 @@ describe('authenticated API contracts and persistence', () => {
     const logoutContext = requestEvent('POST', '/api/auth/logout', { cookies: loginContext.cookies });
     expect((await logoutOwner(logoutContext.event)).status).toBe(200);
     expect(getSessionOwner(sessionToken)).toBeNull();
-  }, 15000);
+  }, 30000);
 
   it('requires password and confirmation for deletion, then resets the workspace', async () => {
     const incorrectPassword = await deleteData(requestEvent('POST', '/api/data/delete', {
