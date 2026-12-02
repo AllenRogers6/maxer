@@ -88,12 +88,15 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     provider: string;
   }> = [];
 
-  try {
-    for (const section of parsed.data.sections) {
-      const definition = sectionMap[section];
-      const before = String(content[definition.field] ?? '');
+  const failures: Array<{ section: (typeof sectionIds)[number]; error: string }> = [];
+  const statuses: number[] = [];
+
+  for (const section of parsed.data.sections) {
+    const definition = sectionMap[section];
+    const before = String(content[definition.field] ?? '');
+    try {
       if (!before.trim()) {
-        throw new AiAssistanceError('The ' + definition.title.toLowerCase() + ' section is empty. Add source content before asking AI to enhance it.', 400);
+        throw new AiAssistanceError('This section has no source content. Add details to the confirmed profile before enhancing it.', 400, 'empty_source_section');
       }
       const result = await rewriteResumeBuilderSection({
         sectionId: section,
@@ -115,19 +118,25 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
         after: result.content,
         provider: result.provider
       });
+    } catch (cause) {
+      const failure = cause instanceof AiAssistanceError
+        ? cause
+        : new AiAssistanceError('AI could not enhance this section. Your original content is unchanged.', 502, 'section_enhancement_failed');
+      failures.push({ section, error: failure.message });
+      statuses.push(failure.status);
     }
-    return json({ suggestions }, { headers: { 'cache-control': 'private, no-store' } });
-  } catch (error) {
-    if (error instanceof AiAssistanceError) return json({
-      error: error.message,
-      ...(error.code ? { code: error.code } : {}),
-      completedSections: suggestions.map((item) => item.section)
-    }, { status: error.status });
-    return json({
-      error: error instanceof Error
-        ? 'AI enhancement failed before any suggestion could be applied: ' + error.message
-        : 'AI enhancement failed. Your draft has not been changed.',
-      completedSections: suggestions.map((item) => item.section)
-    }, { status: 502 });
   }
+
+  const completedSections = suggestions.map((item) => item.section);
+  if (suggestions.length) {
+    return json({ suggestions, failures, completedSections }, { headers: { 'cache-control': 'private, no-store' } });
+  }
+  const status = statuses.some((value) => value >= 500)
+    ? Math.max(...statuses.filter((value) => value >= 500))
+    : statuses[0] ?? 422;
+  return json({
+    error: failures[0]?.error ?? 'No selected section could be enhanced.',
+    failures,
+    completedSections
+  }, { status, headers: { 'cache-control': 'private, no-store' } });
 };
