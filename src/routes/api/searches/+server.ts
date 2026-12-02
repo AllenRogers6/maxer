@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { runSearch } from '#lib/server/jobs.js';
 import { sendPendingEmailNotifications } from '#lib/server/notifications.js';
@@ -32,7 +33,16 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     });
     void sendPendingEmailNotifications().catch(() => undefined);
     return json(result);
-  } catch {
-    return json({ error: 'Search could not be completed.' }, { status: 500 });
+  } catch (error) {
+    const incidentId = randomUUID();
+    const redact = (value: string) => value
+      .replace(/(Bearer\s+)[A-Za-z0-9._~+-]+/gi, '$1[redacted]')
+      .replace(/((?:api[_-]?key|token|authorization|password|secret)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]');
+    console.error('[api/searches:' + incidentId + '] Search failed:', {
+      name: error instanceof Error ? error.name : 'UnknownError',
+      message: redact(error instanceof Error ? error.message : String(error)).slice(0, 600),
+      stack: error instanceof Error && error.stack ? redact(error.stack).slice(0, 2500) : undefined
+    });
+    return json({ error: 'Search could not be completed.', incidentId }, { status: 500 });
   }
 };
