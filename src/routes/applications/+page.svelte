@@ -1328,7 +1328,7 @@
             <DisclosureSection id={'applications-documents-' + application.id} title="More options" summary="Choose the resume and cover letter for this role" tier="more">
 <section class="application-preparation" id={'application-materials-' + application.id} aria-label="Selected application documents">
               {#if materialInputs[application.id]}
-                {@const materialInput = materialInputs[application.id]}
+                {@const materialInput = materialInputs[application.id] ?? { resumeChoice: '', coverLetterId: '', attachmentIds: [] }}
               <div class="preparation-heading">
                 <h4>Documents and attachments</h4>
                 <span>{application.preparation.selectedDocuments.attachments.length} attachment(s)</span>
