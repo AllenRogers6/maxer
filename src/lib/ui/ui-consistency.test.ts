@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { buildThemeVariables, defaultThemePreferences } from './theme.js';
+import { buildThemeVariables, defaultThemePreferences, THEME_PRESETS } from './theme.js';
 
 const routeRoot = fileURLToPath(new URL('../../routes/', import.meta.url));
 const componentRoot = fileURLToPath(new URL('../components/', import.meta.url));
@@ -170,6 +170,48 @@ describe('application UI consistency', () => {
     expect(accent).toBeTruthy();
     expect(foreground).toBeTruthy();
     expect(contrastRatio(foreground!, accent!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps theme text, muted labels, accents, and focus indicators accessible across presets', () => {
+    const presets = [...Object.keys(THEME_PRESETS), 'custom'] as Array<keyof typeof THEME_PRESETS | 'custom'>;
+    const custom = {
+      accent: '#B8C8D8',
+      background: '#F4F7F8',
+      surface: '#FFFFFF',
+      surfaceMuted: '#EDF3F3',
+      text: '#152428',
+      muted: '#52666A',
+      border: '#D9E4E3'
+    };
+
+    for (const preset of presets) {
+      for (const mode of ['light', 'dark'] as const) {
+        const tokens = buildThemeVariables({
+          ...defaultThemePreferences(),
+          mode,
+          preset,
+          custom
+        }, false);
+        expect(
+          contrastRatio(tokens['--mx-accent-foreground']!, tokens['--mx-accent']!),
+          preset + ' ' + mode + ' accent foreground'
+        ).toBeGreaterThanOrEqual(4.5);
+        for (const surface of ['--mx-background', '--mx-surface', '--mx-surface-muted']) {
+          expect(
+            contrastRatio(tokens['--mx-text']!, tokens[surface]!),
+            preset + ' ' + mode + ' text on ' + surface
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(
+            contrastRatio(tokens['--mx-muted']!, tokens[surface]!),
+            preset + ' ' + mode + ' muted text on ' + surface
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(
+          contrastRatio(tokens['--mx-focus']!, tokens['--mx-surface']!),
+          preset + ' ' + mode + ' focus indicator'
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 
   it('keeps stored resume metadata and original-file actions within the hover preview', () => {
