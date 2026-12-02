@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { getDataDirectory, getDatabase } from './db/index.js';
 import { extractResumeText, type ExtractedResumeProfile, type ResumeTextExtraction } from './resume-parsing.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
-import { listStructuredResumeEntries, restoreStructuredResumeProfile, syncStructuredResumeProfile } from './structured-resume.js';
+import { buildStructuredResumeEntries, listStructuredResumeEntries, restoreStructuredResumeProfile, syncStructuredResumeProfile } from './structured-resume.js';
 
 export const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 const MAX_RESUME_STORAGE_BYTES = 50 * 1024 * 1024;
@@ -313,7 +313,13 @@ export function getConfirmedResumeProfile(): ExtractedResumeProfile | null {
       applicationSource: parsed.applicationSource ?? ''
     } as ExtractedResumeProfile;
     let entries = listStructuredResumeEntries(client);
-    if (!entries.length) {
+    const expectedEntries = buildStructuredResumeEntries(profile, row.source_resume_id);
+    const collectionSections = ['projects', 'volunteer', 'awards'] as const;
+    const collectionIndexOutdated = collectionSections.some((section) =>
+      entries.filter((entry) => entry.section === section).length !==
+      expectedEntries.filter((entry) => entry.section === section).length
+    );
+    if (!entries.length || collectionIndexOutdated) {
       client.transaction(() => syncStructuredResumeProfile(client, profile, row.source_resume_id))();
       entries = listStructuredResumeEntries(client);
     }
