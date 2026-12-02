@@ -37,6 +37,17 @@ describe('SQLite runtime and hot query plans', () => {
     expect(client.pragma('busy_timeout', { simple: true })).toBe(5000);
   });
 
+  it('uses the application history index for batched application history reads', () => {
+    const plan = getDatabase().sqlite.prepare(`
+      EXPLAIN QUERY PLAN
+      SELECT event.application_id, event.from_status, event.to_status, event.occurred_at
+      FROM applications application
+      JOIN application_status_events event ON event.application_id = application.id
+      ORDER BY application.id ASC, event.occurred_at ASC
+    `).all() as Array<{ detail: string }>;
+    expect(plan.map((row) => row.detail).join('\\n')).toContain('application_events_app_idx');
+  });
+
   it.each([
     [
       'job_source_records',
