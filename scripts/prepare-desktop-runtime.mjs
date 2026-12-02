@@ -98,5 +98,5 @@ if (browserInstall.error) throw browserInstall.error;
 if (browserInstall.status !== 0) throw new Error('Playwright Chromium installation failed.');
 
 process.stdout.write(targetConfig
-  ? `Prepared verified Node.js 26.13.0 and Chromium for ${target} under ${runtimeDir}\\n`
-  : `Prepared Node.js ${process.versions.node} and Chromium under ${runtimeDir}\\n`);
+  ? `Prepared verified Node.js 26.13.0 and Chromium for ${target} under ${runtimeDir}\n`
+  : `Prepared Node.js ${process.versions.node} and Chromium under ${runtimeDir}\n`);
