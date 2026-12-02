@@ -73,6 +73,7 @@ describe('interview preparation', () => {
       name: 'Interview',
       format: 'unspecified'
     });
+    expect(studio.preparation.debrief).toMatchObject({ overallImpression: '', followUpActions: '' });
   });
 
   it('persists rounds, practiced answers, STAR stories, employer questions, and checklist state', () => {
@@ -89,7 +90,11 @@ describe('interview preparation', () => {
         interviewers: 'Hiring manager',
         notes: 'Bring two project examples.'
       }],
-      answers: { [questionId]: { answer: 'I coordinated a time-sensitive inventory count.', practiced: true } },
+      answers: { [questionId]: {
+        answer: 'I coordinated a time-sensitive inventory count.',
+        practiced: true,
+        selfReview: { roleRelevance: 5, specificity: 4, clarity: 4, confidence: 3, notes: 'Explain the outcome sooner.' }
+      } },
       questionsToAsk: ['How is success measured in the first 90 days?'],
       starStories: [{
         id: 'story-1',
@@ -98,8 +103,16 @@ describe('interview preparation', () => {
         task: 'Find the source of the discrepancy.',
         action: 'Compared receiving records and physical counts.',
         result: 'Corrected the record and documented the process.',
-        relatedRequirement: 'Inventory records'
+        relatedRequirement: 'Inventory records',
+        achievementId: randomUUID()
       }],
+      debrief: {
+        overallImpression: 'The discussion was focused and constructive.',
+        strongestMoment: 'Explained a real inventory discrepancy.',
+        challengingQuestions: 'How would I handle an unfamiliar system?',
+        improvements: 'Prepare a second example.',
+        followUpActions: 'Send the requested work sample.'
+      },
       checklist: {
         researchedEmployer: true,
         reviewedJobDescription: true,
@@ -117,9 +130,15 @@ describe('interview preparation', () => {
     expect(reloaded.preparation.rounds[0]?.name).toBe('Hiring manager');
     expect(reloaded.preparation.answers[questionId]).toEqual({
       answer: 'I coordinated a time-sensitive inventory count.',
-      practiced: true
+      practiced: true,
+      selfReview: { roleRelevance: 5, specificity: 4, clarity: 4, confidence: 3, notes: 'Explain the outcome sooner.' }
     });
     expect(reloaded.preparation.starStories[0]?.result).toBe('Corrected the record and documented the process.');
+    expect(reloaded.preparation.starStories[0]?.achievementId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(reloaded.preparation.debrief).toMatchObject({
+      overallImpression: 'The discussion was focused and constructive.',
+      followUpActions: 'Send the requested work sample.'
+    });
     expect(reloaded.preparation.questionsToAsk).toContain('How is success measured in the first 90 days?');
     expect(reloaded.preparation.checklist.testedTravelOrTechnology).toBe(false);
   });
