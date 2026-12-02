@@ -439,18 +439,6 @@ function experienceMonths(candidate: CandidateEvidence, subject: string | null =
   const reportedYears = candidateExperienceYears(candidate.experience);
   return reportedYears === null ? null : Math.round(reportedYears * 12);
 }
-function subjectRelevantExperience(candidate: CandidateEvidence, subject: string | null): boolean | null {
-  if (!subject?.trim() || !(candidate.experienceEntries?.length)) return null;
-  const subjectTerms = experienceTerms(subject);
-  if (!subjectTerms.length) return null;
-  const relevant = candidate.experienceEntries.filter((entry) => roleMatchesSubject(entry, subjectTerms));
-  if (relevant.some((entry) =>
-    dateMonth(entry.startDate) === null || dateMonth(entry.endDate) === null
-  )) return null;
-  if (relevant.length) return true;
-  return candidate.experienceEntries.some((entry) => dateMonth(entry.startDate) !== null) ? false : null;
-}
-
 function hoursPerPeriod(period: string): number | null {
   const normalized = period.toLowerCase().replace(/s$/, '');
   if (normalized === 'hour' || normalized === 'hourly') return 1;
