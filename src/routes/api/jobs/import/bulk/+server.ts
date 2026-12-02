@@ -7,6 +7,7 @@ import { detectEmployerBoardFromUrl } from '#lib/server/source-discovery.js';
 import type { RequestHandler } from './$types.js';
 
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+const MAX_IMPORT_REQUEST_BYTES = MAX_IMPORT_BYTES + 64 * 1024;
 const MAX_IMPORT_ROWS = 500;
 const inputSchema = z.object({
   format: z.enum(['csv', 'bookmarks']),
@@ -139,10 +140,31 @@ function saveDiscoveredBoard(job: ImportJob): void {
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  const declaredLength = Number(request.headers.get('content-length') ?? 0);
-  if (declaredLength > MAX_IMPORT_BYTES) return json({ error: 'Import file exceeds the 2 MiB limit.' }, { status: 413 });
+  const declaredLength = request.headers.get('content-length');
+  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > MAX_IMPORT_REQUEST_BYTES) {
+    return json({ error: 'Import request is too large. Import files must be 2 MiB or smaller.' }, { status: 413 });
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return json({ error: 'Invalid request body.' }, { status: 400 });
+  const chunks: Uint8Array[] = [];
+  let requestBytes = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      requestBytes += chunk.value.byteLength;
+      if (requestBytes > MAX_IMPORT_REQUEST_BYTES) {
+        await reader.cancel();
+        return json({ error: 'Import request is too large. Import files must be 2 MiB or smaller.' }, { status: 413 });
+      }
+      chunks.push(chunk.value);
+    }
+  } catch {
+    return json({ error: 'Could not read the import request.' }, { status: 400 });
+  }
   let body: unknown;
-  try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
+  try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown; }
+  catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Provide a CSV or browser bookmarks export.' }, { status: 400 });
   if (Buffer.byteLength(parsed.data.content, 'utf8') > MAX_IMPORT_BYTES) {
