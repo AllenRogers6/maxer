@@ -1014,7 +1014,7 @@ async function fetchPersonioXml(account: string): Promise<string> {
     });
   } catch (error) {
     if (error instanceof Error && ['HTTP 401.', 'HTTP 403.', 'HTTP 429.'].some((status) => error.message.includes(status))) {
-      throw new Error('Personio denied or throttled the request. Access denials and rate limits are never bypassed.');
+      throw new Error('Personio denied or throttled the request. Access denials and rate limits are never bypassed.', { cause: error });
     }
     throw error;
   }
