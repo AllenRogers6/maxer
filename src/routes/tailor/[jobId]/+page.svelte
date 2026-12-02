@@ -934,7 +934,7 @@ async function confirmVersion() {
   .tailor-integrity-note p { margin: 0; color: var(--mx-text); font-size: 12px; line-height: 1.55; }
   .tailor-integrity-note strong { color: var(--mx-success); }
   .document-workflow-nav { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; padding: 7px; border: 1px solid var(--mx-border); border-radius: 12px; background: color-mix(in srgb, var(--mx-surface) 94%, transparent); box-shadow: 0 3px 12px rgb(25 38 48 / 5%); backdrop-filter: blur(14px); }
-  .document-workflow-nav a { display: inline-flex; min-height: 40px; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 730; text-decoration: none; }
+  .document-workflow-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 730; text-decoration: none; }
   .document-workflow-nav a:hover, .document-workflow-nav a:focus-visible { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .document-workflow-nav a span { color: var(--mx-accent-strong); font-size: 10px; font-weight: 900; font-variant-numeric: tabular-nums; }
   .tailor-page :global(#tailor-resume-design),.tailor-page :global(#tailor-job-posting),.tailor-page :global(#tailor-profile-match),.tailor-page #tailor-resume-editor,.tailor-page #tailor-resume-review,.tailor-page :global(#tailor-version-history) { scroll-margin-top: 78px; }
