@@ -35,7 +35,7 @@ export function listInternationalCountries(locale = 'en'): InternationalCountryO
       try { callingCode = getCountryCallingCode(code as CountryCode); } catch { callingCode = null; }
     }
     return { code, name: names.of(code) ?? code, callingCode, phoneSupported: callingCode !== null };
-  }).sort((left, right) => left.name.localeCompare(right.name, locale));
+  }).toSorted((left, right) => left.name.localeCompare(right.name, locale));
 }
 
 export function parseInternationalProfilePhone(

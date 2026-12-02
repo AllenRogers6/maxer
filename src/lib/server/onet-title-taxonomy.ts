@@ -4,10 +4,6 @@ export interface OnetOccupation {
   aliases: readonly string[];
 }
 
-const ONET_DATABASE_RELEASE = '31.0';
-const ONET_DATABASE_LICENSE = 'CC BY 4.0';
-const ONET_DATABASE_SOURCE = 'https://www.onetcenter.org/database.html';
-
 const ONET_OCCUPATIONS: readonly OnetOccupation[] = [
   { code: '43-4051.00', title: 'Customer Service Representatives', aliases: [
     'customer service representative', 'customer support representative', 'customer support agent',

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, renameSync, rmSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -310,16 +310,24 @@ export async function embedRecommendationJobsBatch(limit = 12): Promise<{ embedd
   return { embedded: selected.length, remaining };
 }
 
+function parseRecommendationProfileList(value: string | null | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 60) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function embedRecommendationProfile(): Promise<{ embedded: boolean; profileHash: string }> {
   const client = getDatabase().sqlite;
   const preference = client.prepare('SELECT target_titles_json,search_query,required_keywords_json,preferred_keywords_json,preferred_companies_json,recommendation_embedding_dimensions AS dimensions FROM preferences WHERE id=1').get() as {
     target_titles_json: string; search_query: string; required_keywords_json: string; preferred_keywords_json: string; preferred_companies_json: string; dimensions: number;
   } | undefined;
   const resume = client.prepare('SELECT profile_json FROM resume_profiles WHERE id=1 AND confirmed_at IS NOT NULL').get() as { profile_json: string } | undefined;
-  const extract = (value: string | null | undefined): string[] => { try { const parsed: unknown = JSON.parse(value ?? '[]'); return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 60) : []; } catch { return []; } };
   let profile: Record<string, unknown> = {};
   try { const parsed: unknown = JSON.parse(resume?.profile_json ?? '{}'); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) profile = parsed as Record<string, unknown>; } catch { /* Use settings as the only available profile evidence. */ }
-  const skills = extract(Array.isArray(profile.skills) ? JSON.stringify(profile.skills) : typeof profile.skills === 'string' ? JSON.stringify(profile.skills.split(/[,;\n]+/)) : '[]');
+  const skills = parseRecommendationProfileList(Array.isArray(profile.skills) ? JSON.stringify(profile.skills) : typeof profile.skills === 'string' ? JSON.stringify(profile.skills.split(/[,;\n]+/)) : '[]');
   const experience = Array.isArray(profile.experience) ? profile.experience.map((item) => {
     if (!item || typeof item !== 'object') return '';
     const entry = item as Record<string, unknown>;
@@ -335,9 +343,9 @@ export async function embedRecommendationProfile(): Promise<{ embedded: boolean;
     profile.projects, profile.volunteerExperience, profile.awards, profile.languages
   ].filter((value): value is string => typeof value === 'string' && Boolean(value.trim()));
   const text = [
-    ...extract(preference?.target_titles_json), preference?.search_query ?? '',
-    ...extract(preference?.required_keywords_json), ...extract(preference?.preferred_keywords_json),
-    ...extract(preference?.preferred_companies_json), ...skills, ...experience, ...education, ...resumeText
+    ...parseRecommendationProfileList(preference?.target_titles_json), preference?.search_query ?? '',
+    ...parseRecommendationProfileList(preference?.required_keywords_json), ...parseRecommendationProfileList(preference?.preferred_keywords_json),
+    ...parseRecommendationProfileList(preference?.preferred_companies_json), ...skills, ...experience, ...education, ...resumeText
   ].join('\n').slice(0, MAX_TEXT_LENGTH);
   if (text.trim().length < 8) return { embedded: false, profileHash: '' };
   const profileHash = hash(EMBEDDING_PIPELINE_VERSION + '\n' + text);
@@ -377,6 +385,17 @@ export function getRecommendationVectorBenchmark() {
   return row ?? null;
 }
 
+function measureBenchmarkWork<T>(work: () => T): { result: T; elapsedMs: number } {
+  const started = performance.now();
+  const result = work();
+  return { result, elapsedMs: Math.max(0, performance.now() - started) };
+}
+
+function topResultOverlap(left: readonly { id: string }[], right: readonly { id: string }[]): number {
+  const ids = new Set(right.map((item) => item.id));
+  return left.length ? left.filter((item) => ids.has(item.id)).length / left.length : 0;
+}
+
 export async function benchmarkRecommendationVectorStrategies(sampleLimit = 1200) {
   const client = getDatabase().sqlite;
   const profile = client.prepare('SELECT dimensions,embedding FROM recommendation_profile_embeddings WHERE id=1 AND model_id=?').get(INDEX_MODEL_ID) as { dimensions: number; embedding: Buffer } | undefined;
@@ -395,31 +414,22 @@ export async function benchmarkRecommendationVectorStrategies(sampleLimit = 1200
   if (indexed.length < 100) {
     return { ready: false as const, reason: 'At least 100 valid 768-dimensional job vectors are required for a meaningful top-50 overlap benchmark.', sampleSize: indexed.length };
   }
-  const elapsed = (work: () => Array<{ id: string; score: number }>) => {
-    const started = performance.now();
-    const result = work();
-    return { result, elapsedMs: Math.max(0,performance.now()-started) };
-  };
-  const float = elapsed(() => indexed.map((row) => ({ id: row.id, score: cosine(query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
+  const float = measureBenchmarkWork(() => indexed.map((row) => ({ id: row.id, score: cosine(query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
   const quantizedRows = indexed.map((row) => ({ id: row.id, vector: quantizeEmbeddingInt8(row.vector) }));
-  const quantized = elapsed(() => quantizedRows.map((row) => ({ id: row.id, score: cosineSimilarityInt8(int8Query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
+  const quantized = measureBenchmarkWork(() => quantizedRows.map((row) => ({ id: row.id, score: cosineSimilarityInt8(int8Query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
   const truncatedQuery = truncateMatryoshkaEmbedding(query,256);
   const truncatedRows = indexed.map((row) => ({ id: row.id, vector: truncateMatryoshkaEmbedding(row.vector,256) }));
-  const truncated = elapsed(() => truncatedRows.map((row) => ({ id: row.id, score: cosine(truncatedQuery,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
-  const overlap = (left: readonly { id: string }[],right: readonly { id: string }[]) => {
-    const ids = new Set(right.map((item)=>item.id));
-    return left.length ? left.filter((item)=>ids.has(item.id)).length/left.length : 0;
-  };
+  const truncated = measureBenchmarkWork(() => truncatedRows.map((row) => ({ id: row.id, score: cosine(truncatedQuery,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
   const result = {
     ready: true as const,
     modelId: INDEX_MODEL_ID,
     sampleSize: indexed.length,
     float32ElapsedMs: Number(float.elapsedMs.toFixed(3)),
     int8ElapsedMs: Number(quantized.elapsedMs.toFixed(3)),
-    int8Top50Overlap: Number(overlap(float.result,quantized.result).toFixed(4)),
+    int8Top50Overlap: Number(topResultOverlap(float.result,quantized.result).toFixed(4)),
     dimensions768ElapsedMs: Number(float.elapsedMs.toFixed(3)),
     dimensions256ElapsedMs: Number(truncated.elapsedMs.toFixed(3)),
-    matryoshkaTop50Overlap: Number(overlap(float.result,truncated.result).toFixed(4)),
+    matryoshkaTop50Overlap: Number(topResultOverlap(float.result,truncated.result).toFixed(4)),
     measuredAt: new Date().toISOString()
   };
   client.prepare('INSERT INTO recommendation_vector_benchmarks(id,model_id,sample_size,float32_elapsed_ms,int8_elapsed_ms,int8_top50_overlap,dimensions_768_elapsed_ms,dimensions_256_elapsed_ms,matryoshka_top50_overlap,measured_at) VALUES(1,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET model_id=excluded.model_id,sample_size=excluded.sample_size,float32_elapsed_ms=excluded.float32_elapsed_ms,int8_elapsed_ms=excluded.int8_elapsed_ms,int8_top50_overlap=excluded.int8_top50_overlap,dimensions_768_elapsed_ms=excluded.dimensions_768_elapsed_ms,dimensions_256_elapsed_ms=excluded.dimensions_256_elapsed_ms,matryoshka_top50_overlap=excluded.matryoshka_top50_overlap,measured_at=excluded.measured_at')

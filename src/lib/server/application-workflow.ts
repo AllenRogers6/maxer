@@ -27,8 +27,8 @@ export function classifyApplicationReply(subject: string, body: string): {
     const match = rule.pattern.exec(text);
     return match ? [{ ...rule, evidence: match[0] }] : [];
   });
-  if (matches.length !== 1) return null;
-  const match = matches[0]!;
+  const [match] = matches;
+  if (matches.length !== 1 || !match) return null;
   return { classification: match.classification, proposedStatus: REPLY_STATUS[match.classification], evidence: match.evidence.slice(0, 120) };
 }
 
@@ -101,8 +101,8 @@ export function recordApplicationReplyFromEmail(input: {
     if (!employerHit || (!titleHit && candidatesCountForEmployer(applications, application.employerName) > 1)) return [];
     return [{ application, appliedAt, titleHit }];
   });
-  if (candidates.length !== 1) return false;
-  const matched = candidates[0]!;
+  const [matched] = candidates;
+  if (candidates.length !== 1 || !matched) return false;
   const messageUrl = safeApplicationEmailUrlFromMessage({ text: input.parsed.text, html: input.parsed.html }, senderDomain);
   const timestamp = new Date().toISOString();
   const result = client.prepare(

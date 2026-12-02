@@ -56,7 +56,9 @@ export function resolveEmployerApplicationLandingUrl(value: string | null | unde
       url.username || url.password || url.port) return null;
   const match = /^\/careers\/(?:listing|apply)\/([a-z0-9-]{1,120})\/(\d{1,20})\/?$/i.exec(url.pathname);
   if (!match) return null;
-  const jobId = url.searchParams.get('gh_jid') ?? match[2]!;
+  const pathJobId = match[2];
+  if (!pathJobId) return null;
+  const jobId = url.searchParams.get('gh_jid') ?? pathJobId;
   if (!/^\d{1,20}$/.test(jobId) || jobId !== match[2]) return null;
   return 'https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=' + jobId;
 }
@@ -475,7 +477,7 @@ export function isApplicationAdapterUploadFileAllowed(
 ): boolean {
   const spec = getApplicationAdapterUploadSpec(platformId);
   const extension = filename.toLowerCase().split('.').at(-1) ?? '';
-  const mime = contentType.split(';', 1)[0]!.trim().toLowerCase();
+  const mime = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
   return spec.allowedExtensions.includes(extension) &&
     (!mime || mime === 'application/octet-stream' || spec.allowedMimeTypes.includes(mime));
 }

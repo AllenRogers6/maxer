@@ -119,7 +119,7 @@ describe('offline WDC employer discovery scanner', () => {
       };
       expect(resumed).toContain('Wrote 2 of 2 employer-domain candidates');
       expect(result).toMatchObject({ candidateDomains: 2, processedShards: 2 });
-      expect(result.candidates.map((item) => item.domain).sort()).toEqual(['first-retailer.example', 'second-retailer.example']);
+      expect(result.candidates.map((item) => item.domain).toSorted()).toEqual(['first-retailer.example', 'second-retailer.example']);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

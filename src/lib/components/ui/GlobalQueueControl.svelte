@@ -70,7 +70,7 @@
     } else if (failures.length) {
       errorMessage = updated
         ? updated + ' session(s) updated; ' + failures.length + ' could not be changed. Review the individual session controls.'
-        : failures[0]!;
+        : failures[0] ?? 'Some application sessions could not be changed.';
     } else {
       notice = pauseTarget
         ? 'All active application sessions are paused. No new queue work will start until you resume them.'

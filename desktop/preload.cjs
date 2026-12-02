@@ -66,7 +66,7 @@ function ensureContrast(foreground, background, minimum = 4.5) {
 
 function ensureContrastOnAll(foreground, backgrounds) {
   if (backgrounds.every((background) => contrastRatio(foreground, background) >= 4.5)) return foreground;
-  return ['#000000', '#FFFFFF'].sort((left, right) =>
+  return ['#000000', '#FFFFFF'].toSorted((left, right) =>
     Math.min(...backgrounds.map((background) => contrastRatio(right, background))) -
     Math.min(...backgrounds.map((background) => contrastRatio(left, background)))
   )[0];

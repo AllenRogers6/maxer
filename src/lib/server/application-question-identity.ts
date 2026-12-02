@@ -79,7 +79,7 @@ function canonicalOptions(options: readonly { label: string; value?: string }[])
     const label = normalizeApplicationAnswerOption(option.label);
     const value = normalizeApplicationAnswerOption(option.value ?? '');
     return value ? label + '=' + value : label;
-  }).filter(Boolean))].sort();
+  }).filter(Boolean))].toSorted();
 }
 export function buildApplicationQuestionIdentity(input: ApplicationQuestionIdentityInput): ApplicationQuestionIdentity {
   const prompt = cleanPrompt(input.prompt);
@@ -92,7 +92,7 @@ export function buildApplicationQuestionIdentity(input: ApplicationQuestionIdent
   const structuralSignals = [...new Set((input.structuralSignals ?? [])
     .map(cleanStructuralToken)
     .filter((signal) => /^(?:schema|name|id|automation|testid|test|qa|field):/i.test(signal))
-    .filter((signal) => !isGeneratedStructuralSignal(signal)))].sort();
+    .filter((signal) => !isGeneratedStructuralSignal(signal)))].toSorted();
   const scope = (input.scope ?? []).map(cleanStructuralToken).filter(Boolean);
   const structuralFingerprint = digest(['maxer-question-structural-v1', scope, structuralSignals]);
   const structuralKey = 'question-structural-' + structuralFingerprint.slice(0, 40);

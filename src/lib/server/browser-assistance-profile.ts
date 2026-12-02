@@ -474,6 +474,27 @@ export function parseProfileMonthYear(value: string): string | null {
   return year + '-' + month;
 }
 
+function validIsoProfileDate(match: RegExpExecArray): string | null {
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? match[0]
+    : null;
+}
+
+function educationDegreeRank(degree: string): number {
+  if (/\b(?:doctorate|doctoral|doctor of|ph\.?d|md|edd|jd)\b/i.test(degree)) return 5;
+  if (/\b(?:master|mba|msc|mfa|meng)\b/i.test(degree)) return 4;
+  if (/\b(?:bachelor|bsc|beng|bfa|bba)\b/i.test(degree)) return 3;
+  if (/\bassociate\b|\b(?:aas|aa|as)\b/i.test(degree)) return 2;
+  if (/\b(?:ged|high school|secondary|diploma)\b/i.test(degree)) return 1;
+  return 0;
+}
+
+function normalizeProfileControlLabel(value: string | undefined): string {
+  return (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 export function formatProfileDateForControl(
   field: ConfirmedProfileField,
   value: string,
@@ -487,18 +508,11 @@ export function formatProfileDateForControl(
       /^(?:present|current|ongoing|now)$/i.test(source)) return null;
   const type = controlType.toLowerCase();
   const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(source);
-  const validIsoDate = (match: RegExpExecArray): string | null => {
-    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
-    const date = new Date(Date.UTC(year, month - 1, day));
-    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-      ? match[0]
-      : null;
-  };
-  if (type === 'date') return isoDate ? validIsoDate(isoDate) : null;
+  if (type === 'date') return isoDate ? validIsoProfileDate(isoDate) : null;
   const formatSignal = [label, placeholder].join(' ');
   const calendarFormat = /\b(mm\s*[/-]\s*dd\s*[/-]\s*yyyy|dd\s*[/-]\s*mm\s*[/-]\s*yyyy|yyyy\s*[/-]\s*mm\s*[/-]\s*dd)\b/i.exec(formatSignal)?.[1];
   if (calendarFormat && isoDate) {
-    if (!validIsoDate(isoDate)) return null;
+    if (!validIsoProfileDate(isoDate)) return null;
     const format = calendarFormat.toLowerCase().replace(/\s+/g, '');
     const separator = format.match(/[/-]/)?.[0] ?? '/';
     const [, year, month, day] = isoDate;
@@ -519,17 +533,9 @@ export function formatProfileDateForControl(
 
 function highestEducationRecordIndex(records: EducationProfileRecord[]): number {
   if (!records.length) return 0;
-  const rank = (degree: string) => {
-    if (/\b(?:doctorate|doctoral|doctor of|ph\.?d|md|edd|jd)\b/i.test(degree)) return 5;
-    if (/\b(?:master|mba|msc|mfa|meng)\b/i.test(degree)) return 4;
-    if (/\b(?:bachelor|bsc|beng|bfa|bba)\b/i.test(degree)) return 3;
-    if (/\bassociate\b|\b(?:aas|aa|as)\b/i.test(degree)) return 2;
-    if (/\b(?:ged|high school|secondary|diploma)\b/i.test(degree)) return 1;
-    return 0;
-  };
   return records.reduce((bestIndex, record, index) => {
     const bestRecord = records[bestIndex];
-    return bestRecord && rank(record.degree) > rank(bestRecord.degree) ? index : bestIndex;
+    return bestRecord && educationDegreeRank(record.degree) > educationDegreeRank(bestRecord.degree) ? index : bestIndex;
   }, 0);
 }
 
@@ -768,9 +774,8 @@ export function matchesConfirmedProfileControl(
   if (expected.ariaLabelledBy && expected.ariaLabelledBy === candidate.ariaLabelledBy) return true;
   if (expected.autocomplete && !['off', 'on'].includes(expected.autocomplete) &&
     expected.autocomplete === candidate.autocomplete) return true;
-  const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder, expected.description].map(normalize).filter(Boolean);
-  const candidateLabels = [candidate.label, candidate.ariaLabel, candidate.placeholder, candidate.description].map(normalize).filter(Boolean);
+  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder, expected.description].map(normalizeProfileControlLabel).filter(Boolean);
+  const candidateLabels = [candidate.label, candidate.ariaLabel, candidate.placeholder, candidate.description].map(normalizeProfileControlLabel).filter(Boolean);
   return expectedLabels.some((label) => candidateLabels.includes(label));
 }
 
@@ -804,11 +809,10 @@ export function resolveConfirmedProfileControlIndex(
     const index = uniqueMatch(compatible.filter(({ candidate }) => identifier(candidate)));
     if (index !== null) return index;
   }
-  const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder, expected.description].map(normalize).filter(Boolean);
+  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder, expected.description].map(normalizeProfileControlLabel).filter(Boolean);
   for (const label of expectedLabels) {
     const index = uniqueMatch(compatible.filter(({ candidate }) =>
-      [candidate.label, candidate.ariaLabel, candidate.placeholder, candidate.description].some((value) => normalize(value) === label)
+      [candidate.label, candidate.ariaLabel, candidate.placeholder, candidate.description].some((value) => normalizeProfileControlLabel(value) === label)
     ));
     if (index !== null) return index;
   }

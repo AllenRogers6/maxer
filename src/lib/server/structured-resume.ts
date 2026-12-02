@@ -113,9 +113,11 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
         .replace(/[\s,|—–-]+/g, ' ')
         .trim()
       : '';
-    if (dates && !textOutsideDates && role) {
-      role.startDate = dates[1]!;
-      role.endDate = dates[2]!;
+    const startDate = dates?.[1];
+    const endDate = dates?.[2];
+    if (startDate && endDate && !textOutsideDates && role) {
+      role.startDate = startDate;
+      role.endDate = endDate;
       role.source = [role.source, line].filter(Boolean).join('\n');
       continue;
     }
@@ -209,7 +211,7 @@ export function normalizeStructuredResumeProfile(profile: ExtractedResumeProfile
   const entries = buildStructuredResumeEntries(profile);
   const values = (section: StructuredResumeSection) => entries
     .filter((entry) => entry.section === section && (section !== 'experience' || entry.entryType === 'experience'))
-    .sort((left, right) => left.sortOrder - right.sortOrder)
+    .toSorted((left, right) => left.sortOrder - right.sortOrder)
     .map((entry) => entry.sourceText)
     .filter(Boolean)
     .join('\n');
@@ -235,7 +237,7 @@ export function restoreStructuredResumeProfile(
   const values = (section: StructuredResumeSection, entryType?: StructuredResumeEntryType) => {
     const selected = entries.filter((entry) =>
       entry.section === section && (!entryType || entry.entryType === entryType)
-    ).sort((left, right) => left.sortOrder - right.sortOrder);
+    ).toSorted((left, right) => left.sortOrder - right.sortOrder);
     return selected.length ? selected.map((entry) => entry.sourceText).join('\n') : null;
   };
   return {

@@ -544,17 +544,31 @@ export function pearsonInterestCorrelation(
   person: CareerInterestProfile,
   occupation: Partial<CareerInterestProfile>
 ): number | null {
-  const codes = CAREER_INTERESTS.map((interest) => interest.code);
-  if (codes.some((code) => !Number.isFinite(person[code]) || !Number.isFinite(occupation[code]))) return null;
-  const a = codes.map((code) => person[code]);
-  const b = codes.map((code) => occupation[code]!);
-  const meanA = a.reduce((sum, value) => sum + value, 0) / a.length;
-  const meanB = b.reduce((sum, value) => sum + value, 0) / b.length;
-  const numerator = a.reduce((sum, value, index) => sum + (value - meanA) * (b[index]! - meanB), 0);
-  const denominatorA = Math.sqrt(a.reduce((sum, value) => sum + (value - meanA) ** 2, 0));
-  const denominatorB = Math.sqrt(b.reduce((sum, value) => sum + (value - meanB) ** 2, 0));
-  if (!denominatorA || !denominatorB) return null;
-  return Math.max(-1, Math.min(1, numerator / (denominatorA * denominatorB)));
+  const pairs: Array<{ person: number; occupation: number }> = [];
+  for (const { code } of CAREER_INTERESTS) {
+    const personValue = person[code];
+    const occupationValue = occupation[code];
+    if (typeof personValue !== 'number' || !Number.isFinite(personValue) ||
+        typeof occupationValue !== 'number' || !Number.isFinite(occupationValue)) return null;
+    pairs.push({ person: personValue, occupation: occupationValue });
+  }
+  if (pairs.length === 0) return null;
+
+  const meanPerson = pairs.reduce((sum, pair) => sum + pair.person, 0) / pairs.length;
+  const meanOccupation = pairs.reduce((sum, pair) => sum + pair.occupation, 0) / pairs.length;
+  let numerator = 0;
+  let personVariance = 0;
+  let occupationVariance = 0;
+  for (const pair of pairs) {
+    const personDelta = pair.person - meanPerson;
+    const occupationDelta = pair.occupation - meanOccupation;
+    numerator += personDelta * occupationDelta;
+    personVariance += personDelta ** 2;
+    occupationVariance += occupationDelta ** 2;
+  }
+  const denominator = Math.sqrt(personVariance * occupationVariance);
+  if (!denominator) return null;
+  return Math.max(-1, Math.min(1, numerator / denominator));
 }
 
 export function careerInterestFitForCorrelation(correlation: number | null): CareerInterestFit | null {
@@ -579,15 +593,18 @@ export interface CareerRoiEstimate {
   tenYearNetDifference: number;
 }
 
+function clampFiniteNonnegative(value: number, maximum: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(maximum, value)) : 0;
+}
+
 export function calculateCareerRoi(
   medianAnnualWage: number,
   currentAnnualIncome: number,
   totalTrainingCost: number
 ): CareerRoiEstimate {
-  const safe = (value: number, maximum: number) => Number.isFinite(value) ? Math.max(0, Math.min(maximum, value)) : 0;
-  const wage = safe(medianAnnualWage, 1_000_000);
-  const income = safe(currentAnnualIncome, 1_000_000);
-  const cost = safe(totalTrainingCost, 500_000);
+  const wage = clampFiniteNonnegative(medianAnnualWage, 1_000_000);
+  const income = clampFiniteNonnegative(currentAnnualIncome, 1_000_000);
+  const cost = clampFiniteNonnegative(totalTrainingCost, 500_000);
   const annualPayDifference = wage - income;
   return {
     annualPayDifference,

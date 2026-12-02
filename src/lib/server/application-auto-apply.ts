@@ -50,6 +50,28 @@ export type AutoApplyAction = 'start' | 'continue' | 'visible';
 
 const MAX_AUTOMATED_APPLICATION_STEPS = 32;
 
+function isConfirmedProfileControlQuestion(label: string, type: string): boolean {
+  return Boolean(classifyConfirmedProfileField({
+    tagName: type === 'select' ? 'select' : type === 'textarea' ? 'textarea' : 'input',
+    type,
+    label
+  }));
+}
+
+function normalizeAutoApplySkipLabel(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().toLocaleLowerCase();
+}
+
+function normalizeAutoApplyUploadedFilename(filename: string): string {
+  return filename.normalize('NFKD')
+    .replace(/[^a-zA-Z0-9._ -]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100)
+    .toLocaleLowerCase();
+}
+
+
 export interface AutoApplyResult {
   status: 'paused' | 'awaiting_approval' | 'needs_user' | 'submitted';
   sessionId: string;
@@ -873,41 +895,35 @@ async function executeApplicationAutoApply(input: {
     const unresolvedQuestions = screeningPermission.allowed
       ? (await getApplicationBrowserQuestions(applicationId)).filter((question) => question.required && !question.answered)
       : [];
-    const isConfirmedProfileQuestion = (label: string, type: string) => Boolean(classifyConfirmedProfileField({
-      tagName: type === 'select' ? 'select' : type === 'textarea' ? 'textarea' : 'input',
-      type,
-      label
-    }));
     const missingProfileFieldLabels = [...new Set([
-      ...unresolvedQuestions.filter((question) => isConfirmedProfileQuestion(
+      ...unresolvedQuestions.filter((question) => isConfirmedProfileControlQuestion(
         question.prompt,
         question.kind === 'single-choice' || question.kind === 'multi-select' ? 'select' : question.kind === 'long-text' ? 'textarea' : 'text'
       )).map((question) => question.prompt),
-      ...review.fields.filter((field) => field.required && field.status === 'empty' && isConfirmedProfileQuestion(field.label, field.type))
+      ...review.fields.filter((field) => field.required && field.status === 'empty' && isConfirmedProfileControlQuestion(field.label, field.type))
         .map((field) => field.label)
     ])];
     const missingScreeningFieldLabels = [...new Set([
-      ...unresolvedQuestions.filter((question) => !isConfirmedProfileQuestion(
+      ...unresolvedQuestions.filter((question) => !isConfirmedProfileControlQuestion(
         question.prompt,
         question.kind === 'single-choice' || question.kind === 'multi-select' ? 'select' : question.kind === 'long-text' ? 'textarea' : 'text'
       )).map((question) => question.prompt),
-      ...review.fields.filter((field) => field.required && field.status === 'empty' && !isConfirmedProfileQuestion(field.label, field.type))
+      ...review.fields.filter((field) => field.required && field.status === 'empty' && !isConfirmedProfileControlQuestion(field.label, field.type))
         .map((field) => field.label)
     ])];
-    const normalizeSkipLabel = (value: string) => value.replace(/\s+/g, ' ').trim().toLocaleLowerCase();
-    const unresolvedProfileLabels = new Set(missingProfileFieldLabels.map(normalizeSkipLabel));
-    const unresolvedScreeningLabels = new Set(missingScreeningFieldLabels.map(normalizeSkipLabel));
+    const unresolvedProfileLabels = new Set(missingProfileFieldLabels.map(normalizeAutoApplySkipLabel));
+    const unresolvedScreeningLabels = new Set(missingScreeningFieldLabels.map(normalizeAutoApplySkipLabel));
     profileAutofillSkips = [...new Map(
       profileAutofillSkips
-        .filter((item) => unresolvedProfileLabels.has(normalizeSkipLabel(item.field)))
-        .map((item) => [normalizeSkipLabel(item.field), item])
+        .filter((item) => unresolvedProfileLabels.has(normalizeAutoApplySkipLabel(item.field)))
+        .map((item) => [normalizeAutoApplySkipLabel(item.field), item])
     ).values()];
     reviewedAnswerSkips = [...new Map(
       reviewedAnswerSkips
         .filter((item) => item.prompt === 'Saved screening answers'
           ? unresolvedScreeningLabels.size > 0
-          : unresolvedScreeningLabels.has(normalizeSkipLabel(item.prompt)))
-        .map((item) => [normalizeSkipLabel(item.prompt), item])
+          : unresolvedScreeningLabels.has(normalizeAutoApplySkipLabel(item.prompt)))
+        .map((item) => [normalizeAutoApplySkipLabel(item.prompt), item])
     ).values()];
     recordBrowserDebug(debugEnabled, 'auto-apply', 'required application questions classified', {
       profileFieldCount: missingProfileFieldLabels.length,
@@ -929,21 +945,14 @@ async function executeApplicationAutoApply(input: {
           ...preparation.selectedDocuments.attachments.map((item) => item.filename)
         ].filter((filename): filename is string => Boolean(filename))
       : [];
-    const normalizeUploadedFilename = (filename: string) => filename
-      .normalize('NFKD')
-      .replace(/[^a-zA-Z0-9._ -]+/g, '_')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 100)
-      .toLocaleLowerCase();
     const uploadedDocumentCounts = new Map<string, number>();
     for (const file of review.attachments.flatMap((field) => field.files)) {
-      const key = normalizeUploadedFilename(file.name);
+      const key = normalizeAutoApplyUploadedFilename(file.name);
       uploadedDocumentCounts.set(key, (uploadedDocumentCounts.get(key) ?? 0) + 1);
     }
     const unattachedDocuments: string[] = [];
     for (const filename of expectedSelectedDocuments) {
-      const key = normalizeUploadedFilename(filename);
+      const key = normalizeAutoApplyUploadedFilename(filename);
       const count = uploadedDocumentCounts.get(key) ?? 0;
       if (count > 0) uploadedDocumentCounts.set(key, count - 1);
       else unattachedDocuments.push(filename);
@@ -1007,7 +1016,8 @@ async function executeApplicationAutoApply(input: {
         true,
         input.duplicateOverrideConfirmed === true
       );
-      if (submissionPreview.canSubmit && !submissionPreview.requiresManualReview &&
+      if (submissionPreview.canSubmit && typeof submissionPreview.approvalToken === 'string' &&
+          submissionPreview.approvalToken.length > 0 && !submissionPreview.requiresManualReview &&
           !submissionPreview.requiresApiSubmissionConfirmation) {
         assertApplicationRunActive(activeRun);
         activeRun.phase = 'submitting';
@@ -1015,7 +1025,7 @@ async function executeApplicationAutoApply(input: {
           sessionId: activeQueue.sessionId,
           itemId: activeQueue.itemId,
           reviewHash: submissionPreview.reviewHash,
-          approvalToken: submissionPreview.approvalToken!,
+          approvalToken: submissionPreview.approvalToken,
           confirmed: true,
           manualReviewConfirmed: true,
           duplicateOverrideConfirmed: input.duplicateOverrideConfirmed === true

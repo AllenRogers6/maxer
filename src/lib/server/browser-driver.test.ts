@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createSubmissionPayloadSnapshot, isLikelyFinalApplicationApiPath, type CapturedSubmissionPayload } from './application-submission-payload.js';
+import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
 import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, isPermittedBrowserAssetRequest, getBrowserDriver, getBrowserDriverName, closePlaywrightBrowserServer, classifyBrowserStartupError } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;

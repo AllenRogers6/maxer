@@ -20,7 +20,10 @@ const selectorSchema = z.string().trim().min(1).max(180).regex(
 const pathTemplateSchema = z.string().trim().min(1).max(240)
   .regex(/^(?:\/[A-Za-z0-9._~{}-]+)+\/?$/)
   .refine((value) => !value.includes('..') && !value.includes('//') &&
-    [...value.matchAll(/\{([^}]+)\}/g)].every((match) => ['jobId', 'jobSlug'].includes(match[1]!)) &&
+    [...value.matchAll(/\{([^}]+)\}/g)].every((match) => {
+      const parameter = match[1];
+      return parameter === 'jobId' || parameter === 'jobSlug';
+    }) &&
     !/\{[^}]*$|\}[^/]/.test(value));
 
 export const ApplicationAdapterMappingConfigSchema = z.object({
@@ -50,6 +53,8 @@ export const ApplicationAdapterMappingConfigSchema = z.object({
 });
 
 export type ApplicationAdapterMappingConfig = z.infer<typeof ApplicationAdapterMappingConfigSchema>;
+type ApplicationAdapterMappingAttribute = ApplicationAdapterMappingConfig['fieldMappings'][number]['attribute'];
+export type ApplicationAdapterControlAttributes = Readonly<Partial<Record<ApplicationAdapterMappingAttribute, string>>>;
 
 export const ApplicationAdapterInputSchema = z.object({
   platformId: z.enum(APPLICATION_ADAPTER_IDS),
@@ -89,13 +94,14 @@ export function parseStoredApplicationAdapterMappingConfig(value: unknown): Appl
 }
 
 const sensitiveControl = /\b(work authorization|authorized to work|authorised to work|eligibility|sponsorship|visa|citizenship|race|ethnicity|gender|sex|pronoun|disability|veteran|military|religion|date of birth|social security|ssn|criminal|background check|salary|compensation|pay expectation|notice period|emergency|reference|attestation|consent|legal declaration|accommodation|relocation|password|resume|cover letter|upload)\b/i;
-export function resolveConfiguredProfileField(control: Readonly<Record<string, unknown>>, config: ApplicationAdapterMappingConfig, label: string): ApplicationProfileField | null {
+export function resolveConfiguredProfileField(control: ApplicationAdapterControlAttributes, config: ApplicationAdapterMappingConfig, label: string): ApplicationProfileField | null {
   if (sensitiveControl.test(label)) return null;
   const matches = config.fieldMappings.filter((mapping) => {
     const actual = control[mapping.attribute];
     return typeof actual === 'string' && actual.trim().toLowerCase() === mapping.value.toLowerCase();
   });
-  return matches.length === 1 ? matches[0]!.profileField : null;
+  const match = matches[0];
+  return matches.length === 1 && match ? match.profileField : null;
 }
 
 export function resolveConfiguredEmployerApplicationLandingUrl(input: {

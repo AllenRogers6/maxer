@@ -83,7 +83,7 @@
     if (failures.length) {
       errorMessage = updated
         ? updated + ' application(s) updated; ' + failures.length + ' failed. Review the affected applications and retry individually.'
-        : failures[0]!;
+        : failures[0] ?? 'Some applications could not be updated.';
     } else {
       notice = updated + ' application status(es) updated. Employer websites were not changed.';
       if (changes.length) {

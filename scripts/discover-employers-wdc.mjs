@@ -176,7 +176,7 @@ for (let index = 0; index < inputs.length; index++) {
     '; candidate domains=' + domains.size + '\n');
 }
 
-const rankedCandidates = [...domains.values()].sort((a, b) => b.jobPostingRecords - a.jobPostingRecords || a.domain.localeCompare(b.domain));
+const rankedCandidates = [...domains.values()].toSorted((a, b) => b.jobPostingRecords - a.jobPostingRecords || a.domain.localeCompare(b.domain));
 const candidates = rankedCandidates.slice(0, candidateLimit);
 const result = {
   generatedAt: new Date().toISOString(),

@@ -105,7 +105,7 @@ async function readBrowserComboboxOptions(
       const expandedComboboxes = Array.from(document.querySelectorAll('[role="combobox"][aria-expanded="true"]')).filter(visible);
       let scopedOptions: Element[] = [];
       let fallbackRoot: Element | null = null;
-      let scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'google-places' | 'ambiguous' | 'empty' = 'empty';
+      let candidateScopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'google-places' | 'ambiguous' | 'empty' = 'empty';
       const active = expandedComboboxes.includes(combobox) || document.activeElement === combobox;
       const placesContainers = Array.from(document.querySelectorAll('.pac-container')).filter(visible);
       const allGooglePlacesOptions = Array.from(document.querySelectorAll('.pac-container .pac-item'));
@@ -118,26 +118,26 @@ async function readBrowserComboboxOptions(
           root === option || root.contains(option) || root === option.closest('[role="listbox"]')
         ));
         if (scopedOptions.length) {
-          scopeMode = 'controlled-listbox';
+          candidateScopeMode = 'controlled-listbox';
         } else {
           const controlledListboxes = listboxes.filter((listbox) => controlledRoots.some((root) =>
             root === listbox || root.contains(listbox) || listbox.contains(root)
           ));
           if (active && controlledListboxes.length === 1) {
             fallbackRoot = controlledListboxes[0] ?? null;
-            scopeMode = 'controlled-listbox';
+            candidateScopeMode = 'controlled-listbox';
           } else if (active && listboxes.length === 1) {
             fallbackRoot = listboxes[0] ?? null;
-            scopeMode = 'single-listbox';
+            candidateScopeMode = 'single-listbox';
           } else if (active && controlledRoots.length === 1) {
             fallbackRoot = controlledRoots[0] ?? null;
-            scopeMode = 'controlled-listbox';
+            candidateScopeMode = 'controlled-listbox';
           }
         }
       } else if (listboxes.length === 1 && active) {
         scopedOptions = visibleRoleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
         fallbackRoot = listboxes[0] ?? null;
-        scopeMode = 'single-listbox';
+        candidateScopeMode = 'single-listbox';
       } else if (listboxes.length > 1) {
         const activeId = combobox.getAttribute('aria-activedescendant') ?? '';
         const activeOption = activeId ? document.getElementById(activeId) : null;
@@ -145,30 +145,30 @@ async function readBrowserComboboxOptions(
         if (activeListbox && listboxes.includes(activeListbox)) {
           scopedOptions = visibleRoleOptions.filter((option) => option.closest('[role="listbox"]') === activeListbox);
           fallbackRoot = activeListbox;
-          scopeMode = 'single-listbox';
+          candidateScopeMode = 'single-listbox';
         } else {
-          scopeMode = 'ambiguous';
+          candidateScopeMode = 'ambiguous';
         }
       } else if (expandedComboboxes.length === 1 && expandedComboboxes[0] === combobox) {
         const container = combobox.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
         const localOptions = container ? visibleRoleOptions.filter((option) => container.contains(option)) : [];
         if (localOptions.length) {
           scopedOptions = localOptions;
-          scopeMode = 'single-expanded-combobox';
+          candidateScopeMode = 'single-expanded-combobox';
         } else if (container) {
           fallbackRoot = container;
-          scopeMode = 'single-expanded-combobox';
+          candidateScopeMode = 'single-expanded-combobox';
         }
       } else if (active && googlePlacesOptions.length) {
         scopedOptions = googlePlacesOptions;
-        scopeMode = 'google-places';
+        candidateScopeMode = 'google-places';
       } else if (visibleRoleOptions.length) {
-        scopeMode = 'ambiguous';
+        candidateScopeMode = 'ambiguous';
       }
 
       if (!scopedOptions.length && active && googlePlacesOptions.length) {
         scopedOptions = googlePlacesOptions;
-        scopeMode = 'google-places';
+        candidateScopeMode = 'google-places';
       }
 
       if (!scopedOptions.length && fallbackRoot) {
@@ -180,7 +180,7 @@ async function readBrowserComboboxOptions(
       return {
         visibleOptionCount: scopedOptions.length,
         visibleListboxCount: listboxes.length,
-        scopeMode,
+        scopeMode: candidateScopeMode,
         options: scopedOptions.map((option) => {
           const item = option as HTMLElement;
           const googlePlacesIndex = googlePlacesOptions.indexOf(item);
@@ -640,9 +640,9 @@ export async function selectBrowserComboboxOption(
 
   let menu = await readBrowserComboboxOptions(locator, 4000);
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
-  let matches = menu.options.filter((option) => matchesAnswer(option.label, option.value));
+  let matchingOptions = menu.options.filter((option) => matchesAnswer(option.label, option.value));
 
-  if (matches.length !== 1 && (profileField === 'country' || profileField === 'phoneCountry')) {
+  if (matchingOptions.length !== 1 && (profileField === 'country' || profileField === 'phoneCountry')) {
     const searchVariants = applicationCountrySearchVariants(answer)
       .filter((variant) => normalizeApplicationAnswerOption(variant) !== normalizeApplicationAnswerOption(search));
     for (const [variantIndex, variant] of searchVariants.entries()) {
@@ -660,12 +660,12 @@ export async function selectBrowserComboboxOption(
         }, variantMatches.length === 1 ? 'info' : 'warn');
         if (variantMatches.length === 1) {
           menu = variantMenu;
-          matches = variantMatches;
+          matchingOptions = variantMatches;
           break;
         }
-        if (variantMatches.length > 1 || (!matches.length && variantMenu.options.length)) {
+        if (variantMatches.length > 1 || (!matchingOptions.length && variantMenu.options.length)) {
           menu = variantMenu;
-          matches = variantMatches;
+          matchingOptions = variantMatches;
         }
       } catch {
         recordBrowserDebug(debugEnabled, 'browser', 'country combobox search variant failed', {
@@ -732,8 +732,8 @@ export async function selectBrowserComboboxOption(
       if (activeSuggestion.expanded && activeSuggestion.activeDescendant) {
         await locator.press('Enter', { timeout: 1500 });
         const selected = (await locator.inputValue()).trim();
-        const matches = Boolean(selected && matchesAnswer(selected, selected));
-        if (matches && selected) {
+        const matchingOptions = Boolean(selected && matchesAnswer(selected, selected));
+        if (matchingOptions && selected) {
           await locator.evaluate((element) => {
             if (element instanceof HTMLInputElement && element.value.trim()) {
               element.setAttribute('data-maxer-option-selection-verified', 'true');
@@ -743,7 +743,7 @@ export async function selectBrowserComboboxOption(
         }
         await locator.evaluate((element) => (element as HTMLElement).blur());
         const validity = await locator.evaluate(readBrowserControlValidity);
-        const accepted = matches && validity.valid;
+        const accepted = matchingOptions && validity.valid;
         recordBrowserDebug(debugEnabled, 'browser', 'combobox keyboard selection fallback completed', {
           fieldType: profileField ?? 'unknown',
           stage: accepted ? 'verified' : 'rejected',
@@ -799,8 +799,8 @@ export async function selectBrowserComboboxOption(
     };
   }
 
-  if (matches.length !== 1) {
-    if (!matches.length && profileField === 'country') {
+  if (matchingOptions.length !== 1) {
+    if (!matchingOptions.length && profileField === 'country') {
       const freeTextState = await locator.evaluate((element) => {
         const field = element.closest(
           '#application_form .field, #application_form .application-field, ' +
@@ -845,24 +845,24 @@ export async function selectBrowserComboboxOption(
     }
     await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
     await restoreSearchValue();
-    const stage = matches.length ? 'ambiguous' : 'no_match';
+    const stage = matchingOptions.length ? 'ambiguous' : 'no_match';
     recordBrowserDebug(debugEnabled, 'browser', 'combobox option matching completed', {
       fieldType: profileField ?? 'screening',
       stage,
       optionCount: menu.options.length,
-      matchCount: matches.length,
+      matchCount: matchingOptions.length,
       scopeMode: menu.scopeMode
     }, 'warn');
     return {
-      stage, selected: '', optionCount: menu.options.length, matchCount: matches.length,
-      reason: matches.length
+      stage, selected: '', optionCount: menu.options.length, matchCount: matchingOptions.length,
+      reason: matchingOptions.length
         ? 'Multiple employer suggestions matched the confirmed profile value; Maxer left the field unchanged.'
         : 'No employer suggestion matched the confirmed profile value; Maxer left the field unchanged.'
     };
   }
 
   const currentMenu = await readBrowserComboboxOptions(locator, 1000);
-  const expectedOption = matches[0];
+  const expectedOption = matchingOptions[0];
   if (!expectedOption) {
     await restoreSearchValue();
     return {
@@ -965,13 +965,13 @@ export async function selectBrowserComboboxOption(
     fieldType: profileField ?? 'screening',
     stage,
     optionCount: menu.options.length,
-    matchCount: matches.length,
+    matchCount: matchingOptions.length,
     scopeMode: menu.scopeMode
   }, stage === 'ok' ? 'info' : 'warn');
   return selected && selectedMatches
-    ? { stage: 'ok', selected, optionCount: menu.options.length, matchCount: matches.length }
+    ? { stage: 'ok', selected, optionCount: menu.options.length, matchCount: matchingOptions.length }
     : {
-        stage: 'not_retained', selected: '', optionCount: menu.options.length, matchCount: matches.length,
+        stage: 'not_retained', selected: '', optionCount: menu.options.length, matchCount: matchingOptions.length,
         reason: 'The employer dropdown did not retain the selected suggestion. Maxer restored the original field text.'
       };
 }

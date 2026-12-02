@@ -40,7 +40,7 @@ function parseConnectRequest(header: Buffer): ConnectRequest | null {
   const match = /^CONNECT ([a-z0-9.-]+):443 HTTP\/1\.[01]$/i.exec(lines[0] ?? '');
   if (!match) return null;
 
-  const hostname = domainToASCII(match[1]!).toLowerCase().replace(/\.$/, '');
+  const hostname = domainToASCII(match[1] ?? '').toLowerCase().replace(/\.$/, '');
   if (!hostname || hostname.length > 253 || isIP(hostname) ||
       !/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/.test(hostname)) {
     return null;
@@ -246,7 +246,10 @@ async function resolveThroughTor(
       if (buffer[0] !== 0x05 || buffer[1] !== 0x00 || buffer[2] !== 0x00) return 5;
       if (buffer[3] === 0x01) return 10;
       if (buffer[3] === 0x04) return 22;
-      if (buffer[3] === 0x03) return buffer.length >= 5 ? 7 + buffer[4]! : null;
+      if (buffer[3] === 0x03) {
+        const domainLength = buffer[4];
+        return domainLength === undefined ? null : 7 + domainLength;
+      }
       return 5;
     });
     return readResolvedTorAddress(reply);
@@ -294,13 +297,17 @@ async function connectThroughTor(
       if (buffer[0] !== 0x05 || buffer[2] !== 0x00) return 5;
       if (buffer[3] === 0x01) return 10;
       if (buffer[3] === 0x04) return 22;
-      if (buffer[3] === 0x03) return buffer.length >= 5 ? 7 + buffer[4]! : null;
+      if (buffer[3] === 0x03) {
+        const domainLength = buffer[4];
+        return domainLength === undefined ? null : 7 + domainLength;
+      }
       return 5;
     });
     if (reply[0] !== 0x05 || reply[1] !== 0x00 || reply[2] !== 0x00) {
       throw new Error('The Tor SOCKS service could not establish the requested HTTPS connection.');
     }
-    if (![0x01, 0x03, 0x04].includes(reply[3]!)) {
+    const addressType = reply[3];
+    if (addressType === undefined || ![0x01, 0x03, 0x04].includes(addressType)) {
       throw new Error('The Tor SOCKS service returned an unsupported address type.');
     }
     socket.setTimeout(0);
@@ -404,8 +411,9 @@ export async function createBrowserEgressProxy(options: BrowserEgressProxyOption
 
       const authorizationLines = rawHeader.split('\r\n').slice(1)
         .filter((line) => /^proxy-authorization\s*:/i.test(line));
-      const suppliedAuthorization = authorizationLines.length === 1
-        ? Buffer.from(authorizationLines[0]!.slice(authorizationLines[0]!.indexOf(':') + 1).trim())
+      const [authorizationLine] = authorizationLines;
+      const suppliedAuthorization = authorizationLines.length === 1 && authorizationLine
+        ? Buffer.from(authorizationLine.slice(authorizationLine.indexOf(':') + 1).trim())
         : Buffer.alloc(0);
       if (suppliedAuthorization.length !== expectedAuthorization.length ||
           !timingSafeEqual(suppliedAuthorization, expectedAuthorization)) {

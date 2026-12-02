@@ -486,32 +486,32 @@ function createPdfFontEncoder(
   const cids = new Map<number, number>();
   const sequenceCids = new Map<string, number>();
   const entries: Array<{ cid: number; unicode: string; glyphId: number; width: number }> = [];
-  let cid = 1;
+  let nextCid = 1;
   for (const codePoint of codePoints) {
     const glyphId = font.glyphFor(codePoint);
     if (!glyphId && !isInvisiblePdfFormat(codePoint) && !allowMissingGlyphs) continue;
     const width = glyphId ? Math.round(font.advanceWidth(glyphId) * 1000 / font.unitsPerEm) : 0;
-    cids.set(codePoint, cid);
-    entries.push({ cid, unicode: String.fromCodePoint(codePoint), glyphId, width });
-    cid += 1;
+    cids.set(codePoint, nextCid);
+    entries.push({ cid: nextCid, unicode: String.fromCodePoint(codePoint), glyphId, width });
+    nextCid += 1;
   }
   for (const sequence of unicodeSequences) {
     if (!sequence || sequenceCids.has(sequence)) continue;
-    sequenceCids.set(sequence, cid);
-    entries.push({ cid, unicode: sequence, glyphId: 0, width: 0 });
-    cid += 1;
+    sequenceCids.set(sequence, nextCid);
+    entries.push({ cid: nextCid, unicode: sequence, glyphId: 0, width: 0 });
+    nextCid += 1;
   }
   const cidToGid = Buffer.alloc((entries.length + 1) * 2);
   for (const entry of entries) cidToGid.writeUInt16BE(entry.glyphId, entry.cid * 2);
   return {
     font,
-    encode: (value) => {
-      const sequenceCid = sequenceCids.get(value);
+    encode: (encodedText) => {
+      const sequenceCid = sequenceCids.get(encodedText);
       if (sequenceCid) return sequenceCid.toString(16).padStart(4, '0').toUpperCase();
-      return Array.from(value, (character) => {
-        const value = cids.get(requiredCodePoint(character));
-        if (value === undefined) throw new Error('The PDF font does not contain a character required by the document.');
-        return value.toString(16).padStart(4, '0').toUpperCase();
+      return Array.from(encodedText, (character) => {
+        const characterId = cids.get(requiredCodePoint(character));
+        if (characterId === undefined) throw new Error('The PDF font does not contain a character required by the document.');
+        return characterId.toString(16).padStart(4, '0').toUpperCase();
       }).join('');
     },
     measure: (value, size) => Array.from(value).reduce((sum, character) => {
@@ -1193,7 +1193,6 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     }
     const before = block.type === 'title' ? 2 : block.type === 'heading' ? style.headingBefore : 0;
     const after = block.type === 'title' ? 2 : block.type === 'subtitle' ? 12 : block.type === 'heading' ? 2 : block.type === 'bullet' ? style.bulletAfter : style.paragraphAfter;
-    const extraRule = block.type === 'subtitle' && style.subtitleRule ? 12 : 0;
     const blockHeight = estimateHeight(block);
     const pageCapacity = style.pageHeight - style.margin * 2;
 

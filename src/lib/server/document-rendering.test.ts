@@ -411,7 +411,7 @@ describe('shared document rendering and export', () => {
       extractResumeText('application/vnd.openxmlformats-officedocument.wordprocessingml.document', docxBytes)
     ]);
 
-    for (const [format, parsed] of [['PDF', pdf], ['DOCX', docx]] as const) {
+    for (const parsed of [pdf, docx]) {
       expect(parsed.profile.summary).toContain(exportGolden.requiredSummary);
       expect(parsed.profile.experience).toContain(exportGolden.requiredExperience);
     }

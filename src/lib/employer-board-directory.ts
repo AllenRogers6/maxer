@@ -88,7 +88,8 @@ function boardUrl(kind: EmployerBoardProvider, slug: string): string {
 
 export const EMPLOYER_BOARD_DIRECTORY: readonly EmployerBoardDirectoryEntry[] = [
   ...RAW.map(([providerIndex, identifier, name, openJobs, lastVerifiedAt]) => {
-    const kind = PROVIDERS[providerIndex]!;
+    const kind = PROVIDERS[providerIndex];
+    if (!kind) throw new Error('The employer board directory contains an unknown provider index.');
     return {
       id: kind + '--' + encodeURIComponent(identifier).toLowerCase(),
       name: name ?? displayName(identifier),
@@ -114,4 +115,4 @@ export const EMPLOYER_BOARD_DIRECTORY: readonly EmployerBoardDirectoryEntry[] = 
     curated: true,
     nameFromSlug: false
   }))
-].sort((a, b) => (b.openJobs ?? -1) - (a.openJobs ?? -1) || a.name.localeCompare(b.name));
+].toSorted((a, b) => (b.openJobs ?? -1) - (a.openJobs ?? -1) || a.name.localeCompare(b.name));

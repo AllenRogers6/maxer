@@ -23,7 +23,7 @@
     for (let value = Math.max(1, currentPage - 1); value <= Math.min(pageCount, currentPage + 1); value += 1) {
       visiblePages.add(value);
     }
-    return [...visiblePages].sort((a, b) => a - b);
+    return [...visiblePages].toSorted((a, b) => a - b);
   });
 
   let gapIndex = $derived.by(() => {

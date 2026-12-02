@@ -86,12 +86,13 @@
         body: JSON.stringify(submittedAccount)
       });
       const result = await response.json() as { account?: Account; error?: string };
-      if (!response.ok || !result.account) throw new Error(result.error ?? 'Account could not be saved.');
+      const savedAccount = result.account;
+      if (!response.ok || !savedAccount) throw new Error(result.error ?? 'Account could not be saved.');
       if (editingId) {
-        accounts = accounts.map((account) => account.id === editingId ? result.account! : account);
+        accounts = accounts.map((account) => account.id === editingId ? savedAccount : account);
         notice = 'Account updated.';
       } else {
-        accounts = [...accounts, result.account].sort((a, b) => a.platformName.localeCompare(b.platformName) || a.displayName.localeCompare(b.displayName));
+        accounts = [...accounts, savedAccount].toSorted((a, b) => a.platformName.localeCompare(b.platformName) || a.displayName.localeCompare(b.displayName));
         notice = 'Account saved.';
       }
       resetForm();
@@ -255,15 +256,16 @@
   </div>
   <Dialog bind:open={accountDialogOpen} title={selectedAccount?.displayName ?? 'Account details'} description="Account metadata only. Passwords and recovery codes stay in the encrypted credential vault.">
     {#if selectedAccount}
+      {@const dialogAccount = selectedAccount}
       <div class="account-dialog-details">
-        <p><strong>Platform:</strong> {selectedAccount.platformName} · {selectedAccount.platformCategory}</p>
-        <p><strong>Status:</strong> {statusLabel(selectedAccount.status)}</p>
-        <p><strong>Identifier:</strong> {selectedAccount.loginIdentifier || 'Not set'}</p>
-        <p><strong>Notes:</strong> {selectedAccount.notes || 'No notes'}</p>
-        <p class="fine-print">Updated {new Date(selectedAccount.updatedAt).toLocaleString()}</p>
+        <p><strong>Platform:</strong> {dialogAccount.platformName} · {dialogAccount.platformCategory}</p>
+        <p><strong>Status:</strong> {statusLabel(dialogAccount.status)}</p>
+        <p><strong>Identifier:</strong> {dialogAccount.loginIdentifier || 'Not set'}</p>
+        <p><strong>Notes:</strong> {dialogAccount.notes || 'No notes'}</p>
+        <p class="fine-print">Updated {new Date(dialogAccount.updatedAt).toLocaleString()}</p>
         <div class="account-form-actions">
-          <button class="primary" type="button" onclick={() => { editAccount(selectedAccount!); accountDialogOpen = false; }}>Edit account</button>
-          <button class="quiet-button" type="button" onclick={() => { accountDialogOpen = false; deleteAccount(selectedAccount!); }}>Delete account</button>
+          <button class="primary" type="button" onclick={() => { editAccount(dialogAccount); accountDialogOpen = false; }}>Edit account</button>
+          <button class="quiet-button" type="button" onclick={() => { accountDialogOpen = false; deleteAccount(dialogAccount); }}>Delete account</button>
         </div>
       </div>
     {/if}

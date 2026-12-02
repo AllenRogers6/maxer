@@ -68,7 +68,7 @@ export function getAiProviderInfo() {
   return { ...info, requiresConsent: info.provider !== 'local' };
 }
 
-export function isValidOpenAiApiKey(value: string | undefined): boolean {
+export function isValidOpenAiApiKey(value: string | undefined): value is string {
   return Boolean(value && value.length <= 512 && !/\s/.test(value));
 }
 
@@ -147,16 +147,7 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
   }
 
   const genericCapitalized = new Set(['I', 'The', 'A', 'An', 'My', 'Our', 'This', 'That', 'When', 'While', 'By', 'From', 'For', 'With', 'At', 'As', 'In', 'On', 'We', 'It', 'One', 'Thank', 'Hello', 'Dear', 'Sincerely', 'Regards', 'Best', 'There', 'These']);
-  const sentenceStartActionWords = new Set([
-    'assist', 'assisted', 'build', 'built', 'collaborate', 'collaborated', 'coordinate', 'coordinated',
-    'create', 'created', 'deliver', 'delivered', 'develop', 'developed', 'diagnose', 'diagnosed',
-    'document', 'documented', 'ensure', 'ensured', 'establish', 'established', 'evaluate', 'evaluated',
-    'execute', 'executed', 'generate', 'generated', 'help', 'helped', 'improve', 'improved',
-    'maintain', 'maintained', 'monitor', 'monitored', 'optimize', 'optimized', 'organize', 'organized',
-    'perform', 'performed', 'prepare', 'prepared', 'process', 'processed', 'provide', 'provided',
-    'resolve', 'resolved', 'review', 'reviewed', 'support', 'supported', 'troubleshoot', 'troubleshot',
-    'update', 'updated', 'verify', 'verified', 'write', 'wrote', 'analyze', 'analyzed', 'research', 'researched'
-  ]);
+
   const capitalizedWords = [...candidate.matchAll(/\b[A-Z][A-Za-z0-9+#.-]{2,}\b/g)];
   for (const match of capitalizedWords) {
     const name = match[0];
@@ -195,7 +186,7 @@ export function validateFactPreservingRewrite(original: string, revised: string,
 }
 
 function splitSkillItems(value: string): string[] {
-  return value.split(/\r?\n|[,;|]/).map((item) => normalizeAiText(item)).filter(Boolean).sort();
+  return value.split(/\r?\n|[,;|]/).map((item) => normalizeAiText(item)).filter(Boolean).toSorted();
 }
 
 export function validateSkillListRewrite(original: string, revised: string): boolean {
@@ -209,22 +200,32 @@ export function validateBulletRewrite(original: string, revised: string, factEvi
   return validateFactPreservingRewrite(source, candidate, 0.25, factEvidence);
 }
 
+function splitDocumentLines(value: string): string[] {
+  return value.replace(/\r\n?/g, '\n').split('\n');
+}
+
+function isResumeBullet(line: string): boolean {
+  return /^\s*[•●▪◦*-]\s+/.test(line);
+}
+
+function getResumeBulletMarker(line: string): string {
+  return /^\s*[•●▪◦*-]\s+/.exec(line)?.[0] ?? '';
+}
+
 export function validateResumeExperienceRewrite(original: string, revised: string, factEvidence = original): boolean {
-  const lines = (value: string) => value.replace(/\r\n?/g, '\n').split('\n');
-  const before = lines(original);
-  const after = lines(revised);
+  const before = splitDocumentLines(original);
+  const after = splitDocumentLines(revised);
   if (before.length !== after.length) return false;
-  const bullet = (line: string) => /^\s*[•●▪◦*-]\s+/.test(line);
-  const marker = (line: string) => /^\s*[•●▪◦*-]\s+/.exec(line)?.[0] ?? '';
   for (let index = 0; index < before.length; index += 1) {
-    const source = before[index]!;
-    const candidate = after[index]!;
-    if (bullet(source) !== bullet(candidate)) return false;
-    if (!bullet(source)) {
+    const source = before[index];
+    const candidate = after[index];
+    if (source === undefined || candidate === undefined) return false;
+    if (isResumeBullet(source) !== isResumeBullet(candidate)) return false;
+    if (!isResumeBullet(source)) {
       if (source !== candidate) return false;
       continue;
     }
-    if (marker(source) !== marker(candidate) ||
+    if (getResumeBulletMarker(source) !== getResumeBulletMarker(candidate) ||
       !validateBulletRewrite(source, candidate, factEvidence)) return false;
   }
   return true;
@@ -324,7 +325,7 @@ export function sanitizeUntrustedSourceText(value: string): string {
     }
     const decoded = decodePromptText(line);
     const encodedPayload = [...line.matchAll(/(?:^|[^A-Za-z0-9+/])([A-Za-z0-9+/]{32,}={0,2})(?=$|[^A-Za-z0-9+/])/g)]
-      .map((match) => match[1]!)
+      .flatMap((match) => match[1] ? [match[1]] : [])
       .some((candidate) => {
         try {
           const decodedPayload = Buffer.from(candidate, 'base64').toString('utf8');
@@ -368,8 +369,8 @@ export function validateIndependentClaimVerification(
   if (!parsed.success || parsed.data.claims.length !== claims.length) return false;
   const evidenceText = normalizeAiText(profileEvidence);
   return claims.every((claim, index) => {
-    const result = parsed.data.claims[index]!;
-    if (!result.supported || normalizeAiText(result.claim) !== normalizeAiText(claim)) return false;
+    const result = parsed.data.claims[index];
+    if (!result || !result.supported || normalizeAiText(result.claim) !== normalizeAiText(claim)) return false;
     const quote = normalizeAiText(result.evidence);
     if (quote.length < 10 || !evidenceText.includes(quote)) return false;
     const claimWords = normalizedWords(claim);
@@ -391,21 +392,20 @@ export function buildAiAccessContext(
   requirements: string[],
   settings: LocalAiSettings
 ): { profileEvidence: Record<string, string>; targetJob: { title: string; employerName: string; description: string; requirements: string[] }; dataCategories: string[] } {
-  const field = (value: unknown) => sanitizeUntrustedSourceText(String(value ?? ''));
   const profileEvidence = {
-    summary: settings.includeExperience ? field(profile.summary) : '',
-    experience: settings.includeExperience ? field(profile.experience) : '',
-    skills: settings.includeSkills ? field(profile.skills) : '',
-    education: settings.includeEducation ? field(profile.education) : '',
-    certifications: settings.includeCertifications ? field(profile.certifications) : '',
-    projects: settings.includeProjects ? field(profile.projects) : '',
-    volunteerExperience: settings.includeVolunteerExperience ? field(profile.volunteerExperience) : '',
-    awards: settings.includeAwards ? field(profile.awards) : '',
-    languages: settings.includeLanguages ? field(profile.languages) : ''
+    summary: settings.includeExperience ? sanitizeUntrustedSourceText(String(profile.summary ?? '')) : '',
+    experience: settings.includeExperience ? sanitizeUntrustedSourceText(String(profile.experience ?? '')) : '',
+    skills: settings.includeSkills ? sanitizeUntrustedSourceText(String(profile.skills ?? '')) : '',
+    education: settings.includeEducation ? sanitizeUntrustedSourceText(String(profile.education ?? '')) : '',
+    certifications: settings.includeCertifications ? sanitizeUntrustedSourceText(String(profile.certifications ?? '')) : '',
+    projects: settings.includeProjects ? sanitizeUntrustedSourceText(String(profile.projects ?? '')) : '',
+    volunteerExperience: settings.includeVolunteerExperience ? sanitizeUntrustedSourceText(String(profile.volunteerExperience ?? '')) : '',
+    awards: settings.includeAwards ? sanitizeUntrustedSourceText(String(profile.awards ?? '')) : '',
+    languages: settings.includeLanguages ? sanitizeUntrustedSourceText(String(profile.languages ?? '')) : ''
   };
   const targetJob = settings.includeJobDescription ? {
-    title: field(job.title),
-    employerName: field(job.employerName),
+    title: sanitizeUntrustedSourceText(String(job.title ?? '')),
+    employerName: sanitizeUntrustedSourceText(String(job.employerName ?? '')),
     description,
     requirements
   } : { title: '', employerName: '', description: '', requirements: [] };
@@ -563,8 +563,8 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
   if (original.length > outputLimit) throw new AiAssistanceError('This section exceeds the AI rewrite size limit.', 413);
 
   const externalCredentials = providerInfo.provider === 'openai' ? getLocalAiProviderCredentials() : null;
-  const apiKey = externalCredentials?.apiKey ?? null;
-  if (providerInfo.provider === 'openai' && !isValidOpenAiApiKey(apiKey ?? undefined)) {
+  const apiKey = externalCredentials?.apiKey;
+  if (providerInfo.provider === 'openai' && !isValidOpenAiApiKey(apiKey)) {
     throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
   }
   const model = providerInfo.provider === 'local' ? settings.modelId : externalCredentials?.model;
@@ -642,6 +642,10 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
         { role: 'user', content: activeInput }
       ], schema, { writingTask: true });
     }
+    const requestApiKey = apiKey;
+    if (!isValidOpenAiApiKey(requestApiKey)) {
+      throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
+    }
     if (externalCredentials?.compatibleApi) {
       const outbound = JSON.stringify({
         model,
@@ -653,7 +657,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
       });
       requestHashes.push(createHash('sha256').update(outbound).digest('hex'));
       let response: Response;
-      try { response = await requestOpenAiCompatibleResponse(apiKey!, externalCredentials.baseUrl, outbound); }
+      try { response = await requestOpenAiCompatibleResponse(requestApiKey, externalCredentials.baseUrl, outbound); }
       catch { throw new AiAssistanceError('The external AI provider could not be reached. Your draft has not been changed.', 502); }
       return await readExternalProviderDocumentResponse(response, 'draft');
     }
@@ -667,7 +671,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
     });
     requestHashes.push(createHash('sha256').update(outbound).digest('hex'));
     let response: Response;
-    try { response = await requestOpenAiResponse(apiKey!, outbound); }
+    try { response = await requestOpenAiResponse(requestApiKey, outbound); }
     catch { throw new AiAssistanceError('The configured AI provider could not be reached after retrying. Your draft has not been changed.', 502); }
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) throw new AiAssistanceError('The AI provider rejected the configured API key.', 503);
@@ -923,6 +927,10 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
         { role: 'user', content: requestInput }
       ], activeSchema, { writingTask: true });
     }
+    const requestApiKey = apiKey;
+    if (!isValidOpenAiApiKey(requestApiKey)) {
+      throw new AiAssistanceError('The configured external AI API key is invalid or unavailable.', 503);
+    }
     if (externalCredentials?.compatibleApi) {
       const outbound = JSON.stringify({
         model,
@@ -934,7 +942,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       });
       requestPayloadHashes.push(createHash('sha256').update(outbound).digest('hex'));
       let response: Response;
-      try { response = await requestOpenAiCompatibleResponse(apiKey!, externalCredentials.baseUrl, outbound); }
+      try { response = await requestOpenAiCompatibleResponse(requestApiKey, externalCredentials.baseUrl, outbound); }
       catch { throw new AiAssistanceError('The external AI provider could not be reached. Your local draft has not been changed.', 502); }
       return await readExternalProviderDocumentResponse(response, 'local draft');
     }
@@ -949,7 +957,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     requestPayloadHashes.push(createHash('sha256').update(outbound).digest('hex'));
     let response: Response;
     try {
-      response = await requestOpenAiResponse(apiKey!, outbound);
+      response = await requestOpenAiResponse(requestApiKey, outbound);
     } catch {
       throw new AiAssistanceError('The AI provider could not be reached after retrying. Your local draft has not been changed.', 502);
     }

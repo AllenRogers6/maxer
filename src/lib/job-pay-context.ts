@@ -188,16 +188,19 @@ export function buildJobPayContext(input: {
  * BLS comparisons are attached only when a normalized title matches exactly.
  * A fuzzy match could compare unlike occupations and mislead a pay decision.
  */
-export function findExactBlsOccupation<T extends { title: string }>(
-  jobTitle: string,
-  occupations: T[]
-): T | null {
-  const normalize = (value: string) => value.normalize('NFKC')
+function normalizeExactOccupationTitle(value: string): string {
+  return value.normalize('NFKC')
     .toLocaleLowerCase('en-US')
     .replace(/&/g, ' and ')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
-  const target = normalize(jobTitle);
+}
+
+export function findExactBlsOccupation<T extends { title: string }>(
+  jobTitle: string,
+  occupations: T[]
+): T | null {
+  const target = normalizeExactOccupationTitle(jobTitle);
   if (!target) return null;
-  return occupations.find((occupation) => normalize(occupation.title) === target) ?? null;
+  return occupations.find((occupation) => normalizeExactOccupationTitle(occupation.title) === target) ?? null;
 }

@@ -111,10 +111,11 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
     }, CRAWL_LEASE_HEARTBEAT_MS);
 
     try {
+      const activeDistributedLease = distributedLease;
       const result = await runSearch({
         sourceIds: [task.sourceId],
-        assertSourceLease: distributedLease
-          ? () => heartbeatDistributedSourceLease(distributedLease!)
+        assertSourceLease: activeDistributedLease
+          ? () => heartbeatDistributedSourceLease(activeDistributedLease)
           : undefined
       });
       if (!distributedLeaseValid) throw new Error('Distributed source lease was lost during the crawl.');

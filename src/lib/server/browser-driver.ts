@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, type Socket } from 'node:net';
 import { BrowserWorkerEventChannel, type BrowserWorkerEventHandlers } from './browser-worker-events.js';
-import { join, resolve } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserChannel } from '../browser-channel.js';
 import { chromium, type Browser, type BrowserServer, type Dialog, type Locator, type Page } from 'playwright';
@@ -1762,7 +1762,7 @@ class NodriverWorkerSupervisor {
     if (process.platform === 'win32') {
       throw new Error('The optional nodriver worker currently requires Unix-domain socket support.');
     }
-    const script = resolve(process.cwd(), 'python', 'browser_worker.py');
+    const script = resolvePath(process.cwd(), 'python', 'browser_worker.py');
     this.privateDirectory = mkdtempSync(join(getDataDirectory(), 'browser-worker-'));
     try { chmodSync(this.privateDirectory, 0o700); } catch { /* POSIX modes are unavailable on some systems. */ }
     this.socketPath = join(this.privateDirectory, 'worker.sock');

@@ -120,18 +120,19 @@ export function scoreRequirementEvidence(value: string, signals: RequirementSign
   return { score, matched: [...new Set(matched)].slice(0, 8) };
 }
 
+function canonicalizeRequirement(value: string): string {
+  const normalized = normalizeMatchingText(value);
+  return Object.entries(SKILL_EQUIVALENTS).find(([canonical, aliases]) =>
+    canonical === normalized || aliases.some((alias) => normalizeMatchingText(alias) === normalized)
+  )?.[0] ?? normalized;
+}
+
 export function rankRequirementEvidence(
   requirements: RequirementSignal[],
   evidence: RequirementEvidenceSource[]
 ): RankedRequirementEvidence[] {
-  const canonicalRequirement = (value: string) => {
-    const normalized = normalizeMatchingText(value);
-    return Object.entries(SKILL_EQUIVALENTS).find(([canonical, aliases]) =>
-      canonical === normalized || aliases.some((alias) => normalizeMatchingText(alias) === normalized)
-    )?.[0] ?? normalized;
-  };
   const unique = requirements.filter((item, index, all) =>
-    all.findIndex((candidate) => canonicalRequirement(candidate.text) === canonicalRequirement(item.text)) === index
+    all.findIndex((candidate) => canonicalizeRequirement(candidate.text) === canonicalizeRequirement(item.text)) === index
   );
   return unique.flatMap((requirement) => {
     const rankedEvidence = evidence.map((item) => ({

@@ -11,7 +11,12 @@ export async function rerankTopJobsLocally(jobIds: readonly string[]) {
   const rows=getDatabase().sqlite.prepare('SELECT id,title,employer_name AS employerName,location_text AS locationText,description_text AS descriptionText FROM job_postings WHERE id IN ('+ids.map(()=>'?').join(',')+')')
     .all(...ids) as Array<{id:string;title:string;employerName:string;locationText:string|null;descriptionText:string|null}>;
   if(rows.length!==ids.length) throw new Error('One or more selected jobs are no longer available.');
-  const ordered=ids.map((id)=>rows.find((row)=>row.id===id)!);
+  const rowsById = new Map(rows.map((row) => [row.id, row]));
+  const ordered = ids.flatMap((id) => {
+    const row = rowsById.get(id);
+    return row ? [row] : [];
+  });
+  if (ordered.length !== ids.length) throw new Error('One or more selected jobs are no longer available.');
   const schema={
     type:'object',
     properties:{
@@ -35,21 +40,26 @@ export async function rerankTopJobsLocally(jobIds: readonly string[]) {
   return {orderedIds:orderedIds as string[],model:settings.modelId,rerankedCount:ids.length,source:'local-model' as const};
 }
 
+function parseRerankerStringList(value: string | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 30) : [];
+  } catch {
+    return [];
+  }
+}
+
 function getRerankerProfileSummary(): Record<string,string> {
   const client=getDatabase().sqlite;
   const row=client.prepare('SELECT profile_json AS profileJson FROM resume_profiles WHERE id=1 AND confirmed_at IS NOT NULL').get() as {profileJson:string}|undefined;
   const preferences=client.prepare('SELECT search_query AS searchQuery,target_titles_json AS targetTitles,required_keywords_json AS requiredKeywords,preferred_keywords_json AS preferredKeywords FROM preferences WHERE id=1').get() as {searchQuery:string;targetTitles:string;requiredKeywords:string;preferredKeywords:string}|undefined;
-  const parseList=(value:string|undefined):string[]=>{
-    try { const parsed:unknown=JSON.parse(value??'[]'); return Array.isArray(parsed)?parsed.filter((item):item is string=>typeof item==='string').slice(0,30):[]; }
-    catch { return []; }
-  };
   let profile:Record<string,unknown>={};
   try { const parsed:unknown=JSON.parse(row?.profileJson??'{}'); if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)) profile=parsed as Record<string,unknown>; } catch { /* Use an empty confirmed-profile context. */ }
   const result:Record<string,string>={
     searchIntent:(preferences?.searchQuery??'').slice(0,500),
-    targetTitles:parseList(preferences?.targetTitles).join(', ').slice(0,1000),
-    requiredKeywords:parseList(preferences?.requiredKeywords).join(', ').slice(0,1000),
-    preferredKeywords:parseList(preferences?.preferredKeywords).join(', ').slice(0,1000)
+    targetTitles:parseRerankerStringList(preferences?.targetTitles).join(', ').slice(0,1000),
+    requiredKeywords:parseRerankerStringList(preferences?.requiredKeywords).join(', ').slice(0,1000),
+    preferredKeywords:parseRerankerStringList(preferences?.preferredKeywords).join(', ').slice(0,1000)
   };
   for(const key of ['summary','skills','experience','education','certifications','projects']) {
     const value=profile[key];

@@ -23,7 +23,7 @@ const routes = collect(apiRoot).flatMap((file) => {
     .join('/');
   const supported = methods.filter((method) => new RegExp('export\\s+(?:const|async\\s+function)\\s+' + method + '\\b').test(source));
   return supported.length ? [{ path: routePath, methods: supported }] : [];
-}).sort((a, b) => a.path.localeCompare(b.path));
+}).toSorted((a, b) => a.path.localeCompare(b.path));
 
 const manifest = JSON.stringify({ routes }, null, 2) + '\n';
 if (!existsSync(output) || readFileSync(output, 'utf8') !== manifest) writeFileSync(output, manifest);

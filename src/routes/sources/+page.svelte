@@ -81,9 +81,10 @@
   let policySavingId = '';
   let confirmedPolicySourceIds: string[] = [];
   let policyDrafts: Record<string, PolicyDraft> = {};
-  $: policyDrafts = Object.fromEntries(data.sources.filter((source) => source.accessPolicy).map((source) => {
-    const policy = source.accessPolicy!;
-    return [source.id, {
+  $: policyDrafts = Object.fromEntries(data.sources.flatMap((source) => {
+    const policy = source.accessPolicy;
+    if (!policy) return [];
+    return [[source.id, {
       status: policy.status,
       evidenceUrl: policy.evidenceUrl ?? '',
       termsUrl: policy.termsUrl ?? '',
@@ -94,7 +95,7 @@
       reviewNotes: policy.reviewNotes ?? '',
       approvalExpiryDate: policy.approvalExpiresAt?.slice(0, 10) ?? '',
       capabilities: policy.capabilities.map((item) => ({ ...item }))
-    }];
+    }] as const];
   })) as Record<string, PolicyDraft>;
   let histories: Record<string, HistoryState> = {};
   $: histories = Object.fromEntries(data.sources.map((source) => [

@@ -79,6 +79,10 @@ function importanceRank(value: DecisionRequirementMatch['importance']): number {
  * Builds a presentation-only summary from the existing match snapshot and job parser.
  * It intentionally does not recalculate or reinterpret the match score.
  */
+function countRequirementsByStatus(items: readonly DecisionRequirementMatch[], status: DecisionRequirementMatch['status']): number {
+  return items.filter((item) => item.status === status).length;
+}
+
 export function buildJobDecisionBrief(input: {
   matchScore: number | null;
   breakdownJson: string | null;
@@ -88,8 +92,6 @@ export function buildJobDecisionBrief(input: {
   const breakdown = parseObject(input.breakdownJson);
   const matches = parseRequirementMatches(input.requirementMatchesJson);
   const required = matches.filter((item) => item.importance === 'must');
-  const count = (items: DecisionRequirementMatch[], status: DecisionRequirementMatch['status']) =>
-    items.filter((item) => item.status === status).length;
 
   const strengths = matches
     .filter((item) => item.status === 'matched')
@@ -113,13 +115,13 @@ export function buildJobDecisionBrief(input: {
     matchConfidence: percentage(breakdown?.confidence),
     qualificationSummary: matches.length ? {
       total: matches.length,
-      matched: count(matches, 'matched'),
-      notFound: count(matches, 'not_matched'),
-      unknown: count(matches, 'unknown'),
+      matched: countRequirementsByStatus(matches, 'matched'),
+      notFound: countRequirementsByStatus(matches, 'not_matched'),
+      unknown: countRequirementsByStatus(matches, 'unknown'),
       requiredTotal: required.length,
-      requiredMatched: count(required, 'matched'),
-      requiredNotFound: count(required, 'not_matched'),
-      requiredUnknown: count(required, 'unknown')
+      requiredMatched: countRequirementsByStatus(required, 'matched'),
+      requiredNotFound: countRequirementsByStatus(required, 'not_matched'),
+      requiredUnknown: countRequirementsByStatus(required, 'unknown')
     } : null,
     strengths,
     requirementsToReview,

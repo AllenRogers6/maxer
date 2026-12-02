@@ -589,7 +589,7 @@ export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
       ? job.secondaryLocations.map((entry) => stringValue(record(entry)?.location)).filter(Boolean)
       : [];
     const location = stringValue(job?.location) ?? '';
-    const locationText = [...new Set([location, ...secondary].filter(Boolean))].join(' · ') || null;
+    const resolvedLocationText = [...new Set([location, ...secondary].filter(Boolean))].join(' · ') || null;
     const workplace = stringValue(job?.workplaceType);
     const workArrangement = workplace
       ? (workplace.toLowerCase().includes('remote') ? 'remote' : workplace.toLowerCase().includes('hybrid') ? 'hybrid' : workplace.toLowerCase().includes('onsite') || workplace.toLowerCase().includes('on site') ? 'onsite' : null)
@@ -599,7 +599,7 @@ export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
       sourceJobId: urlPath,
       title,
       employerName: config.displayName,
-      locationText,
+      locationText: resolvedLocationText,
       employmentType: employmentType(stringValue(job?.employmentType)),
       employmentRelationship: relationship(stringValue(job?.employmentType)),
       workArrangement,
@@ -660,14 +660,14 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
         stringValue(location?.region),
         stringValue(location?.country)
       ].filter(Boolean);
-      const locationText = locationParts.join(', ') || null;
+      const resolvedLocationText = locationParts.join(', ') || null;
       const sections = record(record(data.jobAd)?.sections);
       const description = sections
-        ? Object.entries(sections).flatMap(([key, value]) => {
-            const section = record(value);
-            const text = stringValue(section?.text);
-            if (!text) return [];
-            return [(stringValue(section?.title) ?? key) + '\n' + text];
+        ? Object.entries(sections).flatMap(([key, sectionValue]) => {
+            const section = record(sectionValue);
+            const sectionText = stringValue(section?.text);
+            if (!sectionText) return [];
+            return [(stringValue(section?.title) ?? key) + '\n' + sectionText];
           }).join('\n\n')
         : '';
       const url = safeUrl(data.applyUrl) ?? safeUrl(list.ref) ??
@@ -679,7 +679,7 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
         sourceJobId: posting.id,
         title,
         employerName: companyName,
-        locationText: locationText ?? stringValue(record(list.location)?.city),
+        locationText: resolvedLocationText ?? stringValue(record(list.location)?.city),
         employmentType: employmentType(type),
         employmentRelationship: relationship(type),
         workArrangement: location?.remote === true ? 'remote' : null,
@@ -831,10 +831,14 @@ export async function fetchTeamtailor(config: SourceConfig): Promise<RemoteJob[]
 function workdayBoard(value: string): { host: string; tenant: string; site: string } | null {
   const match = /^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/([a-z0-9_-]+)$/i.exec(value);
   if (!match) return null;
+  const tenant = match[1];
+  const workdayNode = match[2];
+  const site = match[3];
+  if (!tenant || !workdayNode || !site) return null;
   return {
-    host: match[1]! + '.' + match[2]! + '.myworkdayjobs.com',
-    tenant: match[1]!,
-    site: match[3]!
+    host: tenant + '.' + workdayNode + '.myworkdayjobs.com',
+    tenant,
+    site
   };
 }
 
@@ -845,7 +849,8 @@ function relativeWorkdayDate(value: unknown): string | null {
   if (Number.isFinite(parsed.getTime())) return parsed.toISOString();
   const match = /^posted\s+(today|yesterday|\d+\+?\s+days?\s+ago)$/i.exec(raw);
   if (!match) return null;
-  const label = match[1]!.toLowerCase();
+  const label = match[1]?.toLowerCase();
+  if (!label) return null;
   const days = label === 'today' ? 0 : label === 'yesterday' ? 1 : Number.parseInt(label, 10);
   return Number.isFinite(days) ? new Date(Date.now() - days * 86_400_000).toISOString() : null;
 }

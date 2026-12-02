@@ -20,12 +20,13 @@ async function readAnswers(request: Request): Promise<CareerAssessmentAnswers | 
 }
 
 export const PUT: RequestHandler = async ({ locals, params, request }) => {
-  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  const ownerId = locals.ownerId;
+  if (!ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   if (!idIsValid(params.id)) return json({ error: 'Assessment not found.' }, { status: 404 });
   const answers = await readAnswers(request);
   if (answers instanceof Response) return answers;
   try {
-    const assessment = updateCareerAssessment(params.id, answers, locals.ownerId!);
+    const assessment = updateCareerAssessment(params.id, answers, ownerId);
     return assessment ? json({ assessment }, { headers: { 'cache-control': 'no-store' } }) : json({ error: 'Assessment not found.' }, { status: 404 });
   } catch {
     return json({ error: 'Assessment could not be updated.' }, { status: 500 });

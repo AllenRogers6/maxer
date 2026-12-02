@@ -2,16 +2,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, accessSync, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { open as openFile, readFile } from 'node:fs/promises';
 import { cpus, freemem, platform, totalmem, arch, homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createServer, isIP } from 'node:net';
+import { createServer } from 'node:net';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getDataDirectory, getDatabase } from './db/index.js';
 import { decryptDatabaseSecret, encryptDatabaseSecret } from './db/database-crypto.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
-import { enqueueRecommendationTask } from './recommendation-platform.js';
 import { fetchPinnedPublic, fetchPinnedPublicWithRedirects } from './secure-public-fetch.js';
 
 const execFileAsync = promisify(execFile);
@@ -630,7 +629,7 @@ export async function listHuggingFaceGgufFiles(repository: string): Promise<Loca
     const size = Number(entry.lfs?.size ?? entry.size);
     if (!sha256 || !Number.isSafeInteger(size) || size < 1024 * 1024 || size > MAX_MODEL_BYTES) return [];
     return [{ filename, sizeBytes: size, sha256 }];
-  }).sort((a, b) => a.sizeBytes - b.sizeBytes || a.filename.localeCompare(b.filename)).slice(0, 1000);
+  }).toSorted((a, b) => a.sizeBytes - b.sizeBytes || a.filename.localeCompare(b.filename)).slice(0, 1000);
 
   return { repository: cleanRepository, revision: metadata.sha, license, files };
 }
@@ -739,11 +738,6 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     .filter((gpu) => gpu.vendor === 'apple' && gpu.memoryKind === 'unified')
     .map((gpu) => gpu.memoryBytes ?? gpu.memoryFreeBytes ?? 0));
   const storageAvailable = hardware.storage?.availableBytes ?? null;
-  const model = (id: string) => {
-    const candidate = MODELS.find((item) => item.id === id);
-    if (!candidate) throw new Error('The configured local AI model is not available.');
-    return candidate;
-  };
   const canRun = (candidate: LocalAiModel, minimumThreads = candidate.minimumCpuThreads ?? 2): boolean => {
     const memoryFits = totalRam >= candidate.minimumMemoryBytes &&
       availableRam >= candidate.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024;
@@ -752,30 +746,30 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     return memoryFits && cpuFits && diskFits;
   };
 
-  const workstation = model('qwen35-general-27b');
+  const workstation = getLocalAiModelDefinition('qwen35-general-27b');
   if (canRun(workstation, 12) &&
     ((availableDedicatedGpuMemory >= 20 * GIB && totalRam >= 48 * GIB) ||
       (totalRam >= 64 * GIB && availableRam >= 28 * GIB))) return workstation;
 
-  const highCapability = model('qwen35-general-9b');
+  const highCapability = getLocalAiModelDefinition('qwen35-general-9b');
   if (canRun(highCapability, 8) &&
     ((totalRam >= 32 * GIB && availableRam >= 12 * GIB &&
       (availableDedicatedGpuMemory >= 8 * GIB || unifiedGpuMemory >= 24 * GIB)) ||
       (totalRam >= 64 * GIB && availableRam >= 20 * GIB))) return highCapability;
 
-  const acceleratorWriting = model('qwen35-writing-4b');
+  const acceleratorWriting = getLocalAiModelDefinition('qwen35-writing-4b');
   if (availableDedicatedGpuMemory >= 6 * GIB && canRun(acceleratorWriting, 4)) return acceleratorWriting;
 
-  const resumeSpecialist = model('apex-resume-qwen25-3b');
+  const resumeSpecialist = getLocalAiModelDefinition('apex-resume-qwen25-3b');
   if (canRun(resumeSpecialist, 4)) return resumeSpecialist;
 
-  const general4b = model('qwen35-general-4b');
+  const general4b = getLocalAiModelDefinition('qwen35-general-4b');
   if (canRun(general4b, 4)) return general4b;
 
-  const balanced = model('qwen35-general-2b');
+  const balanced = getLocalAiModelDefinition('qwen35-general-2b');
   if (canRun(balanced, 2)) return balanced;
 
-  return model('qwen35-general-0.8b');
+  return getLocalAiModelDefinition('qwen35-general-0.8b');
 }
 
 async function commandOutput(command: string, args: string[], timeout = 1800): Promise<string> {
@@ -794,6 +788,11 @@ function parseGpuVendor(value: string): LocalAiHardware['gpu'][number]['vendor']
   if (/intel|iris|uhd graphics|arc graphics/.test(text)) return 'intel';
   if (/apple|m[1-9] pro|m[1-9] max|m[1-9] ultra/.test(text)) return 'apple';
   return 'unknown';
+}
+
+function memoryMibToBytes(value: string | undefined): number | null {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed * 1024 * 1024 : null;
 }
 
 export async function detectLocalAiHardware(force = false): Promise<LocalAiHardware> {
@@ -893,11 +892,7 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     if (nvidia) {
       for (const line of nvidia.split(/\r?\n/)) {
         const [name, memory, free, used, driver] = line.split(',').map((part) => part.trim());
-        const mib = (value: string | undefined) => {
-          const parsed = Number(value);
-          return Number.isFinite(parsed) && parsed >= 0 ? parsed * 1024 * 1024 : null;
-        };
-        gpu.push({ name: name || 'NVIDIA GPU', vendor: 'nvidia', memoryBytes: mib(memory), memoryFreeBytes: mib(free), memoryUsedBytes: mib(used), memoryKind: 'dedicated', driverVersion: driver || null, backend: 'cuda' });
+        gpu.push({ name: name || 'NVIDIA GPU', vendor: 'nvidia', memoryBytes: memoryMibToBytes(memory), memoryFreeBytes: memoryMibToBytes(free), memoryUsedBytes: memoryMibToBytes(used), memoryKind: 'dedicated', driverVersion: driver || null, backend: 'cuda' });
       }
     }
     if (platform() === 'linux') {
@@ -1038,17 +1033,17 @@ export function discoverLocalAiFiles(): DiscoveredLocalAiFiles {
       }
     }
   };
-  for (const root of modelRoots) walk(resolve(root), 5);
+  for (const root of modelRoots) walk(resolvePath(root), 5);
   for (const root of executableRoots) {
     if (runtimes.length >= 20) break;
     let entries;
     try {
-      const directoryInfo = lstatSync(resolve(root));
+      const directoryInfo = lstatSync(resolvePath(root));
       if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) continue;
-      entries = readdirSync(resolve(root), { withFileTypes: true });
+      entries = readdirSync(resolvePath(root), { withFileTypes: true });
     } catch { continue; }
     for (const entry of entries) {
-      if (entry.isFile() && !entry.isSymbolicLink()) addFile(join(resolve(root), entry.name), entry.name);
+      if (entry.isFile() && !entry.isSymbolicLink()) addFile(join(resolvePath(root), entry.name), entry.name);
       if (runtimes.length >= 20) break;
     }
   }
@@ -1061,7 +1056,7 @@ export function discoverLocalAiFiles(): DiscoveredLocalAiFiles {
 export async function adoptLocalAiFiles(input: { modelPath?: string; runtimePath?: string }): Promise<LocalAiSettings> {
   const patch: Partial<LocalAiSettings> = {};
   if (input.modelPath !== undefined) {
-    const file = resolve(input.modelPath);
+    const file = resolvePath(input.modelPath);
     const info = lstatSync(file);
     if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf') ||
         info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) {
@@ -1080,7 +1075,7 @@ export async function adoptLocalAiFiles(input: { modelPath?: string; runtimePath
     patch.customModelSha256 = await hashCustomModel(file);
   }
   if (input.runtimePath !== undefined) {
-    const file = resolve(input.runtimePath);
+    const file = resolvePath(input.runtimePath);
     const info = lstatSync(file);
     if (!info.isFile() || info.isSymbolicLink() || info.size < 1024 || info.size > MAX_RUNTIME_BYTES) {
       throw new Error('Choose a regular llama-server executable no larger than 650 MiB.');
@@ -1140,8 +1135,8 @@ async function assertManagedModelIntegrity(file: string): Promise<void> {
 }
 
 export async function assertLocalAiManagedModelIntegrity(file: string): Promise<void> {
-  const root = resolve(getDataDirectory(), 'local-ai', 'models');
-  const target = resolve(file);
+  const root = resolvePath(getDataDirectory(), 'local-ai', 'models');
+  const target = resolvePath(file);
   const relativePath = relative(root, target);
   if (!relativePath || relativePath === '..' || relativePath.startsWith('../') ||
       relativePath.startsWith('..\\') || isAbsolute(relativePath)) {
@@ -1153,7 +1148,7 @@ export async function assertLocalAiManagedModelIntegrity(file: string): Promise<
 function modelFilePath(modelId: string, customPath = getLocalAiSettings().customModelPath): string | null {
   if (modelId === 'custom') {
     if (!customPath) return null;
-    const file = resolve(customPath);
+    const file = resolvePath(customPath);
     try {
       const info = lstatSync(file);
       return info.isFile() && !info.isSymbolicLink() && file.toLowerCase().endsWith('.gguf') ? file : null;
@@ -1244,8 +1239,8 @@ async function hashCustomModel(file: string): Promise<string> {
 }
 
 function isManagedRuntimePath(file: string): boolean {
-  const root = resolve(getDataDirectory(), 'local-ai', 'runtime');
-  const relativePath = relative(root, resolve(file));
+  const root = resolvePath(getDataDirectory(), 'local-ai', 'runtime');
+  const relativePath = relative(root, resolvePath(file));
   return Boolean(relativePath) && relativePath !== '..' &&
     !relativePath.startsWith('../') && !relativePath.startsWith('..\\') && !isAbsolute(relativePath);
 }
@@ -1253,7 +1248,7 @@ function isManagedRuntimePath(file: string): boolean {
 function runtimeFilePath(settings = getLocalAiSettings()): string | null {
   const configured = settings.runtimePath.trim();
   if (configured) {
-    const file = resolve(configured);
+    const file = resolvePath(configured);
     try {
       const info = lstatSync(file);
       if (info.isFile() && !info.isSymbolicLink()) return file;
@@ -1287,8 +1282,8 @@ export function getLocalAiRuntimePath(): string | null {
 }
 
 function isWithinManagedModelDirectory(file: string): boolean {
-  const root = resolve(getDataDirectory(), 'local-ai', 'models');
-  const target = resolve(file);
+  const root = resolvePath(getDataDirectory(), 'local-ai', 'models');
+  const target = resolvePath(file);
   const relativePath = relative(root, target);
   return Boolean(relativePath) && relativePath !== '..' && !relativePath.startsWith('../') &&
     !relativePath.startsWith('..\\') && !isAbsolute(relativePath);
@@ -1334,13 +1329,13 @@ export function getRecommendationEmbeddingModelPath(): string | null {
 }
 
 export async function assertRecommendationEmbeddingModelIntegrity(file: string): Promise<void> {
-  const target = resolve(file);
+  const target = resolvePath(file);
   if (isWithinManagedModelDirectory(target)) {
     await assertManagedModelIntegrity(target);
     assertLocalRecommendationEmbeddingFile(target);
     return;
   }
-  const discovered = discoverLocalAiFiles().models.some((item) => resolve(item.path) === target);
+  const discovered = discoverLocalAiFiles().models.some((item) => resolvePath(item.path) === target);
   if (!discovered) {
     throw new Error('The selected embedding model is neither a managed Maxer download nor a verified regular GGUF file in a scanned model directory.');
   }
@@ -1400,7 +1395,7 @@ export async function assertLocalAiSandboxAvailable(): Promise<void> {
 export async function assertLocalAiRuntimeIntegrity(executable: string): Promise<void> {
   const settings = getLocalAiSettings();
   const approvedPath = runtimeFilePath(settings);
-  if (!approvedPath || resolve(approvedPath) !== resolve(executable)) {
+  if (!approvedPath || resolvePath(approvedPath) !== resolvePath(executable)) {
     throw new Error('The selected llama.cpp runtime is not the configured Maxer runtime.');
   }
   const actual = await hashLocalExecutable(executable);
@@ -1493,7 +1488,7 @@ async function saveSettings(patch: LocalAiSettingsPatch): Promise<LocalAiSetting
   if (!MODELS.some((model) => model.id === next.modelId) && next.modelId !== 'custom') throw new Error('Choose a recommended model or a custom model.');
   if (next.modelId === 'custom') {
     if (!next.customModelPath.trim()) throw new Error('Enter the path to a local GGUF model file.');
-    const file = resolve(next.customModelPath);
+    const file = resolvePath(next.customModelPath);
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The custom model file could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf')) throw new Error('Custom models must be regular GGUF files, not symlinks or folders.');
@@ -1514,7 +1509,7 @@ async function saveSettings(patch: LocalAiSettingsPatch): Promise<LocalAiSetting
     next.customModelSha256 = '';
   }
   if (next.runtimePath.trim()) {
-    const file = resolve(next.runtimePath);
+    const file = resolvePath(next.runtimePath);
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The llama-server executable could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink()) throw new Error('The runtime path must point to a regular executable file.');
@@ -1906,9 +1901,9 @@ async function downloadVerified(
     url,
     { headers: { 'user-agent': 'Maxer-local-ai-installer' }, signal: AbortSignal.timeout(30 * 60 * 1000) },
     5,
-    (destination) => destination.protocol === 'https:' && !destination.username && !destination.password &&
-      (!destination.port || destination.port === '443') &&
-      TRUSTED_MODEL_DOWNLOAD_HOSTS.some((host) => destination.hostname === host || destination.hostname.endsWith('.' + host))
+    (redirectDestination) => redirectDestination.protocol === 'https:' && !redirectDestination.username && !redirectDestination.password &&
+      (!redirectDestination.port || redirectDestination.port === '443') &&
+      TRUSTED_MODEL_DOWNLOAD_HOSTS.some((host) => redirectDestination.hostname === host || redirectDestination.hostname.endsWith('.' + host))
   );
   if (!response.ok || !response.body) throw new Error('The download server returned HTTP ' + response.status + '.');
   const totalHeader = Number(response.headers.get('content-length'));
@@ -2052,7 +2047,9 @@ async function resolveModelFile(model: LocalAiModel, requestedFilename = model.f
   }
 
   if (!sha256) throw new Error('The selected GGUF file has no verifiable SHA-256 metadata.');
-  if (!Number.isSafeInteger(size) || (size ?? 0) < 1024 * 1024 || (size ?? 0) > MAX_MODEL_BYTES) {
+  const verifiedSize = size;
+  if (typeof verifiedSize !== 'number' || !Number.isSafeInteger(verifiedSize) ||
+      verifiedSize < 1024 * 1024 || verifiedSize > MAX_MODEL_BYTES) {
     throw new Error('The selected GGUF file is outside Maxer’s size limits.');
   }
   return {
@@ -2060,7 +2057,7 @@ async function resolveModelFile(model: LocalAiModel, requestedFilename = model.f
     filename: basename(filePath),
     url,
     sha256,
-    size: size!
+    size: verifiedSize
   };
 }
 
@@ -2184,10 +2181,16 @@ export async function startLocalAiInstall(
       recommendedHardware = await detectLocalAiHardware(true);
     }
     if (kind === 'recommended' || kind === 'model') {
-      chosen = chosen || (kind === 'recommended' ? recommendLocalAiModel(recommendedHardware!).id : '');
+      if (kind === 'recommended') {
+        const hardware = recommendedHardware;
+        if (!hardware) throw new Error('Hardware detection did not return a usable recommendation profile.');
+        chosen = chosen || recommendLocalAiModel(hardware).id;
+      }
       const selected = MODELS.find((item) => item.id === chosen);
       if (!selected) throw new Error('Choose a supported model from Maxer’s verified model catalogue.');
-      if (kind === 'recommended') generationModelFits = localModelFitsHardware(selected, recommendedHardware!);
+      if (kind === 'recommended' && recommendedHardware) {
+        generationModelFits = localModelFitsHardware(selected, recommendedHardware);
+      }
     }
     if (recommendedHardware) embeddingModelFits = localModelFitsHardware(RECOMMENDATION_EMBEDDING_MODEL, recommendedHardware);
     if (kind === 'embedding' && !embeddingModelFits) {
@@ -2281,9 +2284,11 @@ export async function startLocalAiInstall(
       if (kind === 'recommended' && !deterministicOnly) await ensureLocalAiRuntimeInstalled();
 
       if (deterministicOnly) {
+        const hardware = recommendedHardware;
+        if (!hardware) throw new Error('Hardware detection did not return a usable recommendation profile.');
         const timestamp = new Date().toISOString();
         await saveSettings({
-          ...recommendLocalAiSettings(recommendedHardware!),
+          ...recommendLocalAiSettings(hardware),
           provider: 'local',
           enabled: false,
           modelId: chosen,
@@ -2300,11 +2305,13 @@ export async function startLocalAiInstall(
       }
 
       if (embeddingsOnly) {
+        const hardware = recommendedHardware;
+        if (!hardware) throw new Error('Hardware detection did not return a usable recommendation profile.');
         setInstallState({ phase: 'embedding', message: 'Installing the compatible Nomic embedding model for semantic job matching…' });
         await installRecommendationEmbeddingModel();
         const timestamp = new Date().toISOString();
         await saveSettings({
-          ...recommendLocalAiSettings(recommendedHardware!),
+          ...recommendLocalAiSettings(hardware),
           provider: 'local',
           enabled: false,
           modelId: chosen,
@@ -2850,7 +2857,7 @@ export function removeManagedLocalAiFiles(): void {
   if (installState?.status === 'running') throw new Error('Wait for the current installation to finish before removing local AI files.');
   stopLocalAiServer();
   const settings = getLocalAiSettings();
-  const root = resolve(getDataDirectory(), 'local-ai');
+  const root = resolvePath(getDataDirectory(), 'local-ai');
   for (const directoryName of ['models', 'runtime']) {
     const target = join(root, directoryName);
     try {
@@ -2863,7 +2870,7 @@ export function removeManagedLocalAiFiles(): void {
     }
   }
   const managedRuntime = join(root, 'runtime');
-  const runtimePath = settings.runtimePath ? resolve(settings.runtimePath) : '';
+  const runtimePath = settings.runtimePath ? resolvePath(settings.runtimePath) : '';
   const runtimeRelative = runtimePath ? relative(managedRuntime, runtimePath) : '';
   const runtimeIsManaged = Boolean(runtimePath) && Boolean(runtimeRelative) && runtimeRelative !== '..' &&
     !runtimeRelative.startsWith('../') && !runtimeRelative.startsWith('..\\') && !isAbsolute(runtimeRelative);

@@ -297,7 +297,9 @@ export function validateJunkieAnswerFormat(format: JunkieAnswerFormat, value: st
         : { valid: false, reason: 'The answer must use a valid 24-hour time.' };
     case 'datetime-local': {
       const parts = /^(\d{4}-\d{2}-\d{2})T(.+)$/.exec(candidate);
-      return parts && isValidIsoDate(parts[1]!) && isValidIsoTime(parts[2]!)
+      const datePart = parts?.[1];
+      const timePart = parts?.[2];
+      return datePart && timePart && isValidIsoDate(datePart) && isValidIsoTime(timePart)
         ? { valid: true }
         : { valid: false, reason: 'The answer must use a valid local date and time.' };
     }

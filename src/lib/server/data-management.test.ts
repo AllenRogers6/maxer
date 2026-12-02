@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createOwner, createSession, ownerExists } from './auth.js';
+import { createOwner, ownerExists } from './auth.js';
 import { getDatabase } from './db/index.js';
 import { clusterSourceKey } from './cluster.js';
 import { addManualJob, addSource, createApplication, updateApplication } from './jobs.js';

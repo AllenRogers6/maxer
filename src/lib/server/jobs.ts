@@ -261,6 +261,10 @@ function isGovernmentUrl(value: string | null | undefined): boolean {
   if (!value) return false;
   try { return new URL(value).hostname.toLowerCase().endsWith('.gov'); } catch { return false; }
 }
+function normalizeJobDeduplicationText(value: string): string {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
 function isGovernmentPosting(job: RemoteJob): boolean {
   return job.isGovernment === true || isGovernmentEmployer(job.employerName) || isGovernmentUrl(job.sourceUrl) || isGovernmentUrl(job.applyUrl);
 }
@@ -295,11 +299,10 @@ export function canonicalJobKey(
   unknownLocationDisambiguator: string | null = null,
   sourceIdentity: string | null = null
 ): string {
-  const normalize = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const normalizedLocation = normalize(location ?? '');
-  const locationKey = normalizedLocation || 'unknown:' + normalize(unknownLocationDisambiguator ?? '');
-  const parts = [normalize(employer), normalize(title), locationKey];
-  if (sourceIdentity) parts.push('source:' + normalize(sourceIdentity));
+  const normalizedLocation = normalizeJobDeduplicationText(location ?? '');
+  const locationKey = normalizedLocation || 'unknown:' + normalizeJobDeduplicationText(unknownLocationDisambiguator ?? '');
+  const parts = [normalizeJobDeduplicationText(employer), normalizeJobDeduplicationText(title), locationKey];
+  if (sourceIdentity) parts.push('source:' + normalizeJobDeduplicationText(sourceIdentity));
   return parts.join('|');
 }
 
@@ -542,12 +545,15 @@ function findNearDuplicatePosting(
   return undefined;
 }
 
-function confirmedCandidateEvidence(): CandidateEvidence {
-  const profile = getConfirmedResumeProfile();
-  const splitItems = (value: string | null | undefined) => [...new Set(
+function splitCandidateEvidenceItems(value: string | null | undefined): string[] {
+  return [...new Set(
     (value ?? '').split(/[\r\n,;|•]+/).map((item) => item.replace(/^[\s•●▪◦*-]+/, '').trim())
       .filter((item) => item.length >= 2 && item.length <= 100)
   )];
+}
+
+function confirmedCandidateEvidence(): CandidateEvidence {
+  const profile = getConfirmedResumeProfile();
   const entries = listStructuredResumeEntries(getDatabase().sqlite).filter((entry) =>
     entry.section === 'experience' && ['experience', 'experience_bullet'].includes(entry.entryType)
   );
@@ -561,8 +567,8 @@ function confirmedCandidateEvidence(): CandidateEvidence {
     ).map((bullet) => bullet.sourceText)].filter(Boolean).join('\n')
   }));
   return {
-    skills: splitItems(profile?.skills),
-    certifications: splitItems(profile?.certifications),
+    skills: splitCandidateEvidenceItems(profile?.skills),
+    certifications: splitCandidateEvidenceItems(profile?.certifications),
     education: profile?.education ?? '',
     experience: profile?.experience ?? '',
     languages: profile?.languages ?? '',
@@ -1543,7 +1549,6 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
 }
 
 export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', includeFederated = true, sourceBackedOnly = false, rescoreMatches = true): JobListItem[] {
-  const client = getDatabase().sqlite;
   if (rescoreMatches) rescoreStaleJobMatches(100);
   const preferences = getSearchPreferences();
   const jobs = getDatabase().sqlite.prepare(`
@@ -2174,7 +2179,7 @@ export async function runSearch(input: {
   client.prepare('INSERT INTO search_runs (id, status, started_at, source_count) VALUES (?, ?, ?, ?)').run(runId, 'running', startedAt, sourceCount);
   const fetchedBuiltIn = await mapWithConcurrency(sources, 4, async (source) => {
     const requestStartedAt = Date.now();
-    const startedAt = new Date(requestStartedAt).toISOString();
+    const sourceStartedAt = new Date(requestStartedAt).toISOString();
     const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
     try {
       assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
@@ -2185,7 +2190,7 @@ export async function runSearch(input: {
         nearbyPostalCodes: nearbyUsPostalCodes(pref.postalCode, locationLabel, pref.radiusMiles, 3),
         radiusMiles: pref.radiusMiles
       }, diagnostics);
-      return { source, customFeed: null as CustomFeed | null, jobs, recordsSeen: diagnostics.recordsSeen || jobs.length, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
+      return { source, customFeed: null as CustomFeed | null, jobs, recordsSeen: diagnostics.recordsSeen || jobs.length, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt: sourceStartedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
         source,
@@ -2196,7 +2201,7 @@ export async function runSearch(input: {
         recordsDeduplicated: diagnostics.recordsDeduplicated,
         error: error instanceof Error ? error.message.slice(0, 250) : 'Source request failed.',
         errorCode: error instanceof SourcePermissionError ? error.code : 'FETCH_FAILED',
-        startedAt,
+        startedAt: sourceStartedAt,
         completedAt: nowIso(),
         durationMs: Math.max(0, Date.now() - requestStartedAt)
       };

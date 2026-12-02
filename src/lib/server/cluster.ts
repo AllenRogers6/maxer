@@ -434,12 +434,12 @@ function applySnapshot(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;
   const response = value as Partial<ClusterSnapshot>;
   if (!Array.isArray(response.nodes) || !response.assignments || typeof response.assignments !== 'object') return false;
-  const nodes = response.nodes.filter((node): node is ClusterNode => Boolean(node)
-    && typeof node.nodeId === 'string'
-    && typeof node.nodeUrl === 'string'
-    && Number.isSafeInteger(node.capacity)
-    && typeof node.lastHeartbeatAt === 'string'
-    && (node.healthStatus === 'active' || node.healthStatus === 'stale'));
+  const nodes = response.nodes.filter((candidateNode): candidateNode is ClusterNode => Boolean(candidateNode)
+    && typeof candidateNode.nodeId === 'string'
+    && typeof candidateNode.nodeUrl === 'string'
+    && Number.isSafeInteger(candidateNode.capacity)
+    && typeof candidateNode.lastHeartbeatAt === 'string'
+    && (candidateNode.healthStatus === 'active' || candidateNode.healthStatus === 'stale'));
   const sourceMembers: ClusterSnapshot['sourceMembers'] = {};
   if (!response.sourceMembers || typeof response.sourceMembers !== 'object' || Array.isArray(response.sourceMembers)) return false;
   for (const [key, members] of Object.entries(response.sourceMembers)) {
@@ -524,10 +524,10 @@ export function acceptClusterLeaseRequest(value: unknown, nowMs = Date.now()): {
   const now = new Date(nowMs).toISOString();
   const expiresAt = new Date(nowMs + LEASE_TTL_MS).toISOString();
   const leaseExpiryCutoff = new Date(nowMs - CLOCK_SKEW_MARGIN_MS).toISOString();
-  const node = client.prepare(
+  const healthyNode = client.prepare(
     'SELECT 1 FROM cluster_nodes WHERE node_id = ? AND last_heartbeat_at >= ?'
   ).get(input.nodeId, new Date(nowMs - NODE_TTL_MS - CLOCK_SKEW_MARGIN_MS).toISOString());
-  if (!node) return { acquired: false, reason: 'node_unhealthy' };
+  if (!healthyNode) return { acquired: false, reason: 'node_unhealthy' };
 
   if (input.action === 'claim') {
     return client.transaction(() => {

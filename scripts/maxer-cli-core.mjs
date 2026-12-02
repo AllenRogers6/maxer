@@ -3,7 +3,7 @@ import {
   chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync,
   renameSync, unlinkSync, writeFileSync
 } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve as resolvePath } from 'node:path';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -265,7 +265,7 @@ async function readJsonInput(value, context) {
     for await (const chunk of context.input) collected += chunk;
     source = collected;
   } else if (source.startsWith('@')) {
-    source = readFileSync(resolve(source.slice(1)), 'utf8');
+    source = readFileSync(resolvePath(source.slice(1)), 'utf8');
   }
   try {
     return JSON.parse(source);
@@ -380,7 +380,7 @@ async function requestApi(context, options, path, method = 'GET', body, extra = 
     }
     let totalBytes = 0;
     for (let index = 0; index < uploadPaths.length; index++) {
-      const filePath = resolve(uploadPaths[index]);
+      const filePath = resolvePath(uploadPaths[index]);
       const bytes = readFileSync(filePath);
       totalBytes += bytes.byteLength;
       if (totalBytes > 110 * 1024 * 1024) throw new Error('Combined uploads exceed Maxer request size limit.');
@@ -424,7 +424,7 @@ async function requestApi(context, options, path, method = 'GET', body, extra = 
   if (extra.silent) return { ok: response.ok, status: response.status, response };
 
   if (options.output) {
-    const outputPath = resolve(options.output);
+    const outputPath = resolvePath(options.output);
     writePrivateFile(outputPath, bytes);
     if (!response.ok) {
       write(context.error, 'HTTP ' + response.status + ': response saved to ' + outputPath + '\n');
@@ -697,11 +697,11 @@ function routeGroups(context) {
     const first = route.path.split('/').filter(Boolean)[1];
     if (first) groups.add(first);
   }
-  return [...groups].sort();
+  return [...groups].toSorted();
 }
 
 function completion(shell, context) {
-  const commands = [...new Set(['help', 'status', 'server', 'auth', 'config', 'resources', 'routes', 'api', 'backup', 'install-shell', 'completion', ...Object.keys(RESOURCE_PATHS), ...routeGroups(context)])].sort();
+  const commands = [...new Set(['help', 'status', 'server', 'auth', 'config', 'resources', 'routes', 'api', 'backup', 'install-shell', 'completion', ...Object.keys(RESOURCE_PATHS), ...routeGroups(context)])].toSorted();
   if (shell === 'bash') return 'complete -W "' + commands.join(' ') + '" maxer\n';
   if (shell === 'zsh') return '#compdef maxer\n_arguments "1:command:(' + commands.join(' ') + ')"\n';
   if (shell === 'fish') return commands.map((command) => 'complete -c maxer -f -a ' + command).join('\n') + '\n';
@@ -834,7 +834,7 @@ export async function runMaxerCli(argv, context) {
       }
       if (action === 'restore' && !(await confirm(context, 'This replaces the current workspace database. Continue?', options))) return 1;
       if (!context.runMaintenance) throw new Error('Database maintenance is unavailable in this runtime.');
-      await context.runMaintenance(action === 'create' ? 'backup' : 'restore', resolve(target));
+      await context.runMaintenance(action === 'create' ? 'backup' : 'restore', resolvePath(target));
       write(context.output, 'Database ' + action + ' completed.\n');
       return 0;
     }
