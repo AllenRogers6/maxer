@@ -82,9 +82,21 @@ async function completeLocalResumeDocument(
     if (/local inference session is no longer available/i.test(message)) {
       throw new AiAssistanceError('The local AI session expired. Reopen Local AI in Preferences and retry.', 503, 'local_ai_session_expired');
     }
-    const httpStatus = /local model returned HTTP (\d+)/i.exec(message)?.[1];
+    const httpStatus = Number(/local model returned HTTP (\d+)/i.exec(message)?.[1] ?? 0);
+    if (httpStatus === 400) {
+      throw new AiAssistanceError('The local model rejected the structured-output request (HTTP 400). Check that this model supports JSON-schema output and that the configured inference endpoint is correct.', 502, 'local_ai_request_rejected');
+    }
+    if (httpStatus === 404) {
+      throw new AiAssistanceError('The configured local model was not found by the inference server. Load the selected model or correct its model identifier in Preferences.', 503, 'local_ai_model_not_found');
+    }
+    if (httpStatus === 413) {
+      throw new AiAssistanceError('The profile evidence and selected section exceed this model’s context limit. Shorten the source profile or use a model with a larger context window.', 413, 'local_ai_context_limit');
+    }
+    if (httpStatus === 429) {
+      throw new AiAssistanceError('The local inference server is busy. Wait for the current generation to finish and retry.', 503, 'local_ai_busy');
+    }
     if (httpStatus) {
-      throw new AiAssistanceError('The local model rejected this request (HTTP ' + httpStatus + '). Check that the selected model supports structured JSON output and retry.', 502, 'local_ai_request_rejected');
+      throw new AiAssistanceError('The local inference server returned HTTP ' + httpStatus + '. Check its status and logs, then retry.', 502, 'local_ai_request_rejected');
     }
     if (/local model returned no document/i.test(message)) {
       throw new AiAssistanceError('The local model returned an empty response. Try a smaller selection or a model with a larger context window.', 502, 'local_ai_empty_response');
