@@ -107,6 +107,19 @@ describe('bulk user job imports', () => {
     });
   });
 
+  it('rejects CSV rows with excessive column counts', async () => {
+    const columns = Array.from({ length: 63 }, () => 'unused').join(',');
+    const content = [
+      'title,url,' + columns,
+      'Customer Support,https://jobs.example.test/too-many-columns,' + columns
+    ].join('\\n');
+    const response = await POST(request(1, { format: 'csv', content }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: 'A CSV import can contain at most 64 columns.'
+    });
+  });
+
   it('enforces the UTF-8 byte limit rather than JavaScript string length', async () => {
     const content = '💠'.repeat(530_000);
     expect(content.length).toBeLessThan(2 * 1024 * 1024);
