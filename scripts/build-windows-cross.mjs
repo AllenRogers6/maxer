@@ -39,7 +39,7 @@ run('docker', [
   '--mount', `type=bind,source=${electronCache},target=/tmp/electron-cache`,
   '--mount', `type=bind,source=${builderCache},target=/tmp/electron-builder-cache`,
   '--workdir', '/project',
-  'electronuserland/builder:wine',
+  'electronuserland/builder:22-wine-10.26',
   'bash', '-lc',
   'mkdir -p "$HOME" "$WINEPREFIX" && npx --yes electron-builder@26.18.1 --config desktop/electron-builder.yml --win nsis --x64'
 ]);
