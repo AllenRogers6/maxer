@@ -790,6 +790,11 @@ function parseGpuVendor(value: string): LocalAiHardware['gpu'][number]['vendor']
   return 'unknown';
 }
 
+function memoryMibToBytes(value: string | undefined): number | null {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed * 1024 * 1024 : null;
+}
+
 export async function detectLocalAiHardware(force = false): Promise<LocalAiHardware> {
   if (!force && hardwareCache && hardwareCache.expiresAt > Date.now()) return hardwareCache.value;
   const cpuList = cpus();
@@ -887,11 +892,7 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     if (nvidia) {
       for (const line of nvidia.split(/\r?\n/)) {
         const [name, memory, free, used, driver] = line.split(',').map((part) => part.trim());
-        const mib = (value: string | undefined) => {
-          const parsed = Number(value);
-          return Number.isFinite(parsed) && parsed >= 0 ? parsed * 1024 * 1024 : null;
-        };
-        gpu.push({ name: name || 'NVIDIA GPU', vendor: 'nvidia', memoryBytes: mib(memory), memoryFreeBytes: mib(free), memoryUsedBytes: mib(used), memoryKind: 'dedicated', driverVersion: driver || null, backend: 'cuda' });
+        gpu.push({ name: name || 'NVIDIA GPU', vendor: 'nvidia', memoryBytes: memoryMibToBytes(memory), memoryFreeBytes: memoryMibToBytes(free), memoryUsedBytes: memoryMibToBytes(used), memoryKind: 'dedicated', driverVersion: driver || null, backend: 'cuda' });
       }
     }
     if (platform() === 'linux') {
