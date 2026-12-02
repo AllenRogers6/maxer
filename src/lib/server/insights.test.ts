@@ -93,6 +93,11 @@ describe('personal job-search analytics',()=>{
     const applicationId=randomUUID();
     client.prepare('INSERT INTO applications(id,job_posting_id,status,applied_at,created_at,updated_at) VALUES(?,?,?,?,?,?)')
       .run(applicationId,jobId,'interview_scheduled',timestamp,timestamp,timestamp);
+    const closedSavedApplicationId=randomUUID();
+    client.prepare('INSERT INTO applications(id,job_posting_id,status,applied_at,created_at,updated_at) VALUES(?,?,?,?,?,?)')
+      .run(closedSavedApplicationId,secondJobId,'closed',null,timestamp,timestamp);
+    client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
+      .run(randomUUID(),closedSavedApplicationId,'saved','closed',timestamp);
     client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
       .run(randomUUID(),applicationId,'applied','interview_scheduled',timestamp);
     client.prepare(`
