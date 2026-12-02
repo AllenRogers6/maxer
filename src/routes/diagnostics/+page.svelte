@@ -137,6 +137,22 @@
     <p class="fine-print">Retention: 14 days or 12,000 events. Auto-refresh pauses while this page is in the background.</p>
   </section>
 
+  {#if errorCount > 0}
+    <section class="diagnostic-recovery" aria-labelledby="diagnostic-recovery-title">
+      <p class="eyebrow">GUIDED RECOVERY</p>
+      <h2 id="diagnostic-recovery-title">Resolve the issue while preserving useful evidence</h2>
+      <ol>
+        <li>Open the newest error and inspect its structured details and stack trace. Keep the event number and any request or trace reference.</li>
+        <li>For job-feed failures, review the source permission status and health history, then run the source test before retrying the search.</li>
+        <li>For resume or document failures, keep the original file, check its format and size, and retry extraction only after correcting the issue.</li>
+      </ol>
+      <div class="diagnostic-recovery-actions">
+        <a class="secondary" href="/sources">Review source health</a>
+        <a class="secondary" href="/resumes">Open documents &amp; profile</a>
+      </div>
+    </section>
+  {/if}
+
   {#if notice}<p class="notice diagnostic-feedback" role="status"><Icon name="check_circle" size={17} />{notice}</p>{/if}
   {#if errorMessage}<p class="error diagnostic-feedback" role="alert"><Icon name="error" size={17} />{errorMessage}</p>{/if}
 
@@ -184,6 +200,11 @@
 </main>
 
 <style>
+  .diagnostic-recovery { display: grid; gap: .65rem; padding: 1rem 1.1rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); }
+  .diagnostic-recovery .eyebrow, .diagnostic-recovery h2, .diagnostic-recovery ol { margin: 0; }
+  .diagnostic-recovery h2 { font-size: 1rem; }
+  .diagnostic-recovery ol { display: grid; gap: .45rem; padding-left: 1.25rem; color: var(--mx-muted); font-size: .85rem; }
+  .diagnostic-recovery-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
   .diagnostics-page { display: grid; gap: 1.15rem; }
   .diagnostics-page :global(.ui-page-header) { margin-bottom: 0; }
   .diagnostics-page :global(.ui-page-description) { max-width: 720px; }
