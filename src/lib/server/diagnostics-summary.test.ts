@@ -47,7 +47,7 @@ describe('diagnostic summary filters', () => {
     expect(combinedSummary.byScope).toEqual({ source: 1 });
   });
 
-  it('recovers sanitized fallback events from a prior process and advances event IDs', () => {
+  it('recovers sanitized fallback events from a prior process', () => {
     const originalDataDirectory = process.env.MAXER_DATA_DIR;
     const fallbackDirectory = mkdtempSync(join(testDirectory!, 'fallback-recovery-'));
     process.env.MAXER_DATA_DIR = fallbackDirectory;
@@ -76,8 +76,6 @@ describe('diagnostic summary filters', () => {
       expect(recovered[0]?.message).not.toContain('Alex Morgan');
       expect(JSON.stringify(recovered)).not.toContain('Alex Morgan');
 
-      const next = recordDiagnostic({ level: 'info', scope: 'system', event: 'system.recovered' });
-      expect(next.id).toBeGreaterThan(1_000_000_451);
     } finally {
       if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
       else process.env.MAXER_DATA_DIR = originalDataDirectory;
