@@ -273,7 +273,7 @@
                 </label>
               </div>
               <label>What would you improve on the next attempt?
-                <textarea rows="2" maxlength="1000" bind:value={draft.answers[question.id]!.selfReview.notes} placeholder="Note missing detail, a clearer example, or a result you need to explain better." />
+                <textarea rows="2" maxlength="1000" bind:value={draft.answers[question.id]!.selfReview.notes} placeholder="Note missing detail, a clearer example, or a result you need to explain better."></textarea>
               </label>
             </div>
           </article>
@@ -391,20 +391,20 @@
       </div>
     </div>
     <label>Overall impression
-      <textarea rows="2" maxlength="1500" bind:value={draft.debrief.overallImpression} placeholder="How did the conversation go? What did you learn about the role and team?" />
+      <textarea rows="2" maxlength="1500" bind:value={draft.debrief.overallImpression} placeholder="How did the conversation go? What did you learn about the role and team?"></textarea>
     </label>
     <div class="interview-form-grid">
       <label>Strongest moment
-        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.strongestMoment} placeholder="Which answer or example landed well?" />
+        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.strongestMoment} placeholder="Which answer or example landed well?"></textarea>
       </label>
       <label>Challenging questions
-        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.challengingQuestions} placeholder="Which questions were difficult or unexpected?" />
+        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.challengingQuestions} placeholder="Which questions were difficult or unexpected?"></textarea>
       </label>
       <label>What to improve
-        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.improvements} placeholder="What would you prepare differently for the next round?" />
+        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.improvements} placeholder="What would you prepare differently for the next round?"></textarea>
       </label>
       <label>Follow-up actions
-        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.followUpActions} placeholder="Record promised materials, names, dates, and next steps. Add confirmed dates to Coming Up." />
+        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.followUpActions} placeholder="Record promised materials, names, dates, and next steps. Add confirmed dates to Coming Up."></textarea>
       </label>
     </div>
   </section>
