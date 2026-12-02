@@ -327,6 +327,7 @@
       }
       void handleRpc(plugin, message as unknown as Record<string, unknown>).then((result) => {
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: true, result });
+        return result;
       }).catch((error) => {
         const exception = error instanceof Error ? error : null;
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: false, error: 'Plugin request failed. Check System diagnostics.' });
