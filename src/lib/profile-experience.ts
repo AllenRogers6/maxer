@@ -45,7 +45,7 @@ export function parseProfileExperience(value: string): ProfileExperienceEntry[] 
   };
 
   for (let lineIndex = 0; lineIndex < sourceLines.length; lineIndex += 1) {
-    const line = sourceLines[lineIndex]!;
+    const line = sourceLines[lineIndex] ?? '';
     const dates = DATE_RANGE.exec(line);
     const outsideDates = dates
       ? (line.slice(0, dates.index) + ' ' + line.slice(dates.index + dates[0].length)).replace(/[\s,|—–-]+/g, ' ').trim()
