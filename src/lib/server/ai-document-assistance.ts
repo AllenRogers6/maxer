@@ -207,14 +207,14 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
   return false;
 }
 
-export function validateFactPreservingRewrite(original: string, revised: string, minimumOverlap = 0.32, factEvidence = original): boolean {
+export function validateFactPreservingRewrite(original: string, revised: string, minimumOverlap = 0.32, factEvidence = original, contextEvidence = ''): boolean {
   if (!original.trim()) return revised.trim() === '';
   if (!revised.trim() || revised.length > Math.ceil(original.length * 1.5) + 120) return false;
   const originalNumbers = quantitativeFacts(original);
   const revisedNumbers = quantitativeFacts(revised);
   const evidenceNumbers = quantitativeFacts(factEvidence);
   if (originalNumbers.some((item) => !revisedNumbers.includes(item)) || revisedNumbers.some((item) => !evidenceNumbers.includes(item))) return false;
-  if (containsNewClaims(revised, factEvidence)) return false;
+  if (containsNewClaims(revised, factEvidence, contextEvidence)) return false;
 
   const sourceTokens = normalizedWords(original);
   const candidateTokens = normalizedWords(revised);
@@ -255,6 +255,7 @@ function getResumeBulletMarker(line: string): string {
 export function validateResumeExperienceRewrite(original: string, revised: string, factEvidence = original): boolean {
   const before = splitDocumentLines(original);
   const after = splitDocumentLines(revised);
+  if (!before.some(isResumeBullet)) return validateFactPreservingRewrite(original, revised, 0.22, factEvidence);
   if (before.length !== after.length) return false;
   for (let index = 0; index < before.length; index += 1) {
     const source = before[index];
@@ -533,7 +534,8 @@ export function validateResumeBuilderSectionRewrite(
   profileEvidence: string,
   selectionOnly = false,
   otherSectionEvidence: string[] = [],
-  requireMeaningfulChange = false
+  requireMeaningfulChange = false,
+  contextEvidence = ''
 ): boolean {
   const limits: Record<string, number> = {
     summary: 5000, skills: 5000, experience: 12000, education: 8000,
@@ -541,13 +543,13 @@ export function validateResumeBuilderSectionRewrite(
   };
   const limit = limits[sectionId] ?? (sectionId.startsWith('custom-') ? 10000 : 0);
   if (!limit || !original.trim() || !revised.trim() || revised.length > limit) return false;
-  if (requireMeaningfulChange && normalizeAiText(original) === normalizeAiText(revised)) return false;
+  if (requireMeaningfulChange && sectionId !== 'skills' && normalizeAiText(original) === normalizeAiText(revised)) return false;
   if (hasCopiedOtherSectionContent(original, revised, otherSectionEvidence)) return false;
   const factEvidence = profileEvidence + '\n' + original;
   if (sectionId === 'skills') return validateSkillListRewrite(original, revised);
   if (!selectionOnly && sectionId === 'experience') return validateResumeExperienceRewrite(original, revised, factEvidence);
-  return validateFactPreservingRewrite(original, revised, selectionOnly ? 0.25 : sectionId === 'summary' ? 0.18 : 0.22, factEvidence) &&
-    !containsNewClaims(revised, factEvidence);
+  return validateFactPreservingRewrite(original, revised, selectionOnly ? 0.25 : sectionId === 'summary' ? 0.18 : 0.22, factEvidence, contextEvidence) &&
+    !containsNewClaims(revised, factEvidence, contextEvidence);
 }
 
 export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInput): Promise<{ content: string; provider: string }> {
@@ -765,7 +767,8 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
         profileEvidence,
         input.selectionOnly,
         otherSectionEvidence,
-        requiresMeaningfulChange
+        requiresMeaningfulChange,
+        [access.targetJob.title, access.targetJob.employerName].filter(Boolean).join('\n')
       )) {
         validationFailureCode = copiedOtherSectionContent
           ? 'copied_other_section_content'
