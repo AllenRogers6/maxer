@@ -1,6 +1,6 @@
 # Electron desktop application
 
-The Electron desktop application packages Maxer's local web interface in a native window and manages the local server, background worker, operating-system database-key storage, system tray, and desktop notifications. It is separate from the portable archive described in [the portable release instructions](../release/README.txt).
+The Electron desktop application packages Maxer's local web interface in a native window and manages the local server, background worker, operating-system database-key storage, system tray, and desktop notifications. Releases provide native installers and separate portable archives; the latter are described in [the portable release instructions](../release/README.txt).
 
 The desktop application remains a single-user, local-first application. Its server binds to loopback; the Electron window does not turn Maxer into a LAN-accessible or hosted service.
 
@@ -18,7 +18,7 @@ Install a release artifact built for your operating system and architecture. The
 
 The package includes the matching Node.js runtime and Playwright Chromium runtime. A separate system Node.js or Chromium installation is not required to run the packaged application. Linux still requires the operating-system libraries and a supported desktop keyring described below.
 
-The build configuration describes available targets; it does not guarantee that every target is published for every release. Use the artifact actually published for your platform.
+The release workflow builds these native targets on matching operating-system runners and publishes them alongside the portable archives. It covers Linux x64, Windows x64, macOS Apple silicon, and macOS Intel. A platform's assets are available only after its package job succeeds; check the release asset list and verify files against `SHA256SUMS` before installing.
 
 ### Building from source
 
@@ -75,7 +75,7 @@ npm run desktop:pack
 
 Artifacts are written to `release-desktop/`. The runtime preparation step downloads the Playwright Chromium build if it is not already present. The packaging tool may also need network access to retrieve its pinned Electron Builder executable. Keep generated runtime and release output out of commits.
 
-Build each platform natively. Do not assume that a Linux build host can produce a correct Windows or macOS installer. Validate the generated artifact on the matching operating system before publishing it.
+Build each platform natively. Do not assume that a Linux build host can produce a correct Windows or macOS installer. The release workflow uses Windows, Linux, Apple-silicon macOS, and Intel macOS runners. The workflow does not configure signing certificates or macOS notarization; validate the actual release's signing status and operating-system prompts before distributing it.
 
 ## First launch and database encryption
 
