@@ -1,4 +1,5 @@
 <script lang="ts">
+  // oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
   import { goto, invalidateAll } from '$app/navigation';
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
