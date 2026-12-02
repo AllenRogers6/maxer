@@ -35,10 +35,10 @@ export const PUT: RequestHandler = async ({ locals, params, request }) => {
     if (!achievement) return json({ error: 'Achievement not found.' }, { status: 404 });
     return json({ achievement }, { headers: { 'cache-control': 'private, no-store' } });
   } catch (cause) {
-    const status = cause instanceof AchievementLibraryError ? cause.status : 400;
-    return json({
-      error: cause instanceof Error ? cause.message : 'Achievement could not be updated.'
-    }, { status });
+    if (cause instanceof AchievementLibraryError) {
+      return json({ error: cause.message }, { status: cause.status });
+    }
+    return json({ error: 'Achievement could not be updated.' }, { status: 500 });
   }
 };
 
