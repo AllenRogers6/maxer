@@ -20,8 +20,6 @@ import {
   saveSourceCapabilityOverrides
 } from './source-access.js';
 
-const getSourceAccessPoliciesForTest = getSourceAccessPolicies;
-
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
 
@@ -141,7 +139,7 @@ describe('source access policy registry', () => {
     expect(result.failed[0]).toMatchObject({ sourceId: first.id, error: 'Duplicate source identifier.' });
     expect(result.failed[1]?.sourceId).toBe('00000000-0000-4000-8000-000000000000');
 
-    const policies = getSourceAccessPoliciesForTest([first.id, second.id]);
+    const policies = getSourceAccessPolicies([first.id, second.id]);
     for (const id of [first.id, second.id]) {
       expect(policies[id]?.status).toBe('approved');
       expect(policies[id]?.capabilities.every((item) => item.allowed && item.permissionBasis === 'written_authorization')).toBe(true);
