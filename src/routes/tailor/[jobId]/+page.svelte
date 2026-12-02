@@ -482,7 +482,7 @@ async function confirmVersion() {
 <section class="panel section">
         <h2>Profile match analysis</h2>
         <p class="fine-print">Tailoring mode: {(analysis.intensity ?? 'standard') === 'extreme' ? 'Extreme' : 'Standard'}</p>
-        <h3>{analysis.skillMatchBasis === 'onet_occupation_profile' ? 'Skills aligned with occupational profile' : 'Confirmed skills found in posting'}</h3>
+        <h3>{analysis.skillMatchBasis === 'onet_occupation_profile' ? 'Skills aligned with occupational profile' : analysis.hasJobDescription ? 'Confirmed skills found in posting' : 'Skills matched to role title'}</h3>
         <p>{analysis.matchedSkills.join(' · ') || 'No matches found.'}</p>
         {#if analysis.skillMatchBasis === 'onet_occupation_profile'}
           <p class="fine-print">This posting has no job description. These skills are prioritized using a local O*NET occupational profile, not employer-stated requirements. Verify them against the actual posting.</p>
