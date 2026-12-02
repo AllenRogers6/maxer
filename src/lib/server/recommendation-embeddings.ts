@@ -310,16 +310,24 @@ export async function embedRecommendationJobsBatch(limit = 12): Promise<{ embedd
   return { embedded: selected.length, remaining };
 }
 
+function parseRecommendationProfileList(value: string | null | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 60) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function embedRecommendationProfile(): Promise<{ embedded: boolean; profileHash: string }> {
   const client = getDatabase().sqlite;
   const preference = client.prepare('SELECT target_titles_json,search_query,required_keywords_json,preferred_keywords_json,preferred_companies_json,recommendation_embedding_dimensions AS dimensions FROM preferences WHERE id=1').get() as {
     target_titles_json: string; search_query: string; required_keywords_json: string; preferred_keywords_json: string; preferred_companies_json: string; dimensions: number;
   } | undefined;
   const resume = client.prepare('SELECT profile_json FROM resume_profiles WHERE id=1 AND confirmed_at IS NOT NULL').get() as { profile_json: string } | undefined;
-  const extract = (value: string | null | undefined): string[] => { try { const parsed: unknown = JSON.parse(value ?? '[]'); return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 60) : []; } catch { return []; } };
   let profile: Record<string, unknown> = {};
   try { const parsed: unknown = JSON.parse(resume?.profile_json ?? '{}'); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) profile = parsed as Record<string, unknown>; } catch { /* Use settings as the only available profile evidence. */ }
-  const skills = extract(Array.isArray(profile.skills) ? JSON.stringify(profile.skills) : typeof profile.skills === 'string' ? JSON.stringify(profile.skills.split(/[,;\n]+/)) : '[]');
+  const skills = parseRecommendationProfileList(Array.isArray(profile.skills) ? JSON.stringify(profile.skills) : typeof profile.skills === 'string' ? JSON.stringify(profile.skills.split(/[,;\n]+/)) : '[]');
   const experience = Array.isArray(profile.experience) ? profile.experience.map((item) => {
     if (!item || typeof item !== 'object') return '';
     const entry = item as Record<string, unknown>;
@@ -335,9 +343,9 @@ export async function embedRecommendationProfile(): Promise<{ embedded: boolean;
     profile.projects, profile.volunteerExperience, profile.awards, profile.languages
   ].filter((value): value is string => typeof value === 'string' && Boolean(value.trim()));
   const text = [
-    ...extract(preference?.target_titles_json), preference?.search_query ?? '',
-    ...extract(preference?.required_keywords_json), ...extract(preference?.preferred_keywords_json),
-    ...extract(preference?.preferred_companies_json), ...skills, ...experience, ...education, ...resumeText
+    ...parseRecommendationProfileList(preference?.target_titles_json), preference?.search_query ?? '',
+    ...parseRecommendationProfileList(preference?.required_keywords_json), ...parseRecommendationProfileList(preference?.preferred_keywords_json),
+    ...parseRecommendationProfileList(preference?.preferred_companies_json), ...skills, ...experience, ...education, ...resumeText
   ].join('\n').slice(0, MAX_TEXT_LENGTH);
   if (text.trim().length < 8) return { embedded: false, profileHash: '' };
   const profileHash = hash(EMBEDDING_PIPELINE_VERSION + '\n' + text);
