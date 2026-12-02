@@ -135,12 +135,12 @@ export function saveSourceAccessDefaults(defaults: SourceAccessDefaults): Source
   return getSourceAccessDefaults();
 }
 
-const TRUSTED_PUBLIC_API_SOURCE_KINDS: readonly SourceKind[] = [
+const TRUSTED_PUBLIC_API_SOURCE_KINDS: ReadonlySet<SourceKind> = new Set([
   'greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor', 'workday', 'smartrecruiters', 'workable', 'personio', 'jobicy', 'remoteok', 'adzuna', 'usajobs', 'careeronestop', 'jooble', 'himalayas'
-];
+]);
 
 export function requiresSourceAccessPolicy(kind: SourceKind): boolean {
-  return !TRUSTED_PUBLIC_API_SOURCE_KINDS.includes(kind);
+  return !TRUSTED_PUBLIC_API_SOURCE_KINDS.has(kind);
 }
 
 export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: SourceKind): string {
