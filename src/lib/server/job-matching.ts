@@ -1024,11 +1024,10 @@ export function scoreStructuredJobMatch(input: {
   }
 
   const roleSkillProfile = !description.trim() ? input.roleSkillProfile : null;
-  if (roleSkillProfile?.skills.length && candidate.skills.length) {
-    const matchedOccupationSkills = roleSkillProfile.skills.flatMap((roleSkill) => {
-      const matchedCandidateSkill = candidate.skills.find((skill) => matchesRequirementPhrase(roleSkill.name, skill));
-      return matchedCandidateSkill ? [{ ...roleSkill, candidateSkill: matchedCandidateSkill }] : [];
-    });
+  if (roleSkillProfile?.skills.length && candidateProfileText.trim()) {
+    const matchedOccupationSkills = roleSkillProfile.skills.filter((roleSkill) =>
+      matchesRequirementPhrase(candidateProfileText, roleSkill.name)
+    );
     const totalImportance = roleSkillProfile.skills.reduce((sum, skill) => sum + Math.max(0, skill.importanceScore), 0);
     const matchedImportance = matchedOccupationSkills.reduce((sum, skill) => sum + Math.max(0, skill.importanceScore), 0);
     const alignment = totalImportance > 0 ? matchedImportance / totalImportance : 0;
@@ -1186,7 +1185,7 @@ export function scoreStructuredJobMatch(input: {
     if (signalScore === null) continue;
     signalScore = Math.max(0, Math.min(100, signalScore));
     const evidenceConfidence = signal.id === 'qualification' ? coverage?.confidence ?? 0
-      : signal.id === 'role' && roleSkillProfile?.skills.length && candidate.skills.length ? 0.65 : 1;
+      : signal.id === 'role' && roleSkillProfile?.skills.length && candidateProfileText.trim() ? 0.65 : 1;
     scoredWeight += signal.weight;
     evidenceWeight += signal.weight * evidenceConfidence;
     weightedScore += signalScore * signal.weight;
