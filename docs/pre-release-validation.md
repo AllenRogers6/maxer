@@ -119,6 +119,49 @@ Use a dedicated test workspace, never a user's real Maxer data directory.
 
 Never test upgrades by overwriting the only copy of a database. Restore into an empty target; the restore script is intentionally non-destructive.
 
+## Reliability and usability validation (workstream 1.1)
+
+The reliability gate covers five areas. A clean typecheck alone is not evidence that the workflows behave correctly.
+
+| Area | Required evidence |
+|---|---|
+| Diagnostics and recovery | Filtered severity/scope summaries; fallback NDJSON recovery after process restart; scoped and global clearing; safe recovery links from error pages |
+| Accessibility | Route-level accessible-name and ARIA-reference audit; keyboard navigation and visible focus; light/dark/custom-theme contrast; responsive overflow checks |
+| Performance | Batched source-health, ingestion-statistics, access-policy, and custom-feed-history reads; SQLite query-plan assertions for history and summary indexes |
+| Import and document workflows | Bounded request streams without requiring Content-Length; strict CSV quoting and row/byte limits; exact-one-file multipart validation; PDF/DOCX package and parser limits |
+| Integration visibility | Managed-source ingestion history and custom RSS/Atom/JSON feed history, including status, duration, job count, detected format, failures, pagination, and bounded retention |
+
+Run the focused 1.1 checks from the release candidate:
+
+```bash
+npx vitest run \
+  src/lib/server/diagnostics.test.ts \
+  src/lib/server/diagnostics-summary.test.ts \
+  src/lib/server/jobs-persistence.test.ts \
+  src/lib/server/custom-feeds.test.ts \
+  src/lib/server/source-ingestion-funnel.test.ts \
+  src/lib/server/source-access.test.ts \
+  src/lib/server/db-performance.test.ts \
+  src/lib/server/api.resumes.test.ts \
+  src/routes/api/jobs/import/bulk/bulk-import-api.test.ts \
+  'src/routes/api/custom-feeds/[id]/history/custom-feed-history-api.test.ts' \
+  src/lib/ui/ui-consistency.test.ts
+
+npm run check
+npm run build
+npm run test:feature-journeys
+```
+
+The full `npm run check:all` remains mandatory. The feature-journey browser test requires the Playwright Chromium installation described in the CI workflow.
+
+Manual acceptance on the release candidate:
+
+1. Generate a diagnostic event while database persistence is unavailable, restart the app, and confirm the fallback event appears in Diagnostics. Clear one subsystem and confirm other subsystem events remain; clear all and confirm the fallback file is empty.
+2. Use the app without a mouse on Jobs, Resumes, Sources, Diagnostics, and the main application workflows. Confirm controls have meaningful names, focus is visible, and dialogs/disclosures can be opened and closed by keyboard.
+3. Add a custom feed, run a successful preview, cause a failed check, and verify both appear in Check history. Load older checks, restart Maxer, and confirm history remains. Verify deleted feeds no longer have history.
+4. Import a CSV containing embedded newlines and escaped quotes, then test malformed quoting, an oversized stream, more than 500 records, and an oversized UTF-8 payload. Upload one valid PDF and DOCX, then reject malformed archives and multipart requests with extra files/fields.
+5. Compare Sources-page load time with a workspace containing many configured sources and feeds before/after the batched-query change. Use the SQLite query-plan tests to confirm the intended indexes are selected; record measurements from the same test dataset and machine.
+
 ## Final release sign-off
 
 A release can move from draft to public only when all are true:
