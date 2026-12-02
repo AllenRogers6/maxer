@@ -628,7 +628,8 @@ export const sourceHealthEvents = sqliteTable('source_health_events', {
   check('source_health_duration_check', sql`${table.durationMs} >= 0`),
   check('source_health_jobs_check', sql`${table.jobsReturned} >= 0 AND ${table.jobsDiscovered} >= 0 AND ${table.jobsFetched} >= 0`),
   index('source_health_history_source_idx').on(table.sourceConfigurationId, table.id),
-  index('source_health_history_run_idx').on(table.searchRunId)
+  index('source_health_history_run_idx').on(table.searchRunId),
+  index('source_health_stats_source_date_idx').on(table.sourceConfigurationId, table.completedAt)
 ]);
 
 export const sourceCrawlState = sqliteTable('source_crawl_state', {
