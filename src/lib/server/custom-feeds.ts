@@ -508,6 +508,38 @@ export function recordCustomFeedCheck(id: string, result: {
   record.immediate();
 }
 
+export function listCustomFeedHealthHistories(feedIds: string[], limit = 5): Record<string, CustomFeedHealthHistoryPage> {
+  if (!feedIds.length) return {};
+  const uniqueIds = [...new Set(feedIds)];
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const rows = getDatabase().sqlite.prepare(`
+    WITH ranked AS (
+      SELECT id, feed_id AS feedId, status, checked_at AS checkedAt,
+        duration_ms AS durationMs, job_count AS jobCount,
+        detected_format AS detectedFormat, error_message AS errorMessage,
+        ROW_NUMBER() OVER (PARTITION BY feed_id ORDER BY id DESC) AS rowNumber
+      FROM custom_feed_health_events
+      WHERE feed_id IN (${placeholders})
+    )
+    SELECT id, feedId, status, checkedAt, durationMs, jobCount, detectedFormat, errorMessage
+    FROM ranked
+    WHERE rowNumber <= ?
+    ORDER BY feedId, id DESC
+  `).all(...uniqueIds, safeLimit + 1) as Array<CustomFeedHealthEvent & { feedId: string }>;
+  const grouped = new Map<string, CustomFeedHealthEvent[]>();
+  for (const row of rows) {
+    const { feedId, ...event } = row;
+    const events = grouped.get(feedId) ?? [];
+    events.push(event);
+    grouped.set(feedId, events);
+  }
+  return Object.fromEntries(uniqueIds.map((id) => {
+    const events = grouped.get(id) ?? [];
+    return [id, { events: events.slice(0, safeLimit), hasMore: events.length > safeLimit }];
+  }));
+}
+
 export function listCustomFeedHealthHistory(feedId: string, limit = 20, beforeId?: number): CustomFeedHealthHistoryPage {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
   const query = beforeId === undefined
