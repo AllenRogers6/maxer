@@ -152,7 +152,7 @@ describe('independent database cluster coordination', () => {
     const membership = ['node-a', 'node-b', 'node-c'];
     const owners = membership.filter((nodeId) => isNodeRendezvousOwner(sourceKey, nodeId, membership, nodes));
     const reverseOwners = membership.toReversed().filter((nodeId) =>
-      isNodeRendezvousOwner(sourceKey, nodeId, membership.slice().reverse(), nodes.toReversed())
+      isNodeRendezvousOwner(sourceKey, nodeId, membership.toReversed(), nodes.toReversed())
     );
     expect(owners).toHaveLength(1);
     expect(reverseOwners).toEqual(owners);

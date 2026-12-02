@@ -44,15 +44,15 @@ import { POST as approveSourcePolicies } from './sources/policies/bulk/+server.j
 import { GET as getVault } from './vault/+server.js';
 
 const routeMocks = vi.hoisted(() => ({
-  autofillReviewedAnswers: vi.fn(),
-  stopBrowser: vi.fn(),
-  autofillProfile: vi.fn(),
-  browserQuestions: vi.fn(),
-  browserReview: vi.fn(),
-  saveBrowserUrl: vi.fn(),
-  submissionPreview: vi.fn(),
-  authenticateExtension: vi.fn(),
-  importJobPosting: vi.fn()
+  autofillReviewedAnswers: vi.fn<typeof import('#lib/server/browser-assistance.js').fillReviewedApplicationAnswers>(),
+  stopBrowser: vi.fn<typeof import('#lib/server/browser-assistance.js').stopApplicationBrowserAssistance>(),
+  autofillProfile: vi.fn<typeof import('#lib/server/browser-assistance.js').autofillConfirmedProfile>(),
+  browserQuestions: vi.fn<typeof import('#lib/server/browser-assistance.js').getApplicationBrowserQuestions>(),
+  browserReview: vi.fn<typeof import('#lib/server/browser-assistance.js').getBrowserFinalApplicationReview>(),
+  saveBrowserUrl: vi.fn<typeof import('#lib/server/browser-assistance.js').setApplicationBrowserAssistanceUrl>(),
+  submissionPreview: vi.fn<typeof import('#lib/server/application-submissions.js').getApplicationSubmissionPreview>(),
+  authenticateExtension: vi.fn<typeof import('#lib/server/browser-extension-connections.js').authenticateBrowserExtension>(),
+  importJobPosting: vi.fn<typeof import('#lib/server/public-pages.js').importJobPostingFromUrl>()
 }));
 
 vi.mock('#lib/server/browser-assistance.js', async (importOriginal) => {

@@ -130,7 +130,7 @@ if (typeof window.__name !== 'function') {
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
     const name = control.getAttribute('name') ?? '';
     const visibleControls = Array.from(container?.querySelectorAll('input:not([type="hidden"]), textarea, select') ?? [])
-      .filter((candidateElement) => isVisible(candidateElement));
+      .filter((visibleControl) => isVisible(visibleControl));
     const isChoice = type === 'radio' || type === 'checkbox';
     const choiceGroup = isChoice && visibleControls.length > 1 && visibleControls.every((item) => {
       const candidate = item as HTMLInputElement;

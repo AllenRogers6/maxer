@@ -84,13 +84,13 @@ import { GET as exportBrowserDebug, DELETE as clearBrowserDebug } from './debug/
 import { GET as getDebugEvents, DELETE as clearDebugEvents } from './debug/events/+server.js';
 
 const routeBoundaries = vi.hoisted(() => ({
-  feedPreview: vi.fn(),
-  runSearch: vi.fn(),
-  importJobPostingFromUrl: vi.fn(),
-  fetchPinnedPublic: vi.fn(),
-  searchCredentialProviderItems: vi.fn(),
-  getPossibleRequirementEvidence: vi.fn(),
-  extractJobRequirementsWithLocalAi: vi.fn()
+  feedPreview: vi.fn<typeof import('#lib/server/custom-feeds.js').previewCustomFeed>(),
+  runSearch: vi.fn<typeof import('#lib/server/jobs.js').runSearch>(),
+  importJobPostingFromUrl: vi.fn<typeof import('#lib/server/public-pages.js').importJobPostingFromUrl>(),
+  fetchPinnedPublic: vi.fn<typeof import('#lib/server/secure-public-fetch.js').fetchPinnedPublic>(),
+  searchCredentialProviderItems: vi.fn<typeof import('#lib/server/credential-providers.js').searchCredentialProviderItems>(),
+  getPossibleRequirementEvidence: vi.fn<typeof import('#lib/server/recommendation-embeddings.js').getPossibleRequirementEvidence>(),
+  extractJobRequirementsWithLocalAi: vi.fn<typeof import('#lib/server/job-requirement-extraction.js').extractJobRequirementsWithLocalAi>()
 }));
 const feedPreview = routeBoundaries.feedPreview;
 vi.mock('#lib/server/custom-feeds.js', async (importOriginal) => {
