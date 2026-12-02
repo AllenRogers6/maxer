@@ -177,7 +177,17 @@ describe('custom feed configuration', () => {
 
     expect(feed.lastCheckedAt).toBe('2026-12-02T12:00:00.000Z');
     expect(feed.lastJobCount).toBe(7);
-    expect(listCustomFeedHealthHistory(feed.id).events).toMatchObject([{
+    recordCustomFeedCheck(feed.id, {
+      checkedAt: '2026-12-02T12:01:00.000Z',
+      durationMs: 15,
+      jobCount: 0,
+      error: '   '
+    });
+    expect(listCustomFeedHealthHistory(feed.id).events[0]).toMatchObject({
+      status: 'failure',
+      errorMessage: 'Feed check failed.'
+    });
+    expect(listCustomFeedHealthHistory(feed.id).events[1]).toMatchObject({
       status: 'success',
       checkedAt: '2026-12-02T12:00:00.000Z',
       durationMs: 340,
