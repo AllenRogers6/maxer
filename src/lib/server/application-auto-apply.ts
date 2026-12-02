@@ -804,7 +804,7 @@ async function executeApplicationAutoApply(input: {
           const profileFill = await autofillConfirmedProfile(applicationId);
           assertApplicationRunActive(activeRun);
           for (const field of profileFill.verifiedFields) profileAutofillFields.add(field);
-          profileAutofillSkips = [...profileAutofillSkips, ...profileFill.skipped];
+          profileAutofillSkips.push(...profileFill.skipped);
           recordBrowserDebug(debugEnabled, 'auto-apply', 'confirmed profile autofill completed', {
             filledCount: profileFill.filledCount,
             fields: profileFill.verifiedFields.join(','),
