@@ -94,20 +94,27 @@ export function matchesRequirementPhrase(text: string, phrase: string): boolean 
 }
 
 export function scoreRequirementEvidence(value: string, signals: RequirementSignal[]): { score: number; matched: string[] } {
+  const uniqueSignals = new Map<string, RequirementSignal>();
+  for (const signal of signals) {
+    const key = canonicalizeRequirement(signal.text);
+    const existing = uniqueSignals.get(key);
+    if (!existing || signal.weight > existing.weight) uniqueSignals.set(key, signal);
+  }
+  const rankedSignals = [...uniqueSignals.values()];
   const tokens = new Set(meaningfulMatchingTokens(value));
   const matched: string[] = [];
   let score = 0;
-  const signalTerms = signals.map((signal) => [...new Set(meaningfulMatchingTokens(signal.text))]);
+  const signalTerms = rankedSignals.map((signal) => [...new Set(meaningfulMatchingTokens(signal.text))]);
   const frequencies = new Map<string, number>();
   for (const terms of signalTerms) {
     for (const term of terms) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
   }
-  for (let index = 0; index < signals.length; index += 1) {
-    const signal = signals[index];
+  for (let index = 0; index < rankedSignals.length; index += 1) {
+    const signal = rankedSignals[index];
     const terms = signalTerms[index];
     if (!signal || !terms) continue;
     if (!terms.length || (terms.length === 1 && !matchesRequirementPhrase(value, signal.text))) continue;
-    const termWeight = (term: string) => 1 + Math.log(1 + signals.length / (frequencies.get(term) ?? 1));
+    const termWeight = (term: string) => 1 + Math.log(1 + rankedSignals.length / (frequencies.get(term) ?? 1));
     const totalWeight = terms.reduce((sum, term) => sum + termWeight(term), 0);
     const matchedWeight = terms.filter((term) => tokens.has(term)).reduce((sum, term) => sum + termWeight(term), 0);
     const coverage = matchedWeight / Math.max(1, totalWeight);

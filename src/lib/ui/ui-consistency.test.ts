@@ -120,7 +120,7 @@ describe('application UI consistency', () => {
   });
 
   it('uses one token owner for static fallbacks and keeps guest preview theme-aware', () => {
-    expect(designStyles).toContain('--mx-background: #F4F7F8');
+    expect(designStyles).toContain('--mx-background: #F6F7F8');
     expect(appStyles).not.toMatch(/--mx-[\w-]+\s*:/);
     expect(appStyles).not.toMatch(/color-scheme:\s*light/);
     expect((appStyles.match(/:root\s*\{/g) ?? [])).toHaveLength(0);

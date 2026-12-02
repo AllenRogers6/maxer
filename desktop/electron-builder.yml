@@ -82,6 +82,9 @@ pacman:
     - libsecret
 mac:
   category: public.app-category.productivity
+  hardenedRuntime: true
+  entitlements: desktop/entitlements.mac.plist
+  entitlementsInherit: desktop/entitlements.mac.inherit.plist
   target:
     - dmg
 win:

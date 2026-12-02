@@ -8,6 +8,7 @@ const themeOverrides = styles('../../routes/theme-overrides.css');
 const shellLayout = styles('../../routes/shell-layout.css');
 const appStyles = styles('../../routes/app.css');
 const layout = styles('../../routes/+layout.svelte');
+const themeTokens = styles('./theme.ts');
 const progressPage = styles('../../routes/progress/+page.svelte');
 
 
@@ -25,6 +26,15 @@ describe('shared design-system contracts', () => {
   it('keeps collapsed navigation and content width synchronized before hydration', () => {
     expect(themeOverrides).toContain('html[data-sidebar-collapsed="true"] .global-nav');
     expect(shellLayout).toContain('html[data-sidebar-collapsed="true"] body:has(.global-nav)');
+  });
+
+  it('keeps the shared visual foundation restrained and surface-led', () => {
+    expect(designSystem).toContain('--mx-radius-control: 8px;');
+    expect(designSystem).toContain('--mx-radius-card: 10px;');
+    expect(designSystem).toContain('--mx-radius-dialog: 16px;');
+    expect(designSystem).not.toContain('border-radius: 20px;');
+    expect(appStyles).not.toContain('radial-gradient(');
+    expect(themeTokens).toContain("'--mx-gradient-surface': selected.surfaceMuted");
   });
 
   it('provides responsive, theme-aware table containers', () => {
@@ -69,7 +79,7 @@ describe('shared design-system contracts', () => {
     for (const token of ['--mx-background', '--mx-surface', '--mx-text', '--mx-muted', '--mx-accent-strong', '--mx-border']) {
       expect(progressPage).toContain(token);
     }
-    expect(progressPage).toContain('background: linear-gradient(120deg, color-mix(in srgb, var(--mx-accent) 10%, var(--mx-surface)), var(--mx-surface))');
+    expect(progressPage).toContain('background: var(--mx-surface);');
     expect(progressPage).not.toContain("background: '#0e272b'");
   });
 });

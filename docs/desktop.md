@@ -1,6 +1,6 @@
 # Electron desktop application
 
-The Electron desktop application packages Maxer's local web interface in a native window and manages the local server, background worker, operating-system database-key storage, system tray, and desktop notifications. Releases provide native installers and separate portable archives; the latter are described in [the portable release instructions](../release/README.txt).
+The Electron desktop application packages Maxer's local web interface in a native window and manages the local server, background worker, operating-system database-key storage, system tray, and desktop notifications. Stable releases provide native installers for each supported desktop platform and a Linux x64 portable archive; see [the portable release instructions](../release/README.txt).
 
 The desktop application remains a single-user, local-first application. Its server binds to loopback; the Electron window does not turn Maxer into a LAN-accessible or hosted service.
 
@@ -18,7 +18,7 @@ Install a release artifact built for your operating system and architecture. The
 
 The package includes the matching Node.js runtime and Playwright Chromium runtime. A separate system Node.js or Chromium installation is not required to run the packaged application. Linux still requires the operating-system libraries and a supported desktop keyring described below.
 
-The release workflow builds these native targets on matching operating-system runners and publishes them alongside the portable archives. It covers Linux x64, Windows x64, macOS Apple silicon, and macOS Intel. A platform's assets are available only after its package job succeeds; check the release asset list and verify files against `SHA256SUMS` before installing.
+The release workflow builds these native targets on matching operating-system runners and publishes the Linux x64 portable archive. It covers Linux x64, Windows x64, macOS Apple silicon, and macOS Intel. Windows and macOS standalone portable sidecar archives are reserved for maintainer testing until their independent signing and notarization process is defined. A platform's assets are available only after its package job succeeds; check the release asset list and verify files against `SHA256SUMS` before installing.
 
 ### Building from source
 
@@ -59,6 +59,7 @@ The package scripts are:
 | `npm run desktop:runtime` | Copy the matching Node runtime and install Playwright Chromium into the desktop runtime directory |
 | `npm run desktop:pack` | Build an unpacked Electron application directory |
 | `npm run desktop:dist` | Build platform installer/distribution artifacts |
+| `npm run desktop:dist:release` | Build native packages with mandatory Windows signing or macOS signing and notarization credentials |
 | `npm run test:desktop` | Run desktop main-process/helper tests |
 | `npm run test:desktop:smoke` | Launch the packaged application and verify setup, routes, PDF preview, navigation, and responsive layouts |
 
@@ -76,7 +77,7 @@ npm run desktop:pack
 
 Artifacts are written to `release-desktop/`. The runtime preparation step downloads the Playwright Chromium build if it is not already present. The packaging tool may also need network access to retrieve its pinned Electron Builder executable. Keep generated runtime and release output out of commits.
 
-Build each platform natively. Do not assume that a Linux build host can produce a correct Windows or macOS installer. The release workflow uses Windows, Linux, Apple-silicon macOS, and Intel macOS runners. The workflow does not configure signing certificates or macOS notarization; validate the actual release's signing status and operating-system prompts before distributing it.
+Build each platform natively. Do not assume that a Linux build host can produce a correct Windows or macOS installer. The release workflow uses Windows, Linux, Apple-silicon macOS, and Intel macOS runners. For public releases, it invokes `npm run desktop:dist:release`, which requires Windows Azure Artifact Signing credentials/identity variables or macOS Developer ID and App Store Connect API-key secrets. The Windows and macOS jobs fail rather than silently publish unsigned native installers when credentials are missing. Configure the values in [the signing strategy](code-signing-and-notarization.md) before creating a public release.
 
 ## First launch and database encryption
 
@@ -156,4 +157,6 @@ Do not send database keys, vault passwords, recovery keys, browser profiles, wor
 - [Database encryption](security/database-at-rest-encryption.md)
 - [Backup and restore](backup-restore.md)
 - [Portable release instructions](../release/README.txt)
+- [Pre-release validation gates](pre-release-validation.md)
+- [Code-signing and notarization strategy](code-signing-and-notarization.md)
 - [Security policy](../SECURITY.md)

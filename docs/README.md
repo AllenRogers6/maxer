@@ -29,6 +29,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Job shortlisting, reasoned decisions, and side-by-side comparison | [Job decisions](job-decisions.md) |
 | Plugin packages and JavaScript SDK | [Plugin development](plugins.md) |
 | Local model setup and AI data controls | [Local AI](local-ai.md) |
+| Shared visual design tokens and component contracts | [UI system](ui-system.md) |
 
 ## Source and operator guides
 
@@ -48,6 +49,9 @@ This index is the maintained entry point for project documentation. Prefer impro
 
 - [Chromium browser extension](../browser-extension/README.md)
 - [Portable release launcher instructions](../release/README.txt)
+- [Pre-release validation gates](pre-release-validation.md)
+- [Code signing and notarization strategy](code-signing-and-notarization.md)
+- [Resume tailoring quality evaluation](resume-tailoring-quality-evaluation.md)
 - [Algorithm inventory and evaluation guidance](algorithm-audit.md)
 - [Junkie form-analysis internals](../src/lib/server/junkie/README.md)
 - [Security review triggers and residual risks](security/threat-model.md)

@@ -8,6 +8,8 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
+  import ProfileExperienceEditor from '#lib/components/ProfileExperienceEditor.svelte';
+  import ProfileSkillsEditor from '#lib/components/ProfileSkillsEditor.svelte';
   export let data: PageData;
   let resumeSearch = '';
   let resumes = [...data.resumes];
@@ -76,13 +78,8 @@
   let reviewStage: 'edit' | 'confirm' = 'edit';
   let reviewAcknowledged = false;
   let extractionLabel = '';
-  let experienceTitle = '';
-  let experienceOrganization = '';
-  let experienceStart = '';
-  let experienceEnd = '';
-  let experienceCurrent = true;
-  let experienceHighlights = '';
-
+  let profileExperienceValid = true;
+  let profileSkillsValid = true;
   function editConfirmedProfile() {
     if (!confirmedProfile) {
       profileDraft = { fullName: '', email: '', phone: '', phoneCountry: '', location: '', summary: '', skills: '', experience: '', education: '', certifications: '', city: '', state: '', postalCode: '', country: '', linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: '', projects: '', volunteerExperience: '', awards: '', languages: '', applicationSource: '' };
@@ -96,41 +93,6 @@
     reviewAcknowledged = false;
     errorMessage = '';
     notice = '';
-  }
-
-  function monthLabel(value: string): string {
-    const [year, month] = value.split('-').map(Number);
-    return new Date(year ?? 0, (month ?? 1) - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-  }
-
-  function appendWorkExperience() {
-    if (!profileDraft) return;
-    errorMessage = '';
-    if (!experienceTitle.trim() || !experienceStart || (!experienceCurrent && !experienceEnd)) {
-      errorMessage = 'Enter the role title and its start and end dates.';
-      return;
-    }
-    if (!experienceCurrent && experienceEnd < experienceStart) {
-      errorMessage = 'The end date must be after the start date.';
-      return;
-    }
-    const title = experienceTitle.trim() + (experienceOrganization.trim() ? ' — ' + experienceOrganization.trim() : '');
-    const dates = monthLabel(experienceStart) + ' – ' + (experienceCurrent ? 'Present' : monthLabel(experienceEnd));
-    const highlights = experienceHighlights.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-      .map((line) => /^[-•*]/.test(line) ? line : '- ' + line);
-    const entry = [title, dates, ...highlights].join('\n');
-    const combined = [profileDraft.experience.trim(), entry].filter(Boolean).join('\n\n');
-    if (combined.length > 12000) {
-      errorMessage = 'This work history would exceed the 12,000-character limit.';
-      return;
-    }
-    profileDraft = { ...profileDraft, experience: combined };
-    experienceTitle = '';
-    experienceOrganization = '';
-    experienceStart = '';
-    experienceEnd = '';
-    experienceCurrent = true;
-    experienceHighlights = '';
   }
 
   function selectFile(event: Event) {
@@ -403,6 +365,32 @@
       </div>
       </DisclosureSection>
 
+      <DisclosureSection
+        id="resume-profile-evidence"
+        title="Evidence used for matching"
+        summary={data.profileEvidence.length + ' structured records from your confirmed profile'}
+        tier="more"
+      >
+        <p class="fine-print">These records are regenerated when you save your profile. Tailoring can link job requirements to individual skills, qualifications, and experience bullets instead of treating your profile as one large text field.</p>
+        {#if data.profileEvidence.some((item) => item.sourceResumeId)}
+          <p class="fine-print">This profile retains a link to an imported resume. Individual entries may have been edited after import; the link records the source document, not independent verification of each claim.</p>
+        {:else}
+          <p class="fine-print">No imported source resume is linked to these profile records.</p>
+        {/if}
+        <div class="profile-evidence-list">
+          {#each data.profileEvidence.filter((item) => item.entryType !== 'experience') as evidence (evidence.id)}
+            <article class="profile-evidence-record">
+              <div>
+                <span class="profile-evidence-section">{evidence.section}</span>
+                <small>{evidence.entryType.replaceAll('_', ' ')}</small>
+              </div>
+              <p>{evidence.sourceText}</p>
+              <small>Record fingerprint · {evidence.evidenceHash.slice(0, 12)}</small>
+            </article>
+          {/each}
+        </div>
+      </DisclosureSection>
+
       <p class="fine-print">This is user-confirmed information. It is stored locally and is not sent to an external service.</p>
     </section>
   {/if}
@@ -427,24 +415,9 @@
         <label for="profile-summary">Professional summary</label>
         <textarea id="profile-summary" bind:value={profileDraft.summary} rows="4" maxlength="5000"></textarea>
         <label for="profile-skills">Skills</label>
-        <textarea id="profile-skills" bind:value={profileDraft.skills} rows="5" maxlength="5000"></textarea>
-        <label for="profile-experience">Work history</label>
-        <textarea id="profile-experience" bind:value={profileDraft.experience} rows="7" maxlength="12000"></textarea>
-        <details class="requirement-accordion">
-          <summary>Add a dated work experience</summary>
-          <p class="muted">Add each role with its dates. Maxer uses date ranges to calculate relevant experience without double-counting overlapping jobs.</p>
-          <div class="form-grid">
-            <label>Job title<input bind:value={experienceTitle} maxlength="120" placeholder="Visual Designer" /></label>
-            <label>Employer<input bind:value={experienceOrganization} maxlength="120" placeholder="Company name" /></label>
-            <label>Start date<input type="month" bind:value={experienceStart} /></label>
-            <label>End date<input type="month" bind:value={experienceEnd} disabled={experienceCurrent} /></label>
-          </div>
-          <label class="check-option"><input type="checkbox" bind:checked={experienceCurrent} /> I currently work here</label>
-          <label>Responsibilities and achievements (one per line)
-            <textarea bind:value={experienceHighlights} rows="3" maxlength="3000" placeholder="Led product design across multiple surfaces&#10;Collaborated with product and engineering teams"></textarea>
-          </label>
-          <button class="secondary" type="button" onclick={appendWorkExperience}>Add to work history</button>
-        </details>
+        <ProfileSkillsEditor bind:value={profileDraft.skills} bind:valid={profileSkillsValid} disabled={busy} />
+        <label>Work history</label>
+        <ProfileExperienceEditor bind:value={profileDraft.experience} bind:valid={profileExperienceValid} disabled={busy} />
         <label for="profile-education">Education</label>
         <textarea id="profile-education" bind:value={profileDraft.education} rows="5" maxlength="8000"></textarea>
         <label for="profile-certifications">Certifications and licenses</label>
@@ -473,7 +446,7 @@
         <label for="profile-application-source">Default application referral/source answer (optional)<input id="profile-application-source" bind:value={profileDraft.applicationSource} maxlength="120" placeholder="Only use when consistently accurate" /></label>
 
         </DisclosureSection>
-        <button class="primary" type="submit" disabled={busy}>Continue to final review</button>
+        <button class="primary" type="submit" disabled={busy || !profileExperienceValid || !profileSkillsValid}>Continue to final review</button>
         <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard extracted draft</button>
       </form>
     </section>
@@ -608,6 +581,13 @@
 </main>
 
 <style>
+.profile-evidence-list { display: grid; gap: 0; }
+.profile-evidence-record { display: grid; gap: 5px; padding: 12px 0; border-top: 1px solid var(--mx-border); }
+.profile-evidence-record > div { display: flex; align-items: baseline; gap: 9px; }
+.profile-evidence-section { color: var(--mx-text); font-size: 11px; font-weight: 700; text-transform: capitalize; }
+.profile-evidence-record p { margin: 0; color: var(--mx-text); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.profile-evidence-record small { color: var(--mx-muted); font-size: 10px; text-transform: capitalize; }
+
   .resume-library-page :global(.ui-page-header) { margin-bottom: 19px; }
   .resume-library-page :global(.ui-page-description) { max-width: 760px; }
   .resume-workflow { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-bottom: 19px; }

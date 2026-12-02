@@ -36,12 +36,12 @@ export const THEME_PRESETS: Record<Exclude<ThemePreset, 'custom'>, { name: strin
 
 const DEFAULT_COLORS: ThemeColors = {
   accent: '#0D9488',
-  background: '#F4F7F8',
+  background: '#F6F7F8',
   surface: '#FFFFFF',
-  surfaceMuted: '#EDF3F3',
-  text: '#152428',
-  muted: '#52666A',
-  border: '#D9E4E3'
+  surfaceMuted: '#F0F2F4',
+  text: '#1B252E',
+  muted: '#5D6974',
+  border: '#DCE2E7'
 };
 
 export function defaultThemePreferences(): ThemePreferences {
@@ -162,12 +162,12 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     : {
         ...DEFAULT_COLORS,
         accent: preset?.accent ?? DEFAULT_COLORS.accent,
-        background: dark ? '#10191D' : '#F4F7F8',
-        surface: dark ? '#182428' : '#FFFFFF',
-        surfaceMuted: dark ? '#202F34' : '#EDF3F3',
-        text: dark ? '#EAF2F2' : '#152428',
-        muted: dark ? '#B1C1C3' : '#52666A',
-        border: dark ? '#33454A' : '#D9E4E3'
+        background: dark ? '#13191E' : '#F6F7F8',
+        surface: dark ? '#1C252C' : '#FFFFFF',
+        surfaceMuted: dark ? '#25313A' : '#F0F2F4',
+        text: dark ? '#E7EDF2' : '#1B252E',
+        muted: dark ? '#ABB8C3' : '#5D6974',
+        border: dark ? '#34424D' : '#DCE2E7'
       };
 
   const readableSurfaces = [selected.background, selected.surface, selected.surfaceMuted];
@@ -208,7 +208,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-shadow': dark ? '0 16px 48px rgb(0 0 0 / 30%)' : '0 12px 36px rgb(21 55 51 / 8%)',
     '--mx-shadow-soft': dark ? '0 6px 22px rgb(0 0 0 / 22%)' : '0 6px 22px rgb(21 55 51 / 5%)',
     '--mx-shadow-popover': dark ? '0 20px 60px rgb(0 0 0 / 42%)' : '0 18px 48px rgb(21 55 51 / 16%)',
-    '--mx-gradient-surface': 'linear-gradient(120deg, ' + selected.surface + ', ' + selected.surfaceMuted + ')',
+    '--mx-gradient-surface': selected.surfaceMuted,
   };
 }
 

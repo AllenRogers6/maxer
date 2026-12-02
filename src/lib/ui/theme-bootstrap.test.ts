@@ -32,6 +32,21 @@ describe('first-paint theme bootstrap', () => {
     expect(bootstrap).toContain("root.dataset.sidebarCollapsed = window.localStorage.getItem('maxer-sidebar-collapsed-v1') === 'true' ? 'true' : 'false'");
   });
 
+  it('starts with the current neutral canvas theme color before the bootstrap runs', () => {
+    expect(appTemplate).toContain('<meta name="theme-color" content="#F6F7F8" />');
+  });
+
+  it('keeps the first-paint color values and surface treatment synchronized with the design system', () => {
+    expect(bootstrap).toContain("background: dark ? '#13191E' : '#F6F7F8'");
+    expect(bootstrap).toContain("surface: dark ? '#1C252C' : '#FFFFFF'");
+    expect(bootstrap).toContain("surfaceMuted: dark ? '#25313A' : '#F0F2F4'");
+    expect(bootstrap).toContain("text: dark ? '#E7EDF2' : '#1B252E'");
+    expect(bootstrap).toContain("muted: dark ? '#ABB8C3' : '#5D6974'");
+    expect(bootstrap).toContain("border: dark ? '#34424D' : '#DCE2E7'");
+    expect(bootstrap).toContain("'--mx-gradient-surface': selected.surfaceMuted");
+    expect(bootstrap).not.toContain('linear-gradient(120deg');
+  });
+
   it('keeps every selectable palette and accent synchronized before hydration', () => {
     for (const [preset, theme] of Object.entries(THEME_PRESETS)) {
       expect(bootstrap).toContain(preset + ": '" + theme.accent + "'");

@@ -1,0 +1,221 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { getDatabase } from './db/index.js';
+import { updateConfirmedResumeProfile } from './resumes.js';
+import { createResumeTailoring } from './resume-tailorings.js';
+import { buildStructuredResumeEntries } from './structured-resume.js';
+import type { ExtractedResumeProfile } from './resume-parsing.js';
+import { deleteWorkspaceData } from './data-management.js';
+
+type BenchmarkCase = {
+  name: string;
+  profile: ExtractedResumeProfile;
+  jobTitle: string;
+  description: string;
+  expectedSkill: string;
+};
+
+const cases: BenchmarkCase[] = [
+  {
+    name: 'customer support',
+    profile: {
+      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '', location: 'Minneapolis, MN',
+      summary: 'Customer support professional with retail experience.',
+      skills: 'Customer service\nScheduling\nMicrosoft Excel\nInventory management',
+      experience: [
+        'Customer Support Associate — Northstar Market', '2022 - 2024',
+        '• Answered customer questions at the service desk.',
+        '• Processed customer transactions and documented requests.',
+        '• Updated inventory and restocked merchandise.'
+      ].join('\n'),
+      education: 'High School Diploma — Northstar High School', certifications: 'CPR and First Aid'
+    },
+    jobTitle: 'Customer Support Associate',
+    description: [
+      'Required:', '• Customer support', '• Scheduling', '• Microsoft Excel',
+      'Preferred:', '• Zendesk',
+      'Responsibilities:', '• Resolve customer questions', '• Document customer interactions',
+      '• Process customer transactions', 'Work authorization required.'
+    ].join('\n'),
+    expectedSkill: 'Customer service'
+  },
+  {
+    name: 'IT help desk',
+    profile: {
+      fullName: 'Morgan Lee', email: 'morgan@example.com', phone: '', location: 'St. Paul, MN',
+      summary: 'Entry-level IT support candidate with hands-on troubleshooting experience.',
+      skills: 'Windows\nActive Directory\nTroubleshooting\nTicket management\nPowerShell',
+      experience: [
+        'IT Support Assistant — Campus Technology Center', '2023 - 2025',
+        '• Troubleshot Windows workstation and printer issues.',
+        '• Resolved support tickets and documented each resolution.',
+        '• Assisted users with account access and password resets.'
+      ].join('\n'),
+      education: 'Associate of Applied Science — Information Technology', certifications: ''
+    },
+    jobTitle: 'IT Help Desk Technician',
+    description: [
+      'Required:', '• Windows support', '• Active Directory', '• Troubleshooting',
+      '• Ticket management', 'Preferred:', '• PowerShell',
+      'Responsibilities:', '• Resolve desktop support incidents', '• Document ticket resolutions'
+    ].join('\n'),
+    expectedSkill: 'Windows'
+  },
+  {
+    name: 'administrative coordination',
+    profile: {
+      fullName: 'Casey Rivera', email: 'casey@example.com', phone: '', location: 'Bloomington, MN',
+      summary: 'Administrative assistant experienced in scheduling and office coordination.',
+      skills: 'Appointment scheduling\nCalendar management\nMicrosoft Excel\nData entry\nWritten communication',
+      experience: [
+        'Administrative Assistant — Lakeside Services', '2021 - 2024',
+        '• Coordinated appointments and maintained shared calendars.',
+        '• Entered customer records and updated spreadsheet reports.',
+        '• Prepared meeting materials and answered incoming calls.'
+      ].join('\n'),
+      education: 'High School Diploma — Lakeside High School', certifications: ''
+    },
+    jobTitle: 'Administrative Coordinator',
+    description: [
+      'Required:', '• Appointment scheduling', '• Microsoft Excel', '• Data entry',
+      'Responsibilities:', '• Maintain calendars', '• Prepare reports and meeting materials'
+    ].join('\n'),
+    expectedSkill: 'Appointment scheduling'
+  },
+  {
+    name: 'warehouse operations',
+    profile: {
+      fullName: 'Riley Chen', email: 'riley@example.com', phone: '', location: 'Maple Grove, MN',
+      summary: 'Warehouse associate experienced in inventory and order fulfillment.',
+      skills: 'Inventory management\nOrder processing\nShipping and receiving\nSafety procedures',
+      experience: [
+        'Warehouse Associate — Northstar Distribution', '2022 - 2025',
+        '• Tracked inventory and reconciled stock discrepancies.',
+        '• Picked, packed, and processed outgoing customer orders.',
+        '• Received deliveries and organized warehouse storage areas.'
+      ].join('\n'),
+      education: 'High School Diploma — Northstar High School', certifications: ''
+    },
+    jobTitle: 'Warehouse Operations Associate',
+    description: [
+      'Required:', '• Inventory management', '• Order processing',
+      'Responsibilities:', '• Pick and pack customer orders', '• Receive and organize deliveries',
+      'Preferred:', '• Forklift certification'
+    ].join('\n'),
+    expectedSkill: 'Inventory management'
+  },
+  {
+    name: 'junior software engineering',
+    profile: {
+      fullName: 'Alex Morgan', email: 'alex@example.com', phone: '', location: 'Minneapolis, MN',
+      summary: 'Junior software developer with project experience building web applications.',
+      skills: 'TypeScript\nJavaScript\nNode.js\nREST APIs\nGit\nReact',
+      experience: [
+        'Software Development Intern — Northstar Labs', '2024 - 2025',
+        '• Built REST API endpoints with Node.js and TypeScript.',
+        '• Added React components and improved form validation.',
+        '• Reviewed pull requests and resolved Git merge conflicts.'
+      ].join('\n'),
+      education: 'Bachelor of Science — Computer Science', certifications: ''
+    },
+    jobTitle: 'Junior Software Engineer',
+    description: [
+      'Required:', '• TypeScript', '• Node.js', '• REST API development', '• Git',
+      'Responsibilities:', '• Build and maintain web application features',
+      '• Review code and resolve defects', 'Preferred:', '• React'
+    ].join('\n'),
+    expectedSkill: 'TypeScript'
+  }
+];
+
+const previousDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+function insertJob(jobTitle: string, description: string): string {
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  getDatabase().sqlite.prepare(
+    "INSERT INTO job_postings (id, canonical_key, title, employer_name, description_text, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)"
+  ).run(id, 'resume-quality-' + id, jobTitle, 'Benchmark Employer', description, now, now);
+  return id;
+}
+
+function lines(value: string): string[] {
+  return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).toSorted();
+}
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-resume-quality-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+afterEach(() => deleteWorkspaceData());
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = previousDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('resume tailoring quality benchmark', () => {
+  for (const benchmark of cases) {
+    it(`preserves evidence and prioritizes relevant material for ${benchmark.name}`, () => {
+      updateConfirmedResumeProfile(benchmark.profile);
+      const jobId = insertJob(benchmark.jobTitle, benchmark.description);
+      const first = createResumeTailoring(jobId, 'standard', 'draft', 'ats');
+      const second = createResumeTailoring(jobId, 'standard', 'draft', 'ats');
+
+      const sourceSkills = lines(benchmark.profile.skills);
+      const outputSkills = lines(first.content.skills);
+      expect(outputSkills).toEqual(sourceSkills);
+      expect(first.analysis.matchedSkills).toContain(benchmark.expectedSkill);
+      expect(first.analysis.matchedSkills.every((skill) => sourceSkills.includes(skill))).toBe(true);
+
+      expect(lines(first.content.experience)).toEqual(lines(benchmark.profile.experience));
+      expect(first.content.summary).toBe(benchmark.profile.summary.trim());
+      expect(first.content.education).toBe(benchmark.profile.education);
+      expect(first.content.certifications).toBe(benchmark.profile.certifications);
+
+      const sourceEntries = buildStructuredResumeEntries(benchmark.profile);
+      const sourceEntryIds = new Set(sourceEntries.map((entry) => entry.id));
+      const sourceBullets = new Set(sourceEntries
+        .filter((entry) => entry.entryType === 'experience_bullet')
+        .map((entry) => entry.sourceText.replace(/^\s*[•●▪◦*-]\s+/, '').trim()));
+
+      expect(first.analysis.experienceEvidence.length).toBeGreaterThan(0);
+      for (const evidence of first.analysis.experienceEvidence) {
+        expect(evidence.sourceEntryId).toBeTruthy();
+        expect(sourceEntryIds.has(evidence.sourceEntryId ?? '')).toBe(true);
+        expect(sourceBullets.has(evidence.text)).toBe(true);
+      }
+
+      for (const requirement of first.analysis.requirementCoverage) {
+        expect(['supported', 'not_supported', 'unknown']).toContain(requirement.status);
+        expect(requirement.supported).toBe(requirement.status === 'supported');
+        if (requirement.status === 'supported') expect(requirement.evidence.length).toBeGreaterThan(0);
+      }
+
+      const budget = first.analysis.changeBudget;
+      expect(budget).toBeDefined();
+      expect(budget!.changedUnits).toBeLessThanOrEqual(budget!.maximumChangedUnits);
+      expect(budget!.maximumChangedUnits).toBe(Math.floor(budget!.totalUnits * budget!.percentageLimit));
+      expect(second.content).toEqual(first.content);
+      expect(second.analysis).toEqual(first.analysis);
+    });
+  }
+
+  it('keeps eligibility requirements in the unknown state until the user supplies an answer', () => {
+    const benchmark = cases[0]!;
+    updateConfirmedResumeProfile(benchmark.profile);
+    const jobId = insertJob(benchmark.jobTitle, benchmark.description);
+    const tailoring = createResumeTailoring(jobId, 'standard', 'draft', 'ats');
+    const eligibility = tailoring.analysis.requirementCoverage.find((item) => item.category === 'eligibility');
+    expect(eligibility).toBeDefined();
+    expect(eligibility).toMatchObject({ supported: false, status: 'unknown' });
+  });
+});

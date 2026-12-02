@@ -40,18 +40,18 @@ See the [development guide](docs/development.md) for test commands and optional 
 
 ## Install a release
 
-Download the release for your operating system and CPU architecture from the [GitHub Releases](https://github.com/AllenRogers6/maxer/releases) page. Review the release notes and verify the downloaded files against the published `SHA256SUMS` file before installing. Native installers and portable archives are published together when the platform build succeeds.
+Download the native installer for your operating system and CPU architecture from the [GitHub Releases](https://github.com/AllenRogers6/maxer/releases) page. Review the release notes and verify the downloaded files against the published `SHA256SUMS` file before installing.
 
-- **Windows x64:** run the NSIS `.exe` installer and follow its prompts, or extract the Windows ZIP to a user-writable folder and run `Start-Maxer.cmd`.
-- **Linux x64:** run the AppImage after making it executable (`chmod +x ./<file>.AppImage`), install the Arch package with `sudo pacman -U ./<file>.pacman`, or extract the portable tarball and run `./start-maxer.sh`. A supported Secret Service keyring or KWallet is required for desktop database-key storage.
-- **macOS Apple silicon:** open the ARM64 DMG and move Maxer to Applications, or extract the ARM64 tarball and open `Start-Maxer.command`.
-- **macOS Intel:** open the x64 DMG and move Maxer to Applications, or extract the x64 tarball and open `Start-Maxer.command`.
+- **Windows x64:** run the signed NSIS `.exe` installer and verify that the displayed publisher matches the Maxer release identity before proceeding.
+- **Linux x64:** run the AppImage after making it executable (`chmod +x ./<file>.AppImage`) or install the Arch package with `sudo pacman -U ./<file>.pacman`. The Linux portable tarball is also provided for advanced/manual installs. A supported Secret Service keyring or KWallet is required for desktop database-key storage.
+- **macOS Apple silicon:** open the ARM64 DMG and move Maxer to Applications. macOS releases are Developer ID signed and notarized; Gatekeeper should accept the downloaded application.
+- **macOS Intel:** open the x64 DMG and move Maxer to Applications. macOS releases are Developer ID signed and notarized; Gatekeeper should accept the downloaded application.
 
-The portable release bundles include their Node.js runtime and Playwright Chromium. Keep the extracted application directory together; do not move or delete files inside it. Maxer stores its workspace separately in the operating system's application-data directory. Back up that data before upgrading or moving to another computer.
+Windows and macOS portable ZIP/tar archives are not part of the stable release because their bundled runtime and native modules do not yet have a separately verified signing/notarization process. The Linux portable bundle includes its Node.js runtime and Playwright Chromium. Keep its extracted directory intact. Maxer stores workspace data separately in the operating system's application-data directory. Back up that data before upgrading or moving to another computer.
 
-Native desktop packages are built on their target operating systems. Code signing and macOS notarization are not configured as release prerequisites, so follow any operating-system trust prompts and verify checksums before running downloaded files. Do not install artifacts built for a different operating system or CPU architecture.
+Native desktop packages are built on their target operating systems. Windows Authenticode signing and macOS Developer ID signing/notarization are required by the release workflow; Linux packages are published with SHA-256 checksums. Do not install artifacts built for a different operating system or CPU architecture.
 
-See [release notes and changes](CHANGELOG.md), [desktop requirements](docs/desktop.md), and [backup and restore](docs/backup-restore.md) before upgrading.
+See [release notes and changes](CHANGELOG.md), [desktop requirements](docs/desktop.md), [backup and restore](docs/backup-restore.md), and the [pre-release validation gates](docs/pre-release-validation.md) before upgrading.
 
 ## Command-line interface
 
