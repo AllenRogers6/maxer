@@ -168,7 +168,7 @@ try {
   await mobileMenu.click();
   await expect(mobileMenu).toHaveAttribute('aria-label', 'Close navigation menu');
   await expect(mobileMenu).toHaveAttribute('aria-expanded', 'true');
-  await expect(primaryNavigation.getByRole('link', { name: 'Job decisions' })).toBeVisible();
+  await expect(primaryNavigation.getByRole('link', { name: 'Decisions' })).toBeVisible();
   await mobileMenu.focus();
   await page.keyboard.press('Escape');
   await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
