@@ -7,7 +7,7 @@ import { detectEmployerBoardFromUrl } from '#lib/server/source-discovery.js';
 import type { RequestHandler } from './$types.js';
 
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
-const MAX_IMPORT_REQUEST_BYTES = MAX_IMPORT_BYTES + 64 * 1024;
+const MAX_IMPORT_REQUEST_BYTES = MAX_IMPORT_BYTES * 6 + 64 * 1024;
 const MAX_IMPORT_ROWS = 500;
 const inputSchema = z.object({
   format: z.enum(['csv', 'bookmarks']),
