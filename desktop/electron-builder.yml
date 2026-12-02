@@ -37,6 +37,7 @@ extraResources:
 linux:
   executableName: maxer
   description: Local-first job search and application workspace.
+  synopsis: Local-first job search and application workspace
   category: Office
   maintainer: Maxer Project
   target:
@@ -51,6 +52,9 @@ linux:
       Type: Application
   syncDesktopName: true
 pacman:
+  synopsis: Local-first job search and application workspace
+  fpm:
+    - "--description=Local-first job search and application workspace"
   depends:
     - gtk3
     - libnotify
