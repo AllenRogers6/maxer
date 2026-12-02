@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 
+const MAX_ACHIEVEMENT_RECORDS = 200;
+
 export const ACHIEVEMENT_CATEGORIES = [
   'work',
   'project',
@@ -146,14 +148,20 @@ export function listAchievementRecords(ownerId: number): AchievementRecord[] {
     'SELECT id,title,category,context,action,result,impact,skills_json AS skillsJson,' +
     'evidence_notes AS evidenceNotes,evidence_url AS evidenceUrl,status,' +
     'created_at AS createdAt,updated_at AS updatedAt ' +
-    'FROM achievement_library WHERE owner_id=? ORDER BY updated_at DESC,created_at DESC,id LIMIT 200'
-  ).all(ownerId) as AchievementRow[];
+    'FROM achievement_library WHERE owner_id=? ORDER BY updated_at DESC,created_at DESC,id LIMIT ?'
+  ).all(ownerId, MAX_ACHIEVEMENT_RECORDS) as AchievementRow[];
   return rows.map(toRecord);
 }
 
 export function createAchievementRecord(ownerId: number, value: unknown): AchievementRecord {
   validateOwner(ownerId);
   const input = normalizeAchievementInput(value);
+  const count = (getDatabase().sqlite.prepare(
+    'SELECT COUNT(*) AS count FROM achievement_library WHERE owner_id=?'
+  ).get(ownerId) as { count: number }).count;
+  if (count >= MAX_ACHIEVEMENT_RECORDS) {
+    throw new AchievementLibraryError('Your achievement library is full. Delete an older record before adding another.', 409);
+  }
   const id = randomUUID();
   const now = new Date().toISOString();
   getDatabase().sqlite.prepare(
