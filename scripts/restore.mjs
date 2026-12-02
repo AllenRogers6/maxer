@@ -130,10 +130,10 @@ function main() {
       (recoveryDirectory ? '\nPrevious workspace retained at: ' + recoveryDirectory : '') + '\n'
     );
   } catch (error) {
-    for (const path of created.reverse()) {
+    for (const path of created.toReversed()) {
       try { unlinkSync(path); } catch {}
     }
-    for (const entry of archived.reverse()) {
+    for (const entry of archived.toReversed()) {
       try { renameSync(entry.recovery, entry.original); } catch {}
     }
     throw error;
