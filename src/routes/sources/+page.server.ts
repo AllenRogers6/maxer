@@ -25,8 +25,9 @@ export const load: PageServerLoad = ({ locals, url }) => {
   const pageSourceIds = sourcePageResult.sources.map((source) => source.id);
   const sourceHealthHistories = listSourceHealthHistories(pageSourceIds, 5);
   const sourceIngestionStats = getSourceIngestionStatsForSources(pageSourceIds, 30);
-  const sourceAccessPolicies = getSourceAccessPolicies(pageSourceIds);
-  const customFeeds = listCustomFeeds();
+  const sourceAccessDefaults = getSourceAccessDefaults();
+  const sourceAccessPolicies = getSourceAccessPolicies(pageSourceIds, sourceAccessDefaults);
+  const customFeeds = listCustomFeeds(sourceAccessDefaults);
   const customFeedHealthHistories = listCustomFeedHealthHistories(customFeeds.map((feed) => feed.id), 5);
   return {
     sources: sourcePageResult.sources.map((source) => ({
@@ -64,7 +65,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     sourceStatus,
     enabledPublicPageSourceIds: listEnabledPublicPageSourceIds(),
     bulkPolicyCandidates: listPendingSourceAccessPolicyCandidates(),
-    sourceAccessDefaults: getSourceAccessDefaults(),
+    sourceAccessDefaults,
     employerBoards: employerBoardDirectory.boards,
     employerBoardTotal: employerBoardDirectory.total,
     employerBoardPageCount: employerBoardDirectory.pageCount,
