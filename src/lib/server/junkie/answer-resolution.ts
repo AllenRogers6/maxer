@@ -106,7 +106,14 @@ export function resolveJunkieAnswer(input: {
   }
 
   valid.sort((left, right) => right.confidence - left.confidence);
-  const selected = valid[0]!;
+  const selected = valid[0];
+  if (!selected) {
+    return {
+      status: invalidReasons.length ? 'invalid' : 'blocked',
+      confidence: 0,
+      reason: invalidReasons[0] ?? 'The answer source did not meet the minimum confidence threshold.'
+    };
+  }
   return {
     status: 'resolved',
     value: selected.candidate.value.trim(),

@@ -170,11 +170,11 @@ export async function advanceToApplicationFormForSession(applicationId: string, 
   }
   const longestLabel = Math.max(...safeCandidates.map((item) => item.label.length));
   const best = safeCandidates.filter((item) => item.label.length === longestLabel);
-  if (best.length !== 1) {
+  const [selected] = best;
+  if (best.length !== 1 || !selected) {
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Apply control selection ambiguous', { candidates: safeCandidates.length }, 'warn');
     throw new BrowserAssistanceError('Multiple equally likely Apply controls were found. Select the correct Apply control manually in the visible browser, then continue Auto Apply.', 409);
   }
-  const selected = best[0]!;
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'opening supported application destination', {
     provider: session.details.provider,
     host: currentUrl.hostname,
@@ -661,11 +661,12 @@ export async function advanceApplicationFormStepForSession(applicationId: string
   }
   const longestLabel = Math.max(...buttons.map((button) => button.label.length));
   const best = buttons.filter((button) => button.label.length === longestLabel);
-  if (best.length !== 1) return { advanced: false, missingFields: [], validationErrors: [] };
+  const [selectedButton] = best;
+  if (best.length !== 1 || !selectedButton) return { advanced: false, missingFields: [], validationErrors: [] };
   const beforeInspection = await session.page.inspect();
   const beforeProgress = await inspectBrowserFormProgress(session.page);
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'advancing application form', { provider: session.details.provider, buttons: buttons.length });
-  await session.page.locator('button, input[type="submit"], [role="button"]').nth(best[0]!.index)
+  await session.page.locator('button, input[type="submit"], [role="button"]').nth(selectedButton.index)
     .click({ timeout: 2000 });
   let afterInspection = beforeInspection;
   let afterProgress = beforeProgress;

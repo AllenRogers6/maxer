@@ -134,6 +134,14 @@ describe('Find My Career assessment', () => {
     expect(pearsonInterestCorrelation({ R: 3, I: 3, A: 3, S: 3, E: 3, C: 3 }, person)).toBeNull();
   });
 
+  it('rejects incomplete and non-finite occupational interest profiles', () => {
+    const person: CareerInterestProfile = { R: 40, I: 32, A: 16, S: 8, E: 16, C: 32 };
+    const incomplete: Partial<CareerInterestProfile> = { I: 32, A: 16, S: 8, E: 16, C: 32 };
+    expect(pearsonInterestCorrelation(person, incomplete)).toBeNull();
+    expect(pearsonInterestCorrelation(person, { ...person, R: Number.NaN })).toBeNull();
+    expect(pearsonInterestCorrelation(person, { ...person, R: Number.POSITIVE_INFINITY })).toBeNull();
+  });
+
   it('compares stated work values without using them as an interest score', () => {
     expect(calculateWorkValueFit(
       Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, 5])),

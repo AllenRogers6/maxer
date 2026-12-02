@@ -359,7 +359,9 @@ export function addCustomFeed(input: {
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This feed URL is already configured.');
     throw error;
   }
-  return getCustomFeed(id)!;
+  const createdFeed = getCustomFeed(id);
+  if (!createdFeed) throw new Error('The custom feed was saved but could not be reloaded.');
+  return createdFeed;
 }
 
 export function saveCustomFeedPermissions(

@@ -115,7 +115,7 @@ function pruneMigrationBackups(directory: string, maximum = 10): void {
       if (!info.isFile() || info.isSymbolicLink()) return [];
       return [{ path, modifiedAt: info.mtimeMs }];
     } catch { return []; }
-  }).sort((left, right) => right.modifiedAt - left.modifiedAt);
+  }).toSorted((left, right) => right.modifiedAt - left.modifiedAt);
   for (const item of retained.slice(Math.max(0, maximum))) rmSync(item.path, { force: true });
 }
 

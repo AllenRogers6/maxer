@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { classifyConfirmedProfileField, type BrowserFormField, type ConfirmedProfileField } from './browser-assistance-profile.js';
+import { classifyConfirmedProfileField, type BrowserFormField } from './browser-assistance-profile.js';
 import { cleanQuestionText, humanizeQuestionName } from './browser-assistance-questions.js';
 import type { ApplicationFormModel } from './application-form-model.js';
 import type { ApplicationFillPlan } from './application-fill-plan.js';
@@ -129,7 +129,7 @@ export function buildBrowserReviewValueFingerprints(
   for (const [key, group] of choices) {
     const fingerprint = createBrowserReviewValueFingerprint(
       secretHex,
-      JSON.stringify([key, group.selected.sort()])
+      JSON.stringify([key, group.selected.toSorted()])
     );
     for (const index of group.indexes) fingerprints.set(index, fingerprint);
   }
@@ -157,6 +157,8 @@ export function buildBrowserReviewFields(
       Boolean(control.groupName || control.name) && Boolean(control.groupLabel);
     const selected = control.answered === true;
     const ignorePerOptionValidity = isChoice && type === 'checkbox' && control.required;
+    const standardValue = standardField ? standardFieldValues.get(index) : undefined;
+    const valueFingerprint = valueFingerprints.get(index);
     const field: BrowserReviewField = {
       label,
       type: tagName === 'input' ? type : tagName,
@@ -167,8 +169,8 @@ export function buildBrowserReviewFields(
           ? selected ? 'manual-review' : control.required ? 'empty' : 'manual-review'
           : control.answered === false || control.valid === false ? 'empty' : 'manual-review',
       invalid: !ignorePerOptionValidity && control.valid === false,
-      ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {}),
-      ...(valueFingerprints.has(index) ? { valueFingerprint: valueFingerprints.get(index)! } : {})
+      ...(standardValue !== undefined ? { value: standardValue.slice(0, 500) } : {}),
+      ...(valueFingerprint !== undefined ? { valueFingerprint } : {})
     };
     const groupKey = isChoice
       ? 'choice:' + type + ':' + (control.groupName || control.name) + ':' + label

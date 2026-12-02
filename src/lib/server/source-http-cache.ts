@@ -24,7 +24,7 @@ const MAX_CACHE_ROWS = 100;
 const CACHE_RETENTION_DAYS = 30;
 
 function cacheKey(url: string, method: string, body: string | null, headers: Headers): string {
-  const requestHeaders = [...headers.entries()].sort(([left], [right]) => left.localeCompare(right));
+  const requestHeaders = [...headers.entries()].toSorted(([left], [right]) => left.localeCompare(right));
   return createHash('sha256').update(JSON.stringify([method, url, body, requestHeaders])).digest('hex');
 }
 

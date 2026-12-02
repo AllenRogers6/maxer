@@ -175,9 +175,9 @@ export function parseInterviewPreparation(value: string | null | undefined): Int
     : base.rounds;
   const answers: Record<string, InterviewQuestionAnswer> = {};
   if (source.answers && typeof source.answers === 'object' && !Array.isArray(source.answers)) {
-    for (const [key, value] of Object.entries(source.answers as Record<string, unknown>).slice(0, 24)) {
-      if (!/^[a-f0-9]{16}$/.test(key) || !value || typeof value !== 'object' || Array.isArray(value)) continue;
-      const item = value as Record<string, unknown>;
+    for (const [key, answerValue] of Object.entries(source.answers as Record<string, unknown>).slice(0, 24)) {
+      if (!/^[a-f0-9]{16}$/.test(key) || !answerValue || typeof answerValue !== 'object' || Array.isArray(answerValue)) continue;
+      const item = answerValue as Record<string, unknown>;
       answers[key] = { answer: boundedString(item.answer, 5000), practiced: item.practiced === true };
     }
   }

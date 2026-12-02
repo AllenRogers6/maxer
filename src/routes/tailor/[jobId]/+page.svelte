@@ -55,8 +55,12 @@ let aiSummaryAccepted = false;
 let aiBulletAccepted: boolean[] = [];
 let aiBulletChanges: Array<{ lineIndex: number; original: string; proposed: string }> = [];
 $: aiBulletChanges = draft && aiSuggestion
-  ? draft.experience.split(/\r?\n/).map((original, lineIndex) => ({ lineIndex, original, proposed: aiSuggestion!.experience.split(/\r?\n/)[lineIndex] ?? original }))
-    .filter((item) => /^\s*[•●▪◦*-]\s+/.test(item.original) && item.original !== item.proposed)
+  ? (() => {
+      const suggestedLines = aiSuggestion.experience.split(/\r?\n/);
+      return draft.experience.split(/\r?\n/).map((original, lineIndex) => ({
+        lineIndex, original, proposed: suggestedLines[lineIndex] ?? original
+      })).filter((item) => /^\s*[•●▪◦*-]\s+/.test(item.original) && item.original !== item.proposed);
+    })()
   : [];
 let intensity: 'standard' | 'extreme' = 'standard';
 let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
@@ -105,8 +109,9 @@ async function saveSnippet(sourceEntryId: string, snippetText: string) {
       body:JSON.stringify({sourceEntryId,snippetText,reviewed:true})
     });
     const result = await response.json() as {snippet?:Snippet; error?:string};
-    if (!response.ok || !result.snippet) throw new Error(result.error ?? 'Snippet could not be saved.');
-    snippets = [result.snippet, ...snippets.filter((item) => item.id !== result.snippet!.id)];
+    const savedSnippet = result.snippet;
+    if (!response.ok || !savedSnippet) throw new Error(result.error ?? 'Snippet could not be saved.');
+    snippets = [savedSnippet, ...snippets.filter((item) => item.id !== savedSnippet.id)];
     snippetReviewed[sourceEntryId] = false;
     notice = 'Reviewed source excerpt saved for reuse.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Snippet could not be saved.'; }
@@ -119,8 +124,9 @@ async function refreshSnippet(id: string) {
       method:'PATCH', headers:{'content-type':'application/json'}, body:JSON.stringify({reviewed:true})
     });
     const result = await response.json() as {snippet?:Snippet; error?:string};
-    if (!response.ok || !result.snippet) throw new Error(result.error ?? 'Snippet could not be refreshed.');
-    snippets = snippets.map((item) => item.id === id ? result.snippet! : item);
+    const refreshedSnippet = result.snippet;
+    if (!response.ok || !refreshedSnippet) throw new Error(result.error ?? 'Snippet could not be refreshed.');
+    snippets = snippets.map((item) => item.id === id ? refreshedSnippet : item);
     notice = 'Source diff reviewed and snippet hash refreshed.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Snippet could not be refreshed.'; }
   finally { busy = false; }
@@ -217,7 +223,8 @@ async function applyAiSuggestions() {
   const lines = draft.experience.split(/\r?\n/);
   const proposed = aiSuggestion.experience.split(/\r?\n/);
   for (let index = 0; index < lines.length; index += 1) {
-    if (aiBulletAccepted[index]) lines[index] = proposed[index] ?? lines[index]!;
+    const currentLine = lines[index];
+    if (aiBulletAccepted[index] && currentLine !== undefined) lines[index] = proposed[index] ?? currentLine;
   }
   draft = {
     ...draft,
@@ -524,12 +531,13 @@ async function confirmVersion() {
         <p class="fine-print">Save an exact excerpt from a confirmed resume entry. Source hashes are checked each time, and a changed source must be reviewed before reuse.</p>
         {#each analysis.experienceEvidence ?? [] as item}
           {#if item.sourceEntryId}
+            {@const sourceEntryId = item.sourceEntryId}
             <div class="source-row">
               <div>
                 <strong>{item.text}</strong>
-                <label class="check-option"><input type="checkbox" bind:checked={snippetReviewed[item.sourceEntryId!]} /> I reviewed this exact source excerpt.</label>
+                <label class="check-option"><input type="checkbox" bind:checked={snippetReviewed[sourceEntryId]} /> I reviewed this exact source excerpt.</label>
               </div>
-              <button class="secondary" type="button" onclick={() => saveSnippet(item.sourceEntryId!, item.text)} disabled={busy || !snippetReviewed[item.sourceEntryId!]}>Save snippet</button>
+              <button class="secondary" type="button" onclick={() => saveSnippet(sourceEntryId, item.text)} disabled={busy || !snippetReviewed[sourceEntryId]}>Save snippet</button>
             </div>
           {/if}
         {/each}
@@ -732,18 +740,21 @@ async function confirmVersion() {
 </DisclosureSection>
     {/if}
     {#if viewingRevision}
+      {@const selectedRevision = viewingRevision}
+      {#if selectedRevision}
       <section class="panel section">
-        <p class="eyebrow">READ-ONLY SNAPSHOT · VERSION {viewingRevision.version}</p>
-        <h2>{viewingRevision.content.targetTitle} · {viewingRevision.content.targetEmployer}</h2>
-        <p class="fine-print">{viewingRevision.status} · {new Date(viewingRevision.createdAt).toLocaleString()} · {viewingRevision.changeNote ?? 'Saved revision'}</p>
-        <h3>{viewingRevision.content.fullName}</h3>
-        <h3>Professional summary</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.summary || 'Not provided'}</pre>
-        <h3>Skills</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.skills || 'Not provided'}</pre>
-        <h3>Work history</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.experience || 'Not provided'}</pre>
-        <h3>Education</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.education || 'Not provided'}</pre>
-        <h3>Certifications</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.certifications || 'Not provided'}</pre>
-        <div class="job-actions"><button class="secondary" type="button" onclick={() => viewingRevision = null}>Close snapshot</button><button class="primary" type="button" onclick={() => restoreRevision(viewingRevision!)} disabled={busy}>Restore as draft</button></div>
+        <p class="eyebrow">READ-ONLY SNAPSHOT · VERSION {selectedRevision.version}</p>
+        <h2>{selectedRevision.content.targetTitle} · {selectedRevision.content.targetEmployer}</h2>
+        <p class="fine-print">{selectedRevision.status} · {new Date(selectedRevision.createdAt).toLocaleString()} · {selectedRevision.changeNote ?? 'Saved revision'}</p>
+        <h3>{selectedRevision.content.fullName}</h3>
+        <h3>Professional summary</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{selectedRevision.content.summary || 'Not provided'}</pre>
+        <h3>Skills</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{selectedRevision.content.skills || 'Not provided'}</pre>
+        <h3>Work history</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{selectedRevision.content.experience || 'Not provided'}</pre>
+        <h3>Education</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{selectedRevision.content.education || 'Not provided'}</pre>
+        <h3>Certifications</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{selectedRevision.content.certifications || 'Not provided'}</pre>
+        <div class="job-actions"><button class="secondary" type="button" onclick={() => viewingRevision = null}>Close snapshot</button><button class="primary" type="button" onclick={() => restoreRevision(selectedRevision)} disabled={busy}>Restore as draft</button></div>
       </section>
+      {/if}
     {/if}
   {/if}
 </main>

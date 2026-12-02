@@ -10,7 +10,6 @@ import {
 } from './application-submission-payload.js';
 
 const APPLICATION_ADAPTER_CONTRACT_VERSION = 1 as const;
-type SubmissionContractState = 'capture-validated' | 'rejected';
 type SubmissionResponseState = 'possible-success' | 'rejected' | 'unknown';
 
 export interface AdapterSubmissionContract {
@@ -165,7 +164,7 @@ function serializeCapturedAdapterSubmission(input: SerializeAdapterSubmissionInp
     return reject('The captured request host does not match the selected ATS adapter.');
   }
   if (input.request.method.toUpperCase() !== contract.request.method) return reject('The captured request method is not supported.');
-  const mediaType = input.request.contentType.split(';', 1)[0]!.trim().toLowerCase();
+  const mediaType = input.request.contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
   if (!(contract.request.encodings as readonly string[]).includes(mediaType)) return reject('The captured request encoding is not supported.');
   if (!isApplicationAdapterApiSubmissionPath(input.adapterId, requestUrl.href)) {
     return reject('The request path is not a recognized application-submission endpoint for this adapter.');

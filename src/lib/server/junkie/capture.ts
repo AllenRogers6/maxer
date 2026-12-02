@@ -346,7 +346,8 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
   }
 
   const groupedQuestions = [...groups.entries()].map(([key, controls]) => {
-    const first = controls[0]!;
+    const first = controls[0];
+    if (!first) throw new Error('Junkie question grouping produced an empty control group.');
     const groupedCheckboxes = first.widget === 'checkbox' && controls.length > 1;
     const questionKind: JunkieQuestionKind = groupedCheckboxes ? 'multi-select' : first.questionKind;
     const prompt = text(first.groupLabel || first.prompt);
@@ -459,7 +460,8 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
     question.controlIds.includes(field.id)
   ));
   const identityInputs = groupedQuestions.map((question, index) => {
-    const controls = questionFields[index]!;
+    const controls = questionFields[index];
+    if (!controls) throw new Error('Junkie question identity alignment failed.');
     const first = controls[0];
     return {
       prompt: question.prompt,
@@ -488,11 +490,14 @@ function questionGroups(fields: readonly JunkieCapturedField[]): JunkieCapturedQ
     semanticCounts.set(identity.semanticKey, (semanticCounts.get(identity.semanticKey) ?? 0) + 1);
   }
   return groupedQuestions.map((question, index) => {
+    const identityInput = identityInputs[index];
+    const baseIdentity = identities[index];
+    if (!identityInput || !baseIdentity) throw new Error('Junkie question identity alignment failed.');
     return {
       ...question,
       ...buildApplicationQuestionIdentity({
-        ...identityInputs[index]!,
-        duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1
+        ...identityInput,
+        duplicateSemanticIdentity: (semanticCounts.get(baseIdentity.semanticKey) ?? 0) > 1
       })
     };
   });
@@ -798,7 +803,9 @@ export function validateJunkieFillTargets(
     if (matches.length !== 1) {
       return { valid: false, reason: 'The current scan could not uniquely identify every requested control.' };
     }
-    fields.push(matches[0]!);
+    const [match] = matches;
+    if (!match) return { valid: false, reason: 'The current scan could not uniquely identify every requested control.' };
+    fields.push(match);
   }
 
   if (fields.some((field) => !field.identityStable || field.ambiguousIdentity)) {

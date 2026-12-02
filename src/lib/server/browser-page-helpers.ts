@@ -92,9 +92,9 @@ function installPageHelpers(): void {
   };
   const cleanLabel = (value: string) => value.replace(/\s*\*+\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const uniqueLabels = (values: string[]) => [...new Map(values.map((value) => cleanLabel(value))
-    .filter(Boolean).map((value) => [value.toLocaleLowerCase(), value])).values()];
-  const extractFieldMetadataUncached = (element: Element): BrowserPageFieldMetadata => {
-    const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    .filter(Boolean).map((labelValue) => [labelValue.toLocaleLowerCase(), labelValue])).values()];
+  const extractFieldMetadataUncached = (controlElement: Element): BrowserPageFieldMetadata => {
+    const control = controlElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
     const tagName = control.tagName.toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) return { label: '', groupLabel: '', required: false };
     const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
@@ -126,7 +126,7 @@ function installPageHelpers(): void {
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
     const name = control.getAttribute('name') ?? '';
     const visibleControls = Array.from(container?.querySelectorAll('input:not([type="hidden"]), textarea, select') ?? [])
-      .filter((element) => isVisible(element));
+      .filter((controlElement) => isVisible(controlElement));
     const isChoice = type === 'radio' || type === 'checkbox';
     const choiceGroup = isChoice && visibleControls.length > 1 && visibleControls.every((item) => {
       const candidate = item as HTMLInputElement;

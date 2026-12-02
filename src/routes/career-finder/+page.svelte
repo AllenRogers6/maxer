@@ -66,14 +66,16 @@
   let saving = false;
   let errorMessage = '';
   $: assessmentStepCount = CAREER_QUESTION_GROUPS.length + 2;
-  $: currentGroup = CAREER_QUESTION_GROUPS[Math.min(step, CAREER_QUESTION_GROUPS.length - 1)]!;
+  const firstCareerQuestionGroup = CAREER_QUESTION_GROUPS[0];
+  if (!firstCareerQuestionGroup) throw new Error('Career assessment question groups are not configured.');
+  $: currentGroup = CAREER_QUESTION_GROUPS[Math.min(step, CAREER_QUESTION_GROUPS.length - 1)] ?? firstCareerQuestionGroup;
   $: answeredCount = Object.keys(ratings).length;
   $: answeredValueCount = Object.keys(workValueRatings).length;
   $: answeredTotal = answeredCount + answeredValueCount;
   $: interestScaleMax = assessment?.answers.instrumentVersion === CAREER_ASSESSMENT_INSTRUMENT_VERSION ? 40 : 5;
   $: leadingInterests = assessment
     ? CAREER_INTERESTS.map((interest) => ({ ...interest, score: assessment?.interests[interest.code] ?? 0 }))
-      .sort((left, right) => right.score - left.score)
+      .toSorted((left, right) => right.score - left.score)
       .filter((interest, index, ranked) => index < 3 || interest.score === ranked[2]?.score)
     : [];
   $: rankingWeightTotal = CAREER_RANKING_FACTORS.reduce((total, factor) => total + rankingWeights[factor.code], 0);
@@ -245,10 +247,18 @@
       errorMessage = 'O*NET guidance flags a profile with every activity marked Strongly dislike as potentially invalid. Review your answers before continuing.';
       return;
     }
+    const workValueEntries = CAREER_WORK_VALUES.flatMap(({ code }) => {
+      const rating = workValueRatings[code];
+      return typeof rating === 'number' && Number.isFinite(rating) ? [[code, rating] as const] : [];
+    });
+    if (workValueEntries.length !== CAREER_WORK_VALUES.length) {
+      errorMessage = 'Answer every work-values question before saving your assessment.';
+      return;
+    }
     const answers: CareerAssessmentAnswers = {
       instrumentVersion: CAREER_ASSESSMENT_INSTRUMENT_VERSION,
       ratings,
-      workValues: Object.fromEntries(CAREER_WORK_VALUES.map((value) => [value.code, workValueRatings[value.code]!])) as NonNullable<CareerAssessmentAnswers['workValues']>,
+      workValues: Object.fromEntries(workValueEntries) as NonNullable<CareerAssessmentAnswers['workValues']>,
       educationLevel,
       trainingCommitment,
       minimumAnnualPay: Math.max(0, Math.min(400000, Math.round(Number(minimumAnnualPay) || 0))),
@@ -265,10 +275,11 @@
         body: JSON.stringify(answers)
       });
       const payload = await response.json() as { assessment?: typeof assessment; error?: string };
-      if (!response.ok || !payload.assessment) throw new Error(payload.error ?? 'Your assessment could not be saved.');
-      assessment = payload.assessment;
-      assessments = [payload.assessment, ...assessments.filter((item) => item.id !== payload.assessment!.id)]
-        .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+      const savedAssessment = payload.assessment;
+      if (!response.ok || !savedAssessment) throw new Error(payload.error ?? 'Your assessment could not be saved.');
+      assessment = savedAssessment;
+      assessments = [savedAssessment, ...assessments.filter((item) => item.id !== savedAssessment.id)]
+        .toSorted((left, right) => right.createdAt.localeCompare(left.createdAt));
       editingAssessmentId = null;
       started = false;
       step = 0;
@@ -284,8 +295,8 @@
     return value === null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
   }
 
-  function taskReactionText(ratings: CareerTaskRatings) {
-    const summary = summarizeCareerTaskRatings(ratings);
+  function taskReactionText(taskRatings: CareerTaskRatings) {
+    const summary = summarizeCareerTaskRatings(taskRatings);
     return summary.rated
       ? summary.appealing + ' appealing · ' + summary.unsure + ' unsure · ' + summary.notForMe + ' not for me (' + summary.rated + ' rated)'
       : 'Not rated yet';
@@ -672,8 +683,9 @@
             <div class="career-match-factor-list">
               {#if match.rankingCoverage !== undefined}<span>Evidence coverage: {match.rankingCoverage}%</span>{/if}
               {#each CAREER_RANKING_FACTORS as factor (factor.code)}
-                {#if (assessment.answers.rankingWeights?.[factor.code] ?? 0) > 0 && match.rankingFactors && match.rankingFactors[factor.code] !== null && match.rankingFactors[factor.code] !== undefined}
-                  <span>{factor.label}: {Math.round(match.rankingFactors[factor.code]!)}/100</span>
+                {@const factorScore = match.rankingFactors?.[factor.code]}
+                {#if (assessment.answers.rankingWeights?.[factor.code] ?? 0) > 0 && typeof factorScore === 'number' && Number.isFinite(factorScore)}
+                  <span>{factor.label}: {Math.round(factorScore)}/100</span>
                 {/if}
               {/each}
             </div>

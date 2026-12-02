@@ -105,7 +105,7 @@ export function heartbeatWorker(workerId: string, startedAt: string): void {
 function sourceHostKey(kind: string, identifier: string): string {
   if (kind === 'rippling') return 'api.rippling.com';
   if (kind === 'jazzhr') return 'app.jazz.co';
-  if (kind === 'workday') return identifier.split('/')[0]!.toLowerCase();
+  if (kind === 'workday') return identifier.split('/')[0]?.toLowerCase() ?? '';
   if (kind === 'public_page' || ['bamboohr','paylocity','ukg','oracle_recruiting','successfactors','icims','neogov'].includes(kind)) return new URL(identifier).hostname.toLowerCase();
   const endpointHost = getSourceAdapter(kind as SourceKind).endpointHost.toLowerCase();
   return endpointHost.startsWith('*.') ? endpointHost.slice(2) : endpointHost;

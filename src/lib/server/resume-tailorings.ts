@@ -575,8 +575,7 @@ const PROFILE_STALENESS_FIELDS = [
 ] as const;
 
 function profileSnapshotFingerprint(profile: ExtractedResumeProfile): string {
-  const value = profile as unknown as Record<string, unknown>;
-  return JSON.stringify(PROFILE_STALENESS_FIELDS.map((field) => [field, String(value[field] ?? '')]));
+  return JSON.stringify(PROFILE_STALENESS_FIELDS.map((field) => [field, String(profile[field] ?? '')]));
 }
 
 function attachStaleness(record: ResumeTailoring, row: TailoringRow): ResumeTailoring {

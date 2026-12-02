@@ -141,13 +141,16 @@ function getGeoNamesCentroids(): Map<string, Coordinates> {
 function resolveGeoNamesCity(value: string): Coordinates | null {
   const parts = value.trim().replace(/\([^)]*\)/g, '').split(',').map((part) => part.trim()).filter(Boolean);
   if (parts.length < 2) return null;
-  const region = parts[parts.length - 1]!;
+  const region = parts.at(-1);
+  const cityPart = parts[0];
+  if (!region || !cityPart) return null;
   const country = getCountryCode(region);
   if (!country) return null;
+  const adminPart = parts.length >= 3 ? parts.at(-2) : undefined;
   const admin = country === 'US' && US_STATE_CODES.has(normalizeCityName(region).toUpperCase())
     ? normalizeCityName(region).toUpperCase()
-    : parts.length >= 3 ? parts[parts.length - 2]!.toUpperCase() : '';
-  const city = normalizeCityName(parts[0]!);
+    : adminPart?.toUpperCase() ?? '';
+  const city = normalizeCityName(cityPart);
   const points = getGeoNamesCentroids();
   return (admin ? points.get(city + '|' + country + '|' + admin) : undefined)
     ?? points.get(city + '|' + country)
@@ -237,7 +240,7 @@ export function nearbyUsPostalCodes(
   const nearby = [...getZipCentroids().entries()]
     .map(([zip, coordinates]) => ({ zip, distance: distanceMiles(origin, coordinates) }))
     .filter((item) => item.distance <= radius && item.zip !== centerZip)
-    .sort((a, b) => a.distance - b.distance || a.zip.localeCompare(b.zip))
+    .toSorted((a, b) => a.distance - b.distance || a.zip.localeCompare(b.zip))
     .slice(0, Math.max(0, safeLimit - (centerZip ? 1 : 0)))
     .map((item) => item.zip);
   return [...(centerZip ? [centerZip] : []), ...nearby].slice(0, safeLimit);

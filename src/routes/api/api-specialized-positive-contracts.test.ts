@@ -46,25 +46,25 @@ import { POST as postExtensionBulkImport } from './extension/jobs/import/bulk/+s
 import { DELETE as deleteManagedLocalAi } from './local-ai/managed/+server.js';
 import { POST as postApplicationAttachments } from './applications/[id]/browser-assistance/attachments/+server.js';
 
-const answerBoundary = vi.hoisted(() => ({ questions: vi.fn<(...args: any[]) => any>(), save: vi.fn<(...args: any[]) => any>() }));
+const answerBoundary = vi.hoisted(() => ({ questions: vi.fn(), save: vi.fn() }));
 
 const boundaries = vi.hoisted(() => ({
-  rerank: vi.fn<(...args: any[]) => any>(),
-  searchModels: vi.fn<(...args: any[]) => any>(),
-  discoverResources: vi.fn<(...args: any[]) => any>(),
-  discoverLocalAiFiles: vi.fn<(...args: any[]) => any>(),
-  adoptLocalAiFiles: vi.fn<(...args: any[]) => any>(),
-  testLocalAi: vi.fn<(...args: any[]) => any>(),
-  startLocalAiInstall: vi.fn<(...args: any[]) => any>(),
-  startCommunityModelInstall: vi.fn<(...args: any[]) => any>(),
-  collectPublicPageJobs: vi.fn<(...args: any[]) => any>(),
-  benchmarkEmbeddings: vi.fn<(...args: any[]) => any>(),
-  installRecommendationSemanticAssets: vi.fn<(...args: any[]) => any>(),
-  testRecommendationEmbedding: vi.fn<(...args: any[]) => any>(),
-  attachSelectedDocuments: vi.fn<(...args: any[]) => any>(),
-  removeManagedLocalAiFiles: vi.fn<(...args: any[]) => any>(),
-  getLocalAiOverview: vi.fn<(...args: any[]) => any>(),
-  rewriteResumeSection: vi.fn<(...args: any[]) => any>()
+  rerank: vi.fn(),
+  searchModels: vi.fn(),
+  discoverResources: vi.fn(),
+  discoverLocalAiFiles: vi.fn(),
+  adoptLocalAiFiles: vi.fn(),
+  testLocalAi: vi.fn(),
+  startLocalAiInstall: vi.fn(),
+  startCommunityModelInstall: vi.fn(),
+  collectPublicPageJobs: vi.fn(),
+  benchmarkEmbeddings: vi.fn(),
+  installRecommendationSemanticAssets: vi.fn(),
+  testRecommendationEmbedding: vi.fn(),
+  attachSelectedDocuments: vi.fn(),
+  removeManagedLocalAiFiles: vi.fn(),
+  getLocalAiOverview: vi.fn(),
+  rewriteResumeSection: vi.fn()
 }));
 
 vi.mock('#lib/server/local-ai-reranker.js', async (importOriginal) => {

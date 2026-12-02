@@ -73,7 +73,7 @@
       || (applicationStatusFilter === 'active' && !['rejected', 'withdrawn', 'closed'].includes(application.status))
       || application.status === applicationStatusFilter;
     return matchesQuery && matchesStatus;
-  }).sort((left, right) => {
+  }).toSorted((left, right) => {
     if (applicationSort === 'oldest_activity') return Date.parse(latestActivityAt(left)) - Date.parse(latestActivityAt(right));
     if (applicationSort === 'company_az') return left.employerName.localeCompare(right.employerName) || left.title.localeCompare(right.title);
     if (applicationSort === 'follow_up') {
@@ -127,7 +127,7 @@
   let browserAssistanceStatusBusyId = '';
   let browserAccountInputs: Record<string, string> = Object.fromEntries(data.applications.map((application) => {
     const matching = data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled');
-    return [application.id, matching.length === 1 ? matching[0]!.id : ''];
+    return [application.id, matching.length === 1 ? matching[0]?.id ?? '' : ''];
   }));
   type AutoApplyState = NonNullable<PageData['applications'][number]['autoApplyState']>;
   let autoApplyStateOverrides: Record<string, AutoApplyState> = {};
@@ -200,17 +200,22 @@
   }
 
   function updateResumeChoice(id: string, value: string) {
-    materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, resumeChoice: value } };
+    const current = materialInputs[id];
+    if (!current) return;
+    materialInputs = { ...materialInputs, [id]: { ...current, resumeChoice: value } };
   }
 
   function updateMaterialField(id: string, field: 'coverLetterId', value: string) {
-    materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, [field]: value } };
+    const current = materialInputs[id];
+    if (!current) return;
+    materialInputs = { ...materialInputs, [id]: { ...current, [field]: value } };
   }
 
   function toggleMaterialAttachment(id: string, documentId: string, checked: boolean) {
-    const current = materialInputs[id]!.attachmentIds;
-    const attachmentIds = checked ? [...new Set([...current, documentId])] : current.filter((item) => item !== documentId);
-    materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, attachmentIds } };
+    const current = materialInputs[id];
+    if (!current) return;
+    const attachmentIds = checked ? [...new Set([...current.attachmentIds, documentId])] : current.attachmentIds.filter((item) => item !== documentId);
+    materialInputs = { ...materialInputs, [id]: { ...current, attachmentIds } };
   }
 
   async function performReviewAction(id: string, action: 'edit' | 'approve' | 'cancel'): Promise<boolean> {
@@ -851,6 +856,26 @@
     useSavedAnswers = { ...useSavedAnswers, [applicationId]: { ...useSavedAnswers[applicationId], [questionId]: false } };
   }
 
+  function setUseSavedAnswer(applicationId: string, questionId: string, checked: boolean): void {
+    const current = useSavedAnswers[applicationId] ?? {};
+    useSavedAnswers = {
+      ...useSavedAnswers,
+      [applicationId]: { ...current, [questionId]: checked }
+    };
+  }
+
+  function setQuestionReviewed(applicationId: string, questionId: string, reviewed: boolean): void {
+    const current = questionDrafts[applicationId]?.[questionId];
+    if (!current) return;
+    questionDrafts = {
+      ...questionDrafts,
+      [applicationId]: {
+        ...(questionDrafts[applicationId] ?? {}),
+        [questionId]: { ...current, reviewed }
+      }
+    };
+  }
+
   function questionAnswerOptions(value: string): string[] {
     return value.split(/[\r\n;]+/).map((item) => item.trim()).filter(Boolean);
   }
@@ -1292,12 +1317,14 @@
             </details>
             <DisclosureSection id={'applications-documents-' + application.id} title="More options" summary="Choose the resume and cover letter for this role" tier="more">
 <section class="application-preparation" id={'application-materials-' + application.id} aria-label="Selected application documents">
+              {#if materialInputs[application.id]}
+                {@const materialInput = materialInputs[application.id]}
               <div class="preparation-heading">
                 <h4>Documents and attachments</h4>
                 <span>{application.preparation.selectedDocuments.attachments.length} attachment(s)</span>
               </div>
               <label>Resume to submit
-                <select value={materialInputs[application.id]!.resumeChoice} onchange={(event) => updateResumeChoice(application.id, event.currentTarget.value)} disabled={savingPreparationId === application.id}>
+                <select value={materialInput.resumeChoice} onchange={(event) => updateResumeChoice(application.id, event.currentTarget.value)} disabled={savingPreparationId === application.id}>
                   <option value="">Select one resume</option>
                   <optgroup label="Original resumes">
                     {#each application.preparation.resumes as resume (resume.id)}
@@ -1313,10 +1340,10 @@
               </label>
               <p class="fine-print">Only the selected resume is submitted. A tailored version replaces the original for this application.</p>
               {#if application.preparation.tailorings.length}
-                <p class="fine-print"><a class="text-link" href={'/tailor/' + application.jobPostingId + '?tailoring=' + encodeURIComponent(application.preparation.selection.tailoringId ?? application.preparation.tailorings[0]!.id)}>Review a tailored resume</a></p>
+                <p class="fine-print"><a class="text-link" href={'/tailor/' + application.jobPostingId + '?tailoring=' + encodeURIComponent(application.preparation.selection.tailoringId ?? application.preparation.tailorings[0]?.id ?? '')}>Review a tailored resume</a></p>
               {/if}
               <label>Cover letter
-                <select value={materialInputs[application.id]!.coverLetterId} onchange={(event) => updateMaterialField(application.id, 'coverLetterId', event.currentTarget.value)} disabled={savingPreparationId === application.id}>
+                <select value={materialInput.coverLetterId} onchange={(event) => updateMaterialField(application.id, 'coverLetterId', event.currentTarget.value)} disabled={savingPreparationId === application.id}>
                   <option value="">No cover letter selected</option>
                   {#each application.preparation.coverLetters as letter (letter.id)}
                     <option value={letter.id}>{letter.label}</option>
@@ -1324,9 +1351,9 @@
                 </select>
               </label>
               <p class="fine-print">Select up to 10 additional PDF or DOCX files as attachments. Upload or manage stored files in <a class="text-link" href="/resumes">Resume documents</a>.</p>
-              {#each application.preparation.resumes.filter((resume) => materialInputs[application.id]!.resumeChoice !== 'original:' + resume.id) as resume (resume.id)}
+              {#each application.preparation.resumes.filter((resume) => materialInput.resumeChoice !== 'original:' + resume.id) as resume (resume.id)}
                 <label class="check-option">
-                  <input type="checkbox" checked={materialInputs[application.id]!.attachmentIds.includes(resume.id)} onchange={(event) => toggleMaterialAttachment(application.id, resume.id, event.currentTarget.checked)} disabled={savingPreparationId === application.id} />
+                  <input type="checkbox" checked={materialInput.attachmentIds.includes(resume.id)} onchange={(event) => toggleMaterialAttachment(application.id, resume.id, event.currentTarget.checked)} disabled={savingPreparationId === application.id} />
                   <span>{resume.filename} · {formatFileSize(resume.sizeBytes)}</span>
                 </label>
               {/each}
@@ -1337,6 +1364,9 @@
                 <p class="fine-print">No resume selected. Auto Apply will only request one when the employer form requires it.</p>
               {/if}
             </section>
+              {:else}
+                <p class="fine-print">Document selections are unavailable for this application. Reload the page before changing its materials.</p>
+              {/if}
 </DisclosureSection>
             <DisclosureSection id={'applications-review-' + application.id} title="Advanced review" summary="Inspect readiness, profile values, and unresolved items" tier="advanced" description="Review every value and document before opening or preparing an employer application. Maxer never invents eligibility or screening answers.">
 <section class="application-preparation" aria-label="Application review">
@@ -1492,7 +1522,8 @@
                 <button class="secondary" type="button" disabled={Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open / restore assisted browser'}</button>
               {/if}
               {#if browserAutofillResults[application.id]}
-                {@const autofillResult = browserAutofillResults[application.id]!}
+                {@const autofillResult = browserAutofillResults[application.id]}
+                {#if autofillResult}
                 <section class="application-preparation" aria-label="Profile autofill results" role="status">
                   <div class="preparation-heading">
                     <h4>Profile autofill results</h4>
@@ -1521,6 +1552,7 @@
                   {/if}
                   <p class="fine-print">Checked {new Date(autofillResult.verifiedAt).toLocaleString()}.</p>
                 </section>
+                {/if}
               {/if}
               {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'paused'}
                 <section class="application-preparation" aria-label="Browser session manual attention" role="alert">
@@ -1541,21 +1573,23 @@
 
 
           {#if finalApplicationReviews[application.id]}
+            {@const finalReview = finalApplicationReviews[application.id]}
+            {#if finalReview}
             <DisclosureSection id={'applications-final-review-' + application.id} title="Advanced" summary="Inspect visible employer fields and attachments" tier="advanced" description="Confirm the employer, role, answers, and documents yourself before taking action on the employer site.">
 <section class="application-preparation" aria-label="Final employer application review">
               <div class="preparation-heading">
                 <h4>Final application review</h4>
                 <span>Read-only snapshot</span>
               </div>
-              <p><strong>Employer:</strong> {finalApplicationReviews[application.id]!.employerName}</p>
-              <p><strong>Role:</strong> {finalApplicationReviews[application.id]!.role}</p>
-              <p class="fine-print"><strong>Employer page:</strong> {finalApplicationReviews[application.id]!.pageUrl}</p>
-              <p class="fine-print">Refreshed {new Date(finalApplicationReviews[application.id]!.reviewedAt).toLocaleString()}. This is a snapshot of the current page; refresh it after changing fields or attachments.</p>
+              <p><strong>Employer:</strong> {finalReview.employerName}</p>
+              <p><strong>Role:</strong> {finalReview.role}</p>
+              <p class="fine-print"><strong>Employer page:</strong> {finalReview.pageUrl}</p>
+              <p class="fine-print">Refreshed {new Date(finalReview.reviewedAt).toLocaleString()}. This is a snapshot of the current page; refresh it after changing fields or attachments.</p>
               <h5>Visible application fields</h5>
               <p class="fine-print">Maxer reports whether standard contact/profile fields are populated, but does not display their contents. Screening, eligibility, legal declarations, choice controls, and custom answers are marked for your manual review; Maxer does not inspect their values or selections.</p>
-              {#if finalApplicationReviews[application.id]!.fields.length}
+              {#if finalReview.fields.length}
                 <ul class="preparation-list">
-                  {#each finalApplicationReviews[application.id]!.fields as field, index}
+                  {#each finalReview.fields as field, index}
                     <li>
                       <strong>{field.label}</strong>
                       <span class="fine-print"> · {field.type}{field.required ? ' · Required' : ''} · {
@@ -1567,13 +1601,13 @@
               {:else}
                 <p class="fine-print">No visible enabled application fields were detected on this page.</p>
               {/if}
-              {#if finalApplicationReviews[application.id]!.additionalFieldCount > 0}
-                <p class="fine-print">{finalApplicationReviews[application.id]!.additionalFieldCount} additional visible field(s) were omitted from this summary. Review the employer page directly.</p>
+              {#if finalReview.additionalFieldCount > 0}
+                <p class="fine-print">{finalReview.additionalFieldCount} additional visible field(s) were omitted from this summary. Review the employer page directly.</p>
               {/if}
               <h5>Attachments</h5>
-              {#if finalApplicationReviews[application.id]!.attachments.length}
+              {#if finalReview.attachments.length}
                 <ul class="preparation-list">
-                  {#each finalApplicationReviews[application.id]!.attachments as attachment}
+                  {#each finalReview.attachments as attachment}
                     <li>
                       <strong>{attachment.label}</strong>{#if attachment.required} <span class="fine-print">· Required</span>{/if}
                       {#if attachment.files.length}
@@ -1605,6 +1639,7 @@
               <p class="fine-print">Maxer can activate the final Submit control only after you separately approve this reviewed application in Application Sessions and the exact employer host has approved submit permission. Otherwise, submit directly on the employer website and record the outcome here.</p>
             </section>
             </DisclosureSection>
+            {/if}
           {/if}
           {#if browserQuestionErrors[application.id]}
             <p class="fine-print" role="alert">Maxer could not load the employer questions: {browserQuestionErrors[application.id]}</p>
@@ -1645,7 +1680,9 @@
           </div>
           {#if questionNotice}<p class="fine-print" role="status">{questionNotice}</p>{/if}
           <div class="application-question-list">
-            {#each browserQuestions[questionDialogApplicationId]! as question (question.id)}
+            {#each (browserQuestions[questionDialogApplicationId] ?? []) as question (question.id)}
+              {@const questionDraft = questionDrafts[questionDialogApplicationId]?.[question.id]}
+              {#if questionDraft}
               <article class="application-question-card">
                 <div class="application-question-heading">
                   <strong>{question.prompt}</strong>
@@ -1661,7 +1698,7 @@
                     id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
                     type="text"
                     list={'country-options-' + questionDialogApplicationId + '-' + question.id}
-                    value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                    value={questionDraft.answer}
                     oninput={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
                     maxlength="100"
                     placeholder="Enter a country name or ISO code (for example, US)"
@@ -1675,7 +1712,7 @@
                   <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Choose one answer</label>
                   <select
                     id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
-                    value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                    value={questionDraft.answer}
                     disabled={!question.options.length}
                     onchange={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
                   >
@@ -1691,7 +1728,7 @@
                       <label class="application-question-option">
                         <input
                           type="checkbox"
-                          checked={questionAnswerOptions(questionDrafts[questionDialogApplicationId]![question.id]!.answer).includes(option)}
+                          checked={questionAnswerOptions(questionDraft.answer).includes(option)}
                           onchange={(event) => setQuestionChoice(questionDialogApplicationId, question.id, option, event.currentTarget.checked)}
                         />
                         <span>{option}</span>
@@ -1702,8 +1739,8 @@
                   <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Your answer</label>
                   <textarea
                     id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
-                    bind:value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
-                    oninput={() => resetQuestionReview(questionDialogApplicationId, question.id)}
+                    value={questionDraft.answer}
+                    oninput={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
                     maxlength="5000"
                     rows="3"
                     placeholder="Enter your answer…"
@@ -1716,7 +1753,7 @@
                     min={question.min}
                     max={question.max}
                     step={question.step}
-                    value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                    value={questionDraft.answer}
                     oninput={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
                     maxlength="5000"
                     placeholder="Enter your answer…"
@@ -1724,7 +1761,11 @@
                 {/if}
                 <div class="application-question-confirmations">
                   <label>
-                    <input type="checkbox" bind:checked={questionDrafts[questionDialogApplicationId]![question.id]!.reviewed} />
+                    <input
+                      type="checkbox"
+                      checked={questionDraft.reviewed}
+                      onchange={(event) => setQuestionReviewed(questionDialogApplicationId, question.id, event.currentTarget.checked)}
+                    />
                     <span>{question.profileField
                       ? 'I confirm this is my correct profile information. Save it to my confirmed profile and retry autofill.'
                       : question.voluntaryDisclosure
@@ -1739,8 +1780,9 @@
                     <label>
                       <input
                         type="checkbox"
-                        bind:checked={useSavedAnswers[questionDialogApplicationId]![question.id]}
-                        disabled={!questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim() || !data.vaultUnlocked}
+                        checked={useSavedAnswers[questionDialogApplicationId]?.[question.id] ?? false}
+                        onchange={(event) => setUseSavedAnswer(questionDialogApplicationId, question.id, event.currentTarget.checked)}
+                        disabled={!questionDraft.reviewed || !questionDraft.answer.trim() || !data.vaultUnlocked}
                       />
                       <span>Allow Maxer to fill this answer for this application</span>
                     </label>
@@ -1750,23 +1792,24 @@
                   <button
                     class="quiet-button"
                     type="button"
-                    disabled={!questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim()}
+                    disabled={!questionDraft.reviewed || !questionDraft.answer.trim()}
                     onclick={() => copyReviewedAnswer(questionDialogApplicationId, question.id)}
                   >Copy answer</button>
                   <button
                     class="secondary"
                     type="button"
-                    disabled={(!question.profileField && !data.vaultUnlocked) || browserAssistanceBusyId === questionDialogApplicationId || !questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim()}
+                    disabled={(!question.profileField && !data.vaultUnlocked) || browserAssistanceBusyId === questionDialogApplicationId || !questionDraft.reviewed || !questionDraft.answer.trim()}
                     onclick={() => saveScreeningAnswer(questionDialogApplicationId, question.id)}
                   >{browserAssistanceBusyId === questionDialogApplicationId
                     ? 'Saving and autofilling…'
                     : question.profileField
                       ? 'Save to profile and fill'
-                      : useSavedAnswers[questionDialogApplicationId]![question.id]
+                      : (useSavedAnswers[questionDialogApplicationId]?.[question.id] ?? false)
                         ? 'Save and fill approved answer'
                         : question.employerScoped ? (question.profileKey ? 'Save for this employer' : 'Save for this application') : 'Save answer'}</button>
                 </div>
               </article>
+              {/if}
             {/each}
           </div>
           <div class="application-question-fill">

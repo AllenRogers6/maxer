@@ -250,8 +250,6 @@ const INDUSTRY_TERMS: Record<string, string[]> = {
   cleaning_facilities: ['janitorial', 'commercial cleaning', 'custodial', 'facilities maintenance', 'building services']
 };
 
-const INDUSTRY_OPTIONS = Object.keys(INDUSTRY_TERMS);
-const SHIFT_OPTIONS = ['day', 'evening', 'overnight', 'weekend', 'flexible'] as const;
 
 const TITLE_SYNONYMS = [
   ['customer service representative', 'customer service rep', 'customer support representative', 'customer support rep', 'customer support agent', 'customer service agent'],
@@ -410,11 +408,13 @@ function experienceMonths(candidate: CandidateEvidence, subject: string | null =
     return start !== null && end !== null && end >= start ? [{ start, end }] : [];
   });
   if (intervals.length) {
-    intervals.sort((left, right) => left.start - right.start || left.end - right.end);
-    let start = intervals[0]!.start;
-    let end = intervals[0]!.end;
+    const sortedIntervals = intervals.toSorted((left, right) => left.start - right.start || left.end - right.end);
+    const firstInterval = sortedIntervals[0];
+    if (!firstInterval) return null;
+    let start = firstInterval.start;
+    let end = firstInterval.end;
     let total = 0;
-    for (const interval of intervals.slice(1)) {
+    for (const interval of sortedIntervals.slice(1)) {
       if (interval.start <= end + 1) end = Math.max(end, interval.end);
       else {
         total += end - start + 1;
@@ -603,7 +603,7 @@ function requirementMatches(
     );
     const exactCategory = matchingItems.find((item) => item.category === category);
     if (exactCategory) return exactCategory.importance;
-    return matchingItems.sort((left, right) =>
+    return matchingItems.toSorted((left, right) =>
       (left.importance === 'must' ? 0 : left.importance === 'should' ? 1 : 2) -
       (right.importance === 'must' ? 0 : right.importance === 'should' ? 1 : 2)
     )[0]?.importance ?? 'must';
@@ -676,7 +676,6 @@ function requirementMatches(
     const candidateMonths = experienceMonths(candidate, experience.subject);
     const requiredMonths = Math.ceil(experience.min * (experience.unit === 'years' ? 12 : 1));
     const importance = importanceFor('experience', experience.raw);
-    const relevance = subjectRelevantExperience(candidate, experience.subject);
     const status: RequirementMatch['status'] = candidateMonths === null ? 'unknown'
       : candidateMonths >= requiredMonths ? 'matched' : 'not_matched';
     add({
@@ -1114,16 +1113,16 @@ export function scoreStructuredJobMatch(input: {
   if (pluginAdjustment !== 0) reasons.push('Plugin adjustment: ' + (pluginAdjustment > 0 ? '+' : '') + pluginAdjustment + ' points');
 
   const signals = sanitizeMatchScoringSignals(preferences.matchScoringSignals);
+  const categoryScore = (category: string): number | null => {
+    const score = categoryCoverage(parsedRequirements, [category]);
+    return score === null ? null : score * 100;
+  };
   const signalScores = new Map<string, number | null>([
     ['qualification', coverage === null ? null : coverage.score * 100],
-    ['experience', categoryCoverage(parsedRequirements, ['experience']) === null
-      ? null : categoryCoverage(parsedRequirements, ['experience'])! * 100],
-    ['education', categoryCoverage(parsedRequirements, ['education']) === null
-      ? null : categoryCoverage(parsedRequirements, ['education'])! * 100],
-    ['skills', categoryCoverage(parsedRequirements, ['skills']) === null
-      ? null : categoryCoverage(parsedRequirements, ['skills'])! * 100],
-    ['certifications', categoryCoverage(parsedRequirements, ['certifications']) === null
-      ? null : categoryCoverage(parsedRequirements, ['certifications'])! * 100],
+    ['experience', categoryScore('experience')],
+    ['education', categoryScore('education')],
+    ['skills', categoryScore('skills')],
+    ['certifications', categoryScore('certifications')],
     ['role', normalizedFactor(breakdown, 'targetRole', 14)],
     ['location', normalizedFactor(breakdown, 'location', 10)],
     ['compensation', normalizedFactor(breakdown, 'pay', 10)],

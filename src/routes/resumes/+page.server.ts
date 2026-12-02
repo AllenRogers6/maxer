@@ -56,6 +56,6 @@ export const load: PageServerLoad = ({ locals }) => {
       version: tailoring.version,
       status: tailoring.status
     }))
-  ].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  ].toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   return { resumes, libraryItems, confirmedProfile: getConfirmedResumeProfile() };
 };

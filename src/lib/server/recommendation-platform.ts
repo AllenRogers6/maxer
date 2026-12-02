@@ -120,7 +120,7 @@ const ONET_FILES = [
 function parseCsv(text: string, delimiter = ','): string[][] {
   const rows: string[][] = []; let row: string[] = [], field = '', quoted = false;
   for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]!;
+    const ch = text.charAt(i);
     if (quoted) {
       if (ch === '"' && text[i + 1] === '"') { field += '"'; i += 1; }
       else if (ch === '"') quoted = false;
@@ -502,7 +502,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     group.push(row);
     sessions.set(row.sessionId, group);
   }
-  const orderedSessions = [...sessions.values()].sort((a, b) => (a[a.length - 1]?.occurredAt ?? '').localeCompare(b[b.length - 1]?.occurredAt ?? ''));
+  const orderedSessions = [...sessions.values()].toSorted((a, b) => (a[a.length - 1]?.occurredAt ?? '').localeCompare(b[b.length - 1]?.occurredAt ?? ''));
   if (orderedSessions.length < 5) return {
     ready: false, modelVersion: state.model_version, trainingSamples: rows.length, validationSamples: 0,
     positiveSamples, negativeSamples, metrics: empty,
@@ -543,25 +543,49 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     const gradient = Array(coefficients.length).fill(0) as number[];
     let weightSum = 0;
     for (const pair of trainingPairs) {
-      const difference = pair.preferred.features.map((value, index) => value - pair.rejected.features[index]!);
-      const margin = difference.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0);
+      const difference = pair.preferred.features.map((value, index) => {
+        const rejectedValue = pair.rejected.features[index];
+        if (rejectedValue === undefined) throw new Error('Pairwise recommendation feature vectors are not aligned.');
+        return value - rejectedValue;
+      });
+      const margin = difference.reduce((sum, value, index) => {
+        const coefficient = coefficients[index + 1];
+        if (coefficient === undefined) throw new Error('Pairwise recommendation coefficients are incomplete.');
+        return sum + value * coefficient;
+      }, 0);
       const error = (sigmoid(margin) - 1) * pair.weight;
       for (let index = 0; index < difference.length; index += 1) {
-        gradient[index + 1] = (gradient[index + 1] ?? 0) + error * difference[index]!;
+        const differenceValue = difference[index];
+        const gradientIndex = index + 1;
+        if (differenceValue === undefined) throw new Error('Pairwise recommendation feature difference is missing.');
+        gradient[gradientIndex] = (gradient[gradientIndex] ?? 0) + error * differenceValue;
       }
       weightSum += pair.weight;
     }
     for (let index = 1; index < coefficients.length; index += 1) {
-      gradient[index] = (gradient[index] ?? 0) + 0.06 * coefficients[index]!;
+      const coefficient = coefficients[index];
+      if (coefficient === undefined) throw new Error('Pairwise recommendation coefficient is missing.');
+      gradient[index] = (gradient[index] ?? 0) + 0.06 * coefficient;
     }
     coefficients[0] = 0;
     for (let index = 1; index < coefficients.length; index += 1) {
-      coefficients[index] = clamp(coefficients[index]! - 0.08 * gradient[index]! / Math.max(1, weightSum), -6, 6);
+      const coefficient = coefficients[index];
+      const gradientValue = gradient[index];
+      if (coefficient === undefined || gradientValue === undefined) {
+        throw new Error('Pairwise recommendation training state is incomplete.');
+      }
+      coefficients[index] = clamp(coefficient - 0.08 * gradientValue / Math.max(1, weightSum), -6, 6);
     }
   }
+  const intercept = coefficients[0];
+  if (intercept === undefined) throw new Error('Pairwise recommendation intercept is missing.');
   const predictions = held.map((sample) => ({
     sessionId: sample.sessionId,
-    score: coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0),
+    score: intercept + sample.x.reduce((sum, value, index) => {
+      const coefficient = coefficients[index + 1];
+      if (coefficient === undefined) throw new Error('Pairwise recommendation coefficient is missing.');
+      return sum + value * coefficient;
+    }, 0),
     actual: sample.y
   }));
   const sessionGroups = new Map<string, typeof predictions>();
@@ -571,7 +595,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     sessionGroups.set(prediction.sessionId, group);
   }
   const sessionMetrics = [...sessionGroups.values()].map((group) => {
-    const ranked = [...group].sort((a, b) => b.score - a.score);
+    const ranked = group.toSorted((a, b) => b.score - a.score);
     const k = Math.min(10, ranked.length);
     const positives = ranked.filter((item) => item.actual === 1).length;
     const relevant = ranked.slice(0, k).filter((item) => item.actual === 1).length;
@@ -696,7 +720,9 @@ export function cosineSimilarity(left: Float32Array, right: Float32Array): numbe
   if (left.length !== right.length || !left.length) return 0;
   let dot = 0, leftNorm = 0, rightNorm = 0;
   for (let index = 0; index < left.length; index += 1) {
-    const a = left[index]!, b = right[index]!;
+    const a = left[index];
+    const b = right[index];
+    if (a === undefined || b === undefined) return 0;
     dot += a * b;
     leftNorm += a * a;
     rightNorm += b * b;

@@ -56,12 +56,23 @@ function linearChannel(value: number): number {
   return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
+function hexChannels(value: string): [number, number, number] | null {
+  if (!validHex(value)) return null;
+  const digits = value.slice(1);
+  return [
+    Number.parseInt(digits.slice(0, 2), 16),
+    Number.parseInt(digits.slice(2, 4), 16),
+    Number.parseInt(digits.slice(4, 6), 16)
+  ];
+}
+
 export function contrastRatio(foreground: string, background: string): number {
   if (!validHex(foreground) || !validHex(background)) return 1;
   const luminance = (value: string): number => {
-    const channels = value.slice(1).match(/.{2}/g)?.map((part) => parseInt(part, 16)) ?? [0, 0, 0];
+    const channels = hexChannels(value);
+    if (!channels) return 0;
     const [red, green, blue] = channels.map(linearChannel);
-    return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   };
   const first = luminance(foreground);
   const second = luminance(background);
@@ -71,11 +82,16 @@ export function contrastRatio(foreground: string, background: string): number {
 }
 
 function mixHex(first: string, second: string, amount: number): string {
-  const firstChannels = first.slice(1).match(/.{2}/g)!.map((part) => parseInt(part, 16));
-  const secondChannels = second.slice(1).match(/.{2}/g)!.map((part) => parseInt(part, 16));
-  const channels = firstChannels.map((channel, index) =>
-    Math.round(channel + (secondChannels[index]! - channel) * amount)
-  );
+  const firstChannels = hexChannels(first);
+  const secondChannels = hexChannels(second);
+  if (!firstChannels || !secondChannels) return first;
+  const mixChannel = (left: number, right: number) =>
+    Math.round(left + (right - left) * amount);
+  const channels = [
+    mixChannel(firstChannels[0], secondChannels[0]),
+    mixChannel(firstChannels[1], secondChannels[1]),
+    mixChannel(firstChannels[2], secondChannels[2])
+  ];
   return '#' + channels.map((channel) => channel.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
@@ -95,10 +111,11 @@ export function ensureContrast(foreground: string, background: string, minimum =
 function ensureContrastOnAll(foreground: string, backgrounds: string[], minimum = 4.5): string {
   if (backgrounds.every((background) => contrastRatio(foreground, background) >= minimum)) return foreground;
   const candidates = ['#000000', '#FFFFFF'];
-  return candidates.sort((left, right) =>
+  const [bestCandidate] = candidates.toSorted((left, right) =>
     Math.min(...backgrounds.map((background) => contrastRatio(right, background))) -
     Math.min(...backgrounds.map((background) => contrastRatio(left, background)))
-  )[0]!;
+  );
+  return bestCandidate ?? '#000000';
 }
 
 export function loadThemePreferences(storage?: Pick<Storage, 'getItem'>): ThemePreferences {
@@ -144,7 +161,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     ? value.custom
     : {
         ...DEFAULT_COLORS,
-        accent: preset!.accent,
+        accent: preset?.accent ?? DEFAULT_COLORS.accent,
         background: dark ? '#10191D' : '#F4F7F8',
         surface: dark ? '#182428' : '#FFFFFF',
         surfaceMuted: dark ? '#202F34' : '#EDF3F3',

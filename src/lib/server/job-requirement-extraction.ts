@@ -22,21 +22,22 @@ const categoryValues = [
 export async function extractJobRequirementsWithLocalAi(jobId: string): Promise<LocalRequirementExtraction> {
   const job = getDatabase().sqlite.prepare('SELECT description_text AS descriptionText,title FROM job_postings WHERE id=?')
     .get(jobId) as { descriptionText: string | null; title: string } | undefined;
-  if (!job?.descriptionText?.trim()) throw new Error('This job does not have a usable description.');
+  const descriptionText = job?.descriptionText;
+  if (!descriptionText?.trim()) throw new Error('This job does not have a usable description.');
 
-  const deterministic = parseJobContent(job.descriptionText,{title:job.title});
+  const deterministic = parseJobContent(descriptionText,{title:job.title});
   const fallback = (source: LocalRequirementExtraction['source']): LocalRequirementExtraction => ({
     source,
     parserVersion: deterministic.parserVersion,
     requirements: deterministic.items.slice(0,100).flatMap((item) => {
-      const sourceQuote = findRequirementQuote(job.descriptionText!, item);
+      const sourceQuote = findRequirementQuote(descriptionText, item);
       return sourceQuote ? [{ requirement:item.text, category:item.category, sourceQuote }] : [];
     })
   });
 
   const settings = getLocalAiSettings();
   if (!settings.enabled || settings.provider !== 'local' || !isLocalAiReady()) return fallback('deterministic-fallback');
-  const sourceText = job.descriptionText.slice(0,24000);
+  const sourceText = descriptionText.slice(0,24000);
   if (sourceText.length < 20) return fallback('deterministic-fallback');
 
   const schema = {

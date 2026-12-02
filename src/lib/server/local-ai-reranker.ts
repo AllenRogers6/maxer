@@ -11,7 +11,12 @@ export async function rerankTopJobsLocally(jobIds: readonly string[]) {
   const rows=getDatabase().sqlite.prepare('SELECT id,title,employer_name AS employerName,location_text AS locationText,description_text AS descriptionText FROM job_postings WHERE id IN ('+ids.map(()=>'?').join(',')+')')
     .all(...ids) as Array<{id:string;title:string;employerName:string;locationText:string|null;descriptionText:string|null}>;
   if(rows.length!==ids.length) throw new Error('One or more selected jobs are no longer available.');
-  const ordered=ids.map((id)=>rows.find((row)=>row.id===id)!);
+  const rowsById = new Map(rows.map((row) => [row.id, row]));
+  const ordered = ids.flatMap((id) => {
+    const row = rowsById.get(id);
+    return row ? [row] : [];
+  });
+  if (ordered.length !== ids.length) throw new Error('One or more selected jobs are no longer available.');
   const schema={
     type:'object',
     properties:{

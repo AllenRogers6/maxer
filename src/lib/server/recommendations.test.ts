@@ -32,7 +32,7 @@ afterAll(() => {
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
-const profile: RecommendationProfile = {
+const baselineRecommendationProfile: RecommendationProfile = {
   targetTitles: ['IT Support Specialist'],
   searchTerms: ['technical support'],
   skills: ['Windows', 'Active Directory', 'Troubleshooting'],
@@ -90,16 +90,16 @@ describe('recommendation behavior signals', () => {
   });
 
   it('weights positive application outcomes more strongly and decays older behavior', () => {
-    const profile = createBehaviorProfile([
+    const behaviorProfile = createBehaviorProfile([
       { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'saved', ageDays: 0 },
       { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'offer', ageDays: 0 },
       { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'saved', ageDays: 120 },
       { title: 'Warehouse Associate', descriptionText: 'Inventory and shipping', state: 'hidden', ageDays: 0 }
     ]);
-    expect(profile.positive.analyst).toBeCloseTo(1.6 + 3.8 + 0.8);
-    expect(profile.negative.warehouse).toBeCloseTo(2);
-    expect(profile.positiveExamples).toBe(3);
-    expect(profile.negativeExamples).toBe(1);
+    expect(behaviorProfile.positive.analyst).toBeCloseTo(1.6 + 3.8 + 0.8);
+    expect(behaviorProfile.negative.warehouse).toBeCloseTo(2);
+    expect(behaviorProfile.positiveExamples).toBe(3);
+    expect(behaviorProfile.negativeExamples).toBe(1);
   });
 });
 
@@ -144,7 +144,7 @@ describe('recommendation ranking', () => {
       stretch
     ];
     const sections = rankRecommendations(candidates, {
-      ...profile,
+      ...baselineRecommendationProfile,
       lastExposureAt: '2026-11-12T12:00:00.000Z'
     }, Date.parse('2026-11-13T18:00:00.000Z'));
 
@@ -172,7 +172,7 @@ describe('recommendation ranking', () => {
       requirementMatchesJson: JSON.stringify([
         { category: 'experience', importance: 'must', status: 'unknown' }
       ])
-    })], profile, Date.parse('2026-11-13T18:00:00.000Z'));
+    })], baselineRecommendationProfile, Date.parse('2026-11-13T18:00:00.000Z'));
     const disabled = rankRecommendations([job({
       id: 'qualification-disabled',
       breakdownJson: JSON.stringify({
@@ -183,7 +183,7 @@ describe('recommendation ranking', () => {
       requirementMatchesJson: JSON.stringify([
         { category: 'experience', importance: 'must', status: 'unknown' }
       ])
-    })], profile, Date.parse('2026-11-13T18:00:00.000Z'));
+    })], baselineRecommendationProfile, Date.parse('2026-11-13T18:00:00.000Z'));
     const find = (sections: ReturnType<typeof rankRecommendations>, id: string) =>
       sections.flatMap((section) => section.jobs).find((item) => item.job.id === id);
     expect(find(enabled, 'qualification-enabled')?.qualificationScore).toBe(20);
@@ -233,8 +233,8 @@ describe('recommendation ranking', () => {
       score: 88,
       breakdownJson: JSON.stringify({ targetRole: 14, resumeSkills: 13, pay: 5, location: 9, confidence: 90 })
     });
-    const balanced = rankRecommendations([lowRelevance, fit], profile, Date.parse('2026-11-13T18:00:00.000Z'));
-    const pay = rankRecommendations([lowRelevance, fit], { ...profile, focus: 'pay' }, Date.parse('2026-11-13T18:00:00.000Z'));
+    const balanced = rankRecommendations([lowRelevance, fit], baselineRecommendationProfile, Date.parse('2026-11-13T18:00:00.000Z'));
+    const pay = rankRecommendations([lowRelevance, fit], { ...baselineRecommendationProfile, focus: 'pay' }, Date.parse('2026-11-13T18:00:00.000Z'));
     expect(balanced[0]?.jobs[0]?.job.id).toBe('job-fit');
     expect(pay[0]?.jobs[0]?.job.id).toBe('job-pay');
   });
@@ -243,12 +243,12 @@ describe('recommendation ranking', () => {
     const baseline = rankRecommendations([
       job({ id: 'same-company', employerName: 'Northstar Health', title: 'IT Support Specialist' }),
       job({ id: 'other-company', employerName: 'Another Employer', title: 'IT Support Specialist' })
-    ], profile, Date.parse('2026-11-13T18:00:00.000Z'));
+    ], baselineRecommendationProfile, Date.parse('2026-11-13T18:00:00.000Z'));
     const adjusted = rankRecommendations([
       job({ id: 'same-company', employerName: 'Northstar Health', title: 'IT Support Specialist' }),
       job({ id: 'other-company', employerName: 'Another Employer', title: 'IT Support Specialist' })
     ], {
-      ...profile,
+      ...baselineRecommendationProfile,
       feedback: [{
         reason: 'wrong_company',
         title: 'IT Support Specialist',
@@ -267,15 +267,15 @@ describe('recommendation ranking', () => {
 
 describe('recommendation quality and learning safeguards', () => {
   it('does not interpret employer rejection or withdrawal as evidence of preferred role keywords', () => {
-    const profile = createBehaviorProfile([
+    const behaviorProfile = createBehaviorProfile([
       { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'rejected', ageDays: 0 },
       { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'withdrawn', ageDays: 0 },
       { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'saved', ageDays: 180 }
     ], 180);
-    expect(profile.positiveExamples).toBe(1);
-    expect(profile.negativeExamples).toBe(0);
-    expect(profile.positive.analyst).toBeCloseTo(0.8);
-    expect(profile.negative.analyst).toBeUndefined();
+    expect(behaviorProfile.positiveExamples).toBe(1);
+    expect(behaviorProfile.negativeExamples).toBe(0);
+    expect(behaviorProfile.positive.analyst).toBeCloseTo(0.8);
+    expect(behaviorProfile.negative.analyst).toBeUndefined();
   });
 
   it('detects high-severity payment and fake-check patterns without claiming certainty', () => {

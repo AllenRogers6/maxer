@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
+import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationAdapterMappingConfig, type ApplicationProfileField } from '../application-adapter-config.js';
 import type { ConfirmedProfileField } from './application-profile-fields.js';
 import { parsePhoneExtension, phoneNumberWithoutExtension } from '../international-profile.js';
 import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption, ensureInternationalPhoneCountry, resolveConfirmedPhoneCountryPreference, phoneWidgetNationalValue, confirmedProfileReadbackMatches } from './browser-assistance-widgets.js';
@@ -33,13 +33,35 @@ export interface EmployerResumeAutofillResult {
   reason: string;
 }
 
+function resolveAutofillProfileField(
+  browserControl: BrowserFormField,
+  mappingConfig: ApplicationAdapterMappingConfig
+): ApplicationProfileField | null {
+  if (isExplicitManualEmploymentQuestion(browserControl)) return null;
+  const configured = resolveConfiguredProfileField(browserControl, mappingConfig, fieldSignal(browserControl));
+  if (configured) return configured;
+  if (isCurrentEmploymentCheckbox(browserControl)) return 'experienceCurrent';
+  const classified = classifyConfirmedProfileField(browserControl);
+  return APPLICATION_PROFILE_FIELDS.find((field) => field === classified) ?? null;
+}
+
+function hasConfiguredProfileFieldMapping(
+  control: BrowserFormField,
+  mappingConfig: ApplicationAdapterMappingConfig
+): boolean {
+  return mappingConfig.fieldMappings.some((mapping) => {
+    const value = control[mapping.attribute];
+    return typeof value === 'string' && value.trim().toLowerCase() === mapping.value.toLowerCase();
+  });
+}
+
 export function isConfirmedProfileRepairAllowed(
-  field: ConfirmedProfileField,
+  profileField: ConfirmedProfileField,
   repairFields: readonly ConfirmedProfileField[],
   currentValueIsValid: boolean
 ): boolean {
-  const explicitlyApproved = repairFields.includes(field) ||
-    (field === 'phone' && repairFields.includes('phoneCountry'));
+  const explicitlyApproved = repairFields.includes(profileField) ||
+    (profileField === 'phone' && repairFields.includes('phoneCountry'));
   return explicitlyApproved && !currentValueIsValid;
 }
 
@@ -196,7 +218,7 @@ export async function autofillConfirmedProfileForSession(
   const pageUrl = currentPageUrl.origin + currentPageUrl.pathname;
   const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   session.questionCache = null;
-  const fieldSelectors = getEmployerApplicationFieldSelectors(currentPageUrl.hostname);
+  const employerFieldSelectors = getEmployerApplicationFieldSelectors(currentPageUrl.hostname);
   const rawControls = await session.page.locator(selector).evaluateAll((elements, fieldSelectors) =>
     elements.map((element, index) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -323,7 +345,7 @@ export async function autofillConfirmedProfileForSession(
         readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false
       };
     }),
-    fieldSelectors
+    employerFieldSelectors
   );
 
   const controls = await Promise.all(rawControls.filter((control) => !control.isInternationalPhoneCountrySearch).map(async (control) => {
@@ -352,27 +374,13 @@ export async function autofillConfirmedProfileForSession(
       control.role = 'combobox';
     }
   }
-  const profileFieldForControl = (control: BrowserFormField): ApplicationProfileField | null => {
-    if (isExplicitManualEmploymentQuestion(control)) return null;
-    const configured = resolveConfiguredProfileField(
-      control as unknown as Readonly<Record<string, unknown>>,
-      mappingConfig,
-      fieldSignal(control)
-    );
-    if (configured) return configured;
-    if (isCurrentEmploymentCheckbox(control)) return 'experienceCurrent';
-    const classified = classifyConfirmedProfileField(control);
-    return classified && APPLICATION_PROFILE_FIELDS.includes(classified as ApplicationProfileField)
-      ? classified as ApplicationProfileField
-      : null;
-  };
   const modelFields = controls.map((control) => {
     const schemaMatches = greenhouseSchema?.fields.filter((field) =>
       field.name === control.name || field.name === control.id
     ) ?? [];
     const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]?.name : undefined;
     const signals = buildBrowserFieldIdentitySignals(control, exactSchemaName);
-    const profileField = profileFieldForControl(control);
+    const profileField = resolveAutofillProfileField(control, mappingConfig);
     const explicitlyApprovedRepair = Boolean(profileField && (
       repairFields.includes(profileField) ||
       (profileField === 'phone' && repairFields.includes('phoneCountry'))
@@ -409,17 +417,14 @@ export async function autofillConfirmedProfileForSession(
     fields: modelFields
   });
   const fillPlan = buildApplicationFillPlan(formModel, controls.flatMap((control) => {
-    const profileField = profileFieldForControl(control);
+    const profileField = resolveAutofillProfileField(control, mappingConfig);
     if (!profileField) return [];
     const schemaMatches = greenhouseSchema?.fields.filter((field) =>
       field.name === control.name || field.name === control.id
     ) ?? [];
     const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]?.name : undefined;
     const evidence = buildBrowserFieldIdentitySignals(control, exactSchemaName);
-    const configuredMapping = mappingConfig.fieldMappings.some((mapping) => {
-      const value = (control as unknown as Record<string, unknown>)[mapping.attribute];
-      return typeof value === 'string' && value.trim().toLowerCase() === mapping.value.toLowerCase();
-    });
+    const configuredMapping = hasConfiguredProfileFieldMapping(control, mappingConfig);
     return [{
       fieldId: control.uid,
       profileField,
@@ -461,7 +466,7 @@ export async function autofillConfirmedProfileForSession(
   );
   for (const control of orderedControls) {
     if (!control.visible || control.disabled || control.readOnly) continue;
-    const field = profileFieldForControl(control);
+    const field = resolveAutofillProfileField(control, mappingConfig);
     if (!field) continue;
     const fillAction = fillActions.get(control.uid);
     if (!fillAction) {
@@ -885,13 +890,13 @@ export async function autofillConfirmedProfileForSession(
           skipped.push({ field: fieldLabel, reason: 'The international profile number does not match the selected country code or falls outside the supported E.164 length. Maxer left the phone field unchanged.' });
           continue;
         }
-        const fillValue = field === 'phone' && phoneCountry
-          ? phoneNationalValue!
-          : field === 'phone' && control.type.toLowerCase() === 'number'
+        const fillValue = phoneNationalValue ?? (
+          field === 'phone' && control.type.toLowerCase() === 'number'
             ? value.replace(/\D/g, '')
             : control.type.toLowerCase() === 'tel'
               ? phoneNumberWithoutExtension(value).replace(/[^\d+]/g, '')
-              : value;
+              : value
+        );
         attemptedWrite = true;
         await locator.fill(fillValue, currentPhoneDialCode
           ? { timeout: 2500, expectedCurrentValue: currentValue }
@@ -1077,9 +1082,6 @@ export async function autofillConfirmedProfileForSession(
           ? (control.innerText || control.textContent || '').replace(/\s+/g, ' ').trim()
           : '');
       const description = textForIds(ariaDescribedBy) || control.getAttribute('aria-description') || '';
-      const prompt = groupLabel || label || control.getAttribute('placeholder') || control.id ||
-        control.getAttribute('name') || control.getAttribute('data-testid') ||
-        control.getAttribute('data-automation-id') || '';
       const uid = 'maxer-junkie-profile-' + index;
       control.setAttribute('data-maxer-junkie-profile-uid', uid);
       const selectedValue = [

@@ -1007,7 +1007,8 @@ async function executeApplicationAutoApply(input: {
         true,
         input.duplicateOverrideConfirmed === true
       );
-      if (submissionPreview.canSubmit && !submissionPreview.requiresManualReview &&
+      if (submissionPreview.canSubmit && typeof submissionPreview.approvalToken === 'string' &&
+          submissionPreview.approvalToken.length > 0 && !submissionPreview.requiresManualReview &&
           !submissionPreview.requiresApiSubmissionConfirmation) {
         assertApplicationRunActive(activeRun);
         activeRun.phase = 'submitting';
@@ -1015,7 +1016,7 @@ async function executeApplicationAutoApply(input: {
           sessionId: activeQueue.sessionId,
           itemId: activeQueue.itemId,
           reviewHash: submissionPreview.reviewHash,
-          approvalToken: submissionPreview.approvalToken!,
+          approvalToken: submissionPreview.approvalToken,
           confirmed: true,
           manualReviewConfirmed: true,
           duplicateOverrideConfirmed: input.duplicateOverrideConfirmed === true

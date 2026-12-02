@@ -20,6 +20,12 @@ import { exportWorkspaceData } from './data-management.js';
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
 
+function requirePlugin(id: string) {
+  const plugin = listUserPlugins().find((item) => item.id === id);
+  if (!plugin) throw new Error(`Expected plugin ${id} to exist.`);
+  return plugin;
+}
+
 beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-plugins-'));
   process.env.MAXER_DATA_DIR = testDirectory;
@@ -83,7 +89,7 @@ describe('user-authored plugins', () => {
       sourceCode,
       permissions: ['jobs.read', 'jobs.decorate']
     });
-    const plugin = listUserPlugins()[0]!;
+    const plugin = requirePlugin(id);
     expect(updateUserPlugin(id, {
       name: plugin.name,
       version: plugin.version,
@@ -117,12 +123,12 @@ describe('user-authored plugins', () => {
       sourceCode: 'void 0;',
       permissions: ['jobs.read']
     });
-    const created = listUserPlugins()[0]!;
+    const created = requirePlugin(id);
     updateUserPlugin(id, {
       name: created.name, version: created.version, description: created.description,
       rules: created.rules, enabled: true
     });
-    const enabled = listUserPlugins()[0]!;
+    const enabled = requirePlugin(id);
     expect(enabled.enabled).toBe(true);
 
     updateUserPlugin(id, {
@@ -145,7 +151,7 @@ describe('user-authored plugins', () => {
       permissions: ['storage']
     });
     expect(() => getUserPluginStorage(id, 'theme')).toThrow('Enable the plugin');
-    const plugin = listUserPlugins()[0]!;
+    const plugin = requirePlugin(id);
     updateUserPlugin(id, {
       name: plugin.name, version: plugin.version, description: plugin.description,
       rules: plugin.rules, enabled: true
@@ -166,7 +172,7 @@ describe('user-authored plugins', () => {
       sourceCode: 'void 0;',
       permissions: ['storage']
     });
-    const plugin = listUserPlugins()[0]!;
+    const plugin = requirePlugin(id);
     updateUserPlugin(id, {
       name: plugin.name, version: plugin.version, description: plugin.description,
       rules: plugin.rules, enabled: true
@@ -208,7 +214,7 @@ describe('user-authored plugins', () => {
       sourceCode: 'void 0;',
       permissions: ['ui.pages', 'storage']
     });
-    const plugin = listUserPlugins()[0]!;
+    const plugin = requirePlugin(id);
     updateUserPlugin(id, { name: plugin.name, version: plugin.version, description: plugin.description, rules: plugin.rules, enabled: true });
     setUserPluginStorage(id, 'temporary', { value: true });
     expect(deleteUserPlugin(id)).toBe(true);

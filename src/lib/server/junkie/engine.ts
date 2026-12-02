@@ -115,11 +115,14 @@ export function detectJunkieQuestions(
   for (const identity of identities) semanticCounts.set(identity.semanticKey, (semanticCounts.get(identity.semanticKey) ?? 0) + 1);
   return selectedGroups.map((group, index) => {
     const prompt = group.assessment.prompt;
-    const ambiguous = group.ambiguous || (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1;
+    const identityInput = identityInputs[index];
+    const baseIdentity = identities[index];
+    if (!identityInput || !baseIdentity) throw new Error('Junkie question identity alignment failed.');
+    const ambiguous = group.ambiguous || (semanticCounts.get(baseIdentity.semanticKey) ?? 0) > 1;
     const confidence = scoreJunkieEvidence(group.assessment.evidence);
     const identity = buildApplicationQuestionIdentity({
-      ...identityInputs[index]!,
-      duplicateSemanticIdentity: (semanticCounts.get(identities[index]!.semanticKey) ?? 0) > 1
+      ...identityInput,
+      duplicateSemanticIdentity: (semanticCounts.get(baseIdentity.semanticKey) ?? 0) > 1
     });
     return {
       ...group.assessment,

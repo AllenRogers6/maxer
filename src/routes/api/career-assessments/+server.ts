@@ -13,7 +13,8 @@ export const GET: RequestHandler = ({ locals }) => {
 };
 
 export const POST: RequestHandler = async ({ locals, request }) => {
-  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  const ownerId = locals.ownerId;
+  if (!ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   let body: unknown;
   const declaredLength = Number(request.headers.get('content-length'));
   if (Number.isFinite(declaredLength) && declaredLength > 32768) return json({ error: 'Assessment request is too large.' }, { status: 413 });
@@ -24,8 +25,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = answerSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Complete all interest ratings, work-value ratings, and career preferences.' }, { status: 400 });
   try {
-    const assessment = saveCareerAssessment(parsed.data, locals.ownerId!);
-    recordProgressEvent('career_assessment_completed', 'career-assessment:' + locals.ownerId);
+    const assessment = saveCareerAssessment(parsed.data, ownerId);
+    recordProgressEvent('career_assessment_completed', 'career-assessment:' + ownerId);
     return json({ assessment }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Career assessment could not be saved.';

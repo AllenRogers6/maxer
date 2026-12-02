@@ -599,9 +599,9 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
   const salt = Buffer.from(outer.salt, 'base64url');
   if (salt.length !== 16) throw new Error('Invalid vault backup.');
   const backupKey = deriveBackupKey(recoveryKey, salt);
-  let plaintext: Buffer;
+  let backupPlaintext: Buffer;
   try {
-    plaintext = unseal(outer.encrypted, backupKey, BACKUP_AAD);
+    backupPlaintext = unseal(outer.encrypted, backupKey, BACKUP_AAD);
   } catch {
     backupKey.fill(0);
     recordFailedAttempt();

@@ -498,7 +498,7 @@ function buildRecommendationSections(
   const ranked = jobs
     .filter((job) => job.status !== 'closed')
     .map((job) => rankOne(job, profile, now))
-    .sort((left, right) => right.recommendationScore - left.recommendationScore);
+    .toSorted((left, right) => right.recommendationScore - left.recommendationScore);
   const sections: RecommendationSection[] = [];
   const add = (id: string, title: string, description: string, candidates: RankedRecommendation[], limit: number) => {
     const selected = diversifyRecommendations(candidates, limit, profile.maxPerCompany ?? 2, profile.maxPerSource ?? 3);

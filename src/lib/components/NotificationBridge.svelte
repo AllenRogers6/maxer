@@ -51,7 +51,7 @@
         }
         const items = new Map<string, UserNotificationItem>();
         for (const item of [...(systemUnread.notifications ?? []), ...(actionUnread.notifications ?? []), ...recentNotifications]) items.set(item.id, item);
-        const ordered = [...items.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        const ordered = [...items.values()].toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
 
         for (const item of ordered) {
           if (!active || seen.has(item.id)) continue;

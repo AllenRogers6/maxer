@@ -341,7 +341,7 @@ export function buildDiscoveredResources(results: SearchResult[], classification
       matchReason: sanitizeUntrustedSourceText(classification.reason).slice(0, 240),
       relevance: classification.relevance
     }];
-  }).sort((left, right) => right.relevance - left.relevance).slice(0, 10);
+  }).toSorted((left, right) => right.relevance - left.relevance).slice(0, 10);
 }
 
 export async function discoverCareerLearningResources(ownerId: number, input: unknown): Promise<{

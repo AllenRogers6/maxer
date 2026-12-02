@@ -126,7 +126,7 @@ describe('authenticated API contracts and persistence', () => {
 
     const sourceList = await listSources(requestEvent('GET', '/api/sources').event);
     const initialSources = (await readJson(sourceList)).sources as Array<{ id: string; kind: string }>;
-    expect(initialSources.map((source) => source.kind).sort()).toEqual(['jobicy', 'remoteok']);
+    expect(initialSources.map((source) => source.kind).toSorted()).toEqual(['jobicy', 'remoteok']);
 
     const firstSourcePage = listSourcesPage({ page: 1, pageSize: 1 });
     const secondSourcePage = listSourcesPage({ page: 2, pageSize: 1 });

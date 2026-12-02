@@ -52,7 +52,7 @@ const MAX_FIELD_NAME_LENGTH = 512;
 const MAX_FIELD_VALUE_BYTES = 8_000_000;
 
 function normalizedContentType(value: string): string {
-  return value.split(';', 1)[0]!.trim().toLowerCase();
+  return value.split(';', 1)[0]?.trim().toLowerCase() ?? '';
 }
 
 function hmac(secret: Buffer, value: string | Buffer): string {
@@ -222,7 +222,7 @@ function parseJsonPayload(body: Buffer): ParsedPayloadEntry[] | null {
     }
     if (typeof current === 'object') {
       const record = current as Record<string, unknown>;
-      const keys = Object.keys(record).sort();
+      const keys = Object.keys(record).toSorted();
       if (!keys.length || keys.length > MAX_SUBMISSION_ENTRIES) return false;
       return keys.every((key) =>
         key.length > 0 && key.length <= MAX_FIELD_NAME_LENGTH &&

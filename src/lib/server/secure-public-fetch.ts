@@ -13,11 +13,11 @@ export function isPublicUnicastAddress(address: string): boolean {
   if (family === 4) {
     const parts = parseIpv4Address(address);
     if (!parts) return false;
-    const [a, b, c] = parts as [number, number, number, number];
+    const [a, b, c] = parts;
     if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
-    if (a === 100 && b! >= 64 && b! <= 127) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
     if (a === 169 && b === 254) return false;
-    if (a === 172 && b! >= 16 && b! <= 31) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
     if (a === 192 && (b === 0 || b === 168)) return false;
     if (a === 192 && b === 31 && c === 196) return false;
     if (a === 192 && b === 52 && c === 193) return false;
@@ -32,11 +32,11 @@ export function isPublicUnicastAddress(address: string): boolean {
   const words = parseIpv6AddressWords(address);
   if (!words) return false;
   const [a, b, c] = words;
-  if (a! < 0x2000 || a! > 0x3fff) return false;
+  if (a === undefined || b === undefined || c === undefined || a < 0x2000 || a > 0x3fff) return false;
   if (words.slice(0, 6).every((part) => part === 0)) return false;
-  if (a === 0x2001 && (b! < 0x0200 || b === 0x0db8)) return false;
+  if (a === 0x2001 && (b < 0x0200 || b === 0x0db8)) return false;
   if (a === 0x2002) return false;
-  if (a === 0x3fff && (b! & 0xfff0) === 0) return false;
+  if (a === 0x3fff && (b & 0xfff0) === 0) return false;
   return true;
 }
 
@@ -52,7 +52,9 @@ async function resolvePublicAddress(hostname: string): Promise<{ address: string
   if (!addresses.length || addresses.some((item) => !isPublicUnicastAddress(item.address))) {
     throw new Error('The destination resolves to a non-public or unsupported network address.');
   }
-  return { address: addresses[0]!.address, family: addresses[0]!.family };
+  const [address] = addresses;
+  if (!address) throw new Error('The destination did not resolve to a public network address.');
+  return { address: address.address, family: address.family };
 }
 
 export async function fetchPinnedPublic(input: string | URL, init: RequestInit = {}): Promise<Response> {

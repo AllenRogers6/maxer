@@ -23,13 +23,20 @@ function ipv6Number(address: string): bigint | null {
   }
   const halves = value.split('::');
   if (halves.length > 2) return null;
-  const left = halves[0] ? halves[0]!.split(':') : [];
+  const leftPart = halves[0] ?? '';
+  const left = leftPart ? leftPart.split(':') : [];
   const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
   const zeros = halves.length === 2 ? 8 - left.length - right.length : 0;
   if (zeros < 0 || halves.length === 1 && left.length !== 8) return null;
   const groups = halves.length === 2 ? [...left, ...Array(zeros).fill('0'), ...right] : left;
   if (groups.length !== 8 || groups.some((part) => !/^[\da-f]{1,4}$/i.test(part))) return null;
   return groups.reduce((result, part) => (result << 16n) | BigInt(parseInt(part, 16)), 0n);
+}
+
+function requireIpv6CidrBase(address: string): bigint {
+  const value = ipv6Number(address);
+  if (value === null) throw new Error('The built-in IPv6 address policy contains an invalid CIDR base.');
+  return value;
 }
 
 const BLOCKED_IPV4_CIDRS: Array<[string, number]> = [
@@ -40,18 +47,20 @@ const BLOCKED_IPV4_CIDRS: Array<[string, number]> = [
   ['224.0.0.0', 4], ['240.0.0.0', 4]
 ];
 const BLOCKED_IPV6_CIDRS: Array<[bigint, number]> = [
-  [ipv6Number('2001::')!, 23],
-  [ipv6Number('2001:db8::')!, 32],
-  [ipv6Number('2002::')!, 16],
-  [ipv6Number('3fff::')!, 20]
+  [requireIpv6CidrBase('2001::'), 23],
+  [requireIpv6CidrBase('2001:db8::'), 32],
+  [requireIpv6CidrBase('2002::'), 16],
+  [requireIpv6CidrBase('3fff::'), 20]
 ];
 
 export function isPublicAddress(address: string): boolean {
   const version = isIP(address);
   if (version === 4) {
     const value = ipv4Number(address);
-    return value !== null && !BLOCKED_IPV4_CIDRS.some(([base, prefix]) =>
-      cidrMatch(value, ipv4Number(base)!, prefix, 32));
+    return value !== null && !BLOCKED_IPV4_CIDRS.some(([base, prefix]) => {
+      const baseValue = ipv4Number(base);
+      return baseValue === null || cidrMatch(value, baseValue, prefix, 32);
+    });
   }
   if (version !== 6) return false;
   const value = ipv6Number(address);

@@ -212,7 +212,8 @@
       : key === 'j'
         ? (currentIndex + 1) % candidates.length
         : (currentIndex - 1 + candidates.length) % candidates.length;
-    selectJob(candidates[nextIndex]!);
+    const nextJobId = candidates[nextIndex];
+    if (nextJobId) selectJob(nextJobId);
   }
 
   function selectJob(id: string) {
@@ -1490,6 +1491,7 @@
             {/if}
           </aside>
           {#if selectedJob}
+            {@const activeJob = selectedJob}
             {@const selectedReasons = matchReasons(selectedJob.reasonsJson)}
             {@const selectedFactors = matchFactors(selectedJob.breakdownJson)}
             {@const selectedRequirementMatches = matchRequirementResults(selectedJob.requirementMatchesJson)}
@@ -1532,14 +1534,14 @@
                 </section>
                 <JobDecisionBrief job={selectedJob} matchFactors={selectedFactors} />
                 <div class="job-detail-actions">
-                  <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(selectedJob!.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
+                  <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(activeJob.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
                   <a class="quiet-button" href={'/tailor/' + selectedJob.id}>Tailor resume</a>
                   <a class="quiet-button" href={'/cover-letters/' + selectedJob.id}>Create cover letter</a>
                   {#if selectedJob.applyUrl || selectedJob.sourceUrl}
-                    <a class="quiet-button" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(selectedJob!.id)}>Open employer application</a>
+                    <a class="quiet-button" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(activeJob.id)}>Open employer application</a>
                   {/if}
-                  <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'saved')}>Save</button>
-                  <button type="button" class="quiet-button" onclick={() => shareJob(selectedJob!)}>Share</button>
+                  <button type="button" class="quiet-button" onclick={() => setDisposition(activeJob.id, 'saved')}>Save</button>
+                  <button type="button" class="quiet-button" onclick={() => shareJob(activeJob)}>Share</button>
                 </div>
                 <p class="fine-print">Auto Apply creates your application workspace. Maxer can prepare documents and fill supported blank contact fields; the employer’s final submission requires your separate approval.</p>
               </div>
@@ -1710,7 +1712,7 @@
                   {/if}
                 </section>
                 <div class="job-detail-secondary-actions">
-                  <button type="button" class="quiet-button dismiss-job-button" onclick={() => { dismissJobId = selectedJob!.id; dismissDialogOpen = true; }}>Dismiss job</button>
+                  <button type="button" class="quiet-button dismiss-job-button" onclick={() => { dismissJobId = activeJob.id; dismissDialogOpen = true; }}>Dismiss job</button>
                 </div>
               </div>
             </section>

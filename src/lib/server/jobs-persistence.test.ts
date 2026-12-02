@@ -209,7 +209,7 @@ describe('multi-source retailer search', () => {
         uniqueResultCount: 2,
         errorCount: 0
       });
-      expect(result.sourceResults.map((source) => source.sourceName).sort()).toEqual([
+      expect(result.sourceResults.map((source) => source.sourceName).toSorted()).toEqual([
         'First Retailer',
         'Second Retailer'
       ]);

@@ -125,8 +125,9 @@ export function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 
     ['testId', input.testId],
     ['name', input.name]
   ].find(([, value]) => Boolean(value?.trim()));
-  if (stableAttribute) {
-    return stableAttribute[0] + ':' + stableAttribute[1]!.trim().toLowerCase();
+  const stableValue = stableAttribute?.[1]?.trim();
+  if (stableAttribute && stableValue) {
+    return stableAttribute[0] + ':' + stableValue.toLowerCase();
   }
   return 'accessibleLabel:' + input.accessibleLabel.trim().toLowerCase();
 }
@@ -199,7 +200,7 @@ export async function inspectEmployerFileInputs(page: BrowserPage): Promise<Empl
         input.parentElement?.textContent,
         input.parentElement?.parentElement?.textContent,
         input.parentElement?.parentElement?.parentElement?.textContent
-      ].filter((value): value is string => Boolean(value) && value!.length <= 1200)
+      ].filter((value): value is string => typeof value === 'string' && value.length <= 1200)
         .find((value) => /\b(resume|cv|cover letter|supporting document|additional document|portfolio|transcript|certification|upload|attach)\b/i.test(value)) ?? '';
       const files = Array.from(input.files ?? []).slice(0, 10).map((file) => ({
         name: file.name.slice(0, 200),
@@ -238,8 +239,8 @@ export async function inspectEmployerFileInputs(page: BrowserPage): Promise<Empl
         .slice(0, 5);
       const constraintText = [helpText, context, contextText, ...globalAlerts].filter(Boolean).join(' ');
       const advertisedFormats = [...new Set([
-        ...Array.from((input.accept ?? '').matchAll(/\.([a-z0-9]{2,8})\b/gi)).map((match) => match[1]!.toLowerCase()),
-        ...Array.from(constraintText.matchAll(/\b(pdf|docx?|rtf|txt|odt|pages|jpe?g|png|gif)\b/gi)).map((match) => match[1]!.toLowerCase())
+        ...Array.from((input.accept ?? '').matchAll(/\.([a-z0-9]{2,8})\b/gi)).flatMap((match) => match[1] ? [match[1].toLowerCase()] : []),
+        ...Array.from(constraintText.matchAll(/\b(pdf|docx?|rtf|txt|odt|pages|jpe?g|png|gif)\b/gi)).flatMap((match) => match[1] ? [match[1].toLowerCase()] : [])
       ])].slice(0, 12);
       const uploadPending = /\b(uploading|processing upload|scanning file|upload pending|please wait)\b/i.test(contextText);
       const uploadError = constraintText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size|invalid file type|file is required|only (?:pdf|docx?|rtf|txt) files?[^.!\n]{0,100}|cannot read properties of (?:undefined|null) \(reading ['"]uploadFile['"]\))[^.!\n]{0,180}/i)?.[0] ?? '';
@@ -255,8 +256,9 @@ export async function inspectEmployerFileInputs(page: BrowserPage): Promise<Empl
         maxSizeUnit.startsWith('g') ? 1000 ** 3 :
         maxSizeUnit.startsWith('m') ? 1000 ** 2 :
         maxSizeUnit.startsWith('k') ? 1000 : 1;
-      const advertisedMaxBytes = maxSizeMatch
-        ? Math.round(Number(maxSizeMatch[1]!.replace(',', '.')) * maxSizeMultiplier)
+      const maxSizeValue = maxSizeMatch?.[1];
+      const advertisedMaxBytes = maxSizeMatch && maxSizeValue !== undefined
+        ? Math.round(Number(maxSizeValue.replace(',', '.')) * maxSizeMultiplier)
         : null;
       const maxCountMatch = /(?:max(?:imum)?(?: of)?|up to|limit of)\s*(\d+)\s*(?:files?|documents?)\b/i.exec(constraintText);
       const controlStyle = getComputedStyle(input);
@@ -411,7 +413,8 @@ function findUniqueEmployerFileInputIdentities(
   for (const [attribute, value] of employerFileIdentityAttributes(expected)) {
     if (!value) continue;
     const candidates = liveInputs.filter((input) => readValue(input, attribute) === value);
-    if (candidates.length === 1) matches.push({ attribute, value, input: candidates[0]! });
+    const [candidate] = candidates;
+    if (candidates.length === 1 && candidate) matches.push({ attribute, value, input: candidate });
   }
   return matches;
 }
@@ -521,7 +524,7 @@ async function inspectEmployerFileInputSelection(
         input.parentElement?.textContent,
         input.parentElement?.parentElement?.textContent,
         input.parentElement?.parentElement?.parentElement?.textContent
-      ].filter((value): value is string => Boolean(value) && value!.length <= 1200)
+      ].filter((value): value is string => typeof value === 'string' && value.length <= 1200)
         .find((value) => /\b(resume|cv|cover letter|supporting document|additional document|portfolio|transcript|certification|upload|attach)\b/i.test(value)) ?? '';
     };
 
@@ -973,7 +976,8 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
       );
     }
 
-    tempDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-files-'));
+    const applicationFilesDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-files-'));
+    tempDirectory = applicationFilesDirectory;
     try { chmodSync(tempDirectory, 0o700); } catch { /* POSIX permissions may be unavailable on Windows. */ }
     const attachedFiles: string[] = [];
     let uploadDiagnosticsStarted = false;
@@ -983,7 +987,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         const expectedInput = fileInputs.find((input) => input.index === inputIndex);
         if (!expectedInput) throw new BrowserAssistanceError('The selected employer upload field is no longer available.', 409);
         const paths = assignedDocuments.map((item) => {
-          const documentDirectory = mkdtempSync(join(tempDirectory!, 'document-'));
+          const documentDirectory = mkdtempSync(join(applicationFilesDirectory, 'document-'));
           try { chmodSync(documentDirectory, 0o700); } catch { /* POSIX permissions may be unavailable on Windows. */ }
           const path = join(documentDirectory, safeEmployerFilename(item.filename));
           writeFileSync(path, item.bytes, { mode: 0o600, flag: 'wx' });

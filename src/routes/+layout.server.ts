@@ -23,20 +23,20 @@ export const load: LayoutServerLoad = ({ locals, url }) => {
   return {
     authenticated,
     onboardingComplete,
-    sessionIdleTimeoutMinutes: authenticated ? preferences!.sessionIdleTimeoutMinutes : 30,
+    sessionIdleTimeoutMinutes: preferences?.sessionIdleTimeoutMinutes ?? 30,
     plugins: authenticated && onboardingComplete ? listEnabledCodePlugins() : [],
     browserNotificationsEnabled: authenticated && onboardingComplete && getNotificationSettings().browserEnabled,
     localAiSetupPending: authenticated && onboardingComplete && isLocalAiSetupPending(),
     onboarding: authenticated ? {
       resumeReady: getConfirmedResumeProfile() !== null,
-      preferencesReady: Boolean(
-        preferences!.postalCode ||
-        preferences!.minimumPayCents !== null ||
-        preferences!.searchQuery.trim() ||
-        preferences!.targetTitles.length ||
-        preferences!.requiredKeywords.length ||
-        preferences!.preferredKeywords.length
-      ),
+      preferencesReady: Boolean(preferences && (
+        preferences.postalCode ||
+        preferences.minimumPayCents !== null ||
+        preferences.searchQuery.trim() ||
+        preferences.targetTitles.length ||
+        preferences.requiredKeywords.length ||
+        preferences.preferredKeywords.length
+      )),
       sourcesReady: onboardingComplete && listSources().some((source) => source.enabled)
     } : null
   };

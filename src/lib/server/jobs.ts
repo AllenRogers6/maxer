@@ -1543,7 +1543,6 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
 }
 
 export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', includeFederated = true, sourceBackedOnly = false, rescoreMatches = true): JobListItem[] {
-  const client = getDatabase().sqlite;
   if (rescoreMatches) rescoreStaleJobMatches(100);
   const preferences = getSearchPreferences();
   const jobs = getDatabase().sqlite.prepare(`
@@ -2174,7 +2173,7 @@ export async function runSearch(input: {
   client.prepare('INSERT INTO search_runs (id, status, started_at, source_count) VALUES (?, ?, ?, ?)').run(runId, 'running', startedAt, sourceCount);
   const fetchedBuiltIn = await mapWithConcurrency(sources, 4, async (source) => {
     const requestStartedAt = Date.now();
-    const startedAt = new Date(requestStartedAt).toISOString();
+    const sourceStartedAt = new Date(requestStartedAt).toISOString();
     const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
     try {
       assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
@@ -2185,7 +2184,7 @@ export async function runSearch(input: {
         nearbyPostalCodes: nearbyUsPostalCodes(pref.postalCode, locationLabel, pref.radiusMiles, 3),
         radiusMiles: pref.radiusMiles
       }, diagnostics);
-      return { source, customFeed: null as CustomFeed | null, jobs, recordsSeen: diagnostics.recordsSeen || jobs.length, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
+      return { source, customFeed: null as CustomFeed | null, jobs, recordsSeen: diagnostics.recordsSeen || jobs.length, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt: sourceStartedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
         source,
@@ -2196,7 +2195,7 @@ export async function runSearch(input: {
         recordsDeduplicated: diagnostics.recordsDeduplicated,
         error: error instanceof Error ? error.message.slice(0, 250) : 'Source request failed.',
         errorCode: error instanceof SourcePermissionError ? error.code : 'FETCH_FAILED',
-        startedAt,
+        startedAt: sourceStartedAt,
         completedAt: nowIso(),
         durationMs: Math.max(0, Date.now() - requestStartedAt)
       };

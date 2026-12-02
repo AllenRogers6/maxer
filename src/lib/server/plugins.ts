@@ -40,15 +40,15 @@ function cleanTerms(value:unknown):string[] {
   if(!Array.isArray(value)) return [];
   return [...new Set(value.filter((entry):entry is string=>typeof entry==='string').map(entry=>entry.trim().toLowerCase()).filter(entry=>entry.length>=2&&entry.length<=60))].slice(0,20);
 }
-function parseRules(value:string):PluginRules {
+function parseRules(rulesJson:string):PluginRules {
   try {
-    const parsed=JSON.parse(value) as Record<string,unknown>;
+    const parsed=JSON.parse(rulesJson) as Record<string,unknown>;
     return {
       matchTerms:cleanTerms(parsed.matchTerms),
       excludeTerms:cleanTerms(parsed.excludeTerms),
       scoreAdjustment:typeof parsed.scoreAdjustment==='number'&&Number.isFinite(parsed.scoreAdjustment)?Math.max(-20,Math.min(20,Math.round(parsed.scoreAdjustment))):0,
       badge:typeof parsed.badge==='string'?parsed.badge.trim().slice(0,32):'',
-      categorySlugs:cleanTerms(parsed.categorySlugs).map(value=>value.replace(/[^a-z0-9-]/g,'')).filter(Boolean).slice(0,5)
+      categorySlugs:cleanTerms(parsed.categorySlugs).map(categorySlug=>categorySlug.replace(/[^a-z0-9-]/g,'')).filter(Boolean).slice(0,5)
     };
   } catch { return {...EMPTY_RULES}; }
 }
@@ -119,7 +119,7 @@ export function updateUserPlugin(id:string,input:{name:string;version:string;des
   const currentPermissions=parsePermissions(current.permissionsJson);
   const permissions=sourceCode.trim()?cleanPermissions(input.permissions??currentPermissions):[];
   if(sourceCode.trim()&&permissions.length===0)throw new Error('Select at least one permission for a code plugin.');
-  const capabilitiesChanged=JSON.stringify([...permissions].sort())!==JSON.stringify([...currentPermissions].sort());
+  const capabilitiesChanged=JSON.stringify(permissions.toSorted())!==JSON.stringify(currentPermissions.toSorted());
   const rules=parseRules(JSON.stringify(input.rules)),time=now();
   const enabled=capabilitiesChanged?0:input.enabled===undefined?null:input.enabled?1:0;
   const result=client.prepare(`UPDATE user_plugins SET name=?,version=?,description=?,rules_json=?,source_code=?,permissions_json=?,enabled=COALESCE(?,enabled),updated_at=? WHERE id=?`)
@@ -154,15 +154,16 @@ export function setUserPluginStorage(pluginId:string,key:string,value:unknown):v
   let serialized:string|undefined;
   try{serialized=JSON.stringify(value);}catch{throw new Error('Plugin storage accepts JSON values only.');}
   if(serialized===undefined||Buffer.byteLength(serialized,'utf8')>16384)throw new Error('A stored value must be JSON data of 16 KB or less.');
+  const serializedValue = serialized;
   const client=getDatabase().sqlite;
   const save=client.transaction(()=>{
     const rows=client.prepare('SELECT value_json AS valueJson FROM user_plugin_storage WHERE plugin_id=? AND storage_key<>?')
       .all(pluginId,storageKey) as Array<{valueJson:string}>;
     const totalBytes=rows.reduce((total,row)=>total+Buffer.byteLength(row.valueJson,'utf8'),0);
-    if(totalBytes+Buffer.byteLength(serialized!,'utf8')>65536)throw new Error('A plugin may store up to 64 KB in total.');
+    if(totalBytes+Buffer.byteLength(serializedValue,'utf8')>65536)throw new Error('A plugin may store up to 64 KB in total.');
     client.prepare(`INSERT INTO user_plugin_storage(plugin_id,storage_key,value_json,updated_at) VALUES(?,?,?,?)
       ON CONFLICT(plugin_id,storage_key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at`)
-      .run(pluginId,storageKey,serialized,now());
+      .run(pluginId,storageKey,serializedValue,now());
   });
   save.immediate();
 }

@@ -24,14 +24,14 @@ export function selectUnderRadarOccupations(occupations:MarketOccupation[],faste
   if(!occupations.length)return [];
   const fastestCodes=new Set(occupations
     .filter(item=>item.growthPercent!==null)
-    .sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity))
+    .toSorted((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity))
     .slice(0,Math.max(0,Math.floor(fastestGrowthLimit)))
     .map(item=>item.soc));
-  const byOpenings=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+  const byOpenings=[...occupations].toSorted((a,b)=>b.annualOpenings-a.annualOpenings);
   const openingThreshold=byOpenings[Math.floor(occupations.length*.25)]?.annualOpenings??0;
   return occupations.filter(item=>item.growthPercent!==null&&item.growthPercent>=0&&
     item.annualOpenings>=openingThreshold&&!fastestCodes.has(item.soc))
-    .sort((a,b)=>b.annualOpenings-a.annualOpenings);
+    .toSorted((a,b)=>b.annualOpenings-a.annualOpenings);
 }
 export interface BlsLaborMarketSnapshot {
   kind: 'bls';
@@ -200,16 +200,16 @@ export function normalizeBlsLaborMarketSnapshot(snapshot:BlsLaborMarketSnapshot)
   const occupations=Array.isArray(snapshot.occupations)?snapshot.occupations:[];
   const fastestGrowing=Array.isArray(snapshot.fastestGrowing)
     ? snapshot.fastestGrowing
-    : occupations.filter(item=>item.growthPercent!==null).sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity));
+    : occupations.filter(item=>item.growthPercent!==null).toSorted((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity));
   const largestGains=Array.isArray(snapshot.largestGains)
     ? snapshot.largestGains
-    : [...occupations].sort((a,b)=>b.employmentChange-a.employmentChange);
+    : [...occupations].toSorted((a,b)=>b.employmentChange-a.employmentChange);
   const mostEmployed=Array.isArray(snapshot.mostEmployed)
     ? snapshot.mostEmployed
-    : occupations.filter(item=>item.currentEmployment!==null).sort((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
+    : occupations.filter(item=>item.currentEmployment!==null).toSorted((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
   const mostOpenings=Array.isArray(snapshot.mostOpenings)
     ? snapshot.mostOpenings
-    : [...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+    : [...occupations].toSorted((a,b)=>b.annualOpenings-a.annualOpenings);
   const underRadar=Array.isArray(snapshot.underRadar)
     ? snapshot.underRadar
     : selectUnderRadarOccupations(occupations,30);
@@ -256,10 +256,10 @@ export function buildBlsLaborMarketSnapshot(
     return {...item,currentEmployment:current?.currentEmployment??null,annualMeanWage:current?.annualMeanWage??null};
   });
   const fetchedAt=new Date(fetchedAtMs).toISOString(),nextRefreshAt=new Date(fetchedAtMs+intervalHours*60*60*1000).toISOString();
-  const fastestGrowing=occupations.filter(item=>item.growthPercent!==null).sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity));
-  const largestGains=[...occupations].sort((a,b)=>b.employmentChange-a.employmentChange);
-  const mostEmployed=occupations.filter(item=>item.currentEmployment!==null).sort((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
-  const mostOpenings=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+  const fastestGrowing=occupations.filter(item=>item.growthPercent!==null).toSorted((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity));
+  const largestGains=[...occupations].toSorted((a,b)=>b.employmentChange-a.employmentChange);
+  const mostEmployed=occupations.filter(item=>item.currentEmployment!==null).toSorted((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
+  const mostOpenings=[...occupations].toSorted((a,b)=>b.annualOpenings-a.annualOpenings);
   const underRadar=selectUnderRadarOccupations(occupations,30);
   return {
     kind:'bls',

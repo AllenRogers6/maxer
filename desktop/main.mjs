@@ -578,10 +578,10 @@ if (!gotLock) {
           if (value.startsWith('--') || value === '-y') continue;
           commandArgs.push(value);
         }
-        const command = commandArgs[0];
+        const desktopCliCommand = commandArgs[0];
         const action = commandArgs[1];
-        const serverRequired = !['help', 'version', 'completion', 'routes', 'resources', 'install-shell', 'backup', 'config', 'status', 'server', 'database'].includes(command) &&
-          !(command === 'api' && action === 'routes');
+        const serverRequired = !['help', 'version', 'completion', 'routes', 'resources', 'install-shell', 'backup', 'config', 'status', 'server', 'database'].includes(desktopCliCommand) &&
+          !(desktopCliCommand === 'api' && action === 'routes');
         let explicitUrl = null;
         for (let index = 0; index < cliArgs.length; index++) {
           if (cliArgs[index] === '--url') explicitUrl = cliArgs[index + 1] ?? null;
@@ -595,7 +595,7 @@ if (!gotLock) {
         const runtimeActiveOrigin = existingOrigin ?? await findExistingServer();
         const origin = existingOrigin ?? configuredOrigin ?? (serverRequired ? await startServer() :
           (DEV_URL || `http://127.0.0.1:${app.isPackaged ? 4173 : 5173}`));
-        const restoreBlocked = command === 'backup' && action === 'restore' && Boolean(runtimeActiveOrigin);
+        const restoreBlocked = desktopCliCommand === 'backup' && action === 'restore' && Boolean(runtimeActiveOrigin);
         const exitCode = await runMaxerCli(cliArgs, {
           appRoot: APP_ROOT,
           dataDirectory: getDataDirectory(),

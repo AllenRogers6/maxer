@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { listApplicationAnswerDrafts, stableApplicationAnswerQuestionKey } from './application-automation.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
-import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
 import {
   resolveApplicationFormFieldSelector,
   buildBrowserApplicationQuestions,
@@ -97,7 +96,6 @@ export async function fillReviewedApplicationAnswersForSession(
     throw new BrowserAssistanceError('The employer page is no longer on the permitted host. Saved answers were not filled.', 403);
   }
 
-  const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
   const questions = await getApplicationBrowserQuestionsForSession(applicationId, runtime);
   const drafts = listApplicationAnswerDrafts(applicationId);
   const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
@@ -906,8 +904,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   const nativeControls = await session.page.locator(fieldSelector).evaluateAll((elements, scanOptions) => {
     const helper = window.__maxerBrowserPageHelpers;
     const scannedControls = helper?.scanControls(scanOptions?.selector ?? 'input, textarea, select') ?? elements;
-    return scannedControls.flatMap((element, controlIndex) => {
-      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    return scannedControls.flatMap((scannedElement, controlIndex) => {
+      const control = scannedElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const reviewedUid = 'maxer-question-' + controlIndex;
       control.setAttribute('data-maxer-question-uid', reviewedUid);
       const tagName = control.tagName.toLowerCase();
@@ -984,9 +982,9 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       const ariaDescribedBy = (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const name = control.getAttribute('name') ?? '';
-      const id = control.id;
-      const associatedLabel = id
-        ? Array.from(document.querySelectorAll('label')).find((label) => label.htmlFor === id)?.textContent ?? ''
+      const controlId = control.id;
+      const associatedLabel = controlId
+        ? Array.from(document.querySelectorAll('label')).find((label) => label.htmlFor === controlId)?.textContent ?? ''
         : '';
       const container = scanOptions?.containerSelector
         ? control.closest(scanOptions.containerSelector)
@@ -1053,7 +1051,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
               .filter(Boolean)
               .flatMap((value) => (value ?? '').split(/\s+/))
               .map((id) => findControlById(id))
-              .filter((element): element is HTMLElement => element instanceof HTMLElement),
+              .filter((scannedElement): scannedElement is HTMLElement => scannedElement instanceof HTMLElement),
             ...(comboboxContainer ? [comboboxContainer] : [])
           ]
         : [];
@@ -1172,10 +1170,10 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     });
   }, { selector: fieldSelector, ...fieldSelectors });
   const customControls = await session.page.locator(JUNKIE_CUSTOM_CONTROL_SELECTOR).evaluateAll((elements) =>
-    elements.flatMap((element, index) => {
-      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
-          element instanceof HTMLSelectElement) return [];
-      const control = element as HTMLElement;
+    elements.flatMap((scannedElement, index) => {
+      if (scannedElement instanceof HTMLInputElement || scannedElement instanceof HTMLTextAreaElement ||
+          scannedElement instanceof HTMLSelectElement) return [];
+      const control = scannedElement as HTMLElement;
       const rawRole = (control.getAttribute('role') ?? '').toLowerCase();
       const role = rawRole || (control.getAttribute('aria-haspopup') === 'listbox' ? 'combobox' :
         control.hasAttribute('aria-pressed') ? 'switch' : '');
@@ -1361,10 +1359,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           return choiceOptions.length > 0 && reportedSizes.length > 0 &&
             Math.max(...reportedSizes) === choiceOptions.length && options.length <= 1000;
         })(),
-        multiple: control.getAttribute('aria-multiselectable') === 'true' ||
-          roots.some((root) => root.getAttribute('aria-multiselectable') === 'true') ||
-          control.getAttribute('data-multi-select') === 'true' ||
-          container?.getAttribute('data-multi-select') === 'true',
+        multiple,
         required,
         answered: ['radio', 'checkbox', 'menuitemradio', 'menuitemcheckbox', 'switch'].includes(role) ? checked :
           role === 'combobox' || role === 'listbox' ? Boolean(selectedValue) : Boolean(value.trim()),
@@ -1389,9 +1384,9 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       }];
     })
   );
-  const controls: BrowserQuestionControl[] = [...nativeControls, ...customControls];
+  const questionControls: BrowserQuestionControl[] = [...nativeControls, ...customControls];
 
-  for (const control of controls) {
+  for (const control of questionControls) {
     if (control.tagName.toLowerCase() === 'input' && control.type.toLowerCase() === 'text' &&
         (isConfirmedLocationAutocompleteControl(control) ||
           isConfirmedPhoneCountryControl({ ...control, role: 'combobox' }))) {
@@ -1402,7 +1397,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
 
   if (schema) {
     let schemaMatches = 0;
-    for (const control of controls) {
+    for (const control of questionControls) {
       const names = [control.name, control.id].filter(Boolean);
       const matches = schema.fields.filter((field) => names.includes(field.name));
       if (matches.length !== 1) continue;
@@ -1415,18 +1410,18 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
       }
       schemaMatches += 1;
     }
-    recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'Greenhouse schema matched DOM controls', {
+    recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'Greenhouse schema matched DOM questionControls', {
       matchedControls: schemaMatches,
-      scannedControls: controls.length
+      scannedControls: questionControls.length
     });
   }
 
-  const initialQuestions = buildBrowserApplicationQuestions(controls, session.details.employerName);
+  const initialQuestions = buildBrowserApplicationQuestions(questionControls, session.details.employerName);
   for (const question of initialQuestions) {
     if (question.voluntaryDisclosure !== true || question.kind !== 'single-choice' || question.options.length) continue;
     for (const identity of question.controlIdentities) {
       if (!identity.reviewedUid) continue;
-      const control = controls.find((item) => item.reviewedUid === identity.reviewedUid);
+      const control = questionControls.find((item) => item.reviewedUid === identity.reviewedUid);
       if (!control || control.tagName.toLowerCase() !== 'input' ||
           control.type.toLowerCase() !== 'text' || control.role !== 'combobox') continue;
       const locator = session.page.locator('[data-maxer-question-uid="' + identity.reviewedUid + '"]');
@@ -1438,19 +1433,19 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     }
   }
 
-  const questions = buildBrowserApplicationQuestions(controls, session.details.employerName);
+  const questions = buildBrowserApplicationQuestions(questionControls, session.details.employerName);
   const captureNativeControls: JunkieCaptureDescriptor[] = await session.page.locator('input, textarea, select').evaluateAll((elements) => {
     const helper = window.__maxerBrowserPageHelpers;
     const scanned = helper?.scanControls('input, textarea, select') ?? [];
     const controls = [...new Set([...elements, ...scanned])];
-    return controls.flatMap((element, index) => {
+    return controls.flatMap((capturedElement, index) => {
       if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
           element instanceof HTMLSelectElement)) return [];
       const control = element;
       const tagName = control.tagName.toLowerCase();
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
-      const root = control.getRootNode() as Document | ShadowRoot;
-      const findById = (id: string) => root.getElementById(id) ?? document.getElementById(id);
+      const controlRoot = control.getRootNode() as Document | ShadowRoot;
+      const findById = (id: string) => controlRoot.getElementById(id) ?? document.getElementById(id);
       const textForIds = (value: string | null) => (value ?? '').split(/\s+/)
         .filter(Boolean).map((id) => findById(id)?.textContent ?? '').join(' ');
       const ariaLabelledBy = control.getAttribute('aria-labelledby') ?? '';
@@ -1467,7 +1462,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         container?.querySelector(
           '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], label, legend'
         )?.textContent?.trim() || '';
-      const label = [
+      const controlLabel = [
         control.getAttribute('aria-label'),
         textForIds(ariaLabelledBy),
         labels.join(' '),
@@ -1571,7 +1566,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           '[data-qa*="required"], .required-indicator, .field-required'
         ));
       const form = control.form;
-      const formOrder = form ? Array.from(root.querySelectorAll('form')).indexOf(form) : -1;
+      const formOrder = form ? Array.from(controlRoot.querySelectorAll('form')).indexOf(form) : -1;
       const formId = form
         ? [
             form.id,
@@ -1638,7 +1633,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         id: control.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
-        label,
+        label: controlLabel,
         ariaLabel: control.getAttribute('aria-label') ?? textForIds(ariaLabelledBy),
         ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',

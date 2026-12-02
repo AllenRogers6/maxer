@@ -52,7 +52,7 @@ function classifyAccessPolicy(source: string, operation: string): AccessPolicy |
 
 function discoverProtectedApiOperations(): ApiOperation[] {
   const operations: ApiOperation[] = [];
-  const files = walk(apiRoot).sort();
+  const files = walk(apiRoot).toSorted();
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
     const route = '/api/' + relative(apiRoot, file)

@@ -68,9 +68,11 @@ function temporalStepValue(type: string, value: string): number | null {
   }
   if (type === 'datetime-local') {
     const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?)$/.exec(value);
-    if (!match) return null;
-    const date = temporalDateValue(match[1]!);
-    const time = temporalStepValue('time', match[2]!);
+    const datePart = match?.[1];
+    const timePart = match?.[2];
+    if (!datePart || !timePart) return null;
+    const date = temporalDateValue(datePart);
+    const time = temporalStepValue('time', timePart);
     return date === null || time === null ? null : date * 86_400 + time;
   }
   return null;
