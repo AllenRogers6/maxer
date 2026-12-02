@@ -1,0 +1,59 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { clearDiagnosticEvents, getDiagnosticSummary, recordDiagnostic } from './diagnostics.js';
+import { getDatabase } from './db/index.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-diagnostics-summary-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+beforeEach(() => {
+  clearDiagnosticEvents();
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('diagnostic summary filters', () => {
+  it('returns totals, severity counts, subsystem counts, and latest time for the selected filters', () => {
+    recordDiagnostic({ level: 'info', scope: 'database', event: 'database.connected' });
+    recordDiagnostic({ level: 'error', scope: 'database', event: 'database.query.failed' });
+    recordDiagnostic({ level: 'warn', scope: 'source', event: 'source.degraded' });
+
+    const databaseSummary = getDiagnosticSummary({ scope: 'database' });
+    expect(databaseSummary.total).toBe(2);
+    expect(databaseSummary.byLevel).toMatchObject({ info: 1, error: 1, warn: 0, fatal: 0, debug: 0 });
+    expect(databaseSummary.byScope).toEqual({ database: 2 });
+    expect(databaseSummary.latestAt).toBeTruthy();
+
+    const errorSummary = getDiagnosticSummary({ level: 'error' });
+    expect(errorSummary.total).toBe(1);
+    expect(errorSummary.byLevel.error).toBe(1);
+    expect(errorSummary.byScope).toEqual({ database: 1 });
+
+    const combinedSummary = getDiagnosticSummary({ level: 'warn', scope: 'source' });
+    expect(combinedSummary.total).toBe(1);
+    expect(combinedSummary.byScope).toEqual({ source: 1 });
+  });
+
+  it('returns an empty filtered summary when no events match', () => {
+    recordDiagnostic({ level: 'info', scope: 'worker', event: 'worker.started' });
+    expect(getDiagnosticSummary({ level: 'fatal', scope: 'database' })).toEqual({
+      total: 0,
+      byLevel: { debug: 0, info: 0, warn: 0, error: 0, fatal: 0 },
+      byScope: {},
+      latestAt: null
+    });
+  });
+});
