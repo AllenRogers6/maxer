@@ -22,7 +22,7 @@ run('npm', ['run', 'build']);
 run('npm', ['run', 'desktop:bundle-worker']);
 run(process.execPath, ['scripts/prepare-desktop-runtime.mjs', '--target=win32-x64']);
 
-const cacheRoot = join(homedir(), '.cache');
+const cacheRoot = join(homedir(), '.cache', 'maxer-release');
 const electronCache = join(cacheRoot, 'electron');
 const builderCache = join(cacheRoot, 'electron-builder');
 for (const directory of [electronCache, builderCache]) mkdirSync(directory, { recursive: true });
