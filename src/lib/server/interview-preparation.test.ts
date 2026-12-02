@@ -9,6 +9,7 @@ import {
   buildInterviewQuestionSuggestions,
   getInterviewPreparationStudio,
   InterviewPreparationError,
+  parseInterviewPreparation,
   saveInterviewPreparation
 } from './interview-preparation.js';
 
@@ -61,6 +62,42 @@ describe('interview preparation', () => {
     expect(first).toEqual(second);
     expect(first.some((item) => item.prompt.includes('inventory records'))).toBe(true);
     expect(first.every((item) => /^[a-f0-9]{16}$/.test(item.id))).toBe(true);
+  });
+
+  it('normalizes legacy answers and STAR stories with safe defaults', () => {
+    const question = buildInterviewQuestionSuggestions({
+      title: 'Inventory Coordinator',
+      employerName: 'Northstar Logistics',
+      descriptionText: null
+    })[0]!;
+    const legacy = parseInterviewPreparation(JSON.stringify({
+      answers: {
+        [question.id]: { answer: 'I corrected a receiving discrepancy.', practiced: true }
+      },
+      starStories: [{
+        id: 'legacy-story',
+        title: 'Receiving discrepancy',
+        situation: 'A delivery did not match the purchase order.',
+        task: 'Find and resolve the mismatch.',
+        action: 'Compared the receiving paperwork and inventory record.',
+        result: 'Corrected the inventory record.',
+        relatedRequirement: 'Accuracy'
+      }]
+    }));
+
+    expect(legacy.answers[question.id]).toEqual({
+      answer: 'I corrected a receiving discrepancy.',
+      practiced: true,
+      selfReview: {
+        roleRelevance: null,
+        specificity: null,
+        clarity: null,
+        confidence: null,
+        notes: ''
+      }
+    });
+    expect(legacy.starStories[0]?.achievementId).toBeNull();
+    expect(legacy.debrief).toMatchObject({ overallImpression: '', followUpActions: '' });
   });
 
   it('loads an application-specific preparation workspace', () => {
