@@ -582,7 +582,7 @@ export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
     const identityUrl = jobUrl ?? applyUrl;
     if (!title || job?.isListed === false || !identityUrl) return [];
     const urlPath = (() => {
-      try { return new URL(identityUrl).pathname.split('/').filter(Boolean).at(-1) ?? identityUrl; }
+      try { return new URL(identityUrl).pathname.split('/').findLast(Boolean) ?? identityUrl; }
       catch { return identityUrl; }
     })();
     const secondary = Array.isArray(job?.secondaryLocations)
