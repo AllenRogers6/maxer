@@ -70,7 +70,7 @@ function score(
     distanceMiles: options.distanceMiles ?? 10,
     originAvailable: true,
     behaviorProfile: options.behavior ?? emptyBehavior,
-    roleSkillProfile: options.roleSkillProfile,
+    ...(options.roleSkillProfile ? { roleSkillProfile: options.roleSkillProfile } : {}),
     exchangeRatesToUsd: options.rates ?? { USD: 1 }
   });
 }
