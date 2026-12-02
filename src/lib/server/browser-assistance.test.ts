@@ -1016,7 +1016,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(widgets).toContain('matchesAnswer(state.inputValue, state.inputValue) && !state.expanded');
     expect(widgets).toContain("profileField === 'city' || profileField === 'location'");
     expect(widgets).toContain("element.setAttribute('data-maxer-option-selection-verified', 'true')");
-    expect(autofill).toContain("const hasCurrentValue = control.role === 'combobox'");
+    expect(autofill).toContain("const hasCurrentValue = profileControl.role === 'combobox'");
     expect(workflow).toContain('control.answered = Boolean(control.selectedValue?.trim())');
     expect(datalist).toContain('element.list.options');
     expect(datalist).toContain('slice(0, 300)');
@@ -1248,7 +1248,7 @@ describe('confirmed-profile autofill field selection', () => {
     const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
     const widgets = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
     const autofill = source;
-    expect(autofill).toContain("field === 'country' && !isConfirmedCurrentResidenceCountry(control)");
+    expect(autofill).toContain("profileField === 'country' && !isConfirmedCurrentResidenceCountry(profileControl) && !isConfirmedPhoneCountryControl(profileControl)");
     expect(autofill).toContain("let retainedValue = ''");
     expect(autofill).toContain('if (!retainedValue || !readbackMatchesSource)');
     expect(autofill).toContain('if (!validity.valid)');
@@ -1296,8 +1296,8 @@ describe('confirmed-profile autofill field selection', () => {
       source.indexOf('const currentControls = await session.page.locator(selector).evaluateAll'),
       source.indexOf('const controlIndex = resolveConfirmedProfileControlIndex')
     );
-    expect(resolver).toContain("ariaLabel: control.getAttribute('aria-label')");
-    expect(resolver).toContain("placeholder: control.getAttribute('placeholder')");
+    expect(resolver).toContain("ariaLabel: currentControl.getAttribute('aria-label')");
+    expect(resolver).toContain("placeholder: currentControl.getAttribute('placeholder')");
   });
 
   it('matches profile controls exposed only through accessible labels', () => {
@@ -3639,10 +3639,10 @@ describe('confirmed profile control scan reuse', () => {
     const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
     const scan = source.slice(source.indexOf('export async function autofillConfirmedProfileForSession'));
     expect(scan).toContain("control.setAttribute('data-maxer-uid', uid)");
-    expect(scan).toContain(`const stampedLocator = session.page.locator('[data-maxer-uid="' + control.uid + '"]')`);
+    expect(scan).toContain(`const stampedLocator = session.page.locator('[data-maxer-uid="' + profileControl.uid + '"]')`);
     expect(scan).toContain('if (stampedCount === 1)');
     expect(scan).toContain('const currentControls = await session.page.locator(selector).evaluateAll');
-    expect(scan).toContain('currentMaxLength = currentControls[controlIndex]?.maxLength ?? control.maxLength');
+    expect(scan).toContain('currentMaxLength = currentControls[controlIndex]?.maxLength ?? profileControl.maxLength');
   });
 });
 
