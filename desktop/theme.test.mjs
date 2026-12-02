@@ -97,8 +97,8 @@ function runPreloadWithStorage(storage, { dark = false, iconNodes = [] } = {}) {
   const root = {
     style: {
       setProperty(name, value) { styles.set(name, value); },
-      set colorScheme(value) { this._colorScheme = value; },
-      get colorScheme() { return this._colorScheme; }
+      set colorScheme(value) { this.colorSchemeValue = value; },
+      get colorScheme() { return this.colorSchemeValue; }
     },
     dataset,
     querySelectorAll() { return iconNodes; }
