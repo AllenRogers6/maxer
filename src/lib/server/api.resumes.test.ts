@@ -8,7 +8,7 @@ import { POST as extractResume, PUT as confirmProfile } from '../../routes/api/r
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { GET as getManualProfile, PUT as updateManualProfile } from '../../routes/api/profile/+server.js';
-import { getConfirmedResumeProfile, MAX_RESUME_BYTES } from './resumes.js';
+import { getConfirmedResumeProfile, listResumeDocuments, MAX_RESUME_BYTES } from './resumes.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -385,7 +385,7 @@ describe('private resume document API', () => {
   });
 
 
-  it('rejects DOCX archives that exceed the supported entry count', async () => {
+  it('rejects DOCX archives that exceed the supported entry count before storage', async () => {
     const entries: Array<[string, string]> = [
       ['[Content_Types].xml', '<Types/>'],
       ['word/document.xml', '<w:document><w:body><w:p><w:r><w:t>Valid resume text</w:t></w:r></w:p></w:body></w:document>'],
@@ -396,16 +396,16 @@ describe('private resume document API', () => {
         type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
       }))
     }));
-    expect(uploaded.status).toBe(201);
-    const body = await uploaded.json() as { resume: { id: string } };
-    const extraction = await extractResume(event('POST', '/api/resumes/' + body.resume.id + '/extract'));
-    expect(extraction.status).toBe(422);
-    expect(await extraction.json()).toMatchObject({ error: 'The DOCX archive structure is invalid.' });
+    expect(uploaded.status).toBe(400);
+    expect(await uploaded.json()).toMatchObject({
+      error: 'The file contents are not a valid PDF or DOCX container.'
+    });
+    expect(listResumeDocuments()).toHaveLength(0);
   });
 
 
 
-  it('returns a controlled error for a corrupt DOCX central directory', async () => {
+  it('rejects a corrupt DOCX central directory before storage', async () => {
     const archive = Buffer.from(makeDocx([
       ['[Content_Types].xml', '<Types/>'],
       ['word/document.xml', '<w:document><w:body><w:p><w:r><w:t>Valid resume text</w:t></w:r></w:p></w:body></w:document>']
@@ -416,11 +416,11 @@ describe('private resume document API', () => {
         type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
       }))
     }));
-    expect(uploaded.status).toBe(201);
-    const body = await uploaded.json() as { resume: { id: string } };
-    const extraction = await extractResume(event('POST', '/api/resumes/' + body.resume.id + '/extract'));
-    expect(extraction.status).toBe(422);
-    expect(await extraction.json()).toMatchObject({ error: 'The DOCX archive structure is invalid.' });
+    expect(uploaded.status).toBe(400);
+    expect(await uploaded.json()).toMatchObject({
+      error: 'The file contents are not a valid PDF or DOCX container.'
+    });
+    expect(listResumeDocuments()).toHaveLength(0);
   });
 
   it('rejects PDFs above the supported page count', async () => {
