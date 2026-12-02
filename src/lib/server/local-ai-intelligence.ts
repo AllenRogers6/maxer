@@ -319,11 +319,32 @@ export interface VerbatimRequirement {
   sourceQuote: string;
 }
 
+function normalizeVerbatimRequirementText(value: string): string {
+  return value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('en-US');
+}
+
+function normalizeCrossJobRequirementText(value: string): string {
+  return value.normalize('NFKC').toLocaleLowerCase('en-US')
+    .replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function cosineSimilarity(left: ArrayLike<number>, right: ArrayLike<number>): number {
+  if (!left.length || left.length !== right.length) return 0;
+  let dot = 0, leftNorm = 0, rightNorm = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = Number(left[index]), b = Number(right[index]);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+    dot += a * b;
+    leftNorm += a * a;
+    rightNorm += b * b;
+  }
+  return leftNorm && rightNorm ? dot / Math.sqrt(leftNorm * rightNorm) : 0;
+}
+
 export function validateVerbatimRequirementExtraction(
   sourceText: string,
   candidates: readonly VerbatimRequirement[]
 ): VerbatimRequirement[] {
-  const normalize = (value: string) => value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('en-US');
   const result: VerbatimRequirement[] = [];
   const seen = new Set<string>();
   for (const candidate of candidates.slice(0, 100)) {
@@ -337,8 +358,8 @@ export function validateVerbatimRequirementExtraction(
     if (!requirement || !sourceQuote || sourceQuote.length > 1200 || requirement.length > 500) continue;
     if (!['required', 'preferred', 'experience', 'education', 'certifications', 'skills', 'responsibilities', 'location', 'workArrangement', 'travel', 'schedule', 'clearance', 'visaSponsorship', 'languages', 'techStack', 'application', 'physicalRequirements', 'general'].includes(category)) continue;
     if (!sourceText.includes(sourceQuote)) continue;
-    const normalizedRequirement = normalize(requirement);
-    if (normalizedRequirement.length < 4 || !normalize(sourceQuote).includes(normalizedRequirement)) continue;
+    const normalizedRequirement = normalizeVerbatimRequirementText(requirement);
+    if (normalizedRequirement.length < 4 || !normalizeVerbatimRequirementText(sourceQuote).includes(normalizedRequirement)) continue;
     const key = normalizedRequirement + '|' + category;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -367,15 +388,13 @@ export function aggregateCrossJobRequirementGaps(
   confirmedProfileEntries: readonly string[],
   limit = 20
 ): CrossJobGap[] {
-  const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en-US')
-    .replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
-  const profileText = ' ' + normalize(confirmedProfileEntries.join(' ').slice(0, 200000)) + ' ';
+  const profileText = ' ' + normalizeCrossJobRequirementText(confirmedProfileEntries.join(' ').slice(0, 200000)) + ' ';
   const shortSkillNames = new Set(['go', 'r', 'c', 'c#', 'f#', 'qa', 'ui', 'ux']);
   const groups = new Map<string, CrossJobGap>();
   for (const item of savedJobRequirements) {
     if (['visaSponsorship', 'clearance', 'application'].includes(item.category)) continue;
     const requirement = item.requirement.trim();
-    const normalized = normalize(requirement);
+    const normalized = normalizeCrossJobRequirementText(requirement);
     if (!normalized || (normalized.length < 3 && !shortSkillNames.has(normalized)) || profileText.includes(' ' + normalized + ' ')) continue;
     const key = normalized + '|' + item.category;
     const group = groups.get(key) ?? { requirement, category: item.category, savedJobCount: 0, jobs: [] };
@@ -411,22 +430,10 @@ export function buildPossibleEvidenceSuggestions(
   entries: readonly { id: string; label: string; embedding: ArrayLike<number> }[],
   minimumSimilarity = 0.48
 ): PossibleEvidenceSuggestion[] {
-  const cosine = (left: ArrayLike<number>, right: ArrayLike<number>) => {
-    if (!left.length || left.length !== right.length) return 0;
-    let dot = 0, leftNorm = 0, rightNorm = 0;
-    for (let index = 0; index < left.length; index += 1) {
-      const a = Number(left[index]), b = Number(right[index]);
-      if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
-      dot += a * b;
-      leftNorm += a * a;
-      rightNorm += b * b;
-    }
-    return leftNorm && rightNorm ? dot / Math.sqrt(leftNorm * rightNorm) : 0;
-  };
   const result: PossibleEvidenceSuggestion[] = [];
   for (const requirement of requirements.slice(0, 40)) {
     if (isEligibilityOrScreeningRequirement(requirement.requirement, requirement.category)) continue;
-    const matches = entries.map((entry) => ({ entry, similarity: cosine(requirement.embedding, entry.embedding) }))
+    const matches = entries.map((entry) => ({ entry, similarity: cosineSimilarity(requirement.embedding, entry.embedding) }))
       .filter((item) => item.similarity >= minimumSimilarity)
       .sort((left, right) => right.similarity - left.similarity)
       .slice(0, 3);
