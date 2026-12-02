@@ -70,6 +70,9 @@ export function diffText(beforeText: string, afterText: string): TextDiff {
     if (left < before.length && beforeToken === undefined) throw new Error('Text diff source token is unavailable.');
     if (right < after.length && afterToken === undefined) throw new Error('Text diff target token is unavailable.');
     if (left < before.length && right < after.length && beforeToken === afterToken) {
+      if (beforeToken === undefined || afterToken === undefined) {
+        throw new Error('Text diff comparison token is unavailable.');
+      }
       append(beforeParts, beforeToken, false);
       append(afterParts, afterToken, false);
       left += 1;
