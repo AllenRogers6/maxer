@@ -414,12 +414,12 @@ export async function benchmarkRecommendationVectorStrategies(sampleLimit = 1200
   if (indexed.length < 100) {
     return { ready: false as const, reason: 'At least 100 valid 768-dimensional job vectors are required for a meaningful top-50 overlap benchmark.', sampleSize: indexed.length };
   }
-  const float = measureBenchmarkWork(() indexed.map((row) => ({ id: row.id, score: cosine(query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
+  const float = measureBenchmarkWork(() => indexed.map((row) => ({ id: row.id, score: cosine(query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
   const quantizedRows = indexed.map((row) => ({ id: row.id, vector: quantizeEmbeddingInt8(row.vector) }));
-  const quantized = measureBenchmarkWork(() quantizedRows.map((row) => ({ id: row.id, score: cosineSimilarityInt8(int8Query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
+  const quantized = measureBenchmarkWork(() => quantizedRows.map((row) => ({ id: row.id, score: cosineSimilarityInt8(int8Query,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
   const truncatedQuery = truncateMatryoshkaEmbedding(query,256);
   const truncatedRows = indexed.map((row) => ({ id: row.id, vector: truncateMatryoshkaEmbedding(row.vector,256) }));
-  const truncated = measureBenchmarkWork(() truncatedRows.map((row) => ({ id: row.id, score: cosine(truncatedQuery,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
+  const truncated = measureBenchmarkWork(() => truncatedRows.map((row) => ({ id: row.id, score: cosine(truncatedQuery,row.vector) })).toSorted((a,b)=>b.score-a.score).slice(0,50));
   const result = {
     ready: true as const,
     modelId: INDEX_MODEL_ID,
