@@ -35,7 +35,16 @@ function parseCsv(content: string): string[][] {
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let closedQuote = false;
   const input = content.replace(/^\uFEFF/, '');
+  const finishRow = () => {
+    row.push(field);
+    field = '';
+    if (row.some((value) => value.trim())) rows.push(row);
+    row = [];
+    closedQuote = false;
+  };
+
   for (let index = 0; index < input.length; index++) {
     const char = input[index];
     if (char === undefined) continue;
@@ -45,20 +54,31 @@ function parseCsv(content: string): string[][] {
         index++;
       } else if (char === '"') {
         quoted = false;
+        closedQuote = true;
       } else {
         field += char;
       }
-    } else if (char === '"' && field.length === 0) {
+    } else if (closedQuote) {
+      if (char === ',') {
+        row.push(field);
+        field = '';
+        closedQuote = false;
+      } else if (char === '\n' || char === '\r') {
+        if (char === '\r' && input[index + 1] === '\n') index++;
+        finishRow();
+        if (rows.length > MAX_IMPORT_ROWS + 1) break;
+      } else if (char !== ' ' && char !== '\t') {
+        throw new Error('CSV contains unexpected characters after a closing quote.');
+      }
+    } else if (char === '"') {
+      if (field.length > 0) throw new Error('CSV contains a quote inside an unquoted field.');
       quoted = true;
     } else if (char === ',') {
       row.push(field);
       field = '';
     } else if (char === '\n' || char === '\r') {
       if (char === '\r' && input[index + 1] === '\n') index++;
-      row.push(field);
-      field = '';
-      if (row.some((value) => value.trim())) rows.push(row);
-      row = [];
+      finishRow();
       if (rows.length > MAX_IMPORT_ROWS + 1) break;
     } else {
       field += char;
