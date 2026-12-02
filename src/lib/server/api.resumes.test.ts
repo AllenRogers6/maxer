@@ -35,7 +35,7 @@ function streamedUpload(ownerId: number | null, chunks: Uint8Array[], headers: H
     locals: { ownerId },
     request: { headers: new Headers(headers), body, url: 'http://127.0.0.1/api/resumes' }
   } as never;
-
+}
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength);
