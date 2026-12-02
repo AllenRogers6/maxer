@@ -65,7 +65,7 @@ describe('source ingestion funnel metrics', () => {
   });
 
   it('loads source access policies in batches and restores missing capability defaults', () => {
-    const first = addSource({ kind: 'public_page', displayName: 'Policy batch one', identifier: 'https://one.example.test/careers' });
+    const first = addSource({ kind: 'public_page', displayName: 'Policy batch one', identifier: 'https://one.example.org/careers' });
     const second = addSource({ kind: 'greenhouse', displayName: 'Policy batch two', identifier: 'policy-batch-two' });
     const client = getDatabase().sqlite;
 
