@@ -65,6 +65,7 @@ const LONG_SECRET_RE = /\b[A-Za-z0-9_./+-]{40,}\b/g;
 const QUOTED_VALUE_RE = /(["'])[^"'\r\n]{2,160}\1/g;
 const memory: DiagnosticEvent[] = [];
 let memoryId = 0;
+let fallbackLoadedPath = '';
 let cleanupCounter = 0;
 let processHooksInstalled = false;
 
@@ -311,7 +312,58 @@ function appendFallbackDiagnostic(event: DiagnosticEvent): void {
   }
 }
 
+function ensureFallbackDiagnosticsLoaded(): void {
+  const file = join(getDataDirectory(), 'diagnostics-fallback.ndjson');
+  if (fallbackLoadedPath === file) return;
+  fallbackLoadedPath = file;
+  try {
+    const info = statSync(file);
+    if (!info.isFile() || info.size > MAX_FALLBACK_FILE_BYTES) return;
+    const lines = readFileSync(file, 'utf8').split(/\\r?\\n/).filter(Boolean).slice(-MAX_MEMORY_EVENTS);
+    const recovered: DiagnosticEvent[] = [];
+    for (const line of lines) {
+      try {
+        const value: unknown = JSON.parse(line);
+        if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+        const item = value as Record<string, unknown>;
+        if (!Number.isSafeInteger(item.id) || Number(item.id) < 1_000_000_000 ||
+          typeof item.occurredAt !== 'string' || !Number.isFinite(Date.parse(item.occurredAt)) ||
+          !['debug', 'info', 'warn', 'error', 'fatal'].includes(String(item.level)) ||
+          typeof item.scope !== 'string' || typeof item.event !== 'string' ||
+          typeof item.message !== 'string') continue;
+        const details = sanitizeDiagnosticDetails(item.details);
+        recovered.push({
+          id: Number(item.id),
+          occurredAt: item.occurredAt,
+          level: item.level as DiagnosticLevel,
+          scope: safeEventName(item.scope),
+          event: safeEventName(item.event),
+          message: sanitizeDiagnosticText(item.message, MAX_MESSAGE_LENGTH),
+          stack: typeof item.stack === 'string' ? sanitizeDiagnosticStack(item.stack) : null,
+          details: details && typeof details === 'object' && !Array.isArray(details)
+            ? details as Record<string, unknown>
+            : {},
+          traceId: typeof item.traceId === 'string' && /^[a-f0-9-]{16,64}$/i.test(item.traceId) ? item.traceId : null,
+          requestId: typeof item.requestId === 'string' && /^[a-f0-9-]{16,64}$/i.test(item.requestId) ? item.requestId : null,
+          durationMs: typeof item.durationMs === 'number' && Number.isFinite(item.durationMs)
+            ? Math.max(0, Math.min(600000, Math.round(item.durationMs)))
+            : null
+        });
+      } catch {
+        // Skip malformed lines without preventing recovery of later events.
+      }
+    }
+    for (const event of recovered) {
+      pushMemory(event);
+      memoryId = Math.max(memoryId, event.id - 1_000_000_000);
+    }
+  } catch {
+    // A missing or inaccessible fallback file is not a diagnostics failure.
+  }
+}
+
 export function recordDiagnostic(input: DiagnosticInput): DiagnosticEvent {
+  ensureFallbackDiagnosticsLoaded();
   const level = input.level ?? 'info';
   const message = sanitizeDiagnosticText(input.message ?? '', MAX_MESSAGE_LENGTH);
   const stack = sanitizeDiagnosticStack(input.stack);
@@ -378,6 +430,7 @@ export function listDiagnosticEvents(options: {
   level?: DiagnosticLevel;
   scope?: string;
 } = {}): DiagnosticEvent[] {
+  ensureFallbackDiagnosticsLoaded();
   const after = Math.max(0, Math.floor(options.after ?? 0));
   const limit = Math.max(1, Math.min(500, Math.floor(options.limit ?? 200)));
   try {
@@ -422,6 +475,7 @@ export function listDiagnosticEvents(options: {
 }
 
 export function clearDiagnosticEvents(scope?: string): void {
+  ensureFallbackDiagnosticsLoaded();
   try {
     const client = getDatabase().sqlite;
     if (scope) client.prepare('DELETE FROM diagnostic_events WHERE scope = ?').run(safeEventName(scope));
@@ -474,6 +528,7 @@ export function getDiagnosticSummary(options: {
   level?: DiagnosticLevel;
   scope?: string;
 } = {}): {
+  ensureFallbackDiagnosticsLoaded();
   total: number;
   byLevel: Record<DiagnosticLevel, number>;
   byScope: Record<string, number>;
