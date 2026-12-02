@@ -747,6 +747,8 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
   if (original.length > outputLimit) throw new AiAssistanceError('This section exceeds the AI rewrite size limit.', 413);
 
   if (input.sectionId === 'skills') {
+    const usesOccupationProfile = !access.targetJob.description.trim() &&
+      Boolean(getOnetOccupationSkillProfile(access.targetJob.title)?.skills.length);
     const reordered = prioritizeResumeSkillsForJob(
       original,
       access.targetJob.title,
@@ -754,12 +756,15 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
     );
     if (!reordered) {
       throw new AiAssistanceError(
-        'No existing skills matched the target role strongly enough to change their order. Maxer did not add, remove, or rename any skills.',
+        'No existing skills matched the available job details or occupational profile strongly enough to change their order. Maxer did not add, remove, or rename any skills.',
         422,
         'skills_no_relevant_reordering'
       );
     }
-    return { content: reordered, provider: 'Maxer role-match ranking' };
+    return {
+      content: reordered,
+      provider: usesOccupationProfile ? 'Maxer O*NET occupational-profile ranking' : 'Maxer role-match ranking'
+    };
   }
 
   const providerInfo = getAiProviderInfo();
