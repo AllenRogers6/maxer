@@ -357,7 +357,7 @@ export function prioritizeResumeSkillsForJob(
     const exactMatch = normalizedJobText.includes(' ' + normalizedSkill + ' ');
     const skillKey = normalizedSkill.replace(/\b(?:skills?|abilities)\b/g, '').trim();
     const aliasMatches = (RESUME_SKILL_MATCH_PHRASES[skillKey] ?? [])
-      .filter((phrase) => includesAiPhrase(jobText, phrase)).length;
+      .filter((phrase) => includesAiPhrase(jobText.replace(/[.!?;:,]/g, ' '), phrase)).length;
     const score = exactMatch ? 6
       : aliasMatches >= 2 ? 5
       : aliasMatches === 1 ? 4
