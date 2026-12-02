@@ -1580,13 +1580,13 @@ export function getSourceIngestionStats(sourceId: string, periodDays = 30): Sour
 export function addSource(input: { kind: SourceConfig['kind']; displayName: string; identifier: string; enabled?: boolean }) {
   const id = randomUUID();
   const displayName = input.displayName.trim();
-  const tenantUrlKinds = ["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"];
-  const identifier = input.kind === 'public_page' || tenantUrlKinds.includes(input.kind)
+  const tenantUrlKinds = new Set(["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"]);
+  const identifier = input.kind === 'public_page' || tenantUrlKinds.has(input.kind)
     ? normalizePublicHttpsUrl(input.identifier)
     : input.identifier.trim();
   if (!displayName || displayName.length > 100) throw new Error('Enter a source name between 1 and 100 characters.');
   const validIdentifier = identifier !== null && (
-    tenantUrlKinds.includes(input.kind)
+    tenantUrlKinds.has(input.kind)
       ? detectEmployerBoardFromUrl(identifier)?.kind === input.kind
       : input.kind === 'workday'
       ? /^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\/[a-z0-9_-]+$/i.test(identifier)
