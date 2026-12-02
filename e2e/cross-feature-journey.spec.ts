@@ -86,10 +86,15 @@ async function auditAccessibleNames(page: Page, route: string): Promise<void> {
           .map((title) => title.textContent?.trim() ?? '')
           .filter(Boolean)
           .join(' ');
+        const embeddedAlternativeText = Array.from(clone.querySelectorAll<HTMLImageElement>('img[alt], area[alt], input[type="image"][alt]'))
+          .map((image) => image.getAttribute('alt')?.trim() ?? '')
+          .filter(Boolean)
+          .join(' ');
         const name = [
           element.getAttribute('aria-label')?.trim(),
           referencedName,
           associatedName,
+          embeddedAlternativeText,
           clone.textContent?.replace(/\s+/g, ' ').trim(),
           imageAlternatives,
           svgAlternatives,
@@ -98,7 +103,7 @@ async function auditAccessibleNames(page: Page, route: string): Promise<void> {
           inputActionName
         ].find((value) => Boolean(value));
         if (!name) failures.push('Interactive element has no accessible name: ' + element.outerHTML.slice(0, 180));
-        for (const attribute of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns']) {
+        for (const attribute of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto']) {
           const ids = element.getAttribute(attribute)?.split(/\s+/).filter(Boolean) ?? [];
           for (const id of ids) if (!document.getElementById(id)) failures.push('Missing ' + attribute + ' target #' + id);
         }
