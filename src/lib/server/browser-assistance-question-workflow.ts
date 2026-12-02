@@ -902,6 +902,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   const fieldSelectors = getEmployerApplicationFieldSelectors(new URL(pageUrl).hostname);
   const nativeControls = await session.page.locator(fieldSelector).evaluateAll((elements, scanOptions) => {
+    // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
     const helper = window.__maxerBrowserPageHelpers;
     const scannedControls = helper?.scanControls(scanOptions?.selector ?? 'input, textarea, select') ?? elements;
     return scannedControls.flatMap((scannedElement, controlIndex) => {
@@ -1014,6 +1015,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
       )?.textContent ?? '';
       const ariaDescription = control.getAttribute('aria-description') ?? '';
+      // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
       const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
       const selectableOptions = control instanceof HTMLSelectElement
         ? Array.from(control.options).filter((option) => !option.disabled)
@@ -1446,6 +1448,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
 
   const questions = buildBrowserApplicationQuestions(questionControls, session.details.employerName);
   const captureNativeControls: JunkieCaptureDescriptor[] = await session.page.locator('input, textarea, select').evaluateAll((elements) => {
+    // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
     const helper = window.__maxerBrowserPageHelpers;
     const scanned = helper?.scanControls('input, textarea, select') ?? [];
     const controls = [...new Set([...elements, ...scanned])];
