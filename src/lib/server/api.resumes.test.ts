@@ -374,6 +374,38 @@ describe('private resume document API', () => {
   });
 
 
+
+  it('returns a controlled error for a corrupt DOCX central directory', async () => {
+    const archive = Buffer.from(makeDocx([
+      ['[Content_Types].xml', '<Types/>'],
+      ['word/document.xml', '<w:document><w:body><w:p><w:r><w:t>Valid resume text</w:t></w:r></w:p></w:body></w:document>']
+    ]));
+    archive.writeUInt32LE(0xffffffff, archive.length - 6);
+    const uploaded = await uploadResume(event('POST', '/api/resumes', {
+      body: multipart(new File([archive], 'corrupt-archive.docx', {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      }))
+    }));
+    expect(uploaded.status).toBe(201);
+    const body = await uploaded.json() as { resume: { id: string } };
+    const extraction = await extractResume(event('POST', '/api/resumes/' + body.resume.id + '/extract'));
+    expect(extraction.status).toBe(422);
+    expect(await extraction.json()).toMatchObject({ error: 'The DOCX archive structure is invalid.' });
+  });
+
+  it('rejects PDFs above the supported page count', async () => {
+    const pdf = makePdf(Array.from({ length: 26 }, (_, index) => 'Resume page ' + (index + 1)));
+    const uploaded = await uploadResume(event('POST', '/api/resumes', {
+      body: multipart(new File([pdf], 'too-many-pages.pdf', { type: 'application/pdf' }))
+    }));
+    expect(uploaded.status).toBe(201);
+    const body = await uploaded.json() as { resume: { id: string } };
+    const extraction = await extractResume(event('POST', '/api/resumes/' + body.resume.id + '/extract'));
+    expect(extraction.status).toBe(413);
+    expect(await extraction.json()).toMatchObject({ error: 'PDF resumes must contain 25 pages or fewer.' });
+  });
+
+
   it('blocks unauthenticated download, deletion, and parsing', async () => {
     const uploaded = await uploadResume(event('POST', '/api/resumes', {
       body: multipart(new File([makePdf(['Private resume'])], 'private.pdf', { type: 'application/pdf' }))
