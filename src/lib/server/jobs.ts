@@ -3060,11 +3060,24 @@ export function listApplications(): ApplicationListItem[] {
     a.job_posting_id AS jobPostingId
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
     ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all() as Array<Omit<ApplicationListItem, 'history' | 'preparationChecklist'> & { preparationChecklistJson: string }>;
-  const readHistory = client.prepare('SELECT from_status AS fromStatus, to_status AS toStatus, occurred_at AS occurredAt FROM application_status_events WHERE application_id = ? ORDER BY occurred_at ASC');
+  const historyRows = client.prepare(`
+    SELECT event.application_id AS applicationId,
+      event.from_status AS fromStatus, event.to_status AS toStatus,
+      event.occurred_at AS occurredAt
+    FROM applications application
+    JOIN application_status_events event ON event.application_id = application.id
+    ORDER BY application.id ASC, event.occurred_at ASC
+  `).all() as Array<ApplicationStatusEvent & { applicationId: string }>;
+  const histories = new Map<string, ApplicationStatusEvent[]>();
+  for (const { applicationId, ...event } of historyRows) {
+    const history = histories.get(applicationId) ?? [];
+    history.push(event);
+    histories.set(applicationId, history);
+  }
   return applications.map(({ preparationChecklistJson, ...application }) => ({
     ...application,
     preparationChecklist: parseApplicationPreparationChecklist(preparationChecklistJson),
-    history: readHistory.all(application.id) as ApplicationStatusEvent[]
+    history: histories.get(application.id) ?? []
   }));
 }
 
