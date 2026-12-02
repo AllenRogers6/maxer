@@ -115,12 +115,14 @@ describe('bulk user job imports', () => {
     expect(response.status).toBe(413);
   });
 
-  it('rejects unterminated CSV quotes and imports exceeding the row limit', async () => {
-    const malformed = await POST(request(1, {
-      format: 'csv',
-      content: 'title,company,url\n"Customer Support,Example Retail,https://jobs.example.test/quoted'
-    }));
-    expect(malformed.status).toBe(400);
+  it('rejects malformed CSV quoting and imports exceeding the row limit', async () => {
+    for (const content of [
+      'title,company,url\n"Customer Support,Example Retail,https://jobs.example.test/quoted',
+      'title,company,url\nSupport "Associate",Example Retail,https://jobs.example.test/embedded-quote',
+      'title,company,url\n"Support"unexpected,Example Retail,https://jobs.example.test/after-quote'
+    ]) {
+      expect((await POST(request(1, { format: 'csv', content }))).status).toBe(400);
+    }
 
     const rows = ['title,company,url', ...Array.from({ length: 501 }, (_, index) =>
       'Support ' + index + ',Example Retail,https://jobs.example.test/row-' + index
