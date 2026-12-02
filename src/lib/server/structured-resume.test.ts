@@ -91,22 +91,22 @@ describe('structured resume evidence', () => {
         'Role / context: Developer',
         'Date: 2026',
         '• Built local-first resume and job-tracking workflows.'
-      ].join('\\n') + '\\n\\n' + [
+      ].join('\n') + '\n\n' + [
         'MiniCleaning booking website',
         'Role / context: Developer',
         '• Built a responsive service-booking flow.'
-      ].join('\\n'),
+      ].join('\n'),
       volunteerExperience: [
         'Food shelf volunteer',
         'Organization: Community Pantry',
         'Date: 2024',
         '• Sorted and distributed donations.'
-      ].join('\\n'),
+      ].join('\n'),
       awards: [
         'Academic honors',
         'Issuing organization: Northstar High School',
         'Date: 2024'
-      ].join('\\n')
+      ].join('\n')
     };
 
     const entries = buildStructuredResumeEntries(groupedProfile);
@@ -114,7 +114,7 @@ describe('structured resume evidence', () => {
     expect(entries.filter((entry) => entry.entryType === 'volunteer')).toHaveLength(1);
     expect(entries.filter((entry) => entry.entryType === 'award')).toHaveLength(1);
     expect(entries.find((entry) => entry.entryType === 'project')?.sourceText)
-      .toBe(groupedProfile.projects.split('\\n\\n')[0]);
+      .toBe(groupedProfile.projects.split('\n\n')[0]);
 
     const normalized = normalizeStructuredResumeProfile(groupedProfile);
     expect(normalized.projects).toBe(groupedProfile.projects);
