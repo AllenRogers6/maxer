@@ -839,7 +839,7 @@ export async function collectPublicPageJobs(
     try { response = await requestPinnedHttps(url, addresses); }
     catch (error) {
       if (error instanceof Error && /redirect/i.test(error.message)) {
-        throw new Error('This source redirected the request. Add the final HTTPS career-page URL instead; redirects are not followed.');
+        throw new Error('This source redirected the request. Add the final HTTPS career-page URL instead; redirects are not followed.', { cause: error });
       }
       throw error;
     }
