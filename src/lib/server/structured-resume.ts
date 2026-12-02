@@ -38,6 +38,17 @@ function splitEntries(value: string): string[] {
   return value.replace(/\r\n?/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
 }
 
+function splitProfileRecords(value: string): string[] {
+  return value.replace(/\r\n?/g, '\n')
+    .split(/\n[ \t]*\n+/)
+    .map((record) => record.trim())
+    .filter(Boolean);
+}
+
+function sectionSeparator(section: StructuredResumeSection): string {
+  return section === 'projects' || section === 'volunteer' || section === 'awards' ? '\n\n' : '\n';
+}
+
 function skillCategory(value: string): string {
   if (/\b(?:excel|sql|python|javascript|typescript|java|react|aws|azure|gcp|salesforce|jira|tableau|power\s?bi|sap|oracle|linux|git|docker|kubernetes|figma|quickbooks|workday|zendesk)\b/i.test(value)) return 'tool';
   if (/\b(?:customer|communication|leadership|organization|problem.solving|teamwork|time management|scheduling)\b/i.test(value)) return 'transferable';
@@ -165,9 +176,10 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
     { section: 'languages', entryType: 'language', content: profile.languages ?? '' }
   ];
   for (const section of sections) {
+    const isCollection = section.section === 'projects' || section.section === 'volunteer' || section.section === 'awards';
     const values = section.section === 'skills'
       ? [...new Set(section.content.split(/\r?\n|[,;|]/).map((value) => value.trim()).filter(Boolean))]
-      : splitEntries(section.content);
+      : isCollection ? splitProfileRecords(section.content) : splitEntries(section.content);
     values.forEach((value, index) => {
       const category = section.entryType === 'skill' ? skillCategory(value) : null;
       add({
@@ -214,7 +226,7 @@ export function normalizeStructuredResumeProfile(profile: ExtractedResumeProfile
     .toSorted((left, right) => left.sortOrder - right.sortOrder)
     .map((entry) => entry.sourceText)
     .filter(Boolean)
-    .join('\n');
+    .join(sectionSeparator(section));
   return {
     ...profile,
     skills: values('skills'),
@@ -238,7 +250,7 @@ export function restoreStructuredResumeProfile(
     const selected = entries.filter((entry) =>
       entry.section === section && (!entryType || entry.entryType === entryType)
     ).toSorted((left, right) => left.sortOrder - right.sortOrder);
-    return selected.length ? selected.map((entry) => entry.sourceText).join('\n') : null;
+    return selected.length ? selected.map((entry) => entry.sourceText).join(sectionSeparator(section)) : null;
   };
   return {
     ...profile,
