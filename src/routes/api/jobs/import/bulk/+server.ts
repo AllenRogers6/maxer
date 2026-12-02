@@ -141,7 +141,7 @@ function saveDiscoveredBoard(job: ImportJob): void {
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   const declaredLength = request.headers.get('content-length');
-  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > MAX_IMPORT_REQUEST_BYTES) {
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > MAX_IMPORT_REQUEST_BYTES) {
     return json({ error: 'Import request is too large. Import files must be 2 MiB or smaller.' }, { status: 413 });
   }
   const reader = request.body?.getReader();
