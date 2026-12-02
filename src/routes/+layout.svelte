@@ -36,7 +36,7 @@
   let applySessionIdleTimeout: ((authenticated: boolean, minutes: number) => void) | null = null;
 
   $: applySessionIdleTimeout?.(data.authenticated, data.sessionIdleTimeoutMinutes ?? 30);
-  $: moreDestinationActive = ['/progress', '/insights', '/application-sessions', '/accounts', '/browser-profiles', '/diagnostics', '/categories', '/plugins', '/extension', '/vault'].some((path) => page.url.pathname.startsWith(path));
+  $: moreDestinationActive = ['/professional-development', '/achievements', '/progress', '/insights', '/application-sessions', '/accounts', '/browser-profiles', '/diagnostics', '/categories', '/plugins', '/extension', '/vault'].some((path) => page.url.pathname.startsWith(path));
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
 
@@ -333,6 +333,8 @@
         <div class="nav-more-menu">
           <span class="nav-menu-section-label">ACTIVITY</span>
           <a class:active={page.url.pathname.startsWith('/coming-up')} aria-current={page.url.pathname.startsWith('/coming-up') ? 'page' : undefined} href="/coming-up">Coming Up</a>
+          <a class:active={page.url.pathname.startsWith('/professional-development')} aria-current={page.url.pathname.startsWith('/professional-development') ? 'page' : undefined} href="/professional-development">Professional Development</a>
+          <a class:active={page.url.pathname.startsWith('/achievements')} aria-current={page.url.pathname.startsWith('/achievements') ? 'page' : undefined} href="/achievements">Achievement Library</a>
           <a class:active={page.url.pathname.startsWith('/progress')} aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress">Progress</a>
           <a class:active={page.url.pathname.startsWith('/insights') } aria-current={page.url.pathname.startsWith('/insights') ? 'page' : undefined} href="/insights">Insights</a>
           <a class:active={page.url.pathname.startsWith('/application-sessions') } aria-current={page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/application-sessions">Automation sessions</a>
