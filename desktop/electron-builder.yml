@@ -8,6 +8,7 @@ directories:
 files:
   - build/**/*
   - data/**/*
+  - drizzle/**/*
   - scripts/start.mjs
   - scripts/desktop.mjs
   - scripts/database-key.mjs
