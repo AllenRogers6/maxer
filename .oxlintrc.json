@@ -115,6 +115,30 @@
       "rules": {
         "eslint/no-await-in-loop": "off"
       }
+    },
+    {
+      "files": [
+        "browser-extension/background.js",
+        "src/lib/server/browser-assistance-progress.ts",
+        "src/lib/server/browser-page-helpers.ts",
+        "src/lib/server/browser-assistance-attachments.ts",
+        "src/lib/server/browser-assistance-widgets.ts",
+        "src/lib/server/browser-assistance-question-workflow.ts",
+        "src/lib/server/junkie/aria-options.ts",
+        "desktop/preload.cjs",
+        "desktop/main.mjs",
+        "src/lib/components/LocalAiSetupPrompt.svelte",
+        "src/routes/api/searches/+server.ts",
+        "src/routes/diagnostics/+page.svelte",
+        "src/routes/applications/+page.svelte",
+        "desktop/theme.mjs",
+        "src/routes/preferences/+page.svelte",
+        "src/routes/vault/+page.svelte",
+        "src/lib/ui/theme.ts"
+      ],
+      "rules": {
+        "unicorn/consistent-function-scoping": "off"
+      }
     }
   ],
   "rules": {
