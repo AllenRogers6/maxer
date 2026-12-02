@@ -44,15 +44,15 @@ import { POST as approveSourcePolicies } from './sources/policies/bulk/+server.j
 import { GET as getVault } from './vault/+server.js';
 
 const routeMocks = vi.hoisted(() => ({
-  autofillReviewedAnswers: vi.fn<typeof import('#lib/server/browser-assistance.js').fillReviewedApplicationAnswers>(),
-  stopBrowser: vi.fn<typeof import('#lib/server/browser-assistance.js').stopApplicationBrowserAssistance>(),
-  autofillProfile: vi.fn<typeof import('#lib/server/browser-assistance.js').autofillConfirmedProfile>(),
-  browserQuestions: vi.fn<typeof import('#lib/server/browser-assistance.js').getApplicationBrowserQuestions>(),
-  browserReview: vi.fn<typeof import('#lib/server/browser-assistance.js').getBrowserFinalApplicationReview>(),
-  saveBrowserUrl: vi.fn<typeof import('#lib/server/browser-assistance.js').setApplicationBrowserAssistanceUrl>(),
-  submissionPreview: vi.fn<typeof import('#lib/server/application-submissions.js').getApplicationSubmissionPreview>(),
-  authenticateExtension: vi.fn<typeof import('#lib/server/browser-extension-connections.js').authenticateBrowserExtension>(),
-  importJobPosting: vi.fn<typeof import('#lib/server/public-pages.js').importJobPostingFromUrl>()
+  autofillReviewedAnswers: vi.fn<(...args: unknown[]) => unknown>(),
+  stopBrowser: vi.fn<(...args: unknown[]) => unknown>(),
+  autofillProfile: vi.fn<(...args: unknown[]) => unknown>(),
+  browserQuestions: vi.fn<(...args: unknown[]) => unknown>(),
+  browserReview: vi.fn<(...args: unknown[]) => unknown>(),
+  saveBrowserUrl: vi.fn<(...args: unknown[]) => unknown>(),
+  submissionPreview: vi.fn<(...args: unknown[]) => unknown>(),
+  authenticateExtension: vi.fn<(...args: unknown[]) => unknown>(),
+  importJobPosting: vi.fn<(...args: unknown[]) => unknown>()
 }));
 
 vi.mock('#lib/server/browser-assistance.js', async (importOriginal) => {

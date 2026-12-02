@@ -2,7 +2,7 @@
 // oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
-import { fetchApprovedSourceHtmlPages, fetchApprovedSourceJson, fetchApprovedSourceJsonPages } from './public-pages.js';
+import { fetchApprovedSourceHtmlPages, fetchApprovedSourceJson, fetchApprovedSourceJsonPages, fetchApprovedSourceText } from './public-pages.js';
 import { fetchJazzHrJobs, fetchNeogovJobs } from './enterprise-feed-adapters.js';
 import { decodeTextEntities } from './text-entities.js';
 

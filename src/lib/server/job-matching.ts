@@ -1094,7 +1094,7 @@ export function scoreStructuredJobMatch(input: {
   }
 
   if (preferredIndustries.length) {
-    const matchedIndustry = preferredIndustries.find((industry) => inferredIndustries.includes(industry));
+    const matchedIndustry = preferredIndustries.find((industry) => inferredIndustries.has(industry));
     addFactor(breakdown, 'industry', matchedIndustry ? 5 : 0);
     if (matchedIndustry) reasons.push('Preferred industry match: ' + matchedIndustry.replaceAll('_', ' '));
   }

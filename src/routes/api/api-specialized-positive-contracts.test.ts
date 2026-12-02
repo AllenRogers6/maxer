@@ -46,25 +46,25 @@ import { POST as postExtensionBulkImport } from './extension/jobs/import/bulk/+s
 import { DELETE as deleteManagedLocalAi } from './local-ai/managed/+server.js';
 import { POST as postApplicationAttachments } from './applications/[id]/browser-assistance/attachments/+server.js';
 
-const answerBoundary = vi.hoisted(() => ({ questions: vi.fn<typeof import('#lib/server/application-automation.js').getApplicationBrowserQuestions>(), save: vi.fn<typeof import('#lib/server/application-automation.js').saveApplicationAnswerDraft>() }));
+const answerBoundary = vi.hoisted(() => ({ questions: vi.fn<(...args: unknown[]) => unknown>(), save: vi.fn<(...args: unknown[]) => unknown>() }));
 
 const boundaries = vi.hoisted(() => ({
-  rerank: vi.fn<typeof import('#lib/server/local-ai-reranker.js').rerankTopJobsLocally>(),
-  searchModels: vi.fn<typeof import('#lib/server/local-ai.js').searchHuggingFaceModels>(),
-  discoverResources: vi.fn<typeof import('#lib/server/career-resource-discovery.js').discoverCareerLearningResources>(),
-  discoverLocalAiFiles: vi.fn<typeof import('#lib/server/local-ai.js').discoverLocalAiFiles>(),
-  adoptLocalAiFiles: vi.fn<typeof import('#lib/server/local-ai.js').adoptLocalAiFiles>(),
-  testLocalAi: vi.fn<typeof import('#lib/server/local-ai.js').testLocalAi>(),
-  startLocalAiInstall: vi.fn<typeof import('#lib/server/local-ai.js').startLocalAiInstall>(),
-  startCommunityModelInstall: vi.fn<typeof import('#lib/server/local-ai.js').startCommunityModelInstall>(),
-  collectPublicPageJobs: vi.fn<typeof import('#lib/server/public-pages.js').collectPublicPageJobs>(),
-  benchmarkEmbeddings: vi.fn<typeof import('#lib/server/recommendation-embeddings.js').benchmarkRecommendationVectorStrategies>(),
-  installRecommendationSemanticAssets: vi.fn<typeof import('#lib/server/recommendation-embeddings.js').installRecommendationSemanticAssets>(),
-  testRecommendationEmbedding: vi.fn<typeof import('#lib/server/recommendation-embeddings.js').testRecommendationEmbedding>(),
-  attachSelectedDocuments: vi.fn<typeof import('#lib/server/browser-assistance.js').attachSelectedApplicationDocuments>(),
-  removeManagedLocalAiFiles: vi.fn<typeof import('#lib/server/local-ai.js').removeManagedLocalAiFiles>(),
-  getLocalAiOverview: vi.fn<typeof import('#lib/server/local-ai.js').getLocalAiOverview>(),
-  rewriteResumeSection: vi.fn<typeof import('#lib/server/ai-document-assistance.js').rewriteResumeBuilderSection>()
+  rerank: vi.fn<(...args: unknown[]) => unknown>(),
+  searchModels: vi.fn<(...args: unknown[]) => unknown>(),
+  discoverResources: vi.fn<(...args: unknown[]) => unknown>(),
+  discoverLocalAiFiles: vi.fn<(...args: unknown[]) => unknown>(),
+  adoptLocalAiFiles: vi.fn<(...args: unknown[]) => unknown>(),
+  testLocalAi: vi.fn<(...args: unknown[]) => unknown>(),
+  startLocalAiInstall: vi.fn<(...args: unknown[]) => unknown>(),
+  startCommunityModelInstall: vi.fn<(...args: unknown[]) => unknown>(),
+  collectPublicPageJobs: vi.fn<(...args: unknown[]) => unknown>(),
+  benchmarkEmbeddings: vi.fn<(...args: unknown[]) => unknown>(),
+  installRecommendationSemanticAssets: vi.fn<(...args: unknown[]) => unknown>(),
+  testRecommendationEmbedding: vi.fn<(...args: unknown[]) => unknown>(),
+  attachSelectedDocuments: vi.fn<(...args: unknown[]) => unknown>(),
+  removeManagedLocalAiFiles: vi.fn<(...args: unknown[]) => unknown>(),
+  getLocalAiOverview: vi.fn<(...args: unknown[]) => unknown>(),
+  rewriteResumeSection: vi.fn<(...args: unknown[]) => unknown>()
 }));
 
 vi.mock('#lib/server/local-ai-reranker.js', async (importOriginal) => {
