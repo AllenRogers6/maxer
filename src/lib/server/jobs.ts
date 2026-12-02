@@ -2501,9 +2501,34 @@ export async function runSearch(input: {
           updated_at = excluded.updated_at`)
         .run(jobId, identityClusterKey, result.customFeed ? null : result.source.id, sourcePriority, retrievedAt);
       if (previousCluster && previousCluster.clusterKey !== identityClusterKey) {
-        client.prepare(`UPDATE job_identity_clusters SET member_count =
-          (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?), updated_at = ?
-          WHERE cluster_key = ?`).run(previousCluster.clusterKey, retrievedAt, previousCluster.clusterKey);
+        const previousCanonical = client.prepare(`
+          SELECT member.job_posting_id AS jobPostingId,
+            member.source_configuration_id AS sourceConfigurationId,
+            member.source_priority AS sourcePriority
+          FROM job_identity_cluster_members member
+          JOIN job_postings posting ON posting.id = member.job_posting_id
+          WHERE member.cluster_key = ?
+          ORDER BY member.source_priority ASC, posting.first_seen_at ASC, member.job_posting_id ASC
+          LIMIT 1
+        `).get(previousCluster.clusterKey) as {
+          jobPostingId: string;
+          sourceConfigurationId: string | null;
+          sourcePriority: number;
+        } | undefined;
+        if (previousCanonical) {
+          client.prepare(`UPDATE job_identity_clusters SET
+            canonical_job_posting_id = ?,
+            member_count = (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?),
+            employer_ats_source_id = ?,
+            canonical_source_priority = ?,
+            updated_at = ?
+            WHERE cluster_key = ?`)
+            .run(previousCanonical.jobPostingId, previousCluster.clusterKey,
+              previousCanonical.sourcePriority === 0 ? previousCanonical.sourceConfigurationId : null,
+              previousCanonical.sourcePriority, retrievedAt, previousCluster.clusterKey);
+        } else {
+          client.prepare('DELETE FROM job_identity_clusters WHERE cluster_key = ?').run(previousCluster.clusterKey);
+        }
       }
       client.prepare(`UPDATE job_identity_clusters SET
         member_count = (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?),
