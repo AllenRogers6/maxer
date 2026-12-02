@@ -872,7 +872,8 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     try {
       const parsed = JSON.parse(output) as { SPDisplaysDataType?: Array<Record<string, unknown>> };
       for (const item of parsed.SPDisplaysDataType ?? []) {
-        const name = String(item.sppci_model ?? item._name ?? 'Apple GPU');
+        // oxlint-disable-next-line eslint/no-underscore-dangle -- required external runtime or provider field name.
+const name = String(item.sppci_model ?? item._name ?? 'Apple GPU');
         const memoryText = String(item.spdisplays_vram ?? '');
         const memoryMatch = /(\d+)\s*(GB|MB)/i.exec(memoryText);
         const memoryBytes = memoryMatch
