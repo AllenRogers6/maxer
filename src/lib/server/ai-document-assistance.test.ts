@@ -174,8 +174,20 @@ describe('AI document factual guardrails', () => {
     expect(validateFactPreservingRewrite('Assisted the store manager with opening tasks.', 'Led the store team and managed opening tasks.')).toBe(false);
   });
 
-  it('rejects newly introduced seniority levels', () => {
+  it('rejects newly introduced seniority levels without misclassifying time management', () => {
     expect(validateFactPreservingRewrite('Customer service professional.', 'Senior customer service manager.', 0.18, 'Customer service professional.')).toBe(false);
+    expect(validateFactPreservingRewrite(
+      'Reliable customer service professional.',
+      'Reliable customer service professional with strong time-management skills.',
+      0.18,
+      'Reliable customer service professional. Time Management'
+    )).toBe(true);
+    expect(validateFactPreservingRewrite(
+      'Reliable customer service professional.',
+      'Reliable customer service manager with people-management experience.',
+      0.18,
+      'Reliable customer service professional.'
+    )).toBe(false);
   });
 
   it('allows skill reordering but not skill invention', () => {
@@ -452,10 +464,19 @@ describe('Resume Studio section rewrite guardrails', () => {
     )).toBe(false);
   });
 
-  it('accepts unchanged skills when safe editing is limited to reordering', async () => {
+  it('rejects unchanged skills as a no-op but accepts a safe reorder', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     const skills = 'Customer service\nMicrosoft Excel\nScheduling';
-    expect(validateResumeBuilderSectionRewrite('skills', skills, skills, skills, false, [], true)).toBe(true);
+    expect(validateResumeBuilderSectionRewrite('skills', skills, skills, skills, false, [], true)).toBe(false);
+    expect(validateResumeBuilderSectionRewrite(
+      'skills',
+      skills,
+      'Scheduling\nCustomer service\nMicrosoft Excel',
+      skills,
+      false,
+      [],
+      true
+    )).toBe(true);
   });
 
   it('allows fact-checked rewrites of paragraph-style experience without bullet markers', async () => {
