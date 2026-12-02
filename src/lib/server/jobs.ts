@@ -2335,11 +2335,12 @@ export async function runSearch(input: {
         nearbyPostalCodes: nearbyUsPostalCodes(pref.postalCode, locationLabel, pref.radiusMiles, 3),
         radiusMiles: pref.radiusMiles
       }, diagnostics);
-      return { source, customFeed: null as CustomFeed | null, jobs, recordsSeen: diagnostics.recordsSeen || jobs.length, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt: sourceStartedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
+      return { source, customFeed: null as CustomFeed | null, detectedFormat: null, jobs, recordsSeen: diagnostics.recordsSeen || jobs.length, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt: sourceStartedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
         source,
         customFeed: null as CustomFeed | null,
+        detectedFormat: null,
         jobs: [] as RemoteJob[],
         recordsSeen: diagnostics?.recordsSeen ?? 0,
         recordsRejected: diagnostics.recordsRejected,
