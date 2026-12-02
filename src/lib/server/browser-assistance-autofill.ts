@@ -705,8 +705,8 @@ export async function autofillConfirmedProfileForSession(
           })
         );
         for (const candidate of currentControls) {
-          const candidateSchema = greenhouseSchema?.fields.filter((field) =>
-            field.name === candidate.name || field.name === candidate.id
+          const candidateSchema = greenhouseSchema?.fields.filter((schemaField) =>
+            schemaField.name === candidate.name || schemaField.name === candidate.id
           ) ?? [];
           if ((candidateSchema[0]?.options.length ?? 0) > 0 && candidateSchema.length === 1 &&
               candidate.tagName === 'input' && candidate.type === 'text') {
