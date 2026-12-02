@@ -197,7 +197,7 @@ describe('resume tailoring quality benchmark', () => {
       for (const requirement of first.analysis.requirementCoverage) {
         expect(['supported', 'not_supported', 'unknown']).toContain(requirement.status);
         expect(requirement.supported).toBe(requirement.status === 'supported');
-        if (requirement.status === 'supported') expect(requirement.evidence.length).toBeGreaterThan(0);
+        expect(requirement.status !== 'supported' || requirement.evidence.length > 0).toBe(true);
       }
 
       const budget = first.analysis.changeBudget;
