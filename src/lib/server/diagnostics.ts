@@ -319,7 +319,7 @@ function ensureFallbackDiagnosticsLoaded(): void {
   try {
     const info = statSync(file);
     if (!info.isFile() || info.size > MAX_FALLBACK_FILE_BYTES) return;
-    const lines = readFileSync(file, 'utf8').split(/\\r?\\n/).filter(Boolean).slice(-MAX_MEMORY_EVENTS);
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).slice(-MAX_MEMORY_EVENTS);
     const recovered: DiagnosticEvent[] = [];
     for (const line of lines) {
       try {
