@@ -44,6 +44,8 @@
   $: maxApplied=Math.max(1,...analytics.daily.map(day=>day.applicationsApplied));
   $: maxSearch=Math.max(1,...analytics.topSearches.map(item=>item.count));
   function dayLabel(date:string){return new Date(date+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})}
+  function formatRate(value:number|null){return value===null?'—':(value*100).toFixed(0)+'%'}
+  function formatDays(value:number|null){return value===null?'—':value.toLocaleString(undefined,{maximumFractionDigits:1})+' days'}
   let marketDialogOpen = false;
   let marketListKind: 'growth' | 'employment' | 'gains' | 'openings' | 'underRadar' = 'growth';
   let marketSearch = '';
@@ -79,6 +81,7 @@
   </PageHeader>
   <nav class="insights-section-nav" aria-label="Insights sections">
     <a href="#insights-overview">Overview</a>
+    <a href="#insights-applications">Applications</a>
     <a href="#insights-fit">Profile fit</a>
     <a href="#insights-recommendations">Recommendations</a>
     <a href="#insights-market">Market &amp; discovery</a>
@@ -119,6 +122,55 @@
       <div class="chart-axis"><span>{dayLabel(analytics.daily[0]?.date ?? new Date().toISOString())}</span><span>Today</span></div>
     </Card>
   </section>
+  </section>
+
+  <section class="insights-section" id="insights-applications" aria-labelledby="insights-applications-title">
+    <div class="insights-section-heading">
+      <div>
+        <p class="eyebrow">02 · APPLICATION OUTCOMES</p>
+        <h2 id="insights-applications-title">Your application pipeline</h2>
+        <p>Track what happens after submission, not just how many applications you send. Rates use submitted applications as the denominator unless noted.</p>
+      </div>
+      <a class="text-link" href="/applications">Review applications</a>
+    </div>
+    <div class="insight-metric-grid insight-application-outcomes">
+      <Card padding="md">
+        <span class="metric-label">Submitted</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.submitted.toLocaleString()}</strong>
+        <span class="fine-print">Applications with a recorded submission</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Employer responses</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.responses.toLocaleString()}</strong>
+        <span class="fine-print">{formatRate(analytics.applicationOutcomes.responseRate)} of submitted</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Interview stages</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.interviews.toLocaleString()}</strong>
+        <span class="fine-print">{formatRate(analytics.applicationOutcomes.interviewRate)} of submitted</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Offers</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.offers.toLocaleString()}</strong>
+        <span class="fine-print">{formatRate(analytics.applicationOutcomes.offerRate)} of submitted</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Rejections</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.rejections.toLocaleString()}</strong>
+        <span class="fine-print">{analytics.applicationOutcomes.withdrawals.toLocaleString()} withdrawn</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Median time to response</span>
+        <strong class="metric-number">{formatDays(analytics.applicationOutcomes.medianDaysToResponse)}</strong>
+        <span class="fine-print">Based on dated status changes</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Median time to interview</span>
+        <strong class="metric-number">{formatDays(analytics.applicationOutcomes.medianDaysToInterview)}</strong>
+        <span class="fine-print">From recorded submission date</span>
+      </Card>
+    </div>
+    <p class="fine-print">These are descriptive metrics from your locally tracked application history, not predictions about employer behavior. Timing is shown only where both submission and outcome timestamps are recorded.</p>
   </section>
 
   <section class="insights-section" id="insights-fit" aria-labelledby="insights-fit-title">
