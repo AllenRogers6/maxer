@@ -98,6 +98,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
       if (!before.trim()) {
         throw new AiAssistanceError('This section has no source content. Add details to the confirmed profile before enhancing it.', 400, 'empty_source_section');
       }
+      // oxlint-disable-next-line eslint/no-await-in-loop -- keep provider calls sequential and bound concurrent AI work.
       const result = await rewriteResumeBuilderSection({
         sectionId: section,
         sectionTitle: definition.title,
