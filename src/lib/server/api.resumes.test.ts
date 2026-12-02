@@ -24,6 +24,19 @@ function event(method: string, path: string, options: { ownerId?: number | null;
   } as never;
 }
 
+function streamedUpload(ownerId: number | null, chunks: Uint8Array[], headers: HeadersInit = {}): never {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
+    }
+  });
+  return {
+    locals: { ownerId },
+    request: { headers: new Headers(headers), body, url: 'http://127.0.0.1/api/resumes' }
+  } as never;
+
+
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
@@ -362,5 +375,21 @@ describe('private resume document API', () => {
       body: multipart(new File([makePdf(['Overflow'])], 'resume-overflow.pdf', { type: 'application/pdf' }))
     }));
     expect(overflow.status).toBe(409);
+  });
+
+  it('bounds multipart request streams without relying on Content-Length', async () => {
+    const requestLimit = MAX_RESUME_BYTES + 1024 * 1024;
+    const declared = streamedUpload(1, [], { 'content-length': String(requestLimit + 1) });
+    expect((await uploadResume(declared)).status).toBe(413);
+
+    const streamed = streamedUpload(1, [new Uint8Array(requestLimit + 1)]);
+    expect((await uploadResume(streamed)).status).toBe(413);
+  });
+
+  it('rejects malformed multipart bodies without storing a document', async () => {
+    const response = await uploadResume(event('POST', '/api/resumes', { body: 'not a multipart form' }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: 'Upload must be a valid multipart form.' });
+    expect((await listResumes(event('GET', '/api/resumes')).json() as { resumes: unknown[] }).resumes).toHaveLength(0);
   });
 });
