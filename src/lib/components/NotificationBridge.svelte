@@ -67,11 +67,11 @@
             delivered = true;
           } else if (browserEnabled) {
             const notification = new Notification(item.title, { body: item.body, tag: item.id, icon: '/favicon.png' });
-            notification.onclick = () => {
+            notification.addEventListener('click', () => {
               window.focus();
               if (href) window.location.assign(href);
               notification.close();
-            };
+            }, { once: true });
             delivered = true;
           }
           if (!delivered) continue;
