@@ -542,7 +542,7 @@ export async function fetchICIMS(config: SourceConfig, _options: SourceSearchOpt
 
 
 export function fetchJazzHR(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchJazzHrJobs(config, diagnostics);
+  return fetchJazzHrJobs(config, fetchApprovedSourceText, diagnostics);
 }
 export function parsePaylocityJobFeed(
   config: SourceConfig,
@@ -704,5 +704,5 @@ export async function fetchUKG(config: SourceConfig, options: SourceSearchOption
   return [...jobs.values()];
 }
 export function fetchNEOGOV(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchNeogovJobs(config, diagnostics);
+  return fetchNeogovJobs(config, fetchApprovedSourceText, diagnostics);
 }
