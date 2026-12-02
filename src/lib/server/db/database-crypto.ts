@@ -157,7 +157,7 @@ export function withDatabaseBootstrapLock<T>(directory: string, operation: () =>
           continue;
         }
       }
-      if (Date.now() >= deadline) throw new Error('Timed out waiting for the database encryption/migration lock.');
+      if (Date.now() >= deadline) throw new Error('Timed out waiting for the database encryption/migration lock.', { cause: error });
       Atomics.wait(waitCell, 0, 0, 100);
     }
   }
