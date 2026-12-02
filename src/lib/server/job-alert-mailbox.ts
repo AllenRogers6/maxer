@@ -497,7 +497,7 @@ export async function syncPop3Mailbox(host: string, port: number, user: string, 
       popWrite(socket, 'USER ' + user); await expectPopOk(reader);
       popWrite(socket, 'PASS ' + auth.secret); await expectPopOk(reader);
     }
-    const messages = parsePop3UidList(await popMultiline(socket, reader, 'UIDL')).reverse()
+    const messages = parsePop3UidList(await popMultiline(socket, reader, 'UIDL')).toReversed()
       .filter((message) => {
         const status = messageStatus(key, 'message_uid', message.uid);
         return !['imported', 'ignored', 'rejected'].includes(status ?? '') || !messageConfirmationScanned(key, message.uid);
@@ -527,7 +527,7 @@ export async function syncImapMailbox(host: string, port: number, user: string, 
     const selected = await imapCommand(socket, reader, 'SELECT ' + imapQuote(folder));
     const uidValidity = selected.lines.map(line => /\[UIDVALIDITY\s+(\d+)\]/i.exec(line)?.[1]).find(Boolean) || 'default';
     const key = 'imap:' + host.toLowerCase() + ':' + port + ':' + user + ':' + folder + ':' + uidValidity;
-    const uids = parseImapSearchUids((await imapCommand(socket, reader, 'UID SEARCH ALL')).lines).reverse()
+    const uids = parseImapSearchUids((await imapCommand(socket, reader, 'UID SEARCH ALL')).lines).toReversed()
       .filter((uid) => {
         const status = messageStatus(key, 'message_uid', uid);
         return !['imported', 'ignored', 'rejected'].includes(status ?? '') || !messageConfirmationScanned(key, uid);
