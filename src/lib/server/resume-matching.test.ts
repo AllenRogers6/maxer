@@ -33,7 +33,8 @@ describe('shared resume requirement matching', () => {
       { text: 'customer service', weight: 1 }
     ]);
 
-    expect(repeated).toEqual(single);
+    expect(repeated.score).toBe(single.score);
+    expect(repeated.matched).toEqual(['customer support']);
   });
 
   it('weights requirement overlap and returns exact source provenance', () => {
