@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { json } from '@sveltejs/kit';
 import { parseFragment } from 'parse5';
 import { z } from 'zod';
