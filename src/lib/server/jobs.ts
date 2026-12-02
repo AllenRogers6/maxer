@@ -545,12 +545,15 @@ function findNearDuplicatePosting(
   return undefined;
 }
 
-function confirmedCandidateEvidence(): CandidateEvidence {
-  const profile = getConfirmedResumeProfile();
-  const splitItems = (value: string | null | undefined) => [...new Set(
+function splitCandidateEvidenceItems(value: string | null | undefined): string[] {
+  return [...new Set(
     (value ?? '').split(/[\r\n,;|•]+/).map((item) => item.replace(/^[\s•●▪◦*-]+/, '').trim())
       .filter((item) => item.length >= 2 && item.length <= 100)
   )];
+}
+
+function confirmedCandidateEvidence(): CandidateEvidence {
+  const profile = getConfirmedResumeProfile();
   const entries = listStructuredResumeEntries(getDatabase().sqlite).filter((entry) =>
     entry.section === 'experience' && ['experience', 'experience_bullet'].includes(entry.entryType)
   );
@@ -564,8 +567,8 @@ function confirmedCandidateEvidence(): CandidateEvidence {
     ).map((bullet) => bullet.sourceText)].filter(Boolean).join('\n')
   }));
   return {
-    skills: splitItems(profile?.skills),
-    certifications: splitItems(profile?.certifications),
+    skills: splitCandidateEvidenceItems(profile?.skills),
+    certifications: splitCandidateEvidenceItems(profile?.certifications),
     education: profile?.education ?? '',
     experience: profile?.experience ?? '',
     languages: profile?.languages ?? '',
