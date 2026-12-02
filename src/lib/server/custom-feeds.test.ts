@@ -159,6 +159,34 @@ describe('custom feed configuration', () => {
     expect(listCustomFeeds()).toHaveLength(0);
   });
 
+  it('records the initial test performed when a custom feed is created', () => {
+    const feed = addCustomFeed({
+      displayName: 'Initial Health Check',
+      feedUrl: 'https://feeds.example.net/initial-health.xml',
+      feedFormat: 'auto',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true,
+      initialTest: {
+        checkedAt: '2026-12-02T12:00:00.000Z',
+        durationMs: 340,
+        jobCount: 7,
+        detectedFormat: 'atom'
+      }
+    });
+
+    expect(feed.lastCheckedAt).toBe('2026-12-02T12:00:00.000Z');
+    expect(feed.lastJobCount).toBe(7);
+    expect(listCustomFeedHealthHistory(feed.id).events).toMatchObject([{
+      status: 'success',
+      checkedAt: '2026-12-02T12:00:00.000Z',
+      durationMs: 340,
+      jobCount: 7,
+      detectedFormat: 'atom',
+      errorMessage: null
+    }]);
+  });
+
   it('keeps bounded, paginated custom feed health history and cascades it on deletion', () => {
     const feed = addCustomFeed({
       displayName: 'Health History Feed',
