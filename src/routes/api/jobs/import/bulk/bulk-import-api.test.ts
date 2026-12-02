@@ -88,6 +88,48 @@ describe('bulk user job imports', () => {
     expect((await POST(request(1, { format: 'csv', content: 'x'.repeat(2 * 1024 * 1024 + 1) }))).status).toBe(413);
   });
 
+
+  it('parses escaped quotes and line breaks in CSV fields', async () => {
+    const response = await POST(request(1, {
+      format: 'csv',
+      content: [
+        'title,company,location,url,description',
+        '"Customer Support, Associate","Example Retail","Minneapolis, MN",https://jobs.example.test/with-newlines,"First line',
+        'Said ""hello"" to customers."'
+      ].join('\n')
+    }));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ imported: 1, rejected: 0 });
+    expect(getDatabase().sqlite.prepare(
+      'SELECT description_text AS description FROM job_postings WHERE manual_url = ?'
+    ).get('https://jobs.example.test/with-newlines')).toMatchObject({
+      description: expect.stringContaining('hello')
+    });
+  });
+
+  it('enforces the UTF-8 byte limit rather than JavaScript string length', async () => {
+    const content = '💠'.repeat(530_000);
+    expect(content.length).toBeLessThan(2 * 1024 * 1024);
+    expect(Buffer.byteLength(content, 'utf8')).toBeGreaterThan(2 * 1024 * 1024);
+    const response = await POST(request(1, { format: 'csv', content }));
+    expect(response.status).toBe(413);
+  });
+
+  it('rejects unterminated CSV quotes and imports exceeding the row limit', async () => {
+    const malformed = await POST(request(1, {
+      format: 'csv',
+      content: 'title,company,url\n"Customer Support,Example Retail,https://jobs.example.test/quoted'
+    }));
+    expect(malformed.status).toBe(400);
+
+    const rows = ['title,company,url', ...Array.from({ length: 501 }, (_, index) =>
+      'Support ' + index + ',Example Retail,https://jobs.example.test/row-' + index
+    )].join('\n');
+    const tooMany = await POST(request(1, { format: 'csv', content: rows }));
+    expect(tooMany.status).toBe(400);
+  });
+
+
   it('bounds streamed request bodies even without a Content-Length header', async () => {
     const requestLimit = 2 * 1024 * 1024 * 6 + 64 * 1024;
     const declared = streamedRequest(1, [], { 'content-length': String(requestLimit + 1) });
