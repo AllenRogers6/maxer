@@ -2362,7 +2362,7 @@ export async function runSearch(input: {
         customFeed: feed,
         jobs: feedResult.jobs,
         detectedFormat: feedResult.detectedFormat,
-        recordsSeen: jobs.length,
+        recordsSeen: feedResult.jobs.length,
         recordsRejected: 0,
         recordsDeduplicated: 0,
         error: null as string | null,
