@@ -1,3 +1,4 @@
+// oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
 import { randomUUID } from 'node:crypto';
 import {
   chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync,
