@@ -210,6 +210,18 @@ describe('application UI consistency', () => {
           contrastRatio(tokens['--mx-focus']!, tokens['--mx-surface']!),
           preset + ' ' + mode + ' focus indicator'
         ).toBeGreaterThanOrEqual(3);
+
+        for (const [foreground, background] of [
+          ['--mx-success', '--mx-success-soft'],
+          ['--mx-warning', '--mx-warning-soft'],
+          ['--mx-danger', '--mx-danger-soft'],
+          ['--mx-info', '--mx-info-soft']
+        ] as const) {
+          expect(
+            contrastRatio(tokens[foreground]!, tokens[background]!),
+            preset + ' ' + mode + ' ' + foreground + ' status contrast'
+          ).toBeGreaterThanOrEqual(4.5);
+        }
       }
     }
   });
