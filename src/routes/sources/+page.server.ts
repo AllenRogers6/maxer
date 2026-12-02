@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { listEnabledPublicPageSourceIds, listSourcesPage, listSourceHealthHistories, getSourceIngestionStatsForSources } from '#lib/server/jobs.js';
 import { listCustomBoards } from '#lib/server/custom-boards.js';
 import { listCustomFeeds, listCustomFeedHealthHistories } from '#lib/server/custom-feeds.js';
-import { getSourceAccessDefaults, getSourceAccessPolicy, listPendingSourceAccessPolicyCandidates, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
+import { getSourceAccessDefaults, getSourceAccessPolicies, listPendingSourceAccessPolicyCandidates, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
 import { searchEmployerBoardDirectory } from '#lib/server/employer-boards.js';
 import { EMPLOYER_BOARD_DIRECTORY_AS_OF, EMPLOYER_BOARD_DIRECTORY_NAMES_URL, EMPLOYER_BOARD_DIRECTORY_SOURCE_URL, EMPLOYER_BOARD_DIRECTORY_LICENSE_URL, EMPLOYER_BOARD_DIRECTORY_LIVE_COUNT, EMPLOYER_BOARD_DIRECTORY_EMPTY_COUNT, EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT } from '#lib/employer-board-directory.js';
 import type { PageServerLoad } from './$types.js';
@@ -25,6 +25,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
   const pageSourceIds = sourcePageResult.sources.map((source) => source.id);
   const sourceHealthHistories = listSourceHealthHistories(pageSourceIds, 5);
   const sourceIngestionStats = getSourceIngestionStatsForSources(pageSourceIds, 30);
+  const sourceAccessPolicies = getSourceAccessPolicies(pageSourceIds);
   const customFeeds = listCustomFeeds();
   const customFeedHealthHistories = listCustomFeedHealthHistories(customFeeds.map((feed) => feed.id), 5);
   return {
@@ -50,7 +51,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
         exclusionReasons: [],
         lastFetchedAt: null
       },
-      accessPolicy: getSourceAccessPolicy(source.id),
+      accessPolicy: sourceAccessPolicies[source.id] ?? null,
       requiresAccessReview: requiresSourceAccessPolicy(source.kind)
     })),
     sourceTotal: sourcePageResult.total,
