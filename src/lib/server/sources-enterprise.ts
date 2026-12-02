@@ -131,7 +131,7 @@ export function mergeRipplingJobRows(
 export async function fetchRippling(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const board = new URL(config.identifier);
   if (board.hostname !== 'ats.rippling.com') throw new Error('Rippling source must use ats.rippling.com.');
-  const slug = board.pathname.split('/').filter(Boolean)[0];
+  const slug = board.pathname.split('/').find(Boolean);
   if (!slug || !/^[a-z0-9_-]{2,100}$/i.test(slug)) throw new Error('Rippling board URL does not contain a valid board identifier.');
   const endpoint = new URL('https://api.rippling.com/platform/api/ats/v1/board/' + encodeURIComponent(slug) + '/jobs');
   const items = listFrom(await fetchApprovedSourceJson(config, endpoint.toString()));
