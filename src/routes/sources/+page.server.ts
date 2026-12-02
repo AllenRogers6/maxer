@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { listEnabledPublicPageSourceIds, listSourcesPage, listSourceHealthHistory, getSourceIngestionStats } from '#lib/server/jobs.js';
+import { listEnabledPublicPageSourceIds, listSourcesPage, listSourceHealthHistories, getSourceIngestionStatsForSources } from '#lib/server/jobs.js';
 import { listCustomBoards } from '#lib/server/custom-boards.js';
 import { listCustomFeeds, listCustomFeedHealthHistories } from '#lib/server/custom-feeds.js';
 import { getSourceAccessDefaults, getSourceAccessPolicy, listPendingSourceAccessPolicyCandidates, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
@@ -22,13 +22,16 @@ export const load: PageServerLoad = ({ locals, url }) => {
     pageSize: sourcePageSize
   });
   const employerBoardDirectory = searchEmployerBoardDirectory({ page: 1, pageSize: 30 });
+  const pageSourceIds = sourcePageResult.sources.map((source) => source.id);
+  const sourceHealthHistories = listSourceHealthHistories(pageSourceIds, 5);
+  const sourceIngestionStats = getSourceIngestionStatsForSources(pageSourceIds, 30);
   const customFeeds = listCustomFeeds();
   const customFeedHealthHistories = listCustomFeedHealthHistories(customFeeds.map((feed) => feed.id), 5);
   return {
     sources: sourcePageResult.sources.map((source) => ({
       ...source,
-      healthHistory: listSourceHealthHistory(source.id, 5),
-      ingestionStats: getSourceIngestionStats(source.id, 30),
+      healthHistory: sourceHealthHistories[source.id] ?? { events: [], hasMore: false },
+      ingestionStats: sourceIngestionStats[source.id],
       accessPolicy: getSourceAccessPolicy(source.id),
       requiresAccessReview: requiresSourceAccessPolicy(source.kind)
     })),
