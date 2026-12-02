@@ -41,9 +41,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     const achievement = createAchievementRecord(locals.ownerId, parsed.data);
     return json({ achievement }, { status: 201, headers: { 'cache-control': 'private, no-store' } });
   } catch (cause) {
-    const status = cause instanceof AchievementLibraryError ? cause.status : 400;
-    return json({
-      error: cause instanceof Error ? cause.message : 'Achievement could not be saved.'
-    }, { status });
+    if (cause instanceof AchievementLibraryError) {
+      return json({ error: cause.message }, { status: cause.status });
+    }
+    return json({ error: 'Achievement could not be saved.' }, { status: 500 });
   }
 };
