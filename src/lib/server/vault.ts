@@ -610,12 +610,12 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
   backupKey.fill(0);
   let payloadValue: unknown;
   try {
-    payloadValue = JSON.parse(plaintext.toString('utf8'));
+    payloadValue = JSON.parse(backupPlaintext.toString('utf8'));
   } catch {
-    plaintext.fill(0);
+    backupPlaintext.fill(0);
     throw new Error('Invalid vault backup.');
   }
-  plaintext.fill(0);
+  backupPlaintext.fill(0);
   const parsedPayload = backupPayloadSchema.safeParse(payloadValue);
   if (!parsedPayload.success) throw new Error('Invalid vault backup.');
   const payload = parsedPayload.data;
