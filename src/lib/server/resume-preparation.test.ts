@@ -199,7 +199,7 @@ describe('resume preparation intelligence', () => {
       'Role / context: Developer',
       'Date: 2025',
       '• Coordinated project activities and documented milestones.'
-    ].join('\\n');
+    ].join('\n');
     updateConfirmedResumeProfile({ ...baseProfile, projects });
 
     const projectEntry = listStructuredResumeEntries(getDatabase().sqlite)
