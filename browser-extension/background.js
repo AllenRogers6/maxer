@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 const STATE_KEY = 'maxerCareerCrawlState';
 const MAX_PAGES = 20;
 const MAX_JOBS_PER_PAGE = 50;
