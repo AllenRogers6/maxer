@@ -324,7 +324,9 @@ describe('resumable Auto Apply orchestration', () => {
   it('submits in the same Auto Apply run only when the exact employer grants submit capability and review is clean', () => {
     expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'submit')");
     expect(run).toMatch(/getApplicationSubmissionPreview\(\s*activeQueue\.sessionId,\s*activeQueue\.itemId/);
-    expect(run).toMatch(/submissionPreview\.canSubmit\s*&&\s*!submissionPreview\.requiresManualReview/);
+    expect(run).toContain("if (submissionPreview.canSubmit && typeof submissionPreview.approvalToken === 'string'");
+    expect(run).toContain('submissionPreview.approvalToken.length > 0 && !submissionPreview.requiresManualReview');
+    expect(run).toContain('!submissionPreview.requiresApiSubmissionConfirmation');
     expect(run).toContain('approveAndSubmitApplication({');
     expect(run).toContain('confirmed: true');
     expect(run).toContain('manualReviewConfirmed: true');
@@ -345,7 +347,9 @@ describe('resumable Auto Apply orchestration', () => {
   it('rechecks prepared applications when automatic submission is enabled later', () => {
     expect(run).toContain("queue.status === 'awaiting_approval' && getApplicationCapabilityStatus(applicationId, 'submit').allowed");
     expect(run).toMatch(/getApplicationSubmissionPreview\(\s*activeQueue\.sessionId,\s*activeQueue\.itemId/);
-    expect(run).toMatch(/submissionPreview\.canSubmit\s*&&\s*!submissionPreview\.requiresManualReview/);
+    expect(run).toContain("if (submissionPreview.canSubmit && typeof submissionPreview.approvalToken === 'string'");
+    expect(run).toContain('submissionPreview.approvalToken.length > 0 && !submissionPreview.requiresManualReview');
+    expect(run).toContain('!submissionPreview.requiresApiSubmissionConfirmation');
   });
 
   it('does not restart an existing final review or create a duplicate submission attempt', () => {
@@ -399,7 +403,8 @@ describe('exact duplicate Auto Apply override', () => {
 
 describe('value-bound, expiring submission approval', () => {
   it('passes the fresh, value-bound approval token through the automatic submission path', () => {
-    expect(run).toContain('approvalToken: submissionPreview.approvalToken!');
+    expect(run).toContain("typeof submissionPreview.approvalToken === 'string'");
+    expect(run).toContain('approvalToken: submissionPreview.approvalToken');
     expect(run).toContain('reviewHash: submissionPreview.reviewHash');
     expect(run).toContain('confirmed: true');
     expect(run).toContain('manualReviewConfirmed: true');
