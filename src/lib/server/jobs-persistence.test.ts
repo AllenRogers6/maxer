@@ -154,6 +154,38 @@ describe('custom feed search ingestion', () => {
       });
       expect(fetch).toHaveBeenCalledTimes(1);
 
+      const successfulCheck = getDatabase().sqlite.prepare(
+        'SELECT status, detected_format AS detectedFormat, job_count AS jobCount, duration_ms AS durationMs FROM custom_feed_health_events WHERE feed_id = ? ORDER BY id DESC LIMIT 1'
+      ).get(feed.id) as { status: string; detectedFormat: string | null; jobCount: number; durationMs: number } | undefined;
+      expect(successfulCheck).toMatchObject({
+        status: 'success',
+        detectedFormat: 'json',
+        jobCount: 1
+      });
+      expect(successfulCheck?.durationMs).toBeGreaterThanOrEqual(0);
+
+      vi.mocked(fetch).mockClear();
+      vi.mocked(fetch).mockResolvedValue(new Response('Upstream temporarily unavailable', {
+        status: 503,
+        headers: { 'content-type': 'text/plain' }
+      }));
+      const failedRun = await runSearch({ sourceIds: [feed.id] });
+      expect(failedRun).toMatchObject({
+        status: 'failed',
+        sourceCount: 1,
+        successfulSourceCount: 0,
+        failedSourceCount: 1,
+        errorCount: 1
+      });
+      const failedCheck = getDatabase().sqlite.prepare(
+        'SELECT status, error_message AS errorMessage, job_count AS jobCount FROM custom_feed_health_events WHERE feed_id = ? ORDER BY id DESC LIMIT 1'
+      ).get(feed.id) as { status: string; errorMessage: string | null; jobCount: number } | undefined;
+      expect(failedCheck).toMatchObject({
+        status: 'failure',
+        errorMessage: expect.any(String),
+        jobCount: 0
+      });
+
       expect(updateCustomFeed(feed.id, { enabled: false })).toBe(true);
       vi.mocked(fetch).mockClear();
       const disabledRun = await runSearch({ sourceIds: [feed.id] });
