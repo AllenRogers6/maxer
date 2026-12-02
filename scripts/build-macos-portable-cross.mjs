@@ -72,12 +72,12 @@ try {
     run('tar', ['-czf', archivePath, '-C', bundleDir, '.']);
     const digest = await sha256(archivePath);
     checksums.push(`${digest}  ${target.archive}`);
-    process.stdout.write(`Built ${target.archive}.\\n`);
+    process.stdout.write(`Built ${target.archive}.\n`);
   }
 
   const checksumPath = join(outputDir, 'SHA256SUMS-macos-portable');
-  await writeFile(checksumPath, checksums.join('\\n') + '\\n', 'utf8');
-  process.stdout.write('macOS portable SHA-256 manifest written.\\n');
+  await writeFile(checksumPath, checksums.join('\n') + '\n', 'utf8');
+  process.stdout.write('macOS portable SHA-256 manifest written.\n');
 } finally {
   await rm(stagingRoot, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 }
