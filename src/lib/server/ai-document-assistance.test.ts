@@ -434,7 +434,7 @@ describe('Resume Studio section rewrite guardrails', () => {
   it('allows target-job names without treating job context as candidate qualification evidence', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     const original = 'Customer service professional with retail experience and strong communication skills.';
-    const revised = 'Customer service professional targeting the Customer Support Specialist role at Northstar Labs, with retail experience and strong communication skills.';
+    const revised = 'Customer service professional targeting Customer Support Specialist at Northstar Labs, with retail experience and strong communication skills.';
     const profileEvidence = original;
     const jobContext = 'Customer Support Specialist\nNorthstar Labs';
 
