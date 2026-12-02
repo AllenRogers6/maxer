@@ -840,7 +840,7 @@ export class PlaywrightSubmissionPayloadGate {
           gate.result = uncertain;
           gate.resolve(uncertain);
         }
-        resolvePath(gate.result ?? result);
+        resolve(gate.result ?? result);
       }, Math.max(1000, Math.min(20_000, timeoutMs)));
     });
     try { return await Promise.race([gate.promise, timedOut]); }
