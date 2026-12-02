@@ -441,9 +441,10 @@ export function assessJobQuality(job: JobQualityInput): JobQualityAssessment {
     add('consumer_email_contact','warning','A recruiting contact uses a consumer email provider. Verify the sender through the employer’s official website before sharing personal information.');
   }
   if (!platform && applyHost) {
-    const employerTokens = job.employerName.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}]+/gu, ' ').split(/\s+/).filter((token) => token.length >= 3 && !['inc','llc','ltd','limited','corp','corporation','company','co','plc','gmbh'].includes(token));
-    const hostTokens = applyHost.split('.').flatMap((part) => part.split(/[^a-z0-9]+/)).filter((token) => token.length >= 3);
-    if (employerTokens.length && !employerTokens.some((token) => hostTokens.includes(token))) {
+    const genericEmployerTokens = new Set(['inc','llc','ltd','limited','corp','corporation','company','co','plc','gmbh']);
+    const employerTokens = job.employerName.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}]+/gu, ' ').split(/\s+/).filter((token) => token.length >= 3 && !genericEmployerTokens.has(token));
+    const hostTokens = new Set(applyHost.split('.').flatMap((part) => part.split(/[^a-z0-9]+/)).filter((token) => token.length >= 3));
+    if (employerTokens.length && !employerTokens.some((token) => hostTokens.has(token))) {
       add('employer_apply_host_unmatched','warning','The application host does not visibly match the employer name. Confirm that the destination is linked from the employer’s official careers site.');
     }
   }
