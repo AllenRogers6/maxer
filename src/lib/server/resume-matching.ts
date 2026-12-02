@@ -53,7 +53,6 @@ const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
   troubleshooting: ['issue resolution', 'technical support', 'problem solving'],
   'inventory management': ['stock control', 'inventory control', 'stock management'],
   'order processing': ['order fulfillment', 'order management'],
-  communication: ['written communication', 'verbal communication', 'customer communication'],
   'project management': ['project coordination', 'project planning'],
   'javascript': ['js', 'ecmascript'],
   'typescript': ['ts'],
