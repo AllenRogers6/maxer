@@ -732,8 +732,8 @@ export async function selectBrowserComboboxOption(
       if (activeSuggestion.expanded && activeSuggestion.activeDescendant) {
         await locator.press('Enter', { timeout: 1500 });
         const selected = (await locator.inputValue()).trim();
-        const matchingOptions = Boolean(selected && matchesAnswer(selected, selected));
-        if (matchingOptions && selected) {
+        const hasMatchingFreeTextValue = Boolean(selected && matchesAnswer(selected, selected));
+        if (hasMatchingFreeTextValue && selected) {
           await locator.evaluate((element) => {
             if (element instanceof HTMLInputElement && element.value.trim()) {
               element.setAttribute('data-maxer-option-selection-verified', 'true');
