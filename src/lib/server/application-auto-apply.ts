@@ -911,8 +911,8 @@ async function executeApplicationAutoApply(input: {
       ...review.fields.filter((field) => field.required && field.status === 'empty' && !isConfirmedProfileControlQuestion(field.label, field.type))
         .map((field) => field.label)
     ])];
-    const unresolvedProfileLabels = new Set(missingProfileFieldLabels.map(normalizeSkipLabel));
-    const unresolvedScreeningLabels = new Set(missingScreeningFieldLabels.map(normalizeSkipLabel));
+    const unresolvedProfileLabels = new Set(missingProfileFieldLabels.map(normalizeAutoApplySkipLabel));
+    const unresolvedScreeningLabels = new Set(missingScreeningFieldLabels.map(normalizeAutoApplySkipLabel));
     profileAutofillSkips = [...new Map(
       profileAutofillSkips
         .filter((item) => unresolvedProfileLabels.has(normalizeAutoApplySkipLabel(item.field)))
