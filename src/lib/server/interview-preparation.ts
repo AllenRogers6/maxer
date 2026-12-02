@@ -279,6 +279,18 @@ export function buildInterviewQuestionSuggestions(input: {
     {
       prompt: 'Describe a time you handled competing priorities. How did you decide what to do first, and what was the result?',
       source: 'Behavioral'
+    },
+    {
+      prompt: 'Tell me about a mistake or setback. What did you learn, and what did you change afterward?',
+      source: 'Learning and accountability'
+    },
+    {
+      prompt: 'Describe a time you received difficult feedback. How did you respond and apply it?',
+      source: 'Coachability'
+    },
+    {
+      prompt: 'How do you approach learning an unfamiliar tool, process, or responsibility?',
+      source: 'Adaptability'
     }
   ];
 
@@ -308,7 +320,7 @@ export function buildInterviewQuestionSuggestions(input: {
     if (seen.has(id)) return [];
     seen.add(id);
     return [{ id, prompt, source: item.source }];
-  }).slice(0, 8);
+  }).slice(0, 12);
 }
 
 function parseRequirementMatches(value: string | null): Array<{ requirement: string; category: string; status: string; confidence: number }> {
