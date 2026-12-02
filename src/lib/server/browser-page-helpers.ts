@@ -34,6 +34,7 @@ function installPageHelpers(): void {
       writable: true
     });
   }
+  // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
   if (window.__maxerBrowserPageHelpers) return;
   let mutationVersion = 0;
   const documentToken = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
