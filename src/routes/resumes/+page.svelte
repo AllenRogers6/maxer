@@ -431,7 +431,7 @@
         <textarea id="profile-education" bind:value={profileDraft.education} rows="5" maxlength="8000"></textarea>
         <label for="profile-certifications">Certifications and licenses</label>
         <textarea id="profile-certifications" bind:value={profileDraft.certifications} rows="5" maxlength="8000"></textarea>
-        <DisclosureSection id="resume-profile-extra" title="More options" summary="Add city, professional links, projects, and other details" tier="more">
+        <DisclosureSection id="resume-profile-extra" title="More options" summary="Add location details, professional links, languages, and application preferences" tier="more">
         <h3>Location details</h3>
         <div class="form-grid">
           <label for="profile-city">City<input id="profile-city" bind:value={profileDraft.city} maxlength="100" /></label>
