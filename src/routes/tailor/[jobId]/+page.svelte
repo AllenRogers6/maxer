@@ -11,7 +11,8 @@ type Content = { fullName:string; email:string; phone:string; location:string; t
 type Analysis = {
   matchedSkills:string[];
   changeBudget?: { totalUnits:number; maximumChangedUnits:number; changedUnits:number; percentageLimit:number };
-  changeDiff?: Array<{ section:'skills'|'experience'; before:string; after:string }>;
+  changeDiff?: Array<{ section:'skills'|'experience'|'projects'|'volunteer'|'awards'; before:string; after:string }>;
+  profileRecordEvidence?: Array<{section:'projects'|'volunteer'|'awards'; text:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
   otherProfileSkills:string[];
   jobTermsNotFoundInProfile:string[];
   experienceEvidence?: Array<{text:string; sourceEntryId?:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
@@ -514,6 +515,22 @@ async function confirmVersion() {
           {/each}
         </ol>
       {/if}
+      {#if analysis.profileRecordEvidence?.length}
+        <h3>Projects, volunteer experience, and awards</h3>
+        <p class="fine-print">Complete records are ranked against this posting. When the change budget allows, Maxer moves relevant records higher without rewriting their titles, dates, links, or details.</p>
+        <ol>
+          {#each analysis.profileRecordEvidence as item}
+            <li>
+              <strong>{item.section === 'projects' ? 'Project' : item.section === 'volunteer' ? 'Volunteer experience' : 'Award'} · {item.text.split('\\n')[0]}</strong>
+              {#if item.matchedRequirements.length}
+                <p class="fine-print">Relevant to: {item.matchedRequirements.join(' · ')} · relevance {item.relevanceScore.toFixed(2)}</p>
+              {:else}
+                <p class="fine-print">No direct requirement match detected · retained from the confirmed profile</p>
+              {/if}
+            </li>
+          {/each}
+        </ol>
+      {/if}
       {#if analysis.requirementCoverage?.length}
         <h3>Requirement coverage</h3>
         <p class="fine-print">Only confirmed profile evidence counts as supported. Unsupported requirements remain gaps rather than being turned into resume claims.</p>
@@ -564,7 +581,7 @@ async function confirmVersion() {
           <h3>Tailoring change budget</h3>
           <p class="fine-print">Moved {analysis.changeBudget.changedUnits} of {analysis.changeBudget.totalUnits} reorderable items · cap {Math.round(analysis.changeBudget.percentageLimit * 100)}% ({analysis.changeBudget.maximumChangedUnits} items).</p>
           {#each analysis.changeDiff ?? [] as change}
-            <h4>{change.section === 'skills' ? 'Skills' : 'Experience'} · base versus tailored</h4>
+            <h4>{(change.section === 'skills' ? 'Skills' : change.section === 'experience' ? 'Experience' : change.section === 'projects' ? 'Projects' : change.section === 'volunteer' ? 'Volunteer experience' : 'Awards')} · base versus tailored</h4>
             <DocumentDiff before={change.before} after={change.after} />
           {/each}
         </section>
