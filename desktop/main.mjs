@@ -657,6 +657,7 @@ if (!gotLock) {
       await stopServerAndWorker();
       if (!quitting) app.exit(1);
     }
+    return undefined;
   });
 }
 
