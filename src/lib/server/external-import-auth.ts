@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { timingSafeEqual } from 'node:crypto';
 
 export function hasValidBearerToken(header: string | null, expected: string | undefined): boolean {
