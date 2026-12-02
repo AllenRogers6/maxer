@@ -66,9 +66,9 @@ async function auditAccessibleNames(page: Page, route: string): Promise<void> {
         'button, a[href], summary, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="tab"]'
       );
       for (const element of interactive) {
-        if (element.getClientRects().length === 0) continue;
+        if (element.getClientRects().length === 0 || element.closest('[aria-hidden="true"], [inert]') || getComputedStyle(element).visibility === 'hidden') continue;
         const clone = element.cloneNode(true) as HTMLElement;
-        clone.querySelectorAll('[aria-hidden="true"]').forEach((child) => child.remove());
+        clone.querySelectorAll('[aria-hidden="true"], [hidden], [inert]').forEach((child) => child.remove());
         const labelledBy = element.getAttribute('aria-labelledby')?.split(/\s+/).filter(Boolean) ?? [];
         const referencedName = labelledBy.map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
         const labels = (element as HTMLInputElement).labels;
@@ -90,6 +90,10 @@ async function auditAccessibleNames(page: Page, route: string): Promise<void> {
 
       document.querySelectorAll('img').forEach((image) => {
         if (!image.hasAttribute('alt')) failures.push('Image is missing an alt attribute: ' + image.outerHTML.slice(0, 180));
+      });
+
+      document.querySelectorAll<HTMLLabelElement>('label[for]').forEach((label) => {
+        if (!document.getElementById(label.htmlFor)) failures.push('Label points to a missing control #' + label.htmlFor);
       });
 
       const main = document.querySelector('main');
