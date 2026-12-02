@@ -447,16 +447,18 @@
         </div>
         <label for="profile-other-links">Other links (one label and HTTPS URL per line)</label>
         <textarea id="profile-other-links" bind:value={profileDraft.otherLinks} rows="3" maxlength="5000" placeholder="Project name — https://…"></textarea>
-        <h3>Projects and selected work</h3>
-        <ProfileCollectionEditor kind="projects" bind:value={profileDraft.projects} bind:valid={profileProjectsValid} disabled={busy} />
-        <h3>Volunteer experience</h3>
-        <ProfileCollectionEditor kind="volunteer" bind:value={profileDraft.volunteerExperience} bind:valid={profileVolunteerValid} disabled={busy} />
-        <h3>Awards and honors</h3>
-        <ProfileCollectionEditor kind="awards" bind:value={profileDraft.awards} bind:valid={profileAwardsValid} disabled={busy} />
         <label for="profile-languages">Languages<textarea id="profile-languages" bind:value={profileDraft.languages} rows="3" maxlength="3000"></textarea></label>
         <label for="profile-application-source">Default application referral/source answer (optional)<input id="profile-application-source" bind:value={profileDraft.applicationSource} maxlength="120" placeholder="Only use when consistently accurate" /></label>
 
         </DisclosureSection>
+        <section class="profile-collection-sections" aria-label="Additional career evidence">
+          <h3>Projects and selected work</h3>
+          <ProfileCollectionEditor kind="projects" bind:value={profileDraft.projects} bind:valid={profileProjectsValid} disabled={busy} />
+          <h3>Volunteer experience</h3>
+          <ProfileCollectionEditor kind="volunteer" bind:value={profileDraft.volunteerExperience} bind:valid={profileVolunteerValid} disabled={busy} />
+          <h3>Awards and honors</h3>
+          <ProfileCollectionEditor kind="awards" bind:value={profileDraft.awards} bind:valid={profileAwardsValid} disabled={busy} />
+        </section>
         <button class="primary" type="submit" disabled={busy || !profileExperienceValid || !profileSkillsValid || !profileProjectsValid || !profileVolunteerValid || !profileAwardsValid}>Continue to final review</button>
         <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard extracted draft</button>
       </form>
@@ -607,7 +609,9 @@
 .profile-evidence-record p { margin: 0; color: var(--mx-text); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .profile-evidence-record small { color: var(--mx-muted); font-size: 10px; text-transform: capitalize; }
 
-  .resume-library-page :global(.ui-page-header) { margin-bottom: 19px; }
+.profile-collection-sections { display: grid; gap: 13px; padding-top: 12px; border-top: 1px solid var(--mx-border); }
+  .profile-collection-sections > h3 { margin: 3px 0 -4px; font-size: 14px; }
+    .resume-library-page :global(.ui-page-header) { margin-bottom: 19px; }
   .resume-library-page :global(.ui-page-description) { max-width: 760px; }
   .resume-workflow { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-bottom: 19px; }
   .resume-workflow-step { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 13px; border: 1px solid var(--mx-border); border-radius: 14px; background: var(--mx-surface); color: var(--mx-text); text-decoration: none; box-shadow: none; transition: border-color var(--mx-motion-fast),background var(--mx-motion-fast),transform var(--mx-motion-fast); }
