@@ -216,10 +216,12 @@ function getUnsupportedClaimCode(
     const sentencePrefix = prefix.slice(sentenceStart + 1).replace(/^\s*[•●▪◦*-]\s*/, '').trim();
     const followingText = candidate.slice(matchIndex + name.length);
     const nextCapitalizedWord = /^\s+([A-Z][A-Za-z0-9+#.-]{2,})\b/.exec(followingText)?.[1];
+    const previousCapitalizedWord = /\b([A-Z][A-Za-z0-9+#.-]{2,})\s+$/.exec(prefix)?.[1];
     const startsMultiWordName = Boolean(nextCapitalizedWord);
-    const genericPhrase = nextCapitalizedWord
-      ? GENERIC_CAPITALIZED_PHRASES.has(normalizeAiText(name + ' ' + nextCapitalizedWord))
-      : false;
+    const genericPhrase = Boolean(
+      (nextCapitalizedWord && GENERIC_CAPITALIZED_PHRASES.has(normalizeAiText(name + ' ' + nextCapitalizedWord))) ||
+      (previousCapitalizedWord && GENERIC_CAPITALIZED_PHRASES.has(normalizeAiText(previousCapitalizedWord + ' ' + name)))
+    );
     const identifierLike = /[a-z][A-Z0-9]|[A-Z]{2,}/.test(name);
     if (genericPhrase) continue;
     // A single capitalized word at the start of a sentence is normal prose, not sufficient
