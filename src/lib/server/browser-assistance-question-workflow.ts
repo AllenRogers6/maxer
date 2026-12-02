@@ -1126,7 +1126,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         type,
         role,
         name,
-        id,
+        id: controlId,
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
         dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
@@ -1142,7 +1142,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         groupLabel: fieldMetadata?.groupLabel || groupLabel || containerLabel,
-        groupName: name || (isChoice ? group?.id : '') || id,
+        groupName: name || (isChoice ? group?.id : '') || controlId,
         optionLabel: isChoice ? labels.join(' ') || control.getAttribute('aria-label') || ariaLabelledBy : '',
         selectedValue,
         choices,
@@ -1690,7 +1690,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     });
   });
   const captureDescriptors: JunkieCaptureDescriptor[] = [
-    ...controls.filter((control) => !['input', 'textarea', 'select'].includes(control.tagName.toLowerCase()))
+    ...customControls.filter((control) => !['input', 'textarea', 'select'].includes(control.tagName.toLowerCase()))
       .map((control, index): JunkieCaptureDescriptor => {
         const role = (control.role ?? '').toLowerCase();
         const choices = control.choices ?? [];
