@@ -1342,6 +1342,35 @@ export const careerWorkspaces = sqliteTable('career_workspaces', {
   index('career_workspaces_owner_saved_idx').on(table.ownerId, desc(table.savedAt), table.occupationCode)
 ]);
 
+export const achievementLibrary = sqliteTable('achievement_library', {
+  id: text('id').primaryKey(),
+  ownerId: integer('owner_id').notNull().references(() => owners.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  category: text('category').notNull(),
+  context: text('context').notNull(),
+  action: text('action').notNull(),
+  result: text('result').notNull(),
+  impact: text('impact').notNull().default(''),
+  skillsJson: text('skills_json').notNull().default('[]'),
+  evidenceNotes: text('evidence_notes').notNull().default(''),
+  evidenceUrl: text('evidence_url'),
+  status: text('status').notNull().default('draft'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('achievement_library_title_check', sql`length(trim(${table.title})) between 1 and 120`),
+  check('achievement_library_category_check', sql`${table.category} in ('work','project','education','volunteer','community','personal')`),
+  check('achievement_library_context_check', sql`length(trim(${table.context})) between 1 and 500`),
+  check('achievement_library_action_check', sql`length(trim(${table.action})) between 1 and 1600`),
+  check('achievement_library_result_check', sql`length(trim(${table.result})) between 1 and 1200`),
+  check('achievement_library_impact_check', sql`length(${table.impact}) <= 240`),
+  check('achievement_library_skills_check', sql`length(${table.skillsJson}) <= 4096`),
+  check('achievement_library_evidence_notes_check', sql`length(${table.evidenceNotes}) <= 1500`),
+  check('achievement_library_evidence_url_check', sql`${table.evidenceUrl} is null or (length(${table.evidenceUrl}) between 9 and 2048 and substr(${table.evidenceUrl},1,8) = 'https://')`),
+  check('achievement_library_status_check', sql`${table.status} in ('draft','reviewed')`),
+  index('achievement_library_owner_updated_idx').on(table.ownerId, desc(table.updatedAt), desc(table.createdAt))
+]);
+
 export const comingUpItems = sqliteTable('coming_up_items', {
   id: text('id').primaryKey(),
   ownerId: integer('owner_id').notNull().references(() => owners.id, { onDelete: 'cascade' }),
@@ -1707,4 +1736,4 @@ export const diagnosticEvents = sqliteTable('diagnostic_events', {
   index('diagnostic_events_scope_idx').on(table.scope, table.occurredAt, table.id),
   index('diagnostic_events_trace_idx').on(table.traceId)
 ]);
-export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, onetWorkValues, onetOccupationTransferableSkills, onetOccupationSoftwareSkills, careerAssessments, careerLearningResources, careerLearningRecommendationPreferences, careerWorkspaces, comingUpItems, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationProfileEntryEmbeddings, recommendationRequirementEmbeddings, recommendationVectorBenchmarks, localAiRuntimeBenchmarks, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, customFeedHealthEvents, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, federatedJobTombstones, federatedJobSources, federatedSourceTombstones, databaseKeyMetadata, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, resumeTailoringCache, resumeEvidenceSnippets, aiConsentEvents };
+export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, onetWorkValues, onetOccupationTransferableSkills, onetOccupationSoftwareSkills, careerAssessments, careerLearningResources, careerLearningRecommendationPreferences, careerWorkspaces, achievementLibrary, comingUpItems, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationProfileEntryEmbeddings, recommendationRequirementEmbeddings, recommendationVectorBenchmarks, localAiRuntimeBenchmarks, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, customFeedHealthEvents, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, federatedJobTombstones, federatedJobSources, federatedSourceTombstones, databaseKeyMetadata, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, resumeTailoringCache, resumeEvidenceSnippets, aiConsentEvents };
