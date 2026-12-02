@@ -73,7 +73,7 @@ describe('local appearance preferences', () => {
     expect(root.dataset.themePreset).toBe('ocean');
     expect(root.style.colorScheme).toBe('dark');
     expect(styles.get('--mx-accent')).toBe('#2563EB');
-    expect(styles.get('--mx-background')).toBe('#10191D');
+    expect(styles.get('--mx-background')).toBe('#13191E');
   });
 
   it('defaults to the fluid motion profile and migrates the previous motion flag', () => {
