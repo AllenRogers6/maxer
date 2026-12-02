@@ -339,6 +339,40 @@ export function getOnetRelatedOccupations(title: string, limit = 12) {
     .all(occupation.code, clamp(Math.floor(limit), 1, 20)) as Array<{ code: string; title: string; tier: string; position: number }>;
 }
 
+export function getOnetOccupationSkillProfile(title: string, limit = 24): {
+  occupationCode: string;
+  occupationTitle: string;
+  skills: Array<{ name: string; importanceScore: number; levelScore: number; kind: 'transferable' | 'software' }>;
+} | null {
+  const occupation = getOnetOccupation(title);
+  if (!occupation) return null;
+  const safeLimit = clamp(Number.isFinite(limit) ? Math.floor(limit) : 24, 1, 40);
+  const client = getDatabase().sqlite;
+  const transferable = client.prepare(
+    'SELECT skill_name AS name, importance_score AS importanceScore, level_score AS levelScore ' +
+    'FROM onet_occupation_transferable_skills WHERE occupation_code = ? ' +
+    'ORDER BY importance_score DESC, level_score DESC, skill_name COLLATE NOCASE LIMIT ?'
+  ).all(occupation.code, safeLimit) as Array<{ name: string; importanceScore: number; levelScore: number }>;
+  const software = client.prepare(
+    'SELECT software_skill AS name, CASE WHEN in_demand = 1 THEN 5 WHEN hot_technology = 1 THEN 4 ELSE 3 END AS importanceScore, ' +
+    '0 AS levelScore FROM onet_occupation_software_skills WHERE occupation_code = ? ' +
+    'ORDER BY in_demand DESC, hot_technology DESC, software_skill COLLATE NOCASE LIMIT ?'
+  ).all(occupation.code, safeLimit) as Array<{ name: string; importanceScore: number; levelScore: number }>;
+  const unique = new Map<string, { name: string; importanceScore: number; levelScore: number; kind: 'transferable' | 'software' }>();
+  for (const item of transferable) {
+    const key = normalizeTitle(item.name);
+    if (key) unique.set(key, { ...item, kind: 'transferable' });
+  }
+  for (const item of software) {
+    const key = normalizeTitle(item.name);
+    if (key && !unique.has(key)) unique.set(key, { ...item, kind: 'software' });
+  }
+  const skills = [...unique.values()]
+    .toSorted((left, right) => right.importanceScore - left.importanceScore ||
+      right.levelScore - left.levelScore || left.name.localeCompare(right.name))
+    .slice(0, safeLimit);
+  return { occupationCode: occupation.code, occupationTitle: occupation.title, skills };
+}
 export function onetSimilarity(left: string, right: string): number {
   const a = getOnetOccupation(left), b = getOnetOccupation(right); if (!a || !b) return 0; if (a.code === b.code) return 1;
   const match = getDatabase().sqlite.prepare('SELECT relatedness_tier AS tier,position FROM onet_related_occupations WHERE occupation_code=? AND related_code=? LIMIT 1').get(a.code, b.code) as { tier: string; position: number } | undefined;
