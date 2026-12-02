@@ -1373,10 +1373,10 @@
               {:else}
                 <p class="fine-print">No resume selected. Auto Apply will only request one when the employer form requires it.</p>
               {/if}
-            </section>
               {:else}
                 <p class="fine-print">Document selections are unavailable for this application. Reload the page before changing its materials.</p>
               {/if}
+            </section>
 </DisclosureSection>
             <DisclosureSection id={'applications-review-' + application.id} title="Advanced review" summary="Inspect readiness, profile values, and unresolved items" tier="advanced" description="Review every value and document before opening or preparing an employer application. Maxer never invents eligibility or screening answers.">
 <section class="application-preparation" aria-label="Application review">
