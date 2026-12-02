@@ -275,6 +275,10 @@ export function validateFactPreservingRewrite(original: string, revised: string,
   return getFactPreservingRewriteFailureCode(original, revised, minimumOverlap, factEvidence, contextEvidence) === null;
 }
 
+function splitSkillItems(value: string): string[] {
+  return value.split(/\r?\n|[,;|]/).map((item) => normalizeAiText(item)).filter(Boolean).toSorted();
+}
+
 export function validateSkillListRewrite(original: string, revised: string): boolean {
   return JSON.stringify(splitSkillItems(original)) === JSON.stringify(splitSkillItems(revised));
 }
@@ -291,13 +295,15 @@ export function prioritizeResumeSkillsForJob(
   if (!jobText.trim()) return null;
   const jobTokens = normalizedWords(jobText);
   if (!jobTokens.size) return null;
+  const normalizedJobText = ' ' + normalizeAiText(jobText).replace(/\./g, ' ') + ' ';
 
   const ranked = entries.map((value, index) => {
     const skill = value.replace(/^\s*[•●▪◦*-]\s+/, '').trim();
     const tokens = normalizedWords(skill);
     const matched = [...tokens].filter((token) => jobTokens.has(token)).length;
-    const exactMatch = includesAiPhrase(jobText, skill);
-    const score = exactMatch ? 4 : matched > 0 && matched === tokens.size ? 3 : 0;
+    const normalizedSkill = normalizeAiText(skill).replace(/\./g, ' ');
+    const exactMatch = normalizedJobText.includes(' ' + normalizedSkill + ' ');
+    const score = exactMatch ? 5 : matched > 0 && matched === tokens.size ? 4 : matched > 0 ? 1 : 0;
     return { value, index, score };
   });
 
