@@ -10,11 +10,11 @@ import type {
 import type { BrowserLocator, BrowserPage } from './browser-driver.js';
 
 const dependencies = vi.hoisted(() => ({
-  getApplicationPreparationReview: vi.fn(),
-  getResumeDocument: vi.fn(),
-  getSearchPreferences: vi.fn(),
-  recordApplicationDocumentExport: vi.fn(),
-  recordBrowserDebug: vi.fn()
+  getApplicationPreparationReview: vi.fn<(...args: any[]) => any>(),
+  getResumeDocument: vi.fn<(...args: any[]) => any>(),
+  getSearchPreferences: vi.fn<(...args: any[]) => any>(),
+  recordApplicationDocumentExport: vi.fn<(...args: any[]) => any>(),
+  recordBrowserDebug: vi.fn<(...args: any[]) => any>()
 }));
 
 vi.mock('./application-preparation.js', () => ({
