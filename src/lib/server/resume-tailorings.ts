@@ -7,6 +7,7 @@ import { normalizeJobDescription, parseJobContent, parseJobRequirements, type Pa
 import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills, matchesRequirementPhrase, scoreRequirementEvidence, type RequirementSignal } from './resume-matching.js';
 import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
 import { recordProgressEvent } from './gamification.js';
+import { getOnetOccupationSkillProfile } from './recommendation-platform.js';
 
 export interface TailoringJob {
   id: string;
@@ -67,6 +68,7 @@ interface TailoringAnalysis {
   profileRecordEvidence?: TailoringProfileRecordEvidence[];
   requirementCoverage: TailoringRequirementCoverage[];
   hasJobDescription: boolean;
+  skillMatchBasis?: 'job_description' | 'onet_occupation_profile' | 'title_only';
   requirements: ParsedJobRequirements;
   parserVersion?: string;
   intensity?: 'standard' | 'extreme';
@@ -468,17 +470,23 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
   const profileRecordSourceIds = new Map(structuredEntries
     .filter((entry) => entry.entryType === 'project' || entry.entryType === 'volunteer' || entry.entryType === 'award')
     .map((entry) => [entry.section + ':' + entry.sortOrder, entry.id]));
+  const hasJobDescription = Boolean(job.descriptionText?.trim());
   const jobText = [job.title, job.descriptionText ?? ''].join('\n');
   const parsedJob = parseJobContent(job.descriptionText, { title: job.title });
   const requirements: ParsedJobRequirements = parsedJob;
+  const roleSkillProfile = hasJobDescription ? null : getOnetOccupationSkillProfile(job.title);
   const requiredText = [
     ...requirements.required, ...requirements.experience,
     ...requirements.education, ...requirements.certifications, ...requirements.skills
   ].join('\n');
   const preferredText = requirements.preferred.join('\n');
   const skills = splitSkills(profile.skills);
-  const skillScore = (skill: string): number =>
-    phraseMatchesAny(jobText, skillPhrases(skill)) ? 1 : 0;
+  const skillScore = (skill: string): number => {
+    if (phraseMatchesAny(jobText, skillPhrases(skill))) return 100;
+    if (!roleSkillProfile?.skills.length) return 0;
+    return roleSkillProfile.skills.reduce((best, roleSkill) =>
+      matchesRequirementPhrase(roleSkill.name, skill) ? Math.max(best, roleSkill.importanceScore) : best, 0);
+  };
   const requiredMatch = (skill: string) => phraseMatchesAny(requiredText, skillPhrases(skill));
   const preferredMatch = (skill: string) => phraseMatchesAny(preferredText, skillPhrases(skill));
   const matchedSkills = skills.filter((skill) => skillScore(skill) > 0)
@@ -561,7 +569,8 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       profileRecordEvidence,
       requirementCoverage: buildRequirementCoverage(parsedJob, profile, matchedSkills, tailoredExperience.evidence),
       parserVersion: parsedJob.parserVersion,
-      hasJobDescription: Boolean(job.descriptionText?.trim()),
+      hasJobDescription,
+      skillMatchBasis: hasJobDescription ? 'job_description' : roleSkillProfile?.skills.length ? 'onet_occupation_profile' : 'title_only',
       requirements,
       intensity,
       template,
