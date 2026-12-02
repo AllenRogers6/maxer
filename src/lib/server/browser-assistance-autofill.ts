@@ -668,9 +668,9 @@ export async function autofillConfirmedProfileForSession(
               role: (() => {
                 const rawRole = currentControl.getAttribute('role') ?? '';
                 const hasComboboxSignals = currentControl instanceof HTMLInputElement && currentControl.type === 'text' && (
-                  Boolean(currentControl.getAttribute('aria-currentControls') || currentControl.getAttribute('aria-owns')) ||
+                  Boolean(currentControl.getAttribute('aria-controls') || currentControl.getAttribute('aria-owns')) ||
                   ['list', 'both'].includes((currentControl.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
-                  Boolean(currentControl.closest('[class*="select__container"], [class*="select__currentControl"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+                  Boolean(currentControl.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
                 );
                 return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
               })(),
