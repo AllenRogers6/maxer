@@ -211,6 +211,13 @@ describe('application UI consistency', () => {
           preset + ' ' + mode + ' focus indicator'
         ).toBeGreaterThanOrEqual(3);
 
+        for (const surface of ['--mx-background', '--mx-surface', '--mx-surface-muted']) {
+          expect(
+            contrastRatio(tokens['--mx-border']!, tokens[surface]!),
+            preset + ' ' + mode + ' border on ' + surface
+          ).toBeGreaterThanOrEqual(3);
+        }
+
         for (const [foreground, background] of [
           ['--mx-success', '--mx-success-soft'],
           ['--mx-warning', '--mx-warning-soft'],
