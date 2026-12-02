@@ -660,8 +660,8 @@ export function shouldPersistConfirmedCountryOptionValue(existing: string, selec
 
 export function applicationCountryOptionMatches(answer: string, optionLabel: string, optionValue: string): boolean {
   const target = applicationCountryOptionVariants(answer);
-  const options = [...applicationCountryOptionVariants(optionLabel), ...applicationCountryOptionVariants(optionValue)];
-  return target.some((candidate) => options.includes(candidate));
+  const options = new Set([...applicationCountryOptionVariants(optionLabel), ...applicationCountryOptionVariants(optionValue)]);
+  return target.some((candidate) => options.has(candidate));
 }
 
 export function applicationPhoneCountryOptionMatches(answer: string, optionLabel: string, optionValue: string): boolean {
