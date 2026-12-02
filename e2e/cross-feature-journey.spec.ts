@@ -475,6 +475,15 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
     await expect(page.locator('body'), route + ' must not show an internal error').not.toContainText('Internal Error');
     await auditAccessibleNames(page, route);
 
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Tab');
+    const keyboardFocus = await page.evaluate(() => ({
+      atDocumentRoot: document.activeElement === document.body || document.activeElement === document.documentElement,
+      tabIndex: (document.activeElement as HTMLElement | null)?.tabIndex ?? -1
+    }));
+    expect(keyboardFocus.atDocumentRoot, route + ' must expose a keyboard tab stop').toBe(false);
+    expect(keyboardFocus.tabIndex, route + ' first tab stop must be keyboard reachable').toBeGreaterThanOrEqual(0);
+
     for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, route);
 
     await page.evaluate((preferences) => {
