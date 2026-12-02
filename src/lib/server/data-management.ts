@@ -41,6 +41,7 @@ const EXPORT_TABLES = [
   'application_session_items',
   'application_answer_drafts',
   'custom_feeds',
+  'custom_feed_health_events',
   'job_postings',
   'federated_job_sources',
   'federated_job_records',
@@ -116,6 +117,7 @@ const DELETE_TABLES = [
   'federated_job_sources',
   'federated_job_records',
   'job_source_records',
+  'custom_feed_health_events',
   'custom_feed_job_records',
   'custom_feeds',
   'source_configurations',
@@ -143,7 +145,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 33;
+  version: 34;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -160,7 +162,7 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 33,
+    version: 34,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'schema_migrations'],
     data,
