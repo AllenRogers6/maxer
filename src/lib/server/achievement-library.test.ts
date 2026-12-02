@@ -84,7 +84,7 @@ describe('achievement library', () => {
   });
 
   it('enforces bounded fields, required evidence, and valid categories', () => {
-    expect(() => normalizeAchievementInput(validInput({ title: '   ' })).toThrow(/title/i);
+    expect(() => normalizeAchievementInput(validInput({ title: '   ' }))).toThrow(/title/i);
     expect(() => normalizeAchievementInput(validInput({ action: 'x'.repeat(1601) }))).toThrow(/1600/i);
     expect(() => normalizeAchievementInput(validInput({ category: 'unknown' }))).toThrow(/category/i);
     expect(updateAchievementRecord(1, randomUUID(), validInput())).toBeNull();
