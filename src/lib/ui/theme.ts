@@ -113,13 +113,17 @@ export function ensureContrast(foreground: string, background: string, minimum =
 function ensureContrastOnAll(foreground: string, backgrounds: string[], minimum = 4.5): string {
   if (backgrounds.every((background) => contrastRatio(foreground, background) >= minimum)) return foreground;
   const candidates = ['#000000', '#FFFFFF'];
-  const [bestCandidate] = candidates.toSorted((left, right) =>
+  const [target] = candidates.toSorted((left, right) =>
     Math.min(...backgrounds.map((background) => contrastRatio(right, background))) -
     Math.min(...backgrounds.map((background) => contrastRatio(left, background)))
   );
-  return bestCandidate ?? '#000000';
+  if (!target) return '#000000';
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = mixHex(foreground, target, step / 20);
+    if (backgrounds.every((background) => contrastRatio(candidate, background) >= minimum)) return candidate;
+  }
+  return target;
 }
-
 export function loadThemePreferences(storage?: Pick<Storage, 'getItem'>): ThemePreferences {
   const fallback = defaultThemePreferences();
   try {
@@ -175,6 +179,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
   const readableSurfaces = [selected.background, selected.surface, selected.surfaceMuted];
   const text = ensureContrastOnAll(selected.text, readableSurfaces);
   const muted = ensureContrastOnAll(selected.muted, readableSurfaces);
+  const border = ensureContrastOnAll(selected.border, readableSurfaces, 3);
   const accentSoft = mixHex(selected.surface, selected.accent, 0.12);
   const accentStrong = ensureContrast(selected.accent, accentSoft);
   const accentForeground = ensureContrast('#FFFFFF', selected.accent);
@@ -193,8 +198,8 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-surface-elevated': selected.surface,
     '--mx-text': text,
     '--mx-muted': muted,
-    '--mx-border': selected.border,
-    '--mx-border-strong': 'color-mix(in srgb, ' + selected.border + ' 68%, ' + selected.text + ')',
+    '--mx-border': border,
+    '--mx-border-strong': 'color-mix(in srgb, ' + border + ' 68%, ' + text + ')',
     '--mx-focus': ensureContrast(selected.accent, selected.surface, 3),
     '--mx-success': success,
     '--mx-success-foreground': successForeground,
