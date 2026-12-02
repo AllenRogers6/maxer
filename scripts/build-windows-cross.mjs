@@ -15,7 +15,7 @@ const root = process.cwd();
 const run = (command, args, cwd = root) => {
   const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(\`${command} exited with status \${result.status ?? 'unknown'}.\`);
+  if (result.status !== 0) throw new Error(command + ' exited with status ' + (result.status ?? 'unknown') + '.');
 };
 
 run('npm', ['run', 'build']);
@@ -27,17 +27,17 @@ const electronCache = join(cacheRoot, 'electron');
 const builderCache = join(cacheRoot, 'electron-builder');
 for (const directory of [electronCache, builderCache]) mkdirSync(directory, { recursive: true });
 
-const projectMount = \`type=bind,source=\${root},target=/project\`;
+const projectMount = 'type=bind,source=' + root + ',target=/project';
 run('docker', [
   'run', '--rm',
-  '--user', \`\${process.getuid()}:\${process.getgid()}\`,
+  '--user', String(process.getuid()) + ':' + String(process.getgid()),
   '--env', 'HOME=/tmp/maxer-builder-home',
   '--env', 'WINEPREFIX=/tmp/maxer-builder-wine',
   '--env', 'ELECTRON_CACHE=/tmp/electron-cache',
   '--env', 'ELECTRON_BUILDER_CACHE=/tmp/electron-builder-cache',
   '--mount', projectMount,
-  '--mount', \`type=bind,source=\${electronCache},target=/tmp/electron-cache\`,
-  '--mount', \`type=bind,source=\${builderCache},target=/tmp/electron-builder-cache\`,
+  '--mount', 'type=bind,source=' + electronCache + ',target=/tmp/electron-cache',
+  '--mount', 'type=bind,source=' + builderCache + ',target=/tmp/electron-builder-cache',
   '--workdir', '/project',
   'electronuserland/builder:22-wine-10.26',
   'bash', '-lc',
@@ -49,7 +49,7 @@ const installers = readdirSync(outputDir).filter((name) => name.toLowerCase().en
 if (installers.length === 0 || !existsSync(join(outputDir, 'win-unpacked', 'Maxer.exe'))) {
   throw new Error('electron-builder completed without producing the Windows x64 installer and unpacked executable.');
 }
-process.stdout.write(\`Windows x64 installer built: \${installers.join(', ')}\\n\`);
+process.stdout.write('Windows x64 installer built: ' + installers.join(', ') + '\n');
 
 const stagingRoot = mkdtempSync(join(outputDir, '.windows-portable-cross-'));
 try {
@@ -86,25 +86,26 @@ try {
 
   const archivePath = join(outputDir, 'maxer-windows-x64.zip');
   const checksumPath = join(outputDir, 'SHA256SUMS-windows-portable');
-  const zipScript = String.raw\`import hashlib, pathlib, sys, zipfile
-root = pathlib.Path(sys.argv[1])
-archive = pathlib.Path(sys.argv[2])
-with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as output:
-    for item in sorted(root.rglob("*")):
-        if item.is_file():
-            output.write(item, item.relative_to(root).as_posix())
-digest = hashlib.sha256()
-with archive.open("rb") as source:
-    for chunk in iter(lambda: source.read(1024 * 1024), b""):
-        digest.update(chunk)
-pathlib.Path(sys.argv[3]).write_text(f"{digest.hexdigest()}  {archive.name}\\n", encoding="utf-8")
-\`;
+  const zipScript = [
+    'import hashlib, pathlib, sys, zipfile',
+    'root = pathlib.Path(sys.argv[1])',
+    'archive = pathlib.Path(sys.argv[2])',
+    'with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as output:',
+    '    for item in sorted(root.rglob("*")):',
+    '        if item.is_file():',
+    '            output.write(item, item.relative_to(root).as_posix())',
+    'digest = hashlib.sha256()',
+    'with archive.open("rb") as source:',
+    '    for chunk in iter(lambda: source.read(1024 * 1024), b""):',
+    '        digest.update(chunk)',
+    'pathlib.Path(sys.argv[3]).write_text(digest.hexdigest() + "  " + archive.name + "\\n", encoding="utf-8")'
+  ].join('\n');
   run('python3', ['-c', zipScript, bundleDir, archivePath, checksumPath]);
   if (!existsSync(archivePath) || !existsSync(checksumPath)) {
     throw new Error('Windows x64 portable archive or checksum manifest was not generated.');
   }
-  process.stdout.write('Windows x64 portable archive built: maxer-windows-x64.zip\\n');
-  process.stdout.write('Windows x64 portable checksum manifest written.\\n');
+  process.stdout.write('Windows x64 portable archive built: maxer-windows-x64.zip\n');
+  process.stdout.write('Windows x64 portable checksum manifest written.\n');
 } finally {
   rmSync(stagingRoot, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 }
