@@ -97,15 +97,17 @@ describe('source ingestion funnel metrics', () => {
     const insert = client.prepare(
       "INSERT INTO source_health_events (source_configuration_id, status, started_at, completed_at, duration_ms, jobs_returned) VALUES (?, 'success', ?, ?, 1, 0)"
     );
+    const insertedIds: number[] = [];
     for (let index = 0; index < 5; index += 1) {
       const timestamp = new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString();
-      insert.run(index % 2 === 0 ? first.id : second.id, timestamp, timestamp);
+      const result = insert.run(index % 2 === 0 ? first.id : second.id, timestamp, timestamp);
+      insertedIds.push(Number(result.lastInsertRowid));
     }
 
     pruneSourceHealthEvents(3);
     const retained = client.prepare('SELECT id FROM source_health_events ORDER BY id').all() as Array<{ id: number }>;
     expect(retained).toHaveLength(3);
-    expect(retained.map((row) => row.id)).toEqual([3, 4, 5]);
+    expect(retained.map((row) => row.id)).toEqual(insertedIds.slice(-3));
     expect(() => pruneSourceHealthEvents(0)).not.toThrow();
     expect(MAX_SOURCE_HEALTH_EVENTS).toBe(12_000);
   });
