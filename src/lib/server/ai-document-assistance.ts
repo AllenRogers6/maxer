@@ -4,6 +4,8 @@ import { getDatabase } from './db/index.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
 import { completeLocalAi, getLocalAiProviderCredentials, getLocalAiSettings, localAiProviderInfo, searchLocalSearxng, type LocalAiSettings } from './local-ai.js';
 import { fetchPinnedPublic } from './secure-public-fetch.js';
+import { getOnetOccupationSkillProfile } from './recommendation-platform.js';
+import { matchesRequirementPhrase } from './resume-matching.js';
 
 const resumeSchema = z.object({
   fullName: z.string().max(90), email: z.string().max(254), phone: z.string().max(40),
@@ -345,6 +347,8 @@ export function prioritizeResumeSkillsForJob(
 
   const jobText = [jobTitle, jobDescription].filter(Boolean).join('\n');
   if (!jobText.trim()) return null;
+  const hasJobDescription = Boolean(jobDescription.trim());
+  const roleSkillProfile = hasJobDescription ? null : getOnetOccupationSkillProfile(jobTitle);
   const jobTokens = normalizedWords(jobText);
   if (!jobTokens.size) return null;
   const normalizedJobText = ' ' + normalizeAiText(jobText).replace(/\./g, ' ') + ' ';
@@ -358,9 +362,12 @@ export function prioritizeResumeSkillsForJob(
     const skillKey = normalizedSkill.replace(/\b(?:skills?|abilities)\b/g, '').trim();
     const aliasMatches = (RESUME_SKILL_MATCH_PHRASES[skillKey] ?? [])
       .filter((phrase) => includesAiPhrase(jobText.replace(/[.!?;:,]/g, ' '), phrase)).length;
+    const occupationalScore = roleSkillProfile?.skills.reduce((best, roleSkill) =>
+      matchesRequirementPhrase(roleSkill.name, skill) ? Math.max(best, roleSkill.importanceScore) : best, 0) ?? 0;
     const score = exactMatch ? 6
       : aliasMatches >= 2 ? 5
       : aliasMatches === 1 ? 4
+      : occupationalScore > 0 ? Math.min(5, Math.max(2, Math.round(occupationalScore)))
       : matched > 0 && matched === tokens.size ? 3
       : matched > 0 ? 1
       : 0;
