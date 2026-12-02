@@ -110,14 +110,15 @@
         body: JSON.stringify(payload)
       });
       const result = await response.json() as { achievement?: Achievement; error?: string };
-      if (!response.ok || !result.achievement) {
+      const savedAchievement = result.achievement;
+      if (!response.ok || !savedAchievement) {
         throw new Error(result.error ?? 'Achievement could not be saved.');
       }
       if (editingId) {
-        records = records.map((item) => item.id === result.achievement!.id ? result.achievement! : item);
+        records = records.map((item) => item.id === savedAchievement.id ? savedAchievement : item);
         notice = 'Achievement updated.';
       } else {
-        records = [result.achievement, ...records];
+        records = [savedAchievement, ...records];
         notice = 'Achievement added to your library.';
       }
       resetForm();
