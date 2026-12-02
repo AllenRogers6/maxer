@@ -63,7 +63,7 @@ async function auditAccessibleNames(page: Page, route: string): Promise<void> {
       }
 
       const interactive = document.querySelectorAll<HTMLElement>(
-        'button, a[href], summary, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="tab"]'
+        'button, a[href], summary, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="tab"], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
       );
       for (const element of interactive) {
         if (element.getClientRects().length === 0 || element.closest('[aria-hidden="true"], [inert]') || getComputedStyle(element).visibility === 'hidden') continue;
