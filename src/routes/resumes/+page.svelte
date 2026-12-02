@@ -10,6 +10,7 @@
   import Icon from '#lib/components/ui/Icon.svelte';
   import ProfileExperienceEditor from '#lib/components/ProfileExperienceEditor.svelte';
   import ProfileSkillsEditor from '#lib/components/ProfileSkillsEditor.svelte';
+  import ProfileCollectionEditor from '#lib/components/ProfileCollectionEditor.svelte';
   export let data: PageData;
   let resumeSearch = '';
   let resumes = [...data.resumes];
@@ -80,6 +81,9 @@
   let extractionLabel = '';
   let profileExperienceValid = true;
   let profileSkillsValid = true;
+  let profileProjectsValid = true;
+  let profileVolunteerValid = true;
+  let profileAwardsValid = true;
   function editConfirmedProfile() {
     if (!confirmedProfile) {
       profileDraft = { fullName: '', email: '', phone: '', phoneCountry: '', location: '', summary: '', skills: '', experience: '', education: '', certifications: '', city: '', state: '', postalCode: '', country: '', linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: '', projects: '', volunteerExperience: '', awards: '', languages: '', applicationSource: '' };
@@ -191,6 +195,10 @@
     event.preventDefault();
     errorMessage = '';
     if (!profileDraft) return;
+    if (!profileExperienceValid || !profileSkillsValid || !profileProjectsValid || !profileVolunteerValid || !profileAwardsValid) {
+      errorMessage = 'Complete or correct the structured profile sections before continuing.';
+      return;
+    }
     if (!profileDraft.fullName.trim()) {
       errorMessage = 'Add the candidate name before confirming this profile.';
       return;
@@ -286,9 +294,10 @@
   >
     <svelte:fragment slot="actions">
 
+    <a class="secondary" href="/tailor">Tailor for a saved job</a>
     <a class="secondary" href="/resume-builder">Open Resume Studio</a>
     <a class="secondary" href="/cv-studio">Open CV Studio</a>
-    <a class="quiet-button" href="/">Find jobs to tailor for</a>
+    <a class="quiet-button" href="/">Find jobs</a>
     </svelte:fragment>
   </PageHeader>
 
@@ -303,9 +312,9 @@
       <span><strong>Import or create a document</strong><small>{libraryItems.length} saved {libraryItems.length === 1 ? 'version' : 'versions'} in your library.</small></span>
       <Icon name="arrow_forward" size={17} />
     </a>
-    <a class="resume-workflow-step" href="/resume-builder">
+    <a class="resume-workflow-step" href="/tailor">
       <span class="resume-workflow-number">03</span>
-      <span><strong>Build or tailor a resume</strong><small>Create a reusable resume or adapt a separate copy for a saved job.</small></span>
+      <span><strong>Tailor for a saved job</strong><small>Choose an opportunity, generate a separate version, and review each suggested change.</small></span>
       <Icon name="arrow_forward" size={17} />
     </a>
     <a class="resume-workflow-step" href="/cv-studio">
@@ -438,15 +447,17 @@
         </div>
         <label for="profile-other-links">Other links (one label and HTTPS URL per line)</label>
         <textarea id="profile-other-links" bind:value={profileDraft.otherLinks} rows="3" maxlength="5000" placeholder="Project name — https://…"></textarea>
-        <h3>Additional sections</h3>
-        <label for="profile-projects">Projects and selected work<textarea id="profile-projects" bind:value={profileDraft.projects} rows="5" maxlength="12000"></textarea></label>
-        <label for="profile-volunteer">Volunteer experience<textarea id="profile-volunteer" bind:value={profileDraft.volunteerExperience} rows="4" maxlength="8000"></textarea></label>
-        <label for="profile-awards">Awards and honors<textarea id="profile-awards" bind:value={profileDraft.awards} rows="3" maxlength="5000"></textarea></label>
+        <h3>Projects and selected work</h3>
+        <ProfileCollectionEditor kind="projects" bind:value={profileDraft.projects} bind:valid={profileProjectsValid} disabled={busy} />
+        <h3>Volunteer experience</h3>
+        <ProfileCollectionEditor kind="volunteer" bind:value={profileDraft.volunteerExperience} bind:valid={profileVolunteerValid} disabled={busy} />
+        <h3>Awards and honors</h3>
+        <ProfileCollectionEditor kind="awards" bind:value={profileDraft.awards} bind:valid={profileAwardsValid} disabled={busy} />
         <label for="profile-languages">Languages<textarea id="profile-languages" bind:value={profileDraft.languages} rows="3" maxlength="3000"></textarea></label>
         <label for="profile-application-source">Default application referral/source answer (optional)<input id="profile-application-source" bind:value={profileDraft.applicationSource} maxlength="120" placeholder="Only use when consistently accurate" /></label>
 
         </DisclosureSection>
-        <button class="primary" type="submit" disabled={busy || !profileExperienceValid || !profileSkillsValid}>Continue to final review</button>
+        <button class="primary" type="submit" disabled={busy || !profileExperienceValid || !profileSkillsValid || !profileProjectsValid || !profileVolunteerValid || !profileAwardsValid}>Continue to final review</button>
         <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard extracted draft</button>
       </form>
     </section>
@@ -470,6 +481,14 @@
         <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.education)}</pre>
         <h3>Certifications and licenses</h3>
         <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.certifications)}</pre>
+        <h3>Projects and selected work</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.projects)}</pre>
+        <h3>Volunteer experience</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.volunteerExperience)}</pre>
+        <h3>Awards and honors</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.awards)}</pre>
+        <h3>Languages</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.languages)}</pre>
       </div>
       <label class="check-option">
         <input type="checkbox" bind:checked={reviewAcknowledged} />
