@@ -56,7 +56,7 @@ const fixtures: Array<{ id: typeof APPLICATION_ADAPTER_IDS[number]; host: string
   { id: 'bullhorn', host: 'careers.bullhorn.com', path: '/jobs/123' }
 ];
 
-const specialised = ['greenhouse','lever','ashby','workday','icims','smartrecruiters'];
+const specialised = new Set(['greenhouse','lever','ashby','workday','icims','smartrecruiters']);
 
 interface HtmlFixtureNode {
   nodeName: string;
@@ -126,7 +126,7 @@ function matchesDescendantSelector(node: HtmlFixtureNode, selector: string): boo
 }
 
 function fixtureMarkup(platformId: typeof APPLICATION_ADAPTER_IDS[number]): string {
-  if (specialised.includes(platformId)) {
+  if (specialised.has(platformId)) {
     return readFileSync(new URL('./server/fixtures/ats/' + platformId + '.html', import.meta.url), 'utf8');
   }
   const control = '<label>Given name<input name="firstName" type="text"></label><label>Contact email<input name="email" type="email"></label><label>Work history<textarea name="experience"></textarea></label>';
@@ -163,7 +163,7 @@ describe('adapter-specific React/API submission endpoints', () => {
   });
 
   it('does not infer generic apply endpoints for recognition-only adapters', () => {
-    for (const platform of APPLICATION_ADAPTER_IDS.filter((id) => !specialised.includes(id))) {
+    for (const platform of APPLICATION_ADAPTER_IDS.filter((id) => !specialised.has(id))) {
       expect(isApplicationAdapterApiSubmissionPath(platform, 'https://jobs.example.test/api/apply')).toBe(false);
     }
   });
@@ -238,7 +238,7 @@ describe('adapter-specific upload and submission transport specs', () => {
     for (const id of APPLICATION_ADAPTER_IDS) {
       const spec = getApplicationAdapterSubmissionSpec(id);
       expect(spec.api.enabled).toBe(false);
-      const supportsSpecializedSubmission = specialised.includes(id);
+      const supportsSpecializedSubmission = specialised.has(id);
       expect(spec.nativeForm.enabled).toBe(supportsSpecializedSubmission);
       expect(spec.apiCapture.enabled).toBe(supportsSpecializedSubmission);
       expect(spec.apiCapture.maxRequests).toBe(supportsSpecializedSubmission ? 1 : 0);
@@ -253,7 +253,7 @@ describe('adapter-specific upload and submission transport specs', () => {
 describe('expanded ATS adapter registry fixtures', () => {
   it('does not confuse destination recognition with automation maturity', () => {
     for (const id of APPLICATION_ADAPTER_IDS) {
-      const isSpecialized = specialised.includes(id);
+      const isSpecialized = specialised.has(id);
       const expectedMaturity = isSpecialized ? 'provider-specialized' : id === 'custom' ? 'generic-manual' : 'recognized-only';
       expect(getApplicationAdapterMaturity(id)).toBe(expectedMaturity);
       expect(isApplicationAdapterCapabilitySupported(id, 'open')).toBe(true);
