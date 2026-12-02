@@ -113,8 +113,8 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Build production application
-        run: npm run build
+      - name: Build native desktop installers
+        run: npm run desktop:dist
 
       - name: Verify generated PDF fallback fonts are in portable assets
         shell: bash
@@ -131,9 +131,6 @@ jobs:
           test -s build/client/fonts/OFL-NotoEmoji.txt
           test -s build/client/fonts/OFL-NotoColorEmoji.txt
           test -s build/client/fonts/Unicode-Emoji-Data.txt
-
-      - name: Bundle the production scheduler worker
-        run: npx esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs
 
       - name: Install the platform-matched Chromium runtime
         shell: bash
@@ -179,11 +176,40 @@ jobs:
             tar -czf "${{ matrix.archive }}" -C release-bundle .
           fi
 
-      - name: Upload platform archive
+      - name: Upload portable platform archive
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.platform }}
+          name: portable-${{ matrix.platform }}
           path: ${{ matrix.archive }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload native Linux installers
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.platform }}
+          path: |
+            release-desktop/*.AppImage
+            release-desktop/*.pacman
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload native macOS installer
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.platform }}
+          path: release-desktop/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload native Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.platform }}
+          path: release-desktop/*.exe
           if-no-files-found: error
           retention-days: 7
 
