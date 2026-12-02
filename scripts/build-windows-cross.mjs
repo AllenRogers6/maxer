@@ -49,4 +49,4 @@ const installers = readdirSync(outputDir).filter((name) => name.toLowerCase().en
 if (installers.length === 0 || !existsSync(join(outputDir, 'win-unpacked', 'Maxer.exe'))) {
   throw new Error('electron-builder completed without producing the Windows x64 installer and unpacked executable.');
 }
-process.stdout.write(`Windows x64 installer built: ${installers.join(', ')}\\n`);
+process.stdout.write(`Windows x64 installer built: ${installers.join(', ')}\n`);
