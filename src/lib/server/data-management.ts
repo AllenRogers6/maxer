@@ -10,6 +10,8 @@ const EXPORT_TABLES = [
   'career_workspaces',
   'achievement_library',
   'coming_up_items',
+  'networking_contacts',
+  'networking_interactions',
   'career_learning_resources',
   'career_learning_recommendation_preferences',
 
@@ -75,6 +77,9 @@ const EXPORT_TABLES = [
 
 const DELETE_TABLES = [
   'application_reply_proposals',
+  'networking_interactions',
+  'networking_contacts',
+  'calendar_feed_tokens',
   'progress_goal_completions',
   'progress_goals',
   'user_plugin_storage',
@@ -147,7 +152,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 35;
+  version: 36;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -164,9 +169,9 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 35,
+    version: 36,
     generatedAt: new Date().toISOString(),
-    excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'schema_migrations'],
+    excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'calendar_feed_tokens', 'schema_migrations'],
     data,
     resumeFiles: exportResumeFiles()
   };
