@@ -98,6 +98,11 @@ describe('personal job-search analytics',()=>{
       .run(closedSavedApplicationId,secondJobId,'closed',null,timestamp,timestamp);
     client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
       .run(randomUUID(),closedSavedApplicationId,'saved','closed',timestamp);
+    const neverSubmittedWithdrawnId=randomUUID();
+    client.prepare('INSERT INTO applications(id,job_posting_id,status,applied_at,created_at,updated_at) VALUES(?,?,?,?,?,?)')
+      .run(neverSubmittedWithdrawnId,secondJobId,'withdrawn',null,timestamp,timestamp);
+    client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
+      .run(randomUUID(),neverSubmittedWithdrawnId,'saved','withdrawn',timestamp);
     client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
       .run(randomUUID(),applicationId,'applied','interview_scheduled',timestamp);
     client.prepare(`
@@ -124,7 +129,7 @@ describe('personal job-search analytics',()=>{
     expect(report.metrics.views30).toBe(1);
     expect(report.metrics.applyOpens30).toBe(1);
     expect(report.metrics.saved30).toBe(1);
-    expect(report.metrics.applicationsCreated30).toBe(2);
+    expect(report.metrics.applicationsCreated30).toBe(3);
     expect(report.metrics.applied30).toBe(1);
     expect(report.applicationOutcomes).toMatchObject({
       submitted: 1,
