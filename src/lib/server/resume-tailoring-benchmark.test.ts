@@ -251,8 +251,12 @@ describe('resume tailoring quality benchmark', () => {
     expect(tailoring.content.projects?.split('\n\n').toSorted()).toEqual(profile.projects!.split('\n\n').toSorted());
     expect(tailoring.content.volunteerExperience?.split('\n\n').toSorted()).toEqual(profile.volunteerExperience!.split('\n\n').toSorted());
     expect(tailoring.content.awards?.split('\n\n').toSorted()).toEqual(profile.awards!.split('\n\n').toSorted());
+    const profileRecordIds = new Set(buildStructuredResumeEntries(profile)
+      .filter((entry) => entry.entryType === 'project' || entry.entryType === 'volunteer' || entry.entryType === 'award')
+      .map((entry) => entry.id));
     expect(tailoring.analysis.profileRecordEvidence?.filter((item) => item.matchedRequirements.length).map((item) => item.section))
       .toEqual(['projects', 'volunteer', 'awards']);
+    expect(tailoring.analysis.profileRecordEvidence?.every((item) => profileRecordIds.has(item.sourceEntryId ?? ''))).toBe(true);
     expect(tailoring.analysis.changeDiff?.map((item) => item.section)).toEqual(['projects', 'volunteer', 'awards']);
     expect(tailoring.analysis.changeBudget?.changedUnits).toBe(3);
     expect(tailoring.analysis.changeBudget?.changedUnits).toBeLessThanOrEqual(tailoring.analysis.changeBudget?.maximumChangedUnits ?? 0);
