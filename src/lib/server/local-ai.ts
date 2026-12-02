@@ -507,6 +507,12 @@ export function getLocalAiModels(): LocalAiModel[] {
   return MODELS.map((model) => ({ ...model }));
 }
 
+function getLocalAiModelDefinition(modelId: string): LocalAiModel {
+  const model = MODELS.find((candidate) => candidate.id === modelId);
+  if (!model) throw new Error('The requested local AI model is not in the supported catalog.');
+  return model;
+}
+
 export async function searchHuggingFaceModels(query: string, includeAbliterated = false, cursor?: string): Promise<LocalAiModelSearchPage> {
   const cleanQuery = query.trim().replace(/\s+/g, ' ');
   if (cleanQuery.length > 80 || (cleanQuery.length < 2 && !includeAbliterated)) {
