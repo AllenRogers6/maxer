@@ -12,7 +12,7 @@ Experience duration is estimated conservatively from date ranges in the profile.
 
 Coverage is recalculated whenever a tailored resume is saved or restored. Each tailoring is compared with the current confirmed profile and current posting. The editor warns when either source changed, and identifies when its duplicated profile snapshot was purged.
 
-"Standard" and "Aggressive keyword emphasis" reorder confirmed skills; neither adds skills. Experience bullets retain their original position and role association. Tailoring and cover-letter evidence maps include stable structured-entry identifiers so each selected requirement can be traced to its source role, bullet, or skill. The summary is preserved rather than appending a fixed keyword sentence.
+Standard and extreme tailoring reorder confirmed skills and relevant experience bullets without moving bullets between roles. Complete project, volunteer, and award records are also ranked against the parsed job requirements and may move higher as intact records; their titles, dates, links, and descriptions are not rewritten. All moved skills, bullets, and records share one change budget capped at 20% in standard mode and 30% in extreme mode. Tailoring and cover-letter evidence maps include stable structured-entry identifiers so each selected requirement can be traced to its source role, bullet, skill, or profile record. The summary is preserved rather than appending a fixed keyword sentence.
 
 ## Standalone tailoring workspace
 
