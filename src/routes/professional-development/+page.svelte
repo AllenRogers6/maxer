@@ -111,7 +111,7 @@
                   <span>{task.careerTitle}</span>
                   <p>{task.description}</p>
                 </div>
-                <a class="secondary" href="/coming-up">Schedule</a>
+                <a class="secondary" href="/coming-up#career-tasks-heading">Schedule</a>
               </article>
             {/each}
           </div>
