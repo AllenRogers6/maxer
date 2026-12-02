@@ -288,7 +288,8 @@
     const starts: number[] = [];
     const ends: number[] = [];
     for (let index = 0; index < value.length;) {
-      const point = value.codePointAt(index)!;
+      const point = value.codePointAt(index);
+      if (point === undefined) break;
       const character = String.fromCodePoint(point);
       const end = index + character.length;
       const normalized = character.normalize('NFKC').toLocaleLowerCase('en-US');
@@ -384,8 +385,9 @@
         }));
       }
     }
-    if (matches.length === 1) {
-      choosePdfEditTarget(matches[0]!);
+    const [singleMatch] = matches;
+    if (matches.length === 1 && singleMatch) {
+      choosePdfEditTarget(singleMatch);
       return;
     }
     if (matches.length > 1) {
@@ -1061,7 +1063,7 @@
       if (!response.ok || !result.design) throw new Error(result.error ?? 'The design could not be saved.');
       const saved = result.design;
       savedDesigns = [saved, ...savedDesigns.filter((item) => item.id !== saved.id)]
-        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+        .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
       activeDesignId = saved.id;
       activeDesignVersion = saved.version;
       designName = saved.name;
@@ -1118,7 +1120,11 @@
     const nextIndex = index + direction;
     if (nextIndex < 0 || nextIndex >= sections.length) return;
     const next = [...sections];
-    [next[index], next[nextIndex]] = [next[nextIndex]!, next[index]!];
+    const currentSection = next[index];
+    const targetSection = next[nextIndex];
+    if (!currentSection || !targetSection) return;
+    next[index] = targetSection;
+    next[nextIndex] = currentSection;
     sections = next;
   }
 

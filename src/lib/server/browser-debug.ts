@@ -26,7 +26,7 @@ export function listBrowserDebugEntries(after = 0): BrowserDebugEntry[] {
   const entries = [
     ...listDiagnosticEvents({ after, limit: 1000, scope: 'browser' }),
     ...listDiagnosticEvents({ after, limit: 1000, scope: 'auto-apply' })
-  ].sort((left, right) => left.id - right.id).slice(-1000);
+  ].toSorted((left, right) => left.id - right.id).slice(-1000);
   return entries.map((entry) => ({
       id: entry.id,
       timestamp: entry.occurredAt,

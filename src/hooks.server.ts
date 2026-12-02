@@ -57,11 +57,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   const origin = event.request.headers.get('origin');
   const extensionOrigin = extensionApi && isAllowedBrowserExtensionOrigin(origin);
 
-  if (event.request.method === 'OPTIONS' && extensionOrigin) {
+  if (event.request.method === 'OPTIONS' && extensionOrigin && origin) {
     return new Response(null, {
       status: 204,
       headers: {
-        'Access-Control-Allow-Origin': origin!,
+        'Access-Control-Allow-Origin': origin,
         'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Authorization, Content-Type',
         'Access-Control-Max-Age': '600',

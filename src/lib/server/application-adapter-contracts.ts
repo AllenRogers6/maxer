@@ -10,7 +10,6 @@ import {
 } from './application-submission-payload.js';
 
 const APPLICATION_ADAPTER_CONTRACT_VERSION = 1 as const;
-type SubmissionContractState = 'capture-validated' | 'rejected';
 type SubmissionResponseState = 'possible-success' | 'rejected' | 'unknown';
 
 export interface AdapterSubmissionContract {

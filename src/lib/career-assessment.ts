@@ -593,15 +593,18 @@ export interface CareerRoiEstimate {
   tenYearNetDifference: number;
 }
 
+function clampFiniteNonnegative(value: number, maximum: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(maximum, value)) : 0;
+}
+
 export function calculateCareerRoi(
   medianAnnualWage: number,
   currentAnnualIncome: number,
   totalTrainingCost: number
 ): CareerRoiEstimate {
-  const safe = (value: number, maximum: number) => Number.isFinite(value) ? Math.max(0, Math.min(maximum, value)) : 0;
-  const wage = safe(medianAnnualWage, 1_000_000);
-  const income = safe(currentAnnualIncome, 1_000_000);
-  const cost = safe(totalTrainingCost, 500_000);
+  const wage = clampFiniteNonnegative(medianAnnualWage, 1_000_000);
+  const income = clampFiniteNonnegative(currentAnnualIncome, 1_000_000);
+  const cost = clampFiniteNonnegative(totalTrainingCost, 500_000);
   const annualPayDifference = wage - income;
   return {
     annualPayDifference,

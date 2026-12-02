@@ -3,16 +3,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addManualJob, addSource, deleteSourceConfiguration, hardDeleteJobPosting, listLocalJobsForFederation, saveFederatedJobMirror } from './jobs.js';
+import { addManualJob, addSource, deleteSourceConfiguration, hardDeleteJobPosting, saveFederatedJobMirror } from './jobs.js';
 import { clusterSourceKey } from './cluster.js';
 import {
   applyFederatedJobTombstone,
   applyFederatedSourceTombstone,
   listLocalFederatedJobTombstones,
   listLocalFederatedSourceTombstones,
-  recordLocalJobDeletionTombstone,
   recordLocalJobDeletionTombstones,
-  recordLocalSourceDeletionTombstone
 } from './federated-job-tombstones.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;

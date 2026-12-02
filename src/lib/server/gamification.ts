@@ -562,6 +562,10 @@ function dateKeyToUtc(dateKey: string, timezone: string): Date {
   return new Date(target - (represented - target));
 }
 
+function utcDateKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 function periodBounds(period: ProgressPeriod, nowMs: number, timezone: string): { start: string; end: string } {
   const today = localDate(nowMs, timezone);
   const [year, month, day] = today.split('-').map(Number);
@@ -579,10 +583,9 @@ function periodBounds(period: ProgressPeriod, nowMs: number, timezone: string): 
     startDate = new Date(Date.UTC(year ?? 1970, 0, 1));
     endDate = new Date(Date.UTC((year ?? 1970) + 1, 0, 1));
   }
-  const asKey = (date: Date) => date.toISOString().slice(0, 10);
   return {
-    start: dateKeyToUtc(asKey(startDate), timezone).toISOString(),
-    end: dateKeyToUtc(asKey(endDate), timezone).toISOString()
+    start: dateKeyToUtc(utcDateKey(startDate), timezone).toISOString(),
+    end: dateKeyToUtc(utcDateKey(endDate), timezone).toISOString()
   };
 }
 

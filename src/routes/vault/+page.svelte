@@ -167,8 +167,8 @@
     }
   }
 
-  function unlinkProviderItem(accountId: string) {
-    pendingProviderUnlink = providerLinks.find((link) => link.accountId === accountId) ?? null;
+  function unlinkProviderItem(providerAccountId: string) {
+    pendingProviderUnlink = providerLinks.find((link) => link.providerAccountId === providerAccountId) ?? null;
     providerUnlinkDialogOpen = pendingProviderUnlink !== null;
   }
 

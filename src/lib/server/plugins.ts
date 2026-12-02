@@ -40,15 +40,15 @@ function cleanTerms(value:unknown):string[] {
   if(!Array.isArray(value)) return [];
   return [...new Set(value.filter((entry):entry is string=>typeof entry==='string').map(entry=>entry.trim().toLowerCase()).filter(entry=>entry.length>=2&&entry.length<=60))].slice(0,20);
 }
-function parseRules(value:string):PluginRules {
+function parseRules(rulesJson:string):PluginRules {
   try {
-    const parsed=JSON.parse(value) as Record<string,unknown>;
+    const parsed=JSON.parse(rulesJson) as Record<string,unknown>;
     return {
       matchTerms:cleanTerms(parsed.matchTerms),
       excludeTerms:cleanTerms(parsed.excludeTerms),
       scoreAdjustment:typeof parsed.scoreAdjustment==='number'&&Number.isFinite(parsed.scoreAdjustment)?Math.max(-20,Math.min(20,Math.round(parsed.scoreAdjustment))):0,
       badge:typeof parsed.badge==='string'?parsed.badge.trim().slice(0,32):'',
-      categorySlugs:cleanTerms(parsed.categorySlugs).map(value=>value.replace(/[^a-z0-9-]/g,'')).filter(Boolean).slice(0,5)
+      categorySlugs:cleanTerms(parsed.categorySlugs).map(categorySlug=>categorySlug.replace(/[^a-z0-9-]/g,'')).filter(Boolean).slice(0,5)
     };
   } catch { return {...EMPTY_RULES}; }
 }
@@ -119,7 +119,7 @@ export function updateUserPlugin(id:string,input:{name:string;version:string;des
   const currentPermissions=parsePermissions(current.permissionsJson);
   const permissions=sourceCode.trim()?cleanPermissions(input.permissions??currentPermissions):[];
   if(sourceCode.trim()&&permissions.length===0)throw new Error('Select at least one permission for a code plugin.');
-  const capabilitiesChanged=JSON.stringify([...permissions].sort())!==JSON.stringify([...currentPermissions].sort());
+  const capabilitiesChanged=JSON.stringify(permissions.toSorted())!==JSON.stringify(currentPermissions.toSorted());
   const rules=parseRules(JSON.stringify(input.rules)),time=now();
   const enabled=capabilitiesChanged?0:input.enabled===undefined?null:input.enabled?1:0;
   const result=client.prepare(`UPDATE user_plugins SET name=?,version=?,description=?,rules_json=?,source_code=?,permissions_json=?,enabled=COALESCE(?,enabled),updated_at=? WHERE id=?`)

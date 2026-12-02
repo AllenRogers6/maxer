@@ -180,8 +180,9 @@
         })
       });
       const payload = await response.json() as { resource?: typeof learningResources[number]; error?: string };
-      if (!response.ok || !payload.resource) throw new Error(payload.error ?? 'The resource could not be saved.');
-      learningResources = [payload.resource, ...learningResources.filter((item) => item.id !== payload.resource!.id)];
+      const savedResource = payload.resource;
+      if (!response.ok || !savedResource) throw new Error(payload.error ?? 'The resource could not be saved.');
+      learningResources = [savedResource, ...learningResources.filter((item) => item.id !== savedResource.id)];
       learningResourceTitle = '';
       learningResourceUrl = '';
       learningResourceAccess = 'free';
@@ -285,8 +286,9 @@
         })
       });
       const payload = await response.json() as { resource?: typeof learningResources[number]; error?: string };
-      if (!response.ok || !payload.resource) throw new Error(payload.error ?? 'The resource could not be saved.');
-      learningResources = [payload.resource, ...learningResources.filter((item) => item.id !== payload.resource!.id)];
+      const savedResource = payload.resource;
+      if (!response.ok || !savedResource) throw new Error(payload.error ?? 'The resource could not be saved.');
+      learningResources = [savedResource, ...learningResources.filter((item) => item.id !== savedResource.id)];
       resourceDiscoveryNotice = 'Resource saved to Your learning resources.';
     } catch (error) {
       resourceDiscoveryError = error instanceof Error ? error.message : 'The discovered resource could not be saved.';

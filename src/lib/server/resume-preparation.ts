@@ -101,7 +101,7 @@ export async function lintAtsPdf(sourceText: string, pdfBytes: Buffer): Promise<
     const dateMatches = [...new Set(sourceText.match(/\b(?:19|20)\d{2}(?:\s*[-–—/]\s*(?:(?:19|20)\d{2}|present|current))?\b/gi) ?? [])];
     const missingDates = dateMatches.filter((date) => !extractedText.toLowerCase().includes(date.toLowerCase()));
     const embedded = /\/FontFile(?:2|3)?\b/.test(pdfBytes.toString('latin1'));
-    const families = [...fontFamilies].sort();
+    const families = [...fontFamilies].toSorted();
     const recognized = families.length > 0;
     const warnings: string[] = [];
     if (textCoverage < 0.98) warnings.push('Some source text did not survive PDF extraction.');
@@ -166,7 +166,7 @@ export function buildEvidenceGraph(tailoring: ResumeTailoring): EvidenceGraphRow
     const rankedIds = new Set((tailoring.analysis.experienceEvidence ?? [])
       .filter((evidence) => evidence.matchedRequirements.includes(item.requirement) && evidence.sourceEntryId)
       .map((evidence) => evidence.sourceEntryId));
-    const candidates = matched.sort((a, b) =>
+    const candidates = matched.toSorted((a, b) =>
       Number(rankedIds.has(b.id)) - Number(rankedIds.has(a.id)) || a.sortOrder - b.sortOrder);
     if (!candidates.length) {
       rows.push({ requirement: item.requirement, category: item.category, status, evidenceId: '', section: '', bullet: '', evidenceHash: '' });
@@ -228,7 +228,7 @@ export function listRepeatedUnknownSkills(): RepeatedUnknownSkill[] {
     }
   }
   return [...counts.values()].filter((item) => item.jobs.size >= 3)
-    .sort((a, b) => b.jobs.size - a.jobs.size || a.skill.localeCompare(b.skill))
+    .toSorted((a, b) => b.jobs.size - a.jobs.size || a.skill.localeCompare(b.skill))
     .slice(0, 12)
     .map((item) => ({ skill: item.skill, jobCount: item.jobs.size, jobTitles: [...item.titles].slice(0, 4) }));
 }

@@ -121,19 +121,6 @@ export function createJunkieAriaOptionSnapshot(
   };
 }
 
-async function readJunkieAriaOptionsSnapshot(
-  control: BrowserLocator,
-  openControl = true
-): Promise<JunkieAriaOptionSnapshot> {
-  let state = await readState(control);
-  if (openControl && !state.options.length && !state.expanded && state.role !== 'listbox') {
-    await control.click({ timeout: 2000 }).catch(() => undefined);
-    await control.press('ArrowDown', { timeout: 1000 }).catch(() => undefined);
-    state = await readState(control);
-  }
-  return createJunkieAriaOptionSnapshot(state);
-}
-
 export interface JunkieAriaOptionMatchResolution {
   stage: 'ok' | 'no_options' | 'no_match' | 'ambiguous';
   matches: JunkieAriaOption[][];

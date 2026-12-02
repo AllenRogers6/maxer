@@ -48,7 +48,6 @@ const ApplicationFormModelSchema = z.object({
   if (new Set(ids).size !== ids.length) context.addIssue({ code: 'custom', path: ['fields'], message: 'Form field IDs must be unique.' });
 });
 export type ApplicationFormModel = z.infer<typeof ApplicationFormModelSchema>;
-type ApplicationFormFieldEvidence = BrowserFieldEvidenceSignal;
 export function buildApplicationFormModel(value: unknown): ApplicationFormModel {
   const result = ApplicationFormModelSchema.safeParse(value);
   if (!result.success) throw new Error('The live application form model failed validation.');

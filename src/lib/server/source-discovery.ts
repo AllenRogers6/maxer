@@ -136,5 +136,5 @@ export function detectEmployerBoardsFromHtml(html: string, pageUrl: string): Arr
       continue;
     }
   }
-  return [...found.values()].sort((left, right) => right.occurrences - left.occurrences || left.kind.localeCompare(right.kind));
+  return [...found.values()].toSorted((left, right) => right.occurrences - left.occurrences || left.kind.localeCompare(right.kind));
 }

@@ -282,7 +282,6 @@ function errorParts(error: unknown): {
     if (Array.isArray(item?.errors)) {
       for (const nested of item.errors.slice(0, 8)) {
         const nestedName = safeExceptionName(nested instanceof Error ? nested.name : 'NestedError');
-        const nestedMessage = nested instanceof Error ? nested.message : 'Nested failure';
         causes.push(nestedName);
       }
     }
@@ -414,7 +413,7 @@ export function listDiagnosticEvents(options: {
     const fallback = memory.filter((entry) => entry.id >= 1_000_000_000 && entry.id > after &&
       (!options.level || entry.level === options.level) &&
       (!options.scope || entry.scope === options.scope));
-    return [...persisted, ...fallback].sort((left, right) => left.id - right.id).slice(-limit);
+    return [...persisted, ...fallback].toSorted((left, right) => left.id - right.id).slice(-limit);
   } catch {
     return memory.filter((entry) => entry.id > after &&
       (!options.level || entry.level === options.level) &&

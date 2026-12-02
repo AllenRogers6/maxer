@@ -211,7 +211,7 @@ export function normalizeStructuredResumeProfile(profile: ExtractedResumeProfile
   const entries = buildStructuredResumeEntries(profile);
   const values = (section: StructuredResumeSection) => entries
     .filter((entry) => entry.section === section && (section !== 'experience' || entry.entryType === 'experience'))
-    .sort((left, right) => left.sortOrder - right.sortOrder)
+    .toSorted((left, right) => left.sortOrder - right.sortOrder)
     .map((entry) => entry.sourceText)
     .filter(Boolean)
     .join('\n');
@@ -237,7 +237,7 @@ export function restoreStructuredResumeProfile(
   const values = (section: StructuredResumeSection, entryType?: StructuredResumeEntryType) => {
     const selected = entries.filter((entry) =>
       entry.section === section && (!entryType || entry.entryType === entryType)
-    ).sort((left, right) => left.sortOrder - right.sortOrder);
+    ).toSorted((left, right) => left.sortOrder - right.sortOrder);
     return selected.length ? selected.map((entry) => entry.sourceText).join('\n') : null;
   };
   return {

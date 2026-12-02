@@ -118,7 +118,8 @@ function smtpResponseReader(socket: tls.TLSSocket): () => Promise<{ code: number
   };
   socket.on('data', (chunk: Buffer) => { buffer += chunk.toString('utf8'); drain(); });
   socket.on('error', () => {
-    while (waiters.length) waiters.shift()!({ code: 599, text: 'SMTP connection error.' });
+    const response = { code: 599, text: 'SMTP connection error.' };
+    for (const waiter of waiters.splice(0)) waiter(response);
   });
   return () => new Promise((resolve) => {
     const response = queue.shift();

@@ -111,8 +111,8 @@ function pngChunk(type, data) {
 
 export function recolorTrayPng(template, accent) {
   const { width, height, pixels } = decodeRgbaPng(template);
-  const color = isHexColor(accent) ? accent : DEFAULT_ACCENT;
-  const [red, green, blue] = color.slice(1).match(/.{2}/g).map((channel) => parseInt(channel, 16));
+  const accentColor = isHexColor(accent) ? accent : DEFAULT_ACCENT;
+  const [red, green, blue] = accentColor.slice(1).match(/.{2}/g).map((channel) => parseInt(channel, 16));
 
   const channel = (value) => {
     const normalized = value / 255;

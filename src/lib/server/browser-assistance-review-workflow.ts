@@ -11,7 +11,6 @@ import {
 } from './browser-assistance-attachments.js';
 import { cleanBrowserLabel, classifyConfirmedProfileField } from './browser-assistance-profile.js';
 import { humanizeQuestionName, resolveApplicationFormFieldSelector } from './browser-assistance-questions.js';
-import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
 import {
   buildBrowserReviewValueFingerprints,

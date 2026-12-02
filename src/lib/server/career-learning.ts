@@ -597,7 +597,7 @@ export function addCareerLearningResource(ownerId: number, input: unknown): Care
     client.prepare('INSERT INTO career_learning_resources(id,owner_id,occupation_code,title,url,category,access,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
       .run(id, ownerId, resource.occupationCode, resource.title, resource.url, resource.category, resource.access, resource.notes, now, now);
   } catch (error) {
-    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This URL is already saved for this career.');
+    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This URL is already saved for this career.', { cause: error });
     throw error;
   }
   return { id, title: resource.title, url: resource.url, category: resource.category, access: resource.access, notes: resource.notes, createdAt: now };

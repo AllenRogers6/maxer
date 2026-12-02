@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { classifyConfirmedProfileField, type BrowserFormField, type ConfirmedProfileField } from './browser-assistance-profile.js';
+import { classifyConfirmedProfileField, type BrowserFormField } from './browser-assistance-profile.js';
 import { cleanQuestionText, humanizeQuestionName } from './browser-assistance-questions.js';
 import type { ApplicationFormModel } from './application-form-model.js';
 import type { ApplicationFillPlan } from './application-fill-plan.js';
@@ -129,7 +129,7 @@ export function buildBrowserReviewValueFingerprints(
   for (const [key, group] of choices) {
     const fingerprint = createBrowserReviewValueFingerprint(
       secretHex,
-      JSON.stringify([key, group.selected.sort()])
+      JSON.stringify([key, group.selected.toSorted()])
     );
     for (const index of group.indexes) fingerprints.set(index, fingerprint);
   }

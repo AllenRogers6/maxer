@@ -437,6 +437,11 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
   return { text: normalizedText, lines, jsonLd, truncated };
 }
 
+function parseSalaryAmount(raw: string): number {
+  const compact = raw.replace(/,/g, '').replace(/\s/g, '');
+  return Number.parseFloat(compact.replace(/k$/i, '')) * (/k$/i.test(compact) ? 1000 : 1);
+}
+
 export function normalizeJobDescription(input: string | null | undefined): string | null {
   const normalized = normalizeDocument(input).text;
   return normalized || null;
@@ -697,10 +702,10 @@ function findSkillMatches(value: string): Array<{ name: string; kind: JobSkill['
     }
   }
   const unique = new Map<string, typeof matches[number]>();
-  for (const match of matches.sort((a, b) => (b.end - b.start) - (a.end - a.start))) {
+  for (const match of matches.toSorted((a, b) => (b.end - b.start) - (a.end - a.start))) {
     if (!unique.has(match.name)) unique.set(match.name, match);
   }
-  return [...unique.values()].sort((a, b) => a.start - b.start);
+  return [...unique.values()].toSorted((a, b) => a.start - b.start);
 }
 
 function skillProficiency(value: string): JobSkill['proficiency'] {
@@ -840,7 +845,7 @@ const SUPPORTED_CURRENCY_CODES = (() => {
   return [...new Set([...KNOWN_CURRENCY_CODES, ...runtimeCodes])].filter((code) => /^[A-Z]{3}$/.test(code));
 })();
 const CURRENCY_CODE_PATTERN = [...SUPPORTED_CURRENCY_CODES]
-  .sort((left, right) => right.length - left.length || left.localeCompare(right))
+  .toSorted((left, right) => right.length - left.length || left.localeCompare(right))
   .join('|');
 
 function currencyCode(token: string): string {
@@ -865,10 +870,6 @@ function parseSalary(value: string): JobSalary[] {
   while ((match = rangePattern.exec(value))) {
     const token = match[1] ?? match[2] ?? match[4] ?? match[5] ?? match[7] ?? '';
     if (!token || !match[3] || !match[6]) continue;
-    const parseAmount = (raw: string) => {
-      const compact = raw.replace(/,/g, '').replace(/\s/g, '');
-      return Number.parseFloat(compact.replace(/k$/i, '')) * (/k$/i.test(compact) ? 1000 : 1);
-    };
     const context = value.slice(Math.max(0, match.index - 80), Math.min(value.length, rangePattern.lastIndex + 80));
     const periodToken = (match[8] ?? '').toLowerCase();
     const period: JobSalary['period'] = /hour|hr/.test(periodToken) ? 'hour'
@@ -879,8 +880,8 @@ function parseSalary(value: string): JobSalary[] {
           ? 'year'
           : /\b(?:OTE|per annum|annually|annual salary|base salary)\b/i.test(context) ? 'year' : 'unknown';
     ranges.push({
-      min: parseAmount(match[3]),
-      max: parseAmount(match[6]),
+      min: parseSalaryAmount(match[3]),
+      max: parseSalaryAmount(match[6]),
       currency: currencyCode(token),
       currencyExplicit: ![String.fromCharCode(36), String.fromCharCode(165)].includes(token.trim()),
       period,
@@ -897,7 +898,8 @@ function parseSalary(value: string): JobSalary[] {
     'gi'
   );
   while ((match = singlePattern.exec(value))) {
-    if (occupied.some((range) => match!.index >= range.start && singlePattern.lastIndex <= range.end)) continue;
+    const matchIndex = match.index;
+    if (occupied.some((range) => matchIndex >= range.start && singlePattern.lastIndex <= range.end)) continue;
     const token = match[1] ?? match[2] ?? '';
     if (!token) continue;
     const compact = (match[3] ?? '').replace(/,/g, '').replace(/\s/g, '');

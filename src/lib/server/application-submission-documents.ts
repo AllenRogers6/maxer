@@ -86,7 +86,7 @@ export function recordApplicationSubmissionDocuments(input: {
       const documentType = file.documentType ?? matchedExport?.document_type ?? null;
       const documentId = file.documentId ?? matchedExport?.document_id ?? null;
       const documentVersion = file.documentVersion ?? matchedExport?.document_version ?? null;
-      const completeSourceIdentity = documentType && documentId && Number.isInteger(documentVersion) && documentVersion! > 0;
+      const completeSourceIdentity = documentType && documentId && typeof documentVersion === 'number' && Number.isInteger(documentVersion) && documentVersion > 0;
       const exportId = matchedExport?.id ?? null;
       const evidenceSource = file.evidenceSource === 'maxer_upload_verified'
         ? 'maxer_upload_verified'

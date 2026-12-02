@@ -110,10 +110,10 @@ describe('application UI consistency', () => {
     const bootstrap = appTemplate.match(/<script\b(?=[^>]*\bid="maxer-theme-bootstrap")[^>]*>([\s\S]*?)<\/script>/)?.[1] ?? '';
     const bootstrapTokens = [...bootstrap.matchAll(/['"](--mx-[\w-]+)['"]\s*:/g)]
       .map((match) => match[1])
-      .sort();
+      .toSorted();
     const runtimeTokens = Object.keys(buildThemeVariables(defaultThemePreferences(), false))
       .filter((name) => name.startsWith('--mx-'))
-      .sort();
+      .toSorted();
 
     expect(bootstrapTokens).toEqual(runtimeTokens);
     expect(runtimeTheme).toContain('export function buildThemeVariables');

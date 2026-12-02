@@ -184,6 +184,10 @@ export function resolveEmployerAttachmentReviewFiles(
   return verifiedAttachmentStillVisible ? [...verifiedFiles] : [];
 }
 
+function formatUploadSizeMiB(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
+}
+
 export async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFileInput[]> {
   return page.locator('input[type="file"]').evaluateAll((elements) =>
     elements.map((element, index) => {
@@ -953,10 +957,9 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
       uploadConfirmationMode: uploadSpec.confirmation
     }, oversized.length || invalidContent.length || advertisedLimitViolations.length || total > maxTotalBytes || tooManyFiles ? 'warn' : 'info');
     if (oversized.length || invalidContent.length || advertisedLimitViolations.length || total > maxTotalBytes || tooManyFiles) {
-      const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
       const reasons = [
         ...(oversized.length
-          ? ['Files over the ' + formatSize(maxFileBytes) + ' per-file limit: ' + oversized.map((document) => document.filename + ' (' + formatSize(document.bytes.length) + ')').join(', ')]
+          ? ['Files over the ' + formatUploadSizeMiB(maxFileBytes) + ' per-file limit: ' + oversized.map((document) => document.filename + ' (' + formatUploadSizeMiB(document.bytes.length) + ')').join(', ')]
           : []),
         ...(invalidContent.length
           ? ['Files whose content does not match the allowed document type: ' + invalidContent.map((document) => document.filename).join(', ')]
@@ -965,7 +968,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           ? ['Files exceeding employer-advertised upload limits: ' + advertisedLimitViolations.map((item) => item.filename + ' (' + item.limit + ' on ' + item.field + ')').join(', ')]
           : []),
         ...(total > maxTotalBytes
-          ? ['Combined upload size: ' + formatSize(total) + ' (' + formatSize(maxTotalBytes) + ' maximum)']
+          ? ['Combined upload size: ' + formatUploadSizeMiB(total) + ' (' + formatUploadSizeMiB(maxTotalBytes) + ' maximum)']
           : []),
         ...(tooManyFiles ? ['Selected document count: ' + uploadDocuments.length + ' (' + uploadSpec.maxFileCount + ' maximum)'] : [])
       ];

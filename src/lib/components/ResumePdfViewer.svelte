@@ -148,12 +148,16 @@
     for(const item of items){
       if(!('str'in item)||!item.str.trim()||item.transform.length<6)continue;
       const m=viewport.transform,t=item.transform;
-      const a=m[0]! * t[0]!+m[2]! * t[1]!;
-      const b=m[1]! * t[0]!+m[3]! * t[1]!;
-      const c=m[0]! * t[2]!+m[2]! * t[3]!;
-      const d=m[1]! * t[2]!+m[3]! * t[3]!;
-      const x=m[0]! * t[4]!+m[2]! * t[5]!+m[4]!;
-      const baseline=m[1]! * t[4]!+m[3]! * t[5]!+m[5]!;
+      const [m0,m1,m2,m3,m4,m5]=m;
+      const [t0,t1,t2,t3,t4,t5]=t;
+      if (m0===undefined || m1===undefined || m2===undefined || m3===undefined || m4===undefined || m5===undefined ||
+          t0===undefined || t1===undefined || t2===undefined || t3===undefined || t4===undefined || t5===undefined) continue;
+      const a=m0*t0+m2*t1;
+      const b=m1*t0+m3*t1;
+      const c=m0*t2+m2*t3;
+      const d=m1*t2+m3*t3;
+      const x=m0*t4+m2*t5+m4;
+      const baseline=m1*t4+m3*t5+m5;
       const fontHeight=Math.max(7,Math.hypot(c,d));
       const width=Math.max(item.width*viewport.scale,item.str.length*fontHeight*.25);
       const hit=window.document.createElement('button');
@@ -237,7 +241,8 @@
     const marker=container.scrollTop+container.clientHeight*.36;
     let visible=1;
     for(let i=0;i<pages.length;i++){
-      if(getScrollTop(pages[i]!)<=marker)visible=i+1;
+      const page=pages[i];
+      if(page && getScrollTop(page)<=marker)visible=i+1;
       else break;
     }
     currentPage=visible;

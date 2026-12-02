@@ -36,7 +36,8 @@ function parseCsv(content: string): string[][] {
   let quoted = false;
   const input = content.replace(/^\uFEFF/, '');
   for (let index = 0; index < input.length; index++) {
-    const char = input[index]!;
+    const char = input[index];
+    if (char === undefined) continue;
     if (quoted) {
       if (char === '"' && input[index + 1] === '"') {
         field += '"';
@@ -72,7 +73,9 @@ function csvJobs(content: string): Array<{ row: number; value: unknown }> {
   const rows = parseCsv(content);
   if (rows.length < 2) throw new Error('CSV must contain a header and at least one job row.');
   if (rows.length > MAX_IMPORT_ROWS + 1) throw new Error('A bulk import can contain at most 500 jobs.');
-  const headers = rows[0]!.map((value) => value.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const headerRow = rows[0];
+  if (!headerRow) throw new Error('CSV header row is missing.');
+  const headers = headerRow.map((value) => value.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
   const column = (...names: string[]) => headers.findIndex((header) => names.includes(header));
   const titleIndex = column('title', 'jobtitle', 'position');
   const urlIndex = column('url', 'joburl', 'applyurl', 'link', 'applicationurl');

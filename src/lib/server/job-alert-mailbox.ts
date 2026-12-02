@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve as resolvePath } from 'node:path';
 import tls, { type TLSSocket } from 'node:tls';
 import { getDatabase } from './db/index.js';
 import { importJobAlertPayload, JobAlertSenderDeniedError } from './job-alert-ingestion.js';
@@ -113,7 +113,7 @@ let imapTag = 0;
 
 function persistRotatedRefreshToken(protocol: 'IMAP' | 'POP3', refreshToken: string): void {
   const key = 'MAXER_EMAIL_' + protocol + '_OAUTH_REFRESH_TOKEN';
-  const target = resolve(process.cwd(), process.env.MAXER_ENV_FILE?.trim() || '.env');
+  const target = resolvePath(process.cwd(), process.env.MAXER_ENV_FILE?.trim() || '.env');
   let existing = '';
   try { if (existsSync(target)) existing = readFileSync(target, 'utf8'); } catch {
     throw new Error(protocol + ' OAuth refresh token rotated but the environment file could not be read.');

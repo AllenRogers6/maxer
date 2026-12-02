@@ -166,10 +166,11 @@
       body.set('file', selectedFile);
       const response = await fetch('/api/resumes', { method: 'POST', body });
       const result = await response.json() as { resume?: { id: string; filename: string }; error?: string };
-      if (!response.ok || !result.resume) throw new Error(result.error ?? 'Resume could not be uploaded.');
-      resumes = [result.resume as PageData['resumes'][number], ...resumes.filter((item) => item.id !== result.resume!.id)];
+      const uploadedResume = result.resume;
+      if (!response.ok || !uploadedResume) throw new Error(result.error ?? 'Resume could not be uploaded.');
+      resumes = [uploadedResume as PageData['resumes'][number], ...resumes.filter((item) => item.id !== uploadedResume.id)];
       selectedFile = null;
-      await importResume(result.resume.id, result.resume.filename);
+      await importResume(uploadedResume.id, uploadedResume.filename);
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be uploaded.';
       busy = false;

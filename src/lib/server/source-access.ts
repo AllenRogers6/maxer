@@ -148,6 +148,10 @@ export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: So
   const source = client.prepare('SELECT kind, identifier FROM source_configurations WHERE id = ?').get(sourceConfigurationId) as { kind: SourceKind; identifier: string } | undefined;
   if (!source) throw new Error('Source configuration was not found.');
   const tenantUrlKinds = ["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"];
+  const workdayHost = source.kind === 'workday' ? source.identifier.split('/')[0] : undefined;
+  if (source.kind === 'workday' && !workdayHost) {
+    throw new Error('The Workday source identifier is missing its tenant host.');
+  }
   const host = source.kind === 'rippling'
     ? 'api.rippling.com'
     : source.kind === 'jazzhr'
@@ -155,7 +159,7 @@ export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: So
       : source.kind === 'public_page' || tenantUrlKinds.includes(source.kind)
       ? new URL(source.identifier).hostname
       : source.kind === 'workday'
-        ? source.identifier.split('/')[0]!
+        ? workdayHost
         : adapter.endpointHost;
   client.prepare(`
     INSERT OR IGNORE INTO source_access_policies (

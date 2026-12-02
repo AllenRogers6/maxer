@@ -117,7 +117,7 @@ export function buildResumePagePlan(
         duplicate: scored.duplicate, role: bullet.role
       };
     })
-    .sort((a, b) => Number(b.duplicate) - Number(a.duplicate) || a.relevanceScore - b.relevanceScore || a.lineIndex - b.lineIndex);
+    .toSorted((a, b) => Number(b.duplicate) - Number(a.duplicate) || a.relevanceScore - b.relevanceScore || a.lineIndex - b.lineIndex);
 
   const currentPages = pageCount(content, template);
   const removed = new Set<number>();

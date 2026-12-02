@@ -589,7 +589,7 @@ export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
       ? job.secondaryLocations.map((entry) => stringValue(record(entry)?.location)).filter(Boolean)
       : [];
     const location = stringValue(job?.location) ?? '';
-    const locationText = [...new Set([location, ...secondary].filter(Boolean))].join(' · ') || null;
+    const resolvedLocationText = [...new Set([location, ...secondary].filter(Boolean))].join(' · ') || null;
     const workplace = stringValue(job?.workplaceType);
     const workArrangement = workplace
       ? (workplace.toLowerCase().includes('remote') ? 'remote' : workplace.toLowerCase().includes('hybrid') ? 'hybrid' : workplace.toLowerCase().includes('onsite') || workplace.toLowerCase().includes('on site') ? 'onsite' : null)
@@ -599,7 +599,7 @@ export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
       sourceJobId: urlPath,
       title,
       employerName: config.displayName,
-      locationText,
+      locationText: resolvedLocationText,
       employmentType: employmentType(stringValue(job?.employmentType)),
       employmentRelationship: relationship(stringValue(job?.employmentType)),
       workArrangement,
@@ -660,14 +660,14 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
         stringValue(location?.region),
         stringValue(location?.country)
       ].filter(Boolean);
-      const locationText = locationParts.join(', ') || null;
+      const resolvedLocationText = locationParts.join(', ') || null;
       const sections = record(record(data.jobAd)?.sections);
       const description = sections
-        ? Object.entries(sections).flatMap(([key, value]) => {
-            const section = record(value);
-            const text = stringValue(section?.text);
-            if (!text) return [];
-            return [(stringValue(section?.title) ?? key) + '\n' + text];
+        ? Object.entries(sections).flatMap(([key, sectionValue]) => {
+            const section = record(sectionValue);
+            const sectionText = stringValue(section?.text);
+            if (!sectionText) return [];
+            return [(stringValue(section?.title) ?? key) + '\n' + sectionText];
           }).join('\n\n')
         : '';
       const url = safeUrl(data.applyUrl) ?? safeUrl(list.ref) ??
@@ -679,7 +679,7 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
         sourceJobId: posting.id,
         title,
         employerName: companyName,
-        locationText: locationText ?? stringValue(record(list.location)?.city),
+        locationText: resolvedLocationText ?? stringValue(record(list.location)?.city),
         employmentType: employmentType(type),
         employmentRelationship: relationship(type),
         workArrangement: location?.remote === true ? 'remote' : null,

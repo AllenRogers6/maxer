@@ -980,17 +980,19 @@
         body: JSON.stringify({ repository })
       });
       const result = await response.json() as { repositoryFiles?: LocalAiRepositoryFiles; error?: string };
-      if (!response.ok || !result.repositoryFiles) throw new Error(result.error ?? 'The repository GGUF files could not be verified.');
-      modelSearchRepositoryFiles = result.repositoryFiles;
+      const repositoryFiles = result.repositoryFiles;
+      if (!response.ok || !repositoryFiles) throw new Error(result.error ?? 'The repository GGUF files could not be verified.');
+      modelSearchRepositoryFiles = repositoryFiles;
       modelSearchRepositories = [
-        ...modelSearchRepositories.filter((item) => item.repository !== result.repositoryFiles!.repository),
-        result.repositoryFiles
+        ...modelSearchRepositories.filter((item) => item.repository !== repositoryFiles.repository),
+        repositoryFiles
       ];
-      if (result.repositoryFiles.files[0]) {
-        localAiWizardModelId = 'community:' + result.repositoryFiles.repository + ':' + result.repositoryFiles.files[0].sha256;
+      const firstFile = repositoryFiles.files[0];
+      if (firstFile) {
+        localAiWizardModelId = 'community:' + repositoryFiles.repository + ':' + firstFile.sha256;
       }
-      modelSearchNotice = result.repositoryFiles.files.length
-        ? result.repositoryFiles.files.length + ' checksum-verifiable GGUF file(s) found. Their RAM/CPU estimates are now available in the model picker.'
+      modelSearchNotice = repositoryFiles.files.length
+        ? repositoryFiles.files.length + ' checksum-verifiable GGUF file(s) found. Their RAM/CPU estimates are now available in the model picker.'
         : 'No GGUF files with verifiable SHA-256 metadata were found in this repository.';
     } catch (error) {
       modelSearchError = error instanceof Error ? error.message : 'The repository files could not be verified.';
@@ -1374,7 +1376,7 @@
       });
       const result = await response.json() as { preset?: PageData['presets'][number]; error?: string };
       if (!response.ok || !result.preset) throw new Error(result.error ?? 'Preset could not be saved.');
-      presets = [...presets, result.preset].sort((a, b) => a.name.localeCompare(b.name));
+      presets = [...presets, result.preset].toSorted((a, b) => a.name.localeCompare(b.name));
       selectedPresetId = result.preset.id;
       presetName = '';
       presetNotice = 'Current job preferences saved as a preset.';
@@ -1751,13 +1753,14 @@
               {/if}
             {/if}
             {#if modelSearchRepositoryFiles}
+              {@const verifiedRepositoryFiles = modelSearchRepositoryFiles}
               <div class="ai-model-summary">
-                <h3>{modelSearchRepositoryFiles.repository}</h3>
-                <p class="fine-print">Pinned revision: <code>{modelSearchRepositoryFiles.revision}</code> · Declared license: <strong>{modelSearchRepositoryFiles.license}</strong></p>
-                <p class="fine-print">Review the <a href={'https://huggingface.co/' + modelSearchRepositoryFiles.repository} target="_blank" rel="noreferrer">model card and license</a>. Maxer verifies the immutable revision, GGUF header, file size, and SHA-256, but does not independently audit third-party model behavior.</p>
-                {#if modelSearchRepositoryFiles.files.length}
-                  <p>{modelSearchRepositoryFiles.files.length} checksum-verifiable GGUF file(s) loaded into the model picker. Select a quantization above to see its PC-fit estimate.</p>
-                  <label class="check-option"><input type="checkbox" checked={modelSearchAcceptedLicenses.includes(modelSearchRepositoryFiles.repository + '@' + modelSearchRepositoryFiles.revision + ':' + modelSearchRepositoryFiles.license)} onchange={(event) => setLocalAiModelLicenseAccepted(modelSearchRepositoryFiles!.repository + '@' + modelSearchRepositoryFiles!.revision + ':' + modelSearchRepositoryFiles!.license, event.currentTarget.checked)} /> I have reviewed and accept the declared {modelSearchRepositoryFiles.license} license for this exact repository revision.</label>
+                <h3>{verifiedRepositoryFiles.repository}</h3>
+                <p class="fine-print">Pinned revision: <code>{verifiedRepositoryFiles.revision}</code> · Declared license: <strong>{verifiedRepositoryFiles.license}</strong></p>
+                <p class="fine-print">Review the <a href={'https://huggingface.co/' + verifiedRepositoryFiles.repository} target="_blank" rel="noreferrer">model card and license</a>. Maxer verifies the immutable revision, GGUF header, file size, and SHA-256, but does not independently audit third-party model behavior.</p>
+                {#if verifiedRepositoryFiles.files.length}
+                  <p>{verifiedRepositoryFiles.files.length} checksum-verifiable GGUF file(s) loaded into the model picker. Select a quantization above to see its PC-fit estimate.</p>
+                  <label class="check-option"><input type="checkbox" checked={modelSearchAcceptedLicenses.includes(verifiedRepositoryFiles.repository + '@' + verifiedRepositoryFiles.revision + ':' + verifiedRepositoryFiles.license)} onchange={(event) => setLocalAiModelLicenseAccepted(verifiedRepositoryFiles.repository + '@' + verifiedRepositoryFiles.revision + ':' + verifiedRepositoryFiles.license, event.currentTarget.checked)} /> I have reviewed and accept the declared {verifiedRepositoryFiles.license} license for this exact repository revision.</label>
                 {:else}
                   <p class="fine-print">No public GGUF files with verifiable SHA-256 metadata were found. Maxer will not install an unverifiable download.</p>
                 {/if}

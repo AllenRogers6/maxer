@@ -100,7 +100,7 @@ export function parseWorldBankCountryOptions(payload: unknown): WorldBankCountry
     if (typeof country.iso3Code !== 'string' || !/^[A-Z]{3}$/.test(country.iso3Code) ||
       typeof country.name !== 'string' || country.region?.id === 'NA') return [];
     return [{ code: country.iso3Code, name: country.name }];
-  }).sort((a, b) => a.name.localeCompare(b.name));
+  }).toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getWorldBankCountryOptions(): Promise<WorldBankCountryOption[]> {
@@ -191,7 +191,7 @@ export function buildWorldBankSnapshot(
   });
   const sector = ['servicesEmployment', 'industryEmployment', 'agricultureEmployment']
     .map((key) => value(key)).filter((item): item is WorldBankIndicator => Boolean(item))
-    .sort((a, b) => b.value - a.value)[0];
+    .toSorted((a, b) => b.value - a.value)[0];
   if (sector) insights.push({
     title: 'Largest employment sector',
     detail: sector.label.replace('Employment in ', '') + ' accounts for ' + sector.value.toFixed(1) + '% of employment (' + sector.year + ').',
@@ -236,5 +236,3 @@ export async function fetchWorldBankLaborMarketSnapshot(
   const snapshot = buildWorldBankSnapshot(payload, scope, countryCode, countryName, refreshHours);
   return { ...snapshot, sourceUrl: url };
 }
-
-const WORLD_BANK_INDICATOR_CATALOG = INDICATORS.map(({ id, key, label, unit }) => ({ id, key, label, unit }));

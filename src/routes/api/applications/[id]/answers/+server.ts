@@ -139,11 +139,12 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
         break;
       case 'cityState': {
         const parts = value.split(',').map((part) => part.trim()).filter(Boolean);
-        if (parts.length !== 2 || parts.some((part) => part.length > 100)) {
+        const [city, state] = parts;
+        if (parts.length !== 2 || !city || !state || city.length > 100 || state.length > 100) {
           throw new Error('Enter the city and state as “City, State”.');
         }
-        profile.city = parts[0]!;
-        profile.state = parts[1]!;
+        profile.city = city;
+        profile.state = state;
         if (locationTracksStructuredFields) profile.location = [profile.city, profile.state, profile.postalCode].filter(Boolean).join(', ');
         break;
       }

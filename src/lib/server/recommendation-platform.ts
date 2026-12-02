@@ -447,6 +447,11 @@ export interface RankingTrainingResult {
   reason: string;
 }
 
+function averageFiniteMetric(values: readonly (number | null)[]): number | null {
+  const valid = values.filter((value): value is number => value !== null && Number.isFinite(value));
+  return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
+}
+
 export function trainRecommendationRankingModel(): RankingTrainingResult {
   const client = getDatabase().sqlite;
   const signalState = getRecommendationSignalState();
@@ -502,7 +507,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     group.push(row);
     sessions.set(row.sessionId, group);
   }
-  const orderedSessions = [...sessions.values()].sort((a, b) => (a[a.length - 1]?.occurredAt ?? '').localeCompare(b[b.length - 1]?.occurredAt ?? ''));
+  const orderedSessions = [...sessions.values()].toSorted((a, b) => (a[a.length - 1]?.occurredAt ?? '').localeCompare(b[b.length - 1]?.occurredAt ?? ''));
   if (orderedSessions.length < 5) return {
     ready: false, modelVersion: state.model_version, trainingSamples: rows.length, validationSamples: 0,
     positiveSamples, negativeSamples, metrics: empty,
@@ -595,7 +600,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     sessionGroups.set(prediction.sessionId, group);
   }
   const sessionMetrics = [...sessionGroups.values()].map((group) => {
-    const ranked = [...group].sort((a, b) => b.score - a.score);
+    const ranked = group.toSorted((a, b) => b.score - a.score);
     const k = Math.min(10, ranked.length);
     const positives = ranked.filter((item) => item.actual === 1).length;
     const relevant = ranked.slice(0, k).filter((item) => item.actual === 1).length;
@@ -609,17 +614,13 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
       mrr: firstRelevant >= 0 ? 1 / (firstRelevant + 1) : 0
     };
   });
-  const average = (values: Array<number | null>) => {
-    const valid = values.filter((value): value is number => value !== null && Number.isFinite(value));
-    return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
-  };
   const brierScore = null;
   const expectedCalibrationError = null;
   const metrics = {
-    precisionAtK: average(sessionMetrics.map((item) => item.precisionAtK)),
-    recallAtK: average(sessionMetrics.map((item) => item.recallAtK)),
-    ndcgAtK: average(sessionMetrics.map((item) => item.ndcgAtK)),
-    mrr: average(sessionMetrics.map((item) => item.mrr)),
+    precisionAtK: averageFiniteMetric(sessionMetrics.map((item) => item.precisionAtK)),
+    recallAtK: averageFiniteMetric(sessionMetrics.map((item) => item.recallAtK)),
+    ndcgAtK: averageFiniteMetric(sessionMetrics.map((item) => item.ndcgAtK)),
+    mrr: averageFiniteMetric(sessionMetrics.map((item) => item.mrr)),
     brierScore,
     expectedCalibrationError
   };

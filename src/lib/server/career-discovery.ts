@@ -11,7 +11,6 @@ import {
   educationLevelValue,
   educationRequirementLevel,
   maximumEducationForTraining,
-  pearsonInterestMatch,
   pearsonInterestCorrelation,
   careerInterestFitForCorrelation,
   type CareerInterestFit,
@@ -492,10 +491,10 @@ function highlightsFor(
   education: number,
   workValueFit: number | null
 ): string[] {
-  const strongest = [...interestCodes].sort((a, b) => person[b] - person[a]).slice(0, 2);
+  const strongest = [...interestCodes].toSorted((a, b) => person[b] - person[a]).slice(0, 2);
   const strongestLabels: Record<string, string> = { R: 'hands-on', I: 'investigative', A: 'creative', S: 'people-focused', E: 'leadership', C: 'organized' };
   const highlights = ['Your strongest interests include ' + strongest.map((code) => strongestLabels[code]).join(' and ') + ' work.'];
-  const occupationStrengths = [...interestCodes].sort((a, b) => profile.interests[b] - profile.interests[a]).slice(0, 2);
+  const occupationStrengths = [...interestCodes].toSorted((a, b) => profile.interests[b] - profile.interests[a]).slice(0, 2);
   if (strongest.some((code) => occupationStrengths.includes(code))) highlights.push('The occupation profile emphasizes activities that overlap with your top interests.');
   if (market?.medianAnnualWage) highlights.push('National median pay is $' + Math.round(market.medianAnnualWage).toLocaleString('en-US') + ' a year.');
   if (market?.growthPercent !== null && market?.growthPercent !== undefined) highlights.push('Employment is projected to change by ' + market.growthPercent.toFixed(1) + '% from 2025 to 2035.');
@@ -529,14 +528,16 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, ownerId: number): C
     const fit = educationFit(answers, occupationMarket?.typicalEducation);
     const priority = priorityScore(answers, occupationMarket, maximumOpenings);
     const workValueFit = calculateWorkValueFit(answers.workValues, profile.workValues);
+    const medianWage = occupationMarket?.medianAnnualWage;
+    const wagePercentile = typeof medianWage === 'number' ? rankPercentile(wageValues, medianWage) : null;
     const rankingFactors: Record<CareerRankingFactor, number | null> = {
       interest: interestCorrelation === null ? null : interestScore,
-      pay: occupationMarket?.medianAnnualWage === null || occupationMarket?.medianAnnualWage === undefined
+      pay: medianWage === null || medianWage === undefined || wagePercentile === null
         ? null
-        : Math.round((rankPercentile(wageValues, occupationMarket.medianAnnualWage)! * 0.35) +
+        : Math.round(wagePercentile * 0.35 +
           (answers.minimumAnnualPay > 0
-            ? Math.min(100, occupationMarket.medianAnnualWage / answers.minimumAnnualPay * 100) * 0.65
-            : rankPercentile(wageValues, occupationMarket.medianAnnualWage)! * 0.65)),
+            ? Math.min(100, medianWage / answers.minimumAnnualPay * 100) * 0.65
+            : wagePercentile * 0.65)),
       growth: rankPercentile(growthValues, occupationMarket?.growthPercent),
       openings: occupationMarket?.annualOpenings === null || occupationMarket?.annualOpenings === undefined
         ? null
@@ -603,7 +604,7 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, ownerId: number): C
         match.rankingFactors?.[code] !== null && match.rankingFactors?.[code] !== undefined
       );
       return weights.interest === 0 || !hasInterestMismatch || hasAlternativeSignal;
-    }).sort((left, right) =>
+    }).toSorted((left, right) =>
       right.matchScore - left.matchScore ||
       left.title.localeCompare(right.title)
     );
@@ -620,7 +621,7 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, ownerId: number): C
     }
     return selected;
   }
-  return matches.sort((left, right) => right.matchScore - left.matchScore || right.interestScore - left.interestScore || left.title.localeCompare(right.title)).slice(0, 20);
+  return matches.toSorted((left, right) => right.matchScore - left.matchScore || right.interestScore - left.interestScore || left.title.localeCompare(right.title)).slice(0, 20);
 }
 export function getCareerDataStatus(): CareerDataStatus {
   const client = getDatabase().sqlite;
@@ -965,7 +966,7 @@ export function findCareersFromDescription(description: string, limit = 12): Car
       });
     }
   }
-  return results.sort((left, right) => right.matchScore - left.matchScore || left.title.localeCompare(right.title))
+  return results.toSorted((left, right) => right.matchScore - left.matchScore || left.title.localeCompare(right.title))
     .slice(0, Math.max(1, Math.min(20, Math.floor(limit))));
 }
 

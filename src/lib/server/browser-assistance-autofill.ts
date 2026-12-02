@@ -34,14 +34,14 @@ export interface EmployerResumeAutofillResult {
 }
 
 function resolveAutofillProfileField(
-  control: BrowserFormField,
+  browserControl: BrowserFormField,
   mappingConfig: ApplicationAdapterMappingConfig
 ): ApplicationProfileField | null {
-  if (isExplicitManualEmploymentQuestion(control)) return null;
-  const configured = resolveConfiguredProfileField(control, mappingConfig, fieldSignal(control));
+  if (isExplicitManualEmploymentQuestion(browserControl)) return null;
+  const configured = resolveConfiguredProfileField(browserControl, mappingConfig, fieldSignal(browserControl));
   if (configured) return configured;
-  if (isCurrentEmploymentCheckbox(control)) return 'experienceCurrent';
-  const classified = classifyConfirmedProfileField(control);
+  if (isCurrentEmploymentCheckbox(browserControl)) return 'experienceCurrent';
+  const classified = classifyConfirmedProfileField(browserControl);
   return APPLICATION_PROFILE_FIELDS.find((field) => field === classified) ?? null;
 }
 
@@ -56,12 +56,12 @@ function hasConfiguredProfileFieldMapping(
 }
 
 export function isConfirmedProfileRepairAllowed(
-  field: ConfirmedProfileField,
+  profileField: ConfirmedProfileField,
   repairFields: readonly ConfirmedProfileField[],
   currentValueIsValid: boolean
 ): boolean {
-  const explicitlyApproved = repairFields.includes(field) ||
-    (field === 'phone' && repairFields.includes('phoneCountry'));
+  const explicitlyApproved = repairFields.includes(profileField) ||
+    (profileField === 'phone' && repairFields.includes('phoneCountry'));
   return explicitlyApproved && !currentValueIsValid;
 }
 
@@ -218,7 +218,7 @@ export async function autofillConfirmedProfileForSession(
   const pageUrl = currentPageUrl.origin + currentPageUrl.pathname;
   const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   session.questionCache = null;
-  const fieldSelectors = getEmployerApplicationFieldSelectors(currentPageUrl.hostname);
+  const employerFieldSelectors = getEmployerApplicationFieldSelectors(currentPageUrl.hostname);
   const rawControls = await session.page.locator(selector).evaluateAll((elements, fieldSelectors) =>
     elements.map((element, index) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -345,7 +345,7 @@ export async function autofillConfirmedProfileForSession(
         readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false
       };
     }),
-    fieldSelectors
+    employerFieldSelectors
   );
 
   const controls = await Promise.all(rawControls.filter((control) => !control.isInternationalPhoneCountrySearch).map(async (control) => {
@@ -1082,9 +1082,6 @@ export async function autofillConfirmedProfileForSession(
           ? (control.innerText || control.textContent || '').replace(/\s+/g, ' ').trim()
           : '');
       const description = textForIds(ariaDescribedBy) || control.getAttribute('aria-description') || '';
-      const prompt = groupLabel || label || control.getAttribute('placeholder') || control.id ||
-        control.getAttribute('name') || control.getAttribute('data-testid') ||
-        control.getAttribute('data-automation-id') || '';
       const uid = 'maxer-junkie-profile-' + index;
       control.setAttribute('data-maxer-junkie-profile-uid', uid);
       const selectedValue = [

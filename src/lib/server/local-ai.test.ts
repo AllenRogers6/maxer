@@ -424,14 +424,14 @@ describe('local AI hardware recommendations', () => {
 
 
 describe('Hugging Face model discovery', () => {
-  const result = (id: string, tags: string[], description = '') => ({
+  const modelSearchResult = (id: string, tags: string[], description = '') => ({
     id, tags, cardData: { license: 'apache-2.0', description }, downloads: 120, likes: 8, lastModified: '2026-11-18T00:00:00Z'
   });
 
   it('returns ordinary GGUF models without exposing abliterated models by default', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify([
-      result('example/Qwen-GGUF', ['gguf', 'text-generation']),
-      result('example/Qwen-Abliterated-GGUF', ['gguf', 'abliterated'])
+      modelSearchResult('example/Qwen-GGUF', ['gguf', 'text-generation']),
+      modelSearchResult('example/Qwen-Abliterated-GGUF', ['gguf', 'abliterated'])
     ]), {
       status: 200,
       headers: {
@@ -592,8 +592,8 @@ describe('Hugging Face model discovery', () => {
 
   it('only returns abliterated results after explicit discovery is enabled', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([
-      result('example/Qwen-GGUF', ['gguf']),
-      result('example/Qwen-Unfiltered-GGUF', ['gguf'], 'A community unfiltered model')
+      modelSearchResult('example/Qwen-GGUF', ['gguf']),
+      modelSearchResult('example/Qwen-Unfiltered-GGUF', ['gguf'], 'A community unfiltered model')
     ]), { status: 200, headers: { 'content-type': 'application/json' } }));
     try {
       const page = await searchHuggingFaceModels('', true);

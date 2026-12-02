@@ -349,7 +349,6 @@ export function deleteComingUpItem(ownerId: number, id: string): boolean {
 export function getComingUpSnapshot(ownerId: number, nowMs = Date.now()): ComingUpSnapshot {
   validateOwner(ownerId);
   const client = getDatabase().sqlite;
-  const now = new Date(nowMs).toISOString();
   const cutoff = new Date(nowMs - 14 * 86400000).toISOString();
   const items: ComingUpItem[] = [];
 

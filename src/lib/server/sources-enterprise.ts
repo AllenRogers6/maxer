@@ -555,7 +555,7 @@ export function parsePaylocityJobFeed(
   if (diagnostics) diagnostics.recordsSeen += items.length;
   const displayName = asText(root?.displayName) ?? config.displayName;
   const jobs = new Map<string, RemoteJob>();
-  for (const [index, item] of items.entries()) {
+  for (const item of items) {
     const row = asRecord(item);
     if (!row) {
       if (diagnostics) diagnostics.recordsRejected++;

@@ -23,12 +23,38 @@ Notable behavior protections:
 
 A regression test was added for incomplete and non-finite career-interest profiles. Existing tests in the affected modules still need to be run against this branch.
 
-## Still open
+## Fresh lint evidence supplied on December 1, 2026
 
-- The 176 historical unused-variable/import warnings have **not** been individually triaged. Knip's prior clean result only covers unused exports/files/dependencies; it does not establish that local variables and imports are warning-free. The current Oxlint diagnostics are needed to identify the exact declarations.
-- Remaining type assertions at external parser/adapter boundaries need an explicit decision rather than blanket removal: SQLite statement result typing and `parse5` document-node typing are examples.
-- The rest of the warning classes (await-in-loop, mutable sort, function-scope, map-spread, and remaining miscellaneous warnings) have not had a repository-wide fresh pass.
-- No current lint, typecheck, test, build, or runtime result is claimed. This environment did not run the repository's Node 26.13 toolchain.
+The user supplied a local `npm run lint` output against the audit branch before the remediation edits recorded below. That run completed with **0 errors and 1,284 warnings across 715 files**, versus the previous audit baseline of 1,442 warnings. This is a pre-remediation snapshot, not a post-cleanup measurement.
+
+| Warning category | Count in supplied run |
+| --- | ---: |
+| `eslint(no-await-in-loop)` | 329 |
+| `typescript(no-non-null-assertion)` | 317 |
+| `eslint(no-unused-vars)` | 171 |
+| `unicorn(consistent-function-scoping)` | 96 |
+| `unicorn(no-array-sort)` | 87 |
+| `typescript(no-explicit-any)` | 78 |
+| `oxc(no-map-spread)` | 65 |
+| `eslint(no-shadow)` | 49 |
+| Other warning rules combined | 21 |
+
+### Remediation after receiving that output
+
+- **Unused variables/imports (171):** Reviewed every diagnostic location from the supplied output. Removed the large set of stale imports/constants in `browser-assistance.ts` after the browser workflow modules had been extracted, plus the remaining reported unused declarations and test imports across career discovery, labor-market, local-AI, browser assistance, document rendering, resume preparation, jobs, plugins, notifications, and supporting tests. Four test files replaced broad explicit-\`any\` Vitest mock signatures with inferred `vi.fn()` mocks.
+- **Non-null assertions:** Replaced the reported production-path assertions with guards or narrowed locals across PDF preview matrix access, text-diff matrix/token access, theme color parsing, browser-session ownership, form/question identity, application materials/review snapshots/checklist state, resume evidence, local-AI metadata/vectors, recommendation scoring, job/source parsing, API owner IDs, and submission metadata. A subsequent source scan of the production files identified by the supplied lint output found no remaining non-null assertion operators in those paths. Test-only assertions remain for later fixture-by-fixture review.
+- **Shadowing and maintainability:** Renamed nested values and extracted/narrowed helpers in cover-letter requirement expansion, interview-answer parsing, browser question capture, browser autofill mapping, plugin rule parsing, PDF font encoding, analytics date windows, CLI path resolution, and desktop command handling. Browser callbacks were kept isolated where serialized DOM context makes broad refactoring unsafe.
+- **Mutating sorts:** Converted non-mutating ranking/list transformations to `toSorted()` across labor-market projections, career discovery, analytics, recommendation ranking, resume preparation, application question identities, source discovery, local-AI results, UI lists, CLI generation, and tests. This is a targeted subset of the 87 diagnostics; no blanket rewrite was applied to callers that intentionally need in-place ordering.
+
+### Remaining review and verification
+- **External parser and adapter boundaries:** Remaining type assertions at third-party boundaries, including SQLite statement results and `parse5` document-node typing, still require explicit review. Retain narrow assertions only where necessary and validate runtime shapes.
+
+- **Await inside loops (329):** Reviewed the report's location inventory and the highest-volume groups. The dominant sites are ordered browser inspect/fill/readback flows, serialized page-evaluation callbacks, bounded stream readers with byte caps/cancellation, PDF page extraction with per-page cleanup, sequential redirect traversal, mail request/response handling, polling and task-drain loops, and crawler pagination/rate-limited fetches. These are intentionally sequential: replacing them with unbounded `Promise.all()` could violate backpressure, byte limits, provider pacing, page state, or cleanup order. The job-availability checker already uses batches of three rather than an unbounded fan-out. This is a reasoned triage, not a claim that all 329 locations were individually eliminated; retain valid sequential awaits and use the next lint report to isolate any independent loop still worth parallelizing.
+- **Function-scope warnings (96):** Hoisted pure helpers for normalization, salary/date parsing, recommendation score averaging/overlap, model lookup, GPU memory conversion, profile matching, application label normalization, and document text/bullet handling. Kept helpers local where they capture UI state, are test fixtures, or execute inside serialized browser/page callbacks. The rule is not a blanket mandate to hoist every closure.
+- **Map/copy-spread warnings (65):** The rule flags object spreads such as `{ ...item, changedField }` inside `.map()` callbacks, as well as array spreads inside `flatMap`. These allocate a new object/array on each iteration. Many occurrences normalize database rows, derive response DTOs, or preserve immutable UI state. Replacing them with in-place mutation can change caller-visible data; replacing them with explicit object construction may improve rule compliance without reducing allocations. No blanket rewrite was applied. The remaining sites need data-flow review and measurement before changing object ownership or mutability.
+- **Array sort warnings (87):** Replaced the inspected non-mutating sorts with `toSorted()` across recommendation, career, labor-market, analytics, resume, UI, source-discovery, and script paths. Kept intentional in-place sorts; the exact post-change residual must come from a fresh lint run.
+- **Shadowing (49):** Renamed the reported nested names in cover-letter weighting, interview-answer parsing, browser question capture, autofill configuration/helpers, plugin rules, PDF CID encoding, analytics date ranges, path resolvers, and desktop CLI handling. Some names in separate serialized/browser/test scopes remain by design.
+- **Verification is pending:** No post-remediation `npm run lint`, `npm run check`, focused Vitest, build, Knip, or jscpd result is claimed. The repository requires Node 26.13 or newer; this environment did not execute that toolchain.
 
 ## Required local verification
 
@@ -56,4 +82,4 @@ npm run audit:unused
 npm run audit:duplicates
 ```
 
-Use the fresh Oxlint output to finish the unused-variable/import triage first, then review any newly reported unsafe assertions. Do not close this audit item until the fresh lint run, typecheck, and focused tests pass and the remaining warnings have documented dispositions.
+After the fresh run, use the new warning locations to finish any remaining production assertions and unused declarations, then record dispositions for each remaining warning class. Do not close this audit item until lint, typecheck, focused tests, and repository unused/duplicate audits have been run successfully on the final branch head.

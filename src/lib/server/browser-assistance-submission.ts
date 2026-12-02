@@ -4,7 +4,7 @@ import type { BrowserSubmissionPayloadGateResult } from './browser-driver.js';
 import { assessAdapterSubmissionResponse } from './application-adapter-contracts.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
 import { BrowserAssistanceError, BrowserSubmissionPayloadRejectedError } from './browser-assistance-errors.js';
-import type { BrowserSubmissionRuntime, BrowserSubmissionSession } from './browser-assistance-runtime.js';
+import type { BrowserSubmissionRuntime } from './browser-assistance-runtime.js';
 
 export async function captureBrowserApiSubmissionPayloadForSession(applicationId: string, runtime: BrowserSubmissionRuntime): Promise<{
   method: string;

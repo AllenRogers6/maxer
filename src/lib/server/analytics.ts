@@ -85,12 +85,16 @@ export interface AnalyticsSnapshot {
   outlookNote:string;
 }
 
+function indexAnalyticsCounts(rows: readonly { date: string; count: number }[]): Map<string, number> {
+  return new Map(rows.map((row) => [row.date, Number(row.count)]));
+}
+
 export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const client=getDatabase().sqlite;
   ensureBuiltinCategories();
   classifyStoredJobs(20000);
-  const now=Date.now(), start=now-30*DAY;
-  const startIso=iso(start);
+  const now=Date.now(), windowStart=now-30*DAY;
+  const startIso=iso(windowStart);
   const scalar=(sql:string,...params:unknown[])=>Number((client.prepare(sql).get(...params) as {count?:number}|undefined)?.count??0);
   const metrics={
     totalJobs:scalar('SELECT COUNT(*) AS count FROM job_postings'),
@@ -109,8 +113,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const jobsByDay=client.prepare('SELECT substr(first_seen_at,1,10) AS date,COUNT(*) AS count FROM job_postings WHERE first_seen_at>=? GROUP BY substr(first_seen_at,1,10)').all(startIso) as Array<{date:string;count:number}>;
   const createdByDay=client.prepare('SELECT substr(created_at,1,10) AS date,COUNT(*) AS count FROM applications WHERE created_at>=? GROUP BY substr(created_at,1,10)').all(startIso) as Array<{date:string;count:number}>;
   const appliedByDay=client.prepare(`SELECT substr(applied_at,1,10) AS date,COUNT(*) AS count FROM applications WHERE applied_at>=? GROUP BY substr(applied_at,1,10)`).all(startIso) as Array<{date:string;count:number}>;
-  const index=(rows:Array<{date:string;count:number}>)=>new Map(rows.map(row=>[row.date,Number(row.count)]));
-  const jobsMap=index(jobsByDay),createdMap=index(createdByDay),appliedMap=index(appliedByDay);
+  const jobsMap=indexAnalyticsCounts(jobsByDay),createdMap=indexAnalyticsCounts(createdByDay),appliedMap=indexAnalyticsCounts(appliedByDay);
   for(let offset=29;offset>=0;offset--){
     const date=iso(now-offset*DAY).slice(0,10);
     daily.push({date,jobsAdded:jobsMap.get(date)??0,applicationsCreated:createdMap.get(date)??0,applicationsApplied:appliedMap.get(date)??0});
@@ -131,7 +134,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     }
   }
   const topSearchCategories=categoryRows.map(category=>({label:category.name,count:searchedCategoryCounts.get(category.slug)??0}))
-    .filter(row=>row.count>0).sort((a,b)=>b.count-a.count).slice(0,6);
+    .filter(row=>row.count>0).toSorted((a,b)=>b.count-a.count).slice(0,6);
 
   const labels = client.prepare(
     "SELECT SUM(CASE WHEN state IN ('saved','applied') THEN 1 ELSE 0 END) AS positive, " +
@@ -227,7 +230,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     if(employerCount<=3)signals.push('Few roles from employer');
     if(sourceCount>1)signals.push('Seen across multiple sources');
     return {...row,score,count,sourceCount,ageDays,discoveryScore,signals};
-  }).sort((a,b)=>b.discoveryScore-a.discoveryScore||b.score-a.score).slice(0,20);
+  }).toSorted((a,b)=>b.discoveryScore-a.discoveryScore||b.score-a.score).slice(0,20);
 
   const currentStart=iso(now-30*DAY),previousStart=iso(now-60*DAY);
   const risingCategoryRows=client.prepare(`
@@ -249,7 +252,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     const changePercent=previousCount?Number(((currentCount-previousCount)/previousCount*100).toFixed(1)):null;
     const trend:RisingCategory['trend']=previousCount===0?'emerging':currentCount>previousCount?'rising':currentCount<previousCount?'falling':'steady';
     return {label:row.label,currentCount,previousCount,changePercent,trend};
-  }).sort((a,b)=>(b.changePercent??(b.trend==='emerging'?100:0))-(a.changePercent??(a.trend==='emerging'?100:0)));
+  }).toSorted((a,b)=>(b.changePercent??(b.trend==='emerging'?100:0))-(a.changePercent??(a.trend==='emerging'?100:0)));
 
   const newEmployerRows=client.prepare(`
     SELECT employer_name AS employerName,lower(trim(employer_name)) AS employerKey,
@@ -295,13 +298,13 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     {label:'Forklift & equipment',pattern:/\b(forklift|heavy equipment|powered industrial truck)\b/i}
   ];
   type SkillPostingRow={descriptionText:string;firstSeenAt:string;score:number};
-  const skillRowsFor=(start:string,end:string)=>client.prepare(`
+  const skillRowsFor=(startAt:string,endAt:string)=>client.prepare(`
     SELECT j.description_text AS descriptionText,j.first_seen_at AS firstSeenAt,COALESCE(m.score,0) AS score
     FROM job_postings j LEFT JOIN job_matches m ON m.job_posting_id=j.id
     WHERE j.status IN ('active','unknown') AND j.first_seen_at>=? AND j.first_seen_at<?
       AND COALESCE(j.description_text,'')<>''
     ORDER BY j.first_seen_at DESC LIMIT 3000
-  `).all(start,end) as SkillPostingRow[];
+  `).all(startAt,endAt) as SkillPostingRow[];
   const skillsCurrentStart=iso(now-90*DAY);
   const recentSkills=skillRowsFor(skillsCurrentStart,iso(now+DAY));
   const priorSkills=skillRowsFor(iso(now-180*DAY),skillsCurrentStart);
@@ -315,9 +318,9 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     const highMatchCount=countIn(currentHighMatch);
     const highMatchSharePercent=currentHighMatch.length>=5?Number((highMatchCount/currentHighMatch.length*100).toFixed(1)):null;
     const fitLiftPercentagePoints=highMatchSharePercent===null?null:Number((highMatchSharePercent-sharePercent).toFixed(1));
-    const trend:SkillSignal['trend']=previousSharePercent===null?'new':changePercentagePoints!>0.5?'rising':changePercentagePoints!<-.5?'falling':'steady';
+    const trend:SkillSignal['trend']=changePercentagePoints===null?'new':changePercentagePoints>0.5?'rising':changePercentagePoints<-.5?'falling':'steady';
     return {label:skill.label,jobsMentioning,sharePercent,previousSharePercent,changePercentagePoints,highMatchSharePercent,fitLiftPercentagePoints,trend};
-  }).filter(item=>item.jobsMentioning>=2).sort((a,b)=>b.jobsMentioning-a.jobsMentioning).slice(0,10);
+  }).filter(item=>item.jobsMentioning>=2).toSorted((a,b)=>b.jobsMentioning-a.jobsMentioning).slice(0,10);
 
   return {
     generatedAt:new Date(now).toISOString(),periodDays:30,metrics,daily,

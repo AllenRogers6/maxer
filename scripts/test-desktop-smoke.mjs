@@ -281,12 +281,12 @@ try {
   await expect(editPdfButton).toHaveAttribute('aria-pressed', 'false');
 
   const responsiveRoutes = [...routes, ...dynamicRoutes];
-  for (const viewport of [
+  for (const responsiveViewport of [
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
     { width: 320, height: 720 }
   ]) {
-    await page.setViewportSize(viewport);
+    await page.setViewportSize(responsiveViewport);
     for (const route of responsiveRoutes) {
       const response = await page.goto(new URL(route, origin).toString());
       expect(response?.status() ?? 0, route + ' at ' + viewport.width + 'px').toBe(200);
@@ -309,7 +309,7 @@ try {
             };
           })
           .filter((element) => element.width > 0 && element.right > viewport + 1 && element.left < viewport)
-          .sort((left, right) => right.right - left.right)
+          .toSorted((left, right) => right.right - left.right)
           .slice(0, 12);
         const navigation = document.querySelector('.global-nav nav');
         const navigationStyle = navigation ? getComputedStyle(navigation) : null;

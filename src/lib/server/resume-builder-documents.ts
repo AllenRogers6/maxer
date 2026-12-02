@@ -96,7 +96,8 @@ export function saveResumeBuilderDocument(input: {
   const title = input.title.trim().slice(0, 180);
 
   if (input.id) {
-    if (!Number.isInteger(input.expectedVersion) || input.expectedVersion! < 1) {
+    const expectedVersion = input.expectedVersion;
+    if (typeof expectedVersion !== 'number' || !Number.isInteger(expectedVersion) || expectedVersion < 1) {
       throw new ResumeBuilderDocumentError('Reload this resume before saving changes.', 409);
     }
     const updated = sqlite.prepare(
@@ -104,7 +105,7 @@ export function saveResumeBuilderDocument(input: {
       'source_kind = ?, source_id = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?'
     ).run(
       title, contentJson, sectionsJson, input.template, designJson,
-      input.sourceKind, input.sourceId, timestamp, input.id, input.expectedVersion
+      input.sourceKind, input.sourceId, timestamp, input.id, expectedVersion
     );
     if (updated.changes !== 1) {
       throw new ResumeBuilderDocumentError('This resume changed in another editor. Reload it before saving to avoid overwriting newer work.', 409);

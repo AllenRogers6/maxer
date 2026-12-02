@@ -44,12 +44,19 @@ export function diffText(beforeText: string, afterText: string): TextDiff {
   }
   const rows = Array.from({ length: before.length + 1 }, () => new Uint16Array(after.length + 1));
   for (let left = before.length - 1; left >= 0; left -= 1) {
-    const row = rows[left]!;
-    const next = rows[left + 1]!;
+    const row = rows[left];
+    const next = rows[left + 1];
+    if (!row || !next) throw new Error('Text diff matrix rows are incomplete.');
     for (let right = after.length - 1; right >= 0; right -= 1) {
+      const diagonal = next[right + 1];
+      const below = next[right];
+      const adjacent = row[right + 1];
+      if (diagonal === undefined || below === undefined || adjacent === undefined) {
+        throw new Error('Text diff matrix cell is unavailable.');
+      }
       row[right] = before[left] === after[right]
-        ? next[right + 1]! + 1
-        : Math.max(next[right]!, row[right + 1]!);
+        ? diagonal + 1
+        : Math.max(below, adjacent);
     }
   }
 
@@ -58,16 +65,39 @@ export function diffText(beforeText: string, afterText: string): TextDiff {
   let left = 0;
   let right = 0;
   while (left < before.length || right < after.length) {
-    if (left < before.length && right < after.length && before[left] === after[right]) {
-      append(beforeParts, before[left]!, false);
-      append(afterParts, after[right]!, false);
+    const beforeToken = before[left];
+    const afterToken = after[right];
+    if (left < before.length && beforeToken === undefined) throw new Error('Text diff source token is unavailable.');
+    if (right < after.length && afterToken === undefined) throw new Error('Text diff target token is unavailable.');
+    if (left < before.length && right < after.length && beforeToken === afterToken) {
+      append(beforeParts, beforeToken, false);
+      append(afterParts, afterToken, false);
       left += 1;
       right += 1;
-    } else if (left < before.length && (right >= after.length || rows[left + 1]![right]! >= rows[left]![right + 1]!)) {
-      append(beforeParts, before[left]!, true);
-      left += 1;
+    } else if (left < before.length) {
+      if (right >= after.length) {
+        if (beforeToken === undefined) throw new Error('Text diff source token is unavailable.');
+        append(beforeParts, beforeToken, true);
+        left += 1;
+      } else {
+        const nextRow = rows[left + 1];
+        const currentRow = rows[left];
+        const skipBeforeScore = nextRow?.[right];
+        const skipAfterScore = currentRow?.[right + 1];
+        if (skipBeforeScore === undefined || skipAfterScore === undefined || beforeToken === undefined || afterToken === undefined) {
+          throw new Error('Text diff comparison cell is unavailable.');
+        }
+        if (skipBeforeScore >= skipAfterScore) {
+          append(beforeParts, beforeToken, true);
+          left += 1;
+        } else {
+          append(afterParts, afterToken, true);
+          right += 1;
+        }
+      }
     } else {
-      append(afterParts, after[right]!, true);
+      if (afterToken === undefined) throw new Error('Text diff target token is unavailable.');
+      append(afterParts, afterToken, true);
       right += 1;
     }
   }

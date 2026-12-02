@@ -1,6 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { z } from 'zod';
-import { listUserNotifications, markUserNotificationRead } from '#lib/server/notifications.js';
+import { listUserNotifications } from '#lib/server/notifications.js';
 import type { RequestHandler } from './$types.js';
 
 export const GET: RequestHandler = ({ locals, url }) => {

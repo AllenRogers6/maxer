@@ -13,11 +13,11 @@ export function isPublicUnicastAddress(address: string): boolean {
   if (family === 4) {
     const parts = parseIpv4Address(address);
     if (!parts) return false;
-    const [a, b, c] = parts as [number, number, number, number];
+    const [a, b, c] = parts;
     if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
-    if (a === 100 && b! >= 64 && b! <= 127) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
     if (a === 169 && b === 254) return false;
-    if (a === 172 && b! >= 16 && b! <= 31) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
     if (a === 192 && (b === 0 || b === 168)) return false;
     if (a === 192 && b === 31 && c === 196) return false;
     if (a === 192 && b === 52 && c === 193) return false;

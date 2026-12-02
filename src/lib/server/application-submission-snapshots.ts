@@ -25,6 +25,10 @@ export function createApplicationSubmissionConfirmationSnapshot(input: {
   } catch {
     pageUrl = '';
   }
+  const httpStatus = input.httpStatus;
+  const safeHttpStatus = typeof httpStatus === 'number' && Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
+    ? httpStatus
+    : null;
   return JSON.stringify({
     version: 2,
     state: input.state,
@@ -32,7 +36,7 @@ export function createApplicationSubmissionConfirmationSnapshot(input: {
     pageUrl,
     pageTitle: (input.pageTitle ?? '').replace(/[\r\n\0]/g, ' ').slice(0, 160),
     evidenceExcerpt: (input.evidenceExcerpt ?? '').replace(/[\r\n\0]/g, ' ').slice(0, 240),
-    httpStatus: Number.isInteger(input.httpStatus) && input.httpStatus! >= 100 && input.httpStatus! <= 599 ? input.httpStatus : null,
+    httpStatus: safeHttpStatus,
     recordedAt: input.recordedAt
   });
 }

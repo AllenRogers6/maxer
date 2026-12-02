@@ -1,46 +1,41 @@
-import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { parseInternationalProfilePhone, validateInternationalProfilePhone } from '../international-profile.js';
-import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, resolveConfiguredEmployerApplicationLandingUrl, type ApplicationProfileField } from '../application-adapter-config.js';
-import { buildApplicationFormModel, classifyApplicationFormWidget, type ApplicationFormModel } from './application-form-model.js';
-import { buildApplicationFillPlan, type ApplicationFillPlan } from './application-fill-plan.js';
 import {
-  getApplicationAdapterFieldSelector,
-  getApplicationAdapterSubmissionSpec,
-  getApplicationAdapterUploadSpec,
-  isApplicationAdapterHost,
-  isApplicationAdapterUploadFileAllowed,
-  isApplicationAdapterUploadContentAllowed,
-  resolveApplicationAdapterUrl,
-  resolveApplicationAdapterUrlFromCandidates,
+  randomBytes,
+  randomUUID
+} from 'node:crypto';
+
+
+
+import { normalizePublicHttpsUrl } from '../application-platforms.js';
+
+
+import {
+  type ApplicationFormModel
+} from './application-form-model.js';
+import {
+  type ApplicationFillPlan
+} from './application-fill-plan.js';
+import {
   resolveEmployerApplicationLandingUrl
 } from '../application-adapters.js';
 export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
-import { getBrowserDriver, BrowserDriverStartupError, type BrowserDriverAttention, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider, type BrowserUploadNetworkDiagnostic } from './browser-driver.js';
-import { createSubmissionPayloadSnapshot, type SubmissionPayloadSnapshot } from './application-submission-payload.js';
-import { assessAdapterSubmissionResponse } from './application-adapter-contracts.js';
 import {
-  shouldRetryBrowserComboboxPointerOpen,
-  shouldRetryBrowserComboboxKeyboardOpen,
-  shouldUseConfirmedProfileComboboxFreeTextFallback,
-  readBrowserControlValidity,
-  selectBrowserComboboxOption,
-  ensureInternationalPhoneCountry,
-  parseInternationalPhoneValue,
-  validateInternationalPhoneValue,
-  phoneWidgetNationalValue,
-  confirmedProfileReadbackMatches,
-  type BrowserControlValidity
-} from './browser-assistance-widgets.js';
+  getBrowserDriver,
+  BrowserDriverStartupError,
+  type BrowserDriverAttention,
+  type BrowserDriverSession,
+  type BrowserPage,
+  type BrowserPageInspection,
+  type BrowserProvider
+} from './browser-driver.js';
+import {
+  type SubmissionPayloadSnapshot
+} from './application-submission-payload.js';
+
+
 
 export { shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, resolveConfirmedPhoneCountryPreference, waitForBrowserControlValidity, parseInternationalPhoneValue, validateInternationalPhoneValue } from './browser-assistance-widgets.js';
 import {
-  BrowserAssistanceError,
-  BrowserSubmissionPayloadRejectedError,
-  type BrowserAssistanceErrorCode
+  BrowserAssistanceError
 } from './browser-assistance-errors.js';
 
 import { captureBrowserApiSubmissionPayloadForSession, submitReviewedBrowserApplicationForSession } from './browser-assistance-submission.js';
@@ -66,13 +61,8 @@ import {
 
 import {
   advanceToApplicationFormForSession,
-  hasNewBrowserFormValidation,
-  hasBrowserFormAdvanced,
-  createBrowserFormCheckpointHash,
   getApplicationFormCheckpointHashForSession,
   advanceApplicationFormStepForSession,
-  type BrowserFormProgressState,
-  type BrowserFormCheckpointControlIdentity,
   type BrowserProgressRuntime
 } from './browser-assistance-progress.js';
 
@@ -81,14 +71,8 @@ export type { BrowserFormProgressState, BrowserFormCheckpointControlIdentity } f
 
 import {
   attachSelectedApplicationDocumentsForSession,
-  isEmployerFileInputAvailable,
-  shouldClearUnconfirmedEmployerFileSelection,
-  resolveEmployerAttachmentReviewFiles,
-  hasSuccessfulGreenhouseUploadStorageResponse,
-  isConfirmedGreenhouseUploadAttachment,
   type VerifiedEmployerAttachment,
-  type PendingEmployerAttachment,
-  type BrowserAttachmentRuntime
+  type PendingEmployerAttachment
 } from './browser-assistance-attachments.js';
 export {
   isEmployerFileInputAvailable,
@@ -112,75 +96,24 @@ export { triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillContro
 export type { BrowserAutofillResult, EmployerResumeAutofillResult } from './browser-assistance-autofill.js';
 
 import {
-  cleanBrowserLabel,
-  fieldSignal,
-  isCurrentEmploymentCheckbox,
-  classifyConfirmedProfileField,
-  isConfirmedPhoneCountryControl,
-  isConfirmedCurrentResidenceCountry,
-  profileLocationParts,
-  formatProfileDateForControl,
-  profileCollectionValues,
-  confirmedProfileOptionMatches,
-  confirmedProfileFieldValueForControl,
-  resolveConfirmedProfileControlIndex,
-  type ConfirmedProfileField,
-  type BrowserFormField,
-  type ConfirmedProfileControlIdentity
+  type ConfirmedProfileField
 } from './browser-assistance-profile.js';
 
-import {
-  cleanQuestionText,
-  humanizeQuestionName,
-  buildBrowserApplicationQuestions,
-  normalizeApplicationAnswerOption,
-  applicationCityOptionMatches,
-  normalizeApplicationCountryOption,
-  applicationCountryOptionMatches,
-  confirmedProfileValueForMaxLength,
-  browserTextValueFitsMaxLength,
-  reviewedApplicationValueReadbackMatches,
-  splitApplicationMultiSelectAnswer,
-  applicationAnswerMatchesOption,
-  resolveBrowserQuestionControlIndices,
-  resolveApplicationFormFieldSelector,
-  type BrowserApplicationQuestionKind,
-  type BrowserQuestionControlIdentity,
-  type BrowserApplicationQuestion,
-  type BrowserQuestionControl
-} from './browser-assistance-questions.js';
+
 
 import {
   detectBrowserVerification,
-  getBrowserPageControlSignals,
-  classifyBrowserPageKind,
   resolveSupportedApplicationUrl,
   resolveSupportedApplicationUrlFromCandidates,
   isPermittedBrowserRequestUrl,
   type BrowserVerificationKind,
-  type BrowserVerificationAttention,
-  type BrowserPageKind,
-  type BrowserPageControlSignal
+  type BrowserVerificationAttention
 } from './browser-assistance-page.js';
 
-import {
-  parseGreenhouseJobBoardSchema,
-  resolveGreenhouseBoardJobIdentifiers,
-  loadGreenhouseApplicationSchema,
-  type GreenhouseSchemaField,
-  type GreenhouseApplicationSchema
-} from './browser-assistance-greenhouse.js';
+
 
 import {
-  createBrowserReviewValueFingerprint,
-  buildBrowserReviewValueFingerprints,
-  buildBrowserReviewFields,
-  findMissingRequiredGreenhouseSchemaFields,
-  type BrowserReviewFieldStatus,
-  type BrowserReviewField,
-  type BrowserReviewAttachmentField,
-  type BrowserFinalApplicationReview,
-  type BrowserReviewControl
+  type BrowserFinalApplicationReview
 } from './browser-assistance-review.js';
 
 export { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, isExplicitManualEmploymentQuestion, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, isConfirmedLocationAutocompleteControl, parseConfirmedProfileName, parseProfileMonthYear, formatProfileDateForControl, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, confirmedProfileFieldValue, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
@@ -200,35 +133,27 @@ export { BrowserAssistanceError, BrowserSubmissionPayloadRejectedError } from '.
 import { getDatabase } from './db/index.js';
 import { BrowserSessionManager } from './browser-session-manager.js';
 import { captureBrowserHandoffState, restoreBrowserHandoffState, type BrowserHandoffState } from './browser-assistance-handoff.js';
-import { buildStructuredResumeEntries } from './structured-resume.js';
-import { skillEquivalentPhrases } from './resume-matching.js';
+
+
 import { getSearchPreferences } from './jobs.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import { getConnectedAccount } from './connected-accounts.js';
-import { getConfirmedResumeProfile, getResumeDocument } from './resumes.js';
-import { getResumeTailoring } from './resume-tailorings.js';
-import { getCoverLetter } from './cover-letters.js';
-import { getApplicationPreparationReview } from './application-preparation.js';
-import { buildCoverLetterDocumentBlocks, buildResumeDocumentBlocks, renderDocumentPdf } from './document-rendering.js';
+
+
+
+
+
 import {
-  listApplicationAnswerDrafts,
   getApplicationAdapterMappingConfig,
-  stableApplicationAnswerQuestionKey,
   pauseApplicationSessionsForInterruption,
   pauseApplicationSessionsForVerification,
   requireApplicationCapability,
   resumeApplicationSessionsAfterVerification
 } from './application-automation.js';
 import { isVaultUnlocked, registerVaultLockHandler } from './vault.js';
-import type { ExtractedResumeProfile } from './resume-parsing.js';
-import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from './application-question-intents.js';
+
 import {
-  buildBrowserFieldIdentitySignals,
-  scoreBrowserFieldIdentitySignals,
-  createBrowserFieldEvidenceRecord,
-  mayWriteBrowserField,
-  type BrowserFieldEvidenceRecord,
-  type BrowserFieldMappingRule
+  type BrowserFieldEvidenceRecord
 } from './application-field-evidence.js';
 
 export interface BrowserAssistanceSession {
@@ -267,10 +192,6 @@ interface ActiveBrowserSession {
   fillPlanSnapshot?: ApplicationFillPlan | null;
 }
 
-const MAX_EMPLOYER_UPLOAD_FILE_BYTES = 10 * 1024 * 1024;
-const MAX_EMPLOYER_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024;
-const MAX_GREENHOUSE_UPLOAD_FILE_BYTES = 100 * 1000 * 1000;
-const MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES = 100 * 1000 * 1000;
 const BROWSER_SESSION_LEASE_MS = 45_000;
 const BROWSER_SESSION_HEARTBEAT_MS = 10_000;
 

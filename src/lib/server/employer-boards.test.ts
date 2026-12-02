@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { addSource } from './jobs.js';
-import { listEmployerBoardDirectory, searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
+import { searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
 import { importEmployerDiscoveries, recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 
