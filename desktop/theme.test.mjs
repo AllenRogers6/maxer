@@ -126,7 +126,7 @@ function runPreloadWithStorage(storage, { dark = false, iconNodes = [] } = {}) {
       matchMedia(query) { return { matches: query.includes('prefers-color-scheme') ? dark : false }; }
     },
     document,
-    Element: class Element {},
+    Element: function TestElement() {},
     MutationObserver: TestMutationObserver,
     Number,
     Object,
