@@ -95,8 +95,8 @@ if (typeof window.__name !== 'function') {
   const cleanLabel = (value: string) => value.replace(/\s*\*+\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const uniqueLabels = (values: string[]) => [...new Map(values.map((value) => cleanLabel(value))
     .filter(Boolean).map((labelValue) => [labelValue.toLocaleLowerCase(), labelValue])).values()];
-  const extractFieldMetadataUncached = (controlElement: Element): BrowserPageFieldMetadata => {
-    const control = controlElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+  const extractFieldMetadataUncached = (candidateElement: Element): BrowserPageFieldMetadata => {
+    const control = candidateElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
     const tagName = control.tagName.toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) return { label: '', groupLabel: '', required: false };
     const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
@@ -128,7 +128,7 @@ if (typeof window.__name !== 'function') {
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
     const name = control.getAttribute('name') ?? '';
     const visibleControls = Array.from(container?.querySelectorAll('input:not([type="hidden"]), textarea, select') ?? [])
-      .filter((controlElement) => isVisible(controlElement));
+      .filter((candidateElement) => isVisible(candidateElement));
     const isChoice = type === 'radio' || type === 'checkbox';
     const choiceGroup = isChoice && visibleControls.length > 1 && visibleControls.every((item) => {
       const candidate = item as HTMLInputElement;
