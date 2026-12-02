@@ -856,13 +856,13 @@ export function scoreStructuredJobMatch(input: {
     : null;
   const commuteTooLong = estimatedCommuteMinutes !== null && estimatedCommuteMinutes > maxCommuteMinutes;
 
-  const inferredIndustries = Object.entries(INDUSTRY_TERMS)
+  const inferredIndustries = new Set(Object.entries(INDUSTRY_TERMS)
     .filter(([, keywords]) => keywords.some((keyword) => containsPhrase(title, keyword) || containsPhrase(description, keyword)))
-    .map(([industry]) => industry);
+    .map(([industry]) => industry));
   const preferredIndustries = uniqueNonemptyTerms(preferences.preferredIndustries ?? []);
   const hardIndustryMismatch = preferredIndustries.length > 0 &&
     preferences.preferredIndustriesHard === true &&
-    !preferredIndustries.some((industry) => inferredIndustries.includes(industry));
+    !preferredIndustries.some((industry) => inferredIndustries.has(industry));
 
   const shiftText = [title, description, ...parsed.items.filter((item) => item.category === 'schedule').map((item) => item.text)].join('\n');
   const detectedShifts = new Set<string>();
