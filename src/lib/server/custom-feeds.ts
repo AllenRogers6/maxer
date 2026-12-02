@@ -41,6 +41,17 @@ export interface CustomFeed {
 
 export type CustomFeedDetectedFormat = Exclude<CustomFeedFormat, 'auto'>;
 
+export const MAX_CUSTOM_FEED_HEALTH_EVENTS = 12_000;
+
+export function pruneCustomFeedHealthEvents(maxEvents = MAX_CUSTOM_FEED_HEALTH_EVENTS): void {
+  const retain = Number.isSafeInteger(maxEvents)
+    ? Math.max(1, Math.min(MAX_CUSTOM_FEED_HEALTH_EVENTS, maxEvents))
+    : MAX_CUSTOM_FEED_HEALTH_EVENTS;
+  getDatabase().sqlite.prepare(
+    'DELETE FROM custom_feed_health_events WHERE id NOT IN (SELECT id FROM custom_feed_health_events ORDER BY id DESC LIMIT ?)'
+  ).run(retain);
+}
+
 export interface CustomFeedHealthEvent {
   id: number;
   status: 'success' | 'failure';
@@ -505,6 +516,7 @@ export function recordCustomFeedCheck(id: string, result: {
     client.prepare(
       'DELETE FROM custom_feed_health_events WHERE feed_id = ? AND id NOT IN (SELECT id FROM custom_feed_health_events WHERE feed_id = ? ORDER BY id DESC LIMIT 100)'
     ).run(id, id);
+    pruneCustomFeedHealthEvents();
   });
   record.immediate();
 }
