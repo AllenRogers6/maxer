@@ -47,6 +47,9 @@
       ],
       "env": {
         "vitest": true
+      },
+      "rules": {
+        "typescript/no-non-null-assertion": "off"
       }
     },
     {
