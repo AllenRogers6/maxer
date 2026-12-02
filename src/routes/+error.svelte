@@ -17,7 +17,8 @@
       <p class="muted diagnostic-reference">Diagnostic reference #{page.error.diagnosticId}</p>
     {/if}
     <div class="job-actions">
-      <a class="primary" href="/">Go to Jobs</a>
+      <a class="primary" href="/diagnostics">Open diagnostics</a>
+      <a class="secondary" href="/">Go to Jobs</a>
       <a class="secondary" href="/applications">View applications</a>
     </div>
   </section>
