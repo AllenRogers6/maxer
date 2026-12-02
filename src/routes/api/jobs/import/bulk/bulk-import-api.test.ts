@@ -112,7 +112,7 @@ describe('bulk user job imports', () => {
     const content = [
       'title,url,' + columns,
       'Customer Support,https://jobs.example.test/too-many-columns,' + columns
-    ].join('\\n');
+    ].join('\n');
     const response = await POST(request(1, { format: 'csv', content }));
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
