@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addSource, getSourceIngestionStats, listSourceHealthHistory } from './jobs.js';
+import { addSource, getSourceIngestionStats, getSourceIngestionStatsForSources, listSourceHealthHistory, listSourceHealthHistories } from './jobs.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let dataDirectory: string | undefined;
@@ -32,5 +32,34 @@ describe('source ingestion funnel metrics', () => {
     expect(stats).toMatchObject({ jobsReturned: 22, jobsDiscovered: 22, jobsFetched: 18, jobsParsed: 17, jobsInserted: 12, jobsMerged: 5, jobsExcluded: 3, rejectedJobs: 1 });
     const history = listSourceHealthHistory(source.id);
     expect(history.events[0]).toMatchObject({ jobsDiscovered: 22, jobsFetched: 18 });
+  });
+
+  it('loads source health history and ingestion summaries in batches without changing results', () => {
+    const first = addSource({ kind: 'greenhouse', displayName: 'Batch source one', identifier: 'batch-source-one' });
+    const second = addSource({ kind: 'lever', displayName: 'Batch source two', identifier: 'batch-source-two' });
+    const client = getDatabase().sqlite;
+    const now = new Date().toISOString();
+    const older = new Date(Date.now() - 60_000).toISOString();
+    const insert = client.prepare(
+      'INSERT INTO source_health_events (source_configuration_id, status, started_at, completed_at, duration_ms, jobs_returned, jobs_discovered, jobs_fetched, jobs_parsed, jobs_stored, jobs_deduplicated, jobs_excluded, rejected_jobs, exclusion_reasons_json, error_code, error_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    insert.run(first.id, 'success', older, older, 80, 20, 22, 18, 17, 12, 5, 3, 1, JSON.stringify({ 'Outside radius': 3 }), null, null);
+    insert.run(first.id, 'failure', now, now, 120, 0, 0, 0, 0, 0, 0, 0, 0, '{}', 'FETCH_FAILED', 'Upstream timed out');
+    insert.run(second.id, 'success', now, now, 45, 5, 5, 5, 4, 3, 1, 0, 0, JSON.stringify({}), null, null);
+
+    const batchedStats = getSourceIngestionStatsForSources([first.id, second.id, first.id], 30);
+    expect(batchedStats[first.id]).toEqual(getSourceIngestionStats(first.id, 30));
+    expect(batchedStats[second.id]).toEqual(getSourceIngestionStats(second.id, 30));
+    expect(getSourceIngestionStatsForSources([], 30)).toEqual({});
+
+    const batchedHistory = listSourceHealthHistories([first.id, second.id, first.id], 1);
+    expect(batchedHistory[first.id]).toEqual(listSourceHealthHistory(first.id, 1));
+    expect(batchedHistory[second.id]).toEqual(listSourceHealthHistory(second.id, 1));
+    expect(batchedHistory[first.id]?.events[0]).toMatchObject({
+      status: 'failure',
+      errorCode: 'FETCH_FAILED',
+      errorMessage: 'Upstream timed out'
+    });
+    expect(listSourceHealthHistories([], 5)).toEqual({});
   });
 });
