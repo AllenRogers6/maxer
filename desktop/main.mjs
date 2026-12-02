@@ -1,3 +1,4 @@
+// oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
 // oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, nativeTheme, ipcMain, safeStorage, autoUpdater } from 'electron';
 import { spawn } from 'node:child_process';
