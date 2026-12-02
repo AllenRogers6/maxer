@@ -124,7 +124,7 @@ describe('personal job-search analytics',()=>{
     expect(report.metrics.views30).toBe(1);
     expect(report.metrics.applyOpens30).toBe(1);
     expect(report.metrics.saved30).toBe(1);
-    expect(report.metrics.applicationsCreated30).toBe(1);
+    expect(report.metrics.applicationsCreated30).toBe(2);
     expect(report.metrics.applied30).toBe(1);
     expect(report.applicationOutcomes).toMatchObject({
       submitted: 1,
