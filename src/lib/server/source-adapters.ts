@@ -1,13 +1,10 @@
-import {
-  fetchGreenhouse,
-  fetchLever,
-  type RemoteJob,
-  type SourceConfig,
-  type SourceFetchDiagnostics,
-  type SourceKind,
-  type SourceSearchOptions
+import type {
+  RemoteJob,
+  SourceConfig,
+  SourceFetchDiagnostics,
+  SourceKind,
+  SourceSearchOptions
 } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchHimalayas, fetchJooble, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchPersonio, fetchWorkday } from './sources-additional.js';
 import type { SourceAdapter } from './source-adapter.js';
 
 const JOB_READ_CAPABILITIES = [
@@ -27,7 +24,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 1,
-    fetch: (config, _options, diagnostics) => fetchGreenhouse(config, diagnostics)
+    fetch: async (config, _options, diagnostics) => (await import('./sources.js')).fetchGreenhouse(config, diagnostics)
   },
   lever: {
     kind: 'lever',
@@ -38,7 +35,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 10,
-    fetch: (config, _options, diagnostics) => fetchLever(config, diagnostics)
+    fetch: async (config, _options, diagnostics) => (await import('./sources.js')).fetchLever(config, diagnostics)
   },
   ashby: {
     kind: 'ashby',
@@ -49,7 +46,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 1,
-    fetch: (config) => fetchAshby(config)
+    fetch: async (config) => (await import('./sources-additional.js')).fetchAshby(config)
   },
   smartrecruiters: {
     kind: 'smartrecruiters',
@@ -60,7 +57,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 5,
-    fetch: (config, options, diagnostics) => fetchSmartRecruiters(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-additional.js')).fetchSmartRecruiters(config, options, diagnostics)
   },
   jobicy: {
     kind: 'jobicy',
@@ -71,7 +68,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 6,
     maxPages: 1,
-    fetch: (config, options) => fetchJobicy(config, options)
+    fetch: async (config, options) => (await import('./sources-additional.js')).fetchJobicy(config, options)
   },
   himalayas: {
     kind: 'himalayas',
@@ -82,7 +79,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 3,
     maxPages: 6,
-    fetch: (config, options, diagnostics) => fetchHimalayas(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-additional.js')).fetchHimalayas(config, options, diagnostics)
   },
   remoteok: {
     kind: 'remoteok',
@@ -93,7 +90,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 6,
     maxPages: 1,
-    fetch: (config) => fetchRemoteOk(config)
+    fetch: async (config) => (await import('./sources-additional.js')).fetchRemoteOk(config)
   },
   adzuna: {
     kind: 'adzuna',
@@ -104,7 +101,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 10,
-    fetch: (config, options, diagnostics) => fetchAdzuna(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-additional.js')).fetchAdzuna(config, options, diagnostics)
   },
   usajobs: {
     kind: 'usajobs',
@@ -115,7 +112,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 10,
-    fetch: (config, options, diagnostics) => fetchUsaJobs(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-additional.js')).fetchUsaJobs(config, options, diagnostics)
   },
   jooble: {
     kind: 'jooble',
@@ -126,7 +123,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 6,
     maxPages: 6,
-    fetch: (config, options, diagnostics) => fetchJooble(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-additional.js')).fetchJooble(config, options, diagnostics)
   },
   careeronestop: {
     kind: 'careeronestop',
@@ -137,7 +134,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 6,
     maxPages: 6,
-    fetch: (config, options, diagnostics) => fetchCareerOneStop(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-additional.js')).fetchCareerOneStop(config, options, diagnostics)
   },
   breezy: {
     kind: 'breezy',
@@ -148,7 +145,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 6,
     maxPages: 1,
-    fetch: (config) => fetchBreezy(config)
+    fetch: async (config) => (await import('./sources-additional.js')).fetchBreezy(config)
   },
   recruitee: {
     kind: 'recruitee',
@@ -159,7 +156,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 6,
     maxPages: 1,
-    fetch: (config) => fetchRecruitee(config)
+    fetch: async (config) => (await import('./sources-additional.js')).fetchRecruitee(config)
   },
   teamtailor: {
     kind: 'teamtailor',
@@ -170,7 +167,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 6,
     maxPages: 1,
-    fetch: (config) => fetchTeamtailor(config)
+    fetch: async (config) => (await import('./sources-additional.js')).fetchTeamtailor(config)
   },
   workable: {
     kind: 'workable',
@@ -181,7 +178,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4,
     maxPages: 1,
-    fetch: (config) => fetchWorkable(config)
+    fetch: async (config) => (await import('./sources-additional.js')).fetchWorkable(config)
   },
   personio: {
     kind: 'personio',
@@ -192,7 +189,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4,
     maxPages: 1,
-    fetch: (config) => fetchPersonio(config)
+    fetch: async (config) => (await import('./sources-additional.js')).fetchPersonio(config)
   },
   workday: {
     kind: 'workday',
@@ -203,7 +200,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4,
     maxPages: 5,
-    fetch: (config, options, diagnostics) => fetchWorkday(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-additional.js')).fetchWorkday(config, options, diagnostics)
   },
   bamboohr: {
     kind: 'bamboohr', label: 'BambooHR public careers feed', accessType: 'employer_ats', endpointHost: 'bamboohr.com',
