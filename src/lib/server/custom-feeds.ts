@@ -388,7 +388,7 @@ export function addCustomFeed(input: {
       now
     );
   } catch (error) {
-    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This feed URL is already configured.');
+    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This feed URL is already configured.', { cause: error });
     throw error;
   }
   if (input.initialTest) {
