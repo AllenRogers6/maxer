@@ -610,7 +610,7 @@ export function createResumeTailoring(
   const postingHash = createHash('sha256').update(JSON.stringify([
     job.title, job.employerName, job.locationText ?? '', job.descriptionText ?? '', job.manualUrl ?? ''
   ])).digest('hex');
-  const cacheTemplate = template + ':' + intensity;
+  const cacheTemplate = template + ':' + intensity + ':profile-records-v1';
   const cached = getDatabase().sqlite.prepare(
     'SELECT content_json AS contentJson, analysis_json AS analysisJson FROM resume_tailoring_cache WHERE profile_hash = ? AND posting_hash = ? AND template = ?'
   ).get(profileHash, postingHash, cacheTemplate) as { contentJson: string; analysisJson: string } | undefined;
