@@ -11,7 +11,8 @@ This project follows the principles of [Keep a Changelog](https://keepachangelog
 - Restored the local AI model-catalog lookup used by hardware-based model recommendations. Added a guarded lookup that fails with a clear error if a catalog ID is missing.
 
 ### Changed
-- Added end-user installation instructions for the currently published portable release formats to the README.
+- Documented native installer and portable archive installation paths in the README and desktop guide.
+- Configured release builds to publish native Windows, Linux, and macOS installers alongside portable archives, with SHA-256 checksums.
 
 ### Release readiness
-- Cross-platform release builds, installer packaging, security review, performance profiling, UI review, and full regression verification are still pending. Do not treat this unreleased section as evidence that a production release has passed validation.
+- Native installer builds and install/launch checks on each target OS and architecture remain pending. Performance profiling and final release verification also remain outstanding. The release workflow does not configure code signing or macOS notarization. Do not treat this unreleased section as evidence that a production release has passed validation.
