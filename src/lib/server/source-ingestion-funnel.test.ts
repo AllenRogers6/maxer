@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addSource, getSourceIngestionStats, getSourceIngestionStatsForSources, listSourceHealthHistory, listSourceHealthHistories } from './jobs.js';
+import { addSource, getSourceIngestionStats, getSourceIngestionStatsForSources, listSourceHealthHistory, listSourceHealthHistories, MAX_SOURCE_HEALTH_EVENTS, pruneSourceHealthEvents } from './jobs.js';
 import { getSourceAccessPolicies, getSourceAccessPolicy } from './source-access.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -90,4 +90,25 @@ describe('source ingestion funnel metrics', () => {
       "SELECT COUNT(*) AS count FROM source_access_capabilities WHERE policy_id = ? AND capability = 'jobs.fetch_details'"
     ).get(policy.id)).toEqual({ count: 1 });
   });
+  it('prunes managed source history to the newest bounded set', () => {
+    const first = addSource({ kind: 'greenhouse', displayName: 'Retention source one', identifier: 'retention-source-one' });
+    const second = addSource({ kind: 'lever', displayName: 'Retention source two', identifier: 'retention-source-two' });
+    const client = getDatabase().sqlite;
+    const insert = client.prepare(
+      "INSERT INTO source_health_events (source_configuration_id, status, started_at, completed_at, duration_ms, jobs_returned) VALUES (?, 'success', ?, ?, 1, 0)"
+    );
+    for (let index = 0; index < 5; index += 1) {
+      const timestamp = new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString();
+      insert.run(index % 2 === 0 ? first.id : second.id, timestamp, timestamp);
+    }
+
+    pruneSourceHealthEvents(3);
+    const retained = client.prepare('SELECT id FROM source_health_events ORDER BY id').all() as Array<{ id: number }>;
+    expect(retained).toHaveLength(3);
+    expect(retained.map((row) => row.id)).toEqual([3, 4, 5]);
+    expect(() => pruneSourceHealthEvents(0)).not.toThrow();
+    expect(MAX_SOURCE_HEALTH_EVENTS).toBe(12_000);
+  });
+
+
 });
