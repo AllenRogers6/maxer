@@ -33,7 +33,7 @@ jobs:
             platform: linux-x64
             node_file: node
             archive: maxer-linux-x64.tar.gz
-          - runner: macos-latest
+          - runner: macos-26
             platform: macos-arm64
             node_file: node
             archive: maxer-macos-arm64.tar.gz
