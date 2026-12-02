@@ -48,39 +48,56 @@ async function captureVisual(page: Page, testInfo: TestInfo, name: string): Prom
 async function auditAccessibleNames(page: Page, route: string): Promise<void> {
   const issues = await page.evaluate(() => {
     const failures: string[] = [];
-    const interactive = document.querySelectorAll<HTMLElement>(
-      'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"]'
-    );
-    for (const element of interactive) {
-      if (element.getClientRects().length === 0) continue;
-      const clone = element.cloneNode(true) as HTMLElement;
-      clone.querySelectorAll('[aria-hidden="true"]').forEach((child) => child.remove());
-      const labelledBy = element.getAttribute('aria-labelledby')?.split(/\\s+/).filter(Boolean) ?? [];
-      const referencedName = labelledBy.map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
-      const labels = (element as HTMLInputElement).labels;
-      const associatedName = labels ? Array.from(labels).map((label) => label.textContent?.trim() ?? '').join(' ').trim() : '';
-      const name = [
-        element.getAttribute('aria-label')?.trim(),
-        referencedName,
-        associatedName,
-        clone.textContent?.replace(/\\s+/g, ' ').trim(),
-        element.getAttribute('title')?.trim(),
-        (element as HTMLInputElement).value?.trim()
-      ].find((value) => Boolean(value));
-      if (!name) failures.push('Interactive element has no accessible name: ' + element.outerHTML.slice(0, 180));
-      for (const attribute of ['aria-labelledby', 'aria-describedby']) {
-        const ids = element.getAttribute(attribute)?.split(/\\s+/).filter(Boolean) ?? [];
-        for (const id of ids) if (!document.getElementById(id)) failures.push('Missing ' + attribute + ' target #' + id);
+    const disclosures = Array.from(document.querySelectorAll<HTMLDetailsElement>('details'));
+    const disclosureStates = disclosures.map((details) => details.open);
+    disclosures.forEach((details) => { details.open = true; });
+
+    try {
+      const idCounts = new Map<string, number>();
+      document.querySelectorAll('[id]').forEach((element) => {
+        const id = element.id;
+        idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+      });
+      for (const [id, count] of idCounts) {
+        if (count > 1) failures.push('Duplicate id "' + id + '" appears ' + count + ' times.');
       }
+
+      const interactive = document.querySelectorAll<HTMLElement>(
+        'button, a[href], summary, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="tab"]'
+      );
+      for (const element of interactive) {
+        if (element.getClientRects().length === 0) continue;
+        const clone = element.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll('[aria-hidden="true"]').forEach((child) => child.remove());
+        const labelledBy = element.getAttribute('aria-labelledby')?.split(/\\s+/).filter(Boolean) ?? [];
+        const referencedName = labelledBy.map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
+        const labels = (element as HTMLInputElement).labels;
+        const associatedName = labels ? Array.from(labels).map((label) => label.textContent?.trim() ?? '').join(' ').trim() : '';
+        const name = [
+          element.getAttribute('aria-label')?.trim(),
+          referencedName,
+          associatedName,
+          clone.textContent?.replace(/\\s+/g, ' ').trim(),
+          element.getAttribute('title')?.trim(),
+          (element as HTMLInputElement).value?.trim()
+        ].find((value) => Boolean(value));
+        if (!name) failures.push('Interactive element has no accessible name: ' + element.outerHTML.slice(0, 180));
+        for (const attribute of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns']) {
+          const ids = element.getAttribute(attribute)?.split(/\\s+/).filter(Boolean) ?? [];
+          for (const id of ids) if (!document.getElementById(id)) failures.push('Missing ' + attribute + ' target #' + id);
+        }
+      }
+
+      document.querySelectorAll('img').forEach((image) => {
+        if (!image.hasAttribute('alt')) failures.push('Image is missing an alt attribute: ' + image.outerHTML.slice(0, 180));
+      });
+
+      const main = document.querySelector('main');
+      if (!main) failures.push('Page is missing its main landmark.');
+      else if (main.querySelectorAll('h1').length !== 1) failures.push('Main landmark must contain exactly one level-one heading.');
+    } finally {
+      disclosures.forEach((details, index) => { details.open = disclosureStates[index] ?? false; });
     }
-
-    document.querySelectorAll('img').forEach((image) => {
-      if (!image.hasAttribute('alt')) failures.push('Image is missing an alt attribute: ' + image.outerHTML.slice(0, 180));
-    });
-
-    const main = document.querySelector('main');
-    if (!main) failures.push('Page is missing its main landmark.');
-    else if (main.querySelectorAll('h1').length !== 1) failures.push('Main landmark must contain exactly one level-one heading.');
 
     return failures;
   });
