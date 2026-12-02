@@ -1282,6 +1282,18 @@ function parseSourceHealthExclusionReasons(value: string | null | undefined): Ar
   return [];
 }
 
+export const MAX_SOURCE_HEALTH_EVENTS = 12_000;
+
+export function pruneSourceHealthEvents(maxEvents = MAX_SOURCE_HEALTH_EVENTS): void {
+  const retain = Number.isSafeInteger(maxEvents)
+    ? Math.max(1, Math.min(MAX_SOURCE_HEALTH_EVENTS, maxEvents))
+    : MAX_SOURCE_HEALTH_EVENTS;
+  getDatabase().sqlite.prepare(`
+    DELETE FROM source_health_events
+    WHERE id NOT IN (SELECT id FROM source_health_events ORDER BY id DESC LIMIT ?)
+  `).run(retain);
+}
+
 export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?: number): SourceHealthHistoryPage {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
   const query = beforeId === undefined
@@ -2725,6 +2737,7 @@ export async function runSearch(input: {
     }
     if (!result.customFeed && 'kind' in result.source && result.source.kind === 'public_page') acknowledgePublicPageCrawl(result.source.id);
   }
+  pruneSourceHealthEvents();
   if (successfulSourceIds.length > 0) {
     const placeholders = successfulSourceIds.map(() => '?').join(', ');
     client.prepare(`
