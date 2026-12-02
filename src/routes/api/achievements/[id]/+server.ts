@@ -50,9 +50,9 @@ export const DELETE: RequestHandler = ({ locals, params }) => {
     }
     return json({ ok: true });
   } catch (cause) {
-    const status = cause instanceof AchievementLibraryError ? cause.status : 400;
-    return json({
-      error: cause instanceof Error ? cause.message : 'Achievement could not be deleted.'
-    }, { status });
+    if (cause instanceof AchievementLibraryError) {
+      return json({ error: cause.message }, { status: cause.status });
+    }
+    return json({ error: 'Achievement could not be deleted.' }, { status: 500 });
   }
 };
