@@ -43,6 +43,36 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
+function makeMultiPagePdf(pageCount: number): ArrayBuffer {
+  const pageIds = Array.from({ length: pageCount }, (_, index) => 3 + index * 2);
+  const fontId = 3 + pageCount * 2;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [' + pageIds.map((id) => id + ' 0 R').join(' ') + '] /Count ' + pageCount + ' >>'
+  ];
+  for (let index = 0; index < pageCount; index += 1) {
+    const pageId = pageIds[index]!;
+    const contentId = pageId + 1;
+    const stream = 'BT /F1 12 Tf 72 740 Td (Resume page ' + (index + 1) + ') Tj ET';
+    objects.push(
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ' + fontId + ' 0 R >> >> /Contents ' + contentId + ' 0 R >>',
+      '<< /Length ' + Buffer.byteLength(stream) + ' >>\\nstream\\n' + stream + '\\nendstream'
+    );
+  }
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  let output = '%PDF-1.7\\n';
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(output, 'binary'));
+    output += (index + 1) + ' 0 obj\\n' + objects[index] + '\\nendobj\\n';
+  }
+  const xrefOffset = Buffer.byteLength(output, 'binary');
+  output += 'xref\\n0 ' + (objects.length + 1) + '\\n0000000000 65535 f \\n';
+  for (const offset of offsets.slice(1)) output += String(offset).padStart(10, '0') + ' 00000 n \\n';
+  output += 'trailer\\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\\nstartxref\\n' + xrefOffset + '\\n%%EOF\\n';
+  return toArrayBuffer(Buffer.from(output, 'binary'));
+}
+
 function makePdf(lines: string[]): ArrayBuffer {
   const escape = (value: string) => value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
   const commands = ['BT', '/F1 12 Tf', '72 740 Td'];
@@ -394,7 +424,7 @@ describe('private resume document API', () => {
   });
 
   it('rejects PDFs above the supported page count', async () => {
-    const pdf = makePdf(Array.from({ length: 26 }, (_, index) => 'Resume page ' + (index + 1)));
+    const pdf = makeMultiPagePdf(26);
     const uploaded = await uploadResume(event('POST', '/api/resumes', {
       body: multipart(new File([pdf], 'too-many-pages.pdf', { type: 'application/pdf' }))
     }));
