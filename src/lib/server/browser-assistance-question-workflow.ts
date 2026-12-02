@@ -1409,8 +1409,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   if (schema) {
     let schemaMatches = 0;
     for (const control of questionControls) {
-      const names = [control.name, control.id].filter(Boolean);
-      const matches = schema.fields.filter((field) => names.includes(field.name));
+      const names = new Set([control.name, control.id].filter(Boolean));
+      const matches = schema.fields.filter((field) => names.has(field.name));
       if (matches.length !== 1) continue;
       const schemaField = matches[0];
       if (!schemaField) continue;
