@@ -42,6 +42,13 @@ function seedWorkspace(): void {
   const client = getDatabase().sqlite;
   const now = new Date().toISOString();
   client.prepare('INSERT INTO owners (id, password_hash, created_at) VALUES (1, ?, ?)').run('not-exported', now);
+  client.prepare(
+    'INSERT INTO achievement_library (id, owner_id, title, category, context, action, result, status, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(
+    'export-achievement-record', 'Reduced order-processing delays', 'work',
+    'During a busy seasonal period.', 'Reviewed the handoff process and updated the team checklist.',
+    'Reduced avoidable handoff mistakes.', 'reviewed', now, now
+  );
   client.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
   client.prepare('INSERT INTO career_assessments (id, answers_json, interest_profile_json, matches_json, created_at) VALUES (?, ?, ?, ?, ?)')
     .run('export-career-assessment', JSON.stringify({ ratings: { r1: 5, i1: 4 } }), JSON.stringify({ R: 5, I: 4, A: 2, S: 2, E: 2, C: 3 }), JSON.stringify([{ soc: '15-1252', title: 'Software Developers', matchScore: 82 }]), now);
@@ -179,12 +186,18 @@ describe('workspace data management', () => {
     ).run(reusableQuestionKey, reusableAnswerCiphertext, timestamp, timestamp, timestamp);
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 34 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 35 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
     expect(JSON.stringify(result.data.career_assessments)).toContain('export-career-assessment');
     expect(result.data.career_workspaces).toHaveLength(1);
+    expect(result.data.achievement_library).toHaveLength(1);
+    expect(result.data.achievement_library![0]).toMatchObject({
+      id: 'export-achievement-record',
+      title: 'Reduced order-processing delays',
+      status: 'reviewed'
+    });
     expect(result.data.coming_up_items).toHaveLength(1);
     expect(result.data.coming_up_items![0]).toMatchObject({ id: 'export-coming-up-item', kind: 'personal_event', title: 'Call career counselor' });
     expect(result.data.job_decision_events).toHaveLength(1);
@@ -339,6 +352,7 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.career_assessments).toBe(1);
     expect(result.deletedCounts.coming_up_items).toBe(1);
     expect(result.deletedCounts.career_workspaces).toBe(1);
+    expect(result.deletedCounts.achievement_library).toBe(1);
     expect(result.deletedCounts.career_learning_resources).toBe(1);
     expect(result.deletedCounts.career_learning_recommendation_preferences).toBe(1);
     expect(result.deletedCounts.custom_boards).toBe(1);
@@ -378,7 +392,7 @@ describe('workspace data management', () => {
     expect(ownerExists()).toBe(false);
 
     for (const table of [
-      'owners', 'sessions', 'preferences', 'career_assessments', 'coming_up_items', 'career_workspaces', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feed_health_events', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'career_assessments', 'coming_up_items', 'career_workspaces', 'achievement_library', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feed_health_events', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_decision_events', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_documents', 'application_submission_runs', 'application_submission_email_evidence', 'application_reply_proposals', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_builder_documents', 'resume_builder_designs', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
