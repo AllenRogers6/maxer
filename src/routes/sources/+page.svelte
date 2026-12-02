@@ -1499,7 +1499,7 @@
                     {:else}
                       <p class="fine-print">No check history yet. Use Preview to test this feed.</p>
                     {/if}
-                    {#if feedHistories[feed.id]?.error}<p class="error" role="alert">{feedHistories[feed.id].error}</p>{/if}
+                    {#if feedHistories[feed.id]?.error}<p class="error" role="alert">{feedHistories[feed.id]?.error}</p>{/if}
                     {#if feedHistories[feed.id]?.hasMore}
                       <button class="secondary" type="button" disabled={feedHistories[feed.id]?.loading} onclick={() => loadMoreFeedHistory(feed.id)}>{feedHistories[feed.id]?.loading ? 'Loading…' : 'Load older checks'}</button>
                     {/if}
