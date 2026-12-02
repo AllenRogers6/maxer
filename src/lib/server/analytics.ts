@@ -139,7 +139,7 @@ function applicationOutcomeAnalytics(): ApplicationOutcomeAnalytics {
     withdrawalHistory: number;
   }>;
 
-  const submittedStatuses = new Set(['applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn','closed']);
+  const submittedStatuses = new Set(['applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn']);
   const responseStatuses = new Set(['assessment','interview_requested','interview_scheduled','offer','rejected']);
   const interviewStatuses = new Set(['interview_requested','interview_scheduled']);
   const submittedRows = rows.filter((row) => Boolean(row.appliedAt) || Number(row.submittedHistory) === 1 || submittedStatuses.has(row.status));
@@ -173,7 +173,7 @@ function applicationOutcomeAnalytics(): ApplicationOutcomeAnalytics {
     withdrawals: withdrawals.length,
     responseRate: rate(responses.length, submittedRows.length),
     interviewRate: rate(interviews.length, submittedRows.length),
-    offerRate: rate(offers.length, interviews.length),
+    offerRate: rate(offers.length, submittedRows.length),
     medianDaysToResponse: median(responseDays),
     medianDaysToInterview: median(interviewDays)
   };
