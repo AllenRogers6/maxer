@@ -40,16 +40,16 @@ See the [development guide](docs/development.md) for test commands and optional 
 
 ## Install a release
 
-Download the release artifact for your operating system and CPU architecture from the [GitHub Releases](https://github.com/AllenRogers6/maxer/releases) page. Verify the release notes and published checksums before installing.
+Download the release for your operating system and CPU architecture from the [GitHub Releases](https://github.com/AllenRogers6/maxer/releases) page. Review the release notes and verify the downloaded files against the published `SHA256SUMS` file before installing. Native installers and portable archives are published together when the platform build succeeds.
 
-- **Windows x64:** download the Windows ZIP, extract it to a user-writable folder, and run `Start-Maxer.cmd`.
-- **Linux x64:** download the Linux tarball, extract it, and run `./start-maxer.sh`. A supported Secret Service keyring or KWallet is required for desktop database-key storage.
-- **macOS Apple silicon:** download the macOS ARM64 tarball, extract it, and open `Start-Maxer.command`. macOS may require approving the downloaded application in Privacy & Security.
-- **macOS Intel:** download the macOS x64 tarball, extract it, and open `Start-Maxer.command`.
+- **Windows x64:** run the NSIS `.exe` installer and follow its prompts, or extract the Windows ZIP to a user-writable folder and run `Start-Maxer.cmd`.
+- **Linux x64:** run the AppImage after making it executable (`chmod +x ./<file>.AppImage`), install the Arch package with `sudo pacman -U ./<file>.pacman`, or extract the portable tarball and run `./start-maxer.sh`. A supported Secret Service keyring or KWallet is required for desktop database-key storage.
+- **macOS Apple silicon:** open the ARM64 DMG and move Maxer to Applications, or extract the ARM64 tarball and open `Start-Maxer.command`.
+- **macOS Intel:** open the x64 DMG and move Maxer to Applications, or extract the x64 tarball and open `Start-Maxer.command`.
 
 The portable release bundles include their Node.js runtime and Playwright Chromium. Keep the extracted application directory together; do not move or delete files inside it. Maxer stores its workspace separately in the operating system's application-data directory. Back up that data before upgrading or moving to another computer.
 
-If your release provides a native desktop installer instead, use the platform-specific installer and follow its prompts. Do not install artifacts built for a different operating system or CPU architecture.
+Native desktop packages are built on their target operating systems. Code signing and macOS notarization are not configured as release prerequisites, so follow any operating-system trust prompts and verify checksums before running downloaded files. Do not install artifacts built for a different operating system or CPU architecture.
 
 See [release notes and changes](CHANGELOG.md), [desktop requirements](docs/desktop.md), and [backup and restore](docs/backup-restore.md) before upgrading.
 
