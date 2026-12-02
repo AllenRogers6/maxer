@@ -281,11 +281,12 @@ try {
   await expect(editPdfButton).toHaveAttribute('aria-pressed', 'false');
 
   const responsiveRoutes = [...routes, ...dynamicRoutes];
-  for (const responsiveViewport of [
+  const responsiveViewports = [
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
     { width: 320, height: 720 }
-  ]) {
+  ];
+  for (const responsiveViewport of responsiveViewports) {
     await page.setViewportSize(responsiveViewport);
     for (const route of responsiveRoutes) {
       const response = await page.goto(new URL(route, origin).toString());
@@ -335,7 +336,7 @@ try {
   }
 
   expect(rendererErrors, 'uncaught renderer errors during packaged route and interaction smoke').toEqual([]);
-  process.stdout.write('Packaged Electron smoke test passed: account setup, all 31 route pages, the PDF.js preview/edit toggle, and 87 responsive route/viewport combinations.\n');
+  process.stdout.write('Packaged Electron smoke test passed: account setup, ' + (routes.length + dynamicRoutes.length) + ' route pages, the PDF.js preview/edit toggle, and ' + (responsiveRoutes.length * responsiveViewports.length) + ' responsive route/viewport combinations.\n');
 } catch (error) {
   failed = true;
   throw error;
