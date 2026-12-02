@@ -307,17 +307,19 @@ export async function previewCustomFeed(input: {
   return { detectedFormat: format, jobs: jobs.slice(0, 500) };
 }
 
-export async function fetchCustomFeedJobs(feed: CustomFeed): Promise<RemoteJob[]> {
+export async function fetchCustomFeedJobs(feed: CustomFeed): Promise<{
+  jobs: RemoteJob[];
+  detectedFormat: CustomFeedDetectedFormat;
+}> {
   const current = getCustomFeed(feed.id);
   if (!current || !current.enabled || !current.accessConfirmed) throw new Error('This custom feed is not enabled or permission-confirmed.');
   const denied = current.permissions.filter((item) => !item.allowed).map((item) => item.capability);
   if (denied.length) throw new Error('Custom feed permissions block these operations: ' + denied.join(', ') + '.');
-  const result = await previewCustomFeed({
+  return previewCustomFeed({
     feedUrl: current.feedUrl,
     feedFormat: current.feedFormat,
     displayName: current.displayName
   });
-  return result.jobs;
 }
 
 const SELECT_FEEDS = `SELECT id, display_name AS displayName, feed_url AS feedUrl,
