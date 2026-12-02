@@ -58,7 +58,7 @@ try {
     await copyFile(join(root, 'release', 'start-maxer.sh'), join(bundleDir, 'start-maxer.sh'));
     await copyFile(join(root, 'release', 'Start-Maxer.command'), join(bundleDir, 'Start-Maxer.command'));
 
-    const scriptFiles = ['start.mjs', 'desktop.mjs', 'database-key.mjs', 'backup.mjs', 'restore.mjs'];
+    const scriptFiles = ['start.mjs', 'desktop.mjs', 'database-key.mjs', 'backup-restore-utils.mjs', 'backup.mjs', 'restore.mjs'];
     await mkdir(join(bundleDir, 'scripts'), { recursive: true });
     for (const file of scriptFiles) {
       await copyFile(join(root, 'scripts', file), join(bundleDir, 'scripts', file));
