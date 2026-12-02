@@ -3227,7 +3227,7 @@ describe('application form structural progress detection', () => {
 describe('page-context combobox value readers', () => {
   it('does not call a Node-side helper from Playwright evaluate callbacks', () => {
     const source = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
-    expect(source).not.toContain('selectedBrowserComboboxValue' + '(element)');
+    expect(source).not.toContain('selectedBrowserComboboxValue(element)');
   });
 });
 
