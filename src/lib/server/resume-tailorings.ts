@@ -193,14 +193,17 @@ function prioritizeProfileRecords(
   }
 
   const text = changedUnits ? arranged.map((item) => item.text).join('\n\n') : value;
-  const evidence = arranged.slice(0, 80).map((item, index) => ({
-    section,
-    ...(sourceIds.get(section + ':' + item.originalIndex) ? { sourceEntryId: sourceIds.get(section + ':' + item.originalIndex) } : {}),
-    text: item.text,
-    relevanceScore: Math.round(item.score * 100) / 100,
-    matchedRequirements: item.matched,
-    priority: index + 1
-  }));
+  const evidence = arranged.slice(0, 80).map((item, index) => {
+    const sourceEntryId = sourceIds.get(section + ':' + item.originalIndex);
+    return {
+      section,
+      ...(sourceEntryId ? { sourceEntryId } : {}),
+      text: item.text,
+      relevanceScore: Math.round(item.score * 100) / 100,
+      matchedRequirements: item.matched,
+      priority: index + 1
+    };
+  });
   return { text, evidence, changedUnits };
 }
 
@@ -612,11 +615,11 @@ export function createResumeTailoring(
   const job = getJob(jobId);
   const profile = getConfirmedResumeProfile();
   if (!profile) throw new ResumeTailoringError('Confirm a resume profile before tailoring it to a job.', 409);
-  const profileHash = createHash('sha256').update(JSON.stringify(profile)).digest('hex');
+  const profileHash = createHash('sha256').update(JSON.stringify(profile) + '\0profile-records-v1').digest('hex');
   const postingHash = createHash('sha256').update(JSON.stringify([
     job.title, job.employerName, job.locationText ?? '', job.descriptionText ?? '', job.manualUrl ?? ''
   ])).digest('hex');
-  const cacheTemplate = template + ':' + intensity + ':profile-records-v1';
+  const cacheTemplate = template + ':' + intensity;
   const cached = getDatabase().sqlite.prepare(
     'SELECT content_json AS contentJson, analysis_json AS analysisJson FROM resume_tailoring_cache WHERE profile_hash = ? AND posting_hash = ? AND template = ?'
   ).get(profileHash, postingHash, cacheTemplate) as { contentJson: string; analysisJson: string } | undefined;
