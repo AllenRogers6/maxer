@@ -416,7 +416,7 @@
         <textarea id="profile-summary" bind:value={profileDraft.summary} rows="4" maxlength="5000"></textarea>
         <label for="profile-skills">Skills</label>
         <ProfileSkillsEditor bind:value={profileDraft.skills} bind:valid={profileSkillsValid} disabled={busy} />
-        <label>Work history</label>
+        <h3>Work history</h3>
         <ProfileExperienceEditor bind:value={profileDraft.experience} bind:valid={profileExperienceValid} disabled={busy} />
         <label for="profile-education">Education</label>
         <textarea id="profile-education" bind:value={profileDraft.education} rows="5" maxlength="8000"></textarea>
