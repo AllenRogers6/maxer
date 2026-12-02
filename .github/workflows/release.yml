@@ -61,7 +61,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libfribidi0 libharfbuzz0b libraqm0
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 libsecret-1-0 libfribidi0 libharfbuzz0b libraqm0
 
       - name: Install macOS text-shaping libraries
         if: runner.os == 'macOS'
@@ -115,6 +115,27 @@ jobs:
 
       - name: Build native desktop installers
         run: npm run desktop:dist
+
+      - name: Run desktop helper tests
+        run: npm run test:desktop
+
+      - name: Launch packaged desktop smoke test (Linux and macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" npm run test:desktop:smoke
+          else
+            npm run test:desktop:smoke
+          fi
+
+      - name: Launch packaged desktop smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run test:desktop:smoke *>&1 | Tee-Object -FilePath desktop-smoke.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify generated PDF fallback fonts are in portable assets
         shell: bash
