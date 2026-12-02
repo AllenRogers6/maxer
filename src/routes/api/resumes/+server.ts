@@ -9,14 +9,41 @@ export const GET: RequestHandler = ({ locals }) => {
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  const maxRequestBytes = MAX_RESUME_BYTES + 1024 * 1024;
   const contentLength = request.headers.get('content-length');
-  if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > MAX_RESUME_BYTES + 64 * 1024) {
+  if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > maxRequestBytes) {
     return json({ error: 'Resume files must be 10 MiB or smaller.' }, { status: 413 });
   }
 
+  const reader = request.body?.getReader();
+  if (!reader) return json({ error: 'Upload must be a valid multipart form.' }, { status: 400 });
+  const chunks: Uint8Array[] = [];
+  let requestBytes = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      requestBytes += chunk.value.byteLength;
+      if (requestBytes > maxRequestBytes) {
+        await reader.cancel();
+        return json({ error: 'Resume files must be 10 MiB or smaller.' }, { status: 413 });
+      }
+      chunks.push(chunk.value);
+    }
+  } catch {
+    return json({ error: 'Upload could not be read.' }, { status: 400 });
+  }
+
+  const headers = new Headers(request.headers);
+  headers.delete('content-length');
   let form: FormData;
   try {
-    form = await request.formData();
+    const boundedRequest = new Request(request.url, {
+      method: 'POST',
+      headers,
+      body: Buffer.concat(chunks)
+    });
+    form = await boundedRequest.formData();
   } catch {
     return json({ error: 'Upload must be a valid multipart form.' }, { status: 400 });
   }
