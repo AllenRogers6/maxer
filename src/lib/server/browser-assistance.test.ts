@@ -3091,7 +3091,9 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain("getApplicationCapabilityStatus(applicationId, 'attach_documents')");
     expect(source).toContain("getApplicationCapabilityStatus(applicationId, 'submit')");
     expect(source).toMatch(/getApplicationSubmissionPreview\(\s*activeQueue\.sessionId,\s*activeQueue\.itemId/);
-    expect(source).toMatch(/submissionPreview\.canSubmit\s*&&\s*!submissionPreview\.requiresManualReview/);
+    expect(source).toContain("if (submissionPreview.canSubmit && typeof submissionPreview.approvalToken === 'string'");
+    expect(source).toContain('!submissionPreview.requiresManualReview');
+    expect(source).toContain('!submissionPreview.requiresApiSubmissionConfirmation');
     expect(source).toContain('approveAndSubmitApplication({');
     expect(source).toContain('confirmed: true');
     expect(source).toContain('manualReviewConfirmed: true');
