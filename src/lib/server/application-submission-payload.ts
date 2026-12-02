@@ -311,35 +311,38 @@ export function createSubmissionPayloadSnapshotFromRequest(
   return { ...snapshot, fingerprint: createSubmissionPayloadFingerprint(snapshot) };
 }
 
+function rejectSubmissionPayload(reason: string): SubmissionPayloadComparison {
+  return { matched: false, reason };
+}
+
 export function compareSubmissionPayloadRequest(
   request: SubmissionPayloadRequest,
   expected: SubmissionPayloadSnapshot,
   secretHex: string,
   platformId?: ApplicationAdapterId
 ): SubmissionPayloadComparison {
-  const reject = (reason: string): SubmissionPayloadComparison => ({ matched: false, reason });
-  if (!/^[a-f0-9]{64}$/i.test(secretHex)) return reject('The submission payload verification key is invalid.');
+  if (!/^[a-f0-9]{64}$/i.test(secretHex)) return rejectSubmissionPayload('The submission payload verification key is invalid.');
   if (!expected || expected.method !== 'POST' || !expected.entries.length || expected.entries.length > MAX_SUBMISSION_ENTRIES ||
       expected.fingerprint !== createSubmissionPayloadFingerprint(expected)) {
-    return reject('The reviewed form payload snapshot is incomplete or invalid.');
+    return rejectSubmissionPayload('The reviewed form payload snapshot is incomplete or invalid.');
   }
-  if (request.body.length > MAX_SUBMISSION_BODY_BYTES) return reject('The outgoing application payload exceeds the verification limit.');
-  if (request.method.toUpperCase() !== expected.method) return reject('The outgoing request method differs from the reviewed form.');
+  if (request.body.length > MAX_SUBMISSION_BODY_BYTES) return rejectSubmissionPayload('The outgoing application payload exceeds the verification limit.');
+  if (request.method.toUpperCase() !== expected.method) return rejectSubmissionPayload('The outgoing request method differs from the reviewed form.');
   let actualUrl: URL;
   let expectedUrl: URL;
   try {
     actualUrl = new URL(request.url);
     expectedUrl = new URL(expected.action);
   } catch {
-    return reject('The outgoing application request URL is invalid.');
+    return rejectSubmissionPayload('The outgoing application request URL is invalid.');
   }
-  if (actualUrl.href !== expectedUrl.href) return reject('The outgoing request destination differs from the reviewed form action.');
+  if (actualUrl.href !== expectedUrl.href) return rejectSubmissionPayload('The outgoing request destination differs from the reviewed form action.');
   const mediaType = normalizedContentType(request.contentType);
-  if (mediaType !== expected.enctype) return reject('The outgoing request encoding differs from the reviewed form.');
+  if (mediaType !== expected.enctype) return rejectSubmissionPayload('The outgoing request encoding differs from the reviewed form.');
   if (expected.rawBodyFingerprint &&
       (!isLikelyFinalApplicationApiPath(actualUrl.href, platformId) ||
        hmac(Buffer.from(secretHex, 'hex'), request.body) !== expected.rawBodyFingerprint)) {
-    return reject('The outgoing API request body bytes differ from the blocked and reviewed payload.');
+    return rejectSubmissionPayload('The outgoing API request body bytes differ from the blocked and reviewed payload.');
   }
   const parsed = mediaType === 'multipart/form-data'
     ? parseMultipart(request.body, request.contentType)
@@ -348,13 +351,13 @@ export function compareSubmissionPayloadRequest(
       : mediaType === 'application/json'
         ? parseJsonPayload(request.body)
         : null;
-  if (!parsed) return reject('The outgoing request body uses an unsupported or malformed encoding.');
-  if (parsed.length !== expected.entries.length) return reject('The outgoing request contains a different set of form fields.');
+  if (!parsed) return rejectSubmissionPayload('The outgoing request body uses an unsupported or malformed encoding.');
+  if (parsed.length !== expected.entries.length) return rejectSubmissionPayload('The outgoing request contains a different set of form fields.');
   const secret = Buffer.from(secretHex, 'hex');
   const actualEntries = canonicalEntries(fingerprintParsedEntries(parsed, secret));
   const expectedEntries = canonicalEntries(expected.entries);
   if (actualEntries.some((entry, index) => entry !== expectedEntries[index])) {
-    return reject('The outgoing request fields or attachment bytes differ from the reviewed form.');
+    return rejectSubmissionPayload('The outgoing request fields or attachment bytes differ from the reviewed form.');
   }
   return { matched: true, reason: null };
 }
