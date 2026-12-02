@@ -14,6 +14,18 @@ Coverage is recalculated whenever a tailored resume is saved or restored. Each t
 
 "Standard" and "Aggressive keyword emphasis" reorder confirmed skills; neither adds skills. Experience bullets retain their original position and role association. Tailoring and cover-letter evidence maps include stable structured-entry identifiers so each selected requirement can be traced to its source role, bullet, or skill. The summary is preserved rather than appending a fixed keyword sentence.
 
+## Standalone tailoring workspace
+
+Open **Tailor a resume** from Documents or navigate to `/tailor`. The workspace lists saved jobs and jobs in the application history, so a job-specific draft can be created without starting from the job-card action. Each draft is created from the confirmed profile and a saved snapshot of the selected job. The original confirmed profile remains unchanged.
+
+Projects, volunteer experience, and awards are edited as separate records with fields for the entry name, role or issuer, date, and details. Project records also support a link. Entries can be reordered or removed, and imported legacy text remains accessible through the full-text editor. An incomplete structured record must be corrected before the profile can be confirmed.
+
+## Section-level AI enhancement
+
+In a tailored draft, choose one or more populated sections: summary, experience, skills, education, certifications, projects, volunteer experience, awards, or languages. Each section is rewritten independently using its matching source-profile field, the other profile evidence permitted by AI Settings, and the saved job context only when job-description access is enabled. The contact fields and untouched resume sections are not sent. Local AI runs on-device; external AI requires per-request consent.
+
+The existing section-specific validation remains in force: skills may only be reordered, experience structure and claims must remain supported, and other sections must preserve source-backed facts. Results are returned as proposals, not saved automatically. The user compares each proposal with the original and accepts each section separately. Successful section proposals are retained when another selected section fails.
+
 ## Cover letters
 
 The generator normalizes the posting before parsing it, derives missing terms from parsed requirements, and uses confirmed skills and relevant existing experience bullets. It ranks posting requirements against structured profile evidence and builds up to two distinct body paragraphs from the highest-priority requirements with direct evidence; each evidence-map entry retains the stable source-entry ID and source section. The opening names the employer and role and, when evidence exists, the requirements that drew the candidate to the role. The closing also refers to the employer and role. It uses a named recipient only when the posting explicitly identifies one; otherwise it addresses the Hiring Team. Tone can be formal or conversational. The 250/300/350-word choice is a target: when the profile contains insufficient relevant evidence, the letter remains shorter and the UI explains why rather than inventing material.
