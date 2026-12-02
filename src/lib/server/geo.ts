@@ -246,12 +246,15 @@ export function nearbyUsPostalCodes(
   return [...(centerZip ? [centerZip] : []), ...nearby].slice(0, safeLimit);
 }
 
+function degreesToRadians(degrees: number): number {
+  return degrees * Math.PI / 180;
+}
+
 export function distanceMiles(origin: Coordinates, destination: Coordinates): number {
-  const toRadians = (degrees: number) => degrees * Math.PI / 180;
-  const latitudeDelta = toRadians(destination.latitude - origin.latitude);
-  const longitudeDelta = toRadians(destination.longitude - origin.longitude);
-  const originLatitude = toRadians(origin.latitude);
-  const destinationLatitude = toRadians(destination.latitude);
+  const latitudeDelta = degreesToRadians(destination.latitude - origin.latitude);
+  const longitudeDelta = degreesToRadians(destination.longitude - origin.longitude);
+  const originLatitude = degreesToRadians(origin.latitude);
+  const destinationLatitude = degreesToRadians(destination.latitude);
   const rawA = Math.sin(latitudeDelta / 2) ** 2
     + Math.cos(originLatitude) * Math.cos(destinationLatitude) * Math.sin(longitudeDelta / 2) ** 2;
   const a = Math.max(0, Math.min(1, rawA));
