@@ -443,7 +443,10 @@ export function clearDiagnosticEvents(scope?: string): void {
   }
 }
 
-export function getDiagnosticSummary(): {
+export function getDiagnosticSummary(options: {
+  level?: DiagnosticLevel;
+  scope?: string;
+} = {}): {
   total: number;
   byLevel: Record<DiagnosticLevel, number>;
   byScope: Record<string, number>;
@@ -451,21 +454,44 @@ export function getDiagnosticSummary(): {
 } {
   const byLevel: Record<DiagnosticLevel, number> = { debug: 0, info: 0, warn: 0, error: 0, fatal: 0 };
   const byScope: Record<string, number> = {};
+  const matches = (event: DiagnosticEvent) =>
+    (!options.level || event.level === options.level) &&
+    (!options.scope || event.scope === options.scope);
   try {
     const client = getDatabase().sqlite;
-    const total = client.prepare('SELECT COUNT(*) AS count FROM diagnostic_events').get() as { count: number };
-    const levels = client.prepare('SELECT level, COUNT(*) AS count FROM diagnostic_events GROUP BY level').all() as Array<{ level: DiagnosticLevel; count: number }>;
-    const scopes = client.prepare('SELECT scope, COUNT(*) AS count FROM diagnostic_events GROUP BY scope').all() as Array<{ scope: string; count: number }>;
-    const latest = client.prepare('SELECT MAX(occurred_at) AS latestAt FROM diagnostic_events').get() as { latestAt: string | null };
+    const clauses: string[] = [];
+    const values: string[] = [];
+    if (options.level) { clauses.push('level = ?'); values.push(options.level); }
+    if (options.scope) { clauses.push('scope = ?'); values.push(options.scope); }
+    const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';
+    const total = client.prepare('SELECT COUNT(*) AS count FROM diagnostic_events' + where)
+      .get(...values) as { count: number };
+    const levels = client.prepare('SELECT level, COUNT(*) AS count FROM diagnostic_events' + where + ' GROUP BY level')
+      .all(...values) as Array<{ level: DiagnosticLevel; count: number }>;
+    const scopes = client.prepare('SELECT scope, COUNT(*) AS count FROM diagnostic_events' + where + ' GROUP BY scope')
+      .all(...values) as Array<{ scope: string; count: number }>;
+    const latest = client.prepare('SELECT MAX(occurred_at) AS latestAt FROM diagnostic_events' + where)
+      .get(...values) as { latestAt: string | null };
     for (const item of levels) byLevel[item.level] = item.count;
     for (const item of scopes) byScope[item.scope] = item.count;
-    return { total: total.count, byLevel, byScope, latestAt: latest.latestAt };
-  } catch {
-    for (const event of memory) {
+
+    const fallback = memory.filter((event) => event.id >= 1_000_000_000 && matches(event));
+    for (const event of fallback) {
       byLevel[event.level] += 1;
       byScope[event.scope] = (byScope[event.scope] ?? 0) + 1;
     }
-    return { total: memory.length, byLevel, byScope, latestAt: memory.at(-1)?.occurredAt ?? null };
+    const fallbackLatest = fallback.map((event) => event.occurredAt).toSorted().at(-1) ?? null;
+    const latestAt = fallbackLatest && (!latest.latestAt || fallbackLatest > latest.latestAt)
+      ? fallbackLatest
+      : latest.latestAt;
+    return { total: total.count + fallback.length, byLevel, byScope, latestAt };
+  } catch {
+    const events = memory.filter(matches);
+    for (const event of events) {
+      byLevel[event.level] += 1;
+      byScope[event.scope] = (byScope[event.scope] ?? 0) + 1;
+    }
+    return { total: events.length, byLevel, byScope, latestAt: events.map((event) => event.occurredAt).toSorted().at(-1) ?? null };
   }
 }
 
