@@ -11,6 +11,7 @@ import {
   addCustomFeed,
   fetchCustomFeedJobs,
   listCustomFeeds,
+  listCustomFeedHealthHistory,
   parseCustomFeedContent,
   removeCustomFeed,
   recordCustomFeedCheck,
@@ -155,6 +156,52 @@ describe('custom feed configuration', () => {
     expect(listCustomFeeds()[0]?.enabled).toBe(true);
     expect(removeCustomFeed(feed.id)).toBe(true);
     expect(listCustomFeeds()).toHaveLength(0);
+  });
+
+  it('keeps bounded, paginated custom feed health history and cascades it on deletion', () => {
+    const feed = addCustomFeed({
+      displayName: 'Health History Feed',
+      feedUrl: 'https://feeds.example.net/health-history.xml',
+      feedFormat: 'auto',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+
+    for (let index = 0; index < 102; index += 1) {
+      recordCustomFeedCheck(feed.id, {
+        checkedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+        durationMs: index * 10,
+        jobCount: index,
+        detectedFormat: 'rss',
+        error: index % 2 === 0 ? null : 'Feed request failed'
+      });
+    }
+
+    const count = getDatabase().sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM custom_feed_health_events WHERE feed_id = ?'
+    ).get(feed.id) as { count: number };
+    expect(count.count).toBe(100);
+
+    const recent = listCustomFeedHealthHistory(feed.id, 2);
+    expect(recent.events).toHaveLength(2);
+    expect(recent.events[0]).toMatchObject({
+      status: 'failure',
+      durationMs: 1010,
+      jobCount: 101,
+      detectedFormat: 'rss',
+      errorMessage: 'Feed request failed'
+    });
+    expect(recent.hasMore).toBe(true);
+
+    const older = listCustomFeedHealthHistory(feed.id, 2, recent.events[1]?.id);
+    expect(older.events).toHaveLength(2);
+    expect(older.events[0]?.id).toBeLessThan(recent.events[1]?.id ?? Infinity);
+
+    expect(removeCustomFeed(feed.id)).toBe(true);
+    expect(getDatabase().sqlite.prepare(
+      'SELECT 1 FROM custom_feed_health_events WHERE feed_id = ? LIMIT 1'
+    ).get(feed.id)).toBeUndefined();
   });
 
   it('publishes a source tombstone and removes orphaned postings when a custom feed is deleted', () => {
