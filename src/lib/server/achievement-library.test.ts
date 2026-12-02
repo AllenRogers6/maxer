@@ -19,7 +19,9 @@ let testDirectory: string | undefined;
 beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-achievement-library-'));
   process.env.MAXER_DATA_DIR = testDirectory;
-  getDatabase();
+  const client = getDatabase().sqlite;
+  client.prepare('INSERT INTO owners (id,password_hash,created_at) VALUES (1,?,?)')
+    .run('test-owner', new Date().toISOString());
 });
 
 afterAll(() => {
