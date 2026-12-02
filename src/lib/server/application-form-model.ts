@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { BrowserFieldEvidenceSignal } from './application-field-evidence.js';
 import { buildApplicationQuestionIdentity } from './application-question-identity.js';
 
 const APPLICATION_FORM_MODEL_VERSION = 1 as const;
