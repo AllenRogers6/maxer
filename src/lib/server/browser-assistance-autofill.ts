@@ -649,8 +649,8 @@ export async function autofillConfirmedProfileForSession(
       } else {
         const currentControls = await session.page.locator(selector).evaluateAll((elements) =>
           elements.map((element, index) => {
-            const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-            const container = control.closest(
+            const currentControl = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+            const container = currentControl.closest(
               '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], [data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], [data-field], [data-field-id], .field, .form-field, .form-group, .application-field, .application-question, .iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField'
             );
             const containerLabel = container?.querySelector(
@@ -658,45 +658,45 @@ export async function autofillConfirmedProfileForSession(
             )?.textContent ?? '';
             return {
               index,
-              tagName: control.tagName.toLowerCase(),
-              type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
-              name: control.getAttribute('name') ?? '',
-              id: control.id,
-              maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : -1,
-              autocomplete: control.getAttribute('autocomplete') ?? '',
-              inputMode: control.getAttribute('inputmode') ?? '',
+              tagName: currentControl.tagName.toLowerCase(),
+              type: currentControl instanceof HTMLInputElement ? currentControl.type.toLowerCase() : currentControl.tagName.toLowerCase(),
+              name: currentControl.getAttribute('name') ?? '',
+              id: currentControl.id,
+              maxLength: currentControl instanceof HTMLInputElement || currentControl instanceof HTMLTextAreaElement ? currentControl.maxLength : -1,
+              autocomplete: currentControl.getAttribute('autocomplete') ?? '',
+              inputMode: currentControl.getAttribute('inputmode') ?? '',
               role: (() => {
-                const rawRole = control.getAttribute('role') ?? '';
-                const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
-                  Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
-                  ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
-                  Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+                const rawRole = currentControl.getAttribute('role') ?? '';
+                const hasComboboxSignals = currentControl instanceof HTMLInputElement && currentControl.type === 'text' && (
+                  Boolean(currentControl.getAttribute('aria-currentControls') || currentControl.getAttribute('aria-owns')) ||
+                  ['list', 'both'].includes((currentControl.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+                  Boolean(currentControl.closest('[class*="select__container"], [class*="select__currentControl"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
                 );
                 return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
               })(),
-              visible: control.getClientRects().length > 0 &&
-                getComputedStyle(control).visibility !== 'hidden' &&
-                getComputedStyle(control).display !== 'none' &&
-                control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]'),
-              dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
-              dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
-              dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
-              dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
-              dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
-              ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
-              ariaLabel: control.getAttribute('aria-label') ?? (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+              visible: currentControl.getClientRects().length > 0 &&
+                getComputedStyle(currentControl).visibility !== 'hidden' &&
+                getComputedStyle(currentControl).display !== 'none' &&
+                currentControl.getAttribute('aria-hidden') !== 'true' && !currentControl.closest('[aria-hidden="true"]'),
+              dataTestId: currentControl.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+              dataAutomationId: currentControl.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+              dataTest: currentControl.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+              dataQa: currentControl.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+              dataFieldId: currentControl.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+              ariaLabelledBy: currentControl.getAttribute('aria-labelledby') ?? '',
+              ariaLabel: currentControl.getAttribute('aria-label') ?? (currentControl.getAttribute('aria-labelledby') ?? '').split(/\s+/)
                 .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
-              placeholder: control.getAttribute('placeholder') ?? '',
+              placeholder: currentControl.getAttribute('placeholder') ?? '',
               label: [
-                Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
-                (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+                Array.from(currentControl.labels ?? []).map((label) => label.textContent ?? '').join(' '),
+                (currentControl.getAttribute('aria-labelledby') ?? '').split(/\s+/)
                   .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
                 containerLabel
               ].filter(Boolean).join(' '),
               description: [
-                (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
+                (currentControl.getAttribute('aria-describedby') ?? '').split(/\s+/)
                   .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
-                control.getAttribute('aria-description') ?? '',
+                currentControl.getAttribute('aria-description') ?? '',
                 container?.querySelector(
                   '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
                 )?.textContent ?? ''
