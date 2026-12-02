@@ -2356,11 +2356,12 @@ export async function runSearch(input: {
     const requestStartedAt = Date.now();
     const checkedAt = new Date(requestStartedAt).toISOString();
     try {
-      const jobs = await fetchCustomFeedJobs(feed);
+      const feedResult = await fetchCustomFeedJobs(feed);
       return {
         source: { id: feed.id, displayName: feed.displayName },
         customFeed: feed,
-        jobs,
+        jobs: feedResult.jobs,
+        detectedFormat: feedResult.detectedFormat,
         recordsSeen: jobs.length,
         recordsRejected: 0,
         recordsDeduplicated: 0,
@@ -2380,6 +2381,7 @@ export async function runSearch(input: {
         recordsDeduplicated: 0,
         error: error instanceof Error ? error.message.slice(0, 250) : 'Custom feed request failed.',
         errorCode: 'CUSTOM_FEED_FAILED',
+        detectedFormat: null,
         startedAt: checkedAt,
         completedAt: nowIso(),
         durationMs: Math.max(0, Date.now() - requestStartedAt)
@@ -2429,7 +2431,13 @@ export async function runSearch(input: {
     if (result.error) {
       errorCount++;
       if (result.customFeed) {
-        recordCustomFeedCheck(result.customFeed.id, { checkedAt: result.completedAt, jobCount: 0, error: result.error });
+        recordCustomFeedCheck(result.customFeed.id, {
+          checkedAt: result.completedAt,
+          durationMs: result.durationMs,
+          jobCount: 0,
+          detectedFormat: result.detectedFormat,
+          error: result.error
+        });
       } else {
         client.prepare('UPDATE source_configurations SET last_error_at = ?, last_error_code = ? WHERE id = ?').run(result.completedAt, result.errorCode ?? 'FETCH_FAILED', result.source.id);
         client.prepare(`
@@ -2443,7 +2451,13 @@ export async function runSearch(input: {
       continue;
     }
     if (result.customFeed) {
-      recordCustomFeedCheck(result.customFeed.id, { checkedAt: result.completedAt, jobCount: result.jobs.length, error: null });
+      recordCustomFeedCheck(result.customFeed.id, {
+        checkedAt: result.completedAt,
+        durationMs: result.durationMs,
+        jobCount: result.jobs.length,
+        detectedFormat: result.detectedFormat,
+        error: null
+      });
     } else {
       client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(result.completedAt, result.source.id);
       successfulSourceIds.push(result.source.id);
