@@ -13,6 +13,8 @@ import {
   listCustomFeeds,
   listCustomFeedHealthHistory,
   listCustomFeedHealthHistories,
+  MAX_CUSTOM_FEED_HEALTH_EVENTS,
+  pruneCustomFeedHealthEvents,
   parseCustomFeedContent,
   removeCustomFeed,
   recordCustomFeedCheck,
@@ -157,6 +159,44 @@ describe('custom feed configuration', () => {
     expect(listCustomFeeds()[0]?.enabled).toBe(true);
     expect(removeCustomFeed(feed.id)).toBe(true);
     expect(listCustomFeeds()).toHaveLength(0);
+  });
+
+  it('prunes custom feed health history to the newest global cap', () => {
+    const first = addCustomFeed({
+      displayName: 'First retention feed',
+      feedUrl: 'https://feeds.example.net/first-retention.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const second = addCustomFeed({
+      displayName: 'Second retention feed',
+      feedUrl: 'https://feeds.example.net/second-retention.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const insertedIds: number[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      recordCustomFeedCheck(index % 2 === 0 ? first.id : second.id, {
+        checkedAt: new Date(Date.UTC(2026, 1, 1, 0, index)).toISOString(),
+        jobCount: index,
+        error: null
+      });
+      const row = getDatabase().sqlite.prepare(
+        'SELECT id FROM custom_feed_health_events ORDER BY id DESC LIMIT 1'
+      ).get() as { id: number };
+      insertedIds.push(row.id);
+    }
+
+    pruneCustomFeedHealthEvents(2);
+    const retained = getDatabase().sqlite.prepare(
+      'SELECT id FROM custom_feed_health_events ORDER BY id'
+    ).all() as Array<{ id: number }>;
+    expect(retained.map((row) => row.id)).toEqual(insertedIds.slice(-2));
+    expect(MAX_CUSTOM_FEED_HEALTH_EVENTS).toBe(12_000);
   });
 
   it('records the initial test performed when a custom feed is created', () => {
