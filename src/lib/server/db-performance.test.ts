@@ -62,6 +62,25 @@ describe('SQLite runtime and hot query plans', () => {
     expect(plan.some((row) => row.detail.includes('custom_feed_health_history_feed_idx'))).toBe(true);
   });
 
+  it('uses date-indexed source health history for recent ingestion summaries', () => {
+    const client = getDatabase().sqlite;
+    const summaryPlan = client.prepare(`
+      EXPLAIN QUERY PLAN
+      SELECT source_configuration_id, COUNT(*), MAX(completed_at)
+      FROM source_health_events
+      WHERE source_configuration_id IN (?, ?) AND completed_at >= ?
+      GROUP BY source_configuration_id
+    `).all('source-a', 'source-b', '2026-01-01T00:00:00.000Z') as Array<{ detail: string }>;
+    expect(summaryPlan.some((row) => row.detail.includes('source_health_stats_source_date_idx'))).toBe(true);
+
+    const historyPlan = client.prepare(`
+      EXPLAIN QUERY PLAN
+      SELECT id FROM source_health_events
+      WHERE source_configuration_id = ? ORDER BY id DESC LIMIT 6
+    `).all('source-a') as Array<{ detail: string }>;
+    expect(historyPlan.some((row) => row.detail.includes('source_health_history_source_idx'))).toBe(true);
+  });
+
   it.each([
     [
       'job_source_records',
