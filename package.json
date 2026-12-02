@@ -118,5 +118,6 @@
   "license": "AGPL-3.0-or-later",
   "bin": {
     "maxer": "scripts/maxer-cli.mjs"
-  }
+  },
+  "author": "Maxer Project"
 }
