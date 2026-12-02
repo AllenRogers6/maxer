@@ -156,23 +156,26 @@ export function listAchievementRecords(ownerId: number): AchievementRecord[] {
 export function createAchievementRecord(ownerId: number, value: unknown): AchievementRecord {
   validateOwner(ownerId);
   const input = normalizeAchievementInput(value);
-  const count = (getDatabase().sqlite.prepare(
-    'SELECT COUNT(*) AS count FROM achievement_library WHERE owner_id=?'
-  ).get(ownerId) as { count: number }).count;
-  if (count >= MAX_ACHIEVEMENT_RECORDS) {
-    throw new AchievementLibraryError('Your achievement library is full. Delete an older record before adding another.', 409);
-  }
   const id = randomUUID();
   const now = new Date().toISOString();
-  getDatabase().sqlite.prepare(
-    'INSERT INTO achievement_library(' +
-    'id,owner_id,title,category,context,action,result,impact,skills_json,evidence_notes,evidence_url,status,created_at,updated_at' +
-    ') VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
-  ).run(
-    id, ownerId, input.title, input.category, input.context, input.action, input.result,
-    input.impact, JSON.stringify(input.skills), input.evidenceNotes, input.evidenceUrl,
-    input.status, now, now
-  );
+  const client = getDatabase().sqlite;
+  client.transaction(() => {
+    const count = (client.prepare(
+      'SELECT COUNT(*) AS count FROM achievement_library WHERE owner_id=?'
+    ).get(ownerId) as { count: number }).count;
+    if (count >= MAX_ACHIEVEMENT_RECORDS) {
+      throw new AchievementLibraryError('Your achievement library is full. Delete an older record before adding another.', 409);
+    }
+    client.prepare(
+      'INSERT INTO achievement_library(' +
+      'id,owner_id,title,category,context,action,result,impact,skills_json,evidence_notes,evidence_url,status,created_at,updated_at' +
+      ') VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+    ).run(
+      id, ownerId, input.title, input.category, input.context, input.action, input.result,
+      input.impact, JSON.stringify(input.skills), input.evidenceNotes, input.evidenceUrl,
+      input.status, now, now
+    );
+  }).immediate();
   const created = listAchievementRecords(ownerId).find((item) => item.id === id);
   if (!created) throw new Error('The achievement could not be loaded after saving.');
   return created;
