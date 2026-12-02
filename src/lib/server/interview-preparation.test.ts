@@ -54,6 +54,10 @@ describe('interview preparation', () => {
     const second = buildInterviewQuestionSuggestions(input);
 
     expect(first.length).toBeGreaterThan(2);
+    expect(first.some((item) => item.source === 'Learning and accountability')).toBe(true);
+    expect(first.some((item) => item.source === 'Coachability')).toBe(true);
+    expect(first.some((item) => item.source === 'Adaptability')).toBe(true);
+    expect(first.length).toBeLessThanOrEqual(12);
     expect(first).toEqual(second);
     expect(first.some((item) => item.prompt.includes('inventory records'))).toBe(true);
     expect(first.every((item) => /^[a-f0-9]{16}$/.test(item.id))).toBe(true);
