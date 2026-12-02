@@ -9,8 +9,6 @@ import {
 } from './sources.js';
 import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchHimalayas, fetchJooble, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchPersonio, fetchWorkday } from './sources-additional.js';
 import type { SourceAdapter } from './source-adapter.js';
-import { fetchPublicPageJobs } from './public-pages.js';
-import { fetchBambooHR, fetchJazzHR, fetchRippling, fetchPaylocity, fetchUKG, fetchOracleRecruiting, fetchSuccessFactors, fetchICIMS, fetchNEOGOV } from './sources-enterprise.js';
 
 const JOB_READ_CAPABILITIES = [
   'jobs.discover',
@@ -211,55 +209,55 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     kind: 'bamboohr', label: 'BambooHR public careers feed', accessType: 'employer_ats', endpointHost: 'bamboohr.com',
     documentationUrl: 'https://www.bamboohr.com/', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
-    fetch: (config, options, diagnostics) => fetchBambooHR(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-enterprise.js')).fetchBambooHR(config, options, diagnostics)
   },
   jazzhr: {
     kind: 'jazzhr', label: 'JazzHR public career board', accessType: 'employer_ats', endpointHost: 'applytojob.com',
     documentationUrl: 'https://www.jazzhr.com/', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
-    fetch: (config, options, diagnostics) => fetchJazzHR(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-enterprise.js')).fetchJazzHR(config, options, diagnostics)
   },
   rippling: {
     kind: 'rippling', label: 'Rippling public ATS board', accessType: 'employer_ats', endpointHost: 'ats.rippling.com',
     documentationUrl: 'https://www.rippling.com/', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
-    fetch: (config, options, diagnostics) => fetchRippling(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-enterprise.js')).fetchRippling(config, options, diagnostics)
   },
   paylocity: {
     kind: 'paylocity', label: 'Paylocity public recruiting board', accessType: 'employer_ats', endpointHost: 'recruiting.paylocity.com',
     documentationUrl: 'https://recruiting.paylocity.com/Recruiting/v2/api/feed/documentation', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
-    fetch: (config, options, diagnostics) => fetchPaylocity(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-enterprise.js')).fetchPaylocity(config, options, diagnostics)
   },
   ukg: {
     kind: 'ukg', label: 'UKG public recruiting board', accessType: 'employer_ats', endpointHost: 'ultipro.com',
     documentationUrl: 'https://www.ukg.com/', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
-    fetch: (config, options, diagnostics) => fetchUKG(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-enterprise.js')).fetchUKG(config, options, diagnostics)
   },
   oracle_recruiting: {
     kind: 'oracle_recruiting', label: 'Oracle Recruiting Candidate Experience', accessType: 'employer_ats', endpointHost: 'configured per employer',
     documentationUrl: 'https://docs.oracle.com/en/cloud/saas/human-resources/farws/op-recruitingcejobrequisitions-get.html', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
-    fetch: (config, options, diagnostics) => fetchOracleRecruiting(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-enterprise.js')).fetchOracleRecruiting(config, options, diagnostics)
   },
   successfactors: {
     kind: 'successfactors', label: 'SAP SuccessFactors career site', accessType: 'employer_ats', endpointHost: 'configured per employer',
     documentationUrl: 'https://help.sap.com/docs/successfactors-recruiting/setting-up-and-maintaining-sap-successfactors-recruiting/career-sites-for-sap-successfactors-recruiting', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
-    fetch: (config, options, diagnostics) => fetchSuccessFactors(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-enterprise.js')).fetchSuccessFactors(config, options, diagnostics)
   },
   icims: {
     kind: 'icims', label: 'iCIMS public career site', accessType: 'employer_ats', endpointHost: 'icims.com',
     documentationUrl: 'https://www.icims.com/', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
-    fetch: (config, options, diagnostics) => fetchICIMS(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-enterprise.js')).fetchICIMS(config, options, diagnostics)
   },
   neogov: {
     kind: 'neogov', label: 'NEOGOV GovernmentJobs career site', accessType: 'employer_ats', endpointHost: 'governmentjobs.com',
     documentationUrl: 'https://www.neogov.com/', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
-    fetch: (config, options, diagnostics) => fetchNEOGOV(config, options, diagnostics)
+    fetch: async (config, options, diagnostics) => (await import('./sources-enterprise.js')).fetchNEOGOV(config, options, diagnostics)
   },
   public_page: {
     kind: 'public_page',
@@ -270,7 +268,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 6,
     maxPages: 20,
-    fetch: (config, options) => fetchPublicPageJobs(config, options)
+    fetch: async (config, options) => (await import('./public-pages.js')).fetchPublicPageJobs(config, options)
   }
 };
 
