@@ -88,7 +88,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     provider: string;
   }> = [];
 
-  const failures: Array<{ section: (typeof sectionIds)[number]; error: string }> = [];
+  const failures: Array<{ section: (typeof sectionIds)[number]; error: string; code?: string }> = [];
   const statuses: number[] = [];
 
   for (const section of parsed.data.sections) {
@@ -122,7 +122,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
       const failure = cause instanceof AiAssistanceError
         ? cause
         : new AiAssistanceError('AI could not enhance this section. Your original content is unchanged.', 502, 'section_enhancement_failed');
-      failures.push({ section, error: failure.message });
+      failures.push({ section, error: failure.message, ...(failure.code ? { code: failure.code } : {}) });
       statuses.push(failure.status);
     }
   }
