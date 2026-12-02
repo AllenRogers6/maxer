@@ -193,28 +193,23 @@ describe('application UI consistency', () => {
           custom
         }, false);
         expect(
-          contrastRatio(tokens['--mx-accent-foreground']!, tokens['--mx-accent']!),
-          preset + ' ' + mode + ' accent foreground'
+          contrastRatio(tokens['--mx-accent-foreground']!, tokens['--mx-accent']!)
         ).toBeGreaterThanOrEqual(4.5);
         for (const surface of ['--mx-background', '--mx-surface', '--mx-surface-muted']) {
           expect(
-            contrastRatio(tokens['--mx-text']!, tokens[surface]!),
-            preset + ' ' + mode + ' text on ' + surface
+            contrastRatio(tokens['--mx-text']!, tokens[surface]!)
           ).toBeGreaterThanOrEqual(4.5);
           expect(
-            contrastRatio(tokens['--mx-muted']!, tokens[surface]!),
-            preset + ' ' + mode + ' muted text on ' + surface
+            contrastRatio(tokens['--mx-muted']!, tokens[surface]!)
           ).toBeGreaterThanOrEqual(4.5);
         }
         expect(
-          contrastRatio(tokens['--mx-focus']!, tokens['--mx-surface']!),
-          preset + ' ' + mode + ' focus indicator'
+          contrastRatio(tokens['--mx-focus']!, tokens['--mx-surface']!)
         ).toBeGreaterThanOrEqual(3);
 
         for (const surface of ['--mx-background', '--mx-surface', '--mx-surface-muted']) {
           expect(
-            contrastRatio(tokens['--mx-border']!, tokens[surface]!),
-            preset + ' ' + mode + ' border on ' + surface
+            contrastRatio(tokens['--mx-border']!, tokens[surface]!)
           ).toBeGreaterThanOrEqual(3);
         }
 
@@ -223,8 +218,7 @@ describe('application UI consistency', () => {
           ['--mx-danger-foreground', '--mx-danger']
         ] as const) {
           expect(
-            contrastRatio(tokens[foreground]!, tokens[background]!),
-            preset + ' ' + mode + ' ' + foreground + ' solid status contrast'
+            contrastRatio(tokens[foreground]!, tokens[background]!)
           ).toBeGreaterThanOrEqual(4.5);
         }
 
@@ -235,8 +229,7 @@ describe('application UI consistency', () => {
           ['--mx-info', '--mx-info-soft']
         ] as const) {
           expect(
-            contrastRatio(tokens[foreground]!, tokens[background]!),
-            preset + ' ' + mode + ' ' + foreground + ' status contrast'
+            contrastRatio(tokens[foreground]!, tokens[background]!)
           ).toBeGreaterThanOrEqual(4.5);
         }
       }
