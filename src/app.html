@@ -69,12 +69,18 @@
         }
         return target;
       };
-      const ensureContrastOnAll = (foreground, backgrounds) => {
-        if (backgrounds.every(background => contrast(foreground, background) >= 4.5)) return foreground;
-        return ['#000000', '#FFFFFF'].sort((a, b) =>
-          Math.min(...backgrounds.map(background => contrast(b, background))) -
-          Math.min(...backgrounds.map(background => contrast(a, background)))
-        )[0];
+      const ensureContrastOnAll = (foreground, backgrounds, minimum = 4.5) => {
+        if (backgrounds.every(background => contrast(foreground, background) >= minimum)) return foreground;
+        const [target] = ['#000000', '#FFFFFF'].sort((left, right) =>
+          Math.min(...backgrounds.map(background => contrast(right, background))) -
+          Math.min(...backgrounds.map(background => contrast(left, background)))
+        );
+        if (!target) return '#000000';
+        for (let step = 1; step <= 20; step += 1) {
+          const candidate = mix(foreground, target, step / 20);
+          if (backgrounds.every(background => contrast(candidate, background) >= minimum)) return candidate;
+        }
+        return target;
       };
       let saved = {};
       try {
@@ -112,6 +118,7 @@
         const surfaces = [selected.background, selected.surface, selected.surfaceMuted];
         const text = ensureContrastOnAll(selected.text, surfaces);
         const muted = ensureContrastOnAll(selected.muted, surfaces);
+        const border = ensureContrastOnAll(selected.border, surfaces, 3);
         const accentSoft = mix(selected.surface, selected.accent, .12);
         const accentStrong = ensureContrast(selected.accent, accentSoft);
         const accentForeground = ensureContrast('#FFFFFF', selected.accent);
@@ -126,8 +133,8 @@
           '--mx-accent-hover': 'color-mix(in srgb, ' + selected.accent + ' 86%, #000000)',
           '--mx-background': selected.background, '--mx-surface': selected.surface,
           '--mx-surface-muted': selected.surfaceMuted, '--mx-surface-elevated': selected.surface,
-          '--mx-text': text, '--mx-muted': muted, '--mx-border': selected.border,
-          '--mx-border-strong': 'color-mix(in srgb, ' + selected.border + ' 68%, ' + selected.text + ')',
+          '--mx-text': text, '--mx-muted': muted, '--mx-border': border,
+          '--mx-border-strong': 'color-mix(in srgb, ' + border + ' 68%, ' + text + ')',
           '--mx-focus': ensureContrast(selected.accent, selected.surface, 3),
           '--mx-success': success, '--mx-success-foreground': successForeground,
       '--mx-success-soft': dark ? '#193D2D' : '#E7F5EC',
