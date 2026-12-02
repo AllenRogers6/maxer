@@ -60,6 +60,7 @@ The package scripts are:
 | `npm run desktop:pack` | Build an unpacked Electron application directory |
 | `npm run desktop:dist` | Build platform installer/distribution artifacts |
 | `npm run test:desktop` | Run desktop main-process/helper tests |
+| `npm run test:desktop:smoke` | Launch the packaged application and verify setup, routes, PDF preview, navigation, and responsive layouts |
 
 For a distributable build:
 
