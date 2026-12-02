@@ -1,4 +1,5 @@
 <script lang="ts">
+  // oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
   import { onDestroy, onMount } from 'svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
 
