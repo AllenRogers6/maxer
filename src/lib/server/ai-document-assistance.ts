@@ -124,7 +124,9 @@ const AI_TOOL_TERMS = [
 ] as const;
 
 const SENIORITY_CLAIMS = [
-  'senior', 'lead', 'team lead', 'supervisor', 'supervisory', 'manager', 'management',
+  'senior', 'lead', 'team lead', 'supervisor', 'supervisory', 'manager', 'managerial',
+  'people management', 'team management', 'staff management', 'management role',
+  'management position', 'management experience', 'executive management',
   'director', 'vice president', 'vp', 'principal', 'staff engineer', 'chief', 'head of',
   'executive', 'department head', 'regional manager', 'general manager'
 ] as const;
@@ -543,7 +545,7 @@ export function validateResumeBuilderSectionRewrite(
   };
   const limit = limits[sectionId] ?? (sectionId.startsWith('custom-') ? 10000 : 0);
   if (!limit || !original.trim() || !revised.trim() || revised.length > limit) return false;
-  if (requireMeaningfulChange && sectionId !== 'skills' && normalizeAiText(original) === normalizeAiText(revised)) return false;
+  if (requireMeaningfulChange && normalizeAiText(original) === normalizeAiText(revised)) return false;
   if (hasCopiedOtherSectionContent(original, revised, otherSectionEvidence)) return false;
   const factEvidence = profileEvidence + '\n' + original;
   if (sectionId === 'skills') return validateSkillListRewrite(original, revised);
@@ -626,7 +628,7 @@ export async function rewriteResumeBuilderSection(input: ResumeBuilderRewriteInp
     'Use plain, natural business language that sounds like an individual candidate. Prefer active verbs and concrete details already supported by the evidence. Remove empty adjectives, repetition, keyword stuffing, and generic AI resume clichés such as results-driven, dynamic, passionate, proven track record, leveraged, spearheaded, and team player unless the source itself makes that wording meaningful.',
     'Do not copy sentences from the job posting. Use its terminology only where it accurately describes confirmed candidate experience.',
     ...(input.sectionId === 'summary' ? [
-      'For a professional summary, return only a concise role-targeted professional summary of two to four sentences. Do not append a work-history entry, job schedule, shift label, or a second section.'
+      'For a professional summary, return only a concise role-targeted professional summary of two to four sentences. Do not append a work-history entry, job schedule, shift label, or a second section. Treat time management as an ordinary transferable skill, not as evidence of managing people or holding a management role.'
     ] : []),
     input.selectionOnly
       ? 'Rewrite only the selected text excerpt. Do not add surrounding section content or commentary.'
