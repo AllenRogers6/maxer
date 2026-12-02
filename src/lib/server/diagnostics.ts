@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getDataDirectory, getDatabase } from './db/index.js';
 
@@ -429,9 +429,36 @@ export function clearDiagnosticEvents(scope?: string): void {
   } catch {
     // The in-memory ring buffer is still cleared below.
   }
-  if (!scope) {
-    try { writeFileSync(join(getDataDirectory(), 'diagnostics-fallback.ndjson'), '', { mode: 0o600 }); }
-    catch { /* The fallback file may not exist or the data directory may be unavailable. */ }
+  const fallbackPath = join(getDataDirectory(), 'diagnostics-fallback.ndjson');
+  try {
+    if (!scope) {
+      writeFileSync(fallbackPath, '', { mode: 0o600 });
+    } else {
+      let fallback = '';
+      try {
+        if (statSync(fallbackPath).size <= MAX_FALLBACK_FILE_BYTES) {
+          fallback = readFileSync(fallbackPath, 'utf8');
+        }
+      } catch {
+        // A missing or unreadable fallback file has nothing safely removable.
+      }
+      const normalized = safeEventName(scope);
+      const retained = fallback.split(/\r?\n/).filter((line) => {
+        if (!line) return false;
+        try {
+          const parsed: unknown = JSON.parse(line);
+          return !parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+            typeof (parsed as { scope?: unknown }).scope !== 'string' ||
+            safeEventName((parsed as { scope: string }).scope) !== normalized;
+        } catch {
+          return true;
+        }
+      });
+      writeFileSync(fallbackPath, retained.length ? retained.join('\n') + '\n' : '', { mode: 0o600 });
+    }
+    try { chmodSync(fallbackPath, 0o600); } catch { /* POSIX permissions are unavailable on Windows. */ }
+  } catch {
+    // Keep diagnostics clearing best-effort if fallback storage is unavailable.
   }
   if (scope) {
     const normalized = safeEventName(scope);
