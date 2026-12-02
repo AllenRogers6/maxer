@@ -418,16 +418,16 @@ export async function autofillConfirmedProfileForSession(
     fields: modelFields
   });
   const fillPlan = buildApplicationFillPlan(formModel, controls.flatMap((control) => {
-    const profileField = resolveAutofillProfileField(control, mappingConfig);
+    const profileField = resolveAutofillProfileField(browserControl, mappingConfig);
     if (!profileField) return [];
     const schemaMatches = greenhouseSchema?.fields.filter((field) =>
-      field.name === control.name || field.name === control.id
+      field.name === browserControl.name || field.name === browserControl.id
     ) ?? [];
     const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]?.name : undefined;
     const evidence = buildBrowserFieldIdentitySignals(control, exactSchemaName);
     const configuredMapping = hasConfiguredProfileFieldMapping(control, mappingConfig);
     return [{
-      fieldId: control.uid,
+      fieldId: browserControl.uid,
       profileField,
       valueSource: 'confirmed_profile' as const,
       mappingRule: configuredMapping ? 'reviewed_mapping' as const : 'profile_field' as const,
@@ -454,36 +454,36 @@ export async function autofillConfirmedProfileForSession(
   });
   for (const control of controls) {
     const schemaMatches = greenhouseSchema?.fields.filter((field) =>
-      field.name === control.name || field.name === control.id
+      field.name === browserControl.name || field.name === browserControl.id
     ) ?? [];
     if ((schemaMatches[0]?.options.length ?? 0) > 0 &&
         schemaMatches.length === 1 &&
-        control.tagName.toLowerCase() === 'input' && control.type.toLowerCase() === 'text') {
+        browserControl.tagName.toLowerCase() === 'input' && browserControl.type.toLowerCase() === 'text') {
       control.role = 'combobox';
     }
   }
   const orderedControls = controls.toSorted((left, right) =>
     Number(right.role === 'combobox') - Number(left.role === 'combobox')
   );
-  for (const control of orderedControls) {
-    if (!control.visible || control.disabled || control.readOnly) continue;
-    const field = resolveAutofillProfileField(control, mappingConfig);
-    if (!field) continue;
-    const fillAction = fillActions.get(control.uid);
+  for (const browserControl of orderedControls) {
+    if (!browserControl.visible || browserControl.disabled || browserControl.readOnly) continue;
+    const profileField = resolveAutofillProfileField(browserControl, mappingConfig);
+    if (!profileField) continue;
+    const fillAction = fillActions.get(browserControl.uid);
     if (!fillAction) {
-      const modelField = formModel.fields.find((candidate) => candidate.id === control.uid);
-      if (control.required && modelField?.state === 'blank') {
-        skipped.push({ field: cleanBrowserLabel(control.label || control.ariaLabel || field), reason: 'The field did not pass the validated FillPlan confidence threshold and was left unchanged.' });
+      const modelField = formModel.fields.find((candidate) => candidate.id === browserControl.uid);
+      if (browserControl.required && modelField?.state === 'blank') {
+        skipped.push({ field: cleanBrowserLabel(browserControl.label || browserControl.ariaLabel || field), reason: 'The field did not pass the validated FillPlan confidence threshold and was left unchanged.' });
       }
       continue;
     }
-    if (field === 'experienceCurrent') {
+    if (profileField === 'experienceCurrent') {
       const currentEntries = buildStructuredResumeEntries(profile).filter((entry) =>
         entry.section === 'experience' && entry.entryType === 'experience' && /^(?:present|current|now)$/i.test(entry.endDate ?? '')
       );
-      const checkboxLabel = cleanBrowserLabel(control.label || control.ariaLabel || 'Currently employed').slice(0, 120);
+      const checkboxLabel = cleanBrowserLabel(browserControl.label || browserControl.ariaLabel || 'Currently employed').slice(0, 120);
       if (currentEntries.length !== 1) {
-        if (control.required) skipped.push({
+        if (browserControl.required) skipped.push({
           field: checkboxLabel,
           reason: currentEntries.length > 1
             ? 'More than one current work-history entry exists. Select the matching employer record manually.'
@@ -493,7 +493,7 @@ export async function autofillConfirmedProfileForSession(
       }
       const checkboxSignals = buildBrowserFieldIdentitySignals(control);
       const checkboxFieldId = 'field-' + createHash('sha256').update(JSON.stringify([
-        applicationId, session.details.provider, control.name, control.id, field, checkboxLabel
+        applicationId, session.details.provider, browserControl.name, browserControl.id, field, checkboxLabel
       ])).digest('hex').slice(0, 20);
       if (!mayWriteBrowserField({
         fieldId: checkboxFieldId,
@@ -503,7 +503,7 @@ export async function autofillConfirmedProfileForSession(
       })) continue;
       if (control.checked) continue;
       try {
-        const checkbox = session.page.locator('[data-maxer-uid="' + control.uid + '"]');
+        const checkbox = session.page.locator('[data-maxer-uid="' + browserControl.uid + '"]');
         if (await checkbox.count() !== 1 || await checkbox.isDisabled()) continue;
         await checkbox.click({ timeout: 2500 });
         const checked = await checkbox.evaluate((element) => (element as HTMLInputElement).checked);
@@ -523,25 +523,25 @@ export async function autofillConfirmedProfileForSession(
           fields.add(field);
           verifiedFields.add('Currently employed');
           filledCount += 1;
-        } else if (control.required) {
+        } else if (browserControl.required) {
           skipped.push({ field: checkboxLabel, reason: 'The employer checkbox did not retain the confirmed current-employment state.' });
         }
       } catch {
-        if (control.required) skipped.push({ field: checkboxLabel, reason: 'The employer checkbox could not be verified. Select it manually.' });
+        if (browserControl.required) skipped.push({ field: checkboxLabel, reason: 'The employer checkbox could not be verified. Select it manually.' });
       }
       continue;
     }
-    const fieldLabel = cleanBrowserLabel(control.label || control.ariaLabel || control.placeholder || field).slice(0, 120);
+    const fieldLabel = cleanBrowserLabel(browserControl.label || browserControl.ariaLabel || browserControl.placeholder || profileField).slice(0, 120);
     const schemaMatches = greenhouseSchema?.fields.filter((schemaField) =>
-      schemaField.name === control.name || schemaField.name === control.id
+      schemaField.name === browserControl.name || schemaField.name === browserControl.id
     ) ?? [];
     const schemaMatch = schemaMatches[0];
     const exactSchemaField = schemaMatches.length === 1 && schemaMatch && controls.filter((candidate) =>
       candidate.name === schemaMatch.name || candidate.id === schemaMatch.name
     ).length === 1 ? schemaMatch : undefined;
-    const identitySignals = buildBrowserFieldIdentitySignals(control, exactSchemaField?.name);
-    const fieldId = 'field-' + createHash('sha256').update(JSON.stringify([
-      applicationId, session.details.provider, exactSchemaField?.name ?? '', control.name, control.id, field, fieldLabel
+    const identitySignals = buildBrowserFieldIdentitySignals(browserControl, exactSchemaField?.name);
+    const fieldId = 'profileField-' + createHash('sha256').update(JSON.stringify([
+      applicationId, session.details.provider, exactSchemaField?.name ?? '', browserControl.name, browserControl.id, profileField, fieldLabel
     ])).digest('hex').slice(0, 20);
     if (!mayWriteBrowserField({
       fieldId,
@@ -554,7 +554,7 @@ export async function autofillConfirmedProfileForSession(
         hasSchemaIdentity: identitySignals.some((signal) => signal.kind === 'ats_schema'),
         signalCount: identitySignals.length
       }, 'warn');
-      if (control.required) skipped.push({
+      if (browserControl.required) skipped.push({
         field: fieldLabel,
         reason: 'Maxer could not establish this field identity from an exact ATS schema ID or two independent signals. The field was left unchanged.'
       });
@@ -580,42 +580,42 @@ export async function autofillConfirmedProfileForSession(
         record
       ].slice(-150);
     };
-    const existingValue = control.role === 'combobox'
-      ? control.selectedValue?.trim() ?? ''
-      : control.value.trim();
-    recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field candidate classified', {
+    const existingValue = browserControl.role === 'combobox'
+      ? browserControl.selectedValue?.trim() ?? ''
+      : browserControl.value.trim();
+    recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile profileField candidate classified', {
       fieldType: field,
-      controlType: control.type,
+      controlType: browserControl.type,
       widget: control.role === 'combobox' ? 'combobox' : control.dataIntlTelInputId ? 'international-phone' : 'native',
-      required: control.required,
+      required: browserControl.required,
       alreadyPopulated: Boolean(existingValue)
     });
-    const hasGeneratedPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(existingValue);
-    const repairAllowed = repairFields.includes(field) ||
-      (field === 'phone' && repairFields.includes('phoneCountry'));
+    const hasGeneratedPhoneDialCode = profileField === 'phone' && Boolean(browserControl.dataIntlTelInputId) && /^\+\d{1,3}$/.test(existingValue);
+    const repairAllowed = repairFields.includes(profileField) ||
+      (profileField === 'phone' && repairFields.includes('phoneCountry'));
     if (existingValue && !hasGeneratedPhoneDialCode &&
-        !isConfirmedProfileRepairAllowed(field, repairFields, control.valid)) {
-      if (control.required && !control.valid) {
+        !isConfirmedProfileRepairAllowed(profileField, repairFields, browserControl.valid)) {
+      if (browserControl.required && !control.valid) {
         skipped.push({ field: fieldLabel, reason: 'The employer field already contains an invalid value. Confirm a corrected value in the required-questions dialog before Maxer replaces it.' });
       }
       continue;
     }
-    if (field === 'country' && !isConfirmedCurrentResidenceCountry(control) && !isConfirmedPhoneCountryControl(control)) {
-      if (control.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
+    if (profileField === 'country' && !isConfirmedCurrentResidenceCountry(browserControl) && !isConfirmedPhoneCountryControl(browserControl)) {
+      if (browserControl.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
       continue;
     }
-    const rawValue = field === 'phoneCountry'
+    const rawValue = profileField === 'phoneCountry'
       ? resolveConfirmedPhoneCountryPreference(profile.phoneCountry ?? '', profile.phone ?? '', profile.country ?? '')
-      : confirmedProfileFieldValueForControl(field, control, profile, controls);
-    let value = formatProfileDateForControl(field, rawValue, control.type, control.label ?? '', control.placeholder ?? '');
-    const phoneExtension = field === 'phone' ? parsePhoneExtension(rawValue) : '';
+      : confirmedProfileFieldValueForControl(profileField, browserControl, profile, controls);
+    let value = formatProfileDateForControl(profileField, rawValue, browserControl.type, browserControl.label ?? '', browserControl.placeholder ?? '');
+    const phoneExtension = profileField === 'phone' ? parsePhoneExtension(rawValue) : '';
     const hasVisiblePhoneExtensionField = controls.some((candidate) =>
       candidate.visible && classifyConfirmedProfileField(candidate) === 'phoneExtension'
     );
-    if (field === 'phone' && phoneExtension &&
+    if (profileField === 'phone' && phoneExtension &&
         (phoneExtension.length > 10 || !hasVisiblePhoneExtensionField) &&
-        (control.type.toLowerCase() === 'tel' || Boolean(control.dataIntlTelInputId))) {
-      if (control.required) skipped.push({
+        (browserControl.type.toLowerCase() === 'tel' || Boolean(browserControl.dataIntlTelInputId))) {
+      if (browserControl.required) skipped.push({
         field: fieldLabel,
         reason: phoneExtension.length > 10
           ? 'The confirmed phone extension exceeds the supported length. Enter the phone number and extension manually.'
@@ -624,7 +624,7 @@ export async function autofillConfirmedProfileForSession(
       continue;
     }
     if (!value) {
-      if (control.required) {
+      if (browserControl.required) {
         const ongoingEndDate = (field === 'experienceEndDate' || field === 'educationEndDate') &&
           /^(?:present|current|ongoing|now)$/i.test(rawValue.trim());
         skipped.push({
@@ -641,7 +641,7 @@ export async function autofillConfirmedProfileForSession(
 
     try {
       let currentMaxLength = control.maxLength;
-      const stampedLocator = session.page.locator('[data-maxer-uid="' + control.uid + '"]');
+      const stampedLocator = session.page.locator('[data-maxer-uid="' + browserControl.uid + '"]');
       const stampedCount = await stampedLocator.count();
       let locator: BrowserLocator;
       if (stampedCount === 1) {
@@ -658,16 +658,16 @@ export async function autofillConfirmedProfileForSession(
             )?.textContent ?? '';
             return {
               index,
-              tagName: control.tagName.toLowerCase(),
-              type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
+              tagName: browserControl.tagName.toLowerCase(),
+              type: control instanceof HTMLInputElement ? browserControl.type.toLowerCase() : browserControl.tagName.toLowerCase(),
               name: control.getAttribute('name') ?? '',
-              id: control.id,
+              id: browserControl.id,
               maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : -1,
               autocomplete: control.getAttribute('autocomplete') ?? '',
               inputMode: control.getAttribute('inputmode') ?? '',
               role: (() => {
                 const rawRole = control.getAttribute('role') ?? '';
-                const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+                const hasComboboxSignals = control instanceof HTMLInputElement && browserControl.type === 'text' && (
                   Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
                   ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
                   Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
@@ -688,7 +688,7 @@ export async function autofillConfirmedProfileForSession(
                 .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
               placeholder: control.getAttribute('placeholder') ?? '',
               label: [
-                Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
+                Array.from(browserControl.labels ?? []).map((label) => label.textContent ?? '').join(' '),
                 (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
                   .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
                 containerLabel
@@ -716,7 +716,7 @@ export async function autofillConfirmedProfileForSession(
   
         const controlIndex = resolveConfirmedProfileControlIndex(control, currentControls);
         if (controlIndex === null) {
-          if (control.required) skipped.push({ field: fieldLabel, reason: 'Maxer could not uniquely match this employer field after the form updated.' });
+          if (browserControl.required) skipped.push({ field: fieldLabel, reason: 'Maxer could not uniquely match this employer field after the form updated.' });
           continue;
         }
         currentMaxLength = currentControls[controlIndex]?.maxLength ?? control.maxLength;
@@ -734,7 +734,7 @@ export async function autofillConfirmedProfileForSession(
           repairFields.includes('phoneCountry') || repairFields.includes('phone'));
         recordBrowserDebug(debugEnabled, 'browser', 'international phone country initialized', {
           selected: Boolean(phoneCountry),
-          controlType: control.type
+          controlType: browserControl.type
         }, phoneCountry ? 'info' : 'warn');
         if (!phoneCountry) {
           skipped.push({ field: fieldLabel, reason: 'The phone control has no selected dialing country, and the confirmed profile country did not uniquely match its country list.' });
@@ -750,7 +750,7 @@ export async function autofillConfirmedProfileForSession(
         }
         locator = refreshedPhoneInput;
         recordBrowserDebug(debugEnabled, 'browser', 'international phone control re-resolved after country selection', {
-          controlType: control.type
+          controlType: browserControl.type
         });
       }
       const normalizedValue = confirmedProfileValueForMaxLength(field, value, currentMaxLength);
@@ -763,9 +763,9 @@ export async function autofillConfirmedProfileForSession(
       const fillStartedAt = Date.now();
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill started', {
         fieldType: field,
-        controlType: control.type,
-        widget: control.role === 'combobox' ? 'combobox' : control.dataIntlTelInputId ? 'international-phone' : control.tagName,
-        required: control.required
+        controlType: browserControl.type,
+        widget: control.role === 'combobox' ? 'combobox' : control.dataIntlTelInputId ? 'international-phone' : browserControl.tagName,
+        required: browserControl.required
       });
       operationStage = 'read_current_value';
       const currentValue = (await locator.inputValue()).trim();
@@ -779,14 +779,14 @@ export async function autofillConfirmedProfileForSession(
         if (!repairAllowed || currentValidity.valid) continue;
         recordBrowserDebug(debugEnabled, 'browser', 'invalid employer profile value will be replaced after user-confirmed repair', {
           fieldType: field,
-          controlType: control.type,
+          controlType: browserControl.type,
           hasValidationMessage: Boolean(currentValidity.message)
         }, 'warn');
       }
       let retainedValue = '';
       let readbackMatchesSource = false;
       if ((field === 'skillsSummary' || field === 'certificationsSummary') &&
-          control.tagName.toLowerCase() === 'select' && control.multiple) {
+          browserControl.tagName.toLowerCase() === 'select' && control.multiple) {
         const optionState = await locator.evaluate((element) => ({
           selectedCount: (element as HTMLSelectElement).selectedOptions.length,
           options: Array.from((element as HTMLSelectElement).options)
@@ -802,7 +802,7 @@ export async function autofillConfirmedProfileForSession(
           confirmedProfileOptionMatches(field, item, option.label, option.value)
         ));
         if (!requested.length || matches.some((items) => items.length !== 1)) {
-          if (control.required) skipped.push({
+          if (browserControl.required) skipped.push({
             field: fieldLabel,
             reason: 'Maxer could not match every skill or certification to exactly one employer option. The field was left unchanged.'
           });
@@ -810,7 +810,7 @@ export async function autofillConfirmedProfileForSession(
         }
         const selectedOptions = matches.map((items) => items[0]);
         if (selectedOptions.some((option) => !option)) {
-          if (control.required) skipped.push({
+          if (browserControl.required) skipped.push({
             field: fieldLabel,
             reason: 'Maxer could not safely identify every selected employer option. The field was left unchanged.'
           });
@@ -855,7 +855,7 @@ export async function autofillConfirmedProfileForSession(
           skipped.push({ field: fieldLabel, reason: selection.reason ?? 'The employer dropdown did not retain the confirmed profile selection.' });
           continue;
         }
-      } else if (control.tagName.toLowerCase() === 'select') {
+      } else if (browserControl.tagName.toLowerCase() === 'select') {
         operationStage = 'select_native_option';
         const options = await locator.evaluate((element) => Array.from((element as HTMLSelectElement).options).map((option) => ({
           value: option.value,
@@ -868,7 +868,7 @@ export async function autofillConfirmedProfileForSession(
         );
         const matchedOption = matches[0];
         if (matches.length !== 1 || !matchedOption) {
-          if (control.required) skipped.push({ field: fieldLabel, reason: 'Your confirmed profile country does not uniquely match an available employer option.' });
+          if (browserControl.required) skipped.push({ field: fieldLabel, reason: 'Your confirmed profile country does not uniquely match an available employer option.' });
           continue;
         }
         attemptedWrite = true;
@@ -892,9 +892,9 @@ export async function autofillConfirmedProfileForSession(
           continue;
         }
         const fillValue = phoneNationalValue ?? (
-          field === 'phone' && control.type.toLowerCase() === 'number'
+          field === 'phone' && browserControl.type.toLowerCase() === 'number'
             ? value.replace(/\D/g, '')
-            : control.type.toLowerCase() === 'tel'
+            : browserControl.type.toLowerCase() === 'tel'
               ? phoneNumberWithoutExtension(value).replace(/[^\d+]/g, '')
               : value
         );
@@ -904,7 +904,7 @@ export async function autofillConfirmedProfileForSession(
           : { timeout: 2500 });
         retainedValue = (await locator.inputValue()).trim();
         readbackMatchesSource = confirmedProfileReadbackMatches(field, fillValue, retainedValue);
-        if (!retainedValue && control.type.toLowerCase() === 'tel') {
+        if (!retainedValue && browserControl.type.toLowerCase() === 'tel') {
           const digitsOnly = value.replace(/\D/g, '');
           if (digitsOnly) {
             await locator.fill(digitsOnly, { timeout: 2500 });
@@ -919,7 +919,7 @@ export async function autofillConfirmedProfileForSession(
         recordEvidence('failed', retainedValue ? 'dom_value_mismatch' : 'dom_value_not_retained');
         recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field readback empty or mismatched', {
           fieldType: field,
-          controlType: control.type,
+          controlType: browserControl.type,
           elapsedMs: Date.now() - fillStartedAt
         }, 'warn');
         skipped.push({ field: fieldLabel, reason: 'The employer form did not retain the profile value after its update. Enter the value in the Maxer question panel.' });
@@ -927,7 +927,7 @@ export async function autofillConfirmedProfileForSession(
       }
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field readback retained', {
         fieldType: field,
-        controlType: control.type,
+        controlType: browserControl.type,
         elapsedMs: Date.now() - fillStartedAt
       });
       operationStage = 'blur_and_validate';
@@ -1006,16 +1006,16 @@ export async function autofillConfirmedProfileForSession(
           : field.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase()));
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill verified', {
         fieldType: field,
-        controlType: control.type,
+        controlType: browserControl.type,
         elapsedMs: Date.now() - fillStartedAt
       });
     } catch (error) {
       if (attemptedWrite) recordEvidence('failed', 'browser_operation_failed');
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill threw', {
         fieldType: field,
-        controlType: control.type,
+        controlType: browserControl.type,
         controlRole: control.role ?? '',
-        tagName: control.tagName,
+        tagName: browserControl.tagName,
         operationStage,
         errorType: error instanceof Error ? error.name : 'unknown',
         errorCode: error instanceof Error && error.message.includes('Refusing to overwrite')
@@ -1029,7 +1029,7 @@ export async function autofillConfirmedProfileForSession(
       const reason = error instanceof Error && error.message.includes('Refusing to overwrite')
         ? 'The employer field changed before Maxer could fill it.'
         : 'The browser rejected the autofill operation (' + (error instanceof Error ? error.name : 'unknown error') + ').';
-      if (control.required) skipped.push({ field: fieldLabel, reason });
+      if (browserControl.required) skipped.push({ field: fieldLabel, reason });
     }
   }
 
@@ -1098,14 +1098,14 @@ export async function autofillConfirmedProfileForSession(
         : control.getAttribute('aria-valuetext') || control.getAttribute('aria-valuenow') || '';
       return [{
         uid,
-        tagName: control.tagName.toLowerCase(),
+        tagName: browserControl.tagName.toLowerCase(),
         type: role === 'spinbutton' ? 'number' : role === 'slider' ? 'range' :
           contentEditable ? 'contenteditable' : role || 'text',
         role,
         ariaPressed: control.getAttribute('aria-pressed') ?? '',
         reviewedUid: uid,
         name: control.getAttribute('name') ?? '',
-        id: control.id,
+        id: browserControl.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
         label: [label, groupLabel].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
@@ -1148,17 +1148,17 @@ export async function autofillConfirmedProfileForSession(
     const field = inferJunkieProfileField(fieldSignal(control), control.autocomplete);
     if (!field || control.multiple) continue;
     const confirmedField: ConfirmedProfileField = field;
-    const fieldLabel = cleanBrowserLabel(control.label || control.ariaLabel || field).slice(0, 120);
+    const fieldLabel = cleanBrowserLabel(browserControl.label || browserControl.ariaLabel || field).slice(0, 120);
     if (confirmedField === 'country' && !isConfirmedCurrentResidenceCountry(control)) continue;
     const value = confirmedProfileFieldValueForControl(confirmedField, control, profile);
     if (!value.trim()) {
-      if (control.required) skipped.push({ field: fieldLabel, reason: 'No confirmed profile value exists for this custom employer field.' });
+      if (browserControl.required) skipped.push({ field: fieldLabel, reason: 'No confirmed profile value exists for this custom employer field.' });
       continue;
     }
-    const locator = session.page.locator('[data-maxer-junkie-profile-uid="' + control.uid + '"]');
+    const locator = session.page.locator('[data-maxer-junkie-profile-uid="' + browserControl.uid + '"]');
     try {
       if (await locator.count() !== 1 || !(await locator.isVisible()) || !(await locator.isEnabled())) {
-        if (control.required) skipped.push({ field: fieldLabel, reason: 'The custom employer field changed or is unavailable. It was left unchanged.' });
+        if (browserControl.required) skipped.push({ field: fieldLabel, reason: 'The custom employer field changed or is unavailable. It was left unchanged.' });
         continue;
       }
       const currentValidity = await locator.evaluate(readBrowserControlValidity);
@@ -1167,17 +1167,17 @@ export async function autofillConfirmedProfileForSession(
         ? control.selectedValue.trim()
         : control.value.trim();
       const assessment = classifyJunkieControl({
-        tagName: control.tagName,
-        type: control.type,
+        tagName: browserControl.tagName,
+        type: browserControl.type,
         role: control.role,
         ariaPressed: control.ariaPressed,
-        reviewedUid: control.uid,
-        name: control.name,
-        id: control.id,
+        reviewedUid: browserControl.uid,
+        name: browserControl.name,
+        id: browserControl.id,
         autocomplete: control.autocomplete,
-        label: control.ariaLabel || control.label || fieldLabel,
-        ariaLabel: control.ariaLabel || control.label || fieldLabel,
-        ariaLabelledBy: control.ariaLabelledBy,
+        label: browserControl.ariaLabel || browserControl.label || fieldLabel,
+        ariaLabel: browserControl.ariaLabel || browserControl.label || fieldLabel,
+        ariaLabelledBy: browserControl.ariaLabelledBy,
         placeholder: control.placeholder,
         title: control.title,
         description: control.description,
@@ -1186,7 +1186,7 @@ export async function autofillConfirmedProfileForSession(
         dataTest: control.dataTest,
         dataQa: control.dataQa,
         dataFieldId: control.dataFieldId,
-        required: control.required,
+        required: browserControl.required,
         value: control.contentEditable ? control.value : '',
         selectedValue: control.selectedValue,
         checked: control.checked,
@@ -1207,7 +1207,7 @@ export async function autofillConfirmedProfileForSession(
         }]
       });
       if (resolution.status !== 'resolved' || !resolution.value) {
-        if (control.required) skipped.push({ field: fieldLabel, reason: resolution.reason });
+        if (browserControl.required) skipped.push({ field: fieldLabel, reason: resolution.reason });
         continue;
       }
       const resolvedValue = resolution.value;
@@ -1218,7 +1218,7 @@ export async function autofillConfirmedProfileForSession(
         mapping: 'confirmed_profile_field',
         replaceInvalid: repairAllowed,
         constraints: {
-          type: control.type,
+          type: browserControl.type,
           min: control.min,
           max: control.max,
           step: control.step,
@@ -1228,16 +1228,16 @@ export async function autofillConfirmedProfileForSession(
         }
       });
       if (!decision.allowed) {
-        if (control.required) skipped.push({ field: fieldLabel, reason: decision.reason });
+        if (browserControl.required) skipped.push({ field: fieldLabel, reason: decision.reason });
         continue;
       }
       if (existingValue && !repairAllowed) {
-        if (control.required) skipped.push({ field: fieldLabel, reason: 'The custom employer field already contains a value and was not overwritten.' });
+        if (browserControl.required) skipped.push({ field: fieldLabel, reason: 'The custom employer field already contains a value and was not overwritten.' });
         continue;
       }
       const signals = buildBrowserFieldIdentitySignals(control);
       const fieldId = 'field-' + createHash('sha256').update(JSON.stringify([
-        applicationId, session.details.provider, control.name, control.id, confirmedField, fieldLabel
+        applicationId, session.details.provider, browserControl.name, browserControl.id, confirmedField, fieldLabel
       ])).digest('hex').slice(0, 20);
       if (!mayWriteBrowserField({
         fieldId,
@@ -1245,7 +1245,7 @@ export async function autofillConfirmedProfileForSession(
         valueSource: 'confirmed_profile',
         mappingRule: 'profile_field'
       })) {
-        if (control.required) skipped.push({
+        if (browserControl.required) skipped.push({
           field: fieldLabel,
           reason: 'Junkie could not establish this custom field identity from two independent signals. It was left unchanged.'
         });
@@ -1268,7 +1268,7 @@ export async function autofillConfirmedProfileForSession(
           'profile-' + fieldId
         );
         if (selection.stage !== 'ok') {
-          if (control.required) skipped.push({ field: fieldLabel, reason: selection.reason ?? 'The custom employer choice did not exactly match the confirmed profile value.' });
+          if (browserControl.required) skipped.push({ field: fieldLabel, reason: selection.reason ?? 'The custom employer choice did not exactly match the confirmed profile value.' });
           continue;
         }
         retainedValue = selection.selected.join(', ');
@@ -1280,7 +1280,7 @@ export async function autofillConfirmedProfileForSession(
           ? 'exact_option' : 'closed_alias';
       } else if (control.contentEditable || ['textbox', 'searchbox'].includes(control.role)) {
         if (control.maxLength >= 0 && !browserTextValueFitsMaxLength(resolvedValue, control.maxLength)) {
-          if (control.required) skipped.push({ field: fieldLabel, reason: 'The confirmed value exceeds the custom employer field character limit.' });
+          if (browserControl.required) skipped.push({ field: fieldLabel, reason: 'The confirmed value exceeds the custom employer field character limit.' });
           continue;
         }
         await locator.fill(resolvedValue, { timeout: 2500 });
@@ -1301,7 +1301,7 @@ export async function autofillConfirmedProfileForSession(
           recordedAt: new Date().toISOString()
         });
         session.evidenceLedger = [...session.evidenceLedger.filter((entry) => entry.fieldId !== fieldId), record].slice(-150);
-        if (control.required) skipped.push({
+        if (browserControl.required) skipped.push({
           field: fieldLabel,
           reason: validity.message || 'The custom employer field did not retain a valid confirmed profile value.'
         });
@@ -1328,7 +1328,7 @@ export async function autofillConfirmedProfileForSession(
         widget: control.role,
         errorType: error instanceof Error ? error.name : 'unknown'
       }, 'warn');
-      if (control.required) skipped.push({
+      if (browserControl.required) skipped.push({
         field: fieldLabel,
         reason: 'The custom employer field could not be safely filled. Enter the confirmed value manually.'
       });
