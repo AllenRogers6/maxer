@@ -39,6 +39,23 @@ export interface CustomFeed {
   updatedAt: string;
 }
 
+export type CustomFeedDetectedFormat = Exclude<CustomFeedFormat, 'auto'>;
+
+export interface CustomFeedHealthEvent {
+  id: number;
+  status: 'success' | 'failure';
+  checkedAt: string;
+  durationMs: number;
+  jobCount: number;
+  detectedFormat: CustomFeedDetectedFormat | null;
+  errorMessage: string | null;
+}
+
+export interface CustomFeedHealthHistoryPage {
+  events: CustomFeedHealthEvent[];
+  hasMore: boolean;
+}
+
 type StoredFeed = Omit<CustomFeed, 'accessConfirmed' | 'enabled' | 'permissions'> & {
   accessConfirmed: number;
   enabled: number;
@@ -333,7 +350,7 @@ export function addCustomFeed(input: {
   permissionBasis: CustomFeedPermissionBasis;
   termsUrl: string;
   accessConfirmed: boolean;
-  initialTest?: { checkedAt: string; jobCount: number } | undefined;
+  initialTest?: { checkedAt: string; jobCount: number; durationMs?: number | undefined; detectedFormat?: CustomFeedDetectedFormat | undefined } | undefined;
 }): CustomFeed {
   const name = input.displayName.trim();
   if (!name || name.length > 120) throw new Error('Feed name must contain between 1 and 120 characters.');
@@ -358,6 +375,15 @@ export function addCustomFeed(input: {
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This feed URL is already configured.');
     throw error;
+  }
+  if (input.initialTest) {
+    recordCustomFeedCheck(id, {
+      checkedAt: input.initialTest.checkedAt,
+      durationMs: input.initialTest.durationMs ?? 0,
+      jobCount: input.initialTest.jobCount,
+      detectedFormat: input.initialTest.detectedFormat ?? null,
+      error: null
+    });
   }
   const createdFeed = getCustomFeed(id);
   if (!createdFeed) throw new Error('The custom feed was saved but could not be reloaded.');
@@ -452,7 +478,47 @@ export function removeCustomFeed(id: string): boolean {
   return remove.immediate();
 }
 
-export function recordCustomFeedCheck(id: string, result: { checkedAt: string; jobCount: number; error: string | null }): void {
-  getDatabase().sqlite.prepare('UPDATE custom_feeds SET last_checked_at = ?, last_job_count = ?, last_error = ?, updated_at = ? WHERE id = ?')
-    .run(result.checkedAt, result.jobCount, result.error, result.checkedAt, id);
+export function recordCustomFeedCheck(id: string, result: {
+  checkedAt: string;
+  durationMs?: number | undefined;
+  jobCount: number;
+  detectedFormat?: CustomFeedDetectedFormat | null | undefined;
+  error: string | null;
+}): void {
+  const client = getDatabase().sqlite;
+  const error = result.error?.trim().slice(0, 250) || null;
+  const jobCount = Number.isSafeInteger(result.jobCount) ? Math.max(0, result.jobCount) : 0;
+  const durationMs = Number.isSafeInteger(result.durationMs) ? Math.max(0, result.durationMs ?? 0) : 0;
+  const detectedFormat = result.detectedFormat && (['rss', 'atom', 'json'] as const).includes(result.detectedFormat)
+    ? result.detectedFormat
+    : null;
+  const status = error ? 'failure' : 'success';
+  const record = client.transaction(() => {
+    const updated = client.prepare(
+      'UPDATE custom_feeds SET last_checked_at = ?, last_job_count = ?, last_error = ?, updated_at = ? WHERE id = ?'
+    ).run(result.checkedAt, jobCount, error, result.checkedAt, id);
+    if (!updated.changes) return;
+    client.prepare(
+      'INSERT INTO custom_feed_health_events (feed_id, status, checked_at, duration_ms, job_count, detected_format, error_message) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(id, status, result.checkedAt, durationMs, jobCount, detectedFormat, error);
+    client.prepare(
+      'DELETE FROM custom_feed_health_events WHERE feed_id = ? AND id NOT IN (SELECT id FROM custom_feed_health_events WHERE feed_id = ? ORDER BY id DESC LIMIT 100)'
+    ).run(id, id);
+  });
+  record.immediate();
+}
+
+export function listCustomFeedHealthHistory(feedId: string, limit = 20, beforeId?: number): CustomFeedHealthHistoryPage {
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const query = beforeId === undefined
+    ? getDatabase().sqlite.prepare(
+        'SELECT id, status, checked_at AS checkedAt, duration_ms AS durationMs, job_count AS jobCount, detected_format AS detectedFormat, error_message AS errorMessage FROM custom_feed_health_events WHERE feed_id = ? ORDER BY id DESC LIMIT ?'
+      )
+    : getDatabase().sqlite.prepare(
+        'SELECT id, status, checked_at AS checkedAt, duration_ms AS durationMs, job_count AS jobCount, detected_format AS detectedFormat, error_message AS errorMessage FROM custom_feed_health_events WHERE feed_id = ? AND id < ? ORDER BY id DESC LIMIT ?'
+      );
+  const rows = (beforeId === undefined
+    ? query.all(feedId, safeLimit + 1)
+    : query.all(feedId, beforeId, safeLimit + 1)) as CustomFeedHealthEvent[];
+  return { events: rows.slice(0, safeLimit), hasMore: rows.length > safeLimit };
 }
