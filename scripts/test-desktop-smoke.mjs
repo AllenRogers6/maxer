@@ -289,7 +289,7 @@ try {
     await page.setViewportSize(responsiveViewport);
     for (const route of responsiveRoutes) {
       const response = await page.goto(new URL(route, origin).toString());
-      expect(response?.status() ?? 0, route + ' at ' + viewport.width + 'px').toBe(200);
+      expect(response?.status() ?? 0, route + ' at ' + responsiveViewport.width + 'px').toBe(200);
       const dimensions = await page.evaluate(() => {
         const viewport = document.documentElement.clientWidth;
         const elements = [...document.querySelectorAll('body *')]
@@ -329,7 +329,7 @@ try {
       });
       expect(
         dimensions.document,
-        route + ' horizontal overflow at ' + viewport.width + 'px; layout=' + JSON.stringify({ navigation: dimensions.navigation, offenders: dimensions.elements })
+        route + ' horizontal overflow at ' + responsiveViewport.width + 'px; layout=' + JSON.stringify({ navigation: dimensions.navigation, offenders: dimensions.elements })
       ).toBeLessThanOrEqual(dimensions.viewport + 1);
     }
   }
