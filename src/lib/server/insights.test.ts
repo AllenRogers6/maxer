@@ -14,6 +14,7 @@ const originalDirectory=process.env.MAXER_DATA_DIR;
 let directory:string|undefined;
 let jobId='';
 let secondJobId='';
+let thirdJobId='';
 let timestamp='';
 
 beforeAll(()=>{
@@ -24,10 +25,12 @@ beforeAll(()=>{
   client.prepare('INSERT INTO preferences(id,created_at,updated_at) VALUES(1,?,?)').run(timestamp,timestamp);
   jobId=randomUUID();
   secondJobId=randomUUID();
+  thirdJobId=randomUUID();
   const insertJob=client.prepare(`INSERT INTO job_postings(id,canonical_key,title,employer_name,location_text,description_text,status,first_seen_at,last_seen_at)
     VALUES(?,?,?,?,?,?,'active',?,?)`);
   insertJob.run(jobId,randomUUID(),'Junior IT Support Analyst','Example Systems','Minneapolis, MN','Provide IT support, troubleshoot Linux desktops, write SQL queries, and maintain Excel reports.',timestamp,timestamp);
   insertJob.run(secondJobId,randomUUID(),'IT Support Associate','Example Systems','Minneapolis, MN','Deliver technical customer support, manage Linux devices, use SQL databases and Excel spreadsheets.',timestamp,timestamp);
+  insertJob.run(thirdJobId,randomUUID(),'Warehouse Coordinator','Another Example Systems','Minneapolis, MN',null,timestamp,timestamp);
   const insertMatch=client.prepare('INSERT INTO job_matches(id,job_posting_id,score,breakdown_json,reasons_json,scoring_version,evaluated_at) VALUES(?,?,?,?,?,?,?)');
   insertMatch.run(randomUUID(),jobId,86,'{}','[]',1,timestamp);
   insertMatch.run(randomUUID(),secondJobId,78,'{}','[]',1,timestamp);
@@ -100,7 +103,7 @@ describe('personal job-search analytics',()=>{
       .run(randomUUID(),closedSavedApplicationId,'saved','closed',timestamp);
     const neverSubmittedWithdrawnId=randomUUID();
     client.prepare('INSERT INTO applications(id,job_posting_id,status,applied_at,created_at,updated_at) VALUES(?,?,?,?,?,?)')
-      .run(neverSubmittedWithdrawnId,secondJobId,'withdrawn',null,timestamp,timestamp);
+      .run(neverSubmittedWithdrawnId,thirdJobId,'withdrawn',null,timestamp,timestamp);
     client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
       .run(randomUUID(),neverSubmittedWithdrawnId,'saved','withdrawn',timestamp);
     client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
@@ -124,7 +127,7 @@ describe('personal job-search analytics',()=>{
     expect(report.recommendationEngagement.sections[0]).toMatchObject({
       section:'top-picks',impressions:1,clicks:1,feedback:1
     });
-    expect(report.metrics.totalJobs).toBe(2);
+    expect(report.metrics.totalJobs).toBe(3);
     expect(report.metrics.totalSearches).toBe(1);
     expect(report.metrics.views30).toBe(1);
     expect(report.metrics.applyOpens30).toBe(1);
