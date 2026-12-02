@@ -1068,6 +1068,9 @@ export function scoreStructuredJobMatch(input: {
     if (missing.length) reasons.push('Required qualifications not found in your confirmed profile: ' + missing.map((item) => item.requirement).slice(0, 5).join(', '));
     if (unknown.length) reasons.push('Qualification evidence is incomplete for: ' + unknown.map((item) => item.requirement).slice(0, 4).join(', '));
   } else {
+    if (!description.trim()) {
+      reasons.push('No job description is available; employer-specific qualifications cannot be verified from this listing.');
+    }
     reasons.push('Add confirmed work history, skills, education, and certifications to evaluate qualifications');
   }
 
