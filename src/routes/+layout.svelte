@@ -2,11 +2,13 @@
   import { onMount, tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
+  // oxlint-disable import/no-unassigned-import -- global stylesheets are loaded for their CSS side effects.
   import './app.css';
   import './design-system.css';
   import './theme-overrides.css';
   import './shell-layout.css';
   import './motion-system.css';
+  // oxlint-enable import/no-unassigned-import
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
   import ToastHost from '#lib/components/ui/ToastHost.svelte';
   import LocalAiSetupPrompt from '#lib/components/LocalAiSetupPrompt.svelte';
