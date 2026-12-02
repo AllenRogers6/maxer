@@ -34,7 +34,7 @@
   $: practicedCount = data.questionSuggestions.filter((item) => draft.answers[item.id]?.practiced === true).length;
   $: checklistCount = Object.values(draft.checklist).filter(Boolean).length;
   $: storyCount = draft.starStories.filter((story) => story.situation.trim() && story.task.trim() && story.action.trim() && story.result.trim()).length;
-  $: selfReviewedCount = data.questionSuggestions.filter((question) => Object.values(draft.answers[question.id]?.selfReview ?? {}).some((value) => typeof value === 'number')).length;
+  $: selfReviewedCount = data.questionSuggestions.filter((question) => (['roleRelevance', 'specificity', 'clarity', 'confidence'] as const).every((field) => draft.answers[question.id]?.selfReview[field] !== null && draft.answers[question.id]?.selfReview[field] !== undefined)).length;
 
   function toLocalDateTime(value: string | null): string {
     if (!value) return '';
@@ -107,7 +107,7 @@
       task: '',
       action: achievement.action,
       result: achievement.result,
-      relatedRequirement: achievement.skills.join(', '),
+      relatedRequirement: achievement.skills.join(', ').slice(0, 240),
       achievementId: achievement.id
     }];
     selectedAchievementId = '';
