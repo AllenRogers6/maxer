@@ -31,7 +31,25 @@ export const load: PageServerLoad = ({ locals, url }) => {
     sources: sourcePageResult.sources.map((source) => ({
       ...source,
       healthHistory: sourceHealthHistories[source.id] ?? { events: [], hasMore: false },
-      ingestionStats: sourceIngestionStats[source.id],
+      ingestionStats: sourceIngestionStats[source.id] ?? {
+        periodDays: 30,
+        fetchAttempts: 0,
+        successfulFetches: 0,
+        failedFetches: 0,
+        jobsReturned: 0,
+        jobsDiscovered: 0,
+        jobsFetched: 0,
+        jobsParsed: 0,
+        jobsStored: 0,
+        jobsInserted: 0,
+        jobsDeduplicated: 0,
+        jobsMerged: 0,
+        jobsExcluded: 0,
+        rejectedJobs: 0,
+        jobsShown: 0,
+        exclusionReasons: [],
+        lastFetchedAt: null
+      },
       accessPolicy: getSourceAccessPolicy(source.id),
       requiresAccessReview: requiresSourceAccessPolicy(source.kind)
     })),
