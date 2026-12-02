@@ -89,6 +89,16 @@ describe('source ingestion funnel metrics', () => {
     expect(client.prepare(
       "SELECT COUNT(*) AS count FROM source_access_capabilities WHERE policy_id = ? AND capability = 'jobs.fetch_details'"
     ).get(policy.id)).toEqual({ count: 1 });
+
+    client.prepare('DELETE FROM source_access_policies WHERE source_configuration_id = ?').run(second.id);
+    const repaired = getSourceAccessPolicies([second.id])[second.id];
+    expect(repaired).toMatchObject({
+      sourceConfigurationId: second.id,
+      sourceKind: 'greenhouse'
+    });
+    expect(client.prepare(
+      'SELECT 1 FROM source_access_policies WHERE source_configuration_id = ?'
+    ).get(second.id)).toBeDefined();
   });
   it('prunes managed source history to the newest bounded set', () => {
     const first = addSource({ kind: 'greenhouse', displayName: 'Retention source one', identifier: 'retention-source-one' });
