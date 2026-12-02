@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { addSource, getSourceIngestionStats, getSourceIngestionStatsForSources, listSourceHealthHistory, listSourceHealthHistories } from './jobs.js';
+import { getSourceAccessPolicies, getSourceAccessPolicy } from './source-access.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let dataDirectory: string | undefined;
@@ -61,5 +62,32 @@ describe('source ingestion funnel metrics', () => {
       errorMessage: 'Upstream timed out'
     });
     expect(listSourceHealthHistories([], 5)).toEqual({});
+  });
+
+  it('loads source access policies in batches and restores missing capability defaults', () => {
+    const first = addSource({ kind: 'public_page', displayName: 'Policy batch one', identifier: 'https://one.example.test/careers' });
+    const second = addSource({ kind: 'greenhouse', displayName: 'Policy batch two', identifier: 'policy-batch-two' });
+    const client = getDatabase().sqlite;
+
+    const expectedFirst = getSourceAccessPolicy(first.id);
+    const expectedSecond = getSourceAccessPolicy(second.id);
+    const policies = getSourceAccessPolicies([first.id, second.id, first.id, 'missing-source']);
+    expect(policies[first.id]).toEqual(expectedFirst);
+    expect(policies[second.id]).toEqual(expectedSecond);
+    expect(policies['missing-source']).toBeNull();
+    expect(getSourceAccessPolicies([])).toEqual({});
+
+    const policy = client.prepare(
+      'SELECT id FROM source_access_policies WHERE source_configuration_id = ?'
+    ).get(first.id) as { id: string };
+    client.prepare(
+      "DELETE FROM source_access_capabilities WHERE policy_id = ? AND capability = 'jobs.fetch_details'"
+    ).run(policy.id);
+
+    const refreshed = getSourceAccessPolicies([first.id])[first.id];
+    expect(refreshed?.capabilities.some((item) => item.capability === 'jobs.fetch_details')).toBe(true);
+    expect(client.prepare(
+      "SELECT COUNT(*) AS count FROM source_access_capabilities WHERE policy_id = ? AND capability = 'jobs.fetch_details'"
+    ).get(policy.id)).toEqual({ count: 1 });
   });
 });
