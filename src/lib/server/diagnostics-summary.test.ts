@@ -48,7 +48,7 @@ describe('diagnostic summary filters', () => {
   });
 
   it('recovers sanitized fallback events from a prior process', () => {
-    const originalDataDirectory = process.env.MAXER_DATA_DIR;
+    const previousDataDirectory = process.env.MAXER_DATA_DIR;
     const fallbackDirectory = mkdtempSync(join(testDirectory!, 'fallback-recovery-'));
     process.env.MAXER_DATA_DIR = fallbackDirectory;
     try {
@@ -82,8 +82,8 @@ describe('diagnostic summary filters', () => {
       });
 
     } finally {
-      if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
-      else process.env.MAXER_DATA_DIR = originalDataDirectory;
+      if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+      else process.env.MAXER_DATA_DIR = previousDataDirectory;
       rmSync(fallbackDirectory, { recursive: true, force: true });
     }
   });
