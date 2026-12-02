@@ -219,6 +219,16 @@ describe('application UI consistency', () => {
         }
 
         for (const [foreground, background] of [
+          ['--mx-success-foreground', '--mx-success'],
+          ['--mx-danger-foreground', '--mx-danger']
+        ] as const) {
+          expect(
+            contrastRatio(tokens[foreground]!, tokens[background]!),
+            preset + ' ' + mode + ' ' + foreground + ' solid status contrast'
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+
+        for (const [foreground, background] of [
           ['--mx-success', '--mx-success-soft'],
           ['--mx-warning', '--mx-warning-soft'],
           ['--mx-danger', '--mx-danger-soft'],
