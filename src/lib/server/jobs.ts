@@ -1269,6 +1269,19 @@ export function listEnabledPublicPageSourceIds(): string[] {
   return rows.map((row) => row.id);
 }
 
+function parseSourceHealthExclusionReasons(value: string | null | undefined): Array<{ reason: string; count: number }> {
+  try {
+    const parsed: unknown = JSON.parse(value ?? '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return Object.entries(parsed as Record<string, unknown>)
+        .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isSafeInteger(entry[1]) && entry[1] > 0)
+        .map(([reason, count]) => ({ reason, count }))
+        .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+    }
+  } catch { /* Older or malformed event data has no exclusion breakdown. */ }
+  return [];
+}
+
 export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?: number): SourceHealthHistoryPage {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
   const query = beforeId === undefined
@@ -1298,19 +1311,10 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
     ? query.all(sourceId, safeLimit + 1)
     : query.all(sourceId, beforeId, safeLimit + 1)) as Array<SourceHealthHistoryItem & { exclusionReasonsJson?: string }>;
   return {
-    events: rows.slice(0, safeLimit).map(({ exclusionReasonsJson, ...event }) => {
-      let exclusionReasons: Array<{ reason: string; count: number }> = [];
-      try {
-        const parsed: unknown = JSON.parse(exclusionReasonsJson ?? '{}');
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          exclusionReasons = Object.entries(parsed as Record<string, unknown>)
-            .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isSafeInteger(entry[1]) && entry[1] > 0)
-            .map(([reason, count]) => ({ reason, count }))
-            .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
-        }
-      } catch { /* Older or malformed event data has no exclusion breakdown. */ }
-      return { ...event, exclusionReasons };
-    }),
+    events: rows.slice(0, safeLimit).map(({ exclusionReasonsJson, ...event }) => ({
+      ...event,
+      exclusionReasons: parseSourceHealthExclusionReasons(exclusionReasonsJson)
+    })),
     hasMore: rows.length > safeLimit
   };
 }
@@ -1334,6 +1338,146 @@ export interface SourceIngestionStats {
   jobsShown: number;
   exclusionReasons: Array<{ reason: string; count: number }>;
   lastFetchedAt: string | null;
+}
+
+export function listSourceHealthHistories(sourceIds: string[], limit = 5): Record<string, SourceHealthHistoryPage> {
+  if (!sourceIds.length) return {};
+  const uniqueIds = [...new Set(sourceIds)];
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const rows = getDatabase().sqlite.prepare(`
+    WITH ranked AS (
+      SELECT id, source_configuration_id AS sourceId, search_run_id AS searchRunId,
+        status, started_at AS startedAt, completed_at AS completedAt,
+        duration_ms AS durationMs, jobs_returned AS jobsReturned,
+        jobs_discovered AS jobsDiscovered, jobs_fetched AS jobsFetched,
+        jobs_parsed AS jobsParsed, jobs_stored AS jobsStored,
+        jobs_deduplicated AS jobsDeduplicated, jobs_excluded AS jobsExcluded,
+        rejected_jobs AS rejectedJobs, exclusion_reasons_json AS exclusionReasonsJson,
+        error_code AS errorCode, error_message AS errorMessage,
+        ROW_NUMBER() OVER (PARTITION BY source_configuration_id ORDER BY id DESC) AS rowNumber
+      FROM source_health_events
+      WHERE source_configuration_id IN (${placeholders})
+    )
+    SELECT id, sourceId, searchRunId, status, startedAt, completedAt, durationMs,
+      jobsReturned, jobsDiscovered, jobsFetched, jobsParsed, jobsStored,
+      jobsDeduplicated, jobsExcluded, rejectedJobs, exclusionReasonsJson,
+      errorCode, errorMessage, rowNumber
+    FROM ranked
+    WHERE rowNumber <= ?
+    ORDER BY sourceId, id DESC
+  `).all(...uniqueIds, safeLimit + 1) as Array<SourceHealthHistoryItem & {
+    sourceId: string;
+    exclusionReasonsJson?: string;
+    rowNumber: number;
+  }>;
+  const grouped = new Map<string, SourceHealthHistoryPage>();
+  for (const row of rows) {
+    const { sourceId, exclusionReasonsJson, rowNumber: _rowNumber, ...event } = row;
+    const page = grouped.get(sourceId) ?? { events: [], hasMore: false };
+    if (page.events.length < safeLimit) {
+      page.events.push({
+        ...event,
+        exclusionReasons: parseSourceHealthExclusionReasons(exclusionReasonsJson)
+      });
+    } else {
+      page.hasMore = true;
+    }
+    grouped.set(sourceId, page);
+  }
+  return Object.fromEntries(uniqueIds.map((id) => [id, grouped.get(id) ?? { events: [], hasMore: false }]));
+}
+
+export function getSourceIngestionStatsForSources(sourceIds: string[], periodDays = 30): Record<string, SourceIngestionStats> {
+  if (!sourceIds.length) return {};
+  const uniqueIds = [...new Set(sourceIds)];
+  const safeDays = Math.max(1, Math.min(365, Math.floor(periodDays)));
+  const since = new Date(Date.now() - safeDays * 86400000).toISOString();
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const client = getDatabase().sqlite;
+  const aggregates = client.prepare(`
+    SELECT source_configuration_id AS sourceId, COUNT(*) AS fetchAttempts,
+      SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS successfulFetches,
+      SUM(CASE WHEN status = 'failure' THEN 1 ELSE 0 END) AS failedFetches,
+      SUM(jobs_returned) AS jobsReturned, SUM(jobs_discovered) AS jobsDiscovered,
+      SUM(jobs_fetched) AS jobsFetched, SUM(jobs_parsed) AS jobsParsed,
+      SUM(jobs_stored) AS jobsStored, SUM(jobs_deduplicated) AS jobsDeduplicated,
+      SUM(jobs_excluded) AS jobsExcluded, SUM(rejected_jobs) AS rejectedJobs,
+      MAX(completed_at) AS lastFetchedAt
+    FROM source_health_events
+    WHERE source_configuration_id IN (${placeholders}) AND completed_at >= ?
+    GROUP BY source_configuration_id
+  `).all(...uniqueIds, since) as Array<{
+    sourceId: string;
+    fetchAttempts: number;
+    successfulFetches: number | null;
+    failedFetches: number | null;
+    jobsReturned: number | null;
+    jobsDiscovered: number | null;
+    jobsFetched: number | null;
+    jobsParsed: number | null;
+    jobsStored: number | null;
+    jobsDeduplicated: number | null;
+    jobsExcluded: number | null;
+    rejectedJobs: number | null;
+    lastFetchedAt: string | null;
+  }>;
+  const reasonRows = client.prepare(`
+    SELECT source_configuration_id AS sourceId, exclusion_reasons_json AS exclusionReasonsJson
+    FROM source_health_events
+    WHERE source_configuration_id IN (${placeholders}) AND completed_at >= ? AND status = 'success'
+  `).all(...uniqueIds, since) as Array<{ sourceId: string; exclusionReasonsJson: string | null }>;
+  const shownRows = client.prepare(`
+    SELECT r.source_configuration_id AS sourceId, COUNT(DISTINCT j.id) AS count
+    FROM job_source_records r
+    JOIN job_postings j ON j.id = r.job_posting_id
+    LEFT JOIN job_matches m ON m.job_posting_id = j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE r.source_configuration_id IN (${placeholders})
+      AND COALESCE(m.excluded, 0) = 0
+      AND COALESCE(d.state, '') != 'hidden'
+    GROUP BY r.source_configuration_id
+  `).all(...uniqueIds) as Array<{ sourceId: string; count: number }>;
+  const aggregateBySource = new Map(aggregates.map((row) => [row.sourceId, row]));
+  const shownBySource = new Map(shownRows.map((row) => [row.sourceId, row.count]));
+  const reasonsBySource = new Map<string, Map<string, number>>();
+  for (const row of reasonRows) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(row.exclusionReasonsJson ?? '{}'); } catch { continue; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+    const counts = reasonsBySource.get(row.sourceId) ?? new Map<string, number>();
+    for (const [reason, count] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof count === 'number' && Number.isSafeInteger(count) && count > 0) {
+        counts.set(reason, (counts.get(reason) ?? 0) + count);
+      }
+    }
+    reasonsBySource.set(row.sourceId, counts);
+  }
+
+  return Object.fromEntries(uniqueIds.map((sourceId) => {
+    const aggregate = aggregateBySource.get(sourceId);
+    const reasonCounts = reasonsBySource.get(sourceId) ?? new Map<string, number>();
+    return [sourceId, {
+      periodDays: safeDays,
+      fetchAttempts: aggregate?.fetchAttempts ?? 0,
+      successfulFetches: aggregate?.successfulFetches ?? 0,
+      failedFetches: aggregate?.failedFetches ?? 0,
+      jobsReturned: aggregate?.jobsReturned ?? 0,
+      jobsDiscovered: aggregate?.jobsDiscovered ?? 0,
+      jobsFetched: aggregate?.jobsFetched ?? 0,
+      jobsParsed: aggregate?.jobsParsed ?? 0,
+      jobsStored: aggregate?.jobsStored ?? 0,
+      jobsInserted: aggregate?.jobsStored ?? 0,
+      jobsDeduplicated: aggregate?.jobsDeduplicated ?? 0,
+      jobsMerged: aggregate?.jobsDeduplicated ?? 0,
+      jobsExcluded: aggregate?.jobsExcluded ?? 0,
+      rejectedJobs: aggregate?.rejectedJobs ?? 0,
+      jobsShown: shownBySource.get(sourceId) ?? 0,
+      exclusionReasons: [...reasonCounts].map(([reason, count]) => ({ reason, count }))
+        .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)).slice(0, 10),
+      lastFetchedAt: aggregate?.lastFetchedAt ?? null
+    }];
+  }));
 }
 
 export function getSourceIngestionStats(sourceId: string, periodDays = 30): SourceIngestionStats {
