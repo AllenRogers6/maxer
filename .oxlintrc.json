@@ -53,7 +53,8 @@
       },
       "rules": {
         "typescript/no-non-null-assertion": "off",
-        "eslint/no-await-in-loop": "off"
+        "eslint/no-await-in-loop": "off",
+        "unicorn/consistent-function-scoping": "off"
       }
     },
     {
@@ -93,6 +94,7 @@
     "eslint/no-implied-eval": "error",
     "eslint/no-new-func": "error",
     "eslint/no-prototype-builtins": "error",
+    "oxc/no-map-spread": "off",
     "typescript/no-explicit-any": "warn",
     "typescript/no-non-null-assertion": "warn",
     "import/no-duplicates": "error",
