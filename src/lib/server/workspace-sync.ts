@@ -2,9 +2,8 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, 
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { z } from 'zod';
 import {
+  getWorkspaceProfileSyncSnapshot,
   importWorkspaceProfileSyncItems,
-  listWorkspaceProfileSyncDeletions,
-  listWorkspaceProfileSyncItems,
   WorkspacePersonalizationError,
   workspaceProfilePreferencesSchema,
   type WorkspaceProfileSyncDeletion,
@@ -107,17 +106,16 @@ function parsePayload(value: Buffer): z.infer<typeof payloadSchema> {
 
 export async function createWorkspaceSyncBundle(passphrase: string): Promise<EncryptedWorkspaceSyncBundle> {
   validatePassphrase(passphrase);
-  let profiles: WorkspaceProfileSyncItem[];
-  let deletions: WorkspaceProfileSyncDeletion[];
+  let snapshot: ReturnType<typeof getWorkspaceProfileSyncSnapshot>;
   try {
-    profiles = listWorkspaceProfileSyncItems();
-    deletions = listWorkspaceProfileSyncDeletions();
+    snapshot = getWorkspaceProfileSyncSnapshot();
   } catch (error) {
     if (error instanceof WorkspacePersonalizationError) {
       throw new WorkspaceSyncError(error.message, error.status);
     }
     throw error;
   }
+  const { profiles, deletions } = snapshot;
   const payload = {
     format: 'maxer-personalization-sync' as const,
     version: 1 as const,
