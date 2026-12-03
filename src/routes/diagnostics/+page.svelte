@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { invalidateAll } from '$app/navigation';
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
@@ -32,6 +33,14 @@
     return 'Unknown';
   }
 
+  function formatFileSize(bytes: number | null): string {
+    if (bytes === null) return 'Size unavailable';
+    if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(1) + ' GB';
+    if (bytes >= 1024 ** 2) return (bytes / 1024 ** 2).toFixed(1) + ' MB';
+    if (bytes >= 1024) return Math.round(bytes / 1024) + ' KB';
+    return bytes + ' bytes';
+  }
+
   function formatBytes(bytes: number | null): string {
     if (bytes === null) return 'Unavailable';
     if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(1) + ' GB free';
@@ -52,6 +61,7 @@
       const result = await response.json() as { events: PageData['events']; summary: PageData['summary'] };
       events = result.events;
       summary = result.summary;
+      await invalidateAll();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Could not load diagnostic events.';
     } finally {
@@ -183,8 +193,18 @@
       </article>
       <article class="diagnostic-health-item">
         <div class="diagnostic-health-icon"><Icon name="archive" size={18} /></div>
-        <div class="diagnostic-health-copy"><strong>Workspace backups</strong><p>{data.health.backups.detail}</p></div>
-        <Badge tone="neutral">Manual</Badge>
+        <div class="diagnostic-health-copy">
+          <strong>Database backup</strong>
+          <p>{data.health.backups.lastSuccessfulAt
+            ? 'Last successful backup: ' + new Date(data.health.backups.lastSuccessfulAt).toLocaleString()
+            : data.health.backups.detail}</p>
+          {#if data.health.backups.fileName}
+            <small>{data.health.backups.fileName} · {formatFileSize(data.health.backups.sizeBytes)}</small>
+          {/if}
+          <small>{data.health.backups.detail}</small>
+          <small>Choose the backup destination when creating a backup. Maxer stores the status record locally and does not move or upload the backup.</small>
+        </div>
+        <Badge tone={healthTone(data.health.backups.state)}>{healthLabel(data.health.backups.state)}</Badge>
       </article>
     </div>
   </section>
