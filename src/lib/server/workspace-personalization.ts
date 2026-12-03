@@ -274,9 +274,14 @@ export function listWorkspaceProfileSyncItems(): WorkspaceProfileSyncItem[] {
 }
 
 export function listWorkspaceProfileSyncDeletions(): WorkspaceProfileSyncDeletion[] {
-  return getDatabase().sqlite.prepare(
+  const client = getDatabase().sqlite;
+  const count = Number((client.prepare('SELECT COUNT(*) AS count FROM workspace_sync_profile_deletions').get() as { count: number }).count);
+  if (count > 10000) {
+    throw new WorkspacePersonalizationError('The workspace has more than 10,000 sync deletion records. Export and preserve the full workspace before compacting sync history.', 409);
+  }
+  return client.prepare(
     'SELECT profile_id AS id, deleted_at AS deletedAt FROM workspace_sync_profile_deletions ' +
-    'ORDER BY deleted_at DESC, profile_id LIMIT 10000'
+    'ORDER BY deleted_at DESC, profile_id'
   ).all() as WorkspaceProfileSyncDeletion[];
 }
 
@@ -360,6 +365,15 @@ export function importWorkspaceProfileSyncItems(
 
   const importedAt = new Date().toISOString();
   const save = client.transaction(() => {
+    const concurrentReceipt = client.prepare(
+      'SELECT fingerprint FROM workspace_sync_imports WHERE bundle_id = ?'
+    ).get(bundleId) as { fingerprint: string } | undefined;
+    if (concurrentReceipt) {
+      if (concurrentReceipt.fingerprint !== fingerprint) {
+        throw new WorkspacePersonalizationError('This sync bundle ID was already used with different contents.', 409);
+      }
+      return { created: 0, updated: 0, deleted: 0, ignored: 0, alreadyImported: true };
+    }
     const rows = client.prepare(
       'SELECT id, name, created_at AS createdAt, updated_at AS updatedAt FROM workspace_personalization_profiles'
     ).all() as Array<{ id: string; name: string; createdAt: string; updatedAt: string }>;
@@ -453,7 +467,7 @@ export function importWorkspaceProfileSyncItems(
     client.prepare(
       'INSERT INTO workspace_sync_imports (bundle_id, fingerprint, imported_at, imported_count) VALUES (?, ?, ?, ?)'
     ).run(bundleId, fingerprint, importedAt, created + updated);
-    return { created, updated, deleted, ignored };
+    return { created, updated, deleted, ignored, alreadyImported: false };
   });
-  return { ...save.immediate(), alreadyImported: false };
+  return save.immediate();
 }
