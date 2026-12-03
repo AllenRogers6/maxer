@@ -261,7 +261,7 @@
           <label class="field"><span>Next follow-up</span><input type="datetime-local" bind:value={form.nextFollowUpAt} /></label>
         </div>
         <label class="field"><span>Private notes</span><textarea bind:value={form.notes} rows="3" maxlength="4000" placeholder="Context, shared interests, topics to revisit…"></textarea></label>
-        <div class="form-actions"><button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save contact'}</button><button class="secondary" type="button" on:click={startNew}>Clear</button>{#if editingId}<button class="quiet-button danger" type="button" onclick={deleteContact}>Delete contact</button>{/if}</div>
+        <div class="form-actions"><button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save contact'}</button><button class="secondary" type="button" onclick={startNew}>Clear</button>{#if editingId}<button class="quiet-button danger" type="button" onclick={deleteContact}>Delete contact</button>{/if}</div>
       </form>
 
       {#if selectedContact}
