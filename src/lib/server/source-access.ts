@@ -109,11 +109,13 @@ export function resetSourceAccessDefaults(): void {
   const upsert = client.prepare(
     'INSERT INTO source_access_defaults (capability, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(capability) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at'
   );
-  client.transaction(() => {
+  const reset = () => {
     for (const capability of SOURCE_JOB_CAPABILITIES) {
       upsert.run(capability, DEFAULT_SOURCE_ACCESS_DEFAULTS[capability] ? 1 : 0, time);
     }
-  })();
+  };
+  if (client.inTransaction) reset();
+  else client.transaction(reset)();
 }
 
 export function saveSourceAccessDefaults(defaults: SourceAccessDefaults): SourceAccessDefaults {
