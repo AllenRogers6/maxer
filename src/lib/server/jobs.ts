@@ -2189,7 +2189,7 @@ export function listLocalJobsForFederation(
   const conditions = [
     "j.status != 'closed'",
     "(EXISTS (SELECT 1 FROM job_source_records source_row WHERE source_row.job_posting_id = j.id) OR EXISTS (SELECT 1 FROM custom_feed_job_records feed_row WHERE feed_row.job_posting_id = j.id))",
-    "NOT EXISTS (SELECT 1 FROM job_source_records restricted_record JOIN source_configurations restricted_source ON restricted_source.id = restricted_record.source_configuration_id WHERE restricted_record.job_posting_id = j.id AND restricted_source.kind = 'himalayas')",
+    "NOT EXISTS (SELECT 1 FROM job_source_records restricted_record JOIN source_configurations restricted_source ON restricted_source.id = restricted_record.source_configuration_id WHERE restricted_record.job_posting_id = j.id AND restricted_source.kind IN ('himalayas','remotive'))",
     "(j.valid_through IS NULL OR j.valid_through > ?)"
   ];
   const values: Array<string | number> = [new Date().toISOString()];
@@ -2228,7 +2228,7 @@ export function listLocalJobsForFederation(
         (SELECT apply_url FROM custom_feed_job_records feed_row WHERE feed_row.job_posting_id = j.id ORDER BY feed_row.retrieved_at DESC LIMIT 1)
       ) AS applyUrl,
       COALESCE((SELECT group_concat(DISTINCT source_name) FROM (
-        SELECT source.display_name AS source_name FROM job_source_records source_row
+        SELECT CASE WHEN source.kind = 'remotive' THEN 'Remotive' ELSE source.display_name END AS source_name FROM job_source_records source_row
           JOIN source_configurations source ON source.id = source_row.source_configuration_id
           WHERE source_row.job_posting_id = j.id
         UNION
