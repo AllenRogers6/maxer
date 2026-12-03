@@ -164,8 +164,8 @@ A plugin page is registered with `ui.pages`. It appears in Maxer's More menu onl
 
 | Event | Payload | Permission |
 |---|---|---|
-| `jobs.loaded` | Current visible job list, reduced to allowlisted fields | `jobs.read` |
-| `job.selected` | Selected job, reduced to allowlisted fields | `jobs.read` |
+| `jobs.loaded` | Current visible eligible job list, reduced to allowlisted fields | `jobs.read` |
+| `job.selected` | Selected eligible job, reduced to allowlisted fields | `jobs.read` |
 | `applications.loaded` | Application status/employer summary fields | `applications.read` |
 | `application.status.changed` | Updated application status and basic identifiers | `applications.read` |
 | `jobs.disposition.changed` | Job ID and new saved/hidden state after an approved plugin action | `jobs.read` |
@@ -173,7 +173,7 @@ A plugin page is registered with `ui.pages`. It appears in Maxer's More menu onl
 | `jobs.decorate` | One job card; hook result can add badges/display-only score changes | `jobs.decorate` |
 | `page:change` | Current plugin page ID | `ui.pages` |
 
-Job fields include identifiers, title, employer, location, employment/work arrangement, posted date, score, pay range, and a truncated description. Application fields include IDs, title, employer, location, status, applied/follow-up dates, and last-update time. They exclude application notes, resumes, cover letters, profile/contact fields, screening answers, and credentials.
+Job fields include identifiers, title, employer, location, employment/work arrangement, posted date, score, pay range, and a truncated description. Some provider feeds have additional reuse restrictions; Remotive and Himalayas listings are omitted from plugin events and the `Maxer.data.jobs()` API. Application fields include IDs, title, employer, location, status, applied/follow-up dates, and last-update time. They exclude application notes, resumes, cover letters, profile/contact fields, screening answers, and credentials.
 
 ## Permissions
 
