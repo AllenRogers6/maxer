@@ -102,7 +102,7 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
     cpSync(bundle, tamperedBundle, { recursive: true });
     const encryptedResumePath = join(tamperedBundle, 'files', '000000.bin');
     const encryptedResume = readFileSync(encryptedResumePath);
-    encryptedResume[0] = encryptedResume[0]! ^ 0xff;
+    encryptedResume[0] = encryptedResume[0] ^ 0xff;
     writeFileSync(encryptedResumePath, encryptedResume);
     mkdirSync(tamperedDestination);
     writeFileSync(join(tamperedDestination, 'database-key.enc'), 'destination OS key envelope');
