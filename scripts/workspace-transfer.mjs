@@ -254,6 +254,10 @@ function validateDatabase(path, key) {
     if (integrity.length !== 1 || Object.values(integrity[0] ?? {})[0] !== 'ok') {
       throw new Error('SQLite integrity_check failed for the workspace snapshot.');
     }
+    const foreignKeyViolations = database.pragma('foreign_key_check');
+    if (foreignKeyViolations.length) {
+      throw new Error('The workspace snapshot contains foreign-key integrity violations.');
+    }
     const tables = new Set(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name));
     for (const name of ['schema_migrations', 'owners', 'preferences']) {
       if (!tables.has(name)) throw new Error('The workspace database is missing required table: ' + name);
@@ -599,6 +603,9 @@ async function importWorkspace(bundlePath) {
       const integrity = restored.pragma('integrity_check');
       if (integrity.length !== 1 || Object.values(integrity[0] ?? {})[0] !== 'ok') {
         throw new Error('The transferred workspace database failed its integrity check.');
+      }
+      if (restored.pragma('foreign_key_check').length) {
+        throw new Error('The transferred workspace database contains foreign-key integrity violations.');
       }
       // A transferred session token belongs to the source device. Require a fresh sign-in on the destination.
       restored.prepare('DELETE FROM sessions').run();
