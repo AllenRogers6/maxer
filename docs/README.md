@@ -27,7 +27,8 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Upcoming application dates, career tasks, personal events, and calendar export | [Coming Up planner](coming-up.md) |
 | Offer terms, priorities, and negotiation planning | [Offer evaluation and negotiation](offer-evaluation.md) |
 | Job shortlisting, reasoned decisions, and side-by-side comparison | [Job decisions](job-decisions.md) |
-| Plugin packages and JavaScript SDK | [Plugin development](plugins.md) |
+| Plugin packages, JavaScript SDK, and built-in starter gallery | [Plugin development](plugins.md) |
+| Email, calendar subscriptions, networking, and provider adapters | [Ecosystem integrations](integrations-and-provider-coverage.md) |
 | Local model setup and AI data controls | [Local AI](local-ai.md) |
 | Shared visual design tokens and component contracts | [UI system](ui-system.md) |
 
