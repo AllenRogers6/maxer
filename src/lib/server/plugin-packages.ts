@@ -579,6 +579,21 @@ function safeHttps(value: string): boolean {
   catch { return false; }
 }
 
+export function removeAllInstalledPluginPackages(): void {
+  const parent = resolve(getDataDirectory(), 'plugins');
+  let info;
+  try {
+    info = lstatSync(parent);
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return;
+    throw error;
+  }
+  if (!info.isDirectory() || info.isSymbolicLink()) {
+    throw new Error('Plugin storage is not a regular directory; refusing recursive deletion.');
+  }
+  rmSync(parent, { recursive: true, force: true });
+}
+
 export function removeInstalledPluginPackage(pluginId: string): void {
   if (!/^[0-9a-f-]{36}$/i.test(pluginId)) return;
   rmSync(pluginRoot(pluginId), { recursive: true, force: true });
