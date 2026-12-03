@@ -136,7 +136,6 @@
     const record = pendingDelete;
     if (!record || deletingId) return;
     deletingId = record.id;
-    deleteDialogOpen = false;
     notice = '';
     errorMessage = '';
     try {
@@ -150,6 +149,7 @@
       errorMessage = cause instanceof Error ? cause.message : 'Achievement could not be deleted.';
     } finally {
       deletingId = '';
+      deleteDialogOpen = false;
       pendingDelete = null;
     }
   }
@@ -336,7 +336,7 @@
   <Dialog bind:open={deleteDialogOpen} title="Delete achievement?" description="This permanently removes the achievement and its saved evidence notes from your local library.">
     {#if pendingDelete}
       <p>Delete <strong>{pendingDelete.title}</strong> from your achievement library?</p>
-      <div class="job-actions">
+      <div class="achievement-dialog-actions">
         <button class="danger-button" type="button" onclick={deleteRecord} disabled={deletingId === pendingDelete.id}>{deletingId ? 'Deleting…' : 'Delete achievement'}</button>
         <button class="secondary" type="button" onclick={() => { deleteDialogOpen = false; pendingDelete = null; }} disabled={Boolean(deletingId)}>Cancel</button>
       </div>
@@ -361,6 +361,7 @@
   .achievement-editor input, .achievement-editor select, .achievement-editor textarea, .achievement-filter select { width: 100%; }
   .field-hint { display: inline; color: var(--mx-muted); font-size: 10px; font-weight: 400; }
   .achievement-form-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--mx-border); }
+  .achievement-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
   .achievement-filter { display: grid; min-width: 170px; gap: 5px; font-size: 10px; }
   .achievement-record-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
   .achievement-record { display: grid; align-content: start; gap: 12px; min-width: 0; }
