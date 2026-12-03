@@ -20,7 +20,7 @@ export interface ThemePreferences {
 export const THEME_STORAGE_KEY = 'maxer-theme-v1';
 
 export const THEME_PRESETS: Record<Exclude<ThemePreset, 'custom'>, { name: string; accent: string }> = {
-  teal: { name: 'Teal', accent: '#0D9488' },
+  teal: { name: 'Teal', accent: '#0A786B' },
   ocean: { name: 'Ocean', accent: '#2563EB' },
   forest: { name: 'Forest', accent: '#23835B' },
   violet: { name: 'Violet', accent: '#7656C8' },
@@ -35,13 +35,13 @@ export const THEME_PRESETS: Record<Exclude<ThemePreset, 'custom'>, { name: strin
 };
 
 const DEFAULT_COLORS: ThemeColors = {
-  accent: '#0D9488',
-  background: '#F6F7F8',
+  accent: '#0A786B',
+  background: '#F3F6F4',
   surface: '#FFFFFF',
-  surfaceMuted: '#F0F2F4',
-  text: '#1B252E',
-  muted: '#5D6974',
-  border: '#DCE2E7'
+  surfaceMuted: '#EDF2EF',
+  text: '#172B25',
+  muted: '#53675F',
+  border: '#D8E2DC'
 };
 
 export function defaultThemePreferences(): ThemePreferences {
@@ -168,12 +168,12 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     : {
         ...DEFAULT_COLORS,
         accent: preset?.accent ?? DEFAULT_COLORS.accent,
-        background: dark ? '#13191E' : '#F6F7F8',
+        background: dark ? '#13191E' : '#F3F6F4',
         surface: dark ? '#1C252C' : '#FFFFFF',
-        surfaceMuted: dark ? '#25313A' : '#F0F2F4',
-        text: dark ? '#E7EDF2' : '#1B252E',
-        muted: dark ? '#ABB8C3' : '#5D6974',
-        border: dark ? '#34424D' : '#DCE2E7'
+        surfaceMuted: dark ? '#25313A' : '#EDF2EF',
+        text: dark ? '#E7EDF2' : '#172B25',
+        muted: dark ? '#ABB8C3' : '#53675F',
+        border: dark ? '#34424D' : '#D8E2DC'
       };
 
   const readableSurfaces = [selected.background, selected.surface, selected.surfaceMuted];
