@@ -189,7 +189,12 @@
     return Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Not scheduled';
   }
 
-    onMount(() => { if (selectedId) void loadHistory(selectedId); });
+    onMount(() => {
+    if (!selectedId) return;
+    const initialContact = contacts.find((item) => item.id === selectedId);
+    if (initialContact) startEdit(initialContact);
+    void loadHistory(selectedId);
+  });
 </script>
 
 <svelte:head>
