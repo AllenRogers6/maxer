@@ -4,7 +4,7 @@ The committed direction is defined in [`DESIGN.md`](../DESIGN.md): a professiona
 
 ## Application shell
 
-Authenticated pages use one desktop navigation rail and a compact mobile navigation bar. The desktop rail groups the primary work paths (Jobs, Career, Applications, Needs you, Documents, Sources) separately from management destinations. The command palette remains available from the shell on both layouts.
+Authenticated pages use one compact desktop navigation rail and a bottom quick-navigation bar on touch layouts. The primary destinations are Jobs, Decisions, Find My Career, Applications, Needs you, Documents, Sources, and Preferences. Less frequently used destinations are grouped under Manage; plugin navigation entries appear only when the installed plugin has the required navigation permission. Desktop navigation is 256px wide and collapses to a 76px icon rail. The command palette remains available from the shell on both layouts.
 
 The content shell owns the page width, spacing, typography, and responsive behavior. Individual pages should provide page-specific structure, not re-create the global shell.
 
