@@ -50,7 +50,7 @@ describe('local appearance preferences', () => {
     const loaded = loadThemePreferences(invalid);
     expect(loaded.mode).toBe('system');
     expect(loaded.preset).toBe('custom');
-    expect(loaded.custom.accent).toBe('#0D9488');
+    expect(loaded.custom.accent).toBe(defaultThemePreferences().custom.accent);
     expect(loaded.custom.background).toBe('#123456');
     expect(loaded.custom.surface).toBe('#FFFFFF');
     expect(loaded.custom.text).toBe('#abcdef');
