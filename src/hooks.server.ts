@@ -39,7 +39,6 @@ function reportServerException(
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
-  ensureWorkspaceDeletionRecovered();
   const requestId = randomUUID();
   const startedAt = performance.now();
   event.locals.requestId = requestId;
@@ -61,6 +60,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     recordDiagnostic({ scope: 'security', level: 'warn', event: 'http.request.non_local_host', requestId, details: { method: event.request.method } });
     throw error(403, 'Maxer only accepts local connections.');
   }
+
+  ensureWorkspaceDeletionRecovered();
 
   const extensionApi = event.url.pathname === '/api/extension' || event.url.pathname.startsWith('/api/extension/');
   const origin = event.request.headers.get('origin');
