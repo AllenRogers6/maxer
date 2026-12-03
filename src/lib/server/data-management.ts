@@ -150,6 +150,8 @@ const DELETE_TABLES = [
   'search_runs',
   'audit_events',
   'sessions',
+  'resume_profile_skill_evidence',
+  'resume_profile_skill_assessments',
   'resume_profile_entries',
   'resume_profiles',
   'resume_documents',
