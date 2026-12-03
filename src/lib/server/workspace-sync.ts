@@ -5,6 +5,7 @@ import {
   importWorkspaceProfileSyncItems,
   listWorkspaceProfileSyncDeletions,
   listWorkspaceProfileSyncItems,
+  WorkspacePersonalizationError,
   workspaceProfilePreferencesSchema,
   type WorkspaceProfileSyncDeletion,
   type WorkspaceProfileSyncItem
@@ -106,13 +107,24 @@ function parsePayload(value: Buffer): z.infer<typeof payloadSchema> {
 
 export async function createWorkspaceSyncBundle(passphrase: string): Promise<EncryptedWorkspaceSyncBundle> {
   validatePassphrase(passphrase);
+  let profiles: WorkspaceProfileSyncItem[];
+  let deletions: WorkspaceProfileSyncDeletion[];
+  try {
+    profiles = listWorkspaceProfileSyncItems();
+    deletions = listWorkspaceProfileSyncDeletions();
+  } catch (error) {
+    if (error instanceof WorkspacePersonalizationError) {
+      throw new WorkspaceSyncError(error.message, error.status);
+    }
+    throw error;
+  }
   const payload = {
     format: 'maxer-personalization-sync' as const,
     version: 1 as const,
     bundleId: randomUUID(),
     createdAt: new Date().toISOString(),
-    profiles: listWorkspaceProfileSyncItems(),
-    deletions: listWorkspaceProfileSyncDeletions()
+    profiles,
+    deletions
   };
   const payloadBytes = Buffer.from(JSON.stringify(payload), 'utf8');
   if (payloadBytes.byteLength > MAX_PLAINTEXT_BYTES) {
@@ -202,7 +214,14 @@ export async function importWorkspaceSyncBundle(
     const fingerprint = createHash('sha256').update(JSON.stringify(envelope)).digest('hex');
     const items = payload.profiles as WorkspaceProfileSyncItem[];
     const deletions = payload.deletions as WorkspaceProfileSyncDeletion[];
-    return importWorkspaceProfileSyncItems(payload.bundleId, fingerprint, items, deletions);
+    try {
+      return importWorkspaceProfileSyncItems(payload.bundleId, fingerprint, items, deletions);
+    } catch (error) {
+      if (error instanceof WorkspacePersonalizationError) {
+        throw new WorkspaceSyncError(error.message, error.status);
+      }
+      throw error;
+    }
   } finally {
     plaintext.fill(0);
   }
