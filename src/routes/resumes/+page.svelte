@@ -11,6 +11,7 @@
   import ProfileExperienceEditor from '#lib/components/ProfileExperienceEditor.svelte';
   import ProfileSkillsEditor from '#lib/components/ProfileSkillsEditor.svelte';
   import ProfileCollectionEditor from '#lib/components/ProfileCollectionEditor.svelte';
+  import ProfileSkillEvidenceEditor from '#lib/components/ProfileSkillEvidenceEditor.svelte';
   export let data: PageData;
   let resumeSearch = '';
   let resumes = [...data.resumes];
@@ -399,6 +400,8 @@
           {/each}
         </div>
       </DisclosureSection>
+
+      <ProfileSkillEvidenceEditor />
 
       <p class="fine-print">This is user-confirmed information. It is stored locally and is not sent to an external service.</p>
     </section>
