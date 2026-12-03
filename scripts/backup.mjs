@@ -34,14 +34,14 @@ function recordSuccessfulBackup(directory, destination, includesKeySidecar) {
     modifiedAt: backupInfo.mtime.toISOString(),
     includesKeySidecar
   };
-  const descriptor = openSync(temporary, 'wx', 0o600);
   try {
-    writeFileSync(descriptor, JSON.stringify(metadata) + '\n', 'utf8');
-    fsyncSync(descriptor);
-  } finally {
-    closeSync(descriptor);
-  }
-  try {
+    const descriptor = openSync(temporary, 'wx', 0o600);
+    try {
+      writeFileSync(descriptor, JSON.stringify(metadata) + '\n', 'utf8');
+      fsyncSync(descriptor);
+    } finally {
+      closeSync(descriptor);
+    }
     renameSync(temporary, metadataPath);
     try { chmodSync(metadataPath, 0o600); } catch { /* Windows ACLs are managed by the user account. */ }
   } catch (error) {
