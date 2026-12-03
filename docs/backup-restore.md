@@ -28,7 +28,7 @@ MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" Maxer --db-restore /absolute/p
 
 The matching `.key.enc` sidecar must be next to the database backup. Restore refuses to overwrite an existing database or key file. Start Maxer afterwards using the same `MAXER_DATA_DIR`.
 
-A database backup/sidecar pair is bound to its original OS keyring. For a complete cross-device migration, use [portable encrypted workspace transfer](workspace-migration.md): run `maxer --workspace-export /path/to/new-transfer-folder` on Linux (or the Maxer executable on macOS/Windows), then `MAXER_DATA_DIR=/path/to/empty-destination maxer --workspace-import /path/to/transfer-folder` on the destination. The transfer prompts for a separate passphrase, includes the database, resume files, and plugin packages, and re-keys the database to the destination OS-backed key. It refuses to overwrite a non-empty destination.
+A database backup/sidecar pair is bound to its original OS keyring. For a complete cross-device migration, use [portable encrypted workspace transfer](workspace-migration.md): run `maxer --workspace-export /path/to/new-transfer-folder` on Linux (or the Maxer executable on macOS/Windows), then `MAXER_DATA_DIR=/path/to/empty-destination maxer --workspace-import /path/to/transfer-folder` on the destination. The transfer prompts for a separate passphrase, includes the database, resume files, plugin packages, and desktop preferences, and re-keys the database to the destination OS-backed key. It refuses to overwrite a non-empty destination.
 
 ### Portable/server deployment
 
