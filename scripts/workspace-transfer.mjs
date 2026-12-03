@@ -168,11 +168,17 @@ function hashFile(path) {
   });
 }
 
+function isSafeWorkspaceSegment(segment) {
+  return Boolean(segment) && segment !== '.' && segment !== '..' && !segment.startsWith('.') &&
+    !/[\\/:*?"<>|\u0000-\u001f]/.test(segment) && !/[. ]$/.test(segment) &&
+    !/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?$/i.test(segment);
+}
+
 function relativeWorkspacePath(fullPath, root) {
   const rel = relative(root, fullPath).split(sep).join('/');
   const segments = rel.split('/');
   if (!rel || rel.startsWith('/') || rel.includes('\\') ||
-      segments.some((part) => !part || part === '.' || part === '..' || part.startsWith('.')) ||
+      segments.some((part) => !isSafeWorkspaceSegment(part)) ||
       !WORKSPACE_ROOTS.includes(segments[0])) {
     throw new Error('A workspace file has an unsafe relative path.');
   }
@@ -241,7 +247,7 @@ function validateRelativeImportPath(value) {
   }
   const segments = value.split('/');
   if (!WORKSPACE_ROOTS.includes(segments[0]) ||
-      segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.startsWith('.'))) {
+      segments.some((segment) => !isSafeWorkspaceSegment(segment))) {
     throw new Error('The workspace manifest contains an unsafe file path.');
   }
   return segments;
