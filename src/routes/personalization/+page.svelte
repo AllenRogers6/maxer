@@ -279,7 +279,7 @@
     <div class="section-heading">
       <div>
         <h2 id="sync-title">Optional encrypted profile sync</h2>
-        <p>Create an end-to-end encrypted file that can be stored in a folder synced by Syncthing, Nextcloud, OneDrive, or another file service. Maxer does not upload it to a Maxer server.</p>
+        <p>Create a passphrase-encrypted file that can be stored in a folder synced by Syncthing, Nextcloud, OneDrive, or another file service. Maxer does not upload it to a Maxer server.</p>
       </div>
     </div>
     <label class="field sync-passphrase"><span>Sync passphrase · use the same passphrase on each device</span><input type="password" bind:value={syncPassphrase} minlength="12" maxlength="1024" autocomplete="new-password" placeholder="At least 12 characters" /></label>
