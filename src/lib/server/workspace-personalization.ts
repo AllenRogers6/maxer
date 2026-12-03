@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   getSearchPreferences,
@@ -382,6 +382,27 @@ function uniqueImportedProfileName(desiredName: string, names: Map<string, strin
   throw new WorkspacePersonalizationError('A unique imported profile name could not be created.', 409);
 }
 
+function profileRevisionHash(profile: {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+  preferences: WorkspaceProfilePreferences;
+}): string {
+  const canonicalPreferences = Object.fromEntries(
+    Object.entries(profile.preferences).sort(([left], [right]) => left.localeCompare(right))
+  );
+  return createHash('sha256').update(JSON.stringify({
+    id: profile.id,
+    name: profile.name,
+    description: profile.description,
+    createdAt: profile.createdAt,
+    updatedAt: profile.updatedAt,
+    preferences: canonicalPreferences
+  })).digest('hex');
+}
+
 function normalizedSyncDate(value: string, label: string): string {
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) throw new WorkspacePersonalizationError('The sync bundle contains an invalid ' + label + '.');
@@ -460,9 +481,22 @@ export function importWorkspaceProfileSyncItems(
       return { created: 0, updated: 0, deleted: 0, ignored: 0, alreadyImported: true };
     }
     const rows = client.prepare(
-      'SELECT id, name, created_at AS createdAt, updated_at AS updatedAt FROM workspace_personalization_profiles'
-    ).all() as Array<{ id: string; name: string; createdAt: string; updatedAt: string }>;
-    const profiles = new Map(rows.map((item) => [item.id, item]));
+      'SELECT id, name, description, preferences_json AS preferencesJson, created_at AS createdAt, updated_at AS updatedAt ' +
+      'FROM workspace_personalization_profiles'
+    ).all() as Array<{
+      id: string; name: string; description: string; preferencesJson: string; createdAt: string; updatedAt: string;
+    }>;
+    const profiles = new Map(rows.map((item) => {
+      const revision = {
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+        preferences: parseStoredPreferences(item.preferencesJson)
+      };
+      return [item.id, { ...item, revisionHash: profileRevisionHash(revision) }] as const;
+    }));
     const names = new Map(rows.map((item) => [item.name.toLocaleLowerCase('en-US'), item.id]));
     const tombstoneRows = client.prepare(
       'SELECT profile_id AS id, deleted_at AS deletedAt FROM workspace_sync_profile_deletions'
@@ -510,7 +544,12 @@ export function importWorkspaceProfileSyncItems(
         ignored += 1;
         continue;
       }
-      if (current && current.updatedAt >= item.updatedAt) {
+      const incomingRevisionHash = profileRevisionHash(item);
+      const currentWins = current && (
+        current.updatedAt > item.updatedAt ||
+        (current.updatedAt === item.updatedAt && current.revisionHash >= incomingRevisionHash)
+      );
+      if (currentWins) {
         if (tombstone && current.updatedAt > tombstone) {
           client.prepare('DELETE FROM workspace_sync_profile_deletions WHERE profile_id = ?').run(item.id);
           tombstones.delete(item.id);
@@ -539,7 +578,19 @@ export function importWorkspaceProfileSyncItems(
         created += 1;
       }
       names.set(name.toLocaleLowerCase('en-US'), item.id);
-      profiles.set(item.id, { id: item.id, name, createdAt, updatedAt: item.updatedAt });
+      profiles.set(item.id, {
+        id: item.id,
+        name,
+        description: item.description,
+        createdAt,
+        updatedAt: item.updatedAt,
+        preferencesJson: JSON.stringify(item.preferences),
+        revisionHash: profileRevisionHash({
+          ...item,
+          name,
+          createdAt
+        })
+      });
       if (tombstone) {
         client.prepare('DELETE FROM workspace_sync_profile_deletions WHERE profile_id = ?').run(item.id);
         tombstones.delete(item.id);
