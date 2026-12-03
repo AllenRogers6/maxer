@@ -42,6 +42,7 @@ function classifyAccessPolicy(source: string, operation: string): AccessPolicy |
   if (/authenticateBrowserExtension\s*\(/.test(source)) return 'extension-token';
   if (/hasValidBearerToken\s*\(/.test(source)) return 'bearer-token';
   if (/verifyClusterRequest\s*\(/.test(source)) return 'cluster-signature';
+  if (/resolveCalendarFeedOwner\s*\(/.test(source)) return 'opaque-url-token';
   if (/locals\.ownerId/.test(source) && /status\s*:\s*401/.test(source)) return 'owner-session';
   if (publicAuthOperations.has(operation)) return null;
   throw new Error(
