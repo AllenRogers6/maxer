@@ -27,7 +27,7 @@ const scoringSignalSchema = z.object({
 
 export const workspaceProfilePreferencesSchema = z.object({
   locationLabel: z.string().trim().max(120),
-  postalCode: z.string().regex(/^\d{5}$/).nullable(),
+  postalCode: z.string().trim().max(24).nullable(),
   radiusMiles: z.number().int().min(1).max(150),
   employmentTypes: z.array(z.string().trim().min(1).max(40)).max(30),
   includeRemote: z.boolean(),
