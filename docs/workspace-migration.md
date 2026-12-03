@@ -1,0 +1,71 @@
+# Encrypted workspace migration and optional sync
+
+Maxer remains local-first. Workspace databases and personal files stay on the device unless the user explicitly exports a transfer bundle or places an encrypted profile-sync file in a file-sync folder.
+
+## Move a complete workspace to another device
+
+The SQLCipher database key is normally wrapped by the current device's OS key store. The `database-key.enc` sidecar from a normal database backup is intentionally not portable. Use a portable workspace transfer when moving a complete workspace to a different device or OS account.
+
+A transfer folder includes:
+
+- A consistent, integrity-checked SQLCipher database snapshot. The snapshot is re-keyed during import.
+- Files beneath the workspace `resumes/` and `plugins/` directories, encrypted individually.
+- An encrypted manifest containing the database transfer key, relative file paths, sizes, and SHA-256 file digests.
+
+The whole transfer is protected with AES-256-GCM. A key is derived from the passphrase using scrypt (N=131072, r=8, p=1). The passphrase is prompted without terminal echo and is never saved by Maxer. A transfer folder contains ciphertext only; the index and file paths are encrypted as well.
+
+### Export on the source device
+
+Close the normal Maxer window first. From a terminal, run:
+
+```bash
+Maxer --workspace-export /media/backup/maxer-transfer
+```
+
+The parent directory must exist and the destination folder must not already exist. Maxer stops its managed worker/server, snapshots the database, creates the encrypted transfer folder, and exits. Enter a new passphrase when prompted.
+
+### Import on the destination device
+
+Configure a new, empty data directory. The operating system key store must be available to Maxer before importing:
+
+```bash
+MAXER_DATA_DIR="$HOME/.local/share/maxer-import" Maxer --workspace-import /media/backup/maxer-transfer
+```
+
+Enter the same transfer passphrase. Maxer provisions a new database key through the destination device's OS-backed storage, decrypts and validates the transfer, re-keys the SQLCipher database, verifies the imported files, and publishes the workspace. Start Maxer normally with the same `MAXER_DATA_DIR` afterward.
+
+The import refuses to overwrite a non-empty workspace. Keep the original source workspace and transfer folder until the destination has opened successfully and you have reviewed its data.
+
+### Portable/server runtime
+
+A non-Electron deployment must provide the database key through its secret manager. Export:
+
+```bash
+MAXER_DATABASE_KEY="$MAXER_DATABASE_KEY" npm run workspace:export -- /safe-backups/maxer-transfer
+```
+
+Import into a separate empty data directory using a new destination key:
+
+```bash
+MAXER_DATA_DIR="$HOME/maxer-import" MAXER_DATABASE_KEY="$NEW_DESTINATION_KEY" npm run workspace:import -- /safe-backups/maxer-transfer
+```
+
+Use an interactive terminal for the hidden passphrase prompt. For non-interactive automation, set `MAXER_WORKSPACE_TRANSFER_PASSPHRASE` from a protected secret source for the single command; do not put the passphrase directly in shell history or command arguments.
+
+## Transfer limits and exclusions
+
+Portable workspace transfer includes the SQLCipher database, resume files, and installed plugin packages. The database snapshot includes workspace records and encrypted Vault/browser-profile ciphertext; the transfer does not decrypt or export those secrets separately. The database is re-keyed to the destination key on import.
+
+The transfer does not include local AI model directories, external application binaries, browser binaries, system keyrings, provider OAuth configuration stored outside the workspace database, environment files, or the source device's OS-wrapped database-key sidecar. Reconfigure external services and local runtime paths on the destination device. Custom data files outside `resumes/` and `plugins/` are not copied.
+
+The file transfer supports at most 5,000 files, 100 MB per file, and 1 GB total for resume/plugin files. The database snapshot is separate from that file limit. Symlinks, non-regular files, unsafe paths, corrupt ciphertext, incorrect passphrases, invalid database schema, database integrity failures, and file hash mismatches are rejected. Import uses a staging directory and does not publish the database until validation succeeds.
+
+Keep the transfer folder and passphrase separately protected. Anyone who obtains both can restore the workspace. The passphrase is not recoverable by Maxer.
+
+## Optional encrypted personalization sync
+
+The **Settings → Personalization profiles** page can export and import a separate encrypted `.maxer-sync` file. It is designed to be placed manually in a folder synchronized by a file service such as Syncthing, Nextcloud, or another provider the user controls. Maxer does not host the file or synchronize it automatically.
+
+This smaller sync format contains only saved job-search and recommendation profiles. It does not sync job/application records, resumes, contacts, browser state, Vault data, provider credentials, security settings, or automation permissions. The same passphrase is required on each device; bundle IDs and encrypted import receipts prevent accidentally importing the same file twice. Repeated imports are safe; conflicting profile names are imported with a distinct name.
+
+The sync file is a user-managed snapshot, not a live multi-writer database. Avoid editing the same profile on multiple devices concurrently and choose one device as the source of truth when changes conflict.
