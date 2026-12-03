@@ -172,24 +172,31 @@ export function createWorkspacePersonalizationProfile(input: {
   name: unknown; description?: unknown;
 }): WorkspacePersonalizationProfile {
   const client = getDatabase().sqlite;
-  const count = Number((client.prepare('SELECT COUNT(*) AS count FROM workspace_personalization_profiles').get() as { count: number }).count);
-  if (count >= PROFILE_LIMIT) throw new WorkspacePersonalizationError('A workspace can contain up to 30 personalization profiles.', 409);
   const id = randomUUID();
   const name = validateName(input.name);
   const description = validateDescription(input.description);
-  const preferences = snapshotPreferences(getSearchPreferences());
-  const now = new Date().toISOString();
-  try {
+  const save = client.transaction(() => {
+    const count = Number((client.prepare(
+      'SELECT COUNT(*) AS count FROM workspace_personalization_profiles'
+    ).get() as { count: number }).count);
+    if (count >= PROFILE_LIMIT) {
+      throw new WorkspacePersonalizationError('A workspace can contain up to 30 personalization profiles.', 409);
+    }
+    const preferences = snapshotPreferences(getSearchPreferences());
+    const now = new Date().toISOString();
     client.prepare(
       'INSERT INTO workspace_personalization_profiles (id, name, description, preferences_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
     ).run(id, name, description, JSON.stringify(preferences), now, now);
+    return { id, name, description, createdAt: now, updatedAt: now };
+  });
+  try {
+    return save.immediate();
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
       throw new WorkspacePersonalizationError('A personalization profile with that name already exists.', 409);
     }
     throw error;
   }
-  return { id, name, description, createdAt: now, updatedAt: now };
 }
 
 export function updateWorkspacePersonalizationProfile(
