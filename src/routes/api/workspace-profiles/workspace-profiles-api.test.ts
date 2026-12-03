@@ -33,6 +33,8 @@ afterEach(() => {
   const client = getDatabase().sqlite;
   client.prepare('DELETE FROM workspace_personalization_profiles').run();
   client.prepare('DELETE FROM workspace_sync_imports').run();
+  client.prepare('DELETE FROM workspace_sync_profile_deletions').run();
+  client.prepare('DELETE FROM preferences').run();
 });
 
 afterAll(() => {
