@@ -9,7 +9,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import BulkApplicationActions from '#lib/components/ui/BulkApplicationActions.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
-  import { getApplicationPlatformSupport } from '#lib/application-adapters.js';
+
   import { showToast } from '#lib/ui/toasts.js';
   import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
   export let data: PageData;
@@ -1392,11 +1392,11 @@
               <section class="application-preparation" aria-label="Auto Apply readiness">
                 <div class="preparation-heading">
                   <h5>Platform capability</h5>
-                  <Badge tone={getApplicationPlatformSupport(application.browserProvider).level === 'supported' ? 'success' : getApplicationPlatformSupport(application.browserProvider).level === 'limited' ? 'warning' : getApplicationPlatformSupport(application.browserProvider).level === 'manual' ? 'neutral' : 'danger'}>
-                    {getApplicationPlatformSupport(application.browserProvider).label}
+                  <Badge tone={application.browserSupport.level === 'supported' ? 'success' : application.browserSupport.level === 'limited' ? 'warning' : application.browserSupport.level === 'manual' ? 'neutral' : 'danger'}>
+                    {application.browserSupport.label}
                   </Badge>
                 </div>
-                <p class="fine-print">{getApplicationPlatformSupport(application.browserProvider).description}</p>
+                <p class="fine-print">{application.browserSupport.description}</p>
                 <h5>{application.browserAssistanceSupported ? 'Assisted browser readiness' : 'Manual application mode'}</h5>
                 {#if application.browserAssistanceSupported}
                   <p class="fine-print">Employer application destination detected for {application.applicationPlatform}. This identifies the destination; employer-specific permission still controls which actions Maxer may take.</p>
