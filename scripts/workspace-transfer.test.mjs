@@ -37,6 +37,7 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
   mkdirSync(join(source, 'plugins', 'plugin-a'), { recursive: true });
   writeFileSync(join(source, 'resumes', 'resume.pdf'), Buffer.from('%PDF test resume with private content'));
   writeFileSync(join(source, 'plugins', 'plugin-a', 'manifest.json'), JSON.stringify({ name: 'Private local plugin' }));
+  writeFileSync(join(source, 'desktop-settings.json'), JSON.stringify({ autoUpdatesEnabled: true }));
   const database = new Database(join(source, 'maxer.sqlite'));
   database.exec(`
     CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
@@ -64,7 +65,7 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
     assert.equal(exported.status, 0, exported.stderr || exported.stdout);
     const publicManifest = JSON.parse(readFileSync(join(bundle, 'manifest.json'), 'utf8'));
     assert.equal(publicManifest.format, 'maxer-portable-workspace');
-    assert.equal(publicManifest.fileCount, 2);
+    assert.equal(publicManifest.fileCount, 3);
     assert.equal(readFileSync(join(bundle, 'index.bin'), 'utf8').includes('resume.pdf'), false);
     assert.equal(readFileSync(join(bundle, 'database.bin')).includes(Buffer.from('private-workspace-record')), false);
 
@@ -74,6 +75,7 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
     assert.equal(imported.status, 0, imported.stderr || imported.stdout);
     assert.equal(readFileSync(join(destination, 'resumes', 'resume.pdf')).toString(), '%PDF test resume with private content');
     assert.equal(JSON.parse(readFileSync(join(destination, 'plugins', 'plugin-a', 'manifest.json'), 'utf8')).name, 'Private local plugin');
+    assert.deepEqual(JSON.parse(readFileSync(join(destination, 'desktop-settings.json'), 'utf8')), { autoUpdatesEnabled: true });
 
     const restored = new Database(join(destination, 'maxer.sqlite'));
     try {
