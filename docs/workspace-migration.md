@@ -19,7 +19,7 @@ The whole transfer is protected with AES-256-GCM. A key is derived from the pass
 Quit Maxer completely, including any tray or background process. The desktop migration command requires exclusive access to the workspace. From a terminal, run:
 
 ```bash
-Maxer --workspace-export /media/backup/maxer-transfer
+maxer --workspace-export /media/backup/maxer-transfer
 ```
 
 The parent directory must exist and the destination folder must not already exist. Maxer stops its managed worker/server, snapshots the database, creates the encrypted transfer folder, and exits. Enter a new passphrase when prompted.
@@ -29,7 +29,7 @@ The parent directory must exist and the destination folder must not already exis
 Configure a new, empty data directory. The operating system key store must be available to Maxer before importing:
 
 ```bash
-MAXER_DATA_DIR="$HOME/.local/share/maxer-import" Maxer --workspace-import /media/backup/maxer-transfer
+MAXER_DATA_DIR="$HOME/.local/share/maxer-import" maxer --workspace-import /media/backup/maxer-transfer
 ```
 
 Enter the same transfer passphrase. Maxer provisions a new database key through the destination device's OS-backed storage, decrypts and validates the transfer, re-keys the SQLCipher database, verifies the imported files, and publishes the workspace. Start Maxer normally with the same `MAXER_DATA_DIR` afterward.
