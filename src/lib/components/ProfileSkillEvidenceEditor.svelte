@@ -137,7 +137,7 @@
 <section class="profile-skill-evidence" aria-labelledby="profile-skill-evidence-title">
   <div>
     <h3 id="profile-skill-evidence-title">Skill proficiency and supporting evidence</h3>
-    <p class="fine-print">Choose a proficiency level you can personally stand behind, then link the specific work-history bullets or projects that demonstrate the skill. These are self-assessments and user-selected evidence links, not independent tests or credential verification.</p>
+    <p class="fine-print">Choose a proficiency level you can personally stand behind, then link the specific work-history bullets or projects that demonstrate the skill. These are self-assessments and user-selected evidence links. They do not represent independent skill tests, credential verification, or employer confirmation of work history.</p>
   </div>
 
   {#if loading}

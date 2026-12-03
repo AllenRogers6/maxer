@@ -1,6 +1,6 @@
 # Independent security assessment scope
 
-This document is the handoff scope for an assessor who is independent of Maxer's implementation. It is not a penetration-test report and does not claim an external assessment has occurred.
+This document is the handoff scope for an assessor who is independent of Maxer's implementation. It is not a penetration-test report and does not claim an external assessment has occurred. Use the [assessment report template](assessment-report-template.md) to record scope coverage, findings, remediation, and retests without committing sensitive exploit details.
 
 ## Assessment objectives
 

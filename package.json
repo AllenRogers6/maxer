@@ -29,6 +29,7 @@
     "test:e2e": "node scripts/run-playwright-e2e.mjs",
     "db:backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "db:restore": "node --env-file-if-exists=.env scripts/restore.mjs",
+    "db:verify": "node --env-file-if-exists=.env scripts/verify-backup.mjs",
     "test:backup-restore": "tsx scripts/rehearse-backup-restore.ts",
     "test:worker-restart": "tsx scripts/rehearse-worker-restart.ts",
     "test:worker-active-crawl": "tsx scripts/rehearse-worker-active-crawl.ts",

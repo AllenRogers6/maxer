@@ -102,7 +102,15 @@ Keep each node's encrypted vault backup and resume directory with that node's pr
 
 ## Verify
 
-Run:
+To validate a specific encrypted database backup without changing the active workspace, supply its matching database key and run:
+
+```bash
+MAXER_DATABASE_KEY="$MAXER_DATABASE_KEY" npm run db:verify -- /safe-backups/maxer.sqlite
+```
+
+The command restores the selected file into a newly created, private temporary data directory, checks SQLite integrity, foreign-key consistency, and required Maxer tables, then removes the temporary restore. It does not overwrite the active database or modify the source backup. This verifies the database backup can be restored with the supplied key; it does not include external resume files, prove that the OS keychain can unwrap a sidecar on another device, or replace launching the restored workspace and checking its application data. It requires an explicit path and does not scan or inventory arbitrary backup locations.
+
+Run the automated rehearsal:
 
 ```bash
 npm run test:backup-restore

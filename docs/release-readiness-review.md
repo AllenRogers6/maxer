@@ -20,11 +20,11 @@ The focused regression suite is `src/lib/server/profile-skill-evidence.test.ts`,
 
 ## Backup diagnostics
 
-**Implemented:** Successful encrypted backup commands write a private local status record. Diagnostics displays the last successful timestamp, file name, and recorded size, and checks the recorded external destination for a regular file with the same size and any recorded OS-wrapped key sidecar.
+**Implemented:** Successful encrypted backup commands write a private local status record. Diagnostics displays the last successful timestamp, file name, and recorded size, and checks the recorded external destination for a regular file with the same size and any recorded OS-wrapped key sidecar. The new `npm run db:verify -- /path/to/backup.sqlite` command performs an isolated restore of any explicitly selected encrypted database backup and validates SQLite integrity, foreign-key consistency, and required Maxer tables before deleting its temporary restore.
 
-**Boundary:** Backup destinations remain user-selected and external. Maxer does not move, upload, or centrally inventory them. The status check does not hash or inspect the complete file and does not prove restorability. Moving/renaming a backup causes the recorded destination to be reported missing. A successful backup command is not a substitute for a restore rehearsal.
+**Boundary:** Diagnostics still reports only the latest backup recorded by that installation; Maxer does not scan, move, upload, or centrally inventory arbitrary external locations. The status check does not hash or inspect the complete file. The on-demand verifier requires the matching database key and an explicit path; it verifies the database restore, not separately stored resume files, cross-device OS-keychain recovery, or full application launch and workflow behavior.
 
-Run `npm run test:backup-restore`. Periodically restore a real encrypted backup into a separate, empty data directory and verify both the database and separately stored resume files.
+Run `npm run test:backup-restore`. For release acceptance, restore a real encrypted backup into a separate, empty data directory, restore its resume files, launch that workspace, and verify representative records and Vault access.
 
 ## Accessibility
 

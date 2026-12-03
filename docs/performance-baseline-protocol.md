@@ -4,6 +4,10 @@ Maxer has component-level performance regression coverage (including SQLite quer
 
 No release thresholds are declared by this document. Measure the supported minimum hardware first, then set budgets from repeatable results rather than from an arbitrary developer-machine run.
 
+## Minimum supported hardware declaration
+
+Before collecting release performance measurements, publish the minimum supported hardware profile in the product support requirements. Record its required CPU architecture/class, core count, RAM, storage type, OS version, and any GPU or local-AI restrictions. If that minimum profile has not been declared, performance acceptance remains blocked: do not treat the only available developer machine as the minimum by default. The baseline must be collected on hardware that actually meets the declared floor.
+
 ## Environment to record
 
 - Release commit and Maxer version:

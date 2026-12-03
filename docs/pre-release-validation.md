@@ -154,7 +154,7 @@ npm run test:feature-journeys
 
 The full `npm run check:all` remains mandatory. The feature-journey browser test requires the Playwright Chromium installation described in the CI workflow.
 
-Manual acceptance on the release candidate:
+Manual acceptance on the release candidate. Record keyboard-only, screen-reader, and actual 200% browser-zoom results using [the accessibility acceptance worksheet](accessibility-manual-acceptance.md):
 
 1. Generate a diagnostic event while database persistence is unavailable, restart the app, and confirm the fallback event appears in Diagnostics. Clear one subsystem and confirm other subsystem events remain; clear all and confirm the fallback file is empty.
 2. Use the app without a mouse on Jobs, Resumes, Sources, Diagnostics, and the main application workflows. Confirm controls have meaningful names, focus is visible, and dialogs/disclosures can be opened and closed by keyboard.
@@ -169,6 +169,7 @@ A release can move from draft to public only when all are true:
 - [ ] Full verification suite passes on the release commit.
 - [ ] Resume-tailoring quality benchmark passes and the fixed sample set receives human review.
 - [ ] Profile editing/import/confirmation and evidence display pass manual testing.
+- [ ] Manual accessibility worksheet is complete for each supported desktop OS/browser combination, including keyboard-only, screen-reader, and actual 200% browser zoom.
 - [ ] Design system is visually reviewed at normal and compact widths, light and dark themes, and keyboard-only navigation.
 - [ ] Linux, Windows, macOS ARM64, and macOS x64 native package and upgrade checks have recorded evidence.
 - [ ] Backup, restore, and previous-version migration rehearsal pass; external resume files and Vault recovery are included in the procedure.
