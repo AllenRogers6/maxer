@@ -99,6 +99,20 @@ describe('workspace personalization profiles', () => {
     expect(listWorkspaceProfileSyncItems()[0]?.preferences).not.toHaveProperty('sessionIdleTimeoutMinutes');
   });
 
+  it('preserves a user configuration with every match signal disabled', () => {
+    updateSearchPreferences({
+      ...getSearchPreferences(),
+      matchScoringSignals: getSearchPreferences().matchScoringSignals.map((signal) => ({
+        ...signal,
+        enabled: false,
+        weight: 0
+      }))
+    });
+    const created = createWorkspacePersonalizationProfile({ name: 'Manual-only matching' });
+    const profile = listWorkspaceProfileSyncItems().find((item) => item.id === created.id);
+    expect(profile?.preferences.matchScoringSignals.every((signal) => !signal.enabled && signal.weight === 0)).toBe(true);
+  });
+
   it('preserves empty and legacy search preference values in saved profiles', () => {
     updateSearchPreferences({
       ...getSearchPreferences(),
