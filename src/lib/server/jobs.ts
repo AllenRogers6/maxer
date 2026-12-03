@@ -1919,7 +1919,7 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
         (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
       COALESCE((SELECT group_concat(DISTINCT source_name) FROM (
-        SELECT s.display_name AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
+        SELECT CASE WHEN s.kind = 'remotive' THEN 'Remotive' ELSE s.display_name END AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
         UNION
         SELECT f.display_name AS source_name FROM custom_feed_job_records r JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
         UNION
@@ -2957,7 +2957,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
         j.manual_url
       ) AS applyUrl,
       (SELECT group_concat(DISTINCT source_name) FROM (
-        SELECT s.display_name AS source_name FROM job_source_records r
+        SELECT CASE WHEN s.kind = 'remotive' THEN 'Remotive' ELSE s.display_name END AS source_name FROM job_source_records r
           JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
         UNION
         SELECT f.display_name AS source_name FROM custom_feed_job_records r
