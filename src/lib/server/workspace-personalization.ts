@@ -114,6 +114,11 @@ export interface WorkspaceProfileSyncItem extends WorkspacePersonalizationProfil
   preferences: WorkspaceProfilePreferences;
 }
 
+export interface WorkspaceProfileSyncDeletion {
+  id: string;
+  deletedAt: string;
+}
+
 export class WorkspacePersonalizationError extends Error {
   constructor(message: string, readonly status = 400) {
     super(message);
@@ -237,9 +242,20 @@ export function applyWorkspacePersonalizationProfile(id: string): WorkspacePerso
 }
 
 export function deleteWorkspacePersonalizationProfile(id: string): boolean {
-  return getDatabase().sqlite.prepare(
-    'DELETE FROM workspace_personalization_profiles WHERE id = ?'
-  ).run(id).changes > 0;
+  const client = getDatabase().sqlite;
+  const deletedAt = new Date().toISOString();
+  const remove = client.transaction(() => {
+    const changes = client.prepare(
+      'DELETE FROM workspace_personalization_profiles WHERE id = ?'
+    ).run(id).changes;
+    if (!changes) return false;
+    client.prepare(
+      'INSERT INTO workspace_sync_profile_deletions (profile_id, deleted_at) VALUES (?, ?) ' +
+      'ON CONFLICT(profile_id) DO UPDATE SET deleted_at = excluded.deleted_at'
+    ).run(id, deletedAt);
+    return true;
+  });
+  return remove.immediate();
 }
 
 export function listWorkspaceProfileSyncItems(): WorkspaceProfileSyncItem[] {
@@ -257,11 +273,43 @@ export function listWorkspaceProfileSyncItems(): WorkspaceProfileSyncItem[] {
   }));
 }
 
+export function listWorkspaceProfileSyncDeletions(): WorkspaceProfileSyncDeletion[] {
+  return getDatabase().sqlite.prepare(
+    'SELECT profile_id AS id, deleted_at AS deletedAt FROM workspace_sync_profile_deletions ' +
+    'ORDER BY deleted_at DESC, profile_id LIMIT 10000'
+  ).all() as WorkspaceProfileSyncDeletion[];
+}
+
+function uniqueImportedProfileName(desiredName: string, names: Map<string, string>): string {
+  if (!names.has(desiredName.toLocaleLowerCase('en-US'))) return desiredName;
+  let suffixNumber = 1;
+  while (suffixNumber < 100_000) {
+    const suffix = suffixNumber === 1 ? ' (Imported)' : ' (Imported ' + suffixNumber + ')';
+    const candidate = desiredName.slice(0, 80 - suffix.length).trimEnd() + suffix;
+    if (!names.has(candidate.toLocaleLowerCase('en-US'))) return candidate;
+    suffixNumber += 1;
+  }
+  throw new WorkspacePersonalizationError('A unique imported profile name could not be created.', 409);
+}
+
+function normalizedSyncDate(value: string, label: string): string {
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) throw new WorkspacePersonalizationError('The sync bundle contains an invalid ' + label + '.');
+  return new Date(timestamp).toISOString();
+}
+
 export function importWorkspaceProfileSyncItems(
   bundleId: string,
   fingerprint: string,
-  items: WorkspaceProfileSyncItem[]
-): { imported: number; alreadyImported: boolean } {
+  items: WorkspaceProfileSyncItem[],
+  deletions: WorkspaceProfileSyncDeletion[] = []
+): {
+  created: number;
+  updated: number;
+  deleted: number;
+  ignored: number;
+  alreadyImported: boolean;
+} {
   if (!/^[0-9a-f-]{36}$/i.test(bundleId) || !/^[a-f0-9]{64}$/.test(fingerprint)) {
     throw new WorkspacePersonalizationError('The sync bundle identity is invalid.');
   }
@@ -273,61 +321,139 @@ export function importWorkspaceProfileSyncItems(
     if (receipt.fingerprint !== fingerprint) {
       throw new WorkspacePersonalizationError('This sync bundle ID was already used with different contents.', 409);
     }
-    return { imported: 0, alreadyImported: true };
+    return { created: 0, updated: 0, deleted: 0, ignored: 0, alreadyImported: true };
   }
 
-  if (items.length > PROFILE_LIMIT) throw new WorkspacePersonalizationError('A sync bundle may contain up to 30 profiles.');
+  if (items.length > PROFILE_LIMIT || deletions.length > 10000) {
+    throw new WorkspacePersonalizationError('The sync bundle contains too many profile records.');
+  }
   const validated = items.map((item) => {
+    if (!/^[0-9a-f-]{36}$/i.test(item.id)) {
+      throw new WorkspacePersonalizationError('A sync bundle contains an invalid profile identifier.');
+    }
     const name = validateName(item.name);
     const description = validateDescription(item.description);
     const preferences = workspaceProfilePreferencesSchema.safeParse(item.preferences);
     if (!preferences.success) throw new WorkspacePersonalizationError('A sync bundle contains invalid profile settings.');
-    return { id: item.id, name, description, preferences: preferences.data, createdAt: item.createdAt };
+    return {
+      id: item.id,
+      name,
+      description,
+      preferences: preferences.data,
+      createdAt: normalizedSyncDate(item.createdAt, 'profile creation date'),
+      updatedAt: normalizedSyncDate(item.updatedAt, 'profile update date')
+    };
   });
-  if (new Set(validated.map((item) => item.name.toLocaleLowerCase())).size !== validated.length) {
-    throw new WorkspacePersonalizationError('A sync bundle contains duplicate profile names.');
+  if (new Set(validated.map((item) => item.id)).size !== validated.length ||
+      new Set(validated.map((item) => item.name.toLocaleLowerCase('en-US'))).size !== validated.length) {
+    throw new WorkspacePersonalizationError('A sync bundle contains duplicate profile identifiers or names.');
+  }
+  const validatedDeletions = deletions.map((item) => {
+    if (!/^[0-9a-f-]{36}$/i.test(item.id)) {
+      throw new WorkspacePersonalizationError('A sync bundle contains an invalid deleted profile identifier.');
+    }
+    return { id: item.id, deletedAt: normalizedSyncDate(item.deletedAt, 'profile deletion date') };
+  });
+  if (new Set(validatedDeletions.map((item) => item.id)).size !== validatedDeletions.length) {
+    throw new WorkspacePersonalizationError('A sync bundle contains duplicate profile deletion records.');
   }
 
   const importedAt = new Date().toISOString();
   const save = client.transaction(() => {
-    const names = new Set((client.prepare(
-      'SELECT name FROM workspace_personalization_profiles'
-    ).all() as Array<{ name: string }>).map((item) => item.name.toLocaleLowerCase()));
-    const existingIds = new Set((client.prepare(
-      'SELECT id FROM workspace_personalization_profiles'
-    ).all() as Array<{ id: string }>).map((item) => item.id));
-    let imported = 0;
-    for (const item of validated) {
-      const desiredName = item.name;
-      let name = desiredName;
-      if (names.has(name.toLocaleLowerCase())) {
-        name = desiredName.slice(0, 70) + ' (Imported)';
-        let suffix = 2;
-        while (names.has(name.toLocaleLowerCase())) {
-          const suffixText = ' (Imported ' + suffix + ')';
-          name = desiredName.slice(0, 80 - suffixText.length) + suffixText;
-          suffix += 1;
+    const rows = client.prepare(
+      'SELECT id, name, created_at AS createdAt, updated_at AS updatedAt FROM workspace_personalization_profiles'
+    ).all() as Array<{ id: string; name: string; createdAt: string; updatedAt: string }>;
+    const profiles = new Map(rows.map((item) => [item.id, item]));
+    const names = new Map(rows.map((item) => [item.name.toLocaleLowerCase('en-US'), item.id]));
+    const tombstoneRows = client.prepare(
+      'SELECT profile_id AS id, deleted_at AS deletedAt FROM workspace_sync_profile_deletions'
+    ).all() as WorkspaceProfileSyncDeletion[];
+    const tombstones = new Map(tombstoneRows.map((item) => [item.id, item.deletedAt]));
+    let created = 0;
+    let updated = 0;
+    let deleted = 0;
+    let ignored = 0;
+
+    for (const item of validatedDeletions) {
+      const current = profiles.get(item.id);
+      const previousTombstone = tombstones.get(item.id);
+      const effectiveDeletedAt = previousTombstone && previousTombstone > item.deletedAt
+        ? previousTombstone
+        : item.deletedAt;
+      if (current && current.updatedAt >= effectiveDeletedAt) {
+        if (previousTombstone && current.updatedAt > previousTombstone) {
+          client.prepare('DELETE FROM workspace_sync_profile_deletions WHERE profile_id = ?').run(item.id);
+          tombstones.delete(item.id);
         }
+        ignored += 1;
+        continue;
       }
-      if (names.size >= PROFILE_LIMIT && imported > 0) {
-        throw new WorkspacePersonalizationError('There is not enough space for all profiles in this sync bundle.', 409);
+
+      if (current) {
+        client.prepare('DELETE FROM workspace_personalization_profiles WHERE id = ?').run(item.id);
+        names.delete(current.name.toLocaleLowerCase('en-US'));
+        profiles.delete(item.id);
+        deleted += 1;
+      } else if (!previousTombstone) {
+        ignored += 1;
       }
-      if (names.size >= PROFILE_LIMIT) {
-        throw new WorkspacePersonalizationError('This workspace already has the maximum of 30 personalization profiles.', 409);
-      }
-      const id = existingIds.has(item.id) ? randomUUID() : item.id;
-      const createdAt = Number.isFinite(Date.parse(item.createdAt)) ? new Date(item.createdAt).toISOString() : importedAt;
       client.prepare(
-        'INSERT INTO workspace_personalization_profiles (id, name, description, preferences_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
-      ).run(id, name, item.description, JSON.stringify(item.preferences), createdAt, importedAt);
-      existingIds.add(id);
-      names.add(name.toLocaleLowerCase());
-      imported += 1;
+        'INSERT INTO workspace_sync_profile_deletions (profile_id, deleted_at) VALUES (?, ?) ' +
+        'ON CONFLICT(profile_id) DO UPDATE SET deleted_at = excluded.deleted_at'
+      ).run(item.id, effectiveDeletedAt);
+      tombstones.set(item.id, effectiveDeletedAt);
+    }
+
+    for (const item of validated) {
+      const current = profiles.get(item.id);
+      const tombstone = tombstones.get(item.id);
+      if (tombstone && tombstone >= item.updatedAt) {
+        ignored += 1;
+        continue;
+      }
+      if (current && current.updatedAt >= item.updatedAt) {
+        if (tombstone && current.updatedAt > tombstone) {
+          client.prepare('DELETE FROM workspace_sync_profile_deletions WHERE profile_id = ?').run(item.id);
+          tombstones.delete(item.id);
+        }
+        ignored += 1;
+        continue;
+      }
+
+      const name = uniqueImportedProfileName(item.name, names);
+      const createdAt = current && current.createdAt < item.createdAt
+        ? current.createdAt
+        : item.createdAt;
+      if (current) {
+        client.prepare(
+          'UPDATE workspace_personalization_profiles SET name = ?, description = ?, preferences_json = ?, created_at = ?, updated_at = ? WHERE id = ?'
+        ).run(name, item.description, JSON.stringify(item.preferences), createdAt, item.updatedAt, item.id);
+        names.delete(current.name.toLocaleLowerCase('en-US'));
+        updated += 1;
+      } else {
+        if (profiles.size >= PROFILE_LIMIT) {
+          throw new WorkspacePersonalizationError('This workspace already has the maximum of 30 personalization profiles.', 409);
+        }
+        client.prepare(
+          'INSERT INTO workspace_personalization_profiles (id, name, description, preferences_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+        ).run(item.id, name, item.description, JSON.stringify(item.preferences), createdAt, item.updatedAt);
+        created += 1;
+      }
+      names.set(name.toLocaleLowerCase('en-US'), item.id);
+      profiles.set(item.id, { id: item.id, name, createdAt, updatedAt: item.updatedAt });
+      if (tombstone) {
+        client.prepare('DELETE FROM workspace_sync_profile_deletions WHERE profile_id = ?').run(item.id);
+        tombstones.delete(item.id);
+      }
+    }
+
+    if (profiles.size > PROFILE_LIMIT) {
+      throw new WorkspacePersonalizationError('The sync merge would exceed the workspace profile limit.', 409);
     }
     client.prepare(
       'INSERT INTO workspace_sync_imports (bundle_id, fingerprint, imported_at, imported_count) VALUES (?, ?, ?, ?)'
-    ).run(bundleId, fingerprint, importedAt, imported);
-    return imported;
+    ).run(bundleId, fingerprint, importedAt, created + updated);
+    return { created, updated, deleted, ignored };
   });
-  return { imported: save.immediate(), alreadyImported: false };
+  return { ...save.immediate(), alreadyImported: false };
 }
