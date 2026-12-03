@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
@@ -985,6 +985,33 @@ describe('Hugging Face GGUF integrity metadata', () => {
     } finally {
       fetchMock.mockRestore();
       removeManagedLocalAiFiles();
+    }
+  });
+});
+
+
+describe('local AI managed storage root safety', () => {
+  it('refuses cleanup when the local-ai root itself is a symlink', () => {
+    const previousDataDirectory = process.env.MAXER_DATA_DIR;
+    const isolatedDataDirectory = join(testDirectory!, 'symlink-root-data');
+    const outsideDirectory = join(testDirectory!, 'outside-local-ai');
+    const root = join(isolatedDataDirectory, 'local-ai');
+    const marker = join(outsideDirectory, 'models', 'keep-me.gguf');
+    mkdirSync(join(outsideDirectory, 'models'), { recursive: true });
+    mkdirSync(join(outsideDirectory, 'runtime'), { recursive: true });
+    writeFileSync(marker, 'external model data');
+    mkdirSync(isolatedDataDirectory, { recursive: true });
+    symlinkSync(outsideDirectory, root, 'dir');
+    process.env.MAXER_DATA_DIR = isolatedDataDirectory;
+
+    try {
+      expect(() => removeManagedLocalAiFiles()).toThrow(/unexpected local AI storage path/i);
+      expect(existsSync(marker)).toBe(true);
+    } finally {
+      unlinkSync(root);
+      if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+      else process.env.MAXER_DATA_DIR = previousDataDirectory;
+      rmSync(outsideDirectory, { recursive: true, force: true });
     }
   });
 });
