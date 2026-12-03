@@ -15,6 +15,7 @@ import { createVault, encryptVaultArtifact, saveVaultCredential } from './vault.
 import { saveCredentialProviderLink } from './credential-providers.js';
 import { createApplicationSession } from './application-automation.js';
 import { syncStructuredResumeProfile } from './structured-resume.js';
+import { createWorkspacePersonalizationProfile } from './workspace-personalization.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 const originalClusterNodeId = process.env.MAXER_CLUSTER_NODE_ID;
@@ -194,9 +195,10 @@ describe('workspace data management', () => {
     getDatabase().sqlite.prepare(
       'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
     ).run(reusableQuestionKey, reusableAnswerCiphertext, timestamp, timestamp, timestamp);
+    createWorkspacePersonalizationProfile({ name: 'Local support roles', description: 'Saved search strategy.' });
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 36 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 37 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
@@ -238,6 +240,8 @@ describe('workspace data management', () => {
     expect(result.data.user_plugins).toHaveLength(0);
     expect(result.data.user_plugin_storage).toHaveLength(0);
     expect(result.data.search_presets).toHaveLength(0);
+    expect(result.data.workspace_personalization_profiles).toHaveLength(1);
+    expect(result.data.workspace_sync_imports).toHaveLength(0);
     expect(result.data.search_activity).toHaveLength(0);
     expect(result.data.notifications).toHaveLength(2);
     expect(result.data.progress_events).toHaveLength(4);
@@ -352,6 +356,7 @@ describe('workspace data management', () => {
 
   it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {
     seedWorkspace();
+    createWorkspacePersonalizationProfile({ name: 'Delete this personalization profile' });
     await createVault('data deletion test master password');
     const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
     saveVaultCredential(account.id, 'Delete-this-vault-password');
@@ -379,6 +384,8 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.networking_interactions).toBe(1);
     expect(result.deletedCounts.networking_contacts).toBe(1);
     expect(result.deletedCounts.calendar_feed_tokens).toBe(1);
+    expect(result.deletedCounts.workspace_personalization_profiles).toBe(1);
+    expect(result.deletedCounts.workspace_sync_imports).toBe(0);
     expect(result.deletedCounts.career_learning_resources).toBe(1);
     expect(result.deletedCounts.career_learning_recommendation_preferences).toBe(1);
     expect(result.deletedCounts.custom_boards).toBe(1);
@@ -418,7 +425,7 @@ describe('workspace data management', () => {
     expect(ownerExists()).toBe(false);
 
     for (const table of [
-      'owners', 'sessions', 'preferences', 'career_assessments', 'coming_up_items', 'networking_interactions', 'networking_contacts', 'calendar_feed_tokens', 'career_workspaces', 'achievement_library', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feed_health_events', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'workspace_personalization_profiles', 'workspace_sync_imports', 'career_assessments', 'coming_up_items', 'networking_interactions', 'networking_contacts', 'calendar_feed_tokens', 'career_workspaces', 'achievement_library', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feed_health_events', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_decision_events', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_documents', 'application_submission_runs', 'application_submission_email_evidence', 'application_reply_proposals', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_builder_documents', 'resume_builder_designs', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
