@@ -41,11 +41,15 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
     CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
     CREATE TABLE owners (id INTEGER PRIMARY KEY, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE preferences (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, owner_id INTEGER, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+    CREATE TABLE login_attempts (identifier TEXT PRIMARY KEY, attempts INTEGER NOT NULL);
     CREATE TABLE sample_workspace_data (id TEXT PRIMARY KEY, value TEXT NOT NULL);
   `);
   database.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run('0001_initial.sql', new Date().toISOString());
   database.prepare('INSERT INTO owners (id, password_hash, created_at) VALUES (1, ?, ?)').run('private-password-hash', new Date().toISOString());
   database.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(new Date().toISOString(), new Date().toISOString());
+  database.prepare('INSERT INTO sessions (token_hash, owner_id, created_at, expires_at) VALUES (?, 1, ?, ?)').run('source-session-token-hash', new Date().toISOString(), new Date(Date.now() + 3600000).toISOString());
+  database.prepare('INSERT INTO login_attempts (identifier, attempts) VALUES (?, ?)').run('source-login-attempt', 3);
   database.prepare('INSERT INTO sample_workspace_data (id, value) VALUES (?, ?)').run('1', 'private-workspace-record');
   database.close();
 
@@ -69,6 +73,8 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
     try {
       configureDatabase(restored, Buffer.from(targetKey, 'hex'));
       assert.equal(restored.prepare('SELECT value FROM sample_workspace_data WHERE id = ?').get('1').value, 'private-workspace-record');
+      assert.equal(restored.prepare('SELECT COUNT(*) AS count FROM sessions').get().count, 0);
+      assert.equal(restored.prepare('SELECT COUNT(*) AS count FROM login_attempts').get().count, 0);
       assert.equal(restored.pragma('integrity_check', { simple: true }), 'ok');
     } finally {
       restored.close();
