@@ -272,6 +272,10 @@ describe('expanded ATS adapter registry fixtures', () => {
         specialised.has(id) ? 'Supported' : id === 'custom' ? 'Limited' : 'Manual'
       );
     }
+    expect(getApplicationPlatformSupport('indeed').level).toBe('manual');
+    expect(getApplicationPlatformSupport('linkedin').level).toBe('manual');
+    expect(getApplicationPlatformSupport('greenhouse-custom').level).toBe('manual');
+    expect(getApplicationPlatformSupport('custom').level).toBe('limited');
     expect(getApplicationPlatformSupport(null).level).toBe('unavailable');
     expect(getApplicationPlatformSupport('unknown-provider').level).toBe('unavailable');
   });
