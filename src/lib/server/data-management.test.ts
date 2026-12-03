@@ -56,6 +56,16 @@ function seedWorkspace(): void {
     .run('15-1252.00', JSON.stringify(['requirements']), JSON.stringify({ 'Design software solutions': 'appealing' }), 'Compare apprenticeship routes.', now, now);
   client.prepare('INSERT INTO coming_up_items (id, owner_id, kind, title, description, scheduled_at, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?, ?)')
     .run('export-coming-up-item', 'personal_event', 'Call career counselor', 'Prepare questions about local training options.', new Date(Date.now() + 86400000).toISOString(), now, now);
+  client.prepare(`INSERT INTO networking_contacts
+    (id, owner_id, full_name, company, role, relationship_type, status, notes, created_at, updated_at)
+    VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run('export-networking-contact', 'Taylor Jordan', 'Example Systems', 'Recruiter', 'recruiter', 'connected', 'Met at a career event.', now, now);
+  client.prepare(`INSERT INTO networking_interactions
+    (id, owner_id, contact_id, kind, summary, occurred_at, created_at)
+    VALUES (?, 1, ?, ?, ?, ?, ?)`)
+    .run('export-networking-interaction', 'export-networking-contact', 'meeting', 'Discussed support openings.', now, now);
+  client.prepare('INSERT INTO calendar_feed_tokens (id, owner_id, token_hash, created_at) VALUES (?, 1, ?, ?)')
+    .run('export-calendar-token', 'a'.repeat(64), now);
   client.prepare('INSERT INTO career_learning_resources (id, owner_id, occupation_code, title, url, category, notes, created_at, updated_at, access) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run('export-learning-resource', '15-1252.00', 'TypeScript Handbook', 'https://www.typescriptlang.org/docs/', 'reference', 'Saved for portfolio learning.', now, now, 'free');
   client.prepare('INSERT INTO career_learning_recommendation_preferences (owner_id, occupation_code, resource_url, hidden_at) VALUES (1, ?, ?, ?)')
@@ -186,7 +196,7 @@ describe('workspace data management', () => {
     ).run(reusableQuestionKey, reusableAnswerCiphertext, timestamp, timestamp, timestamp);
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 35 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 36 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
@@ -198,6 +208,19 @@ describe('workspace data management', () => {
       title: 'Reduced order-processing delays',
       status: 'reviewed'
     });
+    expect(result.data.networking_contacts).toHaveLength(1);
+    expect(result.data.networking_contacts![0]).toMatchObject({
+      id: 'export-networking-contact',
+      full_name: 'Taylor Jordan',
+      relationship_type: 'recruiter'
+    });
+    expect(result.data.networking_interactions).toHaveLength(1);
+    expect(result.data.networking_interactions![0]).toMatchObject({
+      id: 'export-networking-interaction',
+      contact_id: 'export-networking-contact',
+      kind: 'meeting'
+    });
+    expect(result.data.calendar_feed_tokens).toBeUndefined();
     expect(result.data.coming_up_items).toHaveLength(1);
     expect(result.data.coming_up_items![0]).toMatchObject({ id: 'export-coming-up-item', kind: 'personal_event', title: 'Call career counselor' });
     expect(result.data.job_decision_events).toHaveLength(1);
@@ -353,6 +376,9 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.coming_up_items).toBe(1);
     expect(result.deletedCounts.career_workspaces).toBe(1);
     expect(result.deletedCounts.achievement_library).toBe(1);
+    expect(result.deletedCounts.networking_interactions).toBe(1);
+    expect(result.deletedCounts.networking_contacts).toBe(1);
+    expect(result.deletedCounts.calendar_feed_tokens).toBe(1);
     expect(result.deletedCounts.career_learning_resources).toBe(1);
     expect(result.deletedCounts.career_learning_recommendation_preferences).toBe(1);
     expect(result.deletedCounts.custom_boards).toBe(1);
@@ -392,7 +418,7 @@ describe('workspace data management', () => {
     expect(ownerExists()).toBe(false);
 
     for (const table of [
-      'owners', 'sessions', 'preferences', 'career_assessments', 'coming_up_items', 'career_workspaces', 'achievement_library', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feed_health_events', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'career_assessments', 'coming_up_items', 'networking_interactions', 'networking_contacts', 'calendar_feed_tokens', 'career_workspaces', 'achievement_library', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feed_health_events', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_decision_events', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_documents', 'application_submission_runs', 'application_submission_email_evidence', 'application_reply_proposals', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_builder_documents', 'resume_builder_designs', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
