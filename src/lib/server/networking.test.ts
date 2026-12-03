@@ -6,7 +6,7 @@ import { getDatabase } from './db/index.js';
 import {
   createNetworkingContact, createNetworkingInteraction, deleteNetworkingContact,
   getNetworkingContact, listNetworkingContacts, listNetworkingInteractions,
-  normalizeNetworkingContactInput, NetworkingError, updateNetworkingContact
+  normalizeNetworkingContactInput, NetworkingError, updateNetworkingContact, type NetworkingContactInput
 } from './networking.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -26,7 +26,7 @@ afterAll(() => {
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
-function contactInput(overrides: Record<string, unknown> = {}) {
+function contactInput(overrides: Record<string, unknown> = {}): NetworkingContactInput {
   return {
     fullName: 'Jordan Lee',
     company: 'Northstar Systems',
@@ -38,7 +38,7 @@ function contactInput(overrides: Record<string, unknown> = {}) {
     source: 'Local technology meetup',
     notes: 'Interested in entry-level support and software roles.',
     ...overrides
-  };
+  } as NetworkingContactInput;
 }
 
 describe('networking contacts', () => {
