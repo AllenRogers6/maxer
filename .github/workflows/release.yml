@@ -27,6 +27,24 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v7
 
+      - name: Validate release tag and channel
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(dev|beta|rc)\.(0|[1-9][0-9]*))?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG"
+            echo "Use vMAJOR.MINOR.PATCH, vMAJOR.MINOR.PATCH-dev.N, -beta.N, or -rc.N."
+            exit 1
+          fi
+          echo "Validated release tag: $RELEASE_TAG"
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            echo "Release channel: prerelease"
+          else
+            echo "Release channel: stable"
+          fi
+
       - name: Set up Node.js runtime
         uses: actions/setup-node@v7
         with:
@@ -385,6 +403,8 @@ jobs:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
           name: Maxer ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
           generate_release_notes: true
+          prerelease: ${{ contains(github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name, '-') }}
           fail_on_unmatched_files: true
           target_commitish: ${{ github.sha }}
           files: release-assets/*

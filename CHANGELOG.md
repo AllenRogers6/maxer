@@ -15,4 +15,5 @@ This project follows the principles of [Keep a Changelog](https://keepachangelog
 - Configured release builds to publish native Windows, Linux, and macOS installers alongside portable archives, with SHA-256 checksums.
 
 ### Release readiness
-- Native installer builds and install/launch checks on each target OS and architecture remain pending. Performance profiling and final release verification also remain outstanding. The release workflow does not configure code signing or macOS notarization. Do not treat this unreleased section as evidence that a production release has passed validation.
+- Added an explicit development, beta, release-candidate, and stable promotion policy. Prerelease tags publish as prereleases; only unsuffixed SemVer tags publish as latest stable releases.
+- The release workflow validates supported tag formats and separates prerelease publication from stable publication. This configures the release process; it does not represent completed human, accessibility, performance, independent security, signing, notarization, or native install/upgrade acceptance.

@@ -1,5 +1,7 @@
 # Pre-release validation gates
 
+Release channels, tag formats, and promotion rules are defined in the [release management policy](release-management.md).
+
 This checklist is the release record for Maxer. A generated installer or archive is not proof that the application launches, upgrades, preserves user data, or restores successfully.
 
 ## Status snapshot — 2026-12-02

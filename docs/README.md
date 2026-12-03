@@ -52,6 +52,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 
 - [Chromium browser extension](../browser-extension/README.md)
 - [Portable release launcher instructions](../release/README.txt)
+- [Release channels and promotion policy](release-management.md)
 - [Pre-release validation gates](pre-release-validation.md)
 - [Code signing and notarization strategy](code-signing-and-notarization.md)
 - [Resume tailoring quality evaluation](resume-tailoring-quality-evaluation.md)
