@@ -609,7 +609,7 @@ const maintenanceRequest = databaseRequest ?? workspaceRequest;
 const gotLock = cliMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   if (maintenanceRequest) {
-    process.stderr.write('Close the running Maxer window before starting a database or workspace transfer.\\n');
+    process.stderr.write('Close the running Maxer window before starting a database or workspace transfer.\n');
   }
   app.quit();
 } else {
