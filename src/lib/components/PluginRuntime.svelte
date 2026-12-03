@@ -169,6 +169,46 @@
         const result = await response.json() as { applications?: unknown[] };
         return (Array.isArray(result.applications) ? result.applications : []).slice(0, 50).map(safeApplication);
       }
+      case 'data.planner': {
+        if (!hasPermission(plugin, 'planner.read')) throw new Error('Grant the planner.read permission to read planner summaries.');
+        const response = await fetch('/api/plugins/data/planner', { headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('Planner data could not be loaded.');
+        const result = await response.json() as { items?: unknown[] };
+        return (Array.isArray(result.items) ? result.items : []).slice(0, 100).map((value) => {
+          const item = value && typeof value === 'object' && !Array.isArray(value)
+            ? value as Record<string, unknown> : {};
+          const text = (key: string, max: number) => typeof item[key] === 'string' ? (item[key] as string).slice(0, max) : '';
+          return {
+            id: text('id', 80),
+            kind: text('kind', 40),
+            title: text('title', 160),
+            startsAt: text('startsAt', 50),
+            endsAt: item.endsAt === null ? null : text('endsAt', 50),
+            completed: item.completed === true
+          };
+        });
+      }
+      case 'data.networking': {
+        if (!hasPermission(plugin, 'networking.read')) throw new Error('Grant the networking.read permission to read contact summaries.');
+        const response = await fetch('/api/plugins/data/networking', { headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('Networking data could not be loaded.');
+        const result = await response.json() as { contacts?: unknown[] };
+        return (Array.isArray(result.contacts) ? result.contacts : []).slice(0, 100).map((value) => {
+          const contact = value && typeof value === 'object' && !Array.isArray(value)
+            ? value as Record<string, unknown> : {};
+          const text = (key: string, max: number) => typeof contact[key] === 'string' ? (contact[key] as string).slice(0, max) : '';
+          return {
+            id: text('id', 80),
+            fullName: text('fullName', 120),
+            company: text('company', 160),
+            role: text('role', 160),
+            relationshipType: text('relationshipType', 40),
+            status: text('status', 30),
+            nextFollowUpAt: contact.nextFollowUpAt === null ? null : text('nextFollowUpAt', 50),
+            lastContactedAt: contact.lastContactedAt === null ? null : text('lastContactedAt', 50)
+          };
+        });
+      }
       case 'storage.get': {
         if (!hasPermission(plugin, 'storage')) throw new Error('Grant the storage permission to use plugin storage.');
         const key = typeof args.key === 'string' ? args.key : '';
