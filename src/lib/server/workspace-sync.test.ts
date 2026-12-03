@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { createWorkspacePersonalizationProfile, listWorkspacePersonalizationProfiles } from './workspace-personalization.js';
+import {
+  createWorkspacePersonalizationProfile,
+  deleteWorkspacePersonalizationProfile,
+  listWorkspacePersonalizationProfiles,
+  listWorkspaceProfileSyncDeletions
+} from './workspace-personalization.js';
 import { createWorkspaceSyncBundle, importWorkspaceSyncBundle, WorkspaceSyncError } from './workspace-sync.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -19,6 +24,8 @@ afterEach(() => {
   const client = getDatabase().sqlite;
   client.prepare('DELETE FROM workspace_personalization_profiles').run();
   client.prepare('DELETE FROM workspace_sync_imports').run();
+  client.prepare('DELETE FROM workspace_sync_profile_deletions').run();
+  client.prepare('DELETE FROM preferences').run();
 });
 
 afterAll(() => {
@@ -29,7 +36,7 @@ afterAll(() => {
 });
 
 describe('encrypted workspace personalization sync', () => {
-  it('exports a compressed AES-256-GCM bundle and imports it idempotently', async () => {
+  it('exports encrypted profile snapshots and deletion tombstones and imports idempotently', async () => {
     const profile = createWorkspacePersonalizationProfile({
       name: 'Apprenticeship search',
       description: 'A focused training and apprenticeship search.'
@@ -43,15 +50,27 @@ describe('encrypted workspace personalization sync', () => {
     expect(JSON.stringify(bundle)).not.toContain('Apprenticeship search');
     expect(JSON.stringify(bundle)).not.toContain('Minneapolis–Saint Paul');
 
+    getDatabase().sqlite.prepare('DELETE FROM workspace_personalization_profiles WHERE id = ?').run(profile.id);
     const first = await importWorkspaceSyncBundle('correct horse battery staple', bundle);
-    expect(first).toEqual({ imported: 1, alreadyImported: false });
-    expect(listWorkspacePersonalizationProfiles()).toHaveLength(2);
-    const imported = listWorkspacePersonalizationProfiles().find((item) => item.name.includes('Apprenticeship search'));
-    expect(imported?.id).not.toBe(profile.id);
+    expect(first).toEqual({ created: 1, updated: 0, deleted: 0, ignored: 0, alreadyImported: false });
+    expect(listWorkspacePersonalizationProfiles()).toHaveLength(1);
+    expect(listWorkspacePersonalizationProfiles()[0]).toMatchObject({
+      id: profile.id,
+      name: 'Apprenticeship search'
+    });
 
     const repeated = await importWorkspaceSyncBundle('correct horse battery staple', bundle);
-    expect(repeated).toEqual({ imported: 0, alreadyImported: true });
-    expect(listWorkspacePersonalizationProfiles()).toHaveLength(2);
+    expect(repeated).toEqual({ created: 0, updated: 0, deleted: 0, ignored: 0, alreadyImported: true });
+    expect(listWorkspacePersonalizationProfiles()).toHaveLength(1);
+
+    deleteWorkspacePersonalizationProfile(profile.id);
+    const deletionBundle = await createWorkspaceSyncBundle('correct horse battery staple');
+    expect(JSON.stringify(deletionBundle)).not.toContain(profile.id);
+    getDatabase().sqlite.prepare('DELETE FROM workspace_sync_profile_deletions WHERE profile_id = ?').run(profile.id);
+    const deletionResult = await importWorkspaceSyncBundle('correct horse battery staple', deletionBundle);
+    expect(deletionResult).toEqual({ created: 0, updated: 0, deleted: 0, ignored: 0, alreadyImported: false });
+    expect(listWorkspacePersonalizationProfiles()).toHaveLength(0);
+    expect(listWorkspaceProfileSyncDeletions()).toHaveLength(1);
   });
 
   it('rejects an incorrect passphrase and authenticated-ciphertext tampering', async () => {
