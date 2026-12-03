@@ -9,7 +9,7 @@ const schema=z.object({manifestVersion:z.literal(1).optional(),name:z.string().t
 const starterSchema=z.object({starterId:z.enum(['entry-level-role-finder','apprenticeship-pathway-finder','remote-work-badges','application-pipeline-overview'])}).strict();
 export const GET:RequestHandler=({locals})=>{
   if(!locals.ownerId)return json({error:'Authentication required.'},{status:401});
-  return json({plugins:listUserPlugins(),capabilities:['search.score.adjust','jobs.badge.add','jobs.categories.assign','ui.pages','jobs.decorate','jobs.read','jobs.modify','applications.read','storage','ui.notifications','ui.navigation'],runtime:'isolated-browser-v1'});
+  return json({plugins:listUserPlugins(),capabilities:['search.score.adjust','jobs.badge.add','jobs.categories.assign','ui.pages','jobs.decorate','jobs.read','jobs.modify','applications.read','planner.read','networking.read','storage','ui.notifications','ui.navigation'],runtime:'isolated-browser-v1'});
 };
 export const POST:RequestHandler=async({locals,request})=>{
   if(!locals.ownerId)return json({error:'Authentication required.'},{status:401});
