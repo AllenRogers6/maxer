@@ -335,6 +335,41 @@ export function listWorkspaceProfileSyncDeletions(): WorkspaceProfileSyncDeletio
   ).all() as WorkspaceProfileSyncDeletion[];
 }
 
+export function getWorkspaceProfileSyncSnapshot(): {
+  profiles: WorkspaceProfileSyncItem[];
+  deletions: WorkspaceProfileSyncDeletion[];
+} {
+  const client = getDatabase().sqlite;
+  const read = client.transaction(() => {
+    const rows = client.prepare(
+      'SELECT id, name, description, preferences_json AS preferencesJson, created_at AS createdAt, updated_at AS updatedAt ' +
+      'FROM workspace_personalization_profiles ORDER BY name COLLATE NOCASE, id LIMIT ?'
+    ).all(PROFILE_LIMIT) as Array<WorkspacePersonalizationProfile & { preferencesJson: string }>;
+    const count = Number((client.prepare(
+      'SELECT COUNT(*) AS count FROM workspace_sync_profile_deletions'
+    ).get() as { count: number }).count);
+    if (count > 10000) {
+      throw new WorkspacePersonalizationError('The workspace has more than 10,000 sync deletion records. Export and preserve the full workspace before compacting sync history.', 409);
+    }
+    const deletions = client.prepare(
+      'SELECT profile_id AS id, deleted_at AS deletedAt FROM workspace_sync_profile_deletions ' +
+      'ORDER BY deleted_at DESC, profile_id'
+    ).all() as WorkspaceProfileSyncDeletion[];
+    return {
+      profiles: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        preferences: parseStoredPreferences(row.preferencesJson)
+      })),
+      deletions
+    };
+  });
+  return read();
+}
+
 function uniqueImportedProfileName(desiredName: string, names: Map<string, string>): string {
   if (!names.has(desiredName.toLocaleLowerCase('en-US'))) return desiredName;
   let suffixNumber = 1;
