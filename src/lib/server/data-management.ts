@@ -1,6 +1,7 @@
 import { getDatabase, removeMigrationBackups } from './db/index.js';
 import { lockVault } from './vault.js';
 import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
+import { removeAllInstalledPluginPackages } from './plugin-packages.js';
 import { resetSourceAccessDefaults } from './source-access.js';
 import { recordLocalJobDeletionTombstones, recordLocalSourceDeletionTombstones } from './federated-job-tombstones.js';
 
@@ -187,6 +188,7 @@ export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<str
   await lockVault();
   const { sqlite } = getDatabase();
   removeAllResumeFiles();
+  removeAllInstalledPluginPackages();
   sqlite.pragma('secure_delete = ON');
   const deletedCounts = sqlite.transaction(() => {
     const counts: Record<string, number> = {};
