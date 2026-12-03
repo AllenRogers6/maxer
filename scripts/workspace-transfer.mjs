@@ -176,7 +176,7 @@ const WINDOWS_RESERVED_NAMES = new Set([
 
 function isSafeWorkspaceSegment(segment) {
   const baseName = segment.split('.')[0]?.toLocaleUpperCase('en-US') ?? '';
-  const forbidden = ['\\\\', '/', ':', '*', '?', '"', '<', '>', '|'];
+  const forbidden = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
   const hasControlCharacter = Array.from(segment).some((character) => {
     const code = character.codePointAt(0) ?? 0;
     return code < 0x20 || code === 0x7f;
