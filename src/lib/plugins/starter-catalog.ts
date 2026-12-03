@@ -139,7 +139,7 @@ export const PLUGIN_STARTERS: readonly PluginStarter[] = [
 });
 `
   }
-] as const;
+];
 
 export function getPluginStarter(id: string): PluginStarter | null {
   return PLUGIN_STARTERS.find((starter) => starter.id === id) ?? null;
