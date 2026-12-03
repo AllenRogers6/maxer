@@ -19,7 +19,10 @@
   let errorMessage = '';
   let syncSummary = '';
   let providerSearch = '';
-  $: mailboxCommand = 'npm run authorize:mailbox -- --protocol ' + protocol.toLowerCase() + ' --provider ' + provider + ' --email ' + JSON.stringify(emailAddress.trim() || 'you@example.com');
+  function shellQuote(value: string): string {
+    return "'" + value.replaceAll("'", "'\\''") + "'";
+  }
+  $: mailboxCommand = 'npm run authorize:mailbox -- --protocol ' + protocol.toLowerCase() + ' --provider ' + provider + ' --email ' + shellQuote(emailAddress.trim() || 'you@example.com');
   $: filteredProviders = data.providers.filter((item) =>
     [item.label, item.kind, item.accessType, item.endpointHost].join(' ').toLowerCase().includes(providerSearch.trim().toLowerCase()));
 
