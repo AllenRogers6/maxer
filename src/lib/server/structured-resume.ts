@@ -237,9 +237,11 @@ export function syncStructuredResumeProfile(
       ? undefined
       : byId.get(entry.id) ?? byPosition.get([entry.section, entry.entryType, entry.sortOrder].join('\0'));
     const changed = Boolean(previous && previous.evidenceHash !== entry.evidenceHash);
-    const origin = previous?.origin ?? (mode === 'restore' || previousEntries.length === 0
-      ? (sourceResumeId ? 'resume_import' : 'manual')
-      : 'manual');
+    const origin = previous?.origin ?? (
+      mode === 'import' || (mode === 'restore' && sourceResumeId)
+        ? 'resume_import'
+        : 'manual'
+    );
     const entrySourceResumeId = previous?.sourceResumeId ?? (origin === 'resume_import' ? sourceResumeId : null);
     const verificationStatus = changed ? 'updated_after_confirmation' : previous?.verificationStatus ?? 'confirmed';
     const confirmedAt = changed ? timestamp : previous?.confirmedAt || timestamp;
