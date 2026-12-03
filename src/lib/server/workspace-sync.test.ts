@@ -59,7 +59,21 @@ describe('encrypted workspace personalization sync', () => {
       name: 'Apprenticeship search'
     });
 
-    const repeated = await importWorkspaceSyncBundle('correct horse battery staple', bundle);
+    const reorderedBundle = {
+      ciphertext: bundle.ciphertext,
+      tag: bundle.tag,
+      nonce: bundle.nonce,
+      salt: bundle.salt,
+      kdf: {
+        p: bundle.kdf.p,
+        r: bundle.kdf.r,
+        N: bundle.kdf.N,
+        algorithm: bundle.kdf.algorithm
+      },
+      version: bundle.version,
+      format: bundle.format
+    };
+    const repeated = await importWorkspaceSyncBundle('correct horse battery staple', reorderedBundle);
     expect(repeated).toEqual({ created: 0, updated: 0, deleted: 0, ignored: 0, alreadyImported: true });
     expect(listWorkspacePersonalizationProfiles()).toHaveLength(1);
 
