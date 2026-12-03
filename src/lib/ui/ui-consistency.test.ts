@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildThemeVariables, defaultThemePreferences, THEME_PRESETS } from './theme.js';
+import { hasActiveNavigationItem, isNavigationItemActive, MANAGEMENT_NAVIGATION, MOBILE_NAVIGATION, PRIMARY_NAVIGATION } from './navigation.js';
+const navigation = readFileSync(new URL('./navigation.ts', import.meta.url), 'utf8');
 
 const routeRoot = fileURLToPath(new URL('../../routes/', import.meta.url));
 const componentRoot = fileURLToPath(new URL('../components/', import.meta.url));
@@ -265,8 +267,8 @@ describe('application UI consistency', () => {
     expect(layout).toContain('class="sidebar-collapse-toggle"');
     expect(layout).toContain('aria-controls="primary-navigation"');
     expect(layout).toContain('class="nav-label"');
-    expect(layout).toContain('title="Jobs"');
-    expect(layout).toContain('title="Find My Career"');
+    expect(layout).toContain('title={item.label}');
+    expect(layout).toContain('PRIMARY_NAVIGATION as item');
     expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) {');
     expect(themeOverrides).toContain('width:84px;');
     expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav > a,');
@@ -516,7 +518,15 @@ describe('application UI consistency', () => {
     expect(layout).toContain('onkeydown={handleNavigationKeydown}');
     expect(layout).toContain('if (closeMobileMenu) mobileMenuToggle?.focus();');
     expect(layout).toContain('else if (closeMoreMenu) navMoreSummary?.focus();');
-    expect(layout).toContain("aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined}");
+    expect(layout).toContain('MANAGEMENT_NAVIGATION as group');
+    expect(layout).toContain('MOBILE_NAVIGATION as item');
+    expect(layout).toContain('isNavigationItemActive(page.url.pathname, item)');
+    expect(navigation).toContain('pathname.startsWith(path + \'/\')');
+    expect(PRIMARY_NAVIGATION.map((item) => item.id)).toContain('documents');
+    expect(MANAGEMENT_NAVIGATION.flatMap((group) => group.items).map((item) => item.href)).toContain('/progress');
+    expect(MOBILE_NAVIGATION.map((item) => item.id)).toContain('applications');
+    expect(isNavigationItemActive('/application-sessions', PRIMARY_NAVIGATION.find((item) => item.id === 'applications')!)).toBe(false);
+    expect(hasActiveNavigationItem('/application-sessions')).toBe(true);
     expect(layout).toContain('navMoreOpen = false;');
   });
 
