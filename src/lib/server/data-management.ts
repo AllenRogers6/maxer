@@ -187,8 +187,8 @@ export function exportWorkspaceData(): MaxerDataExport {
 export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<string, number>; storageCompacted: boolean }> {
   await lockVault();
   const { sqlite } = getDatabase();
-  removeAllResumeFiles();
   removeAllInstalledPluginPackages();
+  removeAllResumeFiles();
   sqlite.pragma('secure_delete = ON');
   const deletedCounts = sqlite.transaction(() => {
     const counts: Record<string, number> = {};
