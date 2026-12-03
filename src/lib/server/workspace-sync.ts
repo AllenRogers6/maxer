@@ -104,15 +104,27 @@ export async function createWorkspaceSyncBundle(passphrase: string): Promise<Enc
     createdAt: new Date().toISOString(),
     profiles: listWorkspaceProfileSyncItems()
   };
-  const compressed = gzipSync(Buffer.from(JSON.stringify(payload), 'utf8'), { level: 6 });
+  const payloadBytes = Buffer.from(JSON.stringify(payload), 'utf8');
+  if (payloadBytes.byteLength > MAX_PLAINTEXT_BYTES) {
+    payloadBytes.fill(0);
+    throw new WorkspaceSyncError('The personalization profiles are too large to sync in one bundle.', 413);
+  }
+  let compressed: Buffer;
+  try {
+    compressed = gzipSync(payloadBytes, { level: 6 });
+  } finally {
+    payloadBytes.fill(0);
+  }
   if (compressed.byteLength > MAX_PLAINTEXT_BYTES) {
+    compressed.fill(0);
     throw new WorkspaceSyncError('The personalization profiles are too large to sync in one bundle.', 413);
   }
 
   const salt = randomBytes(16);
   const nonce = randomBytes(12);
-  const key = await deriveKey(passphrase, salt);
+  let key: Buffer | undefined;
   try {
+    key = await deriveKey(passphrase, salt);
     const cipher = createCipheriv('aes-256-gcm', key, nonce);
     cipher.setAAD(AAD);
     const ciphertext = Buffer.concat([cipher.update(compressed), cipher.final()]);
@@ -126,7 +138,9 @@ export async function createWorkspaceSyncBundle(passphrase: string): Promise<Enc
       ciphertext: ciphertext.toString('base64url')
     };
   } finally {
-    key.fill(0);
+    key?.fill(0);
+    salt.fill(0);
+    nonce.fill(0);
     compressed.fill(0);
   }
 }
