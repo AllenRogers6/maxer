@@ -127,6 +127,7 @@
       notice = 'Deleted "' + profile.name + '".';
       deleteDialogOpen = false;
       pendingDelete = null;
+      if (editingProfileId === profile.id) cancelProfileDetails();
       await refreshProfiles();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'The profile could not be deleted.';
