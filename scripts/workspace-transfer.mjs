@@ -168,10 +168,22 @@ function hashFile(path) {
   });
 }
 
+const WINDOWS_RESERVED_NAMES = new Set([
+  'CON', 'PRN', 'AUX', 'NUL',
+  'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+  'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9'
+]);
+
 function isSafeWorkspaceSegment(segment) {
+  const baseName = segment.split('.')[0]?.toLocaleUpperCase('en-US') ?? '';
+  const forbidden = ['\\\\', '/', ':', '*', '?', '"', '<', '>', '|'];
+  const hasControlCharacter = Array.from(segment).some((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return code < 0x20 || code === 0x7f;
+  });
   return Boolean(segment) && segment !== '.' && segment !== '..' && !segment.startsWith('.') &&
-    !/[\\/:*?"<>|\u0000-\u001f]/.test(segment) && !/[. ]$/.test(segment) &&
-    !/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?$/i.test(segment);
+    !forbidden.some((character) => segment.includes(character)) && !hasControlCharacter &&
+    !segment.endsWith('.') && !segment.endsWith(' ') && !WINDOWS_RESERVED_NAMES.has(baseName);
 }
 
 function relativeWorkspacePath(fullPath, root) {
