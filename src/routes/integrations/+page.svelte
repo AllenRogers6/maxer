@@ -134,8 +134,8 @@
     <div class="card-heading"><div><h2>Calendar subscription</h2><p>Subscribe from Google Calendar, Outlook, Apple Calendar, or another iCalendar client to see interviews, follow-ups, learning tasks, and personal planner events.</p></div><Badge>{calendarFeed.enabled ? 'Enabled' : 'Not connected'}</Badge></div>
     {#if calendarFeed.enabled}
       <dl class="feed-meta"><div><dt>Created</dt><dd>{new Date(calendarFeed.createdAt ?? '').toLocaleString()}</dd></div><div><dt>Last fetched</dt><dd>{calendarFeed.lastAccessedAt ? new Date(calendarFeed.lastAccessedAt).toLocaleString() : 'Not fetched yet'}</dd></div></dl>
-      <p class="fine-print">The subscription URL is a private bearer credential. Anyone with it can view your upcoming Maxer calendar. It is not stored in recoverable form by Maxer.</p>
-      <button class="secondary danger" type="button" disabled={savingFeed} on:click={revokeFeed}>Revoke calendar URL</button>
+      <p class="fine-print">The subscription URL is a private bearer credential. Anyone with it can view your upcoming Maxer calendar. It is not stored in recoverable form by Maxer. Regenerating it immediately invalidates the previous URL.</p>
+      <div class="form-actions"><button class="secondary" type="button" disabled={savingFeed} on:click={createFeed}>Regenerate calendar URL</button><button class="quiet-button danger" type="button" disabled={savingFeed} on:click={revokeFeed}>Revoke calendar URL</button></div>
     {:else}
       <p class="fine-print">Maxer creates a random, revocable subscription URL. The token is shown once and only its hash is stored locally.</p>
       <button class="primary" type="button" disabled={savingFeed} on:click={createFeed}>{savingFeed ? 'Creating…' : 'Create calendar subscription'}</button>
