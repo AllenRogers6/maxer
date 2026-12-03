@@ -478,6 +478,20 @@ describe('workspace data management', () => {
 
   it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {
     seedWorkspace();
+    const client = getDatabase().sqlite;
+    const skillEntry = client.prepare(
+      "SELECT id FROM resume_profile_entries WHERE section = 'skills' AND entry_type = 'skill' AND value = ?"
+    ).get('Microsoft Excel') as { id: string };
+    const evidenceEntry = client.prepare(
+      "SELECT id FROM resume_profile_entries WHERE entry_type = 'experience_bullet' LIMIT 1"
+    ).get() as { id: string };
+    const nowForSkillEvidence = new Date().toISOString();
+    client.prepare(
+      'INSERT INTO resume_profile_skill_assessments (skill_entry_id, proficiency_level, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(skillEntry.id, 'working', nowForSkillEvidence, nowForSkillEvidence, nowForSkillEvidence);
+    client.prepare(
+      'INSERT INTO resume_profile_skill_evidence (id, skill_entry_id, evidence_entry_id, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run('delete-skill-evidence-link', skillEntry.id, evidenceEntry.id, nowForSkillEvidence, nowForSkillEvidence, nowForSkillEvidence);
     createWorkspacePersonalizationProfile({ name: 'Delete this personalization profile' });
     const installedPluginPath = join(testDirectory!, 'plugins', '123e4567-e89b-12d3-a456-426614174010');
     mkdirSync(installedPluginPath, { recursive: true });
@@ -528,6 +542,8 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.resume_builder_documents).toBe(1);
     expect(result.deletedCounts.resume_builder_designs).toBe(1);
     expect(result.deletedCounts.resume_profile_entries).toBeGreaterThan(0);
+    expect(result.deletedCounts.resume_profile_skill_assessments).toBe(1);
+    expect(result.deletedCounts.resume_profile_skill_evidence).toBe(1);
     expect(result.deletedCounts.cover_letters).toBe(1);
     expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
     expect(result.deletedCounts.cover_letter_revisions).toBe(1);
