@@ -390,7 +390,7 @@
               </div>
               <p>{evidence.sourceText}</p>
               <div class="profile-evidence-provenance">
-                <small>{evidence.origin === 'resume_import' ? 'Imported from resume' : 'Added manually'}</small>
+                <small>{evidence.origin === 'resume_import' ? evidence.sourceResumeFilename ? 'Imported from ' + evidence.sourceResumeFilename : 'Imported from a resume (source file unavailable)' : 'Added manually'}</small>
                 <small>{evidence.verificationStatus === 'updated_after_confirmation' ? 'Edited after initial confirmation' : 'Confirmed'}</small>
                 <small>Confirmed {evidence.confirmedAt.slice(0, 10)}</small>
               </div>
