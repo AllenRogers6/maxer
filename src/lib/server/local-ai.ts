@@ -2866,6 +2866,7 @@ export function removeManagedLocalAiFiles(): void {
   stopLocalAiServer();
   const settings = getLocalAiSettings();
   const root = resolvePath(getDataDirectory(), 'local-ai');
+  let rootExists = true;
   try {
     const rootInfo = lstatSync(root);
     if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
@@ -2873,10 +2874,9 @@ export function removeManagedLocalAiFiles(): void {
     }
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-    installState = null;
-    return;
+    rootExists = false;
   }
-  for (const directoryName of ['models', 'runtime']) {
+  if (rootExists) for (const directoryName of ['models', 'runtime']) {
     const target = join(root, directoryName);
     try {
       const info = lstatSync(target);
