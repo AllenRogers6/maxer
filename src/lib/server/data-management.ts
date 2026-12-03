@@ -186,6 +186,10 @@ function pathExists(path: string): boolean {
   }
 }
 
+function isWorkspaceDirectoryName(name: unknown): name is WorkspaceDirectoryName {
+  return typeof name === 'string' && WORKSPACE_DIRECTORY_NAMES.some((allowed) => allowed === name);
+}
+
 function readDeletionIntent(root: string, id: string): WorkspaceDirectoryName[] {
   const intentPath = join(root, 'intent.json');
   const info = lstatSync(intentPath);
@@ -197,14 +201,20 @@ function readDeletionIntent(root: string, id: string): WorkspaceDirectoryName[] 
     id?: unknown;
     directories?: unknown;
   };
-  if (intent.version !== 1 || intent.id !== id || !Array.isArray(intent.directories) ||
-      intent.directories.length !== WORKSPACE_DIRECTORY_NAMES.length ||
-      !WORKSPACE_DIRECTORY_NAMES.every((name) => intent.directories?.includes(name)) ||
-      intent.directories.some((name) => !WORKSPACE_DIRECTORY_NAMES.includes(name as WorkspaceDirectoryName)) ||
-      new Set(intent.directories).size !== intent.directories.length) {
+  if (intent.version !== 1 || intent.id !== id || !Array.isArray(intent.directories)) {
     throw new Error('A workspace deletion journal is invalid; its contents were preserved at ' + root + '.');
   }
-  return intent.directories as WorkspaceDirectoryName[];
+
+  const directories = intent.directories.filter(isWorkspaceDirectoryName);
+  if (
+    directories.length !== WORKSPACE_DIRECTORY_NAMES.length ||
+    directories.length !== intent.directories.length ||
+    !WORKSPACE_DIRECTORY_NAMES.every((name) => directories.includes(name)) ||
+    new Set(directories).size !== directories.length
+  ) {
+    throw new Error('A workspace deletion journal is invalid; its contents were preserved at ' + root + '.');
+  }
+  return directories;
 }
 
 function restoreStagedWorkspaceDirectories(staged: StagedWorkspaceDirectories): void {
@@ -252,6 +262,8 @@ function stageWorkspaceDirectories(): StagedWorkspaceDirectories {
     try {
       restoreStagedWorkspaceDirectories(staged);
     } catch (recoveryError) {
+      // AggregateError takes ErrorOptions as its third argument; this rule assumes Error's second argument.
+      // oxlint-disable-next-line eslint(preserve-caught-error)
       throw new AggregateError(
         [error, recoveryError],
         'Workspace storage could not be staged or restored. The staged files were preserved at ' + root + '.',
@@ -385,6 +397,8 @@ export async function deleteWorkspaceData(): Promise<{
     try {
       restoreStagedWorkspaceDirectories(staged);
     } catch (recoveryError) {
+      // AggregateError takes ErrorOptions as its third argument; this rule assumes Error's second argument.
+      // oxlint-disable-next-line eslint(preserve-caught-error)
       throw new AggregateError(
         [error, recoveryError],
         'Workspace deletion failed. Original files remain staged at ' + staged.root + ' for startup recovery.',
