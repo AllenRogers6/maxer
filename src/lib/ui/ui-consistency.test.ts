@@ -270,7 +270,7 @@ describe('application UI consistency', () => {
     expect(layout).toContain('title={item.label}');
     expect(layout).toContain('PRIMARY_NAVIGATION as item');
     expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) {');
-    expect(themeOverrides).toContain('width:84px;');
+    expect(themeOverrides).toContain('width:76px;');
     expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav > a,');
     expect(shellLayoutStyles).toContain('body:has(.global-nav.sidebar-collapsed) #main-content.route-transition');
     expect(themeOverrides).toContain('@media (max-width: 1100px) {\n  .global-nav .sidebar-collapse-toggle { display:none; }');
