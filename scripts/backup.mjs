@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { chmodSync, closeSync, copyFileSync, linkSync, openSync, readSync, statSync, unlinkSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, fsyncSync, linkSync, openSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -20,6 +20,35 @@ import { assertRegularFile, dataDirectory, exists } from './backup-restore-utils
 
 process.umask(0o077);
 
+
+function recordSuccessfulBackup(directory, destination, includesKeySidecar) {
+  const backupInfo = statSync(destination);
+  const metadataPath = join(directory, 'last-successful-backup.json');
+  const temporary = metadataPath + '.' + randomUUID() + '.tmp';
+  const metadata = {
+    version: 1,
+    lastSuccessfulAt: new Date().toISOString(),
+    backupPath: destination,
+    fileName: basename(destination),
+    sizeBytes: backupInfo.size,
+    modifiedAt: backupInfo.mtime.toISOString(),
+    includesKeySidecar
+  };
+  const descriptor = openSync(temporary, 'wx', 0o600);
+  try {
+    writeFileSync(descriptor, JSON.stringify(metadata) + '\\n', 'utf8');
+    fsyncSync(descriptor);
+  } finally {
+    closeSync(descriptor);
+  }
+  try {
+    renameSync(temporary, metadataPath);
+    try { chmodSync(metadataPath, 0o600); } catch { /* Windows ACLs are managed by the user account. */ }
+  } catch (error) {
+    if (exists(temporary)) unlinkSync(temporary);
+    throw error;
+  }
+}
 
 function validateDatabase(path, key) {
   const database = new Database(path, { readonly: true, fileMustExist: true });
@@ -89,6 +118,12 @@ async function main() {
       linkSync(temporaryKeyCopy, keyCopy);
       unlinkSync(temporaryKeyCopy);
       keyCopyCreated = true;
+    }
+    try {
+      recordSuccessfulBackup(directory, destination, keyCopyCreated);
+    } catch (error) {
+      process.stderr.write('Backup succeeded, but its local status record could not be updated: ' +
+        (error instanceof Error ? error.message : String(error)) + '\\n');
     }
     process.stdout.write('Verified encrypted Maxer database backup created: ' + destination +
       (keyCopyCreated ? ' (includes the same-device OS-wrapped key sidecar)' : '') + '\n');
