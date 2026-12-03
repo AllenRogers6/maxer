@@ -172,6 +172,20 @@ function databaseMaintenanceRequest() {
   return { command, target: resolve(target) };
 }
 
+function workspaceTransferRequest() {
+  const flags = ['--workspace-export', '--workspace-import'];
+  const indexes = flags.map((flag) => process.argv.findIndex((value) => value === flag)).filter((index) => index >= 0);
+  if (indexes.length === 0) return null;
+  if (indexes.length !== 1) throw new Error('Choose either --workspace-export or --workspace-import, not both.');
+  const index = indexes[0];
+  const flag = process.argv[index];
+  const target = process.argv[index + 1];
+  if (!target || target.startsWith('--') || process.argv[index + 2]) {
+    throw new Error('Usage: Maxer --workspace-export /path/to/new-transfer-folder OR Maxer --workspace-import /path/to/transfer-folder');
+  }
+  return { kind: 'workspace-transfer', command: flag === '--workspace-export' ? 'export' : 'import', target: resolve(target) };
+}
+
 function getDatabaseNodePath(message) {
   const nodePath = app.isPackaged
     ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
@@ -231,6 +245,46 @@ async function runDatabaseMaintenance(request) {
   const scriptArgs = [script, request.target, ...(request.replace ? ['--replace'] : [])];
   await runDatabaseNodeScript(nodePath, scriptArgs, key,
     (status) => 'Database ' + request.command + ' failed (' + status + ').');
+}
+
+function writeDatabaseEncryptionMode(enabled) {
+  const path = join(getDataDirectory(), 'database-encryption.json');
+  const temporary = path + '.' + randomUUID() + '.tmp';
+  const descriptor = openSync(temporary, 'wx', 0o600);
+  try {
+    writeFileSync(descriptor, JSON.stringify({ enabled, updatedAt: new Date().toISOString() }) + '\n', 'utf8');
+    fsyncSync(descriptor);
+  } finally {
+    closeSync(descriptor);
+  }
+  try {
+    renameSync(temporary, path);
+  } catch (error) {
+    if (!existsSync(path)) throw error;
+    unlinkSync(path);
+    renameSync(temporary, path);
+  }
+  try { chmodSync(path, 0o600); } catch {}
+}
+
+async function runWorkspaceTransfer(request) {
+  if (DEV_URL) throw new Error('Portable workspace migration requires the desktop-managed local runtime. Stop the external development server and run Maxer desktop:dev or use the packaged app.');
+  let key;
+  if (request.command === 'export') {
+    let encryptionDisabled = false;
+    try { encryptionDisabled = JSON.parse(readFileSync(join(getDataDirectory(), 'database-encryption.json'), 'utf8')).enabled === false; } catch {}
+    key = encryptionDisabled ? null : process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey();
+  } else {
+    key = process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey({ force: true });
+    if (!key) throw new Error('A new destination database key could not be created. Configure OS-backed encryption before importing.');
+  }
+  delete process.env.MAXER_DATABASE_KEY;
+  await stopServerAndWorker();
+  const nodePath = getDatabaseNodePath('Set MAXER_NODE_PATH to a Node.js 26.13+ executable for workspace migration.');
+  const script = join(APP_RUNTIME_ROOT, 'scripts', 'workspace-transfer.mjs');
+  await runDatabaseNodeScript(nodePath, [script, request.command, request.target], key,
+    (status) => 'Workspace ' + request.command + ' failed (' + status + ').');
+  if (request.command === 'import') writeDatabaseEncryptionMode(true);
 }
 
 function reservePort(preferred = 4173) {
@@ -546,7 +600,7 @@ function stopServerAndWorker() {
 const cliFlagIndex = process.argv.indexOf('--maxer-cli');
 const cliMode = cliFlagIndex >= 0;
 const cliArgs = cliMode ? process.argv.slice(cliFlagIndex + 1) : [];
-const maintenanceRequest = databaseMaintenanceRequest();
+const maintenanceRequest = databaseMaintenanceRequest() ?? workspaceTransferRequest();
 const gotLock = maintenanceRequest || cliMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -568,7 +622,8 @@ if (!gotLock) {
     }, desktopTheme);
     try {
       if (maintenanceRequest) {
-        await runDatabaseMaintenance(maintenanceRequest);
+        if (maintenanceRequest.kind === 'workspace-transfer') await runWorkspaceTransfer(maintenanceRequest);
+        else await runDatabaseMaintenance(maintenanceRequest);
         app.quit();
         return;
       }
