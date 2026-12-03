@@ -941,75 +941,76 @@ export function updateApplicationPreparationPreferences(
 
 export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
-  const now = nowIso();
-  client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
-  const storedPreferences = client.prepare('SELECT match_signals_json, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, browser_channel, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1').get() as { match_signals_json: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; browser_channel: string; auto_use_reviewed_application_answers: number; browser_debug_enabled: number } | undefined;
-  const autoTailorApplications = input.autoTailorApplications === undefined
-    ? Number(storedPreferences?.auto_tailor_applications ?? 0)
-    : input.autoTailorApplications ? 1 : 0;
-  const requestedMarketDataRefreshHours = input.marketDataRefreshHours;
-  const marketDataRefreshHours = [6,12,24,168,720].includes(requestedMarketDataRefreshHours ?? -1)
-    ? requestedMarketDataRefreshHours ?? 24
-    : Number(storedPreferences?.market_data_refresh_hours ?? 24);
-  const marketDataProvider = input.marketDataProvider === 'world-bank' ? 'world-bank' : input.marketDataProvider === 'bls' ? 'bls' : storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
-  const marketDataScope = input.marketDataScope === 'country' ? 'country' : input.marketDataScope === 'world' ? 'world' : storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
-  const storedMarketDataCountryCode = storedPreferences?.market_data_country_code;
-  const marketDataCountryCode = /^[A-Z]{3}$/.test(input.marketDataCountryCode ?? '')
-    ? input.marketDataCountryCode ?? 'USA'
-    : /^[A-Z]{3}$/.test(storedMarketDataCountryCode ?? '') ? storedMarketDataCountryCode ?? 'USA' : 'USA';
-  const requestedSessionIdleTimeoutMinutes = input.sessionIdleTimeoutMinutes;
-  const sessionIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedSessionIdleTimeoutMinutes ?? -1)
-    ? requestedSessionIdleTimeoutMinutes ?? 30 : Number(storedPreferences?.session_idle_timeout_minutes ?? 30);
-  const requestedVaultIdleTimeoutMinutes = input.vaultIdleTimeoutMinutes;
-  const vaultIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedVaultIdleTimeoutMinutes ?? -1)
-    ? requestedVaultIdleTimeoutMinutes ?? 5 : Number(storedPreferences?.vault_idle_timeout_minutes ?? 5);
-  const browserHeadless = input.browserHeadless === undefined ? Number(storedPreferences?.browser_headless ?? 0) : input.browserHeadless ? 1 : 0;
-  const storedBrowserChannel = storedPreferences?.browser_channel;
-  const browserChannel = isBrowserChannel(storedBrowserChannel) ? storedBrowserChannel : 'chromium';
-  const autoUseReviewedApplicationAnswers = input.autoUseReviewedApplicationAnswers === undefined ? Number(storedPreferences?.auto_use_reviewed_application_answers ?? 0) : input.autoUseReviewedApplicationAnswers ? 1 : 0;
-  const browserDebugEnabled = input.browserDebugEnabled === undefined ? Number(storedPreferences?.browser_debug_enabled ?? 0) : input.browserDebugEnabled ? 1 : 0;
-  const previousMarketDataProvider = storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
-  const previousMarketDataScope = storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
-  const previousStoredCountryCode = storedPreferences?.market_data_country_code;
-  const previousMarketDataCountryCode = /^[A-Z]{3}$/.test(previousStoredCountryCode ?? '') ? previousStoredCountryCode ?? 'USA' : 'USA';
-  const marketDataSelectionChanged = previousMarketDataProvider !== marketDataProvider ||
-    (marketDataProvider === 'world-bank' &&
-      (previousMarketDataScope !== marketDataScope || previousMarketDataCountryCode !== marketDataCountryCode));
-  client.prepare(
-    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, include_government_jobs = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, auto_tailor_applications = ?, market_data_refresh_hours = ?, market_data_provider = ?, market_data_scope = ?, market_data_country_code = ?, session_idle_timeout_minutes = ?, vault_idle_timeout_minutes = ?, browser_headless = ?, browser_channel = ?, auto_use_reviewed_application_answers = ?, browser_debug_enabled = ?, match_signals_json = ?, updated_at = ?'
-  ).run(
-    input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
-    input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
-    input.includeGovernmentJobs === false ? 0 : 1, input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords),
-    JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays,
-    JSON.stringify(input.softRequiredKeywords ?? []), JSON.stringify(input.softExcludedKeywords ?? []),
-    JSON.stringify(input.allowedCompanies ?? []), JSON.stringify(input.preferredCompanies ?? []),
-    JSON.stringify(input.blockedCompanies ?? []), JSON.stringify(input.preferredIndustries ?? []),
-    JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, input.minimumPayHard === false ? 0 : 1, input.maxPostingAgeHard === false ? 0 : 1, input.maxCommuteHard ? 1 : 0, input.workArrangementHard ? 1 : 0, input.preferredIndustriesHard ? 1 : 0, input.preferredShiftsHard ? 1 : 0,
-    input.recommendationFocus ?? 'balanced', input.includeStretchRoles === false ? 0 : 1,
-    Math.max(0, Math.min(30, Math.round(input.recommendationExplorationPercent ?? 10))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationRelevanceWeight ?? 34))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationQualificationWeight ?? 22))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationPayWeight ?? 14))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationCommuteWeight ?? 8))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationFreshnessWeight ?? 8))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationCompanyWeight ?? 6))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationQualityWeight ?? 8))),
-    Math.max(30, Math.min(730, Math.round(input.recommendationBehaviorDecayDays ?? 180))),
-    Math.max(7, Math.min(730, Math.round(input.recommendationFeedbackDecayDays ?? 120))),
-    Math.max(1, Math.min(5, Math.round(input.recommendationMaxPerCompany ?? 2))),
-    Math.max(1, Math.min(10, Math.round(input.recommendationMaxPerSource ?? 3))),
-    ['adjacent-careers','new-employers','skill-expansion'].includes(input.recommendationExplorationStrategy ?? '') ? input.recommendationExplorationStrategy : 'balanced',
-    input.recommendationSemanticEnabled === false ? 0 : 1,
-    ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', autoTailorApplications, marketDataRefreshHours, marketDataProvider, marketDataScope, marketDataCountryCode, sessionIdleTimeoutMinutes, vaultIdleTimeoutMinutes, browserHeadless, browserChannel, autoUseReviewedApplicationAnswers, browserDebugEnabled,
-    JSON.stringify(sanitizeMatchScoringSignals(input.matchScoringSignals ?? safeJsonParse(storedPreferences?.match_signals_json, null))), now
-  );
-  client.prepare('UPDATE preferences SET remote_region_preference = ? WHERE id = 1').run(input.remoteRegionPreference === 'us-only' ? 'us-only' : 'any');
-  client.prepare('UPDATE preferences SET include_government_jobs = ? WHERE id = 1').run(input.includeGovernmentJobs === false ? 0 : 1);
-  if (marketDataSelectionChanged) {
-    client.prepare('UPDATE labor_market_cache SET next_refresh_at = ?, last_error = NULL WHERE id = 1').run(now);
-  }
-  client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  client.transaction(() => {
+    const now = nowIso();
+    client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
+    const storedPreferences = client.prepare('SELECT match_signals_json, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, browser_channel, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1').get() as { match_signals_json: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; browser_channel: string; auto_use_reviewed_application_answers: number; browser_debug_enabled: number } | undefined;
+    const autoTailorApplications = input.autoTailorApplications === undefined
+      ? Number(storedPreferences?.auto_tailor_applications ?? 0)
+      : input.autoTailorApplications ? 1 : 0;
+    const requestedMarketDataRefreshHours = input.marketDataRefreshHours;
+    const marketDataRefreshHours = [6,12,24,168,720].includes(requestedMarketDataRefreshHours ?? -1)
+      ? requestedMarketDataRefreshHours ?? 24
+      : Number(storedPreferences?.market_data_refresh_hours ?? 24);
+    const marketDataProvider = input.marketDataProvider === 'world-bank' ? 'world-bank' : input.marketDataProvider === 'bls' ? 'bls' : storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
+    const marketDataScope = input.marketDataScope === 'country' ? 'country' : input.marketDataScope === 'world' ? 'world' : storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
+    const storedMarketDataCountryCode = storedPreferences?.market_data_country_code;
+    const marketDataCountryCode = /^[A-Z]{3}$/.test(input.marketDataCountryCode ?? '')
+      ? input.marketDataCountryCode ?? 'USA'
+      : /^[A-Z]{3}$/.test(storedMarketDataCountryCode ?? '') ? storedMarketDataCountryCode ?? 'USA' : 'USA';
+    const requestedSessionIdleTimeoutMinutes = input.sessionIdleTimeoutMinutes;
+    const sessionIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedSessionIdleTimeoutMinutes ?? -1)
+      ? requestedSessionIdleTimeoutMinutes ?? 30 : Number(storedPreferences?.session_idle_timeout_minutes ?? 30);
+    const requestedVaultIdleTimeoutMinutes = input.vaultIdleTimeoutMinutes;
+    const vaultIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedVaultIdleTimeoutMinutes ?? -1)
+      ? requestedVaultIdleTimeoutMinutes ?? 5 : Number(storedPreferences?.vault_idle_timeout_minutes ?? 5);
+    const browserHeadless = input.browserHeadless === undefined ? Number(storedPreferences?.browser_headless ?? 0) : input.browserHeadless ? 1 : 0;
+    const storedBrowserChannel = storedPreferences?.browser_channel;
+    const browserChannel = isBrowserChannel(storedBrowserChannel) ? storedBrowserChannel : 'chromium';
+    const autoUseReviewedApplicationAnswers = input.autoUseReviewedApplicationAnswers === undefined ? Number(storedPreferences?.auto_use_reviewed_application_answers ?? 0) : input.autoUseReviewedApplicationAnswers ? 1 : 0;
+    const browserDebugEnabled = input.browserDebugEnabled === undefined ? Number(storedPreferences?.browser_debug_enabled ?? 0) : input.browserDebugEnabled ? 1 : 0;
+    const previousMarketDataProvider = storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
+    const previousMarketDataScope = storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
+    const previousStoredCountryCode = storedPreferences?.market_data_country_code;
+    const previousMarketDataCountryCode = /^[A-Z]{3}$/.test(previousStoredCountryCode ?? '') ? previousStoredCountryCode ?? 'USA' : 'USA';
+    const marketDataSelectionChanged = previousMarketDataProvider !== marketDataProvider ||
+      (marketDataProvider === 'world-bank' &&
+        (previousMarketDataScope !== marketDataScope || previousMarketDataCountryCode !== marketDataCountryCode));
+    client.prepare(
+      'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, include_government_jobs = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, auto_tailor_applications = ?, market_data_refresh_hours = ?, market_data_provider = ?, market_data_scope = ?, market_data_country_code = ?, session_idle_timeout_minutes = ?, vault_idle_timeout_minutes = ?, browser_headless = ?, browser_channel = ?, auto_use_reviewed_application_answers = ?, browser_debug_enabled = ?, match_signals_json = ?, updated_at = ?'
+    ).run(
+      input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
+      input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
+      input.includeGovernmentJobs === false ? 0 : 1, input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords),
+      JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays,
+      JSON.stringify(input.softRequiredKeywords ?? []), JSON.stringify(input.softExcludedKeywords ?? []),
+      JSON.stringify(input.allowedCompanies ?? []), JSON.stringify(input.preferredCompanies ?? []),
+      JSON.stringify(input.blockedCompanies ?? []), JSON.stringify(input.preferredIndustries ?? []),
+      JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, input.minimumPayHard === false ? 0 : 1, input.maxPostingAgeHard === false ? 0 : 1, input.maxCommuteHard ? 1 : 0, input.workArrangementHard ? 1 : 0, input.preferredIndustriesHard ? 1 : 0, input.preferredShiftsHard ? 1 : 0,
+      input.recommendationFocus ?? 'balanced', input.includeStretchRoles === false ? 0 : 1,
+      Math.max(0, Math.min(30, Math.round(input.recommendationExplorationPercent ?? 10))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationRelevanceWeight ?? 34))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationQualificationWeight ?? 22))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationPayWeight ?? 14))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationCommuteWeight ?? 8))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationFreshnessWeight ?? 8))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationCompanyWeight ?? 6))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationQualityWeight ?? 8))),
+      Math.max(30, Math.min(730, Math.round(input.recommendationBehaviorDecayDays ?? 180))),
+      Math.max(7, Math.min(730, Math.round(input.recommendationFeedbackDecayDays ?? 120))),
+      Math.max(1, Math.min(5, Math.round(input.recommendationMaxPerCompany ?? 2))),
+      Math.max(1, Math.min(10, Math.round(input.recommendationMaxPerSource ?? 3))),
+      ['adjacent-careers','new-employers','skill-expansion'].includes(input.recommendationExplorationStrategy ?? '') ? input.recommendationExplorationStrategy : 'balanced',
+      input.recommendationSemanticEnabled === false ? 0 : 1,
+      ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', autoTailorApplications, marketDataRefreshHours, marketDataProvider, marketDataScope, marketDataCountryCode, sessionIdleTimeoutMinutes, vaultIdleTimeoutMinutes, browserHeadless, browserChannel, autoUseReviewedApplicationAnswers, browserDebugEnabled,
+      JSON.stringify(sanitizeMatchScoringSignals(input.matchScoringSignals ?? safeJsonParse(storedPreferences?.match_signals_json, null))), now
+    );
+    client.prepare('UPDATE preferences SET remote_region_preference = ? WHERE id = 1').run(input.remoteRegionPreference === 'us-only' ? 'us-only' : 'any');
+    if (marketDataSelectionChanged) {
+      client.prepare('UPDATE labor_market_cache SET next_refresh_at = ?, last_error = NULL WHERE id = 1').run(now);
+    }
+    client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  }).immediate();
   invalidateRecommendationCache();
   enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:preferences', {}, 8);
   if (input.recommendationSemanticEnabled !== false) {
