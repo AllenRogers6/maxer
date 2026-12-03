@@ -46,6 +46,45 @@ export function isApplicationAdapterCapabilitySupported(platformId: ApplicationA
   if (maturity === 'generic-manual') return capability !== 'submit';
   return capability === 'open';
 }
+
+export type ApplicationPlatformSupportLevel = 'supported' | 'limited' | 'manual' | 'unavailable';
+
+export interface ApplicationPlatformSupport {
+  level: ApplicationPlatformSupportLevel;
+  label: 'Supported' | 'Limited' | 'Manual' | 'Unavailable';
+  description: string;
+}
+
+export function getApplicationPlatformSupport(platformId: string | null | undefined): ApplicationPlatformSupport {
+  if (!platformId || !(APPLICATION_ADAPTER_IDS as readonly string[]).includes(platformId)) {
+    return {
+      level: 'unavailable',
+      label: 'Unavailable',
+      description: 'No registered application adapter matches this destination. Complete the application on the employer website.'
+    };
+  }
+
+  const maturity = getApplicationAdapterMaturity(platformId as ApplicationAdapterId);
+  if (maturity === 'provider-specialized') {
+    return {
+      level: 'supported',
+      label: 'Supported',
+      description: 'A provider-specific adapter is available. Employer permissions, required-field review, and exact submission approval still apply.'
+    };
+  }
+  if (maturity === 'generic-manual') {
+    return {
+      level: 'limited',
+      label: 'Limited',
+      description: 'A generic same-host workflow is available for supported form assistance. Automatic submission is not supported for this adapter.'
+    };
+  }
+  return {
+    level: 'manual',
+    label: 'Manual',
+    description: 'This provider is recognized, but Maxer does not have a specialized assisted-application workflow. Complete the employer form manually.'
+  };
+}
 const CUSTOM_BLOCKED_HOSTS = ['handshake.com', 'joinhandshake.com'];
 
 export function resolveEmployerApplicationLandingUrl(value: string | null | undefined): string | null {
