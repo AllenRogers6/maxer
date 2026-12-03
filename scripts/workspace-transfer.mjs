@@ -420,8 +420,14 @@ async function exportWorkspace(target) {
 
     const snapshot = new Database(snapshotPath);
     try {
-      snapshot.pragma("cipher = 'sqlcipher'");
-      snapshot.pragma('legacy = 4');
+      if (hasPlaintextSqliteHeader(snapshotPath)) {
+        snapshot.pragma("cipher = 'sqlcipher'");
+        snapshot.pragma('legacy = 4');
+      } else if (sourceKey) {
+        configureDatabase(snapshot, sourceKey);
+      } else {
+        throw new Error('The workspace snapshot has an unknown or unexpected database encryption format.');
+      }
       snapshot.rekey(snapshotKey);
       snapshot.prepare('SELECT name FROM sqlite_master LIMIT 1').get();
       if (snapshot.pragma('integrity_check', { simple: true }) !== 'ok') {
