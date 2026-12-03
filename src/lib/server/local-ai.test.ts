@@ -992,7 +992,7 @@ describe('Hugging Face GGUF integrity metadata', () => {
 
 describe('local AI managed storage root safety', () => {
   it('refuses cleanup when the local-ai root itself is a symlink', () => {
-    const previousDataDirectory = process.env.MAXER_DATA_DIR;
+    const previousSymlinkTestDataDirectory = process.env.MAXER_DATA_DIR;
     const isolatedDataDirectory = join(testDirectory!, 'symlink-root-data');
     const outsideDirectory = join(testDirectory!, 'outside-local-ai');
     const root = join(isolatedDataDirectory, 'local-ai');
@@ -1009,8 +1009,8 @@ describe('local AI managed storage root safety', () => {
       expect(existsSync(marker)).toBe(true);
     } finally {
       unlinkSync(root);
-      if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
-      else process.env.MAXER_DATA_DIR = previousDataDirectory;
+      if (previousSymlinkTestDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+      else process.env.MAXER_DATA_DIR = previousSymlinkTestDataDirectory;
       rmSync(outsideDirectory, { recursive: true, force: true });
     }
   });
