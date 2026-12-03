@@ -134,13 +134,13 @@ const cases: BenchmarkCase[] = [
     profile: {
       fullName: 'Taylor Brooks', email: 'taylor@example.com', phone: '', location: 'Minneapolis, MN',
       summary: 'Patient services coordinator experienced in clinic scheduling and records support.',
-      skills: 'Appointment scheduling\nPatient intake\nElectronic health records\nInsurance verification\nConfidential records',
+      skills: ['Appointment scheduling', 'Patient intake', 'Electronic health records', 'Insurance verification', 'Confidential records'].join('\n'),
       experience: [
         'Patient Services Coordinator — Northstar Family Clinic', '2022 - 2025',
         '• Scheduled appointments and maintained provider calendars.',
         '• Verified patient demographics and updated confidential records.',
         '• Entered referral and insurance information into the electronic health record system.'
-      ].join('\\n'),
+      ].join('\n'),
       education: 'Associate of Applied Science — Health Information Technology',
       certifications: 'HIPAA privacy training'
     },
@@ -149,7 +149,7 @@ const cases: BenchmarkCase[] = [
       'Required:', '• Appointment scheduling', '• Patient intake', '• Electronic health records',
       'Responsibilities:', '• Verify patient and insurance information', '• Maintain confidential patient records',
       '• Coordinate referrals and provider calendars', 'Preferred:', '• Medical terminology'
-    ].join('\\n'),
+    ].join('\n'),
     expectedSkill: 'Appointment scheduling'
   },
   {
@@ -157,13 +157,13 @@ const cases: BenchmarkCase[] = [
     profile: {
       fullName: 'Jamie Patel', email: 'jamie@example.com', phone: '', location: 'Brooklyn Park, MN',
       summary: 'Facilities maintenance helper experienced in preventive maintenance and safe tool use.',
-      skills: 'Preventive maintenance\\nHand and power tools\\nSafety procedures\\nWork order documentation\\nEquipment inspection',
+      skills: ['Preventive maintenance', 'Hand and power tools', 'Safety procedures', 'Work order documentation', 'Equipment inspection'].join('\n'),
       experience: [
         'Facilities Maintenance Helper — Northstar Property Services', '2021 - 2025',
         '• Assisted technicians with scheduled preventive maintenance.',
         '• Used hand and power tools while following site safety procedures.',
         '• Inspected equipment and documented completed work orders.'
-      ].join('\\n'),
+      ].join('\n'),
       education: 'High School Diploma — Northstar High School',
       certifications: 'OSHA-10 safety training'
     },
@@ -172,7 +172,7 @@ const cases: BenchmarkCase[] = [
       'Required:', '• Preventive maintenance', '• Hand and power tools', '• Safety procedures',
       'Responsibilities:', '• Inspect and maintain facility equipment', '• Complete work order documentation',
       'Preferred:', '• HVAC troubleshooting'
-    ].join('\\n'),
+    ].join('\n'),
     expectedSkill: 'Preventive maintenance'
   }
 ];
