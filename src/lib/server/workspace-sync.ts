@@ -3,8 +3,10 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { z } from 'zod';
 import {
   importWorkspaceProfileSyncItems,
+  listWorkspaceProfileSyncDeletions,
   listWorkspaceProfileSyncItems,
   workspaceProfilePreferencesSchema,
+  type WorkspaceProfileSyncDeletion,
   type WorkspaceProfileSyncItem
 } from './workspace-personalization.js';
 
@@ -42,7 +44,11 @@ const payloadSchema = z.object({
   version: z.literal(1),
   bundleId: z.string().uuid(),
   createdAt: z.string().datetime(),
-  profiles: z.array(profileSchema).max(30)
+  profiles: z.array(profileSchema).max(30),
+  deletions: z.array(z.object({
+    id: z.string().uuid(),
+    deletedAt: z.string().datetime()
+  }).strict()).max(10000)
 }).strict();
 
 export type EncryptedWorkspaceSyncBundle = z.infer<typeof envelopeSchema>;
@@ -89,8 +95,11 @@ function parsePayload(value: Buffer): z.infer<typeof payloadSchema> {
   if (new Set(result.data.profiles.map((profile) => profile.id)).size !== result.data.profiles.length) {
     throw new WorkspaceSyncError('The sync bundle contains duplicate profile identifiers.');
   }
-  if (new Set(result.data.profiles.map((profile) => profile.name.toLocaleLowerCase())).size !== result.data.profiles.length) {
+  if (new Set(result.data.profiles.map((profile) => profile.name.toLocaleLowerCase('en-US'))).size !== result.data.profiles.length) {
     throw new WorkspaceSyncError('The sync bundle contains duplicate profile names.');
+  }
+  if (new Set(result.data.deletions.map((item) => item.id)).size !== result.data.deletions.length) {
+    throw new WorkspaceSyncError('The sync bundle contains duplicate profile deletion records.');
   }
   return result.data;
 }
@@ -102,7 +111,8 @@ export async function createWorkspaceSyncBundle(passphrase: string): Promise<Enc
     version: 1 as const,
     bundleId: randomUUID(),
     createdAt: new Date().toISOString(),
-    profiles: listWorkspaceProfileSyncItems()
+    profiles: listWorkspaceProfileSyncItems(),
+    deletions: listWorkspaceProfileSyncDeletions()
   };
   const payloadBytes = Buffer.from(JSON.stringify(payload), 'utf8');
   if (payloadBytes.byteLength > MAX_PLAINTEXT_BYTES) {
@@ -148,7 +158,7 @@ export async function createWorkspaceSyncBundle(passphrase: string): Promise<Enc
 export async function importWorkspaceSyncBundle(
   passphrase: string,
   value: unknown
-): Promise<{ imported: number; alreadyImported: boolean }> {
+): Promise<{ created: number; updated: number; deleted: number; ignored: number; alreadyImported: boolean }> {
   validatePassphrase(passphrase);
   const parsed = envelopeSchema.safeParse(value);
   if (!parsed.success || Buffer.byteLength(JSON.stringify(value), 'utf8') > MAX_ENVELOPE_BYTES) {
@@ -191,7 +201,8 @@ export async function importWorkspaceSyncBundle(
     const payload = parsePayload(plaintext);
     const fingerprint = createHash('sha256').update(JSON.stringify(envelope)).digest('hex');
     const items = payload.profiles as WorkspaceProfileSyncItem[];
-    return importWorkspaceProfileSyncItems(payload.bundleId, fingerprint, items);
+    const deletions = payload.deletions as WorkspaceProfileSyncDeletion[];
+    return importWorkspaceProfileSyncItems(payload.bundleId, fingerprint, items, deletions);
   } finally {
     plaintext.fill(0);
   }
