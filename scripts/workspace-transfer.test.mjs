@@ -97,6 +97,33 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
     assert.notEqual(rejected.status, 0);
     assert.match(rejected.stderr, /passphrase|integrity|unable to authenticate/i);
 
+    const tamperedBundle = join(root, 'tampered-transfer');
+    const tamperedDestination = join(root, 'tampered-destination');
+    cpSync(bundle, tamperedBundle, { recursive: true });
+    const encryptedResumePath = join(tamperedBundle, 'files', '000000.bin');
+    const encryptedResume = readFileSync(encryptedResumePath);
+    encryptedResume[0] = encryptedResume[0]! ^ 0xff;
+    writeFileSync(encryptedResumePath, encryptedResume);
+    mkdirSync(tamperedDestination);
+    writeFileSync(join(tamperedDestination, 'database-key.enc'), 'destination OS key envelope');
+    const tamperedImport = run(['import', tamperedBundle], tamperedDestination, {
+      MAXER_DATABASE_KEY: 'f'.repeat(64)
+    });
+    assert.notEqual(tamperedImport.status, 0);
+    assert.match(tamperedImport.stderr, /unable to authenticate|integrity/i);
+    assert.equal(existsSync(join(tamperedDestination, 'maxer.sqlite')), false);
+    assert.equal(existsSync(join(tamperedDestination, 'resumes')), false);
+
+    const nonEmptyDestination = join(root, 'non-empty-destination');
+    mkdirSync(nonEmptyDestination);
+    writeFileSync(join(nonEmptyDestination, 'keep.txt'), 'existing data');
+    const nonEmptyImport = run(['import', bundle], nonEmptyDestination, {
+      MAXER_DATABASE_KEY: '1'.repeat(64)
+    });
+    assert.notEqual(nonEmptyImport.status, 0);
+    assert.match(nonEmptyImport.stderr, /empty destination/i);
+    assert.equal(readFileSync(join(nonEmptyDestination, 'keep.txt'), 'utf8'), 'existing data');
+
     if (process.platform !== 'win32') {
       const symlinkBundle = join(root, 'symlink-transfer');
       const externalFiles = join(root, 'external-transfer-files');
