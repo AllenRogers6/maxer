@@ -2,6 +2,7 @@
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
 
   export let data: PageData;
   type Achievement = PageData['achievements'][number];
@@ -48,6 +49,8 @@
   let categoryFilter = 'all';
   let saving = false;
   let deletingId = '';
+  let pendingDelete: Achievement | null = null;
+  let deleteDialogOpen = false;
   let notice = '';
   let errorMessage = '';
 
@@ -129,10 +132,11 @@
     }
   }
 
-  async function deleteRecord(record: Achievement): Promise<void> {
-    if (deletingId) return;
-    if (!window.confirm('Delete "' + record.title + '" from your achievement library?')) return;
+  async function deleteRecord(): Promise<void> {
+    const record = pendingDelete;
+    if (!record || deletingId) return;
     deletingId = record.id;
+    deleteDialogOpen = false;
     notice = '';
     errorMessage = '';
     try {
@@ -146,6 +150,7 @@
       errorMessage = cause instanceof Error ? cause.message : 'Achievement could not be deleted.';
     } finally {
       deletingId = '';
+      pendingDelete = null;
     }
   }
 
@@ -313,7 +318,7 @@
               <div>
                 <button class="quiet-button" type="button" onclick={() => copySummary(record)}>Copy</button>
                 <button class="quiet-button" type="button" onclick={() => editRecord(record)}>Edit</button>
-                <button class="danger-quiet" type="button" disabled={deletingId === record.id} onclick={() => deleteRecord(record)}>Delete</button>
+                <button class="danger-quiet" type="button" disabled={deletingId === record.id} onclick={() => { pendingDelete = record; deleteDialogOpen = true; }}>Delete</button>
               </div>
             </div>
           </article>
@@ -328,6 +333,15 @@
       </div>
     {/if}
   </section>
+  <Dialog bind:open={deleteDialogOpen} title="Delete achievement?" description="This permanently removes the achievement and its saved evidence notes from your local library.">
+    {#if pendingDelete}
+      <p>Delete <strong>{pendingDelete.title}</strong> from your achievement library?</p>
+      <div class="job-actions">
+        <button class="danger-button" type="button" onclick={deleteRecord} disabled={deletingId === pendingDelete.id}>{deletingId ? 'Deleting…' : 'Delete achievement'}</button>
+        <button class="secondary" type="button" onclick={() => { deleteDialogOpen = false; pendingDelete = null; }} disabled={Boolean(deletingId)}>Cancel</button>
+      </div>
+    {/if}
+  </Dialog>
 </main>
 
 <style>
