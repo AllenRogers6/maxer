@@ -31,7 +31,7 @@
   let draft: SetupDraft = {
     themeMode: 'system',
     themePreset: 'teal',
-    customAccent: '#0D9488',
+    customAccent: '#0A786B',
     interfaceMode: 'simple',
     animationsEnabled: true,
     motionStyle: 'fluid',
@@ -61,7 +61,7 @@
         };
       }
     } catch { /* Invalid or unavailable local setup drafts are ignored. */ }
-    if (!draft.customAccent || !/^#[0-9a-f]{6}$/i.test(draft.customAccent)) draft.customAccent = '#0D9488';
+    if (!draft.customAccent || !/^#[0-9a-f]{6}$/i.test(draft.customAccent)) draft.customAccent = '#0A786B';
     prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!MOTION_STYLES.some((style) => style.value === draft.motionStyle)) draft.motionStyle = 'fluid';
     draft.animationsEnabled = draft.animationsEnabled && !prefersReducedMotion;
@@ -148,7 +148,7 @@
         ...draft,
         themeMode: 'system',
         themePreset: 'teal',
-        customAccent: '#0D9488',
+        customAccent: '#0A786B',
         interfaceMode: 'simple',
         animationsEnabled: !prefersReducedMotion,
         motionStyle: 'fluid',
