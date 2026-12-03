@@ -27,6 +27,12 @@ export interface StructuredResumeEntry {
   evidenceHash: string;
 }
 
+type StructuredResumeEntryInput = Omit<
+  StructuredResumeEntry,
+  'id' | 'profileId' | 'sourceResumeId' | 'sourceResumeFilename' | 'origin' |
+  'verificationStatus' | 'confirmedAt' | 'evidenceHash'
+> & { occurrence?: number };
+
 const BULLET = /^\s*([•●▪◦*-])\s+(.+)$/;
 const DATE_RANGE = /((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])|(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)\s*(?:-|–|—|to)\s*((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])|(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)/i;
 
@@ -85,7 +91,7 @@ function parseRoleHeader(value: string): {
 
 export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, sourceResumeId: string | null = null): StructuredResumeEntry[] {
   const result: StructuredResumeEntry[] = [];
-  const add = (entry: Omit<StructuredResumeEntry, 'id' | 'profileId' | 'sourceResumeId' | 'evidenceHash'> & { occurrence?: number }) => {
+  const add = (entry: StructuredResumeEntryInput) => {
     const { occurrence = result.length, ...value } = entry;
     result.push({
       ...value,
