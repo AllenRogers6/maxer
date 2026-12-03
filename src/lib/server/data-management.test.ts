@@ -432,6 +432,25 @@ describe('workspace data management', () => {
     ).get(id)).toMatchObject({ count: 0 });
   });
 
+  it('finishes committed cleanup when the journal file was already removed', () => {
+    const id = '123e4567-e89b-12d3-a456-426614174013';
+    const stage = join(testDirectory!, '.maxer-workspace-delete-' + id);
+    const stagedPlugins = join(stage, 'plugins');
+    mkdirSync(stagedPlugins, { recursive: true });
+    writeFileSync(join(stagedPlugins, 'plugin.js'), 'committed cleanup without journal file');
+    getDatabase().sqlite.prepare(
+      'INSERT INTO workspace_deletion_intents (id, created_at) VALUES (?, ?)'
+    ).run(id, new Date().toISOString());
+
+    recoverPendingWorkspaceDeletion();
+
+    expect(existsSync(stage)).toBe(false);
+    expect(existsSync(join(testDirectory!, 'plugins'))).toBe(false);
+    expect(getDatabase().sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM workspace_deletion_intents WHERE id = ?'
+    ).get(id)).toMatchObject({ count: 0 });
+  });
+
   it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {
     seedWorkspace();
     createWorkspacePersonalizationProfile({ name: 'Delete this personalization profile' });
