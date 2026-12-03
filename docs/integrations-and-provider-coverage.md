@@ -14,9 +14,9 @@ Review [mailbox ingestion operations](./ingestion-operations.md) and configure t
 
 ## Calendar subscription
 
-The Integrations page can create a private iCalendar subscription for the current workspace. It includes upcoming interviews, follow-ups, learning tasks, and planner events. Subscribe to the generated URL from Google Calendar, Outlook, Apple Calendar, or another iCalendar client.
+The Integrations page can create a private iCalendar subscription for the current workspace. It includes upcoming interviews, follow-ups, learning tasks, and planner events. Subscribe to the generated URL from an iCalendar client that can reach the running Maxer server. Same-device clients can use a local Maxer address. Google Calendar and Outlook cloud subscriptions require a stable, publicly reachable HTTPS address; they cannot fetch a localhost URL.
 
-The subscription URL is a bearer credential. Maxer stores only its SHA-256 hash and shows the raw URL only once. Anyone who obtains the URL can read the feed. Treat it like a password. Revoke it from Integrations to invalidate existing links; creating another URL rotates the previous token. Calendar feed tokens are intentionally omitted from workspace exports.
+The subscription URL is a bearer credential. Maxer stores only its SHA-256 hash and shows the raw URL only once. Anyone who obtains the URL can read the feed. Treat it like a password. Revoke it from Integrations to invalidate existing links; creating another URL rotates the previous token. Calendar feed tokens are intentionally omitted from workspace exports. For a local-only installation or a one-time import, use the existing Coming Up `.ics` download. The subscription is read-only and does not write events into Google or Microsoft accounts.
 
 ## Networking tracker
 
