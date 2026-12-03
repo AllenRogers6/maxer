@@ -84,6 +84,21 @@ describe('source configuration API', () => {
     expect(source).toMatchObject({ kind: 'himalayas', identifier: 'US', enabled: 1 });
   });
 
+  it('accepts the documented Remotive global remote-jobs feed', async () => {
+    const response = await POST(request('POST', 1, {
+      kind: 'remotive',
+      displayName: 'Remotive Remote Jobs',
+      identifier: 'global'
+    }));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      kind: 'remotive',
+      identifier: 'global',
+      enabled: true
+    });
+  });
+
   it('rejects unsupported and non-HTTPS careers URLs', async () => {
     const unsupported = await POST(request('POST', 1, {
       kind: 'detect_url',
