@@ -51,12 +51,22 @@ function loadHealth() {
         FROM source_configurations
       `).get() as { total: number; enabled: number | null; failing: number | null; lastSuccessAt: string | null };
       health.sources = {
-        state: (row.failing ?? 0) > 0 ? 'warning' : row.total === 0 ? 'inactive' : 'healthy',
+        state: (row.failing ?? 0) > 0
+          ? 'warning'
+          : (row.enabled ?? 0) === 0
+            ? 'inactive'
+            : row.lastSuccessAt
+              ? 'healthy'
+              : 'unknown',
         detail: row.total === 0
           ? 'No job sources are configured.'
-          : (row.failing ?? 0) > 0
-            ? 'One or more sources have a failure newer than their last successful retrieval.'
-            : 'No unresolved source failures are recorded.',
+          : (row.enabled ?? 0) === 0
+            ? 'No configured job sources are enabled.'
+            : (row.failing ?? 0) > 0
+              ? 'One or more sources have a failure newer than their last successful retrieval.'
+              : row.lastSuccessAt
+                ? 'No unresolved source failures are recorded. This is historical status, not a live connectivity probe.'
+                : 'No successful source retrieval has been recorded yet.',
         enabled: row.enabled ?? 0,
         total: row.total,
         failing: row.failing ?? 0,
