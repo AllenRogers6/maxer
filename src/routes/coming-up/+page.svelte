@@ -35,6 +35,7 @@
   function kindLabel(kind: string): string {
     const labels: Record<string, string> = {
       application_follow_up: 'Application follow-up',
+      networking_follow_up: 'Networking follow-up',
       interview: 'Interview',
       offer_deadline: 'Offer deadline',
       progress_goal: 'Progress goal',
@@ -248,6 +249,7 @@
                   {#if item.kind === 'interview'}<Icon name="groups" size={19} />
                   {:else if item.kind === 'offer_deadline'}<Icon name="description" size={19} />
                   {:else if item.kind === 'application_follow_up'}<Icon name="mail" size={19} />
+                  {:else if item.kind === 'networking_follow_up'}<Icon name="groups" size={19} />
                   {:else if item.kind === 'progress_goal'}<Icon name="flag" size={19} />
                   {:else if item.kind === 'learning_task'}<Icon name="school" size={19} />
                   {:else}<Icon name="event" size={19} />{/if}
