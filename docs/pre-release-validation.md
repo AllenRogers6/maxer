@@ -180,3 +180,4 @@ A release can move from draft to public only when all are true:
 - [ ] macOS app is Developer ID signed, notarized, stapled, and passes Gatekeeper verification.
 - [ ] SHA-256 checksums are generated from the exact release artifacts and independently verified.
 - [ ] Release notes, supported-platform matrix, known limitations, installation steps, and data-retention behavior are accurate.
+- [ ] Public distribution destination is configured and verified. The current source repository is private, so its GitHub Releases are not publicly downloadable.
