@@ -59,7 +59,7 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
   database.close();
 
   try {
-    assert.notEqual(readFileSync(join(source, 'maxer.sqlite')).subarray(0, 16).toString(), 'SQLite format 3\\0');
+    assert.notEqual(readFileSync(join(source, 'maxer.sqlite')).subarray(0, 16).toString('hex'), '53514c69746520666f726d6174203300');
     const exported = run(['export', bundle], source, { MAXER_DATABASE_KEY: sourceKey });
     assert.equal(exported.status, 0, exported.stderr || exported.stdout);
     const publicManifest = JSON.parse(readFileSync(join(bundle, 'manifest.json'), 'utf8'));
