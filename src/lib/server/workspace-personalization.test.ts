@@ -121,6 +121,7 @@ describe('workspace personalization profiles', () => {
     expect(deleteWorkspacePersonalizationProfile(created.id)).toBe(false);
     expect(listWorkspaceProfileSyncDeletions()).toHaveLength(1);
     expect(listWorkspaceProfileSyncDeletions()[0]).toMatchObject({ id: created.id });
+    expect(Date.parse(listWorkspaceProfileSyncDeletions()[0]?.deletedAt ?? '')).toBeGreaterThan(Date.parse(updated?.updatedAt ?? ''));
     expect(getSearchPreferences()).toMatchObject({
       locationLabel: 'St. Paul, MN',
       targetTitles: ['Administrative Assistant']
@@ -146,6 +147,7 @@ describe('workspace personalization profiles', () => {
       description: 'Metadata-only change.'
     });
     expect(renamed).toMatchObject({ id: created.id, name: 'Renamed profile', description: 'Metadata-only change.' });
+    expect(Date.parse(renamed?.updatedAt ?? '')).toBeGreaterThan(Date.parse(before.updatedAt));
     expect(listWorkspaceProfileSyncItems().find((item) => item.id === created.id)?.preferences).toEqual(before.preferences);
     expect(listWorkspaceProfileSyncItems().find((item) => item.id === created.id)?.updatedAt).toBe(renamed?.updatedAt);
   });
