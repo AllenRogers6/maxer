@@ -6,6 +6,8 @@ This project follows the principles of [Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+## [0.1.0-beta.1] - 2026-12-03
+
 ### Fixed
 - Corrected the Svelte conditional structure for application document selection so the Applications page can compile.
 - Restored the local AI model-catalog lookup used by hardware-based model recommendations. Added a guarded lookup that fails with a clear error if a catalog ID is missing.
