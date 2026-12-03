@@ -321,7 +321,7 @@ describe('application UI consistency', () => {
     expect(sharedCard).not.toContain('--mx-shadow');
     expect(dialog).toContain('<Icon name="close" size={19} />');
     expect(toastHost).toContain('<Icon name="close" size={16} />');
-    expect(designStyles).toContain('--mx-radius-card: 10px;');
+    expect(designStyles).toContain('--mx-radius-card: 12px;');
     expect(designStyles).toContain('--mx-gradient-surface: var(--mx-surface-muted);');
     expect(designStyles).toContain('scrollbar-color: var(--mx-border-strong) var(--mx-surface-muted)');
     expect(designStyles).toContain('::selection { background: var(--mx-accent-soft)');
