@@ -232,6 +232,25 @@ export function syncStructuredResumeProfile(
     entry
   ]));
   const timestamp = new Date().toISOString();
+  const previousSkillAssessments = mode === 'import' ? [] : sqlite.prepare(
+    'SELECT skill_entry_id AS skillEntryId, proficiency_level AS proficiencyLevel, confirmed_at AS confirmedAt, created_at AS createdAt, updated_at AS updatedAt FROM resume_profile_skill_assessments'
+  ).all() as Array<{
+    skillEntryId: string;
+    proficiencyLevel: 'foundational' | 'working' | 'proficient' | 'advanced';
+    confirmedAt: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  const previousSkillEvidence = mode === 'import' ? [] : sqlite.prepare(
+    'SELECT id, skill_entry_id AS skillEntryId, evidence_entry_id AS evidenceEntryId, confirmed_at AS confirmedAt, created_at AS createdAt, updated_at AS updatedAt FROM resume_profile_skill_evidence'
+  ).all() as Array<{
+    id: string;
+    skillEntryId: string;
+    evidenceEntryId: string;
+    confirmedAt: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
 
   sqlite.prepare('DELETE FROM resume_profile_entries WHERE profile_id = 1').run();
   const insert = sqlite.prepare(
@@ -258,6 +277,48 @@ export function syncStructuredResumeProfile(
       entry.value, entry.sourceText, entry.evidenceHash, origin, verificationStatus, confirmedAt, timestamp
     );
   }
+
+  // Rebuilding the normalized profile cascades its evidence rows. Restore only
+  // links whose stable source IDs still exist; edited or removed evidence must
+  // be explicitly reviewed again. A fresh resume import resets these choices.
+  const currentEntries = new Map(entries.map((entry) => [entry.id, entry]));
+  const restoreAssessment = sqlite.prepare(
+    'INSERT INTO resume_profile_skill_assessments (skill_entry_id, proficiency_level, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+  );
+  for (const assessment of previousSkillAssessments) {
+    const skill = currentEntries.get(assessment.skillEntryId);
+    if (skill?.section === 'skills' && skill.entryType === 'skill') {
+      restoreAssessment.run(
+        assessment.skillEntryId,
+        assessment.proficiencyLevel,
+        assessment.confirmedAt,
+        assessment.createdAt,
+        timestamp
+      );
+    }
+  }
+
+  const restoreEvidence = sqlite.prepare(
+    'INSERT OR IGNORE INTO resume_profile_skill_evidence (id, skill_entry_id, evidence_entry_id, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+  );
+  for (const link of previousSkillEvidence) {
+    const skill = currentEntries.get(link.skillEntryId);
+    const evidence = currentEntries.get(link.evidenceEntryId);
+    if (
+      skill?.section === 'skills' && skill.entryType === 'skill' &&
+      evidence && ['experience', 'experience_bullet', 'project'].includes(evidence.entryType)
+    ) {
+      restoreEvidence.run(
+        link.id,
+        link.skillEntryId,
+        link.evidenceEntryId,
+        link.confirmedAt,
+        link.createdAt,
+        timestamp
+      );
+    }
+  }
+
   return entries.length;
 }
 
