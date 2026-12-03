@@ -8,7 +8,7 @@ import { POST as extractResume, PUT as confirmProfile } from '../../routes/api/r
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { GET as getManualProfile, PUT as updateManualProfile } from '../../routes/api/profile/+server.js';
-import { getConfirmedResumeProfile, listResumeDocuments, MAX_RESUME_BYTES } from './resumes.js';
+import { getConfirmedResumeProfile, listResumeDocuments, MAX_RESUME_BYTES, updateConfirmedResumeProfile } from './resumes.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -173,7 +173,7 @@ describe('private resume document API', () => {
         phoneCountry: 'US',
         location: 'Bloomington, MN',
         summary: '',
-        skills: '',
+        skills: 'Scheduling\\nCustomer support',
         experience: '',
         education: '',
         certifications: '',
@@ -203,6 +203,12 @@ describe('private resume document API', () => {
       phoneCountry: 'US',
       country: 'United States'
     });
+    const manualEvidence = getDatabase().sqlite.prepare(
+      'SELECT origin, verification_status AS verificationStatus, confirmed_at AS confirmedAt FROM resume_profile_entries WHERE section = ? ORDER BY sort_order'
+    ).all('skills') as Array<{ origin: string; verificationStatus: string; confirmedAt: string }>;
+    expect(manualEvidence).toHaveLength(2);
+    expect(manualEvidence.every((entry) => entry.origin === 'manual' && entry.verificationStatus === 'confirmed' && Boolean(entry.confirmedAt))).toBe(true);
+
     const readback = await getManualProfile(event('GET', '/api/profile'));
     expect(readback.status).toBe(200);
     expect(readback.headers.get('cache-control')).toBe('private, no-store');
@@ -322,6 +328,40 @@ describe('private resume document API', () => {
     });
     expect(getDatabase().sqlite.prepare('SELECT source_resume_id FROM resume_profiles WHERE id = 1').get())
       .toMatchObject({ source_resume_id: uploadBody.resume.id });
+    const importedEvidence = getDatabase().sqlite.prepare(
+      'SELECT section, value, source_resume_id AS sourceResumeId, origin, verification_status AS verificationStatus, confirmed_at AS confirmedAt FROM resume_profile_entries ORDER BY section, sort_order'
+    ).all() as Array<{ section: string; value: string; sourceResumeId: string | null; origin: string; verificationStatus: string; confirmedAt: string }>;
+    expect(importedEvidence.length).toBeGreaterThan(0);
+    expect(importedEvidence.every((entry) =>
+      entry.origin === 'resume_import' &&
+      entry.verificationStatus === 'confirmed' &&
+      entry.sourceResumeId === uploadBody.resume.id &&
+      Boolean(entry.confirmedAt)
+    )).toBe(true);
+
+    const editedProfile = {
+      ...profile,
+      skills: profile.skills.replace('Point of Sale', 'Retail POS') + '\\nCustomer relationship management'
+    };
+    updateConfirmedResumeProfile(editedProfile as never);
+    const updatedEvidence = getDatabase().sqlite.prepare(
+      'SELECT value, source_resume_id AS sourceResumeId, origin, verification_status AS verificationStatus FROM resume_profile_entries WHERE section = ? ORDER BY sort_order'
+    ).all('skills') as Array<{ value: string; sourceResumeId: string | null; origin: string; verificationStatus: string }>;
+    expect(updatedEvidence.find((entry) => entry.value === 'Microsoft Excel')).toMatchObject({
+      sourceResumeId: uploadBody.resume.id,
+      origin: 'resume_import',
+      verificationStatus: 'confirmed'
+    });
+    expect(updatedEvidence.find((entry) => entry.value === 'Retail POS')).toMatchObject({
+      sourceResumeId: uploadBody.resume.id,
+      origin: 'resume_import',
+      verificationStatus: 'updated_after_confirmation'
+    });
+    expect(updatedEvidence.find((entry) => entry.value === 'Customer relationship management')).toMatchObject({
+      sourceResumeId: null,
+      origin: 'manual',
+      verificationStatus: 'confirmed'
+    });
   }, 15000);
 
   it('extracts DOCX text without parsing or executing document markup', async () => {
