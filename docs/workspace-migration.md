@@ -34,7 +34,7 @@ MAXER_DATA_DIR="$HOME/.local/share/maxer-import" Maxer --workspace-import /media
 
 Enter the same transfer passphrase. Maxer provisions a new database key through the destination device's OS-backed storage, decrypts and validates the transfer, re-keys the SQLCipher database, verifies the imported files, and publishes the workspace. Start Maxer normally with the same `MAXER_DATA_DIR` afterward.
 
-The import refuses to overwrite a non-empty workspace. Keep the original source workspace and transfer folder until the destination has opened successfully and you have reviewed its data.
+The import refuses to overwrite a non-empty workspace. It removes source-device session tokens and failed-login counters from the imported database, so you must sign in again on the destination. Keep the original source workspace and transfer folder until the destination has opened successfully and you have reviewed its data.
 
 ### Portable/server runtime
 
@@ -58,7 +58,9 @@ Portable workspace transfer includes the SQLCipher database, resume files, and i
 
 The transfer does not include local AI model directories, external application binaries, browser binaries, system keyrings, provider OAuth configuration stored outside the workspace database, environment files, or the source device's OS-wrapped database-key sidecar. Reconfigure external services and local runtime paths on the destination device. Custom data files outside `resumes/` and `plugins/` are not copied.
 
-The file transfer supports at most 5,000 files, 100 MB per file, and 1 GB total for resume/plugin files. The database snapshot is separate from that file limit. Symlinks, non-regular files, unsafe paths, corrupt ciphertext, incorrect passphrases, invalid database schema, database integrity failures, and file hash mismatches are rejected. Import uses a staging directory and does not publish the database until validation succeeds.
+The file transfer supports at most 5,000 files, 100 MB per file, and 1 GB total for resume/plugin files. The database snapshot is separate from that file limit. Symlinks (including symlinked bundle subdirectories), non-regular files, unsafe or platform-reserved paths, corrupt ciphertext, incorrect passphrases, invalid database schema, database integrity failures, and file hash mismatches are rejected. Import uses a private staging directory and does not publish the database until validation succeeds.
+
+An interrupted export can leave a hidden `.workspace-transfer-*` directory under the source data directory. It may contain a temporary plaintext SQLite snapshot before encryption; an interrupted import can leave a private `.workspace-import-*` staging directory containing restored resume/plugin files. Close Maxer and inspect these hidden directories after an interrupted transfer. Remove only stale transfer directories after confirming no transfer process is running. Filesystem deletion is not guaranteed secure erasure, so keep the data directory on encrypted storage.
 
 Keep the transfer folder and passphrase separately protected. Anyone who obtains both can restore the workspace. The passphrase is not recoverable by Maxer.
 
@@ -68,4 +70,6 @@ The **Settings → Personalization profiles** page can export and import a separ
 
 This smaller sync format contains only saved job-search and recommendation profiles. It does not sync job/application records, resumes, contacts, browser state, Vault data, provider credentials, security settings, or automation permissions. The same passphrase is required on each device; bundle IDs and encrypted import receipts prevent accidentally importing the same file twice. Repeated imports are safe; conflicting profile names are imported with a distinct name.
 
-The sync file is a user-managed snapshot, not a live multi-writer database. Avoid editing the same profile on multiple devices concurrently and choose one device as the source of truth when changes conflict.
+The sync file is a user-managed snapshot, not a live multi-writer database. Avoid editing the same profile on multiple devices concurrently and choose one device as the source of truth when changes conflict. Deleting a Maxer workspace does not delete copies of a sync file already placed in external folders; remove those copies separately under the file-sync provider's retention rules.
+
+Run `npm run test:workspace-transfer` to rehearse encrypted export/import, destination-key re-encryption, session invalidation, integrity checks, tamper rejection, and symlink rejection.
