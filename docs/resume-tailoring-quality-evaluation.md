@@ -6,7 +6,7 @@ This benchmark is a regression gate for deterministic, job-specific resume prepa
 
 `npm run test:resume-quality` runs the representative role-family benchmark, the AI rewrite integrity tests, and the job-specific tailoring API tests.
 
-The deterministic benchmark currently covers customer support, IT help desk, administrative coordination, warehouse operations, and junior software engineering. Each scenario checks:
+The deterministic benchmark currently covers customer support, IT help desk, administrative coordination, warehouse operations, junior software engineering, healthcare administration, and skilled trades / facilities maintenance. Each scenario checks:
 
 - Only confirmed profile skills and source experience appear in the tailored content.
 - Job-relevant skills are recognized and prioritized without adding skills.
