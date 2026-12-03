@@ -194,7 +194,7 @@ try {
   updateEnvFile(values);
   process.stdout.write('Mailbox OAuth authorization saved to ' + (process.env.MAXER_ENV_FILE?.trim() || '.env') + ' with file mode 0600.\n');
   process.stdout.write('Protocol: ' + protocol + '; provider: ' + provider + '; mailbox: ' + email + '.\n');
-  process.stdout.write('Restart the Maxer worker to begin mailbox synchronization. Ensure the exact sender allowlist is configured.\n');
+  process.stdout.write('Restart Maxer completely to reload the saved mailbox configuration and begin synchronization. Ensure the exact sender allowlist is configured.\n');
 } catch (error) {
   fail(error instanceof Error ? error.message : 'Mailbox authorization failed.');
 } finally {
