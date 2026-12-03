@@ -1,8 +1,8 @@
 /* Only offsets the main workspace for expanded/collapsed desktop navigation. */
 @media (min-width: 1101px) {
   body:has(.global-nav) #main-content.route-transition {
-    width: calc(100% - 252px);
-    margin-left: 252px;
+    width: calc(100% - 256px);
+    margin-left: 256px;
   }
 }
 @media (max-width: 1100px) {
@@ -16,11 +16,11 @@
 }
 @media (min-width: 1101px) {
   body:has(.global-nav.sidebar-collapsed) #main-content.route-transition {
-    width: calc(100% - 84px);
-    margin-left: 84px;
+    width: calc(100% - 76px);
+    margin-left: 76px;
   }
 }
 
 @media (min-width: 1101px) {
-  html[data-sidebar-collapsed="true"] body:has(.global-nav) #main-content.route-transition { width: calc(100% - 84px); margin-left: 84px; }
+  html[data-sidebar-collapsed="true"] body:has(.global-nav) #main-content.route-transition { width: calc(100% - 76px); margin-left: 76px; }
 }
