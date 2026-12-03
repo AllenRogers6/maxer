@@ -139,6 +139,48 @@ export async function fetchJobicy(_config: SourceConfig, options: SourceSearchOp
   });
 }
 
+export async function fetchRemotive(
+  _config: SourceConfig,
+  _options: SourceSearchOptions,
+  diagnostics?: SourceFetchDiagnostics
+): Promise<RemoteJob[]> {
+  const url = new URL('https://remotive.com/api/remote-jobs');
+  url.searchParams.set('limit', '200');
+  // Remotive recommends at most four requests per day. One stable URL and a six-hour cache enforce that cadence.
+  const response = await fetchJson(url, {}, { maxAgeMs: 6 * 60 * 60 * 1000, maxResponseBytes: 4 * 1024 * 1024 });
+  const payload = z.object({ jobs: z.array(z.unknown()).max(200) }).passthrough().safeParse(response);
+  if (!payload.success) throw new Error('Remotive response did not match the expected remote-jobs format.');
+  if (diagnostics) diagnostics.recordsSeen += payload.data.jobs.length;
+  return payload.data.jobs.flatMap((item) => {
+    const job = record(item);
+    const id = job?.id;
+    const title = stringValue(job?.title);
+    const company = stringValue(job?.company_name);
+    const sourceUrl = safeUrl(job?.url);
+    if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company ||
+        !sourceUrl || new URL(sourceUrl).hostname.toLowerCase() !== 'remotive.com') {
+      if (diagnostics) diagnostics.recordsRejected++;
+      return [];
+    }
+    const jobType = stringValue(job?.job_type);
+    const postedAt = stringValue(job?.publication_date);
+    const location = stringValue(job?.candidate_required_location) ?? 'Remote';
+    return [{
+      sourceJobId: String(id),
+      title,
+      employerName: company,
+      locationText: location,
+      employmentType: employmentType(jobType),
+      employmentRelationship: relationship(jobType),
+      workArrangement: 'remote',
+      descriptionText: textValue(job?.description),
+      postedAt: postedAt && Number.isFinite(Date.parse(postedAt)) ? new Date(postedAt).toISOString() : null,
+      sourceUrl,
+      applyUrl: sourceUrl
+    }];
+  });
+}
+
 export async function fetchRemoteOk(_config: SourceConfig): Promise<RemoteJob[]> {
   const url = new URL('https://remoteok.com/api');
   const payload = z.array(z.unknown()).max(5000).safeParse(await fetchJson(url));
