@@ -9,6 +9,7 @@ export interface StructuredResumeEntry {
   id: string;
   profileId: number;
   sourceResumeId: string | null;
+  sourceResumeFilename: string | null;
   origin: 'resume_import' | 'manual';
   verificationStatus: 'confirmed' | 'updated_after_confirmation';
   confirmedAt: string;
@@ -91,6 +92,7 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
       id: stableId(value.section, value.entryType, value.sourceText, occurrence),
       profileId: 1,
       sourceResumeId,
+      sourceResumeFilename: null,
       origin: sourceResumeId ? 'resume_import' : 'manual',
       verificationStatus: 'confirmed',
       confirmedAt: '',
@@ -253,7 +255,7 @@ export function syncStructuredResumeProfile(
 
 export function listStructuredResumeEntries(sqlite: Database.Database): StructuredResumeEntry[] {
   const rows = sqlite.prepare(
-    'SELECT id, profile_id AS profileId, source_resume_id AS sourceResumeId, origin, verification_status AS verificationStatus, confirmed_at AS confirmedAt, section, entry_type AS entryType, group_id AS groupId, sort_order AS sortOrder, category, title, organization, start_date AS startDate, end_date AS endDate, value, source_text AS sourceText, evidence_hash AS evidenceHash FROM resume_profile_entries WHERE profile_id = 1 ORDER BY section, sort_order, id'
+    'SELECT entries.id, entries.profile_id AS profileId, entries.source_resume_id AS sourceResumeId, documents.original_filename AS sourceResumeFilename, entries.origin, entries.verification_status AS verificationStatus, entries.confirmed_at AS confirmedAt, entries.section, entries.entry_type AS entryType, entries.group_id AS groupId, entries.sort_order AS sortOrder, entries.category, entries.title, entries.organization, entries.start_date AS startDate, entries.end_date AS endDate, entries.value, entries.source_text AS sourceText, entries.evidence_hash AS evidenceHash FROM resume_profile_entries AS entries LEFT JOIN resume_documents AS documents ON documents.id = entries.source_resume_id WHERE entries.profile_id = 1 ORDER BY entries.section, entries.sort_order, entries.id'
   ).all();
   return rows as StructuredResumeEntry[];
 }
