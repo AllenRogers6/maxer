@@ -129,9 +129,17 @@ export class WorkspacePersonalizationError extends Error {
   }
 }
 
+function stripProfileControlCharacters(value: string, preserveLineBreaks = false): string {
+  return Array.from(value).filter((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return (code > 0x1f && code !== 0x7f) ||
+      (preserveLineBreaks && (code === 0x09 || code === 0x0a));
+  }).join('');
+}
+
 function validateName(value: unknown): string {
   if (typeof value !== 'string') throw new WorkspacePersonalizationError('Provide a profile name.');
-  const name = value.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  const name = stripProfileControlCharacters(value).trim();
   if (!name || name.length > 80) throw new WorkspacePersonalizationError('Profile names must be 1 to 80 characters.');
   return name;
 }
@@ -139,7 +147,7 @@ function validateName(value: unknown): string {
 function validateDescription(value: unknown): string {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string') throw new WorkspacePersonalizationError('Provide a valid profile description.');
-  const description = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+  const description = stripProfileControlCharacters(value, true).trim();
   if (description.length > 300) throw new WorkspacePersonalizationError('Profile descriptions cannot exceed 300 characters.');
   return description;
 }
@@ -391,7 +399,7 @@ function profileRevisionHash(profile: {
   preferences: WorkspaceProfilePreferences;
 }): string {
   const canonicalPreferences = Object.fromEntries(
-    Object.entries(profile.preferences).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    Object.entries(profile.preferences).toSorted(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
   );
   return createHash('sha256').update(JSON.stringify({
     id: profile.id,
