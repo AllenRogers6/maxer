@@ -7,6 +7,7 @@
   import type { PluginPermission, PluginPageContribution, PluginJobDecoration, RuntimePlugin } from '#lib/plugins/types.js';
   import { createPluginSandboxDocument } from '#lib/plugins/sandbox.js';
   import { parsePluginInboundMessage } from '#lib/plugins/message-schema.js';
+  import { isPluginReadableJobSource } from '#lib/plugins/job-source-policy.js';
 
   export let plugins: RuntimePlugin[] = [];
   export let activePluginId = '';
@@ -155,13 +156,10 @@
         const response = await fetch('/api/jobs', { headers: { accept: 'application/json' } });
         if (!response.ok) throw new Error('Job data could not be loaded.');
         const result = await response.json() as { jobs?: unknown[] };
-        const jobs = (Array.isArray(result.jobs) ? result.jobs : []).filter((value) => {
-          if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-          const sourceNames = typeof (value as Record<string, unknown>).sourceNames === 'string'
-            ? ((value as Record<string, unknown>).sourceNames as string).toLowerCase()
-            : '';
-          return !sourceNames.includes('remotive') && !sourceNames.includes('himalayas');
-        });
+        const jobs = (Array.isArray(result.jobs) ? result.jobs : []).filter((value) =>
+          Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+            isPluginReadableJobSource((value as Record<string, unknown>).sourceNames))
+        );
         return jobs.slice(0, 20).map(safeJob);
       }
       case 'data.applications': {
