@@ -242,6 +242,43 @@ describe('workspace personalization profiles', () => {
     expect(listWorkspacePersonalizationProfiles()).toHaveLength(1);
   });
 
+  it('resolves same-timestamp concurrent edits consistently regardless of import order', () => {
+    const created = createWorkspacePersonalizationProfile({ name: 'Concurrent revision' });
+    const original = listWorkspaceProfileSyncItems().find((item) => item.id === created.id);
+    if (!original) throw new Error('Expected a profile sync item.');
+    const sharedTimestamp = new Date(Date.parse(original.updatedAt) + 60_000).toISOString();
+    const revisionA: WorkspaceProfileSyncItem = {
+      ...original,
+      description: 'Revision from device A.',
+      updatedAt: sharedTimestamp
+    };
+    const revisionB: WorkspaceProfileSyncItem = {
+      ...original,
+      description: 'Revision from device B.',
+      updatedAt: sharedTimestamp,
+      preferences: {
+        ...original.preferences,
+        locationLabel: 'Remote, United States'
+      }
+    };
+
+    const importRevision = (item: WorkspaceProfileSyncItem, bundleId: string, fingerprint: string) =>
+      importWorkspaceProfileSyncItems(bundleId, fingerprint, [item]);
+
+    getDatabase().sqlite.prepare('DELETE FROM workspace_personalization_profiles').run();
+    importRevision(revisionA, '00000000-0000-4000-8000-000000000011', '1'.repeat(64));
+    importRevision(revisionB, '00000000-0000-4000-8000-000000000012', '2'.repeat(64));
+    const firstOrderWinner = listWorkspacePersonalizationProfiles()[0]?.description;
+
+    getDatabase().sqlite.prepare('DELETE FROM workspace_personalization_profiles').run();
+    getDatabase().sqlite.prepare('DELETE FROM workspace_sync_imports').run();
+    importRevision(revisionB, '00000000-0000-4000-8000-000000000013', '3'.repeat(64));
+    importRevision(revisionA, '00000000-0000-4000-8000-000000000014', '4'.repeat(64));
+    const reverseOrderWinner = listWorkspacePersonalizationProfiles()[0]?.description;
+
+    expect(firstOrderWinner).toBe(reverseOrderWinner);
+  });
+
   it('propagates deletion tombstones and prevents a stale profile from being resurrected', () => {
     const created = createWorkspacePersonalizationProfile({ name: 'Delete across devices' });
     const original = listWorkspaceProfileSyncItems().find((item) => item.id === created.id);
