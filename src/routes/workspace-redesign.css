@@ -232,3 +232,224 @@ main.content.standalone { padding-top: 32px; }
 @media (prefers-reduced-motion: reduce) {
   html *, html *::before, html *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+
+/* Primary Jobs workspace: list-first results, stable reading pane, no decorative cards. */
+#main-content .job-results-section { margin-top: 26px; }
+#main-content .job-browser {
+  grid-template-columns: minmax(320px, .86fr) minmax(0, 1.14fr);
+  align-items: start;
+  gap: 18px;
+}
+#main-content .job-browser-list {
+  gap: 0;
+  max-height: calc(100dvh - 160px);
+  padding: 0 12px 0 0;
+  border-top: 1px solid var(--mx-border);
+}
+#main-content .job-cards-list { gap: 0; }
+#main-content .job-cards-list > .job-select-card {
+  border: 0;
+  border-bottom: 1px solid var(--mx-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  animation: none;
+}
+#main-content .job-cards-list > .job-select-card:hover {
+  border-color: var(--mx-border);
+  background: var(--mx-surface-muted);
+  box-shadow: none;
+  transform: none;
+}
+#main-content .job-cards-list > .job-select-card.selected {
+  border-left: 3px solid var(--mx-accent);
+  background: var(--mx-accent-soft);
+  box-shadow: none;
+}
+#main-content .job-cards-list > .job-select-card > .job-select-button {
+  padding: 14px 12px 12px;
+  border-radius: 0;
+}
+#main-content .job-cards-list > .job-select-card > .job-select-actions {
+  padding: 0 12px 12px;
+}
+#main-content .job-detail-panel {
+  top: 24px;
+  max-height: calc(100dvh - 150px);
+  border-radius: 12px;
+  box-shadow: none;
+}
+#main-content .job-detail-summary {
+  padding: 18px 20px;
+  background: var(--mx-surface);
+}
+#main-content .job-detail-title-row h2 { font-size: 20px; font-weight: 700; letter-spacing: -.035em; }
+#main-content .job-detail-body { gap: 18px; padding: 18px 20px; }
+#main-content .job-detail-body section + section { padding-top: 14px; }
+#main-content .active-filter-chip { border-radius: 5px; }
+@media (max-width: 900px) {
+  #main-content .job-browser { grid-template-columns: minmax(260px, .9fr) minmax(0, 1.1fr); gap: 14px; }
+}
+@media (max-width: 760px) {
+  #main-content .job-browser { display: block; }
+  #main-content .job-browser-list { border-top: 0; padding: 0; }
+  #main-content .job-cards-list > .job-select-card { border-bottom: 1px solid var(--mx-border); }
+  #main-content .job-cards-list > .job-select-card.selected { border-left-width: 3px; }
+  #main-content .job-detail-panel.mobile-open { border-radius: 0; }
+}
+
+/* Applications: pipeline measures become a quiet summary strip; records become rows. */
+#main-content .application-page .application-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0 0 22px;
+  border-block: 1px solid var(--mx-border);
+}
+#main-content .application-page .application-metric {
+  gap: 4px;
+  padding: 12px 15px;
+  border: 0;
+  border-right: 1px solid var(--mx-border);
+  border-radius: 0;
+  background: transparent;
+}
+#main-content .application-page .application-metric:last-child { border-right: 0; }
+#main-content .application-page .application-metric strong {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+}
+#main-content .application-page .application-list {
+  gap: 0;
+  border-top: 1px solid var(--mx-border);
+}
+#main-content .application-page .application-card {
+  padding: 16px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--mx-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#main-content .application-page .application-card:hover { background: var(--mx-surface-muted); }
+#main-content .application-page .application-card-heading h3 { font-size: 14px; }
+#main-content .application-page .application-activity { font-size: 11px; }
+@media (max-width: 760px) {
+  #main-content .application-page .application-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #main-content .application-page .application-metric:nth-child(2) { border-right: 0; }
+  #main-content .application-page .application-metric:nth-child(-n+2) { border-bottom: 1px solid var(--mx-border); }
+}
+
+/* Professional profile and document library: numbered steps are one connected workflow. */
+#main-content .resume-library-page .resume-workflow {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin-bottom: 24px;
+  border-block: 1px solid var(--mx-border);
+}
+#main-content .resume-library-page .resume-workflow-step {
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 9px;
+  min-height: 74px;
+  padding: 11px 12px;
+  border: 0;
+  border-right: 1px solid var(--mx-border);
+  border-radius: 0;
+  background: transparent;
+}
+#main-content .resume-library-page .resume-workflow-step:last-child { border-right: 0; }
+#main-content .resume-library-page .resume-workflow-step:hover {
+  background: var(--mx-surface-muted);
+  color: var(--mx-text);
+  transform: none;
+}
+#main-content .resume-library-page .resume-workflow-step > :last-child { display: none; }
+#main-content .resume-library-page .resume-workflow-number {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--mx-accent-soft);
+  color: var(--mx-accent-strong);
+}
+#main-content .resume-library-page .resume-upload-panel,
+#main-content .resume-library-page #profile {
+  border-radius: 12px;
+  box-shadow: none;
+}
+#main-content .resume-library-page .profile-evidence-record { padding: 13px 2px; }
+#main-content .resume-library-page .profile-evidence-record p { font-size: 12.5px; line-height: 1.55; }
+@media (max-width: 900px) {
+  #main-content .resume-library-page .resume-workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #main-content .resume-library-page .resume-workflow-step:nth-child(2) { border-right: 0; }
+  #main-content .resume-library-page .resume-workflow-step:nth-child(-n+2) { border-bottom: 1px solid var(--mx-border); }
+}
+@media (max-width: 520px) {
+  #main-content .resume-library-page .resume-workflow { grid-template-columns: minmax(0, 1fr); }
+  #main-content .resume-library-page .resume-workflow-step { border-right: 0; border-bottom: 1px solid var(--mx-border); }
+  #main-content .resume-library-page .resume-workflow-step:last-child { border-bottom: 0; }
+}
+
+/* Resume Studio: controls and preview are separate work areas, not nested dashboard cards. */
+#main-content .resume-builder-page .resume-builder-grid { gap: 20px; }
+#main-content .resume-builder-page .editor-navigation {
+  top: 12px;
+  padding: 4px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+#main-content .resume-builder-page .editor-navigation button { border-radius: 6px; font-size: 12px; }
+#main-content .resume-builder-page .editor-panel { border-radius: 12px; box-shadow: none; }
+#main-content .resume-builder-page .resume-section-editor {
+  padding: 14px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+#main-content .resume-builder-page .resume-preview-panel {
+  top: 16px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+#main-content .resume-builder-page .preview-toolbar { border-bottom: 1px solid var(--mx-border); }
+#main-content .resume-builder-page .editor-details { border-top-color: var(--mx-border); }
+
+/* Tailoring navigation stays legible and stable without glass or blur effects. */
+#main-content .tailor-page .document-workflow-nav {
+  top: 8px;
+  border-radius: 8px;
+  background: var(--mx-surface);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#main-content .tailor-page .ai-tailoring-workspace,
+#main-content .tailor-page .ai-review-workspace {
+  border-radius: 12px;
+  box-shadow: none;
+}
+#main-content .tailor-page .panel { border-radius: 12px; box-shadow: none; }
+
+/* Settings: one clear configuration column, a compact anchor rail, and quiet panel boundaries. */
+#main-content .settings-page .settings-sidebar {
+  border-radius: 12px;
+  box-shadow: none;
+}
+#main-content .settings-page .settings-content > .panel,
+#main-content .settings-page .settings-content > .settings-utility-grid > .panel,
+#main-content .settings-page .settings-content > .preferences-form > .panel {
+  border-radius: 12px;
+  box-shadow: none;
+}
+#main-content .settings-page .settings-overview a { border-radius: 7px; }
+#main-content .settings-page .settings-anchor-nav a { border-radius: 7px; }
+#main-content .settings-page .settings-content .mx-disclosure { border-radius: 8px; }
+#main-content .settings-page .settings-content .mx-disclosure summary { min-height: 48px; }
+@media (max-width: 900px) {
+  #main-content .settings-page .settings-layout { grid-template-columns: minmax(0, 1fr); }
+  #main-content .settings-page .settings-sidebar { position: static; max-height: none; }
+}
+@media (max-width: 700px) {
+  #main-content .settings-page .settings-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #main-content .settings-page .settings-utility-grid { grid-template-columns: minmax(0, 1fr); }
+}
