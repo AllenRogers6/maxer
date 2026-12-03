@@ -155,7 +155,14 @@
         const response = await fetch('/api/jobs', { headers: { accept: 'application/json' } });
         if (!response.ok) throw new Error('Job data could not be loaded.');
         const result = await response.json() as { jobs?: unknown[] };
-        return (Array.isArray(result.jobs) ? result.jobs : []).slice(0, 20).map(safeJob);
+        const jobs = (Array.isArray(result.jobs) ? result.jobs : []).filter((value) => {
+          if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+          const sourceNames = typeof (value as Record<string, unknown>).sourceNames === 'string'
+            ? ((value as Record<string, unknown>).sourceNames as string).toLowerCase()
+            : '';
+          return !sourceNames.includes('remotive') && !sourceNames.includes('himalayas');
+        });
+        return jobs.slice(0, 20).map(safeJob);
       }
       case 'data.applications': {
         if (!hasPermission(plugin, 'applications.read')) throw new Error('Grant the applications.read permission to read application data.');
