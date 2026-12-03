@@ -160,6 +160,12 @@ function parseStoredPreferences(value: string): WorkspaceProfilePreferences {
   return result.data;
 }
 
+function nextProfileTimestamp(previous?: string | null): string {
+  const previousTime = previous ? Date.parse(previous) : Number.NaN;
+  const nextTime = Number.isFinite(previousTime) ? Math.max(Date.now(), previousTime + 1) : Date.now();
+  return new Date(nextTime).toISOString();
+}
+
 function mapProfile(row: {
   id: string; name: string; description: string; createdAt: string; updatedAt: string;
 }): WorkspacePersonalizationProfile {
@@ -212,22 +218,28 @@ export function updateWorkspacePersonalizationProfile(
   const name = validateName(input.name);
   const description = validateDescription(input.description);
   const preferences = snapshotPreferences(getSearchPreferences());
-  const now = new Date().toISOString();
-  try {
-    const result = client.prepare(
+  const save = client.transaction(() => {
+    const current = client.prepare(
+      'SELECT updated_at AS updatedAt FROM workspace_personalization_profiles WHERE id = ?'
+    ).get(id) as { updatedAt: string } | undefined;
+    if (!current) return null;
+    const updatedAt = nextProfileTimestamp(current.updatedAt);
+    client.prepare(
       'UPDATE workspace_personalization_profiles SET name = ?, description = ?, preferences_json = ?, updated_at = ? WHERE id = ?'
-    ).run(name, description, JSON.stringify(preferences), now, id);
-    if (!result.changes) return null;
+    ).run(name, description, JSON.stringify(preferences), updatedAt, id);
+    const row = client.prepare(
+      'SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM workspace_personalization_profiles WHERE id = ?'
+    ).get(id) as WorkspacePersonalizationProfile | undefined;
+    return row ? mapProfile(row) : null;
+  });
+  try {
+    return save.immediate();
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
       throw new WorkspacePersonalizationError('A personalization profile with that name already exists.', 409);
     }
     throw error;
   }
-  const row = client.prepare(
-    'SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM workspace_personalization_profiles WHERE id = ?'
-  ).get(id) as WorkspacePersonalizationProfile | undefined;
-  return row ? mapProfile(row) : null;
 }
 
 export function updateWorkspacePersonalizationProfileDetails(
@@ -237,22 +249,28 @@ export function updateWorkspacePersonalizationProfileDetails(
   const client = getDatabase().sqlite;
   const name = validateName(input.name);
   const description = validateDescription(input.description);
-  const now = new Date().toISOString();
-  try {
-    const result = client.prepare(
+  const save = client.transaction(() => {
+    const current = client.prepare(
+      'SELECT updated_at AS updatedAt FROM workspace_personalization_profiles WHERE id = ?'
+    ).get(id) as { updatedAt: string } | undefined;
+    if (!current) return null;
+    const updatedAt = nextProfileTimestamp(current.updatedAt);
+    client.prepare(
       'UPDATE workspace_personalization_profiles SET name = ?, description = ?, updated_at = ? WHERE id = ?'
-    ).run(name, description, now, id);
-    if (!result.changes) return null;
+    ).run(name, description, updatedAt, id);
+    const row = client.prepare(
+      'SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM workspace_personalization_profiles WHERE id = ?'
+    ).get(id) as WorkspacePersonalizationProfile | undefined;
+    return row ? mapProfile(row) : null;
+  });
+  try {
+    return save.immediate();
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
       throw new WorkspacePersonalizationError('A personalization profile with that name already exists.', 409);
     }
     throw error;
   }
-  const row = client.prepare(
-    'SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM workspace_personalization_profiles WHERE id = ?'
-  ).get(id) as WorkspacePersonalizationProfile | undefined;
-  return row ? mapProfile(row) : null;
 }
 
 export function applyWorkspacePersonalizationProfile(id: string): WorkspacePersonalizationProfile {
@@ -268,8 +286,12 @@ export function applyWorkspacePersonalizationProfile(id: string): WorkspacePerso
 
 export function deleteWorkspacePersonalizationProfile(id: string): boolean {
   const client = getDatabase().sqlite;
-  const deletedAt = new Date().toISOString();
   const remove = client.transaction(() => {
+    const current = client.prepare(
+      'SELECT updated_at AS updatedAt FROM workspace_personalization_profiles WHERE id = ?'
+    ).get(id) as { updatedAt: string } | undefined;
+    if (!current) return false;
+    const deletedAt = nextProfileTimestamp(current.updatedAt);
     const changes = client.prepare(
       'DELETE FROM workspace_personalization_profiles WHERE id = ?'
     ).run(id).changes;
