@@ -136,7 +136,7 @@ export function saveSourceAccessDefaults(defaults: SourceAccessDefaults): Source
 }
 
 const TRUSTED_PUBLIC_API_SOURCE_KINDS: ReadonlySet<SourceKind> = new Set([
-  'greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor', 'workday', 'smartrecruiters', 'workable', 'personio', 'jobicy', 'remoteok', 'adzuna', 'usajobs', 'careeronestop', 'jooble', 'himalayas'
+  'greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor', 'workday', 'smartrecruiters', 'workable', 'personio', 'jobicy', 'remoteok', 'adzuna', 'usajobs', 'careeronestop', 'jooble', 'himalayas', 'remotive'
 ]);
 
 export function requiresSourceAccessPolicy(kind: SourceKind): boolean {
@@ -360,7 +360,7 @@ export function listPendingSourceAccessPolicyCandidates(): PendingSourceAccessPo
 
 export function listSourceAccessPolicies(): SourceAccessPolicy[] {
   const sourceIds = (getDatabase().sqlite.prepare(
-    "SELECT id FROM source_configurations WHERE kind NOT IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas') ORDER BY display_name"
+    "SELECT id FROM source_configurations WHERE kind NOT IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas','remotive') ORDER BY display_name"
   ).all() as Array<{ id: string }>).map((row) => row.id);
   const policies = getSourceAccessPolicies(sourceIds);
   return sourceIds.flatMap((id) => {
