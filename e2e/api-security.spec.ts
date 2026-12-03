@@ -6,7 +6,7 @@ const apiRoot = resolve(process.cwd(), 'src/routes/api');
 const localOrigin = 'http://127.0.0.1:4173';
 const resourceId = '00000000-0000-4000-8000-000000000001';
 
-type AccessPolicy = 'owner-session' | 'extension-token' | 'bearer-token' | 'cluster-signature';
+type AccessPolicy = 'owner-session' | 'extension-token' | 'bearer-token' | 'cluster-signature' | 'opaque-url-token';
 interface ApiOperation {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
   route: string;
@@ -109,6 +109,12 @@ test.describe('complete unauthenticated API access matrix', () => {
             response.status(),
             operation.method + ' ' + operation.route + ' must reject missing credentials'
           ).toBe(401);
+          break;
+        case 'opaque-url-token':
+          expect(
+            response.status(),
+            operation.method + ' ' + operation.route + ' must hide invalid capability URLs'
+          ).toBe(404);
           break;
         case 'bearer-token':
           expect(
