@@ -10,9 +10,11 @@ import {
   deleteWorkspacePersonalizationProfile,
   importWorkspaceProfileSyncItems,
   listWorkspacePersonalizationProfiles,
+  listWorkspaceProfileSyncDeletions,
   listWorkspaceProfileSyncItems,
   updateWorkspacePersonalizationProfile,
-  WorkspacePersonalizationError
+  WorkspacePersonalizationError,
+  type WorkspaceProfileSyncItem
 } from './workspace-personalization.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -28,6 +30,7 @@ afterEach(() => {
   const client = getDatabase().sqlite;
   client.prepare('DELETE FROM workspace_personalization_profiles').run();
   client.prepare('DELETE FROM workspace_sync_imports').run();
+  client.prepare('DELETE FROM workspace_sync_profile_deletions').run();
   client.prepare('DELETE FROM preferences').run();
 });
 
@@ -115,6 +118,8 @@ describe('workspace personalization profiles', () => {
     expect(listWorkspacePersonalizationProfiles()).toHaveLength(1);
     expect(deleteWorkspacePersonalizationProfile(created.id)).toBe(true);
     expect(deleteWorkspacePersonalizationProfile(created.id)).toBe(false);
+    expect(listWorkspaceProfileSyncDeletions()).toHaveLength(1);
+    expect(listWorkspaceProfileSyncDeletions()[0]).toMatchObject({ id: created.id });
     expect(getSearchPreferences()).toMatchObject({
       locationLabel: 'St. Paul, MN',
       targetTitles: ['Administrative Assistant']
@@ -137,25 +142,86 @@ describe('workspace personalization profiles', () => {
       .toThrow(/up to 30/i);
   });
 
-  it('imports profiles idempotently and resolves name and identifier collisions', () => {
-    const source = createWorkspacePersonalizationProfile({ name: 'Transfer profile' });
-    const item = listWorkspaceProfileSyncItems()[0];
+  it('merges newer profile revisions by stable ID without duplicating or renaming the profile', () => {
+    const created = createWorkspacePersonalizationProfile({ name: 'Transfer profile' });
+    const original = listWorkspaceProfileSyncItems().find((item) => item.id === created.id);
+    if (!original) throw new Error('Expected a profile sync item.');
+
+    getDatabase().sqlite.prepare('DELETE FROM workspace_personalization_profiles WHERE id = ?').run(created.id);
+    const first = importWorkspaceProfileSyncItems(
+      '00000000-0000-4000-8000-000000000001',
+      'a'.repeat(64),
+      [original]
+    );
+    expect(first).toEqual({ created: 1, updated: 0, deleted: 0, ignored: 0, alreadyImported: false });
+    expect(listWorkspacePersonalizationProfiles()).toHaveLength(1);
+    expect(listWorkspacePersonalizationProfiles()[0]).toMatchObject({ id: created.id, name: 'Transfer profile' });
+
+    const newer: WorkspaceProfileSyncItem = {
+      ...original,
+      name: 'Transfer profile',
+      description: 'Newer description from another device.',
+      createdAt: original.createdAt,
+      updatedAt: new Date(Date.parse(original.updatedAt) + 60_000).toISOString(),
+      preferences: {
+        ...original.preferences,
+        locationLabel: 'St. Paul, MN'
+      }
+    };
+    const second = importWorkspaceProfileSyncItems(
+      '00000000-0000-4000-8000-000000000002',
+      'b'.repeat(64),
+      [newer]
+    );
+    expect(second).toEqual({ created: 0, updated: 1, deleted: 0, ignored: 0, alreadyImported: false });
+    expect(listWorkspacePersonalizationProfiles()).toHaveLength(1);
+    expect(listWorkspacePersonalizationProfiles()[0]).toMatchObject({ id: created.id, name: 'Transfer profile' });
+    expect(listWorkspaceProfileSyncItems()[0]?.preferences.locationLabel).toBe('St. Paul, MN');
+
+    const stale = importWorkspaceProfileSyncItems(
+      '00000000-0000-4000-8000-000000000003',
+      'c'.repeat(64),
+      [original]
+    );
+    expect(stale).toMatchObject({ created: 0, updated: 0, deleted: 0, ignored: 1, alreadyImported: false });
+    expect(listWorkspacePersonalizationProfiles()).toHaveLength(1);
+  });
+
+  it('propagates deletion tombstones and prevents a stale profile from being resurrected', () => {
+    const created = createWorkspacePersonalizationProfile({ name: 'Delete across devices' });
+    const original = listWorkspaceProfileSyncItems().find((item) => item.id === created.id);
+    if (!original) throw new Error('Expected a profile sync item.');
+    const deletion = {
+      id: created.id,
+      deletedAt: new Date(Date.parse(original.updatedAt) + 60_000).toISOString()
+    };
+    const removed = importWorkspaceProfileSyncItems(
+      '00000000-0000-4000-8000-000000000004',
+      'd'.repeat(64),
+      [],
+      [deletion]
+    );
+    expect(removed).toEqual({ created: 0, updated: 0, deleted: 1, ignored: 0, alreadyImported: false });
+    expect(listWorkspacePersonalizationProfiles()).toHaveLength(0);
+    expect(listWorkspaceProfileSyncDeletions()).toContainEqual(deletion);
+
+    const stale = importWorkspaceProfileSyncItems(
+      '00000000-0000-4000-8000-000000000005',
+      'e'.repeat(64),
+      [original]
+    );
+    expect(stale).toMatchObject({ created: 0, updated: 0, deleted: 0, ignored: 1, alreadyImported: false });
+    expect(listWorkspacePersonalizationProfiles()).toHaveLength(0);
+    expect(listWorkspaceProfileSyncDeletions()).toContainEqual(deletion);
+  });
+
+  it('rejects a reused bundle identity with different contents', () => {
+    const profile = createWorkspacePersonalizationProfile({ name: 'Receipt validation' });
+    const item = listWorkspaceProfileSyncItems().find((entry) => entry.id === profile.id);
     if (!item) throw new Error('Expected a profile sync item.');
-    const bundleId = '00000000-0000-4000-8000-000000000001';
-    const fingerprint = 'a'.repeat(64);
-
-    const first = importWorkspaceProfileSyncItems(bundleId, fingerprint, [item]);
-    expect(first).toEqual({ imported: 1, alreadyImported: false });
-    const profiles = listWorkspaceProfileSyncItems();
-    expect(profiles).toHaveLength(2);
-    expect(profiles.map((profile) => profile.name)).toContain('Transfer profile (Imported)');
-    expect(new Set(profiles.map((profile) => profile.id)).size).toBe(2);
-
-    expect(importWorkspaceProfileSyncItems(bundleId, fingerprint, [item]))
-      .toEqual({ imported: 0, alreadyImported: true });
-    expect(() => importWorkspaceProfileSyncItems(bundleId, 'b'.repeat(64), [item]))
+    const bundleId = '00000000-0000-4000-8000-000000000006';
+    expect(importWorkspaceProfileSyncItems(bundleId, 'f'.repeat(64), [item]).alreadyImported).toBe(false);
+    expect(() => importWorkspaceProfileSyncItems(bundleId, '0'.repeat(64), [item]))
       .toThrow(/different contents/i);
-    expect(listWorkspaceProfileSyncItems()).toHaveLength(2);
-    expect(source.id).toBe(profiles[0]?.id);
   });
 });
