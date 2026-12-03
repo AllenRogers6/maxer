@@ -8,6 +8,18 @@ import {
 import { getDatabase } from './db/index.js';
 
 const PROFILE_LIMIT = 30;
+const MAX_WORKSPACE_PROFILE_SYNC_BYTES = 16 * 1024 * 1024;
+
+function assertWorkspaceProfileSyncPayloadSize(payload: unknown): void {
+  const serialized = JSON.stringify(payload);
+  const byteLength = Buffer.byteLength(serialized ?? '', 'utf8');
+  if (byteLength > MAX_WORKSPACE_PROFILE_SYNC_BYTES) {
+    throw new WorkspacePersonalizationError(
+      'The workspace personalization sync payload exceeds the 16 MiB transfer limit. Export or import smaller snapshots.',
+      413
+    );
+  }
+}
 
 const scoringSignalSchema = z.object({
   id: z.string().trim().min(1).max(80),
@@ -333,14 +345,12 @@ export function listWorkspaceProfileSyncItems(): WorkspaceProfileSyncItem[] {
 
 export function listWorkspaceProfileSyncDeletions(): WorkspaceProfileSyncDeletion[] {
   const client = getDatabase().sqlite;
-  const count = Number((client.prepare('SELECT COUNT(*) AS count FROM workspace_sync_profile_deletions').get() as { count: number }).count);
-  if (count > 10000) {
-    throw new WorkspacePersonalizationError('The workspace has more than 10,000 sync deletion records. Export and preserve the full workspace before compacting sync history.', 409);
-  }
-  return client.prepare(
+  const deletions = client.prepare(
     'SELECT profile_id AS id, deleted_at AS deletedAt FROM workspace_sync_profile_deletions ' +
     'ORDER BY deleted_at DESC, profile_id'
   ).all() as WorkspaceProfileSyncDeletion[];
+  assertWorkspaceProfileSyncPayloadSize({ deletions });
+  return deletions;
 }
 
 export function getWorkspaceProfileSyncSnapshot(): {
@@ -353,12 +363,6 @@ export function getWorkspaceProfileSyncSnapshot(): {
       'SELECT id, name, description, preferences_json AS preferencesJson, created_at AS createdAt, updated_at AS updatedAt ' +
       'FROM workspace_personalization_profiles ORDER BY name COLLATE NOCASE, id LIMIT ?'
     ).all(PROFILE_LIMIT) as Array<WorkspacePersonalizationProfile & { preferencesJson: string }>;
-    const count = Number((client.prepare(
-      'SELECT COUNT(*) AS count FROM workspace_sync_profile_deletions'
-    ).get() as { count: number }).count);
-    if (count > 10000) {
-      throw new WorkspacePersonalizationError('The workspace has more than 10,000 sync deletion records. Export and preserve the full workspace before compacting sync history.', 409);
-    }
     const deletions = client.prepare(
       'SELECT profile_id AS id, deleted_at AS deletedAt FROM workspace_sync_profile_deletions ' +
       'ORDER BY deleted_at DESC, profile_id'
@@ -375,7 +379,9 @@ export function getWorkspaceProfileSyncSnapshot(): {
       deletions
     };
   });
-  return read();
+  const snapshot = read();
+  assertWorkspaceProfileSyncPayloadSize(snapshot);
+  return snapshot;
 }
 
 function uniqueImportedProfileName(desiredName: string, names: Map<string, string>): string {
@@ -442,7 +448,7 @@ export function importWorkspaceProfileSyncItems(
     return { created: 0, updated: 0, deleted: 0, ignored: 0, alreadyImported: true };
   }
 
-  if (items.length > PROFILE_LIMIT || deletions.length > 10000) {
+  if (items.length > PROFILE_LIMIT) {
     throw new WorkspacePersonalizationError('The sync bundle contains too many profile records.');
   }
   const validated = items.map((item) => {
@@ -475,6 +481,7 @@ export function importWorkspaceProfileSyncItems(
   if (new Set(validatedDeletions.map((item) => item.id)).size !== validatedDeletions.length) {
     throw new WorkspacePersonalizationError('A sync bundle contains duplicate profile deletion records.');
   }
+  assertWorkspaceProfileSyncPayloadSize({ profiles: validated, deletions: validatedDeletions });
 
   const importedAt = new Date().toISOString();
   const save = client.transaction(() => {
