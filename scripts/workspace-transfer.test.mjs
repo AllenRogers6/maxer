@@ -150,13 +150,13 @@ test('portable workspace transfer rekeys an existing SQLCipher database', () => 
   const source = join(root, 'source');
   const destination = join(root, 'destination');
   const bundle = join(root, 'encrypted-transfer');
-  const sourceKey = 'd'.repeat(64);
+  const encryptedSourceKey = 'd'.repeat(64);
   const destinationKey = 'e'.repeat(64);
   mkdirSync(source, { recursive: true });
   const database = new Database(join(source, 'maxer.sqlite'));
   database.pragma("cipher = 'sqlcipher'");
   database.pragma('legacy = 4');
-  database.key(Buffer.from(sourceKey, 'hex'));
+  database.key(Buffer.from(encryptedSourceKey, 'hex'));
   database.exec(`
     CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
     CREATE TABLE owners (id INTEGER PRIMARY KEY, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -172,7 +172,7 @@ test('portable workspace transfer rekeys an existing SQLCipher database', () => 
   database.close();
 
   try {
-    const exported = run(['export', bundle], source, { MAXER_DATABASE_KEY: sourceKey });
+    const exported = run(['export', bundle], source, { MAXER_DATABASE_KEY: encryptedSourceKey });
     assert.equal(exported.status, 0, exported.stderr || exported.stdout);
     mkdirSync(destination);
     writeFileSync(join(destination, 'database-key.enc'), 'destination OS key envelope');
