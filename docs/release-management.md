@@ -70,6 +70,7 @@ Do not waive a failed gate by changing its status to "known issue". If a gate is
 ## Artifact and data safety
 
 - Build release artifacts from the exact tagged commit using the release workflow; do not upload developer-local builds as official binaries.
+- Publish the generated CycloneDX dependency inventory (`SBOM.cdx.json`) alongside the platform artifacts and SHA-256 checksums. Review and retain it with each release.
 - Keep signing certificates, notarization keys, publisher identities, and service credentials in protected GitHub secrets or the relevant signing service. Never commit them.
 - Verify Authenticode on Windows and Developer ID signature, notarization, stapling, and Gatekeeper acceptance on macOS. Verify package metadata and checksums on Linux.
 - Keep a copy of the previous stable artifacts, release notes, checksums, and migration instructions.

@@ -24,19 +24,17 @@ Run from a clean checkout on the release candidate:
 
 ```bash
 npm ci
-npm run lint
-npm run docs:check
-npm run check
+npm run check:all
 npm run test:pre-release-quality
-npm run test:backup-restore
+npm run test:ats-hermetic
+npm run test:api-security
 npm run test:desktop
-npm run build
-npm run desktop:dist
+npm audit --audit-level=high
 npm run desktop:dist:release
 npm run test:desktop:smoke
 ```
 
-The release workflow runs the targeted quality, tailoring/profile, design-system, backup/restore, desktop-helper, and production-build gates once before its platform matrix. The full `npm run verify` suite remains the broader project gate. The targeted commands above make the release-specific checks explicit; they do not replace the full suite. `desktop:dist` is useful for unsigned local packaging; public release candidates must use `desktop:dist:release` so missing Windows/macOS signing credentials fail the build.
+The release workflow runs the full `npm run check:all` gate, release-specific quality/recovery tests, hermetic ATS/browser fixtures, API security browser tests, desktop helper tests, and a high-severity dependency audit before its platform matrix. It also publishes a CycloneDX dependency inventory with the release assets. The broader `npm run verify` suite remains useful for scheduled/deep validation; release-specific acceptance gates below are still required. `desktop:dist` is useful for unsigned local packaging; public release candidates must use `desktop:dist:release` so missing Windows/macOS signing credentials fail the build.
 
 For the tailoring evaluation and manual writing rubric, see [resume tailoring quality evaluation](resume-tailoring-quality-evaluation.md).
 

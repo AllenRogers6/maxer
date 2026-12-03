@@ -16,4 +16,4 @@ This project follows the principles of [Keep a Changelog](https://keepachangelog
 
 ### Release readiness
 - Added an explicit development, beta, release-candidate, and stable promotion policy. Prerelease tags publish as prereleases; only unsuffixed SemVer tags publish as latest stable releases.
-- The release workflow validates supported tag formats and separates prerelease publication from stable publication. This configures the release process; it does not represent completed human, accessibility, performance, independent security, signing, notarization, or native install/upgrade acceptance.
+- The release workflow validates supported tag formats and separates prerelease publication from stable publication. Its quality gate now runs the full local check suite, ATS hermetic tests, API security tests, desktop tests, and a high-severity dependency audit, and attaches a CycloneDX SBOM. This configures the release process; it does not represent completed human, accessibility, performance, independent security, signing, notarization, or native install/upgrade acceptance.

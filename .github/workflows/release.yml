@@ -22,7 +22,7 @@ jobs:
   quality:
     name: Release quality gates
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -64,23 +64,34 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Run static and schema checks
-        run: |
-          npm run lint
-          npm run docs:check
-          npm run check
+      - name: Run full local validation gate
+        run: npm run check:all
 
-      - name: Evaluate resume tailoring and profile editing
+      - name: Run release-specific quality and recovery tests
         run: npm run test:pre-release-quality
 
-      - name: Rehearse encrypted backup and restore
-        run: npm run test:backup-restore
+      - name: Run hermetic ATS and browser fixtures
+        run: npm run test:ats-hermetic
+
+      - name: Run API security browser tests
+        run: npm run test:api-security
 
       - name: Run desktop helper tests
         run: npm run test:desktop
 
-      - name: Build production application
-        run: npm run build
+      - name: Audit production and development dependencies
+        run: npm audit --audit-level=high
+
+      - name: Generate CycloneDX dependency inventory
+        run: npm sbom --sbom-format=cyclonedx > SBOM.cdx.json
+
+      - name: Upload dependency inventory
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-sbom
+          path: SBOM.cdx.json
+          if-no-files-found: error
+          retention-days: 7
 
   package:
 
