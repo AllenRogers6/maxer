@@ -1,0 +1,88 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
+import { configureDatabase } from './database-key.mjs';
+
+const script = fileURLToPath(new URL('./workspace-transfer.mjs', import.meta.url));
+const passphrase = 'transfer passphrase with enough entropy';
+const targetKey = 'a'.repeat(64);
+
+function run(command, directory, extraEnv = {}) {
+  return spawnSync(process.execPath, [script, command[0], command[1]], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      MAXER_DATA_DIR: directory,
+      MAXER_WORKSPACE_TRANSFER_PASSPHRASE: passphrase,
+      ...extraEnv
+    }
+  });
+}
+
+test('portable workspace transfer rekeys the database and encrypts workspace files', () => {
+  const root = mkdtempSync(join(tmpdir(), 'maxer-portable-workspace-'));
+  const source = join(root, 'source');
+  const destination = join(root, 'destination');
+  const bundle = join(root, 'portable-transfer');
+  const wrongDestination = join(root, 'wrong-passphrase');
+  mkdirSync(source, { recursive: true });
+  mkdirSync(join(source, 'resumes'), { recursive: true });
+  mkdirSync(join(source, 'plugins', 'plugin-a'), { recursive: true });
+  writeFileSync(join(source, 'resumes', 'resume.pdf'), Buffer.from('%PDF test resume with private content'));
+  writeFileSync(join(source, 'plugins', 'plugin-a', 'manifest.json'), JSON.stringify({ name: 'Private local plugin' }));
+  const database = new Database(join(source, 'maxer.sqlite'));
+  database.exec(`
+    CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+    CREATE TABLE owners (id INTEGER PRIMARY KEY, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE preferences (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE sample_workspace_data (id TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `);
+  database.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run('0001_initial.sql', new Date().toISOString());
+  database.prepare('INSERT INTO owners (id, password_hash, created_at) VALUES (1, ?, ?)').run('private-password-hash', new Date().toISOString());
+  database.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(new Date().toISOString(), new Date().toISOString());
+  database.prepare('INSERT INTO sample_workspace_data (id, value) VALUES (?, ?)').run('1', 'private-workspace-record');
+  database.close();
+
+  try {
+    const exported = run(['export', bundle], source);
+    assert.equal(exported.status, 0, exported.stderr || exported.stdout);
+    const publicManifest = JSON.parse(readFileSync(join(bundle, 'manifest.json'), 'utf8'));
+    assert.equal(publicManifest.format, 'maxer-portable-workspace');
+    assert.equal(publicManifest.fileCount, 2);
+    assert.equal(readFileSync(join(bundle, 'index.bin'), 'utf8').includes('resume.pdf'), false);
+    assert.equal(readFileSync(join(bundle, 'database.bin')).includes(Buffer.from('private-workspace-record')), false);
+
+    mkdirSync(destination);
+    writeFileSync(join(destination, 'database-key.enc'), 'destination OS key envelope');
+    const imported = run(['import', bundle], destination, { MAXER_DATABASE_KEY: targetKey });
+    assert.equal(imported.status, 0, imported.stderr || imported.stdout);
+    assert.equal(readFileSync(join(destination, 'resumes', 'resume.pdf')).toString(), '%PDF test resume with private content');
+    assert.equal(JSON.parse(readFileSync(join(destination, 'plugins', 'plugin-a', 'manifest.json'), 'utf8')).name, 'Private local plugin');
+
+    const restored = new Database(join(destination, 'maxer.sqlite'));
+    try {
+      configureDatabase(restored, Buffer.from(targetKey, 'hex'));
+      assert.equal(restored.prepare('SELECT value FROM sample_workspace_data WHERE id = ?').get('1').value, 'private-workspace-record');
+      assert.equal(restored.pragma('integrity_check', { simple: true }), 'ok');
+    } finally {
+      restored.close();
+    }
+
+    mkdirSync(wrongDestination);
+    writeFileSync(join(wrongDestination, 'database-key.enc'), 'destination OS key envelope');
+    const rejected = run(['import', bundle], wrongDestination, {
+      MAXER_DATABASE_KEY: 'b'.repeat(64),
+      MAXER_WORKSPACE_TRANSFER_PASSPHRASE: 'incorrect transfer passphrase'
+    });
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, /passphrase|integrity|unable to authenticate/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
