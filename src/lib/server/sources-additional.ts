@@ -145,10 +145,10 @@ export async function fetchRemotive(
   diagnostics?: SourceFetchDiagnostics
 ): Promise<RemoteJob[]> {
   const url = new URL('https://remotive.com/api/remote-jobs');
-  url.searchParams.set('limit', '40');
+  url.searchParams.set('limit', '20');
   // Remotive recommends at most four requests per day. One stable URL and a six-hour cache enforce that cadence.
   const response = await fetchJson(url, {}, { maxAgeMs: 6 * 60 * 60 * 1000, maxResponseBytes: 1024 * 1024 });
-  const payload = z.object({ jobs: z.array(z.unknown()).max(40) }).passthrough().safeParse(response);
+  const payload = z.object({ jobs: z.array(z.unknown()).max(20) }).passthrough().safeParse(response);
   if (!payload.success) throw new Error('Remotive response did not match the expected remote-jobs format.');
   if (diagnostics) diagnostics.recordsSeen += payload.data.jobs.length;
   return payload.data.jobs.flatMap((item) => {
