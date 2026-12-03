@@ -9,6 +9,7 @@ import {
   createWorkspacePersonalizationProfile,
   deleteWorkspacePersonalizationProfile,
   importWorkspaceProfileSyncItems,
+  getWorkspaceProfileSyncSnapshot,
   listWorkspacePersonalizationProfiles,
   listWorkspaceProfileSyncDeletions,
   listWorkspaceProfileSyncItems,
@@ -158,6 +159,22 @@ describe('workspace personalization profiles', () => {
       locationLabel: 'St. Paul, MN',
       targetTitles: ['Administrative Assistant']
     });
+  });
+
+  it('supports deletion histories beyond the former 10,000-record ceiling', () => {
+    const deletions = Array.from({ length: 10_001 }, (_, index) => ({
+      id: '00000000-0000-4000-8000-' + index.toString(16).padStart(12, '0'),
+      deletedAt: new Date(Date.UTC(2026, 0, 1) + index).toISOString()
+    }));
+    const imported = importWorkspaceProfileSyncItems(
+      '00000000-0000-4000-8000-000000000010',
+      'a'.repeat(64),
+      [],
+      deletions
+    );
+    expect(imported).toMatchObject({ deleted: 0, ignored: 0, alreadyImported: false });
+    expect(listWorkspaceProfileSyncDeletions()).toHaveLength(10_001);
+    expect(getWorkspaceProfileSyncSnapshot().deletions).toHaveLength(10_001);
   });
 
   it('renames profile metadata without replacing its saved preference snapshot', () => {
