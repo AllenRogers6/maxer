@@ -91,12 +91,10 @@ describe('source configuration API', () => {
       identifier: 'global'
     }));
     expect(response.status).toBe(201);
-    expect(await response.json()).toMatchObject({
-      ok: true,
-      kind: 'remotive',
-      identifier: 'global',
-      enabled: true
-    });
+    expect(await response.json()).toMatchObject({ ok: true, enabled: true });
+    expect(getDatabase().sqlite.prepare(
+      "SELECT kind, identifier, enabled FROM source_configurations WHERE kind = 'remotive' AND identifier = ?"
+    ).get('global')).toMatchObject({ kind: 'remotive', identifier: 'global', enabled: 1 });
   });
 
   it('rejects unsupported and non-HTTPS careers URLs', async () => {
