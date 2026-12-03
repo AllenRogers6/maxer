@@ -629,7 +629,7 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.maxer.desktop');
     desktopTheme = normalizeDesktopTheme({
-      background: nativeTheme.shouldUseDarkColors ? '#10191D' : '#F4F7F8'
+      background: nativeTheme.shouldUseDarkColors ? '#13191E' : '#F3F6F4'
     }, desktopTheme);
     try {
       if (maintenanceRequest) {
