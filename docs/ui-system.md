@@ -35,7 +35,7 @@ Use semantic state tokens for ordinary application status chips and callouts, in
 
 ### Default token values
 
-The default light palette is:
+The default light palette uses contrast-adjusted runtime values for text, muted text, and boundaries. The values below match the initial static fallback; runtime values remain derived from the selected user theme:
 
 | Token | Default | Intent |
 |---|---|---|
@@ -45,7 +45,7 @@ The default light palette is:
 | `--mx-surface-muted` | `#EDF2EF` | Quiet secondary surface |
 | `--mx-text` | `#172B25` | Primary text |
 | `--mx-muted` | `#53675F` | Secondary text |
-| `--mx-border` | `#D8E2DC` | Standard boundary |
+| `--mx-border` | `#828884` | Contrast-adjusted standard boundary |
 | `--mx-focus` | Theme-derived | Keyboard focus |
 
 The base spacing scale is 4, 8, 12, 16, 20, 24, 32, and 40px (`--mx-space-1` through `--mx-space-10`). Standard radii are 4px (`--mx-radius-xs`), 8px (`--mx-radius-control`), 12px (`--mx-radius-card`), and 14px (`--mx-radius-dialog`). Standard motion durations are 140ms, 190ms, and 280ms. Prefer these tokens over new literal values.
