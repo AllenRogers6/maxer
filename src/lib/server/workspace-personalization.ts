@@ -26,10 +26,10 @@ const scoringSignalSchema = z.object({
 });
 
 export const workspaceProfilePreferencesSchema = z.object({
-  locationLabel: z.string().trim().min(2).max(120),
+  locationLabel: z.string().trim().max(120),
   postalCode: z.string().regex(/^\d{5}$/).nullable(),
   radiusMiles: z.number().int().min(1).max(150),
-  employmentTypes: z.array(z.enum(['fulltime', 'parttime', 'internship', 'contract', 'temporary'])).min(1).max(5),
+  employmentTypes: z.array(z.string().trim().min(1).max(40)).max(30),
   includeRemote: z.boolean(),
   remoteRegionPreference: z.enum(['any', 'us-only']),
   preferredWorkArrangement: z.enum(['any', 'remote', 'hybrid', 'onsite']),
@@ -37,7 +37,7 @@ export const workspaceProfilePreferencesSchema = z.object({
   includeGovernmentJobs: z.boolean(),
   minimumPayCents: z.number().int().min(0).max(20_000_000).nullable(),
   searchQuery: z.string().max(120),
-  targetTitles: z.array(z.string().trim().min(1).max(80)).max(10),
+  targetTitles: z.array(z.string().trim().min(1).max(80)).max(30),
   requiredKeywords: z.array(z.string().trim().min(1).max(60)).max(30),
   preferredKeywords: z.array(z.string().trim().min(1).max(60)).max(30),
   excludedKeywords: z.array(z.string().trim().min(1).max(60)).max(30),
@@ -47,8 +47,8 @@ export const workspaceProfilePreferencesSchema = z.object({
   allowedCompanies: z.array(z.string().trim().min(1).max(100)).max(30),
   preferredCompanies: z.array(z.string().trim().min(1).max(100)).max(30),
   blockedCompanies: z.array(z.string().trim().min(1).max(100)).max(30),
-  preferredIndustries: z.array(z.enum(['healthcare','technology','finance','education','retail','logistics','manufacturing','hospitality','construction','government','professional_services','cleaning_facilities'])).max(12),
-  preferredShifts: z.array(z.enum(['day','evening','overnight','weekend','flexible'])).max(5),
+  preferredIndustries: z.array(z.string().trim().min(1).max(60)).max(30),
+  preferredShifts: z.array(z.string().trim().min(1).max(60)).max(30),
   matchScoringSignals: z.array(scoringSignalSchema).max(28)
     .refine((signals) => signals.some((signal) => signal.enabled && signal.weight > 0),
       'Enable at least one match signal with a positive weight.')
