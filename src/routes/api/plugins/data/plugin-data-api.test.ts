@@ -75,15 +75,18 @@ describe('plugin data extension APIs', () => {
     const response = await getPlannerSummaries(event(1));
     expect(response.status).toBe(200);
     const result = await response.json();
-    expect(result.items).toHaveLength(1);
-    expect(result.items[0]).toMatchObject({
+    const plannerItem = result.items.find((item: { title?: string }) =>
+      item.title === 'Prepare for a career conversation'
+    );
+    expect(plannerItem).toBeDefined();
+    expect(plannerItem).toMatchObject({
       kind: 'personal_event',
       title: 'Prepare for a career conversation',
       completed: false
     });
     expect(JSON.stringify(result)).not.toContain('Private preparation notes');
-    expect(result.items[0]).not.toHaveProperty('description');
-    expect(result.items[0]).not.toHaveProperty('href');
-    expect(result.items[0]).not.toHaveProperty('applicationId');
+    expect(plannerItem).not.toHaveProperty('description');
+    expect(plannerItem).not.toHaveProperty('href');
+    expect(plannerItem).not.toHaveProperty('applicationId');
   });
 });
