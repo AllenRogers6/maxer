@@ -18,7 +18,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "start": "node --env-file-if-exists=.env scripts/start.mjs",
     "worker": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs src/lib/server/worker.ts",
-    "authorize:mailbox": "node scripts/authorize-mailbox-oauth.mjs",
+    "authorize:mailbox": "node --env-file-if-exists=.env scripts/authorize-mailbox-oauth.mjs",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:all": "npm run lint && npm run docs:check && npm run check && npm run test:cli && npm run test:twice && npm run test:component-dom && npm run build",
     "test": "svelte-kit sync && vitest run",
