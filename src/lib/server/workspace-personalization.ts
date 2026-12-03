@@ -23,7 +23,7 @@ const scoringSignalSchema = z.object({
   if (signal.type === 'custom' && !signal.terms?.length) {
     context.addIssue({ code: 'custom', message: 'Custom match signals require at least one term.' });
   }
-});
+}).transform(({ terms, ...signal }) => terms === undefined ? signal : { ...signal, terms });
 
 export const workspaceProfilePreferencesSchema = z.object({
   locationLabel: z.string().trim().max(120),
