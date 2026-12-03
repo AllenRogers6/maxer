@@ -22,7 +22,7 @@ Quit Maxer completely, including any tray or background process. The desktop mig
 maxer --workspace-export /media/backup/maxer-transfer
 ```
 
-The parent directory must exist and the destination folder must not already exist. Maxer stops its managed worker/server, snapshots the database, creates the encrypted transfer folder, and exits. Enter a new passphrase when prompted.
+The parent directory must exist and the destination folder must not already exist. Export from a running Maxer build, then import into the same or a newer Maxer version; never import a database created by a newer build into an older build. The destination applies any pending migrations at next startup. Maxer stops its managed worker/server, snapshots the database, creates the encrypted transfer folder, and exits. Enter a new passphrase when prompted.
 
 ### Import on the destination device
 
