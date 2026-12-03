@@ -16,7 +16,7 @@ The whole transfer is protected with AES-256-GCM. A key is derived from the pass
 
 ### Export on the source device
 
-Close the normal Maxer window first. From a terminal, run:
+Quit Maxer completely, including any tray or background process. The desktop migration command requires exclusive access to the workspace. From a terminal, run:
 
 ```bash
 Maxer --workspace-export /media/backup/maxer-transfer
