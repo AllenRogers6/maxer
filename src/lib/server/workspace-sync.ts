@@ -186,9 +186,10 @@ export async function importWorkspaceSyncBundle(
     throw new WorkspaceSyncError('The encrypted sync bundle is malformed.');
   }
 
-  const key = await deriveKey(passphrase, salt);
+  let key: Buffer | undefined;
   let compressed: Buffer;
   try {
+    key = await deriveKey(passphrase, salt);
     const decipher = createDecipheriv('aes-256-gcm', key, nonce);
     decipher.setAAD(AAD);
     decipher.setAuthTag(tag);
@@ -196,8 +197,11 @@ export async function importWorkspaceSyncBundle(
   } catch {
     throw new WorkspaceSyncError('The sync passphrase is incorrect or the bundle has been modified.', 401);
   } finally {
-    key.fill(0);
+    key?.fill(0);
     salt.fill(0);
+    nonce.fill(0);
+    tag.fill(0);
+    ciphertext.fill(0);
   }
 
   let plaintext: Buffer;
