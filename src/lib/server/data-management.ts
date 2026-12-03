@@ -209,7 +209,7 @@ function readDeletionIntent(root: string, id: string): WorkspaceDirectoryName[] 
 
 function restoreStagedWorkspaceDirectories(staged: StagedWorkspaceDirectories): void {
   const directoryNames = readDeletionIntent(staged.root, staged.id);
-  for (const name of [...directoryNames].reverse()) {
+  for (const name of directoryNames.toReversed()) {
     const stagedPath = join(staged.root, name);
     if (!pathExists(stagedPath)) continue;
     const stagedInfo = lstatSync(stagedPath);
@@ -254,7 +254,8 @@ function stageWorkspaceDirectories(): StagedWorkspaceDirectories {
     } catch (recoveryError) {
       throw new AggregateError(
         [error, recoveryError],
-        'Workspace storage could not be staged or restored. The staged files were preserved at ' + root + '.'
+        'Workspace storage could not be staged or restored. The staged files were preserved at ' + root + '.',
+        { cause: error }
       );
     }
     throw error;
@@ -386,7 +387,8 @@ export async function deleteWorkspaceData(): Promise<{
     } catch (recoveryError) {
       throw new AggregateError(
         [error, recoveryError],
-        'Workspace deletion failed. Original files remain staged at ' + staged.root + ' for startup recovery.'
+        'Workspace deletion failed. Original files remain staged at ' + staged.root + ' for startup recovery.',
+        { cause: error }
       );
     }
     throw error;
