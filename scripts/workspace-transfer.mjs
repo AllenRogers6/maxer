@@ -376,6 +376,7 @@ async function exportWorkspace(target) {
   if (!sourceHasPlaintext && (!suppliedKey || !/^[a-f0-9]{64}$/i.test(suppliedKey))) {
     throw new Error('The source database is encrypted. Run export through Maxer desktop or provide its matching MAXER_DATABASE_KEY.');
   }
+  delete process.env.MAXER_DATABASE_KEY;
 
   const passphrase = await getPassphrase('Enter a new workspace transfer passphrase (12+ characters): ');
   const salt = randomBytes(16);
@@ -398,7 +399,6 @@ async function exportWorkspace(target) {
   try {
     if (!sourceHasPlaintext && suppliedKey) {
       sourceKey = Buffer.from(suppliedKey, 'hex');
-      delete process.env.MAXER_DATABASE_KEY;
     }
     source = new Database(databasePath, { fileMustExist: true });
     snapshotKey = randomBytes(32);
