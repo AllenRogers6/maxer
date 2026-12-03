@@ -31,6 +31,8 @@ const pluginInboundMessageSchema = z.discriminatedUnion('type', [
       'jobs.hide',
       'data.jobs',
       'data.applications',
+      'data.planner',
+      'data.networking',
       'storage.get',
       'storage.set',
       'storage.remove',
